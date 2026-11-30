@@ -6,7 +6,7 @@ AFK Workflows grew a second machine beside AFK: a bot-held library of named work
 picker behind a developer setting, a workflow's stages of steps, checkpoints and loops, a snapshot of
 that workflow written onto the task's session before its first run, a gate the host ran over the
 commands a stage named, findings a review reported, and a pill above the composer drawing which
-stage the task had reached. ADR 0020 made it the default shape, ADR 0027 then made one prompt run the
+stage the task had reached. The workflow machine made it the default shape, ADR 0027 then made one prompt run the
 default and left the library off by default — so what remained was a machine nobody had to use, whose
 vocabulary (stage, round, step, checkpoint, loop, shipping stage, rewind) every AFK bug report and
 every prompt had to speak.

@@ -159,7 +159,7 @@ async function sessionLineOf(chat: Conversation): Promise<string | undefined> {
  * `latest`, which the Side Chat List lists by — is stamped off the same read and costs nothing extra.
  * A row the bound left unread carries neither, and a list orders it by the record's own clock.
  *
- * Where the bot can be called, the chat's own screen is chat-next (ADR 0065), whose one writer keeps
+ * Where the bot can be called, the chat's own screen is chat-next (ADR 0110), whose one writer keeps
  * the thread's rows in `sessionRows` and never in `db.messages`, so the line is read off that
  * session's rows and the message read is not made at all. That read sits in the caller's live query
  * beside the one below it, so a reply landing wakes the row that says it. Every clock stays the

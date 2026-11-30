@@ -14,4 +14,4 @@ from the same rename dialog and permanent-action confirm the chat's menu uses.
 **What follows, and is accepted.** There is no long-press menu on a room's row in the sidebar: one place
 a room is managed, so a reader who has learned the room's header does not have to wonder whether the row
 does something else. The row keeps what a row does — opening, ordering, its needs-you mark and its pin
-(ADR 0121) — and every write about the room itself lives behind the header.
+(ADR 0157) — and every write about the room itself lives behind the header.

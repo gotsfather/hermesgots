@@ -288,7 +288,7 @@ const botPatch = (baseUrl) => ({
   apiKey: "mock-key",
   pluginChats: true,
   // A bot on a Host is one of its profiles: the name is what seats it in a room, and what the
-  // sidebar's Rooms section needs to offer New room (ADR 0124, ADR 0127).
+  // sidebar's Rooms section needs to offer New room (ADR 0124, ADR 0138).
   hermesProfile: "default",
 })
 

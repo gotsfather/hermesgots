@@ -1,5 +1,5 @@
 /**
- * chat-next on the app's own routes (ADR 0065): a chat at `/c/<id>` opens on chat-next when its bot
+ * chat-next on the app's own routes (ADR 0110): a chat at `/c/<id>` opens on chat-next when its bot
  * can be called, read from the chat's own bot and session; a chat whose bot has no address or no
  * key — or one chat-next can't run yet — the current screen draws as before.
  */

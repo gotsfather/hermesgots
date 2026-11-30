@@ -1,7 +1,7 @@
 // The Side Chat List says what the bot last said. A chat started from the list's own foot, a
 // message sent into it and the bot's reply streamed into the thread — and the chat's row, read
 // back off the list, wearing the reply's own words as its line. chat-next is the thread's one
-// writer (ADR 0065): a turn's rows land in the chat's own session store on this device and
+// writer (ADR 0110): a turn's rows land in the chat's own session store on this device and
 // nothing is written to `db.messages`, so a line read from there alone said "No messages yet" on
 // a chat the bot had just answered in (`rowOfChat`, `lib/chat-rows.ts`).
 //
@@ -91,7 +91,7 @@ await flow(
     )
     // The crux of the bug, held as the device holds it: the reply is in the thread and this
     // device wrote no message row for the chat — chat-next wrote the chat's own session store
-    // (ADR 0065) — so a row whose line asked `db.messages` said "No messages yet".
+    // (ADR 0110) — so a row whose line asked `db.messages` said "No messages yet".
     assert.equal(
       await page.evaluate(async (id) => {
         const { db } = await import("/src/lib/db.ts")

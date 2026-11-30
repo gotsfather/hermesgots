@@ -9,7 +9,7 @@ import type { Row } from "./fold"
 import { initial, reduce, type ThreadEvent, type ThreadState } from "./state"
 
 /**
- * The one writer of a session's thread (ADR 0065). It holds the thread in memory, applies events in
+ * The one writer of a session's thread (ADR 0110). It holds the thread in memory, applies events in
  * the order they came, and writes to the device what the chat says: the rows, the archive, the
  * subagents, the streamed turn, and the form a call's card took. What the page is doing — loading,
  * running, waiting, failing — is kept here only, and starts over each time the store is made.

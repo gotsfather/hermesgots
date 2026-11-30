@@ -19,7 +19,7 @@ import { readRequest } from "../lib/request-text.ts"
 import { drawsRequest, type ToolCall, type Turn } from "./fold.ts"
 
 /**
- * A thread's turns as the rows the app's message components draw (ADR 0065): the user's request,
+ * A thread's turns as the rows the app's message components draw (ADR 0110): the user's request,
  * then the reply with its words, its calls where they were made, its steers and its compactions.
  * Nothing here is stored; the ids are the turn's place in the thread, counted from `origin` (the
  * place the first turn holds, which older turns read later put below zero), so a row keeps its id

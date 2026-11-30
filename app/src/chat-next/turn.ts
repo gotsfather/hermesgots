@@ -28,7 +28,7 @@ export interface SteerAnswer {
 }
 
 /**
- * Builds a chat's next turn the way every send does (ADR 0065): the model fixed at the chat's first
+ * Builds a chat's next turn the way every send does (ADR 0110): the model fixed at the chat's first
  * send, its attachments saved on the host, the message with a marker per file and each photo
  * inline, and the run's body with the chat's pick and the fixed instructions. Nothing is posted
  * here, so a turn that fails to build has started nothing on the host and takes its pin back.

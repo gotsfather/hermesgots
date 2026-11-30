@@ -1,5 +1,5 @@
 /**
- * What chat-next keeps on the device (ADR 0065): the rows a read gave and the turn being streamed,
+ * What chat-next keeps on the device (ADR 0110): the rows a read gave and the turn being streamed,
  * written only where they moved, while what the page is doing starts over each time the thread is
  * opened again.
  */

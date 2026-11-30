@@ -1,6 +1,6 @@
 /**
  * Code's search is fuzzy in one way only: the query's letters appear in order, anywhere in the row's
- * own words (ADR 0093). A contiguous hit ranks above a scattered one, and the list's own order
+ * own words (ADR 0097). A contiguous hit ranks above a scattered one, and the list's own order
  * survives inside a rank, because a search narrows a list rather than re-ordering it.
  */
 import assert from "node:assert/strict"

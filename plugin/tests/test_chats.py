@@ -306,7 +306,7 @@ class ThePinRule(unittest.TestCase):
 class RoomMarks(unittest.TestCase):
     """A room's own pin and archive: a record in this store, and never a chat (ADR 0157).
 
-    The Host's room has no field for a pin (ADR 0121), so the app posts one record per marked room
+    The Host's room has no field for a pin (ADR 0157), so the app posts one record per marked room
     under the room's own id. It is stored and merged by its clock like any record — that is what
     carries a room's marks between devices — and it is no chat: the summaries a list draws and a
     single read both answer nothing for it.

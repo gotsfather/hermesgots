@@ -3,7 +3,7 @@
 **Supersedes [ADR 0153](0153-a-bot-s-list-is-the-way-into-every-conversation.md),
 [ADR 0154](0154-a-conversation-sits-one-step-off-its-bot-s-list.md),
 [ADR 0144](0144-a-chat-is-the-root.md) and
-[ADR 0145](0154-a-conversation-sits-one-step-off-its-bot-s-list.md).**
+[ADR 0154](0154-a-conversation-sits-one-step-off-its-bot-s-list.md).**
 
 Those four records argued about one question — where a reader *lands* when they press a bot — and each
 answer made the list more important: ADR 0153 made a bot's address its list, ADR 0154 made every
@@ -69,7 +69,7 @@ screen has already left out.
   up the memory with the landing.
 - **The list as the bot's address**, with Main its first row (what the flat layout still draws). It
   keeps one address and one screen, and makes the bot's home a menu.
-- **A side chat as the app's only entry**, the way ADR 0145 rooted a picked chat. It leaves the list
+- **A side chat as the app's only entry**, the way a picked chat was rooted. It leaves the list
   behind the reader, so the press that means "back" leaves the app.
 - **The list's leading control as a link to Main** rather than a press that steps. From Main's own
   control it would push a second copy of Main over the list it came from, and back would return to the

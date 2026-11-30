@@ -107,7 +107,7 @@ export interface BlankView {
 }
 
 /**
- * A chat-next thread drawn with the app's own rows (ADR 0065): each turn's request and reply through
+ * A chat-next thread drawn with the app's own rows (ADR 0110): each turn's request and reply through
  * `MessageItem`, its calls in the reply's tool groups and its delegations as the app's agent cards,
  * in the app's scroller, with the composer — or the prompt the run is held up on — pinned under it.
  */

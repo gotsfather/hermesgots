@@ -31,7 +31,7 @@ import {
 /**
  * A thread as the page knows it. The rows, the archive, the subagents, the streamed turn and the
  * answers this page wrote are what the chat says, and are kept on the device; the rest is what this
- * page is doing, and is not (ADR 0065).
+ * page is doing, and is not (ADR 0110).
  */
 export interface ThreadState {
   status: "loading" | "ready" | "failed"

@@ -488,7 +488,7 @@ test("a chat the reader wrote in last stands above one the bot answered earlier"
 test("a chat whose words are in its session says them on its row", async () => {
   // The loop that found the bug: a chat started from this list, a message sent, the bot's reply in
   // the thread — and the row still saying nothing was ever said in it. chat-next is the thread's one
-  // writer (ADR 0065), so the turn's rows went into the session's own store and `db.messages` holds
+  // writer (ADR 0110), so the turn's rows went into the session's own store and `db.messages` holds
   // nothing for the chat; the record's own clock, which chat-next bumps on send, is what keeps the
   // row listed, ordered and aged.
   const at = Date.now() - 60_000

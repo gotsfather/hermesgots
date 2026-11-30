@@ -1,6 +1,6 @@
 # A room lists in every bot it seats
 
-ADR 0127 gave rooms a sidebar section of their own: after the list of chats or bots, one row per room,
+The earlier record gave rooms a sidebar section of their own: after the list of chats or bots, one row per room,
 ranked by the section's own order, with New room at its end. That was the honest reading while the
 sidebar was the only place a list could be, and it made a room findable without knowing which list it
 had sorted into. But a room is a conversation on one Host shared by several of that Host's bots, and
@@ -23,7 +23,7 @@ one speaks in it (ADR 0115). `chatOwner` then answers a row's owner the same way
 so no screen keeps a second rule. A room whose every member is unlinked lists in no bot's list; it is
 still the Host's, and it draws again when a member is linked.
 
-**The pin is the device's, and it lifts the row.** A room's pin has never synced (ADR 0121), and a
+**The pin is the device's, and it lifts the row.** A room's pin has never synced (ADR 0157), and a
 pinned room stands at the top of a bot's list exactly as a pinned chat does — which means two devices
 can order the same list differently for its rooms alone. That was true of the section, and the
 alternative is a room's pin travelling through the bot that carried its record, which is a fact about
@@ -34,7 +34,7 @@ alone, and a room is nobody's thread: without a section a room would be stranded
 ranked by the same row order the chat list uses (`compareChatOrder`) and drawn even when it holds
 nothing, since an empty room list is where someone who has never made one finds the control.
 
-**What it supersedes.** [ADR 0127](0138-a-room-lists-in-every-bot-it-seats.md), on where a room is
+**What it supersedes.** The record that put rooms in a sidebar section, on where a room is
 drawn and how it is ordered. Its reading of a room stands: a room is a conversation, it opens at a
 chat's address, and it is renamed, disbanded and pinned like one — which is exactly why it belongs
 beside the chats rather than in a place of its own. Its rejection of "a Rooms destination above the

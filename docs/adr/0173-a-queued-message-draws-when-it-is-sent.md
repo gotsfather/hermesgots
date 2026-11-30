@@ -33,7 +33,7 @@ which is also what a read of the queue would say.
   loading state where the reader's own words go. Rejected for the reason ADR 0163 rejected it for a
   steer.
 - **Sending the message straight to `POST /v1/runs` and letting the plugin queue it** — that is the
-  path that only works while the app is open, which ADR 0065 and the queue itself exist to avoid.
+  path that only works while the app is open, which ADR 0110 and the queue itself exist to avoid.
 - **Making the row actionable at once, with a Remove that reaches the plugin later** — a Remove
   pressed before the item exists has nothing to name, and a control that sometimes cannot work is
   worse than one that appears a round trip late.

@@ -2,10 +2,8 @@
 
 **Amended in its undo by [ADR 0177](0177-a-restore-copies-a-version-forward.md)** (2026-11-29): an undo copies the version before forward rather than moving the pointer, and no write deletes the versions above it.
 
-**Supersedes [ADR 0099](0113-a-canvas-is-its-bots-record-edited-only-through-its-own-session.md),
-[ADR 0100](0113-a-canvas-is-its-bots-record-edited-only-through-its-own-session.md) and
-[ADR 0101](0113-a-canvas-is-its-bots-record-edited-only-through-its-own-session.md)** (2026-11-07,
-#920). Apps are deleted, saved ones included, with no migration.
+**Supersedes the three records that made an app a set of pages, kept partly on the device and drawn by a
+wider library** (2026-11-07, #920). Apps are deleted, saved ones included, with no migration.
 
 A canvas is one HTML document a bot writes, its host keeps and Gots draws. Apps drew from nine OpenUI
 components with no styling input and no data of their own, so they couldn't take a look or remember

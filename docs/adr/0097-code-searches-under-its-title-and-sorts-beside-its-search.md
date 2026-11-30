@@ -1,10 +1,10 @@
 # Code searches under its title and sorts beside its search
 
-**Supersedes [ADR 0093](0097-code-searches-under-its-title-and-sorts-beside-its-search.md)**, which
-turned the list's title into the search field and moved the sort onto the projects' row, and **amends
+**Supersedes the record that turned the list's title into the search field and moved the sort onto the
+projects' row**, and **amends
 [ADR 0095](0095-a-sort-is-one-sign-and-one-name-and-what-it-hides-it-hides-whole.md)** where it says a
-sort always reads one sign and one name. What 0093 says about the matcher and about a query closing
-stands.
+sort always reads one sign and one name. What the earlier record says about the matcher and about a
+query closing stands.
 
 Three things were wrong with that shape at once. A title that turns into a field is a title the reader
 cannot read while they filter, and the field it becomes is a control drawn in the bar rather than the
@@ -38,7 +38,7 @@ their own full width, nothing pinned over them and nothing measured for a dock.
   that needs the room.
 - **A sort menu that opens from the title.** The list's other screens sort from a button with the
   same mark and the same menu (`SortMenu`), and one control in one place is what keeps them in step.
-- **Leaving the projects' row as ADR 0093 drew it, minus the dock.** The chips would still be
+- **Leaving the projects' row as the earlier record drew it, minus the dock.** The chips would still be
   crowded by a control that belongs to the bar above.
 
 ## Consequences

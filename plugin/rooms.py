@@ -64,7 +64,7 @@ MEDIA_FEATURE = "room_media"
 
 # The four fields a room's mark record carries, in the app's own words: how the row is drawn, and
 # the clock the reader made the marks at. They are overlaid onto the room's projected value and
-# never written into the Host's room, which has no field for either mark (ADR 0121, ADR 0157).
+# never written into the Host's room, which has no field for either mark (ADR 0157).
 MARK_FIELDS: Tuple[str, ...] = ("pinned", "pinnedAt", "archived", "marksAt")
 
 # The two names a roster row spells differently at either end of this seam: the app types camelCase
@@ -1501,7 +1501,7 @@ def carrying_marks(
     """The projected rooms, each carrying the marks its own store record holds.
 
     A room's pin and its archive are the reader's, and the Host's room has no field to keep them in
-    (ADR 0121), so the app posts one mark record per marked room into this plugin's chat store and
+    (ADR 0157), so the app posts one mark record per marked room into this plugin's chat store and
     the marks are laid over the room here, where it is projected (ADR 0157). The record is Gots's,
     not the Host's: the room's ``at``, ``createdAt``, ``updatedAt`` and ``room`` are the Host's own
     and are handed back exactly as they came, with only the four marks added to the value.

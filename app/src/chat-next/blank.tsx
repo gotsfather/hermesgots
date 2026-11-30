@@ -1,5 +1,5 @@
 /**
- * A chat with no record yet, as chat-next draws it (ADR 0065): the bot's face, an empty thread and
+ * A chat with no record yet, as chat-next draws it (ADR 0110): the bot's face, an empty thread and
  * the app's own composer — nothing more, and nothing written. Its first send makes the chat of the
  * bot's, sends the message as its opening turn and moves the address to it, so the chat screen that
  * opens there reads the turn as any other device's send.

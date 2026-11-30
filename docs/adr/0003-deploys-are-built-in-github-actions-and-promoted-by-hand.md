@@ -41,9 +41,9 @@ nothing on Netlify's side.
   diffing a merge commit, which reads only the last commit of a multi-commit push.
 - **Wait for the Tests run for the same commit by polling it with `gh`.** Rejected: reimplements the
   gate, and has to reason about a Tests run that its own `cancel-in-progress` had already cancelled.
-- **Filter the deploy's own trigger by area in a job, not with `paths:`** — the mechanism ADR 0002
+- **Filter the deploy's own trigger by area in a job, not with `paths:`** — the mechanism ADR 0030
   chose for the gates, because a *workflow* skipped by `paths:` leaves a required check pending for a
-  pull request. ADR 0002 keeps governing the gates; this branch adds a push-level `paths:` in one
+  pull request. ADR 0030 keeps governing the gates; this branch adds a push-level `paths:` in one
   place and leaves the `pull_request` trigger without one, which is where the required checks are.
 - **Rebuild in the deploy job** instead of deploying the tested artifact. Rejected: the same commit
   and lockfile rebuild to the same bytes in practice, but not by construction, and the artifact makes
@@ -89,7 +89,7 @@ nothing on Netlify's side.
   live URL for a publish — read from the Netlify API (`getSite`) rather than assembled from a URL
   variable, since the admin URL is only in the API and the site's primary URL is a custom domain. A
   site the API won't answer for costs the run its links, never the deploy.
-- The website build is not part of a deploy's gate, and was not before this: since ADR 0002 it belongs
+- The website build is not part of a deploy's gate, and was not before this: since ADR 0030 it belongs
   to pull requests alone, because Netlify builds that site on a merge.
 - The suite is split across two triggers rather than removed. `tests.yml`'s own push trigger covers
   `plugin/**`, `website/**` and any `.github/**` change except `deploy.yml` — a CI change answers

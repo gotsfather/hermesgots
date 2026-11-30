@@ -168,7 +168,7 @@ let merges = 0
 /**
  * The features the Host's plugin advertises. `room_marks` is the one a room's pin travels behind
  * (ADR 0157): without it the plugin can store a record but not lay it over the room it names, so the
- * app posts none and the pin stays on the device that made it, exactly as ADR 0121 has it.
+ * app posts none and the pin stays on the device that made it, exactly as ADR 0157 has it.
  */
 let features = ["draft_text"]
 /** The four fields a room's mark record carries. */
@@ -533,7 +533,7 @@ test("a room's pin lifts it above a newer chat in a bot's list", async () => {
     updatedAt: LAST_AT + 120_000,
     changedAt: LAST_AT + 120_000,
   })
-  // A room's record carries no pin, so this one is the device's own (ADR 0121).
+  // A room's record carries no pin, so this one is the device's own (ADR 0157).
   await db.conversations.update(ROOM, { pinned: true })
   await syncNow()
   await settle()
@@ -814,7 +814,7 @@ test("a room's sheet says its pin was refused where another list that seats it i
 })
 
 /**
- * The Host's room has no field to keep a pin or an archive in (ADR 0121), so a room's marks are the
+ * The Host's room has no field to keep a pin or an archive in (ADR 0157), so a room's marks are the
  * reader's, carried as one record of their own in the Host's chat store under the room's id and laid
  * over the room where it is projected (ADR 0157). The record is written at the clock of the mark and
  * carries both booleans spelled, since a projection cannot say "no opinion" about a mark.

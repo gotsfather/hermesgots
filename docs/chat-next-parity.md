@@ -43,5 +43,5 @@ What the current chat screen (`CurrentChatPage` in `app/src/routes/chat.tsx`, ov
 - The header's activity line and the reply count beside Main. chat-next's header stays constant (Main's thread count, a session's bot and repos); what a reply is doing is drawn in the thread, so the thread has no status to push up to the header.
 - A project session's way back to Code (button and Android's back), its empty state with the repos it will work in, and a session left unsent deleted or kept as a draft.
 - A bot's Main: triage before every send, its thread cards, day headings and moved markers, its header, empty state and `/thread`, and a thread's way back to it.
-- The send path, the plugin queue, steering, a project session's workspace, the pills above the composer, the follow-up reads, the host's title, read marks and the code font match the current screen (ADR 0065, PR #669).
+- The send path, the plugin queue, steering, a project session's workspace, the pills above the composer, the follow-up reads, the host's title, read marks and the code font match the current screen (ADR 0110, PR #669).
 - Keyless bots and Hermes older than 0.22.5 stay on the current screen by design (`route.ts`, `MIN_HERMES`).

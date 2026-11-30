@@ -1,6 +1,6 @@
 # A conversation sits one step off its bot's list
 
-**Supersedes [ADR 0145](0154-a-conversation-sits-one-step-off-its-bot-s-list.md) whole, and in part
+**Supersedes the record that made a picked chat the app's only entry whole, and in part
 [ADR 0153](0153-a-bot-s-list-is-the-way-into-every-conversation.md) and
 [ADR 0144](0144-a-chat-is-the-root.md).**
 
@@ -12,7 +12,7 @@ two back controls stands.
 device was last in there, and a chat's address was where the app stood.
 [ADR 0153](0153-a-bot-s-list-is-the-way-into-every-conversation.md) took the memory and the landing
 away and made a bot's address its list — but kept the model underneath, so a row picked from that list
-still opened as the app's *only* entry ([ADR 0145](0154-a-conversation-sits-one-step-off-its-bot-s-list.md)),
+still opened as the app's *only* entry,
 and a chat carried a control that opened its list above it rather than standing under one. Two records
 were about where a reader lands; neither asked what a conversation's way back is.
 

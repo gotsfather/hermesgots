@@ -1,5 +1,5 @@
 /**
- * Which chats open on chat-next (ADR 0065): a chat, a project session or a bot's Main, with a bot it
+ * Which chats open on chat-next (ADR 0110): a chat, a project session or a bot's Main, with a bot it
  * can call. A new chat has no record yet and opens on chat-next's blank surface when the bot it
  * would go to can be called; an uncallable bot keeps the current screen's setup.
  */

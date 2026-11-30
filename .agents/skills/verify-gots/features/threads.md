@@ -111,7 +111,7 @@ Preconditions:
 - A card is drawn where its message was written, so Main's own replies and day headings stay in the
   flow between the cards. A check that only counts what is on screen will double-count a thread.
 - A card and a moved marker above the same message stand by their own times, each under the day
-  heading of its own day (ADR 0097): a move sent before a thread began draws above that thread's
+  heading of its own day: a move sent before a thread began draws above that thread's
   card, never grouped below it. The rule itself is pinned without a browser in
   `scripts/test-main-cards.tsx` and `scripts/test-main-tail.mjs`.
 - A marker's Undo is offered only while the thread it moved into has not replied. Once it replies

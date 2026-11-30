@@ -1681,7 +1681,7 @@ at.
   stage — and have `_steps_line` read that rather than infer it from `ships`.
 - Why it is not applied here: it is a change to the snapshot and to everything that reads one
   (`pipeline.start`, the library's presets in `workflows.py`, `for_app` and the app's reading of it),
-  while #336 is the prompt's ticket and states the rule ADR 0020 already has — the stage that ships
+  while #336 is the prompt's ticket and states the rule staging already has — the stage that ships
   reviews the diff. Widening the model is a workflow-feature task, not a cleanup of this line.
 - Why it is risky: a snapshot written before the field exists has to keep reading as it does now, so
   every read needs the default to be right, and a wrong one changes what every stage of every
@@ -1692,7 +1692,7 @@ at.
 Found by the second `/simplify-code` pass on this branch. Its other findings are declined rather than
 filed, each with the spec as the reason: the fixed-points guard stays stated for every stage,
 including one that names no skill (#336 asks for exactly that), and the guard's placement outside each
-brief follows from ADR 0020 making the brief the stage's behaviour contract rather than a place for
+brief follows from staging making the brief the stage's behaviour contract rather than a place for
 AFK's invariant.
 
 ---

@@ -5,14 +5,14 @@
 entry, so both ways back land the list, and a conversation's bar leads with that control.
 What this record says about a bot's address being its list, its order, its panes and its rooms stands.
 
-**Supersedes in part [ADR 0144](0144-a-chat-is-the-root.md) and
-[ADR 0145](0154-a-conversation-sits-one-step-off-its-bot-s-list.md).**
+**Supersedes in part [ADR 0144](0144-a-chat-is-the-root.md) and the record that made a
+picked chat the app's only entry.**
 
 [ADR 0136](0136-a-bots-screen-is-the-list-of-its-chats.md) made a bot's screen the list of its chats,
 and opened it on the chat this device was last in there. [ADR 0144](0144-a-chat-is-the-root.md) made
 the chat the root instead: a bot's address resumed the chat on a *replace*, so back from it was the
 app's, and the way to the list became a control in the chat's own bar.
-[ADR 0145](0154-a-conversation-sits-one-step-off-its-bot-s-list.md) made a row picked from that list the
+The record it superseded made a row picked from that list the
 app's only entry. Both were about where a reader *lands*; neither asked what the bot's row in the
 sidebar means. A bot's row is the way into the bot, and the bot is a list of conversations: a press
 that sometimes draws that list and sometimes resumes a conversation has two meanings the row cannot
@@ -24,7 +24,7 @@ entry, so the bot's row in the sidebar, Home, a reload of the address and a step
 land in the same place. The memory `lib/last-chat.ts` kept is deleted with it, along with the entry
 state a stepped-back list read (`BACK_ON_LIST`, `backToList`) and the two fields the device dump took
 from it: a value nothing acts on is a value that will drift. A bot with no chats draws an empty list.
-A chat picked from the list is still the app's only entry — ADR 0145's move stands, and what a chat
+A chat picked from the list is still the app's only entry — that move stands, and what a chat
 opens is the app's root.
 
 **The order is by what was received.** A row's clock is now the newest message the *bot* sent, not

@@ -4,7 +4,7 @@
 compaction divider no longer draws at the foot of Main at all — it stands between two messages, and a
 Main holding none has no place for it. The cards and the markers still read one clock there.
 
-**Amended in its dot sentence by [ADR 0097](0136-a-bots-screen-is-the-list-of-its-chats.md)**
+**Amended in its dot sentence**
 (2026-11-04): the three are one timeline in the gaps between Main's messages too, not only at the
 foot, and a divider is an entry of the flow rather than something drawn inside a message's row.
 Where the foot ends and each item is anchored stand as this ADR decided.

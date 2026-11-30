@@ -686,7 +686,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # A room's own pin and archive, kept in this plugin's chat store and laid over
                     # the room it projects (rooms.carrying_marks, ADR 0157). An app older than this
                     # row posts no mark record, so a room's pin stays on the device that made it,
-                    # exactly as it did before the record existed (ADR 0121).
+                    # exactly as it did before the record existed (ADR 0157).
                     "room_marks",
                     # A chat's and a run's archive written into Hermes's own ``sessions.archived``
                     # flag (`POST chats/{id}/archived`), so archiving here leaves `hermes sessions
@@ -1417,7 +1417,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         One door for both routes, so a read and a merge can never answer a different list. A room's
         mark record is no chat (chats.carries_room_marks): answered as one it would be an untitled row
         in every list. The projection is written last — a room's row is a read of the Host's room,
-        never a stored chat (ADR 0116), and the Host's own fields on it stay the Host's (ADR 0121).
+        never a stored chat (ADR 0116), and the Host's own fields on it stay the Host's (ADR 0157).
 
         Hermes's own archive flag is laid over the answer, read once per request: a chat archived on
         the Dashboard leaves this list and an unarchive there brings it back, since a chat's archive

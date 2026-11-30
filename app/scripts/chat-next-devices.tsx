@@ -2,7 +2,7 @@
  * What the chat-next tests drive a device with. A device is its own mount of the page with its own
  * state; the host (`chat-next-host.ts`) is the only thing devices share.
  *
- * Each device keeps its own database, as each device in the world does (ADR 0065); a reload is the
+ * Each device keeps its own database, as each device in the world does (ADR 0110); a reload is the
  * page opened again on the same one (`{ database: device.database }`).
  *
  * The contract the page is held to: a composer (`[data-composer]`, its send button `[data-send]`),

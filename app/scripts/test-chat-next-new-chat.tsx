@@ -1,5 +1,5 @@
 /**
- * A chat with no record yet (ADR 0065): the address has no id and the active bot can be called, so
+ * A chat with no record yet (ADR 0110): the address has no id and the active bot can be called, so
  * chat-next draws its blank surface — the bot's face, an empty thread and the app's own composer.
  * Nothing is written on mount, and the first send makes the chat and hands the message to the
  * thread, which sends it as its first turn.

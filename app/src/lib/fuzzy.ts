@@ -1,5 +1,5 @@
 /**
- * Code's search: forgiving of what a reader half-remembers rather than a query language (ADR 0093).
+ * Code's search: forgiving of what a reader half-remembers rather than a query language (ADR 0097).
  * A query matches a row when its letters appear in order anywhere in the row's own words — so
  * `authref` finds `auth-refactor` — and a contiguous hit ranks above a scattered one, so a list
  * narrowed by a query keeps a useful order without the sort being rewritten underneath it.

@@ -1,5 +1,5 @@
 // A long chat opened on chat-next is drawn from its newest page at once, and the older pages are read
-// after it and put above (ADR 0065). What a DOM without a layout cannot say is whether the reader
+// after it and put above (ADR 0110). What a DOM without a layout cannot say is whether the reader
 // stays where they are while rows arrive above them: a reader at the end still has the newest reply
 // on the same line of the pane, a reader up in the thread still has the line they were reading on
 // the same line, and the loader, over the pane while pages are read, is never part of the thread's

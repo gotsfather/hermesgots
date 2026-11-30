@@ -2,12 +2,12 @@
 
 **Superseded in its sign by [ADR 0092](0092-a-work-row-carries-no-leading-sign.md)**: a work row carries no sign at its start any more — no spinner, no failure mark, no reserved box — and says it is working by pulsing its own words. What this ADR says about the status line, and about the reason standing under the row it explains, still stands.
 
-**Supersedes [ADR 0061](0064-a-work-row-turns-a-spinner-and-wears-its-mark-again.md) and
-[ADR 0062](0062-a-work-row-wears-no-mark-and-the-status-line-loads.md)** — all of 0061, and 0062's
+**Supersedes the record that took the spinner off a work row, and
+[ADR 0062](0062-a-work-row-wears-no-mark-and-the-status-line-loads.md)** — all of that record, and 0062's
 mark-free row with it. What 0062 decided about the status line's words, its colour and its waiting
 state stands; its "on that one row only" does not, since the rows turn one again.
 
-ADR 0061 took the spinner off every row a reply draws for its own work and put the movement into the
+The earlier record took the spinner off every row a reply draws for its own work and put the movement into the
 row's words instead: a wave travelling through a thought row's label, and through the tool group's
 row while a call ran. ADR 0062 then took the failure mark off those rows too, so the red X a failed
 group wore went with the icon slot and a row could wear no mark at all.
@@ -54,7 +54,7 @@ does not reach it. The wave was the only thing this pair of decisions shared.
 - **Rows with no sign at all, the status line alone moving.** Rejected: while a thought row names the
   thinking the status line says nothing (ADR 0050), so a turn whose thinking is arriving would show
   nothing moving anywhere on the screen.
-- **Take the failed group's words back to 0061's** — the count out of the row's name. Rejected: the
+- **Take the failed group's words back to the earlier row's** — the count out of the row's name. Rejected: the
   name and the reason saying different amounts was the duplication 0062 fixed, and it is not what
   the mark was for.
 

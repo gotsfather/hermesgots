@@ -12,7 +12,7 @@ and v54 removed the copies earlier builds wrote that way.
 
 The store also holds one record per room the reader marked — a pin, an archive and the clock they
 were made at, under the room's own id (``ROOM_MARKS``). That record is never a chat: the Host's room
-has no field for a mark (ADR 0121), so the app keeps the reader's own here, and every read of a chat
+has no field for a mark (ADR 0157), so the app keeps the reader's own here, and every read of a chat
 answers nothing for it (ADR 0157).
 
 A chat's and a run's archive is not this store's to decide: it is Hermes's own ``sessions.archived``
@@ -49,7 +49,7 @@ MAX_VALUE_BYTES = 64 * 1024
 
 # The one key a record carries when it is not a chat at all: a room's pin, its archive and the clock
 # they were made at. A room's marks are the reader's own, kept in this store because the Host's room
-# has no field for them (ADR 0121), so the app posts one such record per marked room under the room's
+# has no field for them (ADR 0157), so the app posts one such record per marked room under the room's
 # own id and every read of a chat has to know it for what it is (ADR 0157).
 ROOM_MARKS = "roomMarks"
 

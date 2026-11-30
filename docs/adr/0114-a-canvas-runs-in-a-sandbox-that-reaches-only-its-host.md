@@ -1,6 +1,6 @@
 # A canvas runs in a sandbox that reaches only its host, and declares the tools it calls
 
-**Supersedes [ADR 0102](0114-a-canvas-runs-in-a-sandbox-that-reaches-only-its-host.md)**
+**Supersedes the record that let an app's consent be read off its own source**
 (2026-11-07, #920).
 
 A canvas is JavaScript a model wrote. A static scan can't contain that code, because `eval`, `atob`
@@ -40,7 +40,7 @@ host is the only door out of it:
   carries the epoch of the page that asked, so a reply can only settle a promise of the page it
   answers.
 
-**Consent is declared, not derived.** ADR 0102 read an app's tools off its source, which openui-lang
+**Consent is declared, not derived.** The earlier rule read an app's tools off its source, which openui-lang
 allowed and JavaScript doesn't: the parser reported every call, so an app could not call something it
 never wrote. A canvas's bot declares its tools as an argument when it writes a version, and the host
 stores the list with that version. A call outside the list is refused. The first call of a declared
@@ -50,7 +50,7 @@ rejected alternative was a list inside the HTML, which any find-and-replace edit
 anyone noticing.
 
 **The four host shapes stay free.** A canvas reads usage, routines, projects and sessions without
-declaring or asking, as ADR 0102 had them; the user chose this. The consequence is that any canvas can
+declaring or asking, as the earlier rule had them; the user chose this. The consequence is that any canvas can
 read the user's chat titles, and one granted an outbound tool could pass them on.
 
 **The canvas's own data is free too, and capped.** A page's `data.put` and `data.remove` write the

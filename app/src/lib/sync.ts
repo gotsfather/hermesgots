@@ -666,7 +666,7 @@ async function localChats(
 /**
  * The one record a room posts into its Host's chat store, or nothing: the room of a row this bot's
  * roster does not seat is no bot's to carry, and a room the reader has never marked has no mark to
- * send (ADR 0121).
+ * send (ADR 0157).
  *
  * It is written at the clock of the mark, so the store keeps the newest record it is given, and under
  * the room's own id, so the plugin can lay it back over the room it projects (ADR 0157). It names no
@@ -721,7 +721,7 @@ async function applyChats(profileId: string, pull: [string, Entry<SyncedValue>][
     // land through another (ADR 0115).
     if (existing && !existing.room && existing.profileId !== profileId) continue
     // A room's record is a row of its own kind: its clock, its name and its roster are the Host's,
-    // and the rest of the row is this device's (ADR 0121, ADR 0123), so it goes through the one
+    // and the rest of the row is this device's (ADR 0157, ADR 0123), so it goes through the one
     // writer that knows which fields a record may say.
     if (existing?.room ?? entry.value?.room) {
       await writeRoomRow(id, entry, profileId)
@@ -774,7 +774,7 @@ async function settleChatTombstones(profileId: string, merged: Doc<SyncedValue>)
 async function mergePluginChats(profile: Profile) {
   // The two features one merge reads: whether a saved draft may travel, and whether the plugin can lay
   // a room's marks back over the room they belong to. Without the second it may store a record but not
-  // read one, so a room's pin stays on the device that made it, exactly as ADR 0121 has it.
+  // read one, so a room's pin stays on the device that made it, exactly as ADR 0157 has it.
   const [drafts, marks] = await Promise.all([
     hasPluginFeature(profile, "draft_text"),
     hasPluginFeature(profile, "room_marks"),
@@ -786,7 +786,7 @@ async function mergePluginChats(profile: Profile) {
     // A room the Host has retired is gone whatever clock this device marked it at: a deletion is a room
     // taken away, not a room with new marks, so it is nothing for a mark's clock to out-rank. Left in,
     // a mark made after the Host's disband would shadow the deletion on every merge and stand a row
-    // here for a room nothing owns (ADR 0157; ADR 0121's row carried no record that could).
+    // here for a room nothing owns (ADR 0157; the earlier row carried no record that could).
     if (marks)
       for (const id of Object.keys(merged))
         if (merged[id].deleted && local[id]?.value?.roomMarks) delete local[id]

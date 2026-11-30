@@ -778,7 +778,7 @@ interface ThreadOptions {
   pollMs?: number
   idleMs?: number
   stallMs?: number
-  /** The device's database; a test gives each device its own (ADR 0065). */
+  /** The device's database; a test gives each device its own (ADR 0110). */
   database?: SessionDb
   /** The host says a compaction took rows out of this chat: the only word on the archive (ADR 0058). */
   compacted?: boolean

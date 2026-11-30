@@ -1,5 +1,5 @@
 /**
- * A project session before it is sent in, on chat-next (ADR 0065) and on the current screen alike:
+ * A project session before it is sent in, on chat-next (ADR 0110) and on the current screen alike:
  * the bot and the repos it will work in said in its place, a way back to Code, and a session left
  * with nothing sent in not kept — deleted, or kept as a draft when something was typed.
  */

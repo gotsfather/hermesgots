@@ -257,7 +257,7 @@ interface ChatPageProps {
 }
 
 /**
- * The chat on screen, on chat-next when its bot can be called (ADR 0065) and on the current screen
+ * The chat on screen, on chat-next when its bot can be called (ADR 0110) and on the current screen
  * otherwise — a chat whose bot has no address or no key. A new chat with a bot it can call opens on
  * chat-next's blank surface, which makes the record on its first send. The choice is one string, so
  * a write to the chat that changes nothing about it draws nothing again.

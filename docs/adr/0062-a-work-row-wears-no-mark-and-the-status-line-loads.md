@@ -1,12 +1,12 @@
 # A work row wears no mark and the status line loads
 
-**Superseded in its mark-free row and in what it says about 0061's wave, by
+**Superseded in its mark-free row and in what it says about the earlier record's wave, by
 [ADR 0064](0064-a-work-row-turns-a-spinner-and-wears-its-mark-again.md)**: a work row turns a spinner
 ahead of its label again, a failed group wears its X with the reason dented under it, and the wave
 this ADR kept standing (below, and in its consequences) is gone. What this ADR decided about the
 status line stands.
 
-ADR 0061 took the spinner off every row a reply draws and gave the row's own words the movement
+The earlier record took the spinner off every row a reply draws and gave the row's own words the movement
 instead: a wave on a thought row's label, on the tool group's row while a call ran, and a typed
 label on the status line under the reply. It put the wave in the right place — the words that say
 what the work is doing — and it took the line under the reply one step too far, where a sentence
@@ -72,7 +72,7 @@ never changes colour by the place it lands.
 - `thinking-line`'s e2e leg no longer measures a held box, because there is no typing left to hold
   still: it asserts the words land whole with a loader beside them, and reports the colour the line
   works in.
-- ADR 0061's wave stands; its status-line sentence does not. ADR 0058's dent sentence goes for the
+- The earlier record's wave stands; its status-line sentence does not. ADR 0058's dent sentence goes for the
   same reason its dent did.
 - A reply's own word-by-word reveal (`useReveal`) is untouched: that is the reply arriving, not a
   caption re-spelling itself.

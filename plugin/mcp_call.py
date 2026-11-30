@@ -1,5 +1,5 @@
 """A page's ``Query`` or ``Mutation`` answered by a tool on a local MCP server the profile
-has configured (ADR 0102).
+has configured (ADR 0114).
 
 The plugin carries its own client rather than borrowing Hermes's: Hermes's path asks a person before
 a call and trips a breaker on failures, neither of which an app opening on a phone can answer. A

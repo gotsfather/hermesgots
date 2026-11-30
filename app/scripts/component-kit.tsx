@@ -722,7 +722,7 @@ export const threadCard = (threadId: string) =>
   find(`[data-slot="thread-card"][data-thread="${threadId}"]`)
 /**
  * A chat's flow as rows, in the order it draws them: the scroller's own children, never its spacer.
- * Messages, cards, Moved markers and compaction dividers are all rows of this one list (ADR 0097).
+ * Messages, cards, Moved markers and compaction dividers are all rows of this one list.
  */
 export function flowRows() {
   return [...(find('[data-slot="message-scroller-content"]')?.children ?? [])].filter(

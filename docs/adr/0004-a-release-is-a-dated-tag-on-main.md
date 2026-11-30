@@ -80,7 +80,7 @@ human-facing warning about an out-of-date plugin. The release adds the one check
 
 ## Consequences
 
-- **The flows, end to end.** Working on a change: the diff-gated gates on its pull request (ADR 0002).
+- **The flows, end to end.** Working on a change: the diff-gated gates on its pull request (ADR 0030).
   Merging it to `main`: the whole suite gates it and the app posts a candidate — the development and
   testing state, which is what the tester APKs and `--ref main` installs point at. Cutting a release:
   the checks, the tag, and whatever moved is published — the released state. Nothing between those two

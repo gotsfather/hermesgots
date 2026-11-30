@@ -56,7 +56,7 @@ the one screen a bot's list opens that is not a chat: the bot's routines (ADR 01
 cannot be deleted, and a row that carries it is a chat like any other to everything that draws the list
 (the flag is never read there). It sorts by the same clock as every other chat, wears no mark, and is
 drawn where its last message puts it — the exception Main used to be was a permanent one in a list a
-reader scans (ADR 0120 is where that exception was argued for). Every chat opens on a record now, so
+reader scans (an exception argued for while bot threads were off by default). Every chat opens on a record now, so
 `beginChat` makes a plain chat in both layouts.
 
 **What goes.** `routes/bot-threads.tsx` and its Main redirect; `lib/threads.ts`'s thread half, with
@@ -70,13 +70,13 @@ moved marker and the day heading; and the thread lane's `useBotPane` with its fo
 its cheatsheet row. The pane is the list now (`useBotChatsPane`), so a chat keeps its list beside it
 from 1280px — or from 1024px with the sidebar as a rail — and the chat has the rest.
 
-**What it supersedes.** [ADR 0120](0136-a-bots-screen-is-the-list-of-its-chats.md) — with no threads left to
+**What it supersedes.** The record that kept bot threads off by default — with no threads left to
 start, its switch decides nothing, and its synced `threads` record and clock go with it; the only
 switch that survives is the Developer one that chooses the legacy Recents sidebar, and it chooses a
-layout rather than a chat's rules. [ADR 0113](0136-a-bots-screen-is-the-list-of-its-chats.md) — a
+layout rather than a chat's rules. The record that split a bot's screen into two panes — a
 bot's two panes hold its list and the chat that list opened, so there is no share for a reader to drag
-and no closed lane to remember. [ADR 0097](0136-a-bots-screen-is-the-list-of-its-chats.md)
-— a flow of cards, markers and day headings is a rule for a screen that no longer exists; what a chat
+and no closed lane to remember. The record that made Main a flow of cards, markers and day headings
+— a rule for a screen that no longer exists; what a chat
 draws is its messages, with a compaction's divider above the message it sits over (`lib/chat-flow.ts`),
 and the one-timeline lesson it taught is kept by the flow that remains.
 

@@ -752,7 +752,7 @@ export const caughtUpWithin = (conversationId: string, ms: number) =>
 /**
  * Reads what the plugin holds for a chat beside its transcript, as a catch-up does: at once where the
  * transcript moved, at most every `FOLLOW_UP_MS` otherwise. chat-next asks it after each read it
- * settles (ADR 0065).
+ * settles (ADR 0110).
  */
 export function refreshChatDetails(conversationId: string, moved = true) {
   followUps(conversationId, moved)

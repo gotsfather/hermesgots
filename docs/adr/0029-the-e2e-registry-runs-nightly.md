@@ -7,10 +7,10 @@ covering the screens, routes and state its diff moves — and the whole registry
 `main` (`.github/workflows/e2e-nightly.yml`), skipped when `main` is still the commit the last green
 sweep passed. `pnpm e2e all` by hand is for when someone asks for it.
 
-ADR 0002 rejected a nightly full set while the repository was private, and the reason was its
+ADR 0030 rejected a nightly full set while the repository was private, and the reason was its
 minutes. The repository is public now, so standard GitHub-hosted runners cost nothing, and ADR 0030
 keeps the discipline anyway: the run skips a night `main` didn't move.
-ADR 0002's other objection still holds: a nightly
+ADR 0030's other objection still holds: a nightly
 failure is read a merge after the change that caused it. That is the price, and it's paid only for
 the flows a change didn't think it touched. The flows it did touch were run before it landed.
 

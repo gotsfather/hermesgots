@@ -8,7 +8,7 @@ import { compactionAt, type CompactionMarks } from "./compactions.ts"
  * compaction's divider above the message it sits over and any mark a screen names above the message
  * that followed it. What a screen adds around those entries — Main's cards and moved markers, the day
  * heading over the first thing each day holds — is that screen's decoration, which is why this rule
- * answers entries rather than rows (ADR 0097).
+ * answers entries rather than rows.
  */
 
 /** A compaction's divider, as a flow draws it: the host's own time for it, and the compaction it marks. */

@@ -176,9 +176,8 @@ is installed to do any of it.
 
 ## Further Notes
 
-- ADR 0061, `docs/adr/0064-a-work-row-turns-a-spinner-and-wears-its-mark-again.md`, was the decision
-  this spec built; [ADR 0064](adr/0064-a-work-row-turns-a-spinner-and-wears-its-mark-again.md) supersedes
-  it, and ADR 0062 is the one the status line still follows.
+- [ADR 0064](../adr/0064-a-work-row-turns-a-spinner-and-wears-its-mark-again.md) was the decision
+  this spec built, on the record before it; ADR 0062 is the one the status line still follows.
 - `GLOSSARY.md` gains **Work row**, **Status line** and **Subagent line** and keeps the **Thinking**
   entry saying spinner; **Wave** is gone. AGENTS.md's layout table gains nothing: the sign lives in
   `work-row.tsx`.

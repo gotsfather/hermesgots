@@ -1,6 +1,6 @@
 /**
  * A chat is opened on its newest page, which is drawn at once; the older pages are read after it and
- * go above what is drawn until the chat is whole (ADR 0065). The host can hold a page back, so a
+ * go above what is drawn until the chat is whole (ADR 0110). The host can hold a page back, so a
  * test sees the screen between the pages.
  */
 import assert from "node:assert/strict"

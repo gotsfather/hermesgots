@@ -1221,7 +1221,7 @@ class RoomMarks(unittest.TestCase):
     """A room's own pin and archive, laid over the room and never written into it (ADR 0157).
 
     The record is Gots's, kept in the chat store because the Host's room has no field for a mark
-    (ADR 0121); the room stays the Host's, so the marks are overlaid where it is projected.
+    (ADR 0157); the room stays the Host's, so the marks are overlaid where it is projected.
     """
 
     def projected(self, *room_ids):

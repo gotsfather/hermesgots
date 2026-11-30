@@ -9,9 +9,9 @@ conversation, and the memory this record's landing leaned on is deleted with `li
 landing, the memory behind it and the list control this record put in a chat's bar are gone, and a
 bot's row in the sidebar always draws the list. What this record says about a chat being the root
 stands, and a picked chat is still the app's only entry
-([ADR 0145](0154-a-conversation-sits-one-step-off-its-bot-s-list.md)).
+([ADR 0154](0154-a-conversation-sits-one-step-off-its-bot-s-list.md)).
 
-**Superseded in part by [ADR 0145](0154-a-conversation-sits-one-step-off-its-bot-s-list.md)** (2026-11-11): a row picked from a bot's list opens that chat as the app's only entry, rather than taking the list's own entry and leaving the chat it covered behind — so a picked chat stands at rung 0, and its press is the app's. The rest of what this record says about a picked row stands: the pick is still what makes the chat the bot's chat on screen.
+**Superseded in part by [ADR 0154](0154-a-conversation-sits-one-step-off-its-bot-s-list.md)** (2026-11-11): a row picked from a bot's list opens that chat as the app's only entry, rather than taking the list's own entry and leaving the chat it covered behind — so a picked chat stands at rung 0, and its press is the app's. The rest of what this record says about a picked row stands: the pick is still what makes the chat the bot's chat on screen.
 
 [ADR 0136](0136-a-bots-screen-is-the-list-of-its-chats.md) made a bot's screen the list of its chats
 and opened it on the chat this device was last in there — with the chat standing *on* that list. The

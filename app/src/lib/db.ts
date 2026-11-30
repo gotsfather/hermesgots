@@ -169,7 +169,7 @@ export interface Settings {
  * the `settings` document's `appearance` record and the fingerprint watches them, so this list is
  * the one place that says which fields that record holds. A device switch the account carries
  * without being an Appearance one — Developer's **Chat threads** — rides a record of its own
- * instead, so its clock is its own (ADR 0120).
+ * instead, so its clock is its own.
  */
 export const APPEARANCE_FIELDS = [
   "steerByDefault",
@@ -431,7 +431,7 @@ export interface Conversation {
   roomSeenSeq?: number
   /**
    * When the reader last pinned or archived this **room**, on this device's clock. A room's marks are
-   * the reader's and the Host's room has no field for them (ADR 0121), so they travel as a record of
+   * the reader's and the Host's room has no field for them (ADR 0157), so they travel as a record of
    * their own in the Host's chat store, and this is the clock that record is written at and merged
    * by: one whose mark clock does not beat the row's leaves its marks alone (ADR 0157).
    *
@@ -1069,7 +1069,7 @@ export const DEFAULT_PROFILE = {
 }
 
 /**
- * A row of a Hermes session's transcript as chat-next read it (ADR 0065): `live` from the
+ * A row of a Hermes session's transcript as chat-next read it (ADR 0110): `live` from the
  * transcript, `archive` from the read that holds what a compaction took out of it too. `pos` is the
  * row's place in that read, which is the conversation's order rather than the ids'.
  */
@@ -1156,7 +1156,7 @@ export interface LiveTurn {
   replay?: { calls: number; chars: number }
 }
 
-/** chat-next's tables, so a test can give each device a database of its own (ADR 0065). */
+/** chat-next's tables, so a test can give each device a database of its own (ADR 0110). */
 export const SESSION_STORES = {
   sessionRows: "[session+set+id], [session+set+pos]",
   sessionStates: "session",
@@ -2509,7 +2509,7 @@ export interface RoomRecord {
 /**
  * One room record's value, as the wire spells it: the Host's own fields, and — laid over them where
  * the plugin projects the room rather than written into the Host's room, which has no field for
- * either — the reader's marks and the clock they were last written at (ADR 0121, ADR 0157). All four
+ * either — the reader's marks and the clock they were last written at (ADR 0157). All four
  * marks are the record's to name, and they land together.
  *
  * This is the record's shape and not the row's: `writeRoomRow` maps it onto `Conversation`, whose own
