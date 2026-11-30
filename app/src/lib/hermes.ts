@@ -2938,33 +2938,25 @@ export async function installGalleryCanvas(config: HermesConfig, profileId: stri
   return body?.canvas as Record<string, unknown> | undefined
 }
 
-/** What the Gallery holds for a canvas installed from it: the version here, whether the store still
- * lists it, and — where it has moved on — the version it would take and the plugin that one needs. */
+/** Where the Gallery has moved on from an installed canvas: the version it would take and, where
+ * that one needs a newer plugin, which. Both are absent while the store is no further ahead. */
 export type CanvasUpdateCheck = {
-  current: string
-  listed: boolean
   latest?: string
   needs?: string
 }
 
-/** Whether the Gallery holds a newer version of an installed canvas (`canvas_gallery_updates`). */
-export async function checkCanvasUpdate(config: HermesConfig, id: string, signal?: AbortSignal) {
+export async function checkCanvasUpdate(config: HermesConfig, id: string, signal: AbortSignal) {
   const response = await request(`${canvasRoot(config, id)}/update`, {
     headers: headers(config),
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(GALLERY_READ_TIMEOUT_MS)])
-      : AbortSignal.timeout(GALLERY_READ_TIMEOUT_MS),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(GALLERY_READ_TIMEOUT_MS)]),
   })
   const body = await response.json()
   return {
-    current: String(body?.current ?? ""),
-    listed: Boolean(body?.listed),
     ...(typeof body?.latest === "string" ? { latest: body.latest } : {}),
     ...(typeof body?.needs === "string" ? { needs: body.needs } : {}),
   } satisfies CanvasUpdateCheck
 }
 
-/** Writes the Gallery's newer page as the canvas's next version, and answers the canvas as it is. */
 export async function updateCanvasFromGallery(config: HermesConfig, id: string) {
   const response = await request(`${canvasRoot(config, id)}/update?docs=none`, {
     method: "POST",

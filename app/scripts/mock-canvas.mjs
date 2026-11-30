@@ -556,6 +556,27 @@ const GALLERY = [
   },
 ]
 
+/** A newer version the store has published since the mock started, by slug (`POST /__mock/gallery`),
+ * laid over the seeded entry so a flow's publish never outlives it. */
+const PUBLISHED = new Map()
+const listed = (slug) => {
+  const entry = GALLERY.find((one) => one.slug === slug)
+  return entry && { ...entry, ...(PUBLISHED.get(slug) ?? {}) }
+}
+/** The store's rule for a version being past another (`canvas_transfer.is_newer`): by number where
+ * both read as one, else wherever they differ. */
+const versionTuple = (value) => {
+  const found = /^(\d+)\.(\d+)\.(\d+)/.exec(String(value).trim())
+  return found ? found.slice(1).map(Number) : null
+}
+const isNewer = (latest, current) => {
+  const ahead = versionTuple(latest)
+  const held = versionTuple(current)
+  if (!ahead || !held) return latest !== current
+  for (let at = 0; at < 3; at += 1) if (ahead[at] !== held[at]) return ahead[at] > held[at]
+  return false
+}
+
 export async function handleCanvas(
   req,
   res,
@@ -602,13 +623,16 @@ export async function handleCanvas(
   if (path === "/api/plugins/gots/gallery") {
     json(res, 200, {
       object: "gots.gallery",
-      canvases: GALLERY.map(({ html: _, ...entry }) => entry),
+      canvases: GALLERY.map(({ slug }) => {
+        const { html: _, ...entry } = listed(slug)
+        return entry
+      }),
     })
     return true
   }
   if (path === "/api/plugins/gots/gallery/install" && req.method === "POST") {
     const body = await readBody(req)
-    const entry = GALLERY.find((one) => one.slug === body?.slug)
+    const entry = listed(body?.slug)
     if (!entry) return (fail(404, "The Gallery has no canvas by that name."), true)
     json(res, 201, {
       object: "gots.canvas",
@@ -626,13 +650,19 @@ export async function handleCanvas(
     return true
   }
   // The store moving on, for a flow or a screenshot: `{ slug, version }` publishes a newer version
-  // of that entry, which an installed copy is then offered.
+  // of that entry, which an installed copy is then offered, and `{ slug, version: null }` puts the
+  // seeded entry back.
   if (path === "/__mock/gallery" && req.method === "POST") {
     const body = (await readBody(req)) ?? {}
     const entry = GALLERY.find((one) => one.slug === body.slug)
-    if (!entry || typeof body.version !== "string") return (fail(400, "Name a slug and a version."), true)
-    entry.version = body.version
-    entry.html = GALLERY_PAGE(entry.title, `Version ${body.version}.`)
+    if (!entry || (body.version !== null && typeof body.version !== "string"))
+      return (fail(400, "Name a slug and a version, or null to reset it."), true)
+    if (body.version === null) PUBLISHED.delete(entry.slug)
+    else
+      PUBLISHED.set(entry.slug, {
+        version: body.version,
+        html: GALLERY_PAGE(entry.title, `Version ${body.version}.`),
+      })
     json(res, 200, { ok: true })
     return true
   }
@@ -645,8 +675,8 @@ export async function handleCanvas(
     const canvas = canvases.get(decodeURIComponent(updating[1]))
     if (!canvas) return (fail(404, "There is no such canvas."), true)
     if (!canvas.source) return (fail(409, "This canvas didn't come from the Gallery."), true)
-    const entry = GALLERY.find((one) => one.slug === canvas.source.slug)
-    const moved = entry && entry.version !== canvas.source.version
+    const entry = listed(canvas.source.slug)
+    const moved = entry && isNewer(entry.version, canvas.source.version)
     if (req.method !== "POST") {
       json(res, 200, {
         object: "gots.canvas_update",
@@ -682,6 +712,9 @@ export async function handleCanvas(
         at: canvas.at,
         created_at: canvas.at,
       })
+      canvas.buildRows = canvas.buildRows.filter(
+        (row) => !(row.restored_from || row.updated_to) || row.version > canvas.version - KEEP,
+      )
     }
     noteEvent("canvas", canvas.session_id)
     const answer = full(canvas)
@@ -1074,7 +1107,7 @@ export async function handleCanvas(
         created_at: canvas.at,
       })
       canvas.buildRows = canvas.buildRows.filter(
-        (row) => !row.restored_from || row.version > canvas.version - KEEP,
+        (row) => !(row.restored_from || row.updated_to) || row.version > canvas.version - KEEP,
       )
     }
     noteEvent("canvas", canvas.session_id)

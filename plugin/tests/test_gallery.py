@@ -267,10 +267,68 @@ class GalleryTest(unittest.TestCase):
         self.assertEqual(caught.exception.status, 409)
 
     def test_newer_reads_numbers_and_falls_back_to_difference(self) -> None:
-        self.assertTrue(gallery.newer("1.10.0", "1.9.0"))
-        self.assertFalse(gallery.newer("1.0.0", "1.0.0"))
-        self.assertFalse(gallery.newer("0.9.0", "1.0.0"))
-        self.assertTrue(gallery.newer("spring", "winter"))
+        self.assertTrue(canvas_transfer.is_newer("1.10.0", "1.9.0"))
+        self.assertFalse(canvas_transfer.is_newer("1.0.0", "1.0.0"))
+        self.assertFalse(canvas_transfer.is_newer("0.9.0", "1.0.0"))
+        self.assertTrue(canvas_transfer.is_newer("spring", "winter"))
+
+    def test_a_needed_plugin_is_refused_in_words_that_fit_install_and_update_alike(self) -> None:
+        made = self.install()
+        self.republish("2.0.0", requires={"plugin": "99.0.0"})
+        with self.assertRaises(canvases.CanvasError) as caught:
+            gallery.update(self.path, made["id"], VERSION)
+        self.assertIn("Update the bot's plugin, then try again.", str(caught.exception))
+
+    def test_check_says_a_slug_the_store_dropped_is_no_longer_listed(self) -> None:
+        made = self.install()
+        self.files[f"{ROOT}/main/index.json"] = json.dumps(
+            {"format": 1, "commit": COMMIT, "canvases": []}
+        ).encode()
+        gallery.forget()
+        self.assertEqual(
+            gallery.check(self.path, made["id"], VERSION), {"current": "1.0.0", "listed": False}
+        )
+        with self.assertRaises(canvases.CanvasError) as caught:
+            gallery.update(self.path, made["id"], VERSION)
+        self.assertEqual(caught.exception.status, 404)
+
+    def test_a_canvas_from_another_store_is_neither_checked_nor_updated_here(self) -> None:
+        made = self.install()
+        self.republish("1.1.0")
+        with mock.patch.object(gallery, "root", lambda: "https://other.test/raw"):
+            self.files["https://other.test/raw/main/index.json"] = self.files[
+                f"{ROOT}/main/index.json"
+            ]
+            gallery.forget()
+            self.assertFalse(gallery.check(self.path, made["id"], VERSION)["listed"])
+            with self.assertRaises(canvases.CanvasError) as caught:
+                gallery.update(self.path, made["id"], VERSION)
+        self.assertEqual(caught.exception.status, 409)
+
+    def test_an_update_scans_the_page_whatever_read_it(self) -> None:
+        made = self.install()
+        source = {"store": ROOT, "slug": "habit-tracker", "version": "1.1.0", "commit": "b" * 40}
+        with self.assertRaises(canvases.CanvasError):
+            canvases.take_update(
+                self.path,
+                made["id"],
+                html="x" * (canvases.MAX_BYTES + 1),
+                tools=[],
+                source=source,
+                expected=canvases.source(self.path, made["id"]),
+            )
+        self.assertEqual(canvases.record(self.path, made["id"])["version"], 1)
+
+    def test_the_lane_keeps_an_update_line_only_while_its_version_is_kept(self) -> None:
+        made = self.install()
+        with mock.patch.object(canvases, "KEEP_VERSIONS", 2):
+            for minor in (1, 2, 3, 4):
+                self.republish(f"1.{minor}.0")
+                gallery.update(self.path, made["id"], VERSION)
+        kept = sorted(
+            row["version"] for row in builds.builds_of(self.path, made["id"]) if row.get("updated_to")
+        )
+        self.assertEqual(kept, [4, 5])
 
 
 if __name__ == "__main__":

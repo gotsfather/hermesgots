@@ -180,10 +180,7 @@ export interface Canvas {
    * until the reader trusts the canvas (`updateCanvas(id, { foreign: false })`).
    */
   foreign?: boolean
-  /**
-   * Where a canvas installed from the Gallery came from: the store's entry and the version it took.
-   * Absent for every other canvas, which no Gallery can update.
-   */
+  /** Where a canvas installed from the Gallery came from. Absent for every other canvas. */
   source?: CanvasSource
   /**
    * The build this canvas has open, where it has one: its session, whose transcript is the work the
@@ -306,15 +303,12 @@ function buildRowOf(raw: Record<string, unknown>): CanvasLaneRow | undefined {
   const id = typeof raw.id === "string" ? raw.id : ""
   if (!id) return undefined
   const at = typeof raw.at === "number" ? raw.at : 0
-  if (typeof raw.restored_from === "number") {
-    return typeof raw.version === "number"
-      ? { kind: "restore", id, version: raw.version, restoredFrom: raw.restored_from, at }
-      : undefined
+  const number = typeof raw.version === "number" ? raw.version : undefined
+  if (number !== undefined && typeof raw.restored_from === "number") {
+    return { kind: "restore", id, version: number, restoredFrom: raw.restored_from, at }
   }
-  if (typeof raw.updated_to === "string") {
-    return typeof raw.version === "number"
-      ? { kind: "update", id, version: raw.version, updatedTo: raw.updated_to, at }
-      : undefined
+  if (number !== undefined && typeof raw.updated_to === "string") {
+    return { kind: "update", id, version: number, updatedTo: raw.updated_to, at }
   }
   const session = typeof raw.session === "string" ? raw.session : ""
   if (!session) return undefined
@@ -330,7 +324,7 @@ function buildRowOf(raw: Record<string, unknown>): CanvasLaneRow | undefined {
       : [],
     ...(typeof raw.summary === "string" && raw.summary ? { summary: raw.summary } : {}),
     ...(typeof raw.flag === "string" ? { flag: raw.flag } : {}),
-    ...(typeof raw.version === "number" ? { version: raw.version } : {}),
+    ...(number !== undefined ? { version: number } : {}),
     ...(steps ? { steps } : {}),
     at,
   }
@@ -515,16 +509,24 @@ function toCanvas(raw: Record<string, unknown>, profileId: string): Canvas {
   }
 }
 
-/** A Gallery canvas's provenance, as the host keeps it on the record. */
+/** A Gallery canvas's provenance as the host keeps it: the store it came from, its entry's slug and
+ * version, and the commit those bytes were checked at. */
 export interface CanvasSource {
+  store: string
   slug: string
   version: string
+  commit: string
 }
 
 function sourceOf(raw: unknown): CanvasSource | undefined {
   if (!raw || typeof raw !== "object") return undefined
-  const { slug, version } = raw as Record<string, unknown>
-  return typeof slug === "string" && typeof version === "string" ? { slug, version } : undefined
+  const { store, slug, version, commit } = raw as Record<string, unknown>
+  return typeof store === "string" &&
+    typeof slug === "string" &&
+    typeof version === "string" &&
+    typeof commit === "string"
+    ? { store, slug, version, commit }
+    : undefined
 }
 
 /** The open build a host's read answers, or nothing for a canvas with no build going. */
@@ -867,10 +869,18 @@ export async function restoreCanvas(id: string, version: number) {
  * What the Gallery holds for an installed canvas, from the index the host keeps: refused quietly
  * where the bot is away, since nothing on screen asked for it.
  */
-export async function checkGalleryUpdate(id: string): Promise<CanvasUpdateCheck> {
-  const { value } = await withHost(id, (bot) => checkCanvasUpdate(bot, id), CANVAS_UNREACHABLE, {
-    quiet: true,
-  })
+export async function checkGalleryUpdate(
+  id: string,
+  signal: AbortSignal,
+): Promise<CanvasUpdateCheck> {
+  const { value } = await withHost(
+    id,
+    (bot) => checkCanvasUpdate(bot, id, signal),
+    CANVAS_UNREACHABLE,
+    {
+      quiet: true,
+    },
+  )
   return value
 }
 

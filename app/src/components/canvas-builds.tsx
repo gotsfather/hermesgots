@@ -250,7 +250,7 @@ function CurrentTag() {
  * so there is no build to show, only the version it made — which carries the Current mark while it
  * is drawn.
  */
-function RestoreLine({
+function VersionLine({
   row,
   current,
 }: {
@@ -406,8 +406,8 @@ export function CanvasBuildsView({ waiting, composer, streaming, queue, send }: 
             </p>
           ) : null}
           {lane.rows.map((row) =>
-            row.kind !== "build" ? (
-              <RestoreLine key={row.id} row={row} current={row.version === lane.drawn} />
+            row.kind === "restore" || row.kind === "update" ? (
+              <VersionLine key={row.id} row={row} current={row.version === lane.drawn} />
             ) : (
               <BuildBlock
                 key={row.id}

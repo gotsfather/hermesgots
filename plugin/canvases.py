@@ -64,7 +64,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional, TypedDict
 
 from . import (
     canvas_docs,
@@ -550,6 +550,16 @@ def warnings(html: Any) -> List[str]:
 
 # --- the record ----------------------------------------------------------------------------------
 
+class GallerySource(TypedDict):
+    """Where a Gallery canvas's page came from: the store's root, the entry's slug, the version it
+    took and the commit those bytes were checked at (gallery.py writes it, ADR 0181)."""
+
+    store: str
+    slug: str
+    version: str
+    commit: str
+
+
 _COLUMNS = (
     "id",
     "title",
@@ -574,8 +584,8 @@ _COLUMNS = (
     # after a build edits the page, since the code it came with is still in it, until the user says
     # they trust it (`update`).
     "foreign_page",
-    # Where a Gallery canvas came from (gallery.py): ``{store, slug, version, commit}``, or null for a
-    # canvas its bot wrote or a file brought in.
+    # Where a Gallery canvas came from (``GallerySource``), or null for a canvas its bot wrote or a
+    # file brought in.
     "source",
     "at",
     "created_at",
@@ -629,6 +639,25 @@ def record(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
         return _record(conn, canvas_id)
     finally:
         conn.close()
+
+
+def source(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
+    """Where a canvas's page came from in the Gallery, read on its own and not with its record.
+
+    None where no canvas is that one, and an empty dict for a canvas that was not installed from the
+    Gallery. A column read of its own for the reason ``building`` is: the record carries the tile's
+    picture, and a check or an update has no use for it.
+    """
+    if not canvas_id or not path.exists():
+        return None
+    conn = connect(path)
+    try:
+        row = conn.execute("SELECT source FROM canvases WHERE id = ?", (canvas_id,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return None
+    return json.loads(row[0]) if row[0] else {}
 
 
 def building(path: Path, canvas_id: str) -> bool:
@@ -1407,18 +1436,22 @@ def take_update(
 ) -> Dict[str, Any]:
     """A newer Gallery page written as the canvas's next version, and the canvas as it now is.
 
-    The page was checked by the import's own reader before this is called. The canvas is foreign
-    again, since the code it now runs is code nobody here has read; its title, picture, data and
-    memory stay the user's. Refused while a build is open, as a restore is, and where the record's
-    source moved since the caller read it (``expected``), so two updates can't both land.
+    The page is scanned here, as ``write`` scans one, so this seam's promise doesn't rest on its
+    caller having read the package first. The canvas is foreign again, since the code it now runs
+    is code nobody here has read; its title, picture, data and memory stay the user's. Refused
+    while a build is open, as a restore is, and where the record's source moved since the caller
+    read it (``expected``), so two updates can't both land.
     """
     from . import builds as _builds
 
+    scan(html)
     with _writing(path) as conn:
         now = int(time.time() * 1000)
         found = _record(conn, canvas_id)
         if found is None:
             raise CanvasError("There is no such canvas.", 404)
+        if not found["source"]:
+            raise CanvasError("This canvas didn't come from the Gallery.", 409)
         if found["source"] != expected:
             raise CanvasError("This canvas changed while it was being updated. Try again.", 409)
         if _builds.has_open(conn, canvas_id):
@@ -1507,12 +1540,14 @@ def update(path: Path, canvas_id: str, body: Any) -> Dict[str, Any]:
         )
     changes: Dict[str, Any] = {}
     if "foreign" in body:
-        # The user's "Trust this canvas": a mark only the page's arrival sets, and only the user
+        # The user's "Trust this canvas": a mark only a page's arrival sets — an import
+        # (``canvas_transfer.import_``) or a Gallery update (``take_update``) — and only the user
         # takes away. Setting it from here would let any device fold a canvas back into the tighter
         # policy, which is harmless, but it would also be a second way in that nothing needs.
         if body["foreign"] is not False:
             raise CanvasError(
-                "A canvas becomes foreign only when it is imported; trusting one is foreign false."
+                "A canvas becomes foreign only when a page arrives from outside, by an import or a "
+                "Gallery update; trusting one is foreign false."
             )
         changes["foreign_page"] = 0
     if "title" in body:

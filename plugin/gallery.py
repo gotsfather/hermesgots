@@ -160,7 +160,13 @@ def parse_index(raw: bytes) -> Dict[str, Any]:
     return {"commit": commit, "canvases": entries, "pins": pins}
 
 
-def index(fresh: bool = False) -> Dict[str, Any]:
+def index(fresh: bool = False, within: Optional[float] = None) -> Dict[str, Any]:
+    """The store's index, from the hour's cache unless ``fresh`` asks for it read again.
+
+    ``within`` is the longest a held index may be, in seconds, for a caller that wants it newer than
+    the hour's without paying for a read the last one just made; a held failure still stands for its
+    own short while, which ``fresh`` is the one way past.
+    """
     base = root()
     with _lock:
         flight = _flights.setdefault(base, threading.Lock())
@@ -169,7 +175,7 @@ def index(fresh: bool = False) -> Dict[str, Any]:
             held = _cache.get(base)
         if held and not fresh:
             age = time.monotonic() - held[0]
-            if held[1] is not None and age < INDEX_TTL_S:
+            if held[1] is not None and age < (INDEX_TTL_S if within is None else within):
                 return {**held[1], "base": base}
             if held[2] is not None and age < FAILURE_TTL_S:
                 raise held[2]
@@ -187,7 +193,7 @@ def index(fresh: bool = False) -> Dict[str, Any]:
 def listing(plugin_version: str) -> Dict[str, Any]:
     rows = []
     for entry in index()["canvases"]:
-        needs = canvas_transfer.needs_newer(entry["requires"].get("plugin"), plugin_version)
+        needs = _needs(entry, plugin_version)
         rows.append({**entry, **({"needs": needs} if needs else {})})
     return {"canvases": rows}
 
@@ -214,12 +220,17 @@ def _find(held: Dict[str, Any], slug: str) -> Optional[Dict[str, Any]]:
     return next((one for one in held["canvases"] if one["slug"] == slug), None)
 
 
-def _refuse_newer(entry: Dict[str, Any], plugin_version: str, verb: str) -> None:
-    needs = canvas_transfer.needs_newer(entry["requires"].get("plugin"), plugin_version)
+def _needs(entry: Dict[str, Any], plugin_version: str) -> Optional[str]:
+    """The plugin version an entry needs where this host's is older, else None."""
+    return canvas_transfer.needs_newer(entry["requires"].get("plugin"), plugin_version)
+
+
+def _refuse_newer(entry: Dict[str, Any], plugin_version: str) -> None:
+    needs = _needs(entry, plugin_version)
     if needs:
         raise CanvasError(
             f"This canvas needs plugin {needs} or newer, and this bot runs {plugin_version}. "
-            f"Update the bot's plugin and {verb} it again."
+            "Update the bot's plugin, then try again."
         )
 
 
@@ -231,21 +242,13 @@ def _package(held: Dict[str, Any], entry: Dict[str, Any]) -> Any:
     return package_of(entry, held["pins"][slug], raw)
 
 
-def _source(held: Dict[str, Any], entry: Dict[str, Any]) -> Dict[str, Any]:
+def _source(held: Dict[str, Any], entry: Dict[str, Any]) -> canvases.GallerySource:
     return {
         "store": held["base"],
         "slug": entry["slug"],
         "version": entry["version"],
         "commit": held["commit"],
     }
-
-
-def newer(latest: str, current: str) -> bool:
-    """Whether the store's ``latest`` version is past ``current``: by number where both read as
-    one, and otherwise wherever they differ, since the store refuses a changed package that keeps
-    its version."""
-    ahead, held = canvas_transfer._version_tuple(latest), canvas_transfer._version_tuple(current)
-    return ahead > held if ahead and held else latest != current
 
 
 def install(path: Path, *, bot_id: Optional[str], slug: Any, plugin_version: str) -> Dict[str, Any]:
@@ -260,7 +263,7 @@ def install(path: Path, *, bot_id: Optional[str], slug: Any, plugin_version: str
     entry = _find(held, slug)
     if entry is None:
         raise CanvasError("The Gallery has no canvas by that name.", 404)
-    _refuse_newer(entry, plugin_version, "install")
+    _refuse_newer(entry, plugin_version)
     return canvas_transfer.import_(
         path,
         bot_id=bot_id,
@@ -271,10 +274,9 @@ def install(path: Path, *, bot_id: Optional[str], slug: Any, plugin_version: str
 
 
 def _installed(path: Path, canvas_id: str) -> Dict[str, Any]:
-    found = canvases.record(path, canvas_id)
-    if found is None:
+    source = canvases.source(path, canvas_id)
+    if source is None:
         raise CanvasError("There is no such canvas.", 404)
-    source = found.get("source")
     if not source:
         raise CanvasError("This canvas didn't come from the Gallery.", 409)
     return source
@@ -287,11 +289,12 @@ def check(path: Path, canvas_id: str, plugin_version: str) -> Dict[str, Any]:
     the plugin that one needs. A slug the store no longer lists says so rather than offering nothing.
     """
     source = _installed(path, canvas_id)
-    entry = _find(index(), source["slug"])
+    held = index()
+    entry = _find(held, source["slug"]) if source.get("store") == held["base"] else None
     answer: Dict[str, Any] = {"current": source["version"], "listed": entry is not None}
-    if entry and newer(entry["version"], source["version"]):
+    if entry and canvas_transfer.is_newer(entry["version"], source["version"]):
         answer["latest"] = entry["version"]
-        needs = canvas_transfer.needs_newer(entry["requires"].get("plugin"), plugin_version)
+        needs = _needs(entry, plugin_version)
         if needs:
             answer["needs"] = needs
     return answer
@@ -305,13 +308,15 @@ def update(path: Path, canvas_id: str, plugin_version: str) -> Dict[str, Any]:
     and Undo takes the page back.
     """
     source = _installed(path, canvas_id)
-    held = index(fresh=True)
+    held = index(within=FAILURE_TTL_S)
+    if source.get("store") != held["base"]:
+        raise CanvasError("This canvas came from another Gallery store than this host reads.", 409)
     entry = _find(held, source["slug"])
     if entry is None:
         raise CanvasError("The Gallery no longer lists this canvas.", 404)
-    if not newer(entry["version"], source["version"]):
+    if not canvas_transfer.is_newer(entry["version"], source["version"]):
         raise CanvasError(f"This canvas is already version {source['version']}.", 409)
-    _refuse_newer(entry, plugin_version, "update")
+    _refuse_newer(entry, plugin_version)
     parts = canvas_transfer.read(_package(held, entry), plugin_version)
     return canvases.take_update(
         path,
@@ -336,7 +341,6 @@ __all__: List[str] = [
     "install",
     "check",
     "update",
-    "newer",
     "parse_index",
     "package_of",
     "forget",

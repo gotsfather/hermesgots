@@ -48,10 +48,23 @@ def _version_tuple(value: Any) -> Optional[Tuple[int, ...]]:
     return tuple(int(part) for part in found.groups()) if found else None
 
 
+def _past(ahead: Any, held: Any) -> Optional[bool]:
+    """Whether version ``ahead`` is past ``held``, or None where either isn't a number to compare."""
+    first, second = _version_tuple(ahead), _version_tuple(held)
+    return first > second if first and second else None
+
+
 def needs_newer(requires: Any, plugin_version: str) -> Optional[str]:
     """The plugin version ``requires`` names where it is newer than this host's, else None."""
-    needed, held = _version_tuple(requires), _version_tuple(plugin_version)
-    return requires.strip() if needed and held and needed > held else None
+    return requires.strip() if _past(requires, plugin_version) else None
+
+
+def is_newer(latest: str, current: str) -> bool:
+    """Whether a store's ``latest`` version is past ``current``: by number where both read as one,
+    and otherwise wherever they differ, since the store refuses a changed package that keeps its
+    version."""
+    past = _past(latest, current)
+    return latest != current if past is None else past
 
 
 def _megabytes(size: int) -> str:

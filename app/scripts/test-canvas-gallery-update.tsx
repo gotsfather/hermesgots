@@ -32,6 +32,8 @@ interface Host {
   installed: string
   latest: string
   needs?: string
+  /** The host refuses the update in these words, as it does for a fact that is gone. */
+  refuse?: string
   version: number
   checks: number
   updates: number
@@ -68,6 +70,7 @@ function serve(host: Host, id: string) {
     if (url.pathname.endsWith(`/canvases/${id}/update`)) {
       if (init?.method === "POST") {
         host.updates += 1
+        if (host.refuse) return json({ error: { message: host.refuse } }, 409)
         host.installed = host.latest
         host.version += 1
         return json({ object: "gots.canvas", canvas: canvas(host, id) })
@@ -158,6 +161,22 @@ test(
       await settle()
       assert.equal(held.checks, 0)
       assert.ok(missing("[data-canvas-update-notice]"), "no notice")
+    })
+  }),
+)
+
+test(
+  "an update the host refuses takes the notice away rather than offering it again",
+  atWidth(390, async () => {
+    const held = host({ refuse: "This canvas is already version 1.1.0." })
+    serve(held, "g-refused")
+    await seed("canvas-gallery-update-refused")
+    await mount(screen("g-refused"), async () => {
+      await until(() => find('[data-canvas-update-notice="1.1.0"]') !== null, "the notice")
+      await click(find("[data-canvas-update]"))
+      await until(() => held.updates === 1, "the update to be asked for")
+      await until(() => find("[data-canvas-update-notice]") === null, "the notice to go")
+      assert.equal(held.version, 1, "nothing was written")
     })
   }),
 )

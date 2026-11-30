@@ -186,43 +186,53 @@ def has_open(conn: sqlite3.Connection, canvas_id: str) -> bool:
     return row is not None
 
 
-def record_restore(
-    conn: sqlite3.Connection, canvas_id: str, source: int, number: int, summary: str, now: int
+def _record_version(
+    conn: sqlite3.Connection,
+    canvas_id: str,
+    number: int,
+    summary: str,
+    now: int,
+    *,
+    restored_from: Optional[int] = None,
+    updated_to: Optional[str] = None,
 ) -> None:
-    """A restore as the lane keeps it, written inside the restore's own write lock: a finished
-    build that took no request and ran no session (``canvases.restore``).
+    """A version the lane keeps a line for although no build wrote it: a finished build that took
+    no request and ran no session, written inside the caller's own write lock.
 
     Its summary is what the next build's seed reads among the newest builds, so the bot is told the
-    page came back rather than finding it changed under it. The session column is NOT NULL and a
-    restore has none, so it holds the empty string, and the lane's row leaves it out (``_lane_row``).
-    A restore row lives as long as the version it made is kept: an undo is a tap, and the lane must
-    not grow by one for every tap forever.
+    page came back, or was replaced, rather than finding it changed under it. The session column is
+    NOT NULL and these have none, so it holds the empty string, and the lane's row leaves it out
+    (``_lane_row``). A line lives as long as the version it made is kept: an undo is a tap, and an
+    update a press, and the lane must not grow by one for every one of them forever (ADR 0177).
     """
     conn.execute(
         """INSERT INTO canvas_builds (id, canvas_id, session_id, phase, requests, summary, version,
-                                      restored_from, at, created_at)
-           VALUES (?, ?, '', ?, '[]', ?, ?, ?, ?, ?)""",
-        (uuid.uuid4().hex, canvas_id, PUBLISHED, summary, number, source, now, now),
+                                      restored_from, updated_to, at, created_at)
+           VALUES (?, ?, '', ?, '[]', ?, ?, ?, ?, ?, ?)""",
+        (uuid.uuid4().hex, canvas_id, PUBLISHED, summary, number, restored_from, updated_to, now, now),
     )
     conn.execute(
         """DELETE FROM canvas_builds
-           WHERE canvas_id = ? AND restored_from IS NOT NULL AND version <= ?""",
+           WHERE canvas_id = ? AND session_id = ''
+             AND (restored_from IS NOT NULL OR updated_to IS NOT NULL) AND version <= ?""",
         (canvas_id, number - canvases.KEEP_VERSIONS),
     )
+
+
+def record_restore(
+    conn: sqlite3.Connection, canvas_id: str, source: int, number: int, summary: str, now: int
+) -> None:
+    """A restore as the lane keeps it (``canvases.restore``): version ``number``, copied from
+    ``source``."""
+    _record_version(conn, canvas_id, number, summary, now, restored_from=source)
 
 
 def record_update(
     conn: sqlite3.Connection, canvas_id: str, number: int, updated_to: str, summary: str, now: int
 ) -> None:
-    """A Gallery update as the lane keeps it, inside the update's own write lock: a finished build
-    that took no request and ran no session, as a restore is (``canvases.take_update``), so the next
-    build's seed reads that the page was replaced."""
-    conn.execute(
-        """INSERT INTO canvas_builds (id, canvas_id, session_id, phase, requests, summary, version,
-                                      updated_to, at, created_at)
-           VALUES (?, ?, '', ?, '[]', ?, ?, ?, ?, ?)""",
-        (uuid.uuid4().hex, canvas_id, PUBLISHED, summary, number, updated_to, now, now),
-    )
+    """A Gallery update as the lane keeps it (``canvases.take_update``): version ``number``, which
+    holds the store's version ``updated_to``."""
+    _record_version(conn, canvas_id, number, summary, now, updated_to=updated_to)
 
 
 def builds_of(path: Path, canvas_id: str) -> List[Dict[str, Any]]:
