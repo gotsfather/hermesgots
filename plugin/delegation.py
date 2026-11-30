@@ -24,7 +24,7 @@ One run per conversation per look, however many of its children ended at once: a
 Hermes's own words — one header, one notice per child, one footer — so a fan-out that finished
 together is read as the one unit of work it was. The batch is also the idempotency unit
 (``wakeb_<batch id>``), and a lone child keeps the key it always had (``wake_<child id>``) — a
-restart neither doubles nor drops it (``docs/specs/async-delegation.md``, ADR 0038). What became
+restart neither doubles nor drops it (ADR 0038). What became
 of a wake is a disposition in the plugin's own store, and each one is a bound:
 
 - held: owed, but not now. A confirmation gate or a live turn of the conversation — checked before
@@ -548,8 +548,7 @@ async def _wake_root(adapter: Any, home: Path, root: str, children: List[Dict[st
 
     A batch already stored for this conversation re-posts its own intent whole: the same key, the
     same text and the same model, so the host replays the run it may already have rather than
-    refusing a changed payload under a key it remembers (``docs/specs/async-delegation.md``, ADR
-    0038).
+    refusing a changed payload under a key it remembers (ADR 0038).
     """
     path = db_path(home)
     now = _now_ms()

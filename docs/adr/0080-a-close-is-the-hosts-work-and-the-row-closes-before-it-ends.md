@@ -39,8 +39,8 @@ rather than a fourth value for Session state.
 - **Read the owed close off `runs/live`, as an owed wake is read (ADR 0057).** Rejected: `runs/live`
   answers what something is running for, and `sessionState` reads it as `working`; an owed close
   would put every closed session back in Working, against ADR 0053.
-- **Push the report as a notification.** Rejected: the sixteen kinds are fixed
-  (`docs/specs/notification-settings.md`), and a close finishing is not news worth a tray entry; the
+- **Push the report as a notification.** Rejected: the sixteen kinds are fixed, and a close
+  finishing is not news worth a tray entry; the
   app tells it as a toast, once per device.
 - **Retry a close that kept a tree, automatically.** Rejected: a tree is kept because its work is
   uncommitted or unpushed, and no host-side retry can change that; the report says which tree and

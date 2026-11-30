@@ -2,8 +2,8 @@
 
 **Amended 2026-10-24**: the row's category moved up to the group title it sits under, and the
 sheet's own lines became one properties block (where it came from, Readiness and Setup beside the
-SKILL.md's frontmatter) over the file's words as prose — the re-grilled design in
-`docs/specs/skills-tab.md`. What follows reads as amended.
+SKILL.md's frontmatter) over the file's words as prose — the re-grilled design. What follows reads
+as amended.
 
 The Skills tab is the MCP list's reasoning applied to skills. A row is its name and its description,
 the category title it sits under saying which category, with the state in prose under it — `Ready`, `Off`, or `Doesn't load` with the host's own

@@ -2,9 +2,9 @@
 
 The Code list answers one question in its order — what needs the reader — and every session is folded
 into **Waiting for You**, **Working**, **Idle** or **Closed** by the claim it currently holds (ADR
-[0046](../0046-the-code-list-is-arranged-by-status-and-a-dot-marks-what-this-device-hasnt-read.md),
-[0053](../0053-a-run-in-flight-is-the-code-lists-primary-claim.md)), while its place inside a group
-is the sort control's ([0091](../0091-a-sort-is-a-key-and-a-direction.md)). A session the reader
+[0046](0046-the-code-list-is-arranged-by-status-and-a-dot-marks-what-this-device-hasnt-read.md),
+[0053](0053-a-run-in-flight-is-the-code-lists-primary-claim.md)), while its place inside a group
+is the sort control's ([0091](0091-a-sort-is-a-key-and-a-direction.md)). A session the reader
 comes back to all day has no way to stay where they can see it: it changes group whenever a run
 starts or a wait lands, and nothing in the list holds it still. So a session can be **pinned**, and a
 pinned session is drawn in a **Pinned** band above the four, read off the session's own `pinned`
@@ -37,7 +37,7 @@ pinned session that falls to Idle or Closed stays in the band.
   so the session's flag is a boolean, not a moment.
 - **A device-local pin, the read mark's shape.** A read mark records what this device has seen; a pin
   records what the reader wants, and the project list's pin already follows the account. Read marks
-  stay local ([0046](../0046-the-code-list-is-arranged-by-status-and-a-dot-marks-what-this-device-hasnt-read.md));
+  stay local ([0046](0046-the-code-list-is-arranged-by-status-and-a-dot-marks-what-this-device-hasnt-read.md));
   a pin does not.
 - **Cleanup sparing a pinned session.** A session with nothing in it is swept, and a pin on one is a
   pin on a session the reader never used. Tying the pin to cleanup would make it a protection rather

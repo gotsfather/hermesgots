@@ -70,7 +70,7 @@ request that touches the host's speech path.
 - The picker's speed numbers can become measurements rather than the printed guesses they are now,
   because the bench is the decoder that produces them.
 - The lane's figure cannot become a bar on the decoder: the mock behind it answers a constant, so the
-  number is the app's share and the spec says so where the flow prints it.
+  number is the app's share and the flow says so where it prints it.
 - A change to a Piece's length now moves two numbers at once — the count of decodes and the tail a
   Stop waits for — which is the coupling ADR 0074's Consequences already named and nothing measured.
 - A host with no decoder can still run every gate the plugin has; the bench skips, and says it

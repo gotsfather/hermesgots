@@ -1963,7 +1963,7 @@ the main pane, uncovered here.
 The altitude pass proposed replacing the stored-frame hold (`src/lib/chat-hold.ts`) with the
 outgoing pane kept mounted behind the arriving one, unmounted when the swap lands. The spec's
 solution is written the other way round — the pane's children kept as one element and removed when
-its chat is ready (`docs/specs/switching-chats-without-flicker.md`) — and a kept-mounted pane
+its chat is ready — and a kept-mounted pane
 would keep its queries, timers and composer running for a chat the address has left, which is the
 interactivity the hold exists to end. The stored frame answers both (inert, and no second live
 chat) with less machinery.
@@ -2763,8 +2763,8 @@ Found by the simplify pass on this branch; neither entry blocks the pull request
 # Deferred fixes from the network log
 
 Landed on this branch: the Developer **Network log** switch, its screen (pills, summary strip, table,
-copy and clear), the recorder both transports ask through, and the store behind it (ADR 0086,
-`docs/specs/network-log.md`). The first-words figure the spec asked for on the new chat screen landed
+copy and clear), the recorder both transports ask through, and the store behind it (ADR 0086).
+The first-words figure asked for on the new chat screen landed
 with the send keyed by its run id, so it is no longer deferred. One thing is recorded here instead.
 
 ### 1. No request or response sizes

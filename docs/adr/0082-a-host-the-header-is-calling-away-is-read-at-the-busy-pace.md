@@ -49,8 +49,7 @@ has no network rather than the host.
 Everything else about away is as ADR 0071 left it: the words stay the header's, the composer stays, a
 send made while away keeps its short wait, and nothing re-sends by itself.
 
-This amends one sentence of the spec that ordered away
-(`docs/specs/away-in-the-header-and-a-refused-message-stays.md`): "Nothing else changes pace. The
+This amends one sentence of the record that ordered away: "Nothing else changes pace. The
 periodic read keeps its intervals while away." Its other decisions stand, and ADR 0071's do too — it
 never spoke about the pace. What this deliberately does not decide: whether a missed read should be
 retried before the words go up at all (it should not — one miss still names the host at once, so a

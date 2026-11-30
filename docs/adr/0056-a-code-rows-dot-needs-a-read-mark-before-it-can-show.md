@@ -49,6 +49,5 @@ defined — activity newer than the mark dots the row, activity at or behind it 
   request moves its last activity past the mark: last activity's derivation is untouched.
 - Every place that states the rule moves with it: the rule's own tests, the browser flow (whose
   seeded marks are written through `markRead`), `read-marks.ts`'s module doc, both `AGENTS.md`
-  layout rows, the glossary's **Read mark**, `docs/specs/code-list-by-status.md`'s summary,
-  decision 5 and its edge, and `docs/e2e-flow-audit.md`'s row for `code-list` with the flow's
+  layout rows, the glossary's **Read mark**, and `docs/e2e-flow-audit.md`'s row for `code-list` with the flow's
   own `about` string.

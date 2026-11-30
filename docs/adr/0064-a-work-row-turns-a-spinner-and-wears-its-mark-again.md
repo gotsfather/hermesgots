@@ -79,5 +79,5 @@ does not reach it. The wave was the only thing this pair of decisions shared.
   accessible name with the count said once, `WorkNote` and its `data-slot`s, the blue subagent line
   and its dot, and `media.ts`'s one motion preference for work outside a component.
 - `GLOSSARY.md` loses **Wave** and its **Work row** and **Thinking** entries wear a spinner again;
-  `docs/specs/work-rows-wave-and-status-line.md` is stamped reversed. Ticket #639's wave is the
+  the design that ordered the wave is stamped reversed. Ticket #639's wave is the
   passage that goes.
