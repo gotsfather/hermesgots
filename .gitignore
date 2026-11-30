@@ -1,0 +1,42 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+!/plugin/dashboard/dist
+dist-ssr
+*.local
+.env
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# The canvas's generated library sources: three's IIFE and Leaflet's inlined stylesheet and marker
+# setup, which `pnpm build:canvas-libraries` writes before a test or a build. 730 KB of minified
+# three is not a diff anyone reviews, and the build check is what proves the files are right.
+app/src/lib/generated/
+
+# Python
+__pycache__
+.astro
+
+# Reticle (see the Dockerfile): the daemon writes session state here, and `reticle init` writes the
+# pairing token beside it. Both are local, both change on every run.
+.reticle
+reticle.local.js
+
+storybook-static

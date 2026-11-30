@@ -1,0 +1,550 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn "neutral" base + "green" theme (base-maia style). */
+:root {
+  --toast-bottom: max(1rem, env(safe-area-inset-bottom));
+  /* A screen bar's top padding: the notch where there is one, 12px where there is not. A screen
+     that publishes its own (Code, whose sticky group headings read it too) sets it on its scroll
+     container. */
+  --list-header-pt: max(0.75rem, env(safe-area-inset-top));
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.527 0.154 150.069);
+  --primary-foreground: oklch(0.982 0.018 155.826);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.627 0.194 149.214);
+  --sidebar-primary-foreground: oklch(0.982 0.018 155.826);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+
+  /* App-specific: the approval accent, the routine run bars and a merged pull request. */
+  --warning: oklch(0.7 0.17 55);
+  /* The tone as a line of text on its own tint: 5.25:1 on the plate, where `--warning` is 2.55. */
+  --warning-ink: oklch(0.52 0.15 55);
+  --destructive-ink: oklch(0.52 0.22 27);
+  --success: oklch(0.65 0.17 152);
+  --info: oklch(0.55 0.17 255);
+  --merged: oklch(0.55 0.2 300);
+
+  /* A project's token use by kind. */
+  --usage-input: oklch(0.6 0.17 255);
+  --usage-output: oklch(0.64 0.19 40);
+  --usage-cache-write: oklch(0.62 0.14 165);
+  --usage-cache-read: oklch(0.7 0.15 75);
+
+  /* Syntax highlighting in tool cards. */
+  --syntax-keyword: oklch(0.55 0.2 15);
+  --syntax-string: oklch(0.5 0.13 150);
+  --syntax-number: oklch(0.5 0.15 250);
+  --syntax-title: oklch(0.5 0.17 300);
+  --syntax-attr: oklch(0.55 0.13 60);
+  --syntax-comment: oklch(0.556 0 0);
+
+  /* A chart's series, in order. Five hues at a similar lightness, so the series stay apart by
+     colour rather than by weight in a chart 224px tall. */
+  --chart-1: oklch(0.55 0.15 150);
+  --chart-2: oklch(0.62 0.16 55);
+  --chart-3: oklch(0.52 0.14 255);
+  --chart-4: oklch(0.58 0.16 310);
+  --chart-5: oklch(0.62 0.12 195);
+}
+
+/*
+  The motion scale the transitions copied from transitions-dev read: the foot's (icon swap, texts
+  reveal) and a posed bot's poof (icon swap again, and the like button's pop and burst). Durations and
+  easings are its shared tokens; a snippet names the ones it wants and nothing else, so half a scale
+  never sits unused.
+*/
+:root {
+  /* Durations */
+  --duration-stagger: 40ms; /* per-item stagger offset */
+  --duration-fast: 250ms; /* icon swap, dropdown/modal open, tabs sliding, page slide */
+  --duration-very-slow: 500ms; /* emphasis moments, badge appear, text reveal, success check */
+  /* Easings */
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1); /* open + close, page slide, resize */
+  --ease-in-out: ease-in-out; /* icon swap, text swap, text reveal, skeleton reveal */
+  /* Distances */
+  --distance-medium: 12px; /* text reveal */
+  /* Blur */
+  --blur-small: 2px; /* panel reveal, icon swap, text swap, skeleton reveal, number pop-in */
+  --blur-medium: 3px; /* page slide, text reveal */
+
+  /* Icon swap — the foot's button between its plus and its cross. */
+  --icon-swap-dur: var(--duration-fast);
+  --icon-swap-blur: var(--blur-small);
+  --icon-swap-start-scale: 0.25;
+  --icon-swap-ease: var(--ease-in-out);
+
+  /* Texts reveal — the picks rising above the button. */
+  --stagger-dur: var(--duration-very-slow);
+  --stagger-distance: var(--distance-medium);
+  --stagger-stagger: var(--duration-stagger);
+  --stagger-blur: var(--blur-medium);
+  --stagger-ease: var(--ease-smooth-out);
+
+  /* Like button — a posed bot's poof: the squash its body gives as the pose swaps, and the puff of
+     smoke thrown out around it. The pop and the particle duration have no token whose usage matches,
+     so they keep the snippet's own values; the smoke's colour, size and reach are ours. */
+  --like-color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+  --like-pop: 350ms;
+  --like-pop-ease: cubic-bezier(0.34, 1.96, 0.64, 1);
+  --like-particle-dur: 600ms;
+  --like-particle-size: 2.5px; /* bot.tsx sizes it to the box it draws */
+  --like-ease: var(--ease-smooth-out);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.448 0.119 151.328);
+  --primary-foreground: oklch(0.982 0.018 155.826);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.723 0.219 149.579);
+  --sidebar-primary-foreground: oklch(0.982 0.018 155.826);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  --warning: oklch(0.76 0.16 60);
+  /* In the dark the tone is already a line that reads: 6.95:1 on its plate, 5.59:1 for the error. */
+  --warning-ink: var(--warning);
+  --destructive-ink: var(--destructive);
+  --success: oklch(0.72 0.17 152);
+  --info: oklch(0.72 0.12 255);
+  --merged: oklch(0.74 0.17 300);
+
+  --usage-input: oklch(0.66 0.16 255);
+  --usage-output: oklch(0.68 0.18 40);
+  --usage-cache-write: oklch(0.68 0.14 165);
+  --usage-cache-read: oklch(0.74 0.15 75);
+
+  --syntax-keyword: oklch(0.72 0.16 15);
+  --syntax-string: oklch(0.78 0.13 150);
+  --syntax-number: oklch(0.75 0.12 250);
+  --syntax-title: oklch(0.75 0.13 300);
+  --syntax-attr: oklch(0.8 0.12 70);
+  --syntax-comment: oklch(0.6 0 0);
+
+  --chart-1: oklch(0.72 0.16 150);
+  --chart-2: oklch(0.76 0.15 55);
+  --chart-3: oklch(0.7 0.13 255);
+  --chart-4: oklch(0.74 0.15 310);
+  --chart-5: oklch(0.76 0.11 195);
+}
+
+@keyframes work-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* A work row at work breathes its own words and nothing else — the chevron beside them holds still,
+   so the row's shape reads the same whether it runs or is finished (ADR 0092). */
+@media (prefers-reduced-motion: no-preference) {
+  [data-working] [data-slot="work-label"] {
+    animation: work-pulse 1.8s ease-in-out infinite;
+  }
+}
+
+/*
+  The foot's two transitions, from transitions-dev.
+
+  Icon swap: both faces sit in one grid cell and the state picks which one shows, so the plus and the
+  cross cross-fade in the slot rather than one replacing the other.
+*/
+.t-icon-swap {
+  position: relative;
+  display: inline-grid;
+}
+.t-icon-swap .t-icon {
+  grid-area: 1 / 1;
+  /* No will-change: it would freeze each icon's raster at its 0.25 start scale, so the icon would
+     scale up blurry. */
+  transition:
+    opacity var(--icon-swap-dur) var(--icon-swap-ease),
+    filter var(--icon-swap-dur) var(--icon-swap-ease),
+    transform var(--icon-swap-dur) var(--icon-swap-ease);
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="b"] {
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
+  opacity: 0;
+  filter: blur(var(--icon-swap-blur));
+  transform: scale(var(--icon-swap-start-scale));
+}
+
+/*
+  Texts reveal: the picks rise into place one behind the other. The exit is one quiet fade for every
+  line, with no Y return and no blur, so shutting them does not replay the rise backwards. Our own two
+  changes are marked where they sit: an inline-flex line, and a will-change held only while a rise or
+  a fade runs, since these pills outlive their animation.
+*/
+.t-stagger-line {
+  display: inline-flex;
+  opacity: 0;
+  transform: translateY(var(--stagger-distance));
+  filter: blur(var(--stagger-blur));
+  transition:
+    opacity var(--stagger-dur) var(--stagger-ease),
+    transform var(--stagger-dur) var(--stagger-ease),
+    filter var(--stagger-dur) var(--stagger-ease);
+}
+.t-stagger-line--2 {
+  transition-delay: var(--stagger-stagger);
+}
+.t-stagger.is-shown .t-stagger-line {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+}
+/* The pills are mounted for the life of the list, so the layers are held only while a rise or a fade
+   is actually running — not for the whole session. */
+.t-stagger.is-shown .t-stagger-line,
+.t-stagger.is-hiding .t-stagger-line {
+  will-change: transform, opacity, filter;
+}
+.t-stagger.is-hiding .t-stagger-line {
+  opacity: 0;
+  transform: translateY(0);
+  filter: blur(0);
+  transition:
+    opacity 200ms ease,
+    transform 0s linear,
+    filter 0s linear;
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-icon-swap .t-icon,
+  .t-stagger-line {
+    transition: none !important;
+  }
+}
+
+/*
+  Like button: a posed bot's poof (bot.tsx). Only the pop and the particle burst are taken — there is no
+  heart to fill. The body gives a jelly squash as the pose swaps (`data-liked` flipping to true replays
+  it), and `.is-bursting` throws the particles, each sent on its own vector by bot.tsx. Our one change:
+  the pop and the burst are keyed to the bot's box, which carries `t-like`.
+*/
+.t-like[data-liked="true"] .t-like-icon {
+  animation: t-like-pop var(--like-pop) var(--like-pop-ease);
+}
+@keyframes t-like-pop {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.82);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.t-like-particles {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  color: var(--like-color);
+}
+.t-like-particles i {
+  position: absolute;
+  left: calc(var(--like-particle-size) * var(--psize, 1) / -2);
+  top: calc(var(--like-particle-size) * var(--psize, 1) / -2);
+  width: calc(var(--like-particle-size) * var(--psize, 1));
+  height: calc(var(--like-particle-size) * var(--psize, 1));
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+}
+@keyframes t-like-burst {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(calc(var(--px) * 0.25), calc(var(--py) * 0.25)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--px), var(--py)) scale(var(--p-end-scale, 0.6));
+  }
+}
+.t-like.is-bursting .t-like-particles i {
+  animation: t-like-burst var(--pdur, var(--like-particle-dur)) ease-out var(--pdelay, 0ms) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-like-icon,
+  .t-like-particles i {
+    animation: none !important;
+  }
+}
+
+@theme inline {
+  --animate-work-pulse: work-pulse 1.8s ease-in-out infinite;
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  /* What a project session is said in (`CODE_FACE`). */
+  --font-code: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-success: var(--success);
+  --color-info: var(--info);
+  --color-merged: var(--merged);
+  --color-usage-input: var(--usage-input);
+  --color-usage-output: var(--usage-output);
+  --color-usage-cache-write: var(--usage-cache-write);
+  --color-usage-cache-read: var(--usage-cache-read);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply overscroll-none bg-background text-foreground;
+  }
+}
+
+/* Bot characters (src/components/bot.tsx): still unless the wrapper carries .bot-animate, which
+   moves each pose in its mood's own way. */
+.bot-animate {
+  * {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  /* A posed bot's idle motion is its mood's, set by the img's data-mood. */
+  .bot-posed {
+    transform-origin: 50% 75%;
+    &[data-mood="happy"] {
+      animation: bot-pose-bob 3s ease-in-out infinite;
+    }
+    &[data-mood="wave"] {
+      animation: bot-pose-wave 1.1s ease-in-out infinite;
+    }
+    &[data-mood="excited"] {
+      animation: bot-pose-hop 0.7s ease-in-out infinite;
+    }
+    &[data-mood="love"] {
+      animation: bot-pose-beat 1.2s ease-in-out infinite;
+    }
+    &[data-mood="curious"] {
+      animation: bot-pose-tilt 2.6s ease-in-out infinite;
+    }
+    &[data-mood="sleepy"] {
+      animation: bot-pose-snore 4.5s ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes bot-pose-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3%) scale(1.01, 0.99);
+  }
+}
+
+@keyframes bot-pose-wave {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(3deg) translateY(-1.5%);
+  }
+}
+
+@keyframes bot-pose-hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1.06, 0.94);
+  }
+  40%,
+  60% {
+    transform: translateY(-9%) scale(0.97, 1.04);
+  }
+}
+
+@keyframes bot-pose-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(1.05);
+  }
+  30% {
+    transform: scale(0.99);
+  }
+  45% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes bot-pose-tilt {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes bot-pose-snore {
+  0%,
+  100% {
+    transform: translateY(3%) scale(1.02, 0.97);
+  }
+  50% {
+    transform: translateY(2%) scale(0.99, 1.01);
+  }
+}
+
+
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-animate * {
+    animation: none !important;
+  }
+}
+
+/* highlight.js classes, mapped onto the theme's syntax tokens. */
+.hljs-keyword,
+.hljs-built_in,
+.hljs-selector-tag,
+.hljs-meta .hljs-keyword,
+.hljs-deletion {
+  color: var(--syntax-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-meta .hljs-string {
+  color: var(--syntax-string);
+}
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-variable,
+.hljs-template-variable {
+  color: var(--syntax-number);
+}
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-type {
+  color: var(--syntax-title);
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-params,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--syntax-attr);
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--syntax-comment);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong,
+.hljs-section {
+  font-weight: 600;
+}
