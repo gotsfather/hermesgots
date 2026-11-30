@@ -503,6 +503,10 @@ const VISIT_SOURCES = [
   { id: "s6", title: "Eating halal on the Red Sea coast", url: "https://halal-travels.example/hurghada", kind: "reviews" },
   { id: "s7", title: "Where locals eat in El Dahar", url: "https://forum.example/t/hurghada-el-dahar-food", kind: "forums" },
   { id: "s8", title: "Restaurants in Hurghada", url: "https://reviews.example/hurghada-restaurants", kind: "reviews" },
+  { id: "s9", title: "Where to stay in Hurghada", url: "https://travel-guide.example/hurghada/where-to-stay", kind: "guides" },
+  { id: "s10", title: "Coral Bay Resort: rooms and rates", url: "https://coral-bay-resort.example/rooms", kind: "official" },
+  { id: "s11", title: "Hotels in Hurghada", url: "https://reviews.example/hurghada-hotels", kind: "reviews" },
+  { id: "s12", title: "Renting a flat in Hurghada", url: "https://forum.example/t/hurghada-apartments", kind: "forums" },
 ]
 const vclaim = (id, source, section, text, snippet, more = {}) => ({ id, source, section, text, snippet, confidence: "supported", ...more })
 const VISIT_CLAIMS = [
@@ -527,6 +531,15 @@ const VISIT_CLAIMS = [
   vclaim("c19", "s8", "food", "Reviewers name The Lighthouse as good for seafood by the marina.", "The Lighthouse has great seafood right by the marina.", { place: "w4", diet: ["halal"], confidence: "uncertain" }),
   vclaim("c20", "s2", "food", "Koshari, of rice, lentils and pasta under tomato sauce, is Egypt's everyday dish.", "Koshari, a mixture of rice, lentils and macaroni topped with tomato sauce, is a national dish."),
   vclaim("c21", "s2", "food", "Sayadeya is the coast's fish and rice dish.", "Sayadeya, fish served on spiced rice, is a speciality of the coastal towns."),
+  vclaim("c22", "s9", "stay", "Sakkala puts you a walk from the marina, the shops and the boats out to the islands.", "Stay in Sakkala to be within walking distance of the marina, the shops and the dive boats.", { place: "a1" }),
+  vclaim("c23", "s12", "stay", "Flats to rent are easiest to find around Sakkala and the marina.", "Most of the holiday flats are in Sakkala and around the marina, and owners rent by the week.", { place: "a1" }),
+  vclaim("c24", "s9", "stay", "El Dahar is the cheapest part of town and the closest to local life.", "El Dahar is the budget choice: older, busier and much more local than the resort strip.", { place: "a2" }),
+  vclaim("c25", "s9", "stay", "The resort strip south of town has the beach hotels, with their own sand and reefs.", "South of Sakkala, the long resort strip is lined with beach hotels, most with a private beach and house reef.", { place: "a3" }),
+  vclaim("c26", "s12", "stay", "The strip is a taxi ride from the old town.", "From the resort strip you'll need a taxi into El Dahar.", { place: "a3", confidence: "uncertain" }),
+  vclaim("c27", "s10", "stay", "Coral Bay Resort has a private beach and a house reef.", "Our private beach opens onto our own house reef, perfect for snorkelling.", { place: "h1" }),
+  vclaim("c28", "s10", "stay", "Its rates include breakfast and dinner.", "All rates include breakfast and dinner at the main restaurant.", { place: "h1" }),
+  vclaim("c29", "s11", "stay", "Reviewers say the Marina Lodge is small, quiet and by the dive boats.", "Small and quiet, and you can walk to the dive boats in five minutes.", { place: "h2" }),
+  vclaim("c30", "s11", "stay", "Dar El Dahar is a guesthouse in the old town that reviewers call good value.", "Dar El Dahar is great value: a family-run guesthouse in the old town.", { place: "h3", confidence: "uncertain" }),
 ]
 const VISIT_DAY = Date.UTC(2026, 10, 30)
 /** A stand-in picture: drawn for the mock (`scripts/mock-visit/`), served under the plugin's prefix. */
@@ -624,12 +637,50 @@ const VISIT_OUTPUT = {
     },
   ],
   hidden: 6,
+  areas: [
+    {
+      image: img("marina", "Sailing boats in the marina at dusk"), id: "a1", name: "Sakkala", suits: "First visits, divers",
+      why: [[{ text: "A walk from the marina, the shops and the boats out to the islands.", cites: ["c22"] }, { text: " Holiday flats are easiest to find here.", cites: ["c23"] }]],
+      checked_at: VISIT_DAY,
+    },
+    {
+      image: img("mosque", "A white mosque with twin minarets by the sea"), id: "a2", name: "El Dahar", suits: "Budgets, local life",
+      why: [[{ text: "The cheapest part of town and the closest to how Hurghada lives.", cites: ["c24"] }]],
+      checked_at: VISIT_DAY,
+    },
+    {
+      image: img("resort", "A low white hotel above a pool with palms"), id: "a3", name: "The resort strip", suits: "Beaches, families",
+      why: [[{ text: "Beach hotels with their own sand and reefs,", cites: ["c25"] }, { text: " a taxi ride from the old town.", cites: ["c26"] }]],
+      checked_at: VISIT_DAY,
+    },
+  ],
+  stays: [
+    {
+      image: img("resort", "A low white hotel above a pool with palms"), id: "h1", name: "Coral Bay Resort", kind: "Beach resort", area: "Resort strip", price: "$$$",
+      why: [[{ text: "A private beach that opens onto its own reef.", cites: ["c27"] }]],
+      practical: [[{ text: "Rates include breakfast and dinner.", cites: ["c28"] }]],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("marina", "The marina by the hotel"), id: "h2", name: "Marina Lodge", kind: "Small hotel", area: "Sakkala", price: "$$",
+      why: [[{ text: "Small and quiet, five minutes' walk from the dive boats.", cites: ["c29"] }]],
+      practical: [],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("guesthouse", "A small white house with a blue door"), id: "h3", name: "Dar El Dahar", kind: "Guesthouse", area: "El Dahar", price: "$",
+      why: [[{ text: "A family-run guesthouse in the old town that reviewers call good value.", cites: ["c30"] }]],
+      practical: [],
+      unconfirmed: true, checked_at: VISIT_DAY,
+    },
+  ],
   checked_at: VISIT_DAY,
 }
 const VISIT_PLAN = {
   centre: ["What El Dahar, the old town, is like", "Sakkala and the marina", "Getting around"],
   places: ["El Mina Mosque", "Hurghada Marina", "Giftun Islands", "Mons Porphyrites, the Roman quarry"],
   food: ["Egyptian dishes to try", "Halal places to eat in the centre", "Seafood by the marina"],
+  stay: ["Which areas suit a first visit", "Hotels by the beach or the marina", "Renting a flat"],
 }
 
 /** The ranking as research.py's `decide` works it out: weighted scores out of 100. */
@@ -652,7 +703,9 @@ function decide(m) {
 
 const SOURCE_KINDS = ["papers", "docs", "articles", "videos", "forums"]
 const VISIT_KINDS = ["official", "guides", "reviews", "forums"]
-const SECTIONS = ["centre", "places", "food"]
+const SECTIONS = ["centre", "places", "food", "stay"]
+const STAY_KINDS = ["hotel", "rental"]
+const BUDGETS = ["any", "budget", "mid", "luxury"]
 const DIETS = ["vegan", "vegetarian", "pescatarian", "halal", "kosher", "gluten_free"]
 const FAIL_ONCE = process.env.MOCK_RESEARCH_FAIL === "1"
 const WRITERS = process.env.MOCK_RESEARCH_WRITERS !== "off"
@@ -979,7 +1032,7 @@ function readVisit(m, note) {
       {
         busy: null,
         title: "Visiting Hurghada",
-        goal: "Get to know Hurghada before a visit: the centre, what to see and why it matters, and where to eat.",
+        goal: "Get to know Hurghada before a visit: the centre, what to see and why it matters, where to eat and where to stay.",
         visit: {
           place: { name: "Hurghada", region: "Red Sea Governorate", country: "Egypt" },
           covers: SECTIONS,
@@ -987,7 +1040,10 @@ function readVisit(m, note) {
           diet_note: "",
           month,
           interests: /div/i.test(m.input) ? "Diving" : "",
-          plan: { centre: [], places: [], food: [] },
+          stay_kinds: STAY_KINDS,
+          budget: "any",
+          stay_note: "",
+          plan: { centre: [], places: [], food: [], stay: [] },
           day_trips: true,
         },
       },
@@ -1031,10 +1087,13 @@ function writeVisit(m, note) {
   const full = VISIT_OUTPUT
   const day = (rows) => (m.visit.day_trips ? rows : rows.filter((p) => p.group === "city"))
   const parts = [
-    { cover: full.cover, glance: full.glance, centre: [], background: [], places: [], dishes: [], venues: [], hidden: 0 },
+    { cover: full.cover, glance: full.glance, centre: [], background: [], places: [], dishes: [], venues: [], hidden: 0, areas: [], stays: [] },
     ...(covers.includes("centre") ? [{ centre: full.centre }] : []),
     ...(covers.includes("places") ? [{ background: full.background, places: day(full.places) }] : []),
     ...(covers.includes("food") ? [{ dishes: full.dishes, venues: full.venues, hidden: m.visit.diets.length ? full.hidden : 0 }] : []),
+    ...(covers.includes("stay")
+      ? [{ areas: full.areas, stays: m.visit.stay_kinds.includes("hotel") ? full.stays : [] }]
+      : []),
   ]
   const next = () => {
     if (!missions.has(m.id) || m.stage !== "drafting") return
@@ -1302,7 +1361,7 @@ export async function handleResearch(req, res, path, { json, readBody, noteEvent
         if (typeof place.name !== "string" || !place.name.trim()) return fail(400, "Name the place."), true
         if (typeof place.country !== "string" || !place.country.trim()) return fail(400, "Name the country."), true
         const covers = SECTIONS.filter((s) => (body.covers ?? []).includes(s))
-        if (!covers.length) return fail(400, "Cover at least one of the city centre, places to visit or food."), true
+        if (!covers.length) return fail(400, "Cover at least one of the city centre, places to visit, food or where to stay."), true
         const diets = (body.diets ?? []).filter((d) => DIETS.includes(d))
         const month = Number.isInteger(body.month) && body.month >= 1 && body.month <= 12 ? body.month : null
         const visit = {
@@ -1313,7 +1372,11 @@ export async function handleResearch(req, res, path, { json, readBody, noteEvent
           diet_note: covers.includes("food") ? (body.diet_note ?? "").trim() : "",
           month,
           interests: (body.interests ?? "").trim(),
+          stay_kinds: covers.includes("stay") ? STAY_KINDS.filter((k) => (body.stay_kinds ?? []).includes(k)) : [],
+          budget: covers.includes("stay") && BUDGETS.includes(body.budget) ? body.budget : "any",
+          stay_note: covers.includes("stay") ? (body.stay_note ?? "").trim() : "",
         }
+        if (covers.includes("stay") && !visit.stay_kinds.length) return fail(400, "Pick hotels, holiday rentals or both."), true
         change(m, { visit, title: `Visiting ${visit.place.name}`, stage: "scope", busy: "outline", outline: [], error: null }, note)
         planVisit(m, note)
         break

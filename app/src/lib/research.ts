@@ -439,11 +439,28 @@ export interface ReviewOutput {
 }
 
 /** The parts of a place a visit can cover; history rides on each place to visit. */
-export type VisitSection = "centre" | "places" | "food"
+export type VisitSection = "centre" | "places" | "food" | "stay"
 export const VISIT_SECTIONS: { id: VisitSection; name: string }[] = [
   { id: "centre", name: "City centre" },
   { id: "places", name: "Places to visit" },
   { id: "food", name: "Food" },
+  { id: "stay", name: "Where to stay" },
+]
+
+/** The kinds of stay a visit looks for: hotels as named places, rentals as the areas to search. */
+export type StayKind = "hotel" | "rental"
+export const STAY_KINDS: { id: StayKind; name: string }[] = [
+  { id: "hotel", name: "Hotels" },
+  { id: "rental", name: "Holiday rentals" },
+]
+
+/** A stay's budget, drawn as the price bands its cards wear. */
+export type StayBudget = "any" | "budget" | "mid" | "luxury"
+export const STAY_BUDGETS: { id: StayBudget; label: string }[] = [
+  { id: "any", label: "Any" },
+  { id: "budget", label: "$" },
+  { id: "mid", label: "$$" },
+  { id: "luxury", label: "$$$" },
 ]
 
 export type Diet = "vegan" | "vegetarian" | "pescatarian" | "halal" | "kosher" | "gluten_free"
@@ -483,6 +500,8 @@ export interface VisitBrief {
   /** 1 to 12, or absent for any time of year. */
   month?: number
   interests: string
+  /** What kind of stay to look for, the budget, and anything the chips don't name. */
+  stay: { kinds: StayKind[]; budget: StayBudget; note: string }
   /** The points each covered section reads for, proposed at the Scope Gate and edited there. */
   plan: Record<VisitSection, string[]>
   /** Whether places within about three hours' travel are included. */
@@ -543,6 +562,37 @@ export interface VisitVenue {
   checkedAt: number
 }
 
+/**
+ * An area to stay in: why it suits this visit, who it suits, and how far it is from what the guide
+ * covers. A holiday rental is never a listing, which changes by the day and which the rental sites
+ * don't let a bot read: the area is the finding, and the reader searches it themselves.
+ */
+export interface VisitArea {
+  id: string
+  name: string
+  /** Who it suits, in a few words: "Families, divers". */
+  suits: string
+  why: Span[][]
+  image?: VisitImage
+  checkedAt: number
+}
+
+/** A hotel, named where a source names it, with its price band and what was said about it. */
+export interface VisitStay {
+  id: string
+  name: string
+  /** What it is: a resort, a boutique hotel, a guesthouse. */
+  kind: string
+  area: string
+  price: string
+  why: Span[][]
+  /** What a source says about booking: rates, the season, what's included. */
+  practical: Span[][]
+  image?: VisitImage
+  unconfirmed: boolean
+  checkedAt: number
+}
+
 export interface VisitOutput {
   /** The place itself, above the guide. */
   cover?: VisitImage
@@ -555,6 +605,8 @@ export interface VisitOutput {
   venues: VisitVenue[]
   /** Venues found that nothing confirmed meet every diet, which are left out. */
   hidden: number
+  areas: VisitArea[]
+  stays: VisitStay[]
   checkedAt: number
 }
 
@@ -797,6 +849,8 @@ function toReview(raw: unknown): ReviewBrief | undefined {
 
 const SECTION_IDS = VISIT_SECTIONS.map((s) => s.id)
 const DIET_IDS = DIETS.map((d) => d.id)
+const STAY_KIND_IDS = STAY_KINDS.map((k) => k.id)
+const BUDGET_IDS = STAY_BUDGETS.map((b) => b.id)
 const spans = (value: unknown) => list(value) as Span[][]
 
 function toVisit(raw: unknown): VisitBrief | undefined {
@@ -812,7 +866,17 @@ function toVisit(raw: unknown): VisitBrief | undefined {
     dietNote: text(visit.diet_note),
     month: month >= 1 && month <= 12 ? month : undefined,
     interests: text(visit.interests),
-    plan: { centre: ids(plan.centre), places: ids(plan.places), food: ids(plan.food) },
+    stay: {
+      kinds: ids(visit.stay_kinds).filter((k): k is StayKind => STAY_KIND_IDS.includes(k as never)),
+      budget: pick(visit.budget, BUDGET_IDS, "any"),
+      note: text(visit.stay_note),
+    },
+    plan: {
+      centre: ids(plan.centre),
+      places: ids(plan.places),
+      food: ids(plan.food),
+      stay: ids(plan.stay),
+    },
     dayTrips: visit.day_trips !== false,
   }
 }
@@ -877,6 +941,26 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
       checkedAt: at(v.checked_at),
     })),
     hidden: Number(raw.hidden) || 0,
+    areas: list(raw.areas).map((a: Record<string, unknown>) => ({
+      id: text(a.id),
+      name: text(a.name),
+      suits: text(a.suits),
+      why: spans(a.why),
+      image: toVisitImage(a.image),
+      checkedAt: at(a.checked_at),
+    })),
+    stays: list(raw.stays).map((h: Record<string, unknown>) => ({
+      id: text(h.id),
+      name: text(h.name),
+      kind: text(h.kind),
+      area: text(h.area),
+      price: text(h.price),
+      why: spans(h.why),
+      practical: spans(h.practical),
+      image: toVisitImage(h.image),
+      unconfirmed: Boolean(h.unconfirmed),
+      checkedAt: at(h.checked_at),
+    })),
     checkedAt: at(raw.checked_at),
   }
 }
@@ -1319,7 +1403,10 @@ export const approveReview = (
 /** A visit's brief: the place, what it covers, the diets to meet, and when and what for. */
 export const confirmVisit = (
   mission: Mission,
-  brief: Pick<VisitBrief, "place" | "covers" | "diets" | "dietNote" | "month" | "interests">,
+  brief: Pick<
+    VisitBrief,
+    "place" | "covers" | "diets" | "dietNote" | "month" | "interests" | "stay"
+  >,
 ) =>
   act(mission, "brief", {
     place: brief.place,
@@ -1328,6 +1415,9 @@ export const confirmVisit = (
     diet_note: brief.dietNote,
     month: brief.month ?? null,
     interests: brief.interests,
+    stay_kinds: brief.stay.kinds,
+    budget: brief.stay.budget,
+    stay_note: brief.stay.note,
   })
 
 /** A visit's Scope Gate: the points each section reads for, day trips, and the kinds of source. */
@@ -1704,6 +1794,15 @@ export function dietsWords(diets: Diet[]) {
     : (words[0] ?? "")
 }
 
+/**
+ * A search for homes in an area on Airbnb, built from the area's name and the place: the guide
+ * names areas for rentals, never listings, so the reader runs the search with their own dates.
+ */
+export const rentalsUrl = (area: string, place?: VisitBrief["place"]) =>
+  `https://www.airbnb.com/s/${encodeURIComponent(
+    [area, place?.name, place?.country].filter(Boolean).join(", "),
+  )}/homes`
+
 /** The count of venues left out because nothing confirmed they meet the diets. */
 export const hiddenLine = (hidden: number, diets: Diet[]) =>
   `${hidden} more ${hidden === 1 ? "place" : "places"} came up, but nothing confirmed ${
@@ -1783,6 +1882,29 @@ function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
       }
     }
     if (visit.hidden && brief?.diets.length) out.push(hiddenLine(visit.hidden, brief.diets), "")
+  }
+  if (visit.areas.length || visit.stays.length) {
+    out.push("## Where to stay", "")
+    if (visit.areas.length) {
+      out.push("### Areas", "")
+      for (const area of visit.areas) {
+        out.push(`**${area.name}**${area.suits ? ` (${area.suits})` : ""}`, "")
+        out.push(...prose(area.why).flatMap((p) => [p, ""]))
+        if (brief?.stay.kinds.includes("rental"))
+          out.push(`[Search homes in ${area.name}](${rentalsUrl(area.name, brief.place)})`, "")
+      }
+    }
+    if (visit.stays.length) {
+      out.push("### Hotels", "")
+      for (const stay of visit.stays) {
+        const facts = [stay.kind, stay.area, stay.price].filter(Boolean).join(" · ")
+        out.push(
+          `**${stay.name}**${facts ? ` (${facts})` : ""}${stay.unconfirmed ? " · Unconfirmed" : ""}`,
+          "",
+        )
+        out.push(...prose([...stay.why, ...stay.practical]).flatMap((p) => [p, ""]))
+      }
+    }
   }
   return out
 }

@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react"
 import {
+  BedDoubleIcon,
   CalendarIcon,
   EyeOffIcon,
+  HouseIcon,
   MapPinIcon,
   MessageSquareIcon,
   ShieldCheckIcon,
@@ -40,6 +42,8 @@ import {
   DIET_LEVEL_NAMES,
   MAX_PLAN_POINTS,
   MONTHS,
+  STAY_BUDGETS,
+  STAY_KINDS,
   STRICT_DIETS,
   VISIT_SECTIONS,
   VISIT_SOURCE_KINDS,
@@ -50,14 +54,19 @@ import {
   hiddenLine,
   mapsUrl,
   placeLine,
+  rentalsUrl,
   type Diet,
   type DietLevel,
   type Mission,
   type Span,
+  type StayBudget,
+  type StayKind,
+  type VisitArea,
   type VisitBrief,
   type VisitImage,
   type VisitPlace,
   type VisitSection,
+  type VisitStay,
   type VisitVenue,
 } from "@/lib/research"
 import { useImageReady } from "@/lib/image"
@@ -82,10 +91,17 @@ export function VisitBriefForm({ mission }: { mission: Mission }) {
   const [dietNote, setDietNote] = useState(visit?.dietNote ?? "")
   const [month, setMonth] = useState(visit?.month ? String(visit.month) : ANY_TIME)
   const [interests, setInterests] = useState(visit?.interests ?? "")
+  const [stayKinds, setStayKinds] = useState<StayKind[]>(
+    visit?.stay.kinds.length ? visit.stay.kinds : STAY_KINDS.map((k) => k.id),
+  )
+  const [budget, setBudget] = useState<StayBudget>(visit?.stay.budget ?? "any")
+  const [stayNote, setStayNote] = useState(visit?.stay.note ?? "")
   const [saving, setSaving] = useState(false)
   const refusal = useRefusal(mission.id)
   const food = covers.includes("food")
-  const ready = name.trim() && country.trim() && covers.length > 0 && !saving
+  const stay = covers.includes("stay")
+  const ready =
+    name.trim() && country.trim() && covers.length > 0 && (!stay || stayKinds.length > 0) && !saving
 
   const save = async () => {
     setSaving(true)
@@ -98,6 +114,13 @@ export function VisitBriefForm({ mission }: { mission: Mission }) {
         dietNote: food ? dietNote.trim() : "",
         month: month === ANY_TIME ? undefined : Number(month),
         interests: interests.trim(),
+        stay: stay
+          ? {
+              kinds: STAY_KINDS.map((k) => k.id).filter((id) => stayKinds.includes(id)),
+              budget,
+              note: stayNote.trim(),
+            }
+          : { kinds: [], budget: "any", note: "" },
       }),
     )
     setSaving(false)
@@ -145,6 +168,24 @@ export function VisitBriefForm({ mission }: { mission: Mission }) {
             onChange={(event) => setDietNote(event.target.value)}
             placeholder="Anything else, like an allergy"
             aria-label="Other dietary needs"
+            className="h-11"
+          />
+        </Section>
+      )}
+      {stay && (
+        <Section label="Stay">
+          <CheckChips label="Stay" options={STAY_KINDS} value={stayKinds} onChange={setStayKinds} />
+          <Segmented
+            label="Budget"
+            options={STAY_BUDGETS}
+            value={budget}
+            onChange={(next) => setBudget(next as StayBudget)}
+          />
+          <Input
+            value={stayNote}
+            onChange={(event) => setStayNote(event.target.value)}
+            placeholder="Anything else, like a pool or a kitchen"
+            aria-label="Other stay needs"
             className="h-11"
           />
         </Section>
@@ -208,7 +249,7 @@ export function VisitScopeForm({ mission, botId }: { mission: Mission; botId?: s
   const visit = mission.visit
   const covers = visit?.covers ?? []
   const [plan, setPlan] = useState<VisitBrief["plan"]>(
-    visit?.plan ?? { centre: [], places: [], food: [] },
+    visit?.plan ?? { centre: [], places: [], food: [], stay: [] },
   )
   const [dayTrips, setDayTrips] = useState(visit?.dayTrips === false ? "out" : "in")
   const [sources, setSources] = useState(
@@ -521,6 +562,104 @@ function VenueCard({
   )
 }
 
+/**
+ * An area to stay in. Where the visit looks for rentals the card ends on a search of that area's
+ * homes, since a listing is the reader's to pick with their own dates.
+ */
+function AreaCard({
+  area,
+  where,
+  rentals,
+  onCite,
+}: {
+  area: VisitArea
+  where?: VisitBrief["place"]
+  rentals: boolean
+  onCite: (id: string) => void
+}) {
+  return (
+    <Card size="sm" data-area={area.id} className="has-[>figure:first-child]:pt-0">
+      {area.image && <Photo image={area.image} className="aspect-video lg:aspect-[21/9]" />}
+      <CardHeader>
+        <CardTitle className="font-semibold">{area.name}</CardTitle>
+        {area.suits && <CardDescription>Good for {area.suits.toLowerCase()}</CardDescription>}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <Prose paragraphs={area.why} onCite={onCite} />
+        <div className="-mb-2 flex items-center gap-2 border-t pt-2">
+          <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {area.checkedAt > 0 && <>Checked {checkedOn(area.checkedAt)}</>}
+          </span>
+          {rentals && (
+            <Button
+              variant="ghost"
+              size="lg"
+              className="-mr-2 h-11 shrink-0 rounded-full px-3"
+              nativeButton={false}
+              render={
+                <a
+                  href={rentalsUrl(area.name, where)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Search homes in ${area.name}`}
+                />
+              }
+            >
+              <HouseIcon data-icon="inline-start" />
+              Search homes
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function StayCard({
+  stay,
+  where,
+  onCite,
+}: {
+  stay: VisitStay
+  where?: VisitBrief["place"]
+  onCite: (id: string) => void
+}) {
+  const facts = [stay.kind, stay.area, stay.price].filter(Boolean).join(" · ")
+  return (
+    <Card size="sm" data-stay={stay.id}>
+      <CardHeader className="has-data-[slot=card-description]:grid-rows-[auto_1fr]">
+        <CardTitle className="font-semibold">{stay.name}</CardTitle>
+        {facts && <CardDescription>{facts}</CardDescription>}
+        <CardAction>
+          {stay.image ? (
+            <Photo
+              image={{ ...stay.image, credit: "", license: "" }}
+              className="size-18 rounded-xl"
+            />
+          ) : (
+            <BedDoubleIcon className="size-4 text-muted-foreground" />
+          )}
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {stay.why.map((paragraph, index) => (
+          <p key={index} className="leading-6">
+            <Spans spans={paragraph} onCite={onCite} />
+          </p>
+        ))}
+        <Part label="Booking" paragraphs={stay.practical} onCite={onCite} />
+        <CardFoot
+          checkedAt={stay.checkedAt}
+          unconfirmed={stay.unconfirmed}
+          maps={mapsUrl(stay.name, stay.area, where)}
+          name={stay.name}
+          photo={stay.image}
+        />
+      </CardContent>
+    </Card>
+  )
+}
+
 function Heading({ id, children }: { id: VisitSection | "glance"; children: ReactNode }) {
   return (
     <h3 id={`visit-${id}`} className="text-lg font-semibold tracking-tight">
@@ -676,6 +815,37 @@ export function VisitCanvas({
           </section>
         ) : (
           <Waiting title="Food" />
+        ))}
+
+      {covers.includes("stay") &&
+        (visit && (visit.areas.length || visit.stays.length) ? (
+          <section data-section="stay" className="flex flex-col gap-4">
+            <Heading id="stay">Where to stay</Heading>
+            {visit.areas.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <h4 className="font-semibold">Areas</h4>
+                {visit.areas.map((area) => (
+                  <AreaCard
+                    key={area.id}
+                    area={area}
+                    where={where}
+                    rentals={brief?.stay.kinds.includes("rental") ?? false}
+                    onCite={onCite}
+                  />
+                ))}
+              </div>
+            )}
+            {visit.stays.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <h4 className="font-semibold">Hotels</h4>
+                {visit.stays.map((stay) => (
+                  <StayCard key={stay.id} stay={stay} where={where} onCite={onCite} />
+                ))}
+              </div>
+            )}
+          </section>
+        ) : (
+          <Waiting title="Where to stay" />
         ))}
     </div>
   )

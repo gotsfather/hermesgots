@@ -41,10 +41,12 @@ const BRIEF: VisitBrief = {
   dietNote: "",
   month: 3,
   interests: "",
+  stay: { kinds: [], budget: "any", note: "" },
   plan: {
     centre: ["El Dahar, the old town"],
     places: ["El Mina Mosque", "Mons Porphyrites"],
     food: ["Seafood"],
+    stay: [],
   },
   dayTrips: true,
 }
@@ -111,6 +113,8 @@ const CLAIMS: Claim[] = [
   claim("c3", "s1", "Rome quarried purple stone here.", "Mons Porphyrites"),
   claim("c4", "s2", "Bayt Sayadeen is certified halal.", "Bayt Sayadeen"),
   claim("c5", "s3", "Locals say the grill is halal.", "Sakkala Grill House"),
+  claim("c6", "s3", "Sakkala is a walk from the marina."),
+  claim("c7", "s1", "The resort has its own reef."),
 ]
 
 const photo = (name: string) => ({
@@ -182,6 +186,39 @@ const OUTPUT: VisitOutput = {
     },
   ],
   hidden: 6,
+  areas: [
+    {
+      id: "a1",
+      name: "Sakkala",
+      suits: "First visits, divers",
+      why: [span("A walk from the marina.", ["c6"])],
+      checkedAt: CHECKED,
+    },
+  ],
+  stays: [
+    {
+      id: "h1",
+      name: "Coral Bay Resort",
+      kind: "Beach resort",
+      area: "Resort strip",
+      price: "$$$",
+      why: [span("A private beach on its own reef.", ["c7"])],
+      practical: [span("Rates include breakfast and dinner.", ["c7"])],
+      unconfirmed: false,
+      checkedAt: CHECKED,
+    },
+    {
+      id: "h3",
+      name: "Dar El Dahar",
+      kind: "Guesthouse",
+      area: "El Dahar",
+      price: "$",
+      why: [span("Good value, say reviewers.", ["c6"])],
+      practical: [],
+      unconfirmed: true,
+      checkedAt: CHECKED,
+    },
+  ],
   checkedAt: CHECKED,
 }
 
@@ -224,6 +261,9 @@ test("the visit brief confirms the place, what it covers, the diets and when, as
         diet_note: "No nuts",
         month: 3,
         interests: "Diving",
+        stay_kinds: [],
+        budget: "any",
+        stay_note: "",
       },
     },
   ])
@@ -360,4 +400,79 @@ test("a visit's pictures carry their credit, and a card the plugin found none fo
     assert.match(find('[data-venue="w1"]')?.textContent ?? "", /Photo: Ada Lens · CC BY-SA 4\.0/)
     absent('[data-venue="w1"] figcaption')
   })
+})
+
+test("a visit that covers where to stay sends the kinds of stay, the budget and the note", async () => {
+  const bot = botProfile("visit-stay")
+  await db.profiles.put(bot)
+  const posts = host(["research", "research_visit"])
+  await mount(<VisitBriefForm mission={mission()} />, async () => {
+    absent('[aria-label="Budget"]')
+    await click(findText('[role="checkbox"]', "Where to stay"))
+    assert.equal(findText('[role="checkbox"]', "Hotels")?.getAttribute("aria-checked"), "true")
+    assert.equal(
+      findText('[role="checkbox"]', "Holiday rentals")?.getAttribute("aria-checked"),
+      "true",
+    )
+    await click(findText('[role="checkbox"]', "Hotels"))
+    await click(findText('[role="checkbox"]', "Holiday rentals"))
+    assert.ok(
+      (findText("button", "Continue") as HTMLButtonElement).disabled,
+      "a stay with no kind is not sent",
+    )
+    await click(findText('[role="checkbox"]', "Holiday rentals"))
+    await click(findText('[role="radio"]', "$$"))
+    await type(find('input[aria-label="Other stay needs"]'), "A kitchen")
+    await click(findText("button", "Continue"))
+  })
+  const body = posts[0]?.body as Record<string, unknown>
+  assert.deepEqual(body.covers, ["centre", "places", "food", "stay"])
+  assert.deepEqual(body.stay_kinds, ["rental"])
+  assert.equal(body.budget, "mid")
+  assert.equal(body.stay_note, "A kitchen")
+  await db.profiles.delete(bot.id)
+})
+
+const staying = (kinds: ("hotel" | "rental")[]) =>
+  delivered({
+    visit: {
+      ...BRIEF,
+      covers: ["stay"],
+      stay: { kinds, budget: "any", note: "" },
+      plan: { ...BRIEF.plan, stay: ["Areas"] },
+    },
+  })
+
+test("where to stay draws areas, each searchable for homes where rentals were asked, and hotels", async () => {
+  const cited: string[] = []
+  await mount(
+    <VisitCanvas mission={staying(["hotel", "rental"])} onCite={(id) => cited.push(id)} />,
+    async () => {
+      const stay = find('[data-section="stay"]')?.textContent ?? ""
+      assert.ok(stay.indexOf("Areas") < stay.indexOf("Sakkala"))
+      assert.ok(stay.indexOf("Hotels") < stay.indexOf("Coral Bay Resort"))
+      assert.match(find('[data-area="a1"]')?.textContent ?? "", /Good for first visits, divers/)
+      assert.equal(
+        find('[data-area="a1"] a[aria-label="Search homes in Sakkala"]')?.getAttribute("href"),
+        "https://www.airbnb.com/s/Sakkala%2C%20Hurghada%2C%20Egypt/homes",
+      )
+      assert.match(
+        find('[data-stay="h1"]')?.textContent ?? "",
+        /Beach resort · Resort strip · \$\$\$/,
+      )
+      assert.match(find('[data-stay="h1"]')?.textContent ?? "", /Booking/)
+      assert.match(find('[data-stay="h3"]')?.textContent ?? "", /Unconfirmed/)
+      assert.ok(find('[data-stay="h1"] a[aria-label="Coral Bay Resort on a map"]'))
+    },
+  )
+  await mount(<VisitCanvas mission={staying(["hotel"])} onCite={() => undefined} />, async () => {
+    absent('[data-area="a1"] a[aria-label^="Search homes"]')
+  })
+})
+
+test("a visit's Markdown carries where to stay", () => {
+  const md = toMarkdown(staying(["rental"]), "visit")
+  assert.match(md, /## Where to stay\n\n### Areas\n\n\*\*Sakkala\*\* \(First visits, divers\)/)
+  assert.match(md, /\[Search homes in Sakkala\]\(https:\/\/www\.airbnb\.com\/s\//)
+  assert.match(md, /\*\*Dar El Dahar\*\* \(Guesthouse · El Dahar · \$\) · Unconfirmed/)
 })
