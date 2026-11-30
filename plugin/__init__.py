@@ -856,7 +856,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # canvas whose next request is a build; the Gallery's installs are imports
                     # (gallery.py, ADR 0180).
                     *(
-                        [canvases.VERSIONS_FEATURE, canvas_transfer.FEATURE, gallery.FEATURE]
+                        [
+                            canvases.VERSIONS_FEATURE,
+                            canvas_transfer.FEATURE,
+                            gallery.FEATURE,
+                            gallery.UPDATES_FEATURE,
+                        ]
                         if canvases.ready() and openui.canvas_ready()
                         else []
                     ),
@@ -4249,6 +4254,18 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             request.query.get("docs") != "none",
         )
 
+    async def check_update(request: "web.Request") -> "web.Response":
+        """Whether the Gallery holds a newer version of this canvas (gallery.py), from the index the
+        list keeps: ``{current, listed, latest?, needs?}``."""
+        return await canvas_answer(
+            request, gallery.check, VERSION, kind="gots.canvas_update", key=None
+        )
+
+    async def take_update(request: "web.Request") -> "web.Response":
+        """Writes the Gallery's newer page as the canvas's next version (gallery.py), refused with
+        409 while a build is working on it or where it is already the newest."""
+        return await canvas_answer(request, gallery.update, VERSION)
+
     async def approve_build(request: "web.Request") -> "web.Response":
         """Approves the canvas's waiting plan: the draft opens, and the approval turn is queued on
         the build's own session (builds.py, G6).
@@ -5016,6 +5033,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(
         f"{PREFIX}/canvases/{{canvas_id}}/versions/{{version}}/restore", restore_canvas
     )
+    app.router.add_get(f"{PREFIX}/canvases/{{canvas_id}}/update", check_update)
+    app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/update", take_update)
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/build/approve", approve_build)
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/build/stop", stop_build)
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/call", call_canvas)

@@ -211,6 +211,20 @@ def record_restore(
     )
 
 
+def record_update(
+    conn: sqlite3.Connection, canvas_id: str, number: int, updated_to: str, summary: str, now: int
+) -> None:
+    """A Gallery update as the lane keeps it, inside the update's own write lock: a finished build
+    that took no request and ran no session, as a restore is (``canvases.take_update``), so the next
+    build's seed reads that the page was replaced."""
+    conn.execute(
+        """INSERT INTO canvas_builds (id, canvas_id, session_id, phase, requests, summary, version,
+                                      updated_to, at, created_at)
+           VALUES (?, ?, '', ?, '[]', ?, ?, ?, ?, ?)""",
+        (uuid.uuid4().hex, canvas_id, PUBLISHED, summary, number, updated_to, now, now),
+    )
+
+
 def builds_of(path: Path, canvas_id: str) -> List[Dict[str, Any]]:
     """Every build this canvas has had, newest first."""
     if not canvas_id or not path.exists():
@@ -264,6 +278,10 @@ def _lane_row(one: Dict[str, Any], steps: Optional[List[Dict[str, Any]]]) -> Dic
         # A restore is a finished build with no request and no run (`record_restore`): the lane
         # draws it as the version it brought back, and it has no session to open.
         row["restored_from"] = one["restored_from"]
+    elif one.get("updated_to") is not None:
+        # An update from the Gallery is the same shape (`record_update`): the version it wrote and
+        # the store version it took.
+        row["updated_to"] = one["updated_to"]
     else:
         row["session"] = one["session_id"]
     if steps is not None:

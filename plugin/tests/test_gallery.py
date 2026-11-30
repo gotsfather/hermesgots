@@ -8,7 +8,7 @@ import threading
 import unittest
 from unittest import mock
 
-from plugin import canvas_transfer, canvases, gallery
+from plugin import builds, canvas_transfer, canvases, gallery
 from plugin.tests import test_canvases as base
 
 ROOT = "https://store.test/raw"
@@ -190,6 +190,87 @@ class GalleryTest(unittest.TestCase):
         with self.assertRaises(canvases.CanvasError) as caught:
             gallery.install(self.path, bot_id="bot-1", slug="habit-tracker", plugin_version=VERSION)
         self.assertIn("isn't a Gots canvas", str(caught.exception))
+
+
+    def install(self) -> dict:
+        self.publish(json.dumps(package()).encode())
+        return gallery.install(self.path, bot_id="bot-1", slug="habit-tracker", plugin_version=VERSION)
+
+    def republish(self, version: str, **over) -> None:
+        """The store moved on: a new commit whose index lists ``version`` with a changed page."""
+        page = base.DOCUMENT.replace("</body>", "<p>v2</p></body>")
+        raw = json.dumps(package(page={"html": page, "tools": []})).encode()
+        row = entry(raw, version=version, **over)
+        commit = "b" * 40
+        self.files[f"{ROOT}/main/index.json"] = json.dumps(
+            {"format": 1, "commit": commit, "canvases": [row]}
+        ).encode()
+        self.files[f"{ROOT}/{commit}/{row['path']}"] = raw
+        gallery.forget()
+
+    def test_an_install_records_where_the_canvas_came_from(self) -> None:
+        made = self.install()
+        self.assertEqual(
+            canvases.record(self.path, made["id"])["source"],
+            {"store": ROOT, "slug": "habit-tracker", "version": "1.0.0", "commit": COMMIT},
+        )
+
+    def test_a_file_import_records_no_source(self) -> None:
+        made = canvas_transfer.import_(
+            self.path, bot_id="bot-1", package=package(), plugin_version=VERSION
+        )
+        self.assertIsNone(canvases.record(self.path, made["id"])["source"])
+
+    def test_check_says_nothing_until_the_store_moves_on(self) -> None:
+        made = self.install()
+        self.assertEqual(
+            gallery.check(self.path, made["id"], VERSION), {"current": "1.0.0", "listed": True}
+        )
+        self.republish("1.1.0")
+        found = gallery.check(self.path, made["id"], VERSION)
+        self.assertEqual((found["latest"], found.get("needs")), ("1.1.0", None))
+
+    def test_check_names_the_plugin_a_newer_version_needs(self) -> None:
+        made = self.install()
+        self.republish("2.0.0", requires={"plugin": "99.0.0"})
+        self.assertEqual(gallery.check(self.path, made["id"], VERSION)["needs"], "99.0.0")
+        with self.assertRaises(canvases.CanvasError):
+            gallery.update(self.path, made["id"], VERSION)
+
+    def test_an_update_writes_the_new_page_as_the_next_version_and_undo_takes_it_back(self) -> None:
+        made = self.install()
+        canvases.update(self.path, made["id"], {"foreign": False})
+        self.republish("1.1.0")
+        updated = gallery.update(self.path, made["id"], VERSION)
+        self.assertEqual(updated["version"], 2)
+        self.assertIn("<p>v2</p>", updated["html"])
+        record = canvases.record(self.path, made["id"])
+        self.assertTrue(record["foreign"], "a page nobody here has read is foreign again")
+        self.assertEqual((record["source"]["version"], record["source"]["commit"]), ("1.1.0", "b" * 40))
+        lane = builds.builds_of(self.path, made["id"])
+        self.assertEqual(lane[0]["updated_to"], "1.1.0")
+        undone = canvases.undo(self.path, made["id"], documents=False)
+        self.assertNotIn("<p>v2</p>", undone["html"])
+
+    def test_an_update_to_the_version_held_is_refused(self) -> None:
+        made = self.install()
+        with self.assertRaises(canvases.CanvasError) as caught:
+            gallery.update(self.path, made["id"], VERSION)
+        self.assertEqual(caught.exception.status, 409)
+
+    def test_a_canvas_not_from_the_gallery_has_no_update(self) -> None:
+        made = canvas_transfer.import_(
+            self.path, bot_id="bot-1", package=package(), plugin_version=VERSION
+        )
+        with self.assertRaises(canvases.CanvasError) as caught:
+            gallery.check(self.path, made["id"], VERSION)
+        self.assertEqual(caught.exception.status, 409)
+
+    def test_newer_reads_numbers_and_falls_back_to_difference(self) -> None:
+        self.assertTrue(gallery.newer("1.10.0", "1.9.0"))
+        self.assertFalse(gallery.newer("1.0.0", "1.0.0"))
+        self.assertFalse(gallery.newer("0.9.0", "1.0.0"))
+        self.assertTrue(gallery.newer("spring", "winter"))
 
 
 if __name__ == "__main__":

@@ -574,6 +574,9 @@ _COLUMNS = (
     # after a build edits the page, since the code it came with is still in it, until the user says
     # they trust it (`update`).
     "foreign_page",
+    # Where a Gallery canvas came from (gallery.py): ``{store, slug, version, commit}``, or null for a
+    # canvas its bot wrote or a file brought in.
+    "source",
     "at",
     "created_at",
 )
@@ -596,6 +599,7 @@ def _row(row: Any) -> Dict[str, Any]:
     record["vault"] = bool(record["vault"])
     record["builds"] = bool(record["builds"])
     record["foreign"] = bool(record.pop("foreign_page"))
+    record["source"] = json.loads(record["source"]) if record["source"] else None
     return record
 
 
@@ -1388,6 +1392,51 @@ def _restore(
             # The whole-array read, bounded as the GET's is, from the snapshot the version was
             # written in: an app from before the paged route can only hold what the old cap was.
             answer["data"] = canvas_docs.upto(conn, canvas_id, LEGACY_DATA_BYTES)
+    events.note("canvas", found["session_id"], path, True)
+    return answer
+
+
+def take_update(
+    path: Path,
+    canvas_id: str,
+    *,
+    html: str,
+    tools: List[str],
+    source: Dict[str, Any],
+    expected: Dict[str, Any],
+) -> Dict[str, Any]:
+    """A newer Gallery page written as the canvas's next version, and the canvas as it now is.
+
+    The page was checked by the import's own reader before this is called. The canvas is foreign
+    again, since the code it now runs is code nobody here has read; its title, picture, data and
+    memory stay the user's. Refused while a build is open, as a restore is, and where the record's
+    source moved since the caller read it (``expected``), so two updates can't both land.
+    """
+    from . import builds as _builds
+
+    with _writing(path) as conn:
+        now = int(time.time() * 1000)
+        found = _record(conn, canvas_id)
+        if found is None:
+            raise CanvasError("There is no such canvas.", 404)
+        if found["source"] != expected:
+            raise CanvasError("This canvas changed while it was being updated. Try again.", 409)
+        if _builds.has_open(conn, canvas_id):
+            raise CanvasError(
+                "A build is working on this canvas. Update it once the build has finished.", 409
+            )
+        summary = f"Updated from the Gallery to version {source['version']}."
+        carried: Dict[str, Any] = {"tools": json.dumps(tools), "summary": summary}
+        stored = _store(conn, found, html, carried, now)
+        conn.execute(
+            "UPDATE canvases SET source = ?, foreign_page = 1 WHERE id = ?",
+            (json.dumps(source), canvas_id),
+        )
+        if found["builds"]:
+            _builds.record_update(conn, canvas_id, stored, source["version"], summary, now)
+        answer = _written(
+            conn, {**found, "source": source, "foreign": True}, stored, html, carried, now
+        )
     events.note("canvas", found["session_id"], path, True)
     return answer
 
@@ -2280,8 +2329,8 @@ def _insert(path: Path, found: Dict[str, Any]) -> None:
     try:
         conn.execute(
             """INSERT INTO canvases (id, title, session_id, chat_id, version, pinned, archived, at,
-                                     created_at, builds, foreign_page, mark)
-               VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?)""",
+                                     created_at, builds, foreign_page, mark, source)
+               VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?, ?)""",
             (
                 found["id"],
                 found["title"],
@@ -2292,6 +2341,7 @@ def _insert(path: Path, found: Dict[str, Any]) -> None:
                 1 if found.get("builds") else 0,
                 1 if found.get("foreign") else 0,
                 found.get("mark"),
+                json.dumps(found["source"]) if found.get("source") else None,
             ),
         )
     finally:
@@ -2306,6 +2356,7 @@ def admit(
     builds: bool,
     foreign: bool = False,
     mark: Optional[str] = None,
+    source: Optional[Dict[str, Any]] = None,
     choice: Any = None,
     opener: Optional[str] = None,
     chat_id: Optional[str] = None,
@@ -2330,6 +2381,7 @@ def admit(
         "builds": bool(builds),
         "foreign": bool(foreign),
         "mark": mark,
+        "source": source,
     }
     try:
         _insert(path, found)
