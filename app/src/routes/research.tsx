@@ -14,6 +14,7 @@ import {
   HistoryIcon,
   LibraryBigIcon,
   ListChecksIcon,
+  MapPinnedIcon,
   MessageCircleQuestionIcon,
   PencilIcon,
   PlusIcon,
@@ -31,6 +32,7 @@ import { Bot } from "@/components/bot"
 import { CompareBriefForm, CompareScopeForm, MemoCanvas, SourceKinds } from "@/components/compare"
 import { VerdictCanvas, VerifyBriefForm, VerifyScopeForm } from "@/components/verify"
 import { LiteratureBriefForm, LiteratureScopeForm, ReviewCanvas } from "@/components/literature"
+import { VisitBriefForm, VisitCanvas, VisitScopeForm } from "@/components/visit"
 import { BotPicker } from "@/components/chat/bot-picker"
 import { ModelPicker, PICKER_HEIGHT } from "@/components/chat/model-picker"
 import { ItemGroup, ItemRow, ItemSearch } from "@/components/item-list"
@@ -95,6 +97,7 @@ import {
   toMarkdown,
   typeOf,
   yearsLine,
+  visitFacts,
   useMission,
   useMissions,
   type Mission,
@@ -116,6 +119,7 @@ const FORMAT_ICONS: Record<OutputFormat, typeof BookOpenTextIcon> = {
   memo: ScaleIcon,
   verdict: BadgeCheckIcon,
   review: LibraryBigIcon,
+  visit: MapPinnedIcon,
 }
 
 /** The picture of the bot running the mission. */
@@ -171,6 +175,15 @@ const VIEWS: Partial<Record<MissionType, MissionView>> = {
       ],
     }),
   },
+  visit: {
+    Brief: VisitBriefForm,
+    Scope: VisitScopeForm,
+    Canvas: VisitCanvas,
+    summary: (mission) => ({
+      line: mission.goal,
+      facts: [formatName("visit"), ...(mission.visit ? visitFacts(mission.visit) : [])],
+    }),
+  },
 }
 const viewOf = (type: MissionType): MissionView =>
   VIEWS[type] ?? { Brief: BriefForm, Scope: ScopeForm, summary: guideSummary }
@@ -183,6 +196,7 @@ const SOLE_FORMATS: Partial<Record<OutputFormat, string>> = {
   memo: "Memo",
   verdict: "Verdict",
   review: "Narrative review",
+  visit: "Visit guide",
 }
 const formatName = (format: OutputFormat) =>
   SOLE_FORMATS[format] ?? FORMATS.find((f) => f.id === format)!.name

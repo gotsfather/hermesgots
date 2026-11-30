@@ -1,0 +1,334 @@
+/**
+ * A visit on the device. The brief form sends the place, what it covers, the diets and when, as
+ * edited, and drops the diets once food is not covered; the Scope Gate sends each covered
+ * section's points, whether day trips count and where it reads; a bot whose plugin can't plan a
+ * visit is refused before anything is posted. The canvas draws what the plugin stored and decides
+ * nothing itself: places split by in the city and within reach, each venue with how strongly it
+ * meets each diet, a reported strict diet in the warning tone, unconfirmed cards marked, and the
+ * venues left out counted. Whether a venue is listed and at what level is the plugin's.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { VisitBriefForm, VisitCanvas, VisitScopeForm } from "@/components/visit"
+import { db } from "@/lib/db"
+import {
+  createMission,
+  toMarkdown,
+  typeOf,
+  type Claim,
+  type Mission,
+  type Source,
+  type VisitBrief,
+  type VisitOutput,
+} from "@/lib/research"
+import {
+  absent,
+  botProfile,
+  click,
+  find,
+  findAll,
+  findText,
+  json,
+  mount,
+  type,
+} from "./component-kit.tsx"
+
+const BRIEF: VisitBrief = {
+  place: { name: "Hurghada", region: "Red Sea Governorate", country: "Egypt" },
+  covers: ["centre", "places", "food"],
+  diets: ["halal"],
+  dietNote: "",
+  month: 3,
+  interests: "",
+  plan: {
+    centre: ["El Dahar, the old town"],
+    places: ["El Mina Mosque", "Mons Porphyrites"],
+    food: ["Seafood"],
+  },
+  dayTrips: true,
+}
+
+function mission(patch: Partial<Mission> = {}): Mission {
+  return {
+    id: "r_1",
+    profileId: "bot-1",
+    type: "visit",
+    input: "Hurghada in March, I eat halal",
+    title: "Visiting Hurghada",
+    goal: "Get to know Hurghada before a visit.",
+    format: "visit",
+    audience: "",
+    depth: "overview",
+    outline: [],
+    sources: [],
+    stage: "brief",
+    createdAt: 1,
+    found: 0,
+    claimCount: 0,
+    written: 0,
+    formats: [],
+    suggestions: [],
+    options: [],
+    criteria: [],
+    visit: BRIEF,
+    ...patch,
+  }
+}
+
+function host(features: string[]) {
+  const posts: { path: string; body: unknown }[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info")) return json({ object: "gots.info", features })
+    posts.push({ path: url.pathname, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+    return json({ mission: { id: "r_1", type: "visit", stage: "scope" } })
+  }) as unknown as typeof fetch
+  return posts
+}
+
+const span = (text: string, cites: string[] = []) => [{ text, cites }]
+const CHECKED = Date.UTC(2026, 10, 30)
+
+const SOURCES: Source[] = [
+  { id: "s1", title: "Hurghada tourism", url: "https://example.org/a", kind: "official" },
+  { id: "s2", title: "Halal board", url: "https://example.org/b", kind: "official" },
+  { id: "s3", title: "Reviews", url: "https://example.org/c", kind: "reviews" },
+]
+
+const claim = (id: string, source: string, words: string, place?: string): Claim => ({
+  id,
+  source,
+  place,
+  text: words,
+  snippet: words,
+  confidence: "supported",
+})
+
+const CLAIMS: Claim[] = [
+  claim("c1", "s1", "A fishing village turned resort."),
+  claim("c2", "s1", "The mosque stands on the corniche.", "El Mina Mosque"),
+  claim("c3", "s1", "Rome quarried purple stone here.", "Mons Porphyrites"),
+  claim("c4", "s2", "Bayt Sayadeen is certified halal.", "Bayt Sayadeen"),
+  claim("c5", "s3", "Locals say the grill is halal.", "Sakkala Grill House"),
+]
+
+const OUTPUT: VisitOutput = {
+  glance: [span("A resort town that grew from a fishing village.", ["c1"])],
+  centre: [{ title: "El Dahar", paragraphs: [span("The oldest quarter.", ["c1"])] }],
+  background: [span("The town is young.", ["c1"])],
+  places: [
+    {
+      id: "v1",
+      name: "El Mina Mosque",
+      kind: "Mosque",
+      area: "El Dahar",
+      group: "city",
+      travel: "",
+      why: [span("The landmark mosque.", ["c2"])],
+      history: [span("Built as the town grew.", ["c2"])],
+      practical: [],
+      unconfirmed: false,
+      checkedAt: CHECKED,
+    },
+    {
+      id: "v4",
+      name: "Mons Porphyrites",
+      kind: "Roman quarry",
+      area: "Eastern Desert",
+      group: "reach",
+      travel: "About 2 hours by road",
+      why: [span("A Roman quarry town.", ["c3"])],
+      history: [],
+      practical: [],
+      unconfirmed: true,
+      checkedAt: CHECKED,
+    },
+  ],
+  dishes: [{ name: "Sayadeya", line: [span("Fish over spiced rice.", ["c4"])] }],
+  venues: [
+    {
+      id: "w1",
+      name: "Bayt Sayadeen",
+      area: "El Dahar",
+      cuisine: "Seafood",
+      price: "$$",
+      why: [span("Fish grilled to order.", ["c4"])],
+      diets: [{ diet: "halal", level: "certified", claim: "c4" }],
+      unconfirmed: false,
+      checkedAt: CHECKED,
+    },
+    {
+      id: "w3",
+      name: "Sakkala Grill House",
+      area: "Sakkala",
+      cuisine: "Grill",
+      price: "$$",
+      why: [span("A family grill.", ["c5"])],
+      diets: [{ diet: "halal", level: "reported", claim: "c5" }],
+      unconfirmed: true,
+      checkedAt: CHECKED,
+    },
+  ],
+  hidden: 6,
+  checkedAt: CHECKED,
+}
+
+const delivered = (patch: Partial<Mission> = {}) =>
+  mission({
+    stage: "delivered",
+    formats: ["visit"],
+    found: 3,
+    ledger: { sources: SOURCES, claims: CLAIMS },
+    outputs: { visit: OUTPUT },
+    ...patch,
+  })
+
+test("the visit brief confirms the place, what it covers, the diets and when, as edited", async () => {
+  const bot = botProfile("visit-brief")
+  await db.profiles.put(bot)
+  const posts = host(["research", "research_visit"])
+  await mount(<VisitBriefForm mission={mission()} />, async () => {
+    assert.equal((find('input[aria-label="Place"]') as HTMLInputElement).value, "Hurghada")
+    assert.equal((find('input[aria-label="Country"]') as HTMLInputElement).value, "Egypt")
+    assert.equal(findText('[role="checkbox"]', "Halal")?.getAttribute("aria-checked"), "true")
+    await type(find('input[aria-label="Country"]'), "")
+    assert.ok(
+      (findText("button", "Continue") as HTMLButtonElement).disabled,
+      "a place with no country is not sent",
+    )
+    await type(find('input[aria-label="Country"]'), "Egypt")
+    await click(findText('[role="checkbox"]', "Vegan"))
+    await type(find('input[aria-label="Other dietary needs"]'), "No nuts")
+    await type(find('input[aria-label="Interests"]'), "Diving")
+    await click(findText("button", "Continue"))
+  })
+  assert.deepEqual(posts, [
+    {
+      path: "/api/plugins/gots/research/r_1/brief",
+      body: {
+        place: { name: "Hurghada", region: "Red Sea Governorate", country: "Egypt" },
+        covers: ["centre", "places", "food"],
+        diets: ["vegan", "halal"],
+        diet_note: "No nuts",
+        month: 3,
+        interests: "Diving",
+      },
+    },
+  ])
+  await db.profiles.delete(bot.id)
+})
+
+test("a visit that leaves food out asks no diets and sends none", async () => {
+  const bot = botProfile("visit-no-food")
+  await db.profiles.put(bot)
+  const posts = host(["research", "research_visit"])
+  await mount(<VisitBriefForm mission={mission()} />, async () => {
+    await click(findText('[role="checkbox"]', "Food"))
+    absent('[aria-label="Dietary needs"]')
+    absent('input[aria-label="Other dietary needs"]')
+    await click(findText("button", "Continue"))
+  })
+  const body = posts[0]?.body as { covers: string[]; diets: string[]; diet_note: string }
+  assert.deepEqual(body.covers, ["centre", "places"])
+  assert.deepEqual(body.diets, [])
+  assert.equal(body.diet_note, "")
+  await db.profiles.delete(bot.id)
+})
+
+test("the visit Scope Gate sends each section's points, whether day trips count and where it reads", async () => {
+  const bot = botProfile("visit-scope")
+  await db.profiles.put(bot)
+  const posts = host(["research", "research_visit"])
+  await mount(<VisitScopeForm mission={mission({ stage: "scope" })} />, async () => {
+    assert.equal(
+      findText('[role="radio"]', "Up to 3 hours away")?.getAttribute("aria-checked"),
+      "true",
+    )
+    assert.equal(findAll('input[aria-label^="Point "]').length, 4)
+    await click(findText('[role="radio"]', "In the city only"))
+    await click(findText('[role="checkbox"]', "Forums"))
+    await click(findText("button", "Approve and start research"))
+  })
+  assert.deepEqual(posts, [
+    {
+      path: "/api/plugins/gots/research/r_1/start",
+      body: {
+        plan: BRIEF.plan,
+        day_trips: false,
+        source_kinds: ["official", "guides", "reviews"],
+      },
+    },
+  ])
+  await db.profiles.delete(bot.id)
+})
+
+test("a visit is refused where the plugin lacks research_visit", async () => {
+  const posts = host(["research", "research_literature"])
+  await assert.rejects(
+    createMission(botProfile("visit-old"), "Hurghada in March", "visit"),
+    /needs an update for Visit a place/,
+  )
+  assert.deepEqual(posts, [], "nothing is posted")
+})
+
+test("the visit guide draws places by reach, each venue's diet levels and the venues left out", async () => {
+  const cited: string[] = []
+  await mount(<VisitCanvas mission={delivered()} onCite={(id) => cited.push(id)} />, async () => {
+    const places = find('[data-section="places"]')?.textContent ?? ""
+    assert.ok(places.indexOf("In the city") < places.indexOf("El Mina Mosque"))
+    assert.ok(places.indexOf("Within reach") < places.indexOf("Mons Porphyrites"))
+    assert.match(find('[data-place="v4"]')?.textContent ?? "", /About 2 hours by road/)
+    assert.match(find('[data-place="v1"]')?.textContent ?? "", /The history behind it/)
+    assert.match(find('[data-place="v4"]')?.textContent ?? "", /Unconfirmed/)
+    assert.doesNotMatch(find('[data-place="v1"]')?.textContent ?? "", /Unconfirmed/)
+
+    const certified = find('[data-venue="w1"] [data-diet="halal"]')
+    assert.equal(certified?.getAttribute("data-level"), "certified")
+    assert.match(certified?.textContent ?? "", /Halal · Certified/)
+    const reported = find('[data-venue="w3"] [data-diet="halal"]')
+    assert.equal(reported?.getAttribute("data-level"), "reported")
+    assert.match(
+      reported?.querySelector('[data-slot="badge"]')?.className ?? "",
+      /text-warning-ink/,
+      "a reported strict diet wears the warning tone",
+    )
+    assert.equal(
+      find('[data-venue="w1"] a')?.getAttribute("href"),
+      "https://www.google.com/maps/search/?api=1&query=Bayt%20Sayadeen%2C%20El%20Dahar%2C%20Hurghada%2C%20Egypt",
+    )
+    assert.equal(
+      find("[data-hidden]")?.textContent,
+      "6 more places came up, but nothing confirmed they're halal.",
+    )
+    await click(certified?.querySelector("button") ?? null)
+  })
+  assert.deepEqual(cited, ["c4"])
+})
+
+test("a visit still reading waits under each covered heading and leaves out what it doesn't cover", async () => {
+  const reading = mission({
+    stage: "reading",
+    visit: { ...BRIEF, covers: ["centre", "food"] },
+  })
+  await mount(<VisitCanvas mission={reading} onCite={() => undefined} />, async () => {
+    absent("[data-section]")
+    const headings = findAll("h3").map((h) => h.textContent)
+    assert.deepEqual(headings, ["At a glance", "City centre", "Food"])
+  })
+  assert.equal(typeOf("visit").read(delivered()), "3 sources · 4 places")
+})
+
+test("a visit's Markdown carries the place, its sections, each venue's diets and the count left out", () => {
+  const md = toMarkdown(delivered(), "visit")
+  assert.match(md, /^# Visiting Hurghada\n\nHurghada, Red Sea Governorate, Egypt\n/)
+  assert.match(md, /## City centre\n\n### El Dahar/)
+  assert.match(
+    md,
+    /### Within reach\n\n\*\*Mons Porphyrites\*\* \(Roman quarry · Eastern Desert · About 2 hours by road\) · Unconfirmed/,
+  )
+  assert.match(md, /\*\*Bayt Sayadeen\*\* \(Seafood · El Dahar · \$\$\)/)
+  assert.match(md, /Halal: certified\[4\]/)
+  assert.match(md, /Halal: reported\[5\]/)
+  assert.match(md, /6 more places came up, but nothing confirmed they're halal\./)
+})
