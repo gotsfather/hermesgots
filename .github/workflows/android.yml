@@ -14,6 +14,13 @@ on:
   # Run by hand on any branch: the branch it is pointed at is packaged and its APK kept as an
   # artifact. A pull request's build is thrown away, so this is the only way one of them installs.
   workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign with the release keystore. Turn off to package with the runner's own debug
+          key, which installs only on a device that has no Gots on it yet — useful when the keystore
+          secrets are not set up, or not for this repository.
+        type: boolean
+        default: true
 
 concurrency:
   group: android-${{ github.ref }}
@@ -64,6 +71,9 @@ jobs:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       FIREBASE_GOOGLE_SERVICES: ${{ secrets.FIREBASE_GOOGLE_SERVICES }}
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      # A hand run may ask for a package without the release key: empty for every other event, and
+      # anything but "false" signs, so push and pull request behaviour is unchanged.
+      SIGN: ${{ github.event.inputs.sign }}
       # Name the build after the PR's head, not the merge commit Actions checks out.
       COMMIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
@@ -152,7 +162,7 @@ jobs:
           tasks="testDebugUnitTest lintDebug"
           if [ "$EVENT" = "push" ] || [ "$NATIVE_CHANGED" = "true" ]; then
             tasks="$tasks assembleDebug"
-            if [ -n "$KEYSTORE_BASE64" ]; then
+            if [ -n "$KEYSTORE_BASE64" ] && [ "$SIGN" != "false" ]; then
               export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
               echo "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
             fi
