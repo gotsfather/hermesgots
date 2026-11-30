@@ -70,6 +70,9 @@ import {
   exportCanvas as exportCanvasOnHost,
   importCanvas as importCanvasOnHost,
   installGalleryCanvas,
+  checkCanvasUpdate,
+  updateCanvasFromGallery,
+  type CanvasUpdateCheck,
   listGallery,
   type GalleryEntry,
   deleteCanvas as deleteCanvasOnHost,
@@ -178,6 +181,11 @@ export interface Canvas {
    */
   foreign?: boolean
   /**
+   * Where a canvas installed from the Gallery came from: the store's entry and the version it took.
+   * Absent for every other canvas, which no Gallery can update.
+   */
+  source?: CanvasSource
+  /**
    * The build this canvas has open, where it has one: its session, whose transcript is the work the
    * reader asked for, its phase and the requests it has taken. Absent for a canvas on the
    * one-session path, and for one with no build going.
@@ -261,8 +269,20 @@ export interface CanvasRestoreRow {
   at: number
 }
 
-/** A row of a canvas's lane: a build, or a restore. */
-export type CanvasLaneRow = CanvasBuildRow | CanvasRestoreRow
+/**
+ * A Gallery update in the lane (ADR 0181): the version it made and the store's version it took. Like
+ * a restore it took no request and ran no session.
+ */
+export interface CanvasUpdateRow {
+  kind: "update"
+  id: string
+  version: number
+  updatedTo: string
+  at: number
+}
+
+/** A row of a canvas's lane: a build, a restore or a Gallery update. */
+export type CanvasLaneRow = CanvasBuildRow | CanvasRestoreRow | CanvasUpdateRow
 
 function stepsOf(raw: unknown): CanvasBuildStep[] | undefined {
   if (!Array.isArray(raw)) return undefined
@@ -289,6 +309,11 @@ function buildRowOf(raw: Record<string, unknown>): CanvasLaneRow | undefined {
   if (typeof raw.restored_from === "number") {
     return typeof raw.version === "number"
       ? { kind: "restore", id, version: raw.version, restoredFrom: raw.restored_from, at }
+      : undefined
+  }
+  if (typeof raw.updated_to === "string") {
+    return typeof raw.version === "number"
+      ? { kind: "update", id, version: raw.version, updatedTo: raw.updated_to, at }
       : undefined
   }
   const session = typeof raw.session === "string" ? raw.session : ""
@@ -460,6 +485,7 @@ function grantsOf(raw: unknown): CanvasGrant[] | undefined {
 function toCanvas(raw: Record<string, unknown>, profileId: string): Canvas {
   const grants = grantsOf(raw.grants)
   const build = buildOf(raw.build)
+  const source = sourceOf(raw.source)
   return {
     id: String(raw.id ?? ""),
     profileId,
@@ -484,8 +510,21 @@ function toCanvas(raw: Record<string, unknown>, profileId: string): Canvas {
       : {}),
     ...(raw.builds ? { builds: true } : {}),
     foreign: Boolean(raw.foreign),
+    ...(source ? { source } : {}),
     ...(build ? { build } : {}),
   }
+}
+
+/** A Gallery canvas's provenance, as the host keeps it on the record. */
+export interface CanvasSource {
+  slug: string
+  version: string
+}
+
+function sourceOf(raw: unknown): CanvasSource | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const { slug, version } = raw as Record<string, unknown>
+  return typeof slug === "string" && typeof version === "string" ? { slug, version } : undefined
 }
 
 /** The open build a host's read answers, or nothing for a canvas with no build going. */
@@ -822,6 +861,26 @@ export async function undoCanvas(id: string) {
  */
 export async function restoreCanvas(id: string, version: number) {
   return readInto(id, (profile, canvasId) => restoreCanvasOnHost(profile, canvasId, version))
+}
+
+/**
+ * What the Gallery holds for an installed canvas, from the index the host keeps: refused quietly
+ * where the bot is away, since nothing on screen asked for it.
+ */
+export async function checkGalleryUpdate(id: string): Promise<CanvasUpdateCheck> {
+  const { value } = await withHost(id, (bot) => checkCanvasUpdate(bot, id), CANVAS_UNREACHABLE, {
+    quiet: true,
+  })
+  return value
+}
+
+/**
+ * Update an installed canvas from the Gallery: the host writes the store's newer page as the next
+ * version and answers the canvas as it now is, which replaces what the screen draws, as a restore
+ * does — so Undo takes the page back. Refused in the host's words while a build is working.
+ */
+export async function updateFromGallery(id: string) {
+  return readInto(id, (profile, canvasId) => updateCanvasFromGallery(profile, canvasId))
 }
 
 /** One kept version, for the read-only preview; the host's own words where it no longer keeps one. */

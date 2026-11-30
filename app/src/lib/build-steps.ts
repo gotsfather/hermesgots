@@ -84,3 +84,8 @@ export function stepsWords(count: number) {
 export function restoreWords(row: { version: number; restoredFrom: number }) {
   return `Version ${row.version} · restored from version ${row.restoredFrom}`
 }
+
+/** What a Gallery update says in the lane: the version it made and the store's it took (ADR 0181). */
+export function updateWords(row: { version: number; updatedTo: string }) {
+  return `Version ${row.version} · updated from the Gallery to ${row.updatedTo}`
+}

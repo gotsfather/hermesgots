@@ -14,6 +14,7 @@ import {
   phaseWord,
   pulsing,
   restoreWords,
+  updateWords,
   rowWords,
   stepsWords,
   visitInProgress,
@@ -130,6 +131,10 @@ test("a build's lane draws every visit but a wait, and counts them in words", ()
 
 test("a restore says the version it made and the one it brought back", () => {
   assert.equal(restoreWords({ version: 8, restoredFrom: 3 }), "Version 8 · restored from version 3")
+  assert.equal(
+    updateWords({ version: 9, updatedTo: "1.2.0" }),
+    "Version 9 · updated from the Gallery to 1.2.0",
+  )
 })
 
 test("a build pulses while it works, but not while it waits on the reader", () => {
