@@ -5,6 +5,7 @@
 // and writes the whole guide again; a rewrite with another model writes it again from the ledger.
 // Each delivery is kept as a revision. MOCK_RESEARCH_FAIL=1 fails the reading once, to show Try
 // again; MOCK_RESEARCH_WRITERS=off refuses another model.
+import { existsSync, readFileSync } from "node:fs"
 
 const SOURCES = [
   {
@@ -528,7 +529,17 @@ const VISIT_CLAIMS = [
   vclaim("c21", "s2", "food", "Sayadeya is the coast's fish and rice dish.", "Sayadeya, fish served on spiced rice, is a speciality of the coastal towns."),
 ]
 const VISIT_DAY = Date.UTC(2026, 10, 30)
+/** A stand-in picture: drawn for the mock (`scripts/mock-visit/`), served under the plugin's prefix. */
+const img = (name, alt) => ({
+  url: `{{host}}/api/plugins/gots/research/visit-image/${name}.svg`,
+  alt,
+  credit: "Stand-in drawing",
+  license: "",
+  page: "",
+})
+
 const VISIT_OUTPUT = {
+  cover: img("cover", "The Red Sea coast at sunset"),
   glance: [[
     { text: "Hurghada is a resort town on Egypt's Red Sea coast that grew from a small fishing village.", cites: ["c1"] },
     { text: " Most visitors come for the reefs and islands offshore.", cites: ["c8", "c9"] },
@@ -545,28 +556,28 @@ const VISIT_OUTPUT = {
   ]],
   places: [
     {
-      id: "v1", name: "El Mina Mosque", kind: "Mosque", area: "El Dahar", group: "city", travel: "",
+      image: img("mosque", "A white mosque with twin minarets by the sea"), id: "v1", name: "El Mina Mosque", kind: "Mosque", area: "El Dahar", group: "city", travel: "",
       why: [[{ text: "The town's landmark mosque stands on the corniche, its twin minarets seen from the sea.", cites: ["c5"] }]],
       history: [[{ text: "It was built as Hurghada grew, beside the port the fishing village grew around.", cites: ["c1", "c5"] }]],
       practical: [[{ text: "Open to visitors outside prayer times; dress modestly.", cites: ["c6"] }]],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      id: "v2", name: "Hurghada Marina", kind: "Marina", area: "Sakkala", group: "city", travel: "",
+      image: img("marina", "Sailing boats in the marina at dusk"), id: "v2", name: "Hurghada Marina", kind: "Marina", area: "Sakkala", group: "city", travel: "",
       why: [[{ text: "The promenade around the marina is where the town comes out in the evening.", cites: ["c3"] }]],
       history: [[{ text: "It was built as part of the town's growth into a resort.", cites: ["c7"] }]],
       practical: [],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      id: "v3", name: "Giftun Islands", kind: "Islands", area: "Offshore, by boat", group: "city", travel: "",
+      image: img("islands", "Sandy islands in turquoise water"), id: "v3", name: "Giftun Islands", kind: "Islands", area: "Offshore, by boat", group: "city", travel: "",
       why: [[{ text: "A protected group of islands with reefs and beaches, reached on a day's boat trip.", cites: ["c8", "c9"] }]],
       history: [],
       practical: [],
       unconfirmed: true, checked_at: VISIT_DAY,
     },
     {
-      id: "v4", name: "Mons Porphyrites", kind: "Roman quarry", area: "Eastern Desert", group: "reach", travel: "About 2 hours by road",
+      image: img("quarry", "Ruined columns below desert mountains"), id: "v4", name: "Mons Porphyrites", kind: "Roman quarry", area: "Eastern Desert", group: "reach", travel: "About 2 hours by road",
       why: [[{ text: "The ruins of a Roman quarry town in the mountains, rarely crowded.", cites: ["c11"] }]],
       history: [[
         { text: "Rome quarried the purple stone its emperors used here, and hauled it to the Nile.", cites: ["c10", "c11"] },
@@ -575,7 +586,7 @@ const VISIT_OUTPUT = {
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      id: "v5", name: "El Gouna", kind: "Resort town", area: "North of Hurghada", group: "reach", travel: "About 30 minutes by road",
+      image: img("lagoon", "Low white houses along a lagoon"), id: "v5", name: "El Gouna", kind: "Resort town", area: "North of Hurghada", group: "reach", travel: "About 30 minutes by road",
       why: [[{ text: "A newer town built around lagoons, good for an afternoon away from Hurghada's main strip.", cites: ["c12"] }]],
       history: [],
       practical: [],
@@ -583,30 +594,30 @@ const VISIT_OUTPUT = {
     },
   ],
   dishes: [
-    { name: "Koshari", line: [[{ text: "Rice, lentils and pasta under tomato sauce, Egypt's everyday dish.", cites: ["c20"] }]] },
-    { name: "Sayadeya", line: [[{ text: "The coast's fish on spiced rice.", cites: ["c21"] }]] },
+    { name: "Koshari", image: img("koshari", "A bowl of koshari"), line: [[{ text: "Rice, lentils and pasta under tomato sauce, Egypt's everyday dish.", cites: ["c20"] }]] },
+    { name: "Sayadeya", image: img("fish", "Fish on spiced rice"), line: [[{ text: "The coast's fish on spiced rice.", cites: ["c21"] }]] },
   ],
   venues: [
     {
-      id: "w1", name: "Bayt Sayadeen", area: "El Dahar", cuisine: "Seafood", price: "$$",
+      image: img("fish", "Grilled fish on rice"), id: "w1", name: "Bayt Sayadeen", area: "El Dahar", cuisine: "Seafood", price: "$$",
       why: [[{ text: "Fish grilled to order, and sayadeya.", cites: ["c13"] }]],
       diets: [{ diet: "halal", level: "certified", claim: "c14" }],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      id: "w2", name: "Koshary El Corniche", area: "Corniche", cuisine: "Egyptian", price: "$",
+      image: img("koshari", "A bowl of koshari"), id: "w2", name: "Koshary El Corniche", area: "Corniche", cuisine: "Egyptian", price: "$",
       why: [[{ text: "The busiest koshari counter on the seafront, and cheap.", cites: ["c15"] }]],
       diets: [{ diet: "halal", level: "stated", claim: "c16" }],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      id: "w3", name: "Sakkala Grill House", area: "Sakkala", cuisine: "Grill", price: "$$",
+      image: img("kofta", "Kofta skewers on a grill"), id: "w3", name: "Sakkala Grill House", area: "Sakkala", cuisine: "Grill", price: "$$",
       why: [[{ text: "A family grill locals recommend for kofta.", cites: ["c17"] }]],
       diets: [{ diet: "halal", level: "reported", claim: "c18" }],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      id: "w4", name: "The Lighthouse", area: "Marina", cuisine: "Seafood", price: "$$$",
+      image: img("seafood", "A plate of prawns and mussels"), id: "w4", name: "The Lighthouse", area: "Marina", cuisine: "Seafood", price: "$$$",
       why: [[{ text: "Seafood by the marina, as reviewers tell it.", cites: ["c19"] }]],
       diets: [{ diet: "halal", level: "reported", claim: "c19" }],
       unconfirmed: true, checked_at: VISIT_DAY,
@@ -1020,7 +1031,7 @@ function writeVisit(m, note) {
   const full = VISIT_OUTPUT
   const day = (rows) => (m.visit.day_trips ? rows : rows.filter((p) => p.group === "city"))
   const parts = [
-    { glance: full.glance, centre: [], background: [], places: [], dishes: [], venues: [], hidden: 0 },
+    { cover: full.cover, glance: full.glance, centre: [], background: [], places: [], dishes: [], venues: [], hidden: 0 },
     ...(covers.includes("centre") ? [{ centre: full.centre }] : []),
     ...(covers.includes("places") ? [{ background: full.background, places: day(full.places) }] : []),
     ...(covers.includes("food") ? [{ dishes: full.dishes, venues: full.venues, hidden: m.visit.diets.length ? full.hidden : 0 }] : []),
@@ -1232,8 +1243,19 @@ function makeFormat(m, note) {
 /** Answers a research route, or returns false for any other path. */
 export async function handleResearch(req, res, path, { json, readBody, noteEvent }) {
   if (!path.startsWith("/api/plugins/gots/research")) return false
+  const picture = path.match(/^\/api\/plugins\/gots\/research\/visit-image\/([a-z]+)\.svg$/)
+  if (picture && req.method === "GET") {
+    const file = new URL(`./mock-visit/${picture[1]}.svg`, import.meta.url)
+    if (!existsSync(file)) return json(res, 404, { error: { message: "No such picture." } }), true
+    res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "max-age=3600", "Access-Control-Allow-Origin": "*" })
+    res.end(readFileSync(file))
+    return true
+  }
   const note = (id) => noteEvent("research", id)
-  const answer = (m) => json(res, 200, { object: "gots.research.mission", mission: full(m) })
+  const host = `http://${req.headers.host}`
+  // A visit's pictures name the host they are served from, as the plugin's signed addresses would.
+  const answer = (m) =>
+    json(res, 200, JSON.parse(JSON.stringify({ object: "gots.research.mission", mission: full(m) }).replaceAll("{{host}}", host)))
   const fail = (status, message) => json(res, status, { error: { message } })
   if (path === "/api/plugins/gots/research") {
     if (req.method === "GET") {

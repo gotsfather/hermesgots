@@ -25,6 +25,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Select,
   SelectContent,
@@ -54,10 +55,12 @@ import {
   type Mission,
   type Span,
   type VisitBrief,
+  type VisitImage,
   type VisitPlace,
   type VisitSection,
   type VisitVenue,
 } from "@/lib/research"
+import { useImageReady } from "@/lib/image"
 import { useRefusal } from "@/lib/use-refusal"
 import { cn } from "@/lib/utils"
 
@@ -305,12 +308,16 @@ function CardFoot({
   unconfirmed,
   maps,
   name,
+  photo,
 }: {
   checkedAt: number
   unconfirmed: boolean
   maps: string
   name: string
+  /** A picture drawn too small to carry its own credit, credited here. */
+  photo?: VisitImage
 }) {
+  const credit = photo && [photo.credit, photo.license].filter(Boolean).join(" · ")
   return (
     <div className="-mb-2 flex items-center gap-2 border-t pt-2">
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -320,6 +327,14 @@ function CardFoot({
           </Badge>
         )}
         {checkedAt > 0 && <span>Checked {checkedOn(checkedAt)}</span>}
+        {credit &&
+          (photo.page ? (
+            <a href={photo.page} target="_blank" rel="noreferrer" className="hover:underline">
+              Photo: {credit}
+            </a>
+          ) : (
+            <span>Photo: {credit}</span>
+          ))}
       </span>
       <Button
         variant="ghost"
@@ -335,6 +350,49 @@ function CardFoot({
   )
 }
 
+/**
+ * A picture with its credit over its corner. Its place is held while the bytes land, and a picture
+ * that can't be read takes nothing: the card or the tile reads as it would with none.
+ */
+function Photo({ image, className }: { image: VisitImage; className?: string }) {
+  const { ready, onLoad } = useImageReady(image.url)
+  const [failed, setFailed] = useState<string>()
+  if (failed === image.url) return null
+  const credit = [image.credit, image.license].filter(Boolean).join(" · ")
+  return (
+    <figure data-photo className={cn("relative overflow-hidden bg-muted", className)}>
+      {!ready && <Skeleton className="absolute inset-0 rounded-none" />}
+      <img
+        src={image.url}
+        alt={image.alt}
+        loading="lazy"
+        onLoad={onLoad}
+        onError={() => setFailed(image.url)}
+        className={cn(
+          "size-full object-cover transition-opacity",
+          ready ? "opacity-100" : "opacity-0",
+        )}
+      />
+      {credit && (
+        <figcaption className="absolute right-1.5 bottom-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/50 px-2 py-0.5 text-[11px] text-white">
+          {image.page ? (
+            <a
+              href={image.page}
+              target="_blank"
+              rel="noreferrer"
+              className="underline-offset-2 hover:underline"
+            >
+              {credit}
+            </a>
+          ) : (
+            credit
+          )}
+        </figcaption>
+      )}
+    </figure>
+  )
+}
+
 function PlaceCard({
   place,
   where,
@@ -346,7 +404,8 @@ function PlaceCard({
 }) {
   const facts = [place.kind, place.area, place.travel].filter(Boolean).join(" · ")
   return (
-    <Card size="sm" data-place={place.id}>
+    <Card size="sm" data-place={place.id} className="has-[>figure:first-child]:pt-0">
+      {place.image && <Photo image={place.image} className="aspect-video lg:aspect-[21/9]" />}
       <CardHeader>
         <CardTitle className="font-semibold">{place.name}</CardTitle>
         {facts && <CardDescription>{facts}</CardDescription>}
@@ -423,11 +482,18 @@ function VenueCard({
   const facts = [venue.cuisine, venue.area, venue.price].filter(Boolean).join(" · ")
   return (
     <Card size="sm" data-venue={venue.id}>
-      <CardHeader>
+      <CardHeader className="has-data-[slot=card-description]:grid-rows-[auto_1fr]">
         <CardTitle className="font-semibold">{venue.name}</CardTitle>
         {facts && <CardDescription>{facts}</CardDescription>}
         <CardAction>
-          <UtensilsIcon className="size-4 text-muted-foreground" />
+          {venue.image ? (
+            <Photo
+              image={{ ...venue.image, credit: "", license: "" }}
+              className="size-18 rounded-xl"
+            />
+          ) : (
+            <UtensilsIcon className="size-4 text-muted-foreground" />
+          )}
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -448,6 +514,7 @@ function VenueCard({
           unconfirmed={venue.unconfirmed}
           maps={mapsUrl(venue.name, venue.area, where)}
           name={venue.name}
+          photo={venue.image}
         />
       </CardContent>
     </Card>
@@ -493,6 +560,12 @@ export function VisitCanvas({
 
   return (
     <div className="flex flex-col gap-8">
+      {visit?.cover && (
+        <Photo
+          image={visit.cover}
+          className="-mb-2 aspect-video rounded-2xl md:aspect-[2/1] lg:aspect-[21/9]"
+        />
+      )}
       {brief && (
         <div className="-mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span className="flex items-center gap-1.5">
@@ -569,14 +642,18 @@ export function VisitCanvas({
             {visit.dishes.length > 0 && (
               <div className="flex flex-col gap-2">
                 <h4 className="font-semibold">Dishes to try</h4>
-                <ul className="flex flex-col gap-2">
+                <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
                   {visit.dishes.map((dish) => (
-                    <li key={dish.name} className="leading-6">
+                    <li key={dish.name} data-dish className="flex flex-col gap-1.5">
+                      {dish.image && (
+                        <Photo image={dish.image} className="aspect-[4/3] rounded-xl" />
+                      )}
                       <span className="font-medium">{dish.name}</span>
-                      {" · "}
-                      {dish.line.map((paragraph, index) => (
-                        <Spans key={index} spans={paragraph} onCite={onCite} />
-                      ))}
+                      <span className="text-sm leading-5 text-muted-foreground">
+                        {dish.line.map((paragraph, index) => (
+                          <Spans key={index} spans={paragraph} onCite={onCite} />
+                        ))}
+                      </span>
                     </li>
                   ))}
                 </ul>

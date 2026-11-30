@@ -113,7 +113,16 @@ const CLAIMS: Claim[] = [
   claim("c5", "s3", "Locals say the grill is halal.", "Sakkala Grill House"),
 ]
 
+const photo = (name: string) => ({
+  url: `https://host.test/p/${name}.jpg`,
+  alt: name,
+  credit: "Ada Lens",
+  license: "CC BY-SA 4.0",
+  page: `https://commons.test/${name}`,
+})
+
 const OUTPUT: VisitOutput = {
+  cover: photo("coast"),
   glance: [span("A resort town that grew from a fishing village.", ["c1"])],
   centre: [{ title: "El Dahar", paragraphs: [span("The oldest quarter.", ["c1"])] }],
   background: [span("The town is young.", ["c1"])],
@@ -128,6 +137,7 @@ const OUTPUT: VisitOutput = {
       why: [span("The landmark mosque.", ["c2"])],
       history: [span("Built as the town grew.", ["c2"])],
       practical: [],
+      image: photo("mosque"),
       unconfirmed: false,
       checkedAt: CHECKED,
     },
@@ -155,6 +165,7 @@ const OUTPUT: VisitOutput = {
       price: "$$",
       why: [span("Fish grilled to order.", ["c4"])],
       diets: [{ diet: "halal", level: "certified", claim: "c4" }],
+      image: photo("fish"),
       unconfirmed: false,
       checkedAt: CHECKED,
     },
@@ -294,7 +305,7 @@ test("the visit guide draws places by reach, each venue's diet levels and the ve
       "a reported strict diet wears the warning tone",
     )
     assert.equal(
-      find('[data-venue="w1"] a')?.getAttribute("href"),
+      find(`[data-venue="w1"] a[aria-label$="on a map"]`)?.getAttribute("href"),
       "https://www.google.com/maps/search/?api=1&query=Bayt%20Sayadeen%2C%20El%20Dahar%2C%20Hurghada%2C%20Egypt",
     )
     assert.equal(
@@ -331,4 +342,22 @@ test("a visit's Markdown carries the place, its sections, each venue's diets and
   assert.match(md, /Halal: certified\[4\]/)
   assert.match(md, /Halal: reported\[5\]/)
   assert.match(md, /6 more places came up, but nothing confirmed they're halal\./)
+})
+
+test("a visit's pictures carry their credit, and a card the plugin found none for draws none", async () => {
+  await mount(<VisitCanvas mission={delivered()} onCite={() => undefined} />, async () => {
+    const pictures = findAll("[data-photo] img").map((img) => img.getAttribute("src"))
+    assert.deepEqual(pictures, [
+      "https://host.test/p/coast.jpg",
+      "https://host.test/p/mosque.jpg",
+      "https://host.test/p/fish.jpg",
+    ])
+    const cover = find("[data-photo] figcaption a")
+    assert.equal(cover?.textContent, "Ada Lens · CC BY-SA 4.0")
+    assert.equal(cover?.getAttribute("href"), "https://commons.test/coast")
+    absent('[data-place="v4"] [data-photo]')
+    // A venue's thumbnail is too small to carry its credit, so its card's foot does.
+    assert.match(find('[data-venue="w1"]')?.textContent ?? "", /Photo: Ada Lens · CC BY-SA 4\.0/)
+    absent('[data-venue="w1"] figcaption')
+  })
 })

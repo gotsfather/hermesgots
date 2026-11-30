@@ -497,6 +497,19 @@ export const DIET_LEVEL_NAMES: Record<DietLevel, string> = {
   reported: "Reported",
 }
 
+/**
+ * A picture of a place, a venue or a dish, as the plugin keeps it: served from the host at an address
+ * it signs, with who took it and under what licence, since a photo found on the web is credited.
+ */
+export interface VisitImage {
+  url: string
+  alt: string
+  credit: string
+  license: string
+  /** The page the picture was found on, where the credit links. */
+  page: string
+}
+
 export interface VisitPlace {
   id: string
   name: string
@@ -510,6 +523,7 @@ export interface VisitPlace {
   history: Span[][]
   /** Hours and entry, only where a source states them. */
   practical: Span[][]
+  image?: VisitImage
   /** Known only from a page that couldn't be fetched again. */
   unconfirmed: boolean
   checkedAt: number
@@ -524,17 +538,20 @@ export interface VisitVenue {
   why: Span[][]
   /** One per diet the visit asked for: every one is met, or the venue isn't listed. */
   diets: { diet: Diet; level: DietLevel; claim: string }[]
+  image?: VisitImage
   unconfirmed: boolean
   checkedAt: number
 }
 
 export interface VisitOutput {
+  /** The place itself, above the guide. */
+  cover?: VisitImage
   glance: Span[][]
   centre: Section[]
   /** The place's own history, above the places to visit. */
   background: Span[][]
   places: VisitPlace[]
-  dishes: { name: string; line: Span[][] }[]
+  dishes: { name: string; line: Span[][]; image?: VisitImage }[]
   venues: VisitVenue[]
   /** Venues found that nothing confirmed meet every diet, which are left out. */
   hidden: number
@@ -802,9 +819,23 @@ function toVisit(raw: unknown): VisitBrief | undefined {
 
 const LEVEL_IDS = ["certified", "stated", "reported"] as const
 
+/** A picture, or nothing where the plugin found none or sent no address. */
+function toVisitImage(raw: unknown): VisitImage | undefined {
+  const image = raw as Record<string, unknown> | null | undefined
+  if (!image || typeof image !== "object" || !/^https?:\/\//.test(text(image.url))) return undefined
+  return {
+    url: text(image.url),
+    alt: text(image.alt),
+    credit: text(image.credit),
+    license: text(image.license),
+    page: /^https?:\/\//.test(text(image.page)) ? text(image.page) : "",
+  }
+}
+
 function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
   const at = (value: unknown) => Number(value) || 0
   return {
+    cover: toVisitImage(raw.cover),
     glance: spans(raw.glance),
     centre: list(raw.centre) as Section[],
     background: spans(raw.background),
@@ -818,12 +849,14 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
       why: spans(p.why),
       history: spans(p.history),
       practical: spans(p.practical),
+      image: toVisitImage(p.image),
       unconfirmed: Boolean(p.unconfirmed),
       checkedAt: at(p.checked_at),
     })),
     dishes: list(raw.dishes).map((d: Record<string, unknown>) => ({
       name: text(d.name),
       line: spans(d.line),
+      image: toVisitImage(d.image),
     })),
     venues: list(raw.venues).map((v: Record<string, unknown>) => ({
       id: text(v.id),
@@ -839,6 +872,7 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
           claim: text(d.claim),
         }))
         .filter((d) => DIET_IDS.includes(d.diet)),
+      image: toVisitImage(v.image),
       unconfirmed: Boolean(v.unconfirmed),
       checkedAt: at(v.checked_at),
     })),
