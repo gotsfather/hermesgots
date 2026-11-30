@@ -1,9 +1,9 @@
 # The canvas bench
 
-What a canvas request costs a host, measured over committed prompts. The plan
-(`docs/plans/2026-11-19-canvas-builds.md`, G11) says a fixed set of canvas prompts is graded before
-and after the change, reported and never gated; this file says how to run it and what its record
-means. The dictation bench (`bench/dictation/`, ADR 0075) is the shape this one follows.
+What a canvas request costs a host, measured over committed prompts. A fixed set of canvas prompts
+is graded before and after a change, reported and never gated (G11); this file says how to run it
+and what its record means. The dictation bench (`bench/dictation/`, ADR 0075) is the shape this one
+follows.
 
 ## What it measures
 

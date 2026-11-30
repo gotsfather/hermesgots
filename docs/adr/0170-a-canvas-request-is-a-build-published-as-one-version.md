@@ -1,8 +1,7 @@
 # A canvas request is a build on a fresh session, published as one version
 
 **Amends [ADR 0113](0113-a-canvas-is-its-bots-record-edited-only-through-its-own-session.md) and
-[ADR 0130](0130-a-canvas-has-two-screens-and-each-has-its-address.md)** (2026-11-19, planned in
-`docs/plans/2026-11-19-canvas-builds.md`; not built yet).
+[ADR 0130](0130-a-canvas-has-two-screens-and-each-has-its-address.md)** (2026-11-19; not built yet).
 
 A canvas was one long-lived Hermes session whose every `canvas_write` was a version the reader saw.
 That made a request's context the whole chat, froze the guide at the session's start, and showed

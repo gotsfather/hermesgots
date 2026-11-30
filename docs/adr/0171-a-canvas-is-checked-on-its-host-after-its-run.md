@@ -1,6 +1,6 @@
 # A canvas is checked on its host, drawn the way the app draws it, after its run ends
 
-(2026-11-19, planned in `docs/plans/2026-11-19-canvas-builds.md`; not built yet.)
+(2026-11-19; not built yet.)
 
 A canvas's write was checked by `scan` and `warnings` and nothing ran the page. **A build's draft is
 now rendered by the plugin through Hermes's own browser backend, inside a harness generated from the

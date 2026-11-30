@@ -39,4 +39,8 @@ __pycache__
 .reticle
 reticle.local.js
 
+# A plan is scratch, never a file the repository carries: a session's plan goes to `.scratch/` in
+# its worktree, and `git add -A` must not be able to pick one up.
+.scratch/
+
 storybook-static

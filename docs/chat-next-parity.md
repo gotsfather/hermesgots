@@ -1,6 +1,6 @@
 # chat-next parity
 
-What the current chat screen (`CurrentChatPage` in `app/src/routes/chat.tsx`, over `lib/chat.ts` and `lib/history.ts`) does that a chat drawn by chat-next (`NextChat`, `src/chat-next/`) does not. Audited 2026-10-29 against `ccr-b0990318-q2tg06` by reading both screens, and closed by the work in `docs/chat-next-plan.md` on `ccr-eb6ef31a-3paja1`. Retiring the current screen stays a separate decision (ADR 0065): it is made when nothing the old screen does is missing, and what is left to check before it is below.
+What the current chat screen (`CurrentChatPage` in `app/src/routes/chat.tsx`, over `lib/chat.ts` and `lib/history.ts`) does that a chat drawn by chat-next (`NextChat`, `src/chat-next/`) does not. Audited 2026-10-29 against `ccr-b0990318-q2tg06` by reading both screens, and closed by the later work on `ccr-eb6ef31a-3paja1`. Retiring the current screen stays a separate decision, made when nothing the old screen does is missing, and what is left to check before it is below.
 
 ## Closed
 

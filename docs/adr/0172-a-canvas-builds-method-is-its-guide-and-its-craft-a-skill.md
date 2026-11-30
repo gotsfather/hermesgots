@@ -1,7 +1,6 @@
 # A canvas build's method is its guide, and its craft is a bundled skill
 
-**Amends [ADR 0122](0122-a-canvas-is-designed-by-its-user-first.md)** (2026-11-19, planned in
-`docs/plans/2026-11-19-canvas-builds.md`; not built yet).
+**Amends [ADR 0122](0122-a-canvas-is-designed-by-its-user-first.md)** (2026-11-19; not built yet).
 
 The canvas guide spent its 4,000 characters on what a page may and may not do, and none on how to
 work. **The guide section becomes the user's design first, the floor, and the method every build
