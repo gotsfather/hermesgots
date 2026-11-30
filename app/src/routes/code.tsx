@@ -1,0 +1,508 @@
+import { useEffect, useMemo, useState } from "react"
+import {
+  ArchiveXIcon,
+  CheckIcon,
+  CircleAlertIcon,
+  CodeXmlIcon,
+  GitPullRequestArrowIcon,
+  LockIcon,
+  PlusIcon,
+} from "lucide-react"
+import { Navigate, useNavigate } from "react-router"
+
+import { ChatHeader } from "@/components/chat/chat-header"
+import { ItemRow, pinnedLine } from "@/components/item-list"
+import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
+import { SearchField } from "@/components/search-field"
+import { NewSessionPopup, type SessionTarget } from "@/components/new-session"
+import { SortMenu } from "@/components/sort-menu"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import {
+  projectKey,
+  startBlocked,
+  useCloseReports,
+  useProjectSessions,
+  useSessionFollowUps,
+} from "@/lib/code"
+import { connectionKey } from "@/lib/connection"
+import { createConversation, type CodeSort, type Conversation, type Profile } from "@/lib/db"
+import { useDraft } from "@/lib/drafts"
+import { formatDate, formatRelative } from "@/lib/format"
+import type { HermesProject } from "@/lib/hermes"
+import { codeOrder } from "@/lib/item-groups"
+import { useXLarge } from "@/lib/media"
+import { useAnyChange } from "@/lib/live"
+import { useNav } from "@/lib/nav"
+import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
+import { usePoll } from "@/lib/poll"
+import { readProjects, useAllProjects } from "@/lib/projects"
+import { quietly } from "@/lib/report"
+import { createSignal } from "@/lib/store"
+import { Chip, ChipRow } from "@/components/chip"
+import {
+  reasonText,
+  useAllLiveRuns,
+  useLiveSubagents,
+  useLiveWaking,
+  useWaiting,
+  type WaitingReason,
+} from "@/lib/waiting"
+import {
+  isUnread,
+  lastActivityAt,
+  rowTone,
+  sessionGroup,
+  type SessionClaim,
+  type SessionState,
+} from "@/lib/session-work"
+import { useReadMarks } from "@/lib/read-marks"
+import { closedAs, emptyLine, keeps, type CodeFilter } from "@/lib/code-filter"
+import { filterByFuzzy } from "@/lib/fuzzy"
+import { type Sort, type SortKey } from "@/lib/sort"
+import { useStoredSort } from "@/lib/use-sort"
+import { PAGE_BODY } from "@/lib/layout"
+import { cn } from "@/lib/utils"
+
+const DAY_MS = 86_400_000
+const LAST_PROJECT = "gots:last-session-project"
+
+/** Asks the list to open the New session sheet, from the empty pane beside it. */
+const newSessionAsked = createSignal()
+
+/**
+ * Code: every coding session across projects and bots. Beside the list (see `useCodePane`) this
+ * screen is the session pane: the session opened last, else the newest, else a way to start one.
+ */
+export function CodePage() {
+  const pane = useCodePane()
+  if (!pane) return <CodeList />
+  return <OpenLastSession />
+}
+
+/**
+ * Opens the session the pane should show, from the conversation rows alone: the list beside it reads
+ * the transcripts for the rows it draws, so this read asks for none of them.
+ */
+function OpenLastSession() {
+  const listed = useProjectSessions(undefined, { tails: false })
+  if (!listed) return null
+  // Open sessions newest first, then closed ones, so a resolved session opens only when it's all
+  // there is.
+  const open = itemToOpen(
+    "code",
+    [...listed.sessions]
+      .sort(
+        (a, b) =>
+          Number(Boolean(a.resolvedAt || a.discardedAt)) -
+            Number(Boolean(b.resolvedAt || b.discardedAt)) || b.updatedAt - a.updatedAt,
+      )
+      .map((c) => c.id),
+  )
+  if (open) return <Navigate to={`/c/${open}`} replace state={{ code: true }} />
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+      <span className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <CodeXmlIcon className="size-8" aria-hidden />
+      </span>
+      <h2 className="text-lg font-semibold tracking-tight">No sessions yet</h2>
+      <Button size="lg" className="h-12 rounded-full px-5" onClick={() => newSessionAsked.notify()}>
+        <PlusIcon /> New session
+      </Button>
+    </div>
+  )
+}
+
+/** The list kept on screen beside the open session (see `useCodePane`). */
+export function CodePane({ pane }: { pane: FeaturePane }) {
+  return <CodeList pane={pane} />
+}
+
+interface Row extends SessionClaim {
+  c: Conversation
+  project?: HermesProject
+  key: string
+}
+
+/** The keys the list ranks by, each with the way it reads best (ADR 0091). */
+const CODE_SORTS: readonly SortKey<CodeSort>[] = [
+  { key: "created", label: "Created", dir: "desc" },
+  { key: "activity", label: "Last activity", dir: "desc" },
+  { key: "title", label: "Title", dir: "asc" },
+]
+
+/** The pills before the projects', in the order the bar draws them. */
+const FILTERS: readonly { filter: "all" | "afk" | "resolved" | "discarded"; label: string }[] = [
+  { filter: "all", label: "All" },
+  { filter: "afk", label: "AFK" },
+  { filter: "resolved", label: "Resolved" },
+  { filter: "discarded", label: "Discarded" },
+]
+
+/** The Code list's order over each group, kept on this device (unset: created, newest first). */
+function useCodeSort(): [Sort<CodeSort>, (sort: Sort<CodeSort>) => void] {
+  return useStoredSort(CODE_SORTS, ["codeSort", "codeSortDir"])
+}
+
+function CodeList({ pane }: { pane?: FeaturePane }) {
+  const navigate = useNavigate()
+  const { root } = useNav()
+  const listed = useProjectSessions()
+  const live = useAllLiveRuns()
+  const subagents = useLiveSubagents()
+  const wakes = useLiveWaking()
+  const waits = useWaiting()
+  const lists = useAllProjects()
+  const changes = useAnyChange("projects")
+  const marks = useReadMarks()
+  const [query, setQuery] = useState("")
+  // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
+  const wide = useXLarge()
+  const [filter, setFilter] = useState<CodeFilter>("all")
+  const [starting, setStarting] = useState(false)
+  const [sort, setSort] = useCodeSort()
+
+  const sessions = listed?.sessions
+  const profiles = listed?.profiles
+  useSessionFollowUps(sessions, pane?.selected)
+  // A close asked for on any device is told here when it ends, whether or not this screen asked.
+  useCloseReports()
+
+  // Each server once, by the first bot on it, which keeps its projects as the Projects list does.
+  const servers = useMemo(() => {
+    const unique = new Map<string, Profile>()
+    for (const profile of profiles?.values() ?? [])
+      if (profile.apiKey && !unique.has(connectionKey(profile)))
+        unique.set(connectionKey(profile), profile)
+    return unique
+  }, [profiles])
+  // The servers, not the bots: their rows change far more often than which server they're on.
+  const toRead = JSON.stringify(
+    [...servers.values()].map(({ baseUrl, apiKey }) => ({ baseUrl, apiKey })),
+  )
+  // Read as the screen opens, when a server says its projects changed, and as the page comes back to
+  // the foreground: a server that isn't streaming has no other way to say a project moved.
+  usePoll(
+    () => {
+      for (const server of JSON.parse(toRead) as { baseUrl: string; apiKey: string }[])
+        readProjects(server).catch(quietly("Reading projects"))
+    },
+    false,
+    [toRead, changes],
+  )
+
+  const projects = useMemo(() => {
+    const byKey = new Map<string, { profile: Profile; project: HermesProject }>()
+    for (const [key, profile] of servers)
+      for (const project of lists.get(key) ?? [])
+        if (project.status === "ready")
+          byKey.set(projectKey(profile, project.id), { profile, project })
+    return byKey
+  }, [servers, lists])
+
+  const serverWaits = (c: Conversation) => Boolean(waits[c.hermesSessionId])
+  const rows: Row[] = (sessions ?? []).flatMap((c) => {
+    const profile = profiles?.get(c.profileId)
+    if (!profile) return []
+    const key = projectKey(profile, c.projectId!)
+    return [
+      {
+        c,
+        key,
+        project: projects.get(key)?.project,
+        ...sessionGroup(
+          c,
+          live[c.hermesSessionId],
+          {
+            ...listed?.local[c.id],
+            waiting: listed?.local[c.id]?.waiting || serverWaits(c),
+          },
+          subagents[c.hermesSessionId],
+          wakes[c.hermesSessionId],
+        ),
+      },
+    ]
+  })
+
+  // A chip for each project that has a session, or could start one.
+  const chips = [...projects.entries()]
+    .filter(
+      ([key, { project }]) =>
+        !project.archived || rows.some((r) => r.key === key && !closedAs(r.c)),
+    )
+    .sort((a, b) => a[1].project.name.localeCompare(b[1].project.name))
+
+  const order = useMemo(
+    () =>
+      codeOrder<Row>(sort, {
+        created: (row) => row.c.createdAt,
+        activity: (row) => lastActivityAt(row.c),
+        title: (row) => row.c.title,
+      }),
+    [sort.key, sort.dir],
+  )
+  const showChips = rows.length > 0
+  const inProject = typeof filter === "object"
+  const filtering = Boolean(query.trim() || filter !== "all")
+  // One flat band in the order the sort menu says, what the reader pinned first: a session's state
+  // is on its row, as a chat's is on the bot's list.
+  const shown = useMemo(() => {
+    const kept = rows.filter((r) => keeps(filter, r))
+    const ordered = [...kept].sort(
+      (a, b) => Number(Boolean(b.c.pinned)) - Number(Boolean(a.c.pinned)) || order(a, b),
+    )
+    return filterByFuzzy(ordered, query, (r) => [r.c.title, r.project?.name, r.c.worktree?.branch])
+  }, [rows, filter, query, order])
+
+  const targets: SessionTarget[] = [...projects.entries()]
+    // A project with no repository has nowhere for a session to work, so it isn't offered.
+    .filter(([, { project }]) => !project.archived && project.folders.some((f) => f.git))
+    .map(([key, { profile, project }]) => ({
+      key,
+      profile,
+      project,
+      blocked: profile.apiKey ? startBlocked(project) : "No API key",
+    }))
+    .sort((a, b) => a.project.name.localeCompare(b.project.name))
+  const initial = inProject ? filter.project : lastProject()
+
+  useEffect(() => newSessionAsked.subscribe(() => setStarting(true)), [])
+
+  const start = async ({ key, profile, project }: SessionTarget) => {
+    const conversation = await createConversation(profile.id, {
+      title: "Draft session",
+      projectId: project.id,
+    })
+    try {
+      localStorage.setItem(LAST_PROJECT, key)
+    } catch {
+      // Storage can be blocked; the first project is the fallback.
+    }
+    setStarting(false)
+    // So the new session can name its repos at once. Beside a session, it takes that one's place.
+    navigate(`/c/${conversation.id}`, {
+      replace: Boolean(pane?.open),
+      state: { project, code: true },
+    })
+  }
+
+  const draw = (row: Row) => (
+    <li key={row.c.id}>
+      <SessionItem
+        row={row}
+        botId={profiles?.get(row.c.profileId)?.botId}
+        showProject={!inProject}
+        pane={pane}
+        now={listed?.now ?? 0}
+        waiting={waits[row.c.hermesSessionId]}
+        mark={marks[row.c.id]}
+      />
+    </li>
+  )
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <ChatHeader
+        pinned
+        heading
+        showBot={false}
+        title="Code"
+        actions={
+          <SortMenu by="sessions" options={CODE_SORTS} value={sort} onSort={setSort} compact />
+        }
+        // The project chips are pinned with the bar in the pill slot, and the search stands with them
+        // from the laptop width up, as a bot's chat list has it (ADR 0145).
+        below={
+          wide || showChips ? (
+            <div className="flex flex-col gap-2">
+              {wide && (
+                <SearchField
+                  id={CHATS_SEARCH_FIELD_ID}
+                  value={query}
+                  onChange={setQuery}
+                  label="Search sessions"
+                />
+              )}
+              {showChips && (
+                <ChipRow label="Filter sessions">
+                  {FILTERS.map(({ filter: one, label }) => (
+                    <Chip key={one} active={filter === one} onClick={() => setFilter(one)}>
+                      {label}
+                    </Chip>
+                  ))}
+                  {chips.map(([key, { project }]) => {
+                    const active = inProject && filter.project === key
+                    return (
+                      <Chip
+                        key={key}
+                        active={active}
+                        onClick={() => setFilter(active ? "all" : { project: key })}
+                      >
+                        {project.name}
+                      </Chip>
+                    )
+                  })}
+                </ChipRow>
+              )}
+            </div>
+          ) : undefined
+        }
+      />
+
+      <div
+        className={cn(
+          PAGE_BODY,
+          "flex flex-col gap-4 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
+        )}
+      >
+        {sessions && rows.length === 0 && (
+          <p className="py-8 text-center text-sm text-muted-foreground">No sessions yet.</p>
+        )}
+        {rows.length > 0 && shown.length === 0 && (
+          <div className="flex flex-col items-center gap-3 py-8 text-center">
+            <p className="text-sm text-muted-foreground">
+              {query.trim() ? "No sessions match." : emptyLine(filter)}
+            </p>
+            {filtering && (
+              <Button
+                variant="outline"
+                className="h-11 rounded-full"
+                onClick={() => {
+                  setQuery("")
+                  setFilter("all")
+                }}
+              >
+                Show all
+              </Button>
+            )}
+          </div>
+        )}
+
+        {shown.length > 0 && (
+          <ul data-slot="session-rows" className="flex flex-col">
+            {shown.map(draw)}
+          </ul>
+        )}
+      </div>
+
+      <ListFoot
+        searchable={!wide}
+        query={query}
+        onQueryChange={setQuery}
+        onNew={() => setStarting(true)}
+        newLabel="New session"
+        searchLabel="Search sessions"
+      />
+      <NewSessionPopup
+        open={starting}
+        onOpenChange={setStarting}
+        targets={targets}
+        initial={initial}
+        onStart={start}
+        onNewProject={() => {
+          setStarting(false)
+          root("/projects")
+        }}
+      />
+    </div>
+  )
+}
+
+function lastProject() {
+  try {
+    return localStorage.getItem(LAST_PROJECT) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+const names = new Intl.ListFormat(undefined, { type: "conjunction" })
+
+function formatWhen(at: number, now: number) {
+  if (now - at < DAY_MS) return formatRelative(at, now)
+  return formatDate(at)
+}
+
+function StateIcon({ state }: { state: SessionState }) {
+  if (state === "working") return <Spinner />
+  if (state === "waiting") return <CircleAlertIcon />
+  if (state === "resolved") return <CheckIcon />
+  if (state === "discarded") return <ArchiveXIcon />
+  return <CodeXmlIcon />
+}
+
+/** The repos a session works in that were removed from its project, which makes it read-only. */
+function removedRepos(c: Conversation, project: HermesProject | undefined) {
+  if (project?.status !== "ready") return []
+  // Named as the plugin names a session's repos: by GitHub origin, else by folder.
+  const current = new Set(
+    project.folders.filter((f) => f.git).map((f) => f.repo ?? f.path.split(/[\\/]/).at(-1)),
+  )
+  return (c.worktree?.repos ?? []).map((r) => r.name).filter((name) => !current.has(name))
+}
+
+/** One Code row's body, exported so a component test can draw it over a seeded device. */
+export function SessionItem({
+  row,
+  botId,
+  showProject,
+  pane,
+  now,
+  waiting,
+  mark,
+}: {
+  row: Row
+  botId?: string
+  /** Every project's sessions are listed, so each says which it belongs to. */
+  showProject: boolean
+  pane?: FeaturePane
+  now: number
+  /** Why the server says the session waits on the user, if it does. */
+  waiting?: WaitingReason
+  /**
+   * This device's read mark for the session: newer activity dots the row, and one with no mark
+   * shows no dot.
+   */
+  mark?: number
+}) {
+  const { c: session, state, prTick, project } = row
+  const activity = lastActivityAt(session)
+  const removed = removedRepos(session, project)
+  const draft = useDraft(session.id)
+  // The line says why the row waits only while its claim is a wait: a run the host reports as
+  // working has moved past whatever a poll said before it started.
+  const wait = state === "waiting" && waiting ? reasonText(waiting) : undefined
+  const detail = removed.length
+    ? `${names.format(removed)} removed`
+    : (wait ?? session.worktree?.branch ?? draft)
+  const line = [showProject ? project?.name : undefined, detail].filter(Boolean).join(" · ")
+  return (
+    <ItemRow
+      icon={
+        removed.length && state !== "working" ? (
+          <LockIcon />
+        ) : prTick ? (
+          <GitPullRequestArrowIcon />
+        ) : (
+          <StateIcon state={state} />
+        )
+      }
+      tone={rowTone(session, row)}
+      unread={!closedAs(session) && isUnread(activity, mark)}
+      botId={botId}
+      title={session.title}
+      badge={
+        session.afk ? (
+          <Badge data-afk className="bg-primary/10 text-primary">
+            AFK
+          </Badge>
+        ) : undefined
+      }
+      when={formatWhen(activity, now)}
+      line={pinnedLine(Boolean(session.pinned), line)}
+      selected={session.id === pane?.selected}
+      link={{ to: `/c/${session.id}`, replace: Boolean(pane?.open), state: { code: true } }}
+    />
+  )
+}

@@ -1,0 +1,245 @@
+"""The Gallery: canvases published in the store repository, listed and installed by the host.
+
+The store is a public repository whose CI writes ``index.json`` at its root: one entry a canvas,
+each naming the package's path, its version, its size and its SHA-256, and the commit those
+bytes were checked at (ADR 0180). The host reads the index from one address — the repository's
+raw root, which ``GOTS_GALLERY_ROOT`` in the profile's ``.env`` replaces for a test or a fork —
+keeps it an hour, and installs an entry by fetching its package at that pinned commit, refusing
+bytes whose size or hash disagree with the index, and handing what is left to the import a
+file takes (``canvas_transfer.import_``). So a Gallery canvas is a foreign canvas like any
+imported one, and nothing the index says can make a page the hash didn't vouch for.
+
+The store's own rules ride on top of an import's: a published canvas carries no data and
+declares no MCP tool, since the Gallery is read by people with none of its author's servers.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from . import canvas_transfer, credentials, github
+from .canvases import CanvasError, check_image, check_mark
+
+logger = logging.getLogger(__name__)
+
+FEATURE = "canvas_gallery"
+ROOT_ENV = "GOTS_GALLERY_ROOT"
+DEFAULT_ROOT = "https://raw.githubusercontent.com/gotsfather/gots-canvas-gallery"
+BRANCH = "main"
+INDEX_FORMAT = 1
+INDEX_TTL_S = 3600
+FAILURE_TTL_S = 30
+MAX_INDEX_BYTES = 2 * 1024 * 1024
+TIMEOUT_S = 20
+SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
+SHA256 = re.compile(r"^[0-9a-f]{64}$")
+UNREACHABLE = "The Gallery couldn't be reached"
+INSTALLED = "Installed from the Gallery."
+
+_lock = threading.Lock()
+# One read of a store's index at a time: a cold cache is filled by whoever asks first.
+_flights: Dict[str, threading.Lock] = {}
+# A store's last answer: when it landed, the index or the refusal it was read in.
+_cache: Dict[str, Tuple[float, Optional[Dict[str, Any]], Optional[CanvasError]]] = {}
+
+
+def root() -> str:
+    value = None
+    try:
+        value = credentials.env_lookup()(ROOT_ENV)
+    except ImportError:
+        logger.warning("gots: no credential pool, so %s is not honoured", ROOT_ENV)
+    if isinstance(value, str) and value.strip().startswith(("https://", "http://")):
+        return value.strip().rstrip("/")
+    return DEFAULT_ROOT
+
+
+def package_path(slug: str) -> str:
+    return f"canvases/{slug}/package{canvas_transfer.SUFFIX}"
+
+
+def _get(url: str, cap: int) -> bytes:
+    """One file of the store, at most ``cap`` bytes, or a CanvasError in words a sheet can show."""
+    request = urllib.request.Request(url, headers={"User-Agent": "Gots gallery"})
+    try:
+        with github.outbound(min(TIMEOUT_S, github.READ_TIMEOUT_S)):
+            with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+                raw = response.read(cap + 1)
+    except github.GitHubBusy as busy:
+        raise CanvasError(str(busy), busy.status) from None
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            raise CanvasError("The Gallery doesn't have that file any more.", 404) from None
+        raise CanvasError(f"{UNREACHABLE}: it answered {error.code}.", 502) from None
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        raise CanvasError(f"{UNREACHABLE}: {getattr(error, 'reason', error)}.", 502) from None
+    if len(raw) > cap:
+        raise CanvasError(f"A Gallery file is at most {cap // (1024 * 1024)} MB.", 502)
+    return raw
+
+
+def _picture(check, raw: Any) -> Optional[str]:
+    """``raw`` where the store's own rule for a canvas's picture or mark takes it, else None."""
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        return check(raw)
+    except CanvasError:
+        return None
+
+
+def _entry(raw: Any) -> Optional[Tuple[Dict[str, Any], str]]:
+    """One index entry as the app lists it with the hash it is pinned by, or None if untrusted."""
+    if not isinstance(raw, dict):
+        return None
+    slug, path, sha = raw.get("slug"), raw.get("path"), raw.get("sha256")
+    size, version, title = raw.get("size"), raw.get("version"), raw.get("title")
+    if not (isinstance(slug, str) and SLUG.match(slug)):
+        return None
+    if path != package_path(slug):
+        return None
+    if not (isinstance(sha, str) and SHA256.match(sha)):
+        return None
+    if not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= canvas_transfer.MAX_IMPORT_BYTES:
+        return None
+    if not (isinstance(version, str) and version.strip()) or not (isinstance(title, str) and title.strip()):
+        return None
+
+    def text(key: str, most: int) -> str:
+        value = raw.get(key)
+        return value.strip()[:most] if isinstance(value, str) else ""
+
+    requires = raw.get("requires") if isinstance(raw.get("requires"), dict) else {}
+    plugin = requires.get("plugin") if isinstance(requires.get("plugin"), str) else None
+    return (
+        {
+            "slug": slug,
+            "size": size,
+            "version": version.strip()[:40],
+            "title": title.strip()[:120],
+            "summary": text("summary", 400),
+            "category": text("category", 40),
+            "mark": _picture(check_mark, raw.get("mark")),
+            "image": _picture(check_image, raw.get("image")),
+            "requires": {"plugin": plugin} if plugin else {},
+        },
+        sha,
+    )
+
+
+def parse_index(raw: bytes) -> Dict[str, Any]:
+    """The index's entries this host can install, the commit their bytes are pinned at and each
+    entry's hash, which stays here and is never listed."""
+    try:
+        body = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise CanvasError("The Gallery's index isn't JSON.", 502) from None
+    if not isinstance(body, dict) or body.get("format") != INDEX_FORMAT:
+        raise CanvasError("The Gallery's index is a format this plugin doesn't read.", 502)
+    commit = body.get("commit")
+    if not (isinstance(commit, str) and COMMIT.match(commit)):
+        raise CanvasError("The Gallery's index names no commit.", 502)
+    rows = body.get("canvases") if isinstance(body.get("canvases"), list) else []
+    pins: Dict[str, str] = {}
+    entries = []
+    for row in rows:
+        found = _entry(row)
+        if found and found[0]["slug"] not in pins:
+            pins[found[0]["slug"]] = found[1]
+            entries.append(found[0])
+    return {"commit": commit, "canvases": entries, "pins": pins}
+
+
+def index(fresh: bool = False) -> Dict[str, Any]:
+    base = root()
+    with _lock:
+        flight = _flights.setdefault(base, threading.Lock())
+    with flight:
+        with _lock:
+            held = _cache.get(base)
+        if held and not fresh:
+            age = time.monotonic() - held[0]
+            if held[1] is not None and age < INDEX_TTL_S:
+                return {**held[1], "base": base}
+            if held[2] is not None and age < FAILURE_TTL_S:
+                raise held[2]
+        try:
+            found = parse_index(_get(f"{base}/{BRANCH}/index.json", MAX_INDEX_BYTES))
+        except CanvasError as error:
+            with _lock:
+                _cache[base] = (time.monotonic(), None, error)
+            raise
+        with _lock:
+            _cache[base] = (time.monotonic(), found, None)
+    return {**found, "base": base}
+
+
+def listing(plugin_version: str) -> Dict[str, Any]:
+    rows = []
+    for entry in index()["canvases"]:
+        needs = canvas_transfer.needs_newer(entry["requires"].get("plugin"), plugin_version)
+        rows.append({**entry, **({"needs": needs} if needs else {})})
+    return {"canvases": rows}
+
+
+def package_of(entry: Dict[str, Any], sha256: str, raw: bytes) -> Any:
+    if len(raw) != entry["size"] or hashlib.sha256(raw).hexdigest() != sha256:
+        raise CanvasError(
+            "This canvas's file doesn't match the Gallery's index, so it wasn't installed.", 502
+        )
+    try:
+        package = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise CanvasError("This canvas's file isn't JSON.", 502) from None
+    if isinstance(package, dict):
+        if package.get("data"):
+            raise CanvasError("A Gallery canvas carries no data, and this one does.", 502)
+        page = package.get("page") if isinstance(package.get("page"), dict) else {}
+        if page.get("tools"):
+            raise CanvasError("A Gallery canvas declares no tools, and this one does.", 502)
+    return package
+
+
+def install(path: Path, *, bot_id: Optional[str], slug: Any, plugin_version: str) -> Dict[str, Any]:
+    """Installs one Gallery canvas as a foreign canvas of this bot's, from its pinned bytes.
+
+    The index is read afresh, so an install is at most two fetches and a slug the store has added
+    since the hour's cache is found.
+    """
+    if not (isinstance(slug, str) and SLUG.match(slug)):
+        raise CanvasError("Name a Gallery canvas by its slug.")
+    held = index(fresh=True)
+    entry = next((one for one in held["canvases"] if one["slug"] == slug), None)
+    if entry is None:
+        raise CanvasError("The Gallery has no canvas by that name.", 404)
+    needs = canvas_transfer.needs_newer(entry["requires"].get("plugin"), plugin_version)
+    if needs:
+        raise CanvasError(
+            f"This canvas needs plugin {needs} or newer, and this bot runs {plugin_version}. "
+            "Update the bot's plugin and install it again."
+        )
+    raw = _get(
+        f"{held['base']}/{held['commit']}/{package_path(slug)}", canvas_transfer.MAX_IMPORT_BYTES
+    )
+    package = package_of(entry, held["pins"][slug], raw)
+    return canvas_transfer.import_(
+        path, bot_id=bot_id, package=package, plugin_version=plugin_version, summary=INSTALLED
+    )
+
+
+def forget() -> None:
+    with _lock:
+        _cache.clear()
+
+
+__all__: List[str] = ["FEATURE", "index", "listing", "install", "parse_index", "package_of", "forget"]
