@@ -30,21 +30,49 @@ const list = new Intl.ListFormat("en", { type: "conjunction" })
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
 const dayOfYear = new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" })
 
-/** "Mondays at 9:00", "Every 30 minutes", "Once on Oct 8 at 14:00"; Hermes's own text otherwise. */
-export function describeSchedule(schedule: CronSchedule, nextRunAt?: string | null) {
+/**
+ * A stored schedule, read as the one thing it is: an interval's minutes, a cron expression, a
+ * one-shot's instant, or a display nothing here can read.
+ */
+export type ScheduleValue =
+  | { kind: "interval"; minutes: number }
+  | { kind: "cron"; expr: string }
+  | { kind: "once"; at: number }
+  | { kind: "display"; text: string }
+
+/** What a stored schedule is, before anything draws it. */
+export function readSchedule(schedule: CronSchedule): ScheduleValue {
   if (schedule.kind === "interval" || (!schedule.kind && /^every \d+m$/.test(schedule.display))) {
     const minutes = schedule.minutes ?? Number(schedule.display.match(/\d+/)?.[0])
-    if (minutes > 0) return describeInterval(minutes)
+    if (minutes > 0) return { kind: "interval", minutes }
   }
   if (schedule.kind === "once" && schedule.runAt) {
     const at = Date.parse(schedule.runAt)
-    if (!Number.isNaN(at)) return `Once on ${describeDate(at)}`
+    if (!Number.isNaN(at)) return { kind: "once", at }
   }
   const expr = schedule.expr ?? schedule.display
-  const text = describeCron(expr)
-  if (!text) return schedule.display
-  const zone = hostZone(nextRunAt)
-  return zone ? `${text} (${zone})` : text
+  return describeCron(expr) === null
+    ? { kind: "display", text: schedule.display }
+    : { kind: "cron", expr }
+}
+
+/** "Mondays at 9:00", "Every 30 minutes", "Once on Oct 8 at 14:00"; Hermes's own text otherwise. */
+export function describeSchedule(schedule: CronSchedule, nextRunAt?: string | null) {
+  const value = readSchedule(schedule)
+  switch (value.kind) {
+    case "interval":
+      return describeInterval(value.minutes)
+    case "once":
+      return `Once on ${describeDate(value.at)}`
+    case "display":
+      return value.text
+    case "cron": {
+      // `readSchedule` makes a cron value only of an expression these words read.
+      const text = describeCron(value.expr) ?? value.expr
+      const zone = hostZone(nextRunAt)
+      return zone ? `${text} (${zone})` : text
+    }
+  }
 }
 
 function describeInterval(minutes: number) {
