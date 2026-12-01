@@ -33,15 +33,19 @@ import {
   mount,
   path,
   seedSettings,
+  settle,
   text,
   until,
   wordsOf,
 } from "./component-kit.tsx"
+import { spyToaster } from "./toaster-spy.ts"
 
 const BOT_A = botProfile("routine-a", { id: "bot-a", name: "Mainly", hermesProfile: "default" })
 const BOT_B = botProfile("routine-b", { id: "bot-b", name: "Otherly", hermesProfile: "other" })
 /** A bot whose jobs cover the four states the pills filter by. */
 const BOT_C = botProfile("routine-c", { id: "bot-c", name: "Stately", hermesProfile: "states" })
+/** A bot whose one job the host stores with no name of its own. */
+const BOT_D = botProfile("routine-d", { id: "bot-d", name: "Nameless", hermesProfile: "nameless" })
 
 interface Host {
   jobs: unknown[]
@@ -115,6 +119,11 @@ const HOSTS: Record<string, Host> = {
         last_status: "delivery_failed",
       },
     ],
+    runs: {},
+  },
+  // A job the host stores with no name of its own: its card is named by the id it is stored under.
+  "routine-d.test": {
+    jobs: [{ id: "job-nameless", schedule_display: "Every day at 8:00", enabled: true }],
     runs: {},
   },
 }
@@ -201,6 +210,37 @@ test("a bot's routines draw its jobs and their runs, and no other bot's", async 
     assert.ok(bar, "its run, as the bar the page draws")
     assert.ok(!text().includes("Night audit"), "another bot's routine is not on this page")
     assert.ok(!find('button[aria-label^="Failed, "]'), "and neither is another bot's run")
+  })
+})
+
+test("a job the host stores with no name is drawn by the id it is stored under", async () => {
+  await seed({ bots: [BOT_D] })
+  await mount(routinesScreen(BOT_D.id), async () => {
+    await until(async () => Boolean(find('[aria-label="job-nameless"]')), "the nameless job's card")
+    assert.deepEqual(jobNames(), ["job-nameless"], "the heading is the id the host stores it under")
+    assert.ok(
+      find('[aria-label="job-nameless options"]'),
+      "and the card's options are named by the same word",
+    )
+    // A control that acts on the job names it by the same word, in the words it says.
+    const said: string[] = []
+    const toaster = spyToaster(said)
+    try {
+      await click(find('[aria-label="job-nameless options"]'))
+      const run = () =>
+        findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Run now") ?? null
+      await until(async () => Boolean(run()), "the card's options")
+      await click(run())
+      await until(async () => said.length > 0, "the words the control said")
+      assert.deepEqual(
+        said,
+        ["Started “job-nameless”"],
+        "and nothing is invented in a name's place",
+      )
+    } finally {
+      toaster.restore()
+    }
+    await settle()
   })
 })
 

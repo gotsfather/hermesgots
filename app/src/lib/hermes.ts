@@ -1654,7 +1654,16 @@ export interface CronExecution {
 
 export interface CronJob {
   id: string
+  /** The name the host stores, `""` where it holds none — what a form would save back. */
   name: string
+  /** The word a card draws for the job: the stored name, else the id it is stored under. */
+  title: string
+  /** What the routine does, as the host stores it. */
+  prompt: string
+  /** The skills it may use, as the host stores them. */
+  skills: string[]
+  /** Where a run delivers, as the host stores it: `""` where it named none. */
+  deliver: string
   schedule: CronSchedule
   enabled: boolean
   /** `scheduled`, `paused`, `running`, `completed` or `error`. */
@@ -1667,13 +1676,24 @@ export interface CronJob {
   failureStreak: number
 }
 
+/**
+ * A job as this app keeps it: what a card draws of it, and the record a form would edit — the stored
+ * name beside the word a card is named by, and the fields a write sends back.
+ */
 function toCronJob(raw: any): CronJob | null {
   if (typeof raw?.id !== "string") return null
   const spec = raw.schedule && typeof raw.schedule === "object" ? raw.schedule : {}
   const display = raw.schedule_display ?? spec.display ?? spec.expr ?? raw.schedule
+  const name = typeof raw.name === "string" ? raw.name : ""
   return {
     id: raw.id,
-    name: typeof raw.name === "string" && raw.name ? raw.name : raw.id,
+    name,
+    title: name || raw.id,
+    prompt: typeof raw.prompt === "string" ? raw.prompt : "",
+    skills: Array.isArray(raw.skills)
+      ? raw.skills.filter((skill: unknown): skill is string => typeof skill === "string")
+      : [],
+    deliver: typeof raw.deliver === "string" ? raw.deliver : "",
     schedule: {
       kind: typeof spec.kind === "string" ? spec.kind : undefined,
       minutes: typeof spec.minutes === "number" ? spec.minutes : undefined,
@@ -1701,16 +1721,27 @@ export async function listCronJobs(config: HermesConfig): Promise<CronJob[]> {
   return jobs.map(toCronJob).filter((job): job is CronJob => job !== null)
 }
 
+/**
+ * Pause, resume or run a job now. Answers the job as the host holds it after the write — the control
+ * routes answer `{ job }`, which a caller that has just written needs to see — and `null` for a host
+ * that answered with no job of its own. A refusal throws, as it always has.
+ */
 export async function controlCronJob(
   config: HermesConfig,
   jobId: string,
   action: "pause" | "resume" | "run",
-) {
-  await request(`${serverRoot(config.baseUrl)}/api/jobs/${encodeURIComponent(jobId)}/${action}`, {
-    method: "POST",
-    headers: headers(config),
-    body: "{}",
-  })
+): Promise<CronJob | null> {
+  const response = await request(
+    `${serverRoot(config.baseUrl)}/api/jobs/${encodeURIComponent(jobId)}/${action}`,
+    {
+      method: "POST",
+      headers: headers(config),
+      body: "{}",
+    },
+  )
+  // A host that answered a success with no body answered no job; it is no refusal either.
+  const body = await response.json().catch(() => null)
+  return toCronJob(body?.job)
 }
 
 /** One run from Hermes's cron execution ledger, as the Gots plugin serves it. */

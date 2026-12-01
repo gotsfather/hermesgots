@@ -365,7 +365,7 @@ function JobCard({
     try {
       await controlCronJob(profile, job.id, action)
       const done = { pause: "Paused", resume: "Resumed", run: "Started" }[action]
-      tell.success(`${done} “${job.name}”`)
+      tell.success(`${done} “${job.title}”`)
       onChanged()
       // A manual run starts in the background; look again once it has had a moment.
       if (action === "run") setTimeout(onChanged, 5_000)
@@ -377,11 +377,11 @@ function JobCard({
   }
 
   return (
-    <Card className="gap-2 rounded-3xl px-4 py-3" aria-label={job.name}>
+    <Card className="gap-2 rounded-3xl px-4 py-3" aria-label={job.title}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate font-medium">{job.name}</h3>
+            <h3 className="truncate font-medium">{job.title}</h3>
             <JobStatus job={job} latest={latest} />
           </div>
           {schedule && <p className="text-xs text-muted-foreground">{schedule}</p>}
@@ -393,7 +393,7 @@ function JobCard({
                 variant="ghost"
                 size="icon-lg"
                 className="-mt-1.5 -mr-2 size-11 shrink-0 rounded-full"
-                aria-label={`${job.name} options`}
+                aria-label={`${job.title} options`}
                 disabled={pending !== null}
               />
             }
