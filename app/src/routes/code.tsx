@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import {
   ArchiveXIcon,
   CheckIcon,
+  ChevronDownIcon,
   CircleAlertIcon,
   CodeXmlIcon,
   GitPullRequestArrowIcon,
@@ -40,6 +41,8 @@ import { usePoll } from "@/lib/poll"
 import { readProjects, useAllProjects } from "@/lib/projects"
 import { quietly } from "@/lib/report"
 import { createSignal } from "@/lib/store"
+import { loadOlderChats, useSyncState } from "@/lib/sync"
+import { tell } from "@/lib/tell"
 import { Chip, ChipRow } from "@/components/chip"
 import {
   reasonText,
@@ -166,6 +169,31 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   const sessions = listed?.sessions
   const profiles = listed?.profiles
   useSessionFollowUps(sessions, pane?.selected)
+  const synced = useSyncState()
+  const holding = [...(profiles?.values() ?? [])].filter(
+    (profile) => (synced.heldChats[profile.id] ?? 0) > 0,
+  )
+  // Two bots over one profile share its token and its whole chat list (ADR 0160), so they hold the
+  // same records: counted once per connection, or they would offer twice the sessions it holds.
+  const held = [
+    ...new Map(
+      holding.map((profile) => [connectionKey(profile), synced.heldChats[profile.id]]),
+    ).values(),
+  ].reduce((count, one) => count + (one ?? 0), 0)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const loadOlder = async () => {
+    setLoadingOlder(true)
+    try {
+      // A host that is away answers nothing and leaves its rows where they were, so the press has to
+      // say so: the control staying put is not the reader learning that nothing was reached.
+      if (!(await loadOlderChats(holding.map((profile) => profile.id))))
+        tell.error("Couldn't reach the host for the older sessions.")
+    } catch (error) {
+      quietly("Loading older sessions")(error)
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
   // A close asked for on any device is told here when it ends, whether or not this screen asked.
   useCloseReports()
 
@@ -357,7 +385,9 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         )}
       >
         {sessions && rows.length === 0 && (
-          <p className="py-8 text-center text-sm text-muted-foreground">No sessions yet.</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            {held > 0 ? "No sessions in the last month." : "No sessions yet."}
+          </p>
         )}
         {rows.length > 0 && shown.length === 0 && (
           <div className="flex flex-col items-center gap-3 py-8 text-center">
@@ -383,6 +413,25 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
           <ul data-slot="session-rows" className="flex flex-col">
             {shown.map(draw)}
           </ul>
+        )}
+
+        {/*
+          The pill this screen ends a list with (`Show all`), in the ghost variant so it is words over
+          the page rather than a shape standing on it. It stands even when the month holds nothing, or a
+          device that arrived to an old account would open on an empty screen with no way to its
+          sessions.
+        */}
+        {held > 0 && (
+          <Button
+            variant="ghost"
+            data-slot="load-older"
+            disabled={loadingOlder}
+            onClick={() => void loadOlder()}
+            className="h-11 self-center rounded-full px-4 text-muted-foreground"
+          >
+            {loadingOlder ? "Loading older sessions…" : "Load older sessions"}
+            <ChevronDownIcon className="size-4" aria-hidden />
+          </Button>
         )}
       </div>
 
