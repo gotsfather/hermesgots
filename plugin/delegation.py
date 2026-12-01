@@ -48,6 +48,7 @@ import functools
 import json
 import logging
 import sqlite3
+import sys
 import time
 import uuid
 from contextlib import closing
@@ -86,6 +87,9 @@ WAKE_BACKOFF_SECONDS = (5.0, 15.0, 45.0, 135.0, 405.0, 1215.0, 3645.0)
 WAKE_MAX_AGE_MS = 48 * 60 * 60 * 1000
 DROP_GONE, DROP_STALE, DROP_EXHAUSTED = "gone", "stale", "exhausted"
 DROP_STOPPED = "stopped"
+# The modules core may keep its live-subagent registry in, in the order tried: Hermes main's home,
+# then the latest release's. Both carry ``_active_subagents`` and ``interrupt_subagent``.
+REGISTRY_MODULES: Tuple[str, ...] = ("agent.subagents.registry", "tools.delegate_tool_registry")
 
 # Core's completion notice, and its machine-provenance footer (``INTERNAL_NOTIFICATION_FOOTER``,
 # gateway/run_notifications.py), which every notification that re-enters a conversation as a
@@ -278,20 +282,34 @@ def _child(row: sqlite3.Row, tip: Dict[str, Any], parent_live: bool, child_live:
     }
 
 
-def _registry_module() -> Optional[ModuleType]:
-    """Core's live-subagent registry, wherever this host keeps it, or None if it keeps none.
+def _registry_module(*needed: str) -> Optional[ModuleType]:
+    """The first of ``REGISTRY_MODULES`` carrying every name in ``needed``, or None.
 
     Hermes main moved the delegation runtime to ``agent/subagents/``, so the registry that holds
     ``_active_subagents`` and ``interrupt_subagent`` lives at ``agent/subagents/registry.py`` there;
-    the latest release still ships it at ``tools/delegate_tool_registry.py``, with the same names and
-    record shape. Both are tried in that order, and each is imported here rather than at module load
-    so the plugin still imports on a host missing core's packages.
+    the latest release still ships it at ``tools/delegate_tool_registry.py``, with the same names
+    and record shape. A module already loaded is read from ``sys.modules`` without importing it
+    again — ``runs/live`` asks on every poll, where a failed import costs tens of microseconds — and
+    one that is not is imported here rather than at module load, so the plugin still imports on a
+    host that keeps no registry. A candidate is absent only when importing it fails to find the
+    candidate itself; any other failure is logged and the next home tried.
     """
-    for name in ("agent.subagents.registry", "tools.delegate_tool_registry"):
-        try:
-            return import_module(name)
-        except ImportError:
-            continue
+    for candidate in REGISTRY_MODULES:
+        if candidate in sys.modules:
+            module = sys.modules[candidate]
+        else:
+            try:
+                module = import_module(candidate)
+            except ModuleNotFoundError as exc:
+                if exc.name == candidate or candidate.startswith(f"{exc.name}."):
+                    continue
+                logger.warning("gots: couldn't read %s", candidate, exc_info=True)
+                continue
+            except Exception:
+                logger.warning("gots: couldn't read %s", candidate, exc_info=True)
+                continue
+        if module is not None and all(hasattr(module, name) for name in needed):
+            return module
     return None
 
 
@@ -302,7 +320,7 @@ def _live_subagents() -> Dict[str, LiveSubagent]:
     on Hermes main, ``tools/delegate_tool_registry.py`` on the latest release), and it is imported
     there so the plugin still imports on a host missing core's tools.
     """
-    registry = _registry_module()
+    registry = _registry_module("_active_subagents")
     if registry is None:
         return {}
     records = getattr(registry, "_active_subagents", None)
@@ -1132,13 +1150,15 @@ def _interrupt_one(home: Path, subagent_id: str) -> Optional[bool]:
     agent_id = sessions.agent_for(db_path(home), subagent_id) or _live_agent(subagent_id)
     if not agent_id:
         return False
-    try:
-        registry = _registry_module()
-        interrupt_subagent = getattr(registry, "interrupt_subagent", None)
-    except Exception:
-        interrupt_subagent = None
+    registry = _registry_module("interrupt_subagent")
+    if registry is None:
+        logger.warning("gots: this Hermes has no subagent registry to stop %s", subagent_id)
+        return None
+    interrupt_subagent = getattr(registry, "interrupt_subagent", None)
     if not callable(interrupt_subagent):
-        logger.debug("gots: this Hermes has no subagent registry to stop %s", subagent_id)
+        logger.warning(
+            "gots: %s has no per-child stop to stop %s", registry.__name__, subagent_id
+        )
         return None
     try:
         return bool(interrupt_subagent(agent_id))
