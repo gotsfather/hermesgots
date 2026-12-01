@@ -31,6 +31,7 @@ from unittest import mock
 
 from plugin import delegation, sessions
 from plugin.store import db_path
+from plugin.tests._helpers import plant_subagent_registry
 
 
 class Adapter:
@@ -134,56 +135,26 @@ class Harness(unittest.TestCase):
         self.plant()
         self.adapter = Adapter()
 
-    def plant(self) -> None:
-        """Core's two modules, planted the way the suite's harness trap says: this machine has no
-        ``tools`` package, and the plugin imports both lazily."""
-        registry = ModuleType("tools.delegate_tool_registry")
+    def plant(self, at: str = "tools.delegate_tool_registry") -> None:
+        """Core's registry and session-wide stop, planted at the home ``at`` names.
+
+        ``at`` is the registry's home — the latest release's ``tools.delegate_tool_registry`` by
+        default, or Hermes main's ``agent.subagents.registry`` — with the other home hidden by
+        ``plant_subagent_registry`` so a host that keeps it cannot answer for this fixture. The
+        session-wide stop is planted beside the release's registry only: a host on main has no
+        ``tools`` package, and the plugin must not reach for that stop anyway.
+        """
+        registry = ModuleType(at)
         registry.interrupt_subagent = self.core.interrupt_subagent
         registry._active_subagents = self.core._active_subagents
         async_delegation = ModuleType("tools.async_delegation")
         async_delegation.interrupt_for_session = self.core.interrupt_for_session
-        tools = ModuleType("tools")
-        tools.delegate_tool_registry = registry
-        tools.async_delegation = async_delegation
-        patching = mock.patch.dict(
-            sys.modules,
-            {
-                "tools": tools,
-                "tools.delegate_tool_registry": registry,
-                "tools.async_delegation": async_delegation,
-            },
-        )
-        patching.start()
-        self.addCleanup(patching.stop)
-
-    def plant_at_its_new_home(self) -> None:
-        """Core's registry where Hermes main keeps it: ``agent/subagents/registry.py``.
-
-        The same records and the same ``interrupt_subagent``, with no ``tools`` package in reach at
-        all — a host whose delegation runtime moved, which this suite never planted before.
-        """
-        registry = ModuleType("agent.subagents.registry")
-        registry.interrupt_subagent = self.core.interrupt_subagent
-        registry._active_subagents = self.core._active_subagents
-        subagents = ModuleType("agent.subagents")
-        subagents.__path__ = []
-        subagents.registry = registry
-        agent = ModuleType("agent")
-        agent.__path__ = []
-        agent.subagents = subagents
-        saved = {
-            name: sys.modules.pop(name)
-            for name in ("tools", "tools.delegate_tool_registry", "tools.async_delegation")
-            if name in sys.modules
-        }
-        self.addCleanup(sys.modules.update, saved)
-        patching = mock.patch.dict(
-            sys.modules,
-            {
-                "agent": agent,
-                "agent.subagents": subagents,
-                "agent.subagents.registry": registry,
-            },
+        patching = plant_subagent_registry(
+            registry,
+            at=at,
+            also={"tools.async_delegation": async_delegation}
+            if at.startswith("tools.")
+            else None,
         )
         patching.start()
         self.addCleanup(patching.stop)
@@ -382,7 +353,7 @@ class StopTest(Harness):
         # press on the child's card has to reach core there, or the stop is answered and does nothing.
         self.session("s")
         self.session("c1", "s", delegate_from="s")
-        self.plant_at_its_new_home()
+        self.plant(at="agent.subagents.registry")
         self.assertIs(delegation._interrupt_one(self.home, "c1"), True, "the stop reached core")
         self.assertEqual(self.core.stopped, ["c1"], "and core stopped the child it holds")
 

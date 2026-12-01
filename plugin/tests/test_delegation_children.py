@@ -12,15 +12,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Dict, Optional
-from unittest import mock
 
 from plugin import delegation
+from plugin.tests._helpers import plant_subagent_registry
 
 
 class ChildrenTest(unittest.TestCase):
@@ -51,16 +50,18 @@ class ChildrenTest(unittest.TestCase):
             self.conn.execute("INSERT INTO messages (session_id, role, content) VALUES (?, 'user', ?)", (sid, goal))
         self.conn.commit()
 
-    def plant(self, live: Optional[Dict[str, str]] = None) -> None:
-        """Core's registry of the children this process still works on.
+    def plant(self, live: Optional[Dict[str, str]] = None, at: str = "tools.delegate_tool_registry") -> None:
+        """Core's registry of the children this process still works on, at the home ``at`` names.
 
         ``live`` is child session id -> the conversation it was dispatched from (its
         ``owner_agent_session_id``). The record's live agent is where core writes the child's own
         session id — the one a row in ``state.db`` is keyed by, and the one ``delegation.stop``
-        reads it by too. Planted in ``sys.modules``: this machine has no ``tools`` package, and the
-        plugin imports core lazily so it loads on a host without it.
+        reads it by too. ``at`` is the home core keeps the module at: the latest release's
+        ``tools.delegate_tool_registry`` by default, or Hermes main's ``agent.subagents.registry``;
+        ``plant_subagent_registry`` builds the packages and hides the other home, so a host with it
+        installed cannot answer for this fixture.
         """
-        registry = ModuleType("tools.delegate_tool_registry")
+        registry = ModuleType(at)
         setattr(
             registry,
             "_active_subagents",
@@ -72,52 +73,7 @@ class ChildrenTest(unittest.TestCase):
                 for child, owner in (live or {}).items()
             },
         )
-        tools = ModuleType("tools")
-        setattr(tools, "delegate_tool_registry", registry)
-        patching = mock.patch.dict(
-            sys.modules, {"tools": tools, "tools.delegate_tool_registry": registry}
-        )
-        patching.start()
-        self.addCleanup(patching.stop)
-
-    def plant_at_its_new_home(self, live: Optional[Dict[str, str]] = None) -> None:
-        """Core's registry where Hermes main keeps it: ``agent/subagents/registry.py``.
-
-        The same records under the same ``sa-…`` keys, with no ``tools`` package in reach at all —
-        a host whose delegation runtime moved, which this suite never planted before.
-        """
-        registry = ModuleType("agent.subagents.registry")
-        setattr(
-            registry,
-            "_active_subagents",
-            {
-                f"sa-{child}": {
-                    "agent": SimpleNamespace(session_id=child),
-                    "owner_agent_session_id": owner,
-                }
-                for child, owner in (live or {}).items()
-            },
-        )
-        subagents = ModuleType("agent.subagents")
-        subagents.__path__ = []
-        subagents.registry = registry
-        agent = ModuleType("agent")
-        agent.__path__ = []
-        agent.subagents = subagents
-        saved = {
-            name: sys.modules.pop(name)
-            for name in ("tools", "tools.delegate_tool_registry")
-            if name in sys.modules
-        }
-        self.addCleanup(sys.modules.update, saved)
-        patching = mock.patch.dict(
-            sys.modules,
-            {
-                "agent": agent,
-                "agent.subagents": subagents,
-                "agent.subagents.registry": registry,
-            },
-        )
+        patching = plant_subagent_registry(registry, at=at)
         patching.start()
         self.addCleanup(patching.stop)
 
@@ -165,7 +121,7 @@ class ChildrenTest(unittest.TestCase):
         # the card has to find the child where core keeps it now, or an at-work child reads stopped.
         self.session("s")
         self.session("c1", "s", delegate_from="s")
-        self.plant_at_its_new_home({"c1": "s"})
+        self.plant({"c1": "s"}, at="agent.subagents.registry")
         self.assertEqual(delegation.children(self.home, "s", set())[0]["status"], "running")
 
     def test_a_row_left_open_by_a_restart_reads_stopped(self) -> None:
