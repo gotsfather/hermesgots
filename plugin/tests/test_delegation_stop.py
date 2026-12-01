@@ -8,11 +8,12 @@ hands a stopped run's stop to the children that run started, one at a time, thro
 per-child call a card's Stop makes.
 
 These tests pin that from outside, against a fake of core's own selectors: core's delegation records
-are selected by a session and nothing finer (``tools.async_delegation._session_records``,
-``:738-750``), so its ``interrupt_for_session`` stops every live child of the session; its
-``delegate_tool_registry.interrupt_subagent`` (``:92-105``) stops one child, by core's ``sa-…`` id.
-Which children a stopped run names, which it leaves alone, and — the point — that a child the run
-didn't start survives with its card still running.
+are selected by a session and nothing finer (``_session_records``, in ``agent/subagents/background.py``
+on Hermes main and ``tools/async_delegation.py`` on the latest release), so its
+``interrupt_for_session`` stops every live child of the session; its ``interrupt_subagent`` (in
+``agent/subagents/registry.py`` on Hermes main and ``tools/delegate_tool_registry.py`` on the latest
+release) stops one child, by core's ``sa-…`` id. Which children a stopped run names, which it leaves
+alone, and — the point — that a child the run didn't start survives with its card still running.
 
 Run: python3 -m unittest plugin.tests.test_delegation_stop -v
 """
@@ -57,12 +58,13 @@ class Live:
 class Core:
     """Core's stop machinery, with the selectors it really has.
 
-    ``tools.async_delegation``'s records are one per delegation *unit*, not one per child, and
-    ``_session_records`` selects them by a session alone — ``session_key``, ``origin_ui_session_id``
-    or ``parent_session_id`` — so ``interrupt_for_session`` stops every live child of that session, an
-    earlier turn's included. ``interrupt_subagent`` takes one child, by core's own ``sa-…`` id. Both
-    are modelled here, so a plugin that reached for the session-wide call would interrupt the earlier
-    child for real and fail the test that says it must not.
+    ``interrupt_for_session``'s records — ``agent/subagents/background.py`` on Hermes main,
+    ``tools/async_delegation.py`` on the latest release — are one per delegation *unit*, not one per
+    child, and ``_session_records`` selects them by a session alone — ``session_key``,
+    ``origin_ui_session_id`` or ``parent_session_id`` — so ``interrupt_for_session`` stops every live
+    child of that session, an earlier turn's included. ``interrupt_subagent`` takes one child, by
+    core's own ``sa-…`` id. Both are modelled here, so a plugin that reached for the session-wide call
+    would interrupt the earlier child for real and fail the test that says it must not.
 
     A stopped child leaves the live registry, as it does when the child reaches its next iteration
     boundary — which is what makes its card read stopped while another's still reads running.

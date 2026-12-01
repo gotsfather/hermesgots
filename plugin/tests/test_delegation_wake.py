@@ -932,7 +932,8 @@ class Registry:
     def __init__(self) -> None:
         self.stopped: List[str] = []
         self.live: List[str] = ["sa-1"]
-        # ``tools.delegate_tool_registry``'s own table of live children, keyed by core's id.
+        # Core's own table of live children, keyed by its id: ``agent.subagents.registry`` on Hermes
+        # main, ``tools.delegate_tool_registry`` on the latest release.
         self._active_subagents: Dict[str, Any] = {}
 
     def interrupt_subagent(self, agent_id: str) -> bool:

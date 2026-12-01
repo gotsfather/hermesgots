@@ -2,8 +2,9 @@
 
 A child's own row says when it ended, never whether it is still at work: a background delegation
 outlives the turn that dispatched it, so an open row is live only while this process still holds the
-child (``tools/delegate_tool_registry._active_subagents``), whatever its parent's turn is doing —
-and a row left open by a restart reads stopped, because nothing holds it any more.
+child (``agent.subagents.registry._active_subagents`` on Hermes main,
+``tools.delegate_tool_registry._active_subagents`` on the latest release), whatever its parent's turn
+is doing — and a row left open by a restart reads stopped, because nothing holds it any more.
 
 Run: python3 -m unittest plugin.tests.test_delegation_children -v
 """
