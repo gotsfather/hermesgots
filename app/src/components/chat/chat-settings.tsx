@@ -21,7 +21,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupInput } from "@/components/ui/input-group"
 import { mayArchive, pinSwitchOf } from "@/lib/chat-list"
-import { setArchived, setPinned, usePinsInList } from "@/lib/chat-marks"
+import { setArchived, setPinned, usePinsInApp } from "@/lib/chat-marks"
 import { deleteConversation, updateConversation, type Conversation, type Profile } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
 import { setThreadMuted } from "@/lib/push"
@@ -67,18 +67,19 @@ export function ChatTitlePress({
 }
 
 /**
- * The sheet's pin row, and the only surface that reads the list's pins: `usePinsInList` mounts a
- * second `useRoomNeeds` — every room's row, and a read of its Host's log for each of them — so it is
- * read here, where a sheet that is shut unmounts it. What it answers decides whether a switch is drawn
- * at all and whether it may be turned: both rules are `pinSwitchOf`'s, this row and its line included.
+ * The sheet's pin row, and the only surface that reads the app's pins: `usePinsInApp` mounts a second
+ * `useRoomNeeds` — every room's row, and a read of its Host's log for each of them — so it is read
+ * here, where a sheet that is shut unmounts it. What it answers decides whether a switch is drawn at
+ * all and whether it may be turned: both rules are `pinSwitchOf`'s, this row and its line included.
  *
- * The cap is also held by the writer (`setPinned` counts the list before it writes), which answers
- * whether the mark was made. A refused write is what the switch cannot see — a room is drawn in every
- * list that seats it, and one of them can be full while this one is not — so the row says so under its
- * own title, in the sheet's voice, and the count it was read against decides the next press.
+ * The cap is also held by the writer (`setPinned` counts the app's book before it writes), which
+ * answers whether the mark was made. A refused write is what the switch cannot see — the book is read
+ * a moment before the press, and a second device can spend the last slot in between — so the row says
+ * so under its own title, in the sheet's voice, and the count it was read against decides the next
+ * press.
  */
-function PinRow({ chat, profileId }: { chat: Conversation; profileId: string }) {
-  const pins = usePinsInList(profileId)
+function PinRow({ chat }: { chat: Conversation }) {
+  const pins = usePinsInApp()
   const pin = pinSwitchOf(chat, pins)
   const [refused, setRefused] = useState(false)
   if (!pin.offered) return null
@@ -92,9 +93,7 @@ function PinRow({ chat, profileId }: { chat: Conversation; profileId: string }) 
       extra={
         refused ? (
           <span role="alert" data-chat-pin-refused className="text-sm text-destructive">
-            {chat.room
-              ? "Not pinned — one of the lists this room is in already holds five."
-              : "Not pinned — this list already holds five."}
+            Not pinned — the app already holds five.
           </span>
         ) : undefined
       }
@@ -129,7 +128,6 @@ function PinRow({ chat, profileId }: { chat: Conversation; profileId: string }) 
  */
 export function ChatSettings({
   chat,
-  profileId,
   answerer,
   open,
   onOpenChange,
@@ -146,12 +144,6 @@ export function ChatSettings({
     profile: Profile
     repos: readonly string[]
   }
-  /**
-   * The bot's list the pin cap is counted over: the profile this chat is a row of, defaulting to the
-   * one the record names. A room lists in every bot its roster seats, so a screen that opened the
-   * room from one bot's list passes that bot's (`chat-marks.ts`).
-   */
-  profileId?: string
   /**
    * The bot that answers for a room: its writes go through it, and its Host is the gate. A chat and a
    * run write to this device and name none.
@@ -319,7 +311,7 @@ export function ChatSettings({
               {/* The pin row is a component of its own, so the reads behind its cap are mounted with
                   the sheet and shut with it: a conversation screen would otherwise read every room's
                   row and its Host's log for a count nobody asked for. */}
-              {open && !code && <PinRow chat={chat} profileId={profileId ?? chat.profileId} />}
+              {open && !code && <PinRow chat={chat} />}
               {code && (
                 <SwitchRow
                   id="chat-pin"

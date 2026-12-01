@@ -414,8 +414,9 @@ export function chatList<T extends ChatListRow>(
 }
 
 /**
- * How many rows one bot's list may pin: the pinned group is read as one glance, so it is bounded —
- * and it is bounded per list, over the chats, rooms and runs drawn in it alike.
+ * How many rows the app may pin: one book of pins for the app, over every bot's chats, rooms and runs
+ * alike (G11). The pinned group is read as one glance however many lists draw it, so the cap is the
+ * app's and not one list's — a cap counted per list would show five per bot while saying five.
  */
 export const PIN_LIMIT = 5
 
@@ -432,14 +433,14 @@ export function pinsOf(rows: readonly ChatListRow[]): ChatListRow[] {
 /** The line a switch wears while it is offered: what turning it on does. */
 const PIN_SUBTITLE = "Stays at the top of its list, on every device."
 
-/** The line a switch wears while the list's pins have yet to be read, so nothing is counted. */
-const PIN_UNKNOWN_SUBTITLE = "This list's pins are still being read."
+/** The line a switch wears while the app's pins have yet to be read, so nothing is counted. */
+const PIN_UNKNOWN_SUBTITLE = "The app's pins are still being read."
 
 /** The cap as the sentence names it — a line says "Five pins", not "5 pins". */
 const IN_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]
 
-/** The line a switch wears when the list holds its cap, saying what has to happen first. */
-const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most one list holds. Unpin one to make room.`
+/** The line a switch wears when the app holds its cap, saying what has to happen first. */
+const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most the app holds. Unpin one to make room.`
 
 /** What the Edit sheet's Pin switch says: whether this row is pinned, whether it is drawn at all,
  * whether it may be turned, and the line under it. */
@@ -456,12 +457,13 @@ export interface PinSwitch {
 }
 
 /**
- * The Pin switch on one row, read against the list it is drawn in: a pinned row is always turnable —
- * unpinning is what makes room — and an unpinned one is shut once the list holds `PIN_LIMIT` pins,
- * with the line under it saying so rather than leaving a reader to guess why.
+ * The Pin switch on one row, read against the app's one book of pins: a pinned row is always
+ * turnable — unpinning is what makes room — and an unpinned one is shut once the book holds
+ * `PIN_LIMIT` pins, whichever bot or list the press is made in, with the line under it saying so
+ * rather than leaving a reader to guess why.
  *
- * `rows` is `undefined` until the list's own reads have answered, and a switch read against a count
- * nobody has made would offer a pin the list has no room for: it is shut, saying what it waits on.
+ * `rows` is `undefined` until the book's own reads have answered, and a switch read against a count
+ * nobody has made would offer a pin the app has no room for: it is shut, saying what it waits on.
  * The archive rule is this function's too, so every surface that draws a switch is told the same
  * thing about an archived row rather than testing the mark itself.
  */

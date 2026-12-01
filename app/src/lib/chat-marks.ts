@@ -10,16 +10,23 @@
  * 0121): its row's `changedAt` is the Host's clock and stays it, the marks are stamped in a field of
  * their own, and the pass that carries them is the bots' whose roster seats the room (ADR 0157). The
  * rules that read the marks — the cap and what its switch says — are `chat-list.ts`'s: this module
- * writes a mark, counts the list before it writes one, and answers the list one is counted over.
+ * writes a mark, counts the app's book of pins before it writes one, and answers that book to the
+ * switch that offers one.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { chatRowOf, PIN_LIMIT, pinsOf, type ChatListRow } from "./chat-list"
-import { readListedChats, seatedRoomRows } from "./chat-rows"
+import { listingChats, readBotsChats, seatedRoomRows } from "./chat-rows"
 import { hasServer, serverConfig } from "./connection"
-import { db, updateConversation, type Conversation, type Room } from "./db"
+import {
+  db,
+  listEnabledProfiles,
+  updateConversation,
+  type Conversation,
+  type Room,
+} from "./db"
 import { hasPluginFeature, hostAnswered, setSessionArchived } from "./hermes"
-import { readRoomNeeds, useRoomNeeds, type RoomNeedsRow } from "./room"
+import { readRoomNeeds, useRoomNeeds } from "./room"
 import { seatingBots } from "./rooms"
 import { syncChatsOf } from "./sync"
 
@@ -34,9 +41,10 @@ import { syncChatsOf } from "./sync"
  *
  * The cap is held here and not only by the switch that offers it (`pinSwitchOf`): a switch is one way
  * in, and a pin written straight through this function — by a screen, a queue, or a caller this build
- * has not written yet — would spend a slot its list has not got. A chat and a run are drawn in the one
- * list their record names (`profileId`); a room is drawn in every list whose roster seats it, and the
- * same pin spends a slot in each of them, so every one of those lists must have room.
+ * has not written yet — would spend a slot the app has not got. The cap is one book of pins over every
+ * bot the app draws, so a sixth pin is refused whatever bot or list it was pressed in (G11); a pin
+ * already made is no sixth and is never taken away, so a device that holds more than five keeps every
+ * one of them and only new pins are refused.
  */
 export async function setPinned(id: string, on: boolean): Promise<boolean> {
   const now = Date.now()
@@ -47,7 +55,9 @@ export async function setPinned(id: string, on: boolean): Promise<boolean> {
   // A bot's Main is not the reader's to mark (G2): it stands where it stands on every surface, so the
   // press is refused here rather than only by the switch that offers it.
   if (row?.main) return false
-  if (on && row && !(await hasRoomForPin(row))) return false
+  // A row that already carries its pin is no sixth: the app may hold more than five pins from before
+  // this cap, and nothing this press does takes one away.
+  if (on && row && !row.pinned && !(await hasRoomForPin(row.id))) return false
   const room = row?.room
   if (row && room) {
     await markRoom(row, room, marks, now)
@@ -138,48 +148,22 @@ async function writeSessionArchive(row: Conversation, on: boolean): Promise<bool
 }
 
 /**
- * The lists one row is drawn in, by the bot whose list it is: a chat's and a run's is the one their
- * record names, and a room's are the bots whose roster seats it (ADR 0115) — resolved by
- * `seatingBots`, the one reading of a room's seats the app carries, so a count here and the sync pass
- * that carries the mark cannot disagree about which lists a room is in.
- */
-async function listsOf(row: Conversation): Promise<string[]> {
-  if (!row.room) return [row.profileId]
-  const bots = new Map((await db.profiles.toArray()).map((bot) => [bot.id, bot]))
-  return seatingBots(row.room, row, bots).map((bot) => bot.id)
-}
-
-/**
- * Whether every list that draws this row has room for one more pin. A list's pins are the chats it
- * draws and the rooms it seats — `chat-rows.ts` owns both halves — counted as the sheet's switch
- * counts them, an archived pin being no pin (`pinsOf`).
+ * Whether the app's one book of pins has room for one more, with the row being pinned left out of the
+ * count: a pin already made is no sixth, so a book holding five with this row among them still has
+ * room for the pin it has.
  *
- * The row's own pin is left out of the count: a pin already made is no sixth, so a list holding five
- * with this row among them still has room for the pin it has. A row drawn in no list at all — a room
- * whose every member is unlinked on this device — has no list to spend a pin in, and nothing refuses
- * it.
+ * The book is every enabled bot's rows — the chats each list draws and the rooms their rosters seat,
+ * `chat-rows.ts` owning both halves — counted as the switch counts them, an archived pin being no pin
+ * (`pinsOf`). One book and not one list's: the pinned band is read as one glance across every bot
+ * (G11), so the same five bound the whole app.
  */
-async function hasRoomForPin(row: Conversation): Promise<boolean> {
-  const lists = await listsOf(row)
-  if (!lists.length) return true
+async function hasRoomForPin(exceptId: string): Promise<boolean> {
+  const bots = await listEnabledProfiles()
   const rooms = await readRoomNeeds()
-  for (const profileId of lists) if (!(await listHasRoom(rooms, profileId, row.id))) return false
-  return true
-}
-
-/** One list's room for a pin, counted over the rows it draws with this row's own mark left out. */
-async function listHasRoom(
-  rooms: readonly RoomNeedsRow[],
-  profileId: string,
-  exceptId: string,
-): Promise<boolean> {
-  const bot = await db.profiles.get(profileId)
-  const chats = await readListedChats(profileId)
-  // The record alone is enough: a row's marks are on it, and no tail is read for a count.
+  const chats = await listingChats(await readBotsChats(bots.map((bot) => bot.id)))
   const rows = [
     ...chats.map((chat) => chatRowOf(chat)),
-    // A list whose bot is gone draws its rooms no more: nothing names the list they would stand in.
-    ...(bot ? seatedRoomRows(rooms, [bot]) : []),
+    ...seatedRoomRows(rooms, bots),
   ].filter((drawn) => drawn.id !== exceptId)
   return pinsOf(rows).length < PIN_LIMIT
 }
@@ -209,23 +193,19 @@ async function markRoom(
 }
 
 /**
- * The pinned rows of one bot's list — the chats it holds, a routine's run among them, and the rooms
- * its roster seats — which is what the cap is counted over: a room and a run count toward the same
- * five as a chat. `undefined` until both reads have answered, and that answer is what a sheet reads a
- * switch by: a list read as empty would offer a sixth pin over one already holding five.
+ * The app's book of pins — the chats, a routine's run among them, and the rooms the enabled bots'
+ * rosters seat — which is what the cap is counted over: one book across every bot, whichever list a
+ * row is drawn in (G11). `undefined` until every read has answered, and that answer is what a sheet
+ * reads a switch by: a book read as empty would offer a sixth pin over one already holding five.
  */
-export function usePinsInList(profileId: string): ChatListRow[] | undefined {
+export function usePinsInApp(): ChatListRow[] | undefined {
   const rooms = useRoomNeeds()
-  const chats = useLiveQuery(async () => {
-    const bot = await db.profiles.get(profileId)
-    const held = await readListedChats(profileId)
+  const held = useLiveQuery(async () => {
+    const bots = await listEnabledProfiles()
+    const chats = await listingChats(await readBotsChats(bots.map((bot) => bot.id)))
     // The record alone is enough: a row's marks are on it, and no tail is read for a count.
-    return { rows: held.map((chat) => chatRowOf(chat)), bot }
-  }, [profileId])
-  if (!chats || !rooms) return undefined
-  return pinsOf([
-    ...chats.rows,
-    // A list whose bot is gone draws its rooms no more: nothing names the list they would stand in.
-    ...(chats.bot ? seatedRoomRows(rooms, [chats.bot]) : []),
-  ])
+    return { bots, rows: chats.map((chat) => chatRowOf(chat)) }
+  }, [])
+  if (!held || !rooms) return undefined
+  return pinsOf([...held.rows, ...seatedRoomRows(rooms, held.bots)])
 }

@@ -351,6 +351,9 @@ const listRows = () =>
 
 /** The sheet's Pin switch, by the row it is drawn in. */
 const pinSwitch = () => find("[data-chat-pin] [role=switch]")
+/** Whether a switch is shut, whichever way the component says so. */
+const shut = (element: Element | null) =>
+  Boolean(element && (element.hasAttribute("disabled") || element.getAttribute("data-disabled") !== null))
 
 test("a room's record merged onto a fresh device is one row, carried by one bot", async () => {
   await fresh()
@@ -731,8 +734,8 @@ test("a room's row draws its members' pictures, four at most, and counts the res
 })
 
 /**
- * A list that has spent its five: five started chats of one bot's, each pinned — what `pinsOf` counts
- * as a list's whole room.
+ * A list that has spent the app's five: five started chats of one bot's, each pinned — what `pinsOf`
+ * counts as the app's whole book.
  */
 async function seedPinnedList(profileId: string, at: number) {
   await db.conversations.bulkPut(
@@ -751,44 +754,42 @@ async function seedPinnedList(profileId: string, at: number) {
 }
 
 /**
- * A room lists in every bot its roster seats, and the same pin spends a slot in each of those lists:
- * so a pin is written only where every one of them has room, and the writer — not only the switch the
- * sheet draws — is what refuses it. A list's own pins are the chats it draws and the rooms it seats,
- * counted as `pinSwitchOf` counts them.
+ * A room's pin is one of the app's five: seeded five pins of another bot's, the room's own press is
+ * refused, and the writer — not only the switch the sheet draws — is what refuses it. A room is a row
+ * of the app's book like any chat, so the room is drawn in every list that seats it and spends one
+ * slot in the app, not one in each of them.
  */
-test("a room's pin is refused unless every list that seats it has room", async () => {
+test("a room's pin is refused while the app's book is full", async () => {
   await fresh({ marks: true })
   await merged()
   const at = LAST_AT - 60_000
-  // The writer's list, one of the two that seat the room, has spent its five.
+  // Five pins of a bot's the room is not even opened from: the book is the app's.
   await seedPinnedList(WRITER, at)
   assert.equal(
     await setPinned(ROOM, true),
     false,
-    "a pin that would spend a slot the writer's list hasn't got is refused",
+    "the app's book is full, so the writer refuses the room's pin",
   )
   const refused = await db.conversations.get(ROOM)
   assert.notEqual(refused?.pinned, true, "and nothing is written: the room stays unpinned")
   assert.deepEqual(stored, {}, "with no record posted for a mark it never made")
-  // One slot freed in the list that was full, and the same press lands in every list it is drawn in.
+  // One slot freed, and the same press lands — whichever list the room is a row of.
   await db.conversations.update("w-pin-0", { pinned: undefined, pinnedAt: undefined })
-  assert.equal(await setPinned(ROOM, true), true, "every list that seats the room has room now")
+  assert.equal(await setPinned(ROOM, true), true, "with the book under five, the room's pin lands")
   assert.equal((await db.conversations.get(ROOM))?.pinned, true, "so the room is pinned")
   // The pass the pin fired is read to its end, so nothing of this room outlives the test that made it.
   await until(async () => Boolean(stored[ROOM]), "the mark to reach the Host's store")
 })
 
 /**
- * The room's sheet counts the list it was opened from (`usePinsInList`), and a room is drawn in every
- * list that seats it: where another of those lists has spent its five, the switch looks turnable and
- * the writer is still right to refuse. Nothing is written, the switch stays off, and the row says why
- * rather than failing silently under a switch that flipped.
+ * A room's sheet counts the app's one book (`usePinsInApp`), not the list it was opened from: five
+ * pins another bot holds shut the room's switch with the line saying so, before any press. That is
+ * what leaves no room for a switch that looks turnable over a writer that would refuse it.
  */
-test("a room's sheet says its pin was refused where another list that seats it is full", async () => {
+test("a room's sheet reads the app's five, whichever list it was opened from", async () => {
   await fresh({ marks: true })
   await merged()
-  // The writer's list is full; the carrier's, whose list the room is opened from, has room — so only
-  // the writer's count can refuse this press.
+  // Five pins of another bot's, which a list-scoped count would not see from this room.
   await seedPinnedList(WRITER, LAST_AT - 60_000)
   await mount(roomScreen(), async () => {
     await until(async () => Boolean(find("[data-chat-settings-open]")), "the room's bar")
@@ -796,21 +797,15 @@ test("a room's sheet says its pin was refused where another list that seats it i
     await until(async () => Boolean(findText("[role=dialog]", "Edit room")), "its sheet")
     await until(async () => Boolean(pinSwitch()), "its pin")
     assert.equal(pinSwitch()?.getAttribute("aria-checked"), "false", "the room starts unpinned")
-    await click(pinSwitch())
-    await until(
-      async () => Boolean(find("[data-chat-pin-refused]")),
-      "the sheet saying the pin was refused",
-    )
+    await until(async () => shut(pinSwitch()), "shut on the app's five, not on this bot's own none")
     assert.ok(
-      findText(
-        "[data-chat-pin]",
-        "Not pinned — one of the lists this room is in already holds five.",
-      ),
-      "in the sheet's own words",
+      findText("[data-chat-pin]", "Five pins is the most the app holds. Unpin one to make room."),
+      "the line counting the app's pins rather than one list's",
     )
     assert.notEqual((await db.conversations.get(ROOM))?.pinned, true, "and nothing was written")
     assert.equal(pinSwitch()?.getAttribute("aria-checked"), "false", "the switch stays off")
   })
+  assert.equal(await setPinned(ROOM, true), false, "and the writer refuses the same book")
 })
 
 /**

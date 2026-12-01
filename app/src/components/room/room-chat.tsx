@@ -253,9 +253,6 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
       {chat && (
         <ChatSettings
           chat={chat}
-          // The cap is counted over the list this room is a row of, which is the one the row was
-          // opened from where the address says, else the bot that carried it here.
-          profileId={carrier ?? chat.profileId}
           answerer={answerer}
           open={settingsOpen}
           onOpenChange={setSettingsOpen}

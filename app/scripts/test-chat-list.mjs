@@ -517,14 +517,14 @@ test("a row carries its pin's clock and the archive mark from its record", () =>
   assert.equal(room.pinnedAt, 40)
 })
 
-test("a list's pins are the rows that carry one, and five is the most it holds", () => {
+test("a list's pins are the rows that carry one, and five is the most the app holds", () => {
   const rows = [
     chatRowOf(chat("pin-a", 100, { pinned: true, pinnedAt: 10 })),
     chatRowOf(chat("plain", 200)),
     roomRow("pin-room", 400, { pinned: true, pinnedAt: 20 }),
     chatRowOf(chat("pin-b", 300, { pinned: true })),
   ]
-  assert.equal(PIN_LIMIT, 5, "five pins in one bot's list")
+  assert.equal(PIN_LIMIT, 5, "five pins is the app's whole book")
   assert.deepEqual(
     pinsOf(rows).map((row) => row.id),
     ["pin-a", "pin-room", "pin-b"],
@@ -560,7 +560,7 @@ test("a pin on an archived row is no pin the list counts", () => {
 })
 
 test("a switch read before the list has answered is shut, and says so rather than the cap", () => {
-  // `usePinsInList` answers nothing until both of its reads have: read as an empty list, a sheet
+  // `usePinsInApp` answers nothing until both of its reads have: read as an empty book, a sheet
   // would offer a sixth pin over a list already holding five.
   const sixth = chatRowOf(chat("sixth", 900))
   const waiting = pinSwitchOf(sixth, undefined)
@@ -568,7 +568,7 @@ test("a switch read before the list has answered is shut, and says so rather tha
   assert.equal(waiting.disabled, true, "but it cannot be turned on a count nothing has made")
   assert.equal(
     waiting.subtitle,
-    "This list's pins are still being read.",
+    "The app's pins are still being read.",
     "and the line says what it waits on rather than the cap, which nothing has counted",
   )
 })
@@ -593,8 +593,8 @@ test("the sixth pin's switch is off and says why, and a pinned row can always be
   assert.equal(off.disabled, true, "and at five the switch will not be turned")
   assert.equal(
     off.subtitle,
-    "Five pins is the most one list holds. Unpin one to make room.",
-    "the line says the list holds five, and that one has to be unpinned first",
+    "Five pins is the most the app holds. Unpin one to make room.",
+    "the line says the app holds five, and that one has to be unpinned first",
   )
 
   const on = pinSwitchOf(pins[0], rows)
