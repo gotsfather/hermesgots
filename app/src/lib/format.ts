@@ -23,6 +23,22 @@ export function formatDate(at: number | string | Date) {
   return DATE.format(new Date(at))
 }
 
+/** The twelve month names, in order, without asking a locale what it calls them. */
+export const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+]
+
 /** Compact token counts: 950, 12.3k, 339k, 1M. */
 export function formatTokens(tokens: number) {
   const compact = (value: number, unit: string) =>

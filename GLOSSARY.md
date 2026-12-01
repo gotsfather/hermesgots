@@ -1072,3 +1072,31 @@ _Avoid_: unique source, distinct URL, citation
 **Verdict**:
 A verify mission's answer, worked out by a fixed rule from the parts' evidence when the mission is delivered, and kept as it was then. Its label is one of seven: Supported (every part backed by two or more independent sources, none against), Partly supported (some parts backed so, not the rest), Disputed (independent sources disagree on a part), Not supported (no evidence either way), Refuted (two or more independent sources against a part, none for), Thin evidence (only one source bears on a part, with the way it leans) and Can't tell (evidence was found, but none of it takes a side, or none of it could be checked).
 _Avoid_: rating, score, conclusion, fact-check result
+
+**Visit mission**:
+A research mission that looks into one town before a trip: what its centre is like, what to see and the history behind it, where to eat for the diets the reader keeps, and where to stay. It covers up to four sections and the user confirms which.
+_Avoid_: travel guide, trip planner, city guide
+
+**Cover**:
+The sections a visit mission was confirmed to read: city centre, places to visit, food and where to stay, at least one. Nothing is searched for a section that is not covered, and the guide draws none of it.
+_Avoid_: outline, sections list, scope
+
+**Visit plan**:
+The points each covered section reads for, one to eight of them, proposed after the brief and edited at the Scope Gate.
+_Avoid_: outline, points, queries
+
+**Diet level**:
+How strongly a place to eat was shown to meet one diet, decided by the plugin's code and never by the app: certified, stated by the venue, or reported. Reported evidence for halal or kosher wears the warning tone, since a wrong label there costs most.
+_Avoid_: confidence, rating, evidence level
+
+**Hidden venue**:
+A place to eat the plugin found and left out, because nothing confirmed it meets every diet the user asked for. The guide counts them in one line and never names them.
+_Avoid_: excluded, filtered, dropped result
+
+**Unconfirmed card**:
+A place, venue or area the guide keeps and marks, because what is known of it came from a page the plugin could not fetch again. It is drawn, never hidden — an unconfirmed card is not a hidden venue.
+_Avoid_: unverified, stale, unreliable
+
+**Stay kind**:
+What a visit mission looks for to sleep in: hotels, as named cards with a price band and a Booking part, or holiday rentals, which are never listings — only the areas to search, because listings change by the day and the rental sites forbid a bot reading them.
+_Avoid_: accommodation type, lodging, property

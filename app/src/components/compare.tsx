@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
-  CheckIcon,
   ChevronDownIcon,
   CircleSlashIcon,
   PlusIcon,
@@ -11,6 +10,7 @@ import {
 } from "lucide-react"
 
 import { Banner, Refusal } from "@/components/banner"
+import { CheckChips } from "@/components/chip"
 import { Bot } from "@/components/bot"
 import { ModelPicker, PICKER_HEIGHT } from "@/components/chat/model-picker"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -219,29 +219,7 @@ export function SourceKinds({
   value: SourceKind[]
   onChange: (kinds: SourceKind[]) => void
 }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {SOURCE_KINDS.map((kind) => {
-        const on = value.includes(kind.id)
-        return (
-          <button
-            key={kind.id}
-            type="button"
-            role="checkbox"
-            aria-checked={on}
-            onClick={() => onChange(on ? value.filter((s) => s !== kind.id) : [...value, kind.id])}
-            className={cn(
-              "flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors",
-              on ? "border-primary/40 bg-primary/10 font-medium" : "text-muted-foreground",
-            )}
-          >
-            {on ? <CheckIcon className="size-4 text-primary" /> : <PlusIcon className="size-4" />}
-            {kind.name}
-          </button>
-        )
-      })}
-    </div>
-  )
+  return <CheckChips label="Sources" options={SOURCE_KINDS} value={value} onChange={onChange} />
 }
 
 /** The models of the host to judge with; the first row is the bot's own. */

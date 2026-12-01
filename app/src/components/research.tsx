@@ -100,6 +100,33 @@ export function Spans({ spans, onCite }: { spans: Span[]; onCite: (id: string) =
   )
 }
 
+/** A paragraph of cited prose, at the leading its caller draws it with. */
+export function Prose({
+  paragraphs,
+  onCite,
+  className = "leading-7",
+}: {
+  paragraphs: Span[][]
+  onCite: (id: string) => void
+  className?: string
+}) {
+  return paragraphs.map((paragraph, index) => (
+    <p key={index} className={className}>
+      <Spans spans={paragraph} onCite={onCite} />
+    </p>
+  ))
+}
+
+/** A section still being written: its heading, muted, over the lines it will fill. */
+export function Waiting({ title }: { title: string }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-lg font-semibold tracking-tight text-muted-foreground/60">{title}</h3>
+      <Bars />
+    </section>
+  )
+}
+
 /** A line of placeholder text while a section is still being written. */
 export function Bars({ lines = 3 }: { lines?: number }) {
   return (

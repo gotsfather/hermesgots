@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { CheckIcon, PlusIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
@@ -47,6 +48,50 @@ export function ChipRow({
       aria-label={label}
     >
       {children}
+    </div>
+  )
+}
+
+/**
+ * Pills any number of which are on, each a checkbox: the kinds of source, a visit's diets. What is
+ * drawn is what the selection holds — a value naming an id this row does not offer is dropped, so a
+ * chip cannot be off while the answer counts it.
+ */
+export function CheckChips<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: { id: T; name: string }[]
+  value: T[]
+  onChange: (value: T[]) => void
+}) {
+  const chosen = value.filter((id) => options.some((option) => option.id === id))
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+      {options.map((option) => {
+        const on = chosen.includes(option.id)
+        return (
+          <button
+            key={option.id}
+            type="button"
+            role="checkbox"
+            aria-checked={on}
+            onClick={() =>
+              onChange(on ? chosen.filter((id) => id !== option.id) : [...chosen, option.id])
+            }
+            className={cn(
+              "flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors",
+              on ? "border-primary/40 bg-primary/10 font-medium" : "text-muted-foreground",
+            )}
+          >
+            {on ? <CheckIcon className="size-4 text-primary" /> : <PlusIcon className="size-4" />}
+            {option.name}
+          </button>
+        )
+      })}
     </div>
   )
 }

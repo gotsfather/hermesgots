@@ -5,6 +5,7 @@
 // and writes the whole guide again; a rewrite with another model writes it again from the ledger.
 // Each delivery is kept as a revision. MOCK_RESEARCH_FAIL=1 fails the reading once, to show Try
 // again; MOCK_RESEARCH_WRITERS=off refuses another model.
+import { readFileSync } from "node:fs"
 
 const SOURCES = [
   {
@@ -489,6 +490,200 @@ const REVIEW_FUNNEL = { index: "OpenAlex", keyed: false, found: 7, duplicates: 2
 const reference = (s) =>
   `${s.authors.length > 6 ? s.authors.slice(0, 6).join(", ") + ", et al." : s.authors.join(", ")} (${s.year}). ${s.title}. ${s.venue}.${s.preprint ? " Preprint." : ""} ${s.url}`
 
+/** A visit's fixed reading of Hurghada. The places to eat are made up for the mock. */
+const VISIT_SOURCES = [
+  { id: "s1", title: "Hurghada | Experience Egypt", url: "https://www.experienceegypt.eg/en/destinations/hurghada", kind: "official" },
+  { id: "s2", title: "Hurghada", url: "https://en.wikipedia.org/wiki/Hurghada", kind: "guides" },
+  { id: "s3", title: "Giftun Islands", url: "https://en.wikipedia.org/wiki/Giftun_Islands", kind: "guides" },
+  { id: "s4", title: "Mons Porphyrites", url: "https://en.wikipedia.org/wiki/Mons_Porphyrites", kind: "guides" },
+  { id: "s5", title: "Bayt Sayadeen: menu", url: "https://bayt-sayadeen.example/menu", kind: "official" },
+  { id: "s6", title: "Eating halal on the Red Sea coast", url: "https://halal-travels.example/hurghada", kind: "reviews" },
+  { id: "s7", title: "Where locals eat in El Dahar", url: "https://forum.example/t/hurghada-el-dahar-food", kind: "forums" },
+  { id: "s8", title: "Restaurants in Hurghada", url: "https://reviews.example/hurghada-restaurants", kind: "reviews" },
+  { id: "s9", title: "Where to stay in Hurghada", url: "https://travel-guide.example/hurghada/where-to-stay", kind: "guides" },
+  { id: "s10", title: "Coral Bay Resort: rooms and rates", url: "https://coral-bay-resort.example/rooms", kind: "official" },
+  { id: "s11", title: "Hotels in Hurghada", url: "https://reviews.example/hurghada-hotels", kind: "reviews" },
+  { id: "s12", title: "Renting a flat in Hurghada", url: "https://forum.example/t/hurghada-apartments", kind: "forums" },
+]
+const vclaim = (id, source, section, text, snippet, more = {}) => ({ id, source, section, text, snippet, confidence: "supported", ...more })
+const VISIT_CLAIMS = [
+  vclaim("c1", "s2", "centre", "Hurghada was a small fishing village before it grew into a resort town.", "Hurghada was founded in the early 20th century as a small fishing village and became a resort from the 1980s."),
+  vclaim("c2", "s1", "centre", "El Dahar is the town's older quarter, with its market and mosques.", "El Dahar is the oldest part of the town, home to the traditional souk and many of its mosques."),
+  vclaim("c3", "s1", "centre", "Sakkala is the busy middle of town, with shops, bars and the marina.", "Sakkala is the town centre, with hotels, shops and restaurants close to the marina."),
+  vclaim("c4", "s7", "centre", "Microbuses run along the main roads and are the cheap way to get about.", "The blue and white microbuses run up and down the main roads all day and cost a few pounds."),
+  vclaim("c5", "s1", "places", "El Mina Mosque stands on the corniche by the port, its two minarets visible from the sea.", "El Mina Mosque, on the corniche near the port, is known for its twin minarets.", { place: "v1" }),
+  vclaim("c6", "s1", "places", "Visitors can enter outside prayer times if they dress modestly.", "Non-Muslim visitors are welcome outside prayer times and should dress modestly.", { place: "v1" }),
+  vclaim("c7", "s2", "places", "The marina was built as part of the town's growth as a resort.", "The marina was developed as part of the expansion of tourism in Hurghada.", { place: "v2" }),
+  vclaim("c8", "s3", "places", "The Giftun Islands lie offshore and are a protected area.", "The Giftun Islands are located off the coast of Hurghada and form part of a protected area.", { place: "v3" }),
+  vclaim("c9", "s3", "places", "Boats leave Hurghada for the islands' reefs and beaches.", "The islands are a popular destination for snorkelling and diving trips from Hurghada.", { place: "v3", confidence: "uncertain" }),
+  vclaim("c10", "s4", "places", "Mons Porphyrites was a Roman quarry for the purple stone emperors used.", "Mons Porphyrites was the source of imperial porphyry, quarried for the emperors of Rome.", { place: "v4" }),
+  vclaim("c11", "s4", "places", "Ruins of the quarry workers' town and temples remain in the desert.", "The remains of the settlement, its temples and the roads used to haul the stone survive.", { place: "v4" }),
+  vclaim("c12", "s2", "places", "El Gouna is a newer resort town north of Hurghada built around lagoons.", "El Gouna is a resort town north of Hurghada, built on a series of lagoons.", { place: "v5" }),
+  vclaim("c13", "s5", "food", "Bayt Sayadeen serves fish grilled to order and sayadeya.", "Fresh fish grilled to order, sayadeya and seafood soups.", { place: "w1" }),
+  vclaim("c14", "s5", "food", "Its meat is certified halal by the regional board.", "All our meat is certified halal by the Red Sea Halal Board.", { place: "w1", diet: ["halal"] }),
+  vclaim("c15", "s6", "food", "Koshary El Corniche is a cheap, busy koshari shop.", "Koshary El Corniche is the busiest koshari counter on the seafront, and cheap.", { place: "w2" }),
+  vclaim("c16", "s6", "food", "Its owner says everything served is halal.", "The owner told us everything they serve is halal; there is no alcohol on the menu.", { place: "w2", diet: ["halal"] }),
+  vclaim("c17", "s7", "food", "Sakkala Grill House is a family grill locals recommend.", "Sakkala Grill House is where we take family, proper kofta and grilled chicken.", { place: "w3" }),
+  vclaim("c18", "s7", "food", "Forum posters say its meat is halal.", "It's halal, like most places in town that aren't in the hotels.", { place: "w3", diet: ["halal"] }),
+  vclaim("c19", "s8", "food", "Reviewers name The Lighthouse as good for seafood by the marina.", "The Lighthouse has great seafood right by the marina.", { place: "w4", diet: ["halal"], confidence: "uncertain" }),
+  vclaim("c20", "s2", "food", "Koshari, of rice, lentils and pasta under tomato sauce, is Egypt's everyday dish.", "Koshari, a mixture of rice, lentils and macaroni topped with tomato sauce, is a national dish."),
+  vclaim("c21", "s2", "food", "Sayadeya is the coast's fish and rice dish.", "Sayadeya, fish served on spiced rice, is a speciality of the coastal towns."),
+  vclaim("c22", "s9", "stay", "Sakkala puts you a walk from the marina, the shops and the boats out to the islands.", "Stay in Sakkala to be within walking distance of the marina, the shops and the dive boats.", { place: "a1" }),
+  vclaim("c23", "s12", "stay", "Flats to rent are easiest to find around Sakkala and the marina.", "Most of the holiday flats are in Sakkala and around the marina, and owners rent by the week.", { place: "a1" }),
+  vclaim("c24", "s9", "stay", "El Dahar is the cheapest part of town and the closest to local life.", "El Dahar is the budget choice: older, busier and much more local than the resort strip.", { place: "a2" }),
+  vclaim("c25", "s9", "stay", "The resort strip south of town has the beach hotels, with their own sand and reefs.", "South of Sakkala, the long resort strip is lined with beach hotels, most with a private beach and house reef.", { place: "a3" }),
+  vclaim("c26", "s12", "stay", "The strip is a taxi ride from the old town.", "From the resort strip you'll need a taxi into El Dahar.", { place: "a3", confidence: "uncertain" }),
+  vclaim("c27", "s10", "stay", "Coral Bay Resort has a private beach and a house reef.", "Our private beach opens onto our own house reef, perfect for snorkelling.", { place: "h1" }),
+  vclaim("c28", "s10", "stay", "Its rates include breakfast and dinner.", "All rates include breakfast and dinner at the main restaurant.", { place: "h1" }),
+  vclaim("c29", "s11", "stay", "Reviewers say the Marina Lodge is small, quiet and by the dive boats.", "Small and quiet, and you can walk to the dive boats in five minutes.", { place: "h2" }),
+  vclaim("c30", "s11", "stay", "Dar El Dahar is a guesthouse in the old town that reviewers call good value.", "Dar El Dahar is great value: a family-run guesthouse in the old town.", { place: "h3", confidence: "uncertain" }),
+]
+const VISIT_DAY = Date.UTC(2026, 10, 30)
+const img = (name, alt) => ({
+  url: `{{host}}/api/plugins/gots/research/visit-image/${name}.svg`,
+  alt,
+  credit: "Stand-in drawing",
+  license: "",
+  page: "",
+})
+
+const VISIT_OUTPUT = {
+  cover: img("cover", "The Red Sea coast at sunset"),
+  glance: [[
+    { text: "Hurghada is a resort town on Egypt's Red Sea coast that grew from a small fishing village.", cites: ["c1"] },
+    { text: " Most visitors come for the reefs and islands offshore.", cites: ["c8", "c9"] },
+    { text: " In March the sea is cool but the days are warm and dry.", flagged: true },
+  ]],
+  centre: [
+    { title: "El Dahar, the old town", paragraphs: [[{ text: "El Dahar is the oldest quarter, with the souk and most of the mosques.", cites: ["c2"] }]] },
+    { title: "Sakkala and the marina", paragraphs: [[{ text: "Sakkala is where the shops, restaurants and the marina are.", cites: ["c3"] }]] },
+    { title: "Getting around", paragraphs: [[{ text: "Microbuses run along the main roads all day and cost a few pounds.", cites: ["c4"] }]] },
+  ],
+  history: [[
+    { text: "The town itself is young: it was a fishing village until tourism grew from the 1980s.", cites: ["c1"] },
+    { text: " Its deeper history lies inland, where Rome quarried stone in the Eastern Desert.", cites: ["c10"] },
+  ]],
+  places: [
+    {
+      image: img("mosque", "A white mosque with twin minarets by the sea"), id: "v1", name: "El Mina Mosque", kind: "Mosque", area: "El Dahar", group: "city", travel: "",
+      why: [[{ text: "The town's landmark mosque stands on the corniche, its twin minarets seen from the sea.", cites: ["c5"] }]],
+      history: [[{ text: "It was built as Hurghada grew, beside the port the fishing village grew around.", cites: ["c1", "c5"] }]],
+      practical: [[{ text: "Open to visitors outside prayer times; dress modestly.", cites: ["c6"] }]],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("marina", "Sailing boats in the marina at dusk"), id: "v2", name: "Hurghada Marina", kind: "Marina", area: "Sakkala", group: "city", travel: "",
+      why: [[{ text: "The promenade around the marina is where the town comes out in the evening.", cites: ["c3"] }]],
+      history: [[{ text: "It was built as part of the town's growth into a resort.", cites: ["c7"] }]],
+      practical: [],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("islands", "Sandy islands in turquoise water"), id: "v3", name: "Giftun Islands", kind: "Islands", area: "Offshore, by boat", group: "city", travel: "",
+      why: [[{ text: "A protected group of islands with reefs and beaches, reached on a day's boat trip.", cites: ["c8", "c9"] }]],
+      history: [],
+      practical: [],
+      unconfirmed: true, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("quarry", "Ruined columns below desert mountains"), id: "v4", name: "Mons Porphyrites", kind: "Roman quarry", area: "Eastern Desert", group: "reach", travel: "About 2 hours by road",
+      why: [[{ text: "The ruins of a Roman quarry town in the mountains, rarely crowded.", cites: ["c11"] }]],
+      history: [[
+        { text: "Rome quarried the purple stone its emperors used here, and hauled it to the Nile.", cites: ["c10", "c11"] },
+      ]],
+      practical: [],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("lagoon", "Low white houses along a lagoon"), id: "v5", name: "El Gouna", kind: "Resort town", area: "North of Hurghada", group: "reach", travel: "About 30 minutes by road",
+      why: [[{ text: "A newer town built around lagoons, good for an afternoon away from Hurghada's main strip.", cites: ["c12"] }]],
+      history: [],
+      practical: [],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+  ],
+  dishes: [
+    { name: "Koshari", image: img("koshari", "A bowl of koshari"), line: [[{ text: "Rice, lentils and pasta under tomato sauce, Egypt's everyday dish.", cites: ["c20"] }]] },
+    { name: "Sayadeya", image: img("fish", "Fish on spiced rice"), line: [[{ text: "The coast's fish on spiced rice.", cites: ["c21"] }]] },
+  ],
+  venues: [
+    {
+      image: img("fish", "Grilled fish on rice"), id: "w1", name: "Bayt Sayadeen", area: "El Dahar", cuisine: "Seafood", price: "$$",
+      why: [[{ text: "Fish grilled to order, and sayadeya.", cites: ["c13"] }]],
+      diets: [{ diet: "halal", level: "certified", claim: "c14" }],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("koshari", "A bowl of koshari"), id: "w2", name: "Koshary El Corniche", area: "Corniche", cuisine: "Egyptian", price: "$",
+      why: [[{ text: "The busiest koshari counter on the seafront, and cheap.", cites: ["c15"] }]],
+      diets: [{ diet: "halal", level: "stated", claim: "c16" }],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("kofta", "Kofta skewers on a grill"), id: "w3", name: "Sakkala Grill House", area: "Sakkala", cuisine: "Grill", price: "$$",
+      why: [[{ text: "A family grill locals recommend for kofta.", cites: ["c17"] }]],
+      diets: [{ diet: "halal", level: "reported", claim: "c18" }],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("seafood", "A plate of prawns and mussels"), id: "w4", name: "The Lighthouse", area: "Marina", cuisine: "Seafood", price: "$$$",
+      why: [[{ text: "Seafood by the marina, as reviewers tell it.", cites: ["c19"] }]],
+      diets: [{ diet: "halal", level: "reported", claim: "c19" }],
+      unconfirmed: true, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("koshari", "A café counter with bread and jam"), id: "w5", name: "Corniche Café", area: "Corniche", cuisine: "Café", price: "$",
+      why: [[{ text: "A café locals mention for breakfast, with no page left to check it against.", flagged: true }]],
+      diets: [],
+      unconfirmed: true, checked_at: VISIT_DAY,
+    },
+  ],
+  areas: [
+    {
+      image: img("marina", "Sailing boats in the marina at dusk"), id: "a1", name: "Sakkala", suits: "First visits, divers",
+      why: [[{ text: "A walk from the marina, the shops and the boats out to the islands.", cites: ["c22"] }, { text: " Holiday flats are easiest to find here.", cites: ["c23"] }]],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("mosque", "A white mosque with twin minarets by the sea"), id: "a2", name: "El Dahar", suits: "Budgets, local life",
+      why: [[{ text: "The cheapest part of town and the closest to how Hurghada lives.", cites: ["c24"] }]],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("resort", "A low white hotel above a pool with palms"), id: "a3", name: "The resort strip", suits: "Beaches, families",
+      why: [[{ text: "Beach hotels with their own sand and reefs,", cites: ["c25"] }, { text: " a taxi ride from the old town.", cites: ["c26"] }]],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+  ],
+  stays: [
+    {
+      image: img("resort", "A low white hotel above a pool with palms"), id: "h1", name: "Coral Bay Resort", kind: "Beach resort", area: "Resort strip", price: "$$$",
+      why: [[{ text: "A private beach that opens onto its own reef.", cites: ["c27"] }]],
+      practical: [[{ text: "Rates include breakfast and dinner.", cites: ["c28"] }]],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("marina", "The marina by the hotel"), id: "h2", name: "Marina Lodge", kind: "Small hotel", area: "Sakkala", price: "$$",
+      why: [[{ text: "Small and quiet, five minutes' walk from the dive boats.", cites: ["c29"] }]],
+      practical: [],
+      unconfirmed: false, checked_at: VISIT_DAY,
+    },
+    {
+      image: img("guesthouse", "A small white house with a blue door"), id: "h3", name: "Dar El Dahar", kind: "Guesthouse", area: "El Dahar", price: "$",
+      why: [[{ text: "A family-run guesthouse in the old town that reviewers call good value.", cites: ["c30"] }]],
+      practical: [],
+      unconfirmed: true, checked_at: VISIT_DAY,
+    },
+  ],
+  checked_at: VISIT_DAY,
+}
+const VISIT_PLAN = {
+  centre: ["What El Dahar, the old town, is like", "Sakkala and the marina", "Getting around"],
+  places: ["El Mina Mosque", "Hurghada Marina", "Giftun Islands", "Mons Porphyrites, the Roman quarry"],
+  food: ["Egyptian dishes to try", "Places to eat in the centre that meet the diet", "Seafood by the marina"],
+  stay: ["Which areas suit a first visit", "Hotels by the beach or the marina", "Renting a flat"],
+}
+
 /** The ranking as research.py's `decide` works it out: weighted scores out of 100. */
 function decide(m) {
   const memo = m.outputs.memo
@@ -508,6 +703,11 @@ function decide(m) {
 }
 
 const SOURCE_KINDS = ["papers", "docs", "articles", "videos", "forums"]
+const VISIT_KINDS = ["official", "guides", "reviews", "forums"]
+const SECTIONS = ["centre", "places", "food", "stay"]
+const STAY_KINDS = ["hotel", "rental"]
+const BUDGETS = ["any", "budget", "mid", "luxury"]
+const DIETS = ["vegan", "vegetarian", "pescatarian", "halal", "kosher", "gluten_free"]
 const FAIL_ONCE = process.env.MOCK_RESEARCH_FAIL === "1"
 const WRITERS = process.env.MOCK_RESEARCH_WRITERS !== "off"
 const HOUR = 3_600_000
@@ -660,6 +860,37 @@ function full(m) {
   if (m.type === "compare") return { ...found, decision: decide(m) }
   if (m.type === "verify") return { ...found, verdict: m.outputs.verdict?.verdict ?? null }
   return found
+}
+
+// The stand-in drawings, read once: a guide names a dozen and the mock answers on one thread.
+const PICTURES = new Map()
+function standIn(name) {
+  if (!PICTURES.has(name)) {
+    let bytes = null
+    try {
+      bytes = readFileSync(new URL(`./mock-visit/${name}.svg`, import.meta.url))
+    } catch {
+      bytes = null
+    }
+    PICTURES.set(name, bytes)
+  }
+  return PICTURES.get(name)
+}
+
+/** A visit's pictures, at the address the host answering this request really serves them from. */
+function hosted(visit, host) {
+  if (!visit) return visit
+  const picture = (image) => image && { ...image, url: image.url.replaceAll("{{host}}", host) }
+  const cards = (rows) => (rows ?? []).map((row) => (row.image ? { ...row, image: picture(row.image) } : row))
+  return {
+    ...visit,
+    cover: picture(visit.cover),
+    places: cards(visit.places),
+    dishes: cards(visit.dishes),
+    venues: cards(visit.venues),
+    areas: cards(visit.areas),
+    stays: cards(visit.stays),
+  }
 }
 
 function change(m, fields, note) {
@@ -821,23 +1052,128 @@ function synthesise(m, note) {
   })
 }
 
-/** A comparison's reading: its claims one at a time, then the memo built step by step. */
-function compare(m, note) {
+/** A visit read back: the place resolved to one town, the sections it covers, and the diet it names. */
+function readVisit(m, note) {
+  later(1500, () => {
+    if (!missions.has(m.id)) return
+    const halal = /halal/i.test(m.input)
+    const vegan = /vegan/i.test(m.input)
+    const month = /march/i.test(m.input) ? 3 : null
+    change(
+      m,
+      {
+        busy: null,
+        title: "Visiting Hurghada",
+        goal: "Get to know Hurghada before a visit: the centre, what to see and why it matters, where to eat and where to stay.",
+        visit: {
+          place: { name: "Hurghada", region: "Red Sea Governorate", country: "Egypt" },
+          covers: SECTIONS,
+          diets: [...(halal ? ["halal"] : []), ...(vegan ? ["vegan"] : [])],
+          diet_note: "",
+          month,
+          interests: /div/i.test(m.input) ? "Diving" : "",
+          stay_kinds: STAY_KINDS,
+          budget: "any",
+          stay_note: "",
+          plan: { centre: [], places: [], food: [], stay: [] },
+          day_trips: true,
+        },
+      },
+      note,
+    )
+  })
+}
+
+function planVisit(m, note) {
+  later(1500, () => {
+    if (!missions.has(m.id)) return
+    const plan = Object.fromEntries(SECTIONS.map((s) => [s, m.visit.covers.includes(s) ? VISIT_PLAN[s] : []]))
+    change(m, { busy: null, visit: { ...m.visit, plan }, outline: Object.values(plan).flat() }, note)
+  })
+}
+
+/**
+ * A mission's claims recorded one at a time, each source kept once, then whatever the type does
+ * next: a comparison's reading and a visit's are the same walk.
+ */
+function drain(m, note, { wanted, sources, delay = 400, shape = (claim) => ({ ...claim }), next }) {
   const step = () => {
     if (!missions.has(m.id) || m.stage !== "reading") return
     const claims = m.ledger.claims
-    if (claims.length < COMPARE_CLAIMS.length) {
-      const { option, criterion, ...claim } = COMPARE_CLAIMS[claims.length]
-      if (!m.ledger.sources.some((s) => s.id === claim.source))
-        m.ledger.sources.push(COMPARE_SOURCES.find((s) => s.id === claim.source))
-      claims.push({ ...claim, option, criterion })
+    if (claims.length < wanted.length) {
+      const claim = wanted[claims.length]
+      if (!m.ledger.sources.some((s) => s.id === claim.source)) {
+        const source = sources.find((s) => s.id === claim.source)
+        if (source) m.ledger.sources.push(source)
+      }
+      claims.push(shape(claim))
       change(m, {}, note)
-      return later(400, step)
+      return later(delay, step)
     }
-    change(m, { stage: "drafting", written: 0 }, note)
-    later(800, () => memo(m, note))
+    next()
   }
   later(400, step)
+}
+
+function visitRead(m, note) {
+  const wanted = VISIT_CLAIMS.filter((c) => m.visit.covers.includes(c.section))
+  drain(m, note, {
+    wanted,
+    sources: VISIT_SOURCES,
+    delay: 350,
+    next: () => {
+      change(m, { stage: "drafting", written: 0 }, note)
+      writeVisit(m, note)
+    },
+  })
+}
+
+function writeVisit(m, note) {
+  const covers = m.visit.covers
+  const full = VISIT_OUTPUT
+  const diets = m.visit.diets
+  const day = (rows) => (m.visit.day_trips ? rows : rows.filter((p) => p.group === "city"))
+  const meets = (venue) => diets.every((diet) => venue.diets.some((d) => d.diet === diet))
+  const venues = diets.length ? full.venues.filter(meets) : full.venues
+  const parts = [
+    { cover: full.cover, glance: full.glance, centre: [], history: [], places: [], dishes: [], venues: [], hidden: 0, areas: [], stays: [] },
+    ...(covers.includes("centre") ? [{ centre: full.centre }] : []),
+    ...(covers.includes("places") ? [{ history: full.history, places: day(full.places) }] : []),
+    ...(covers.includes("food")
+      ? [{ dishes: full.dishes, venues, hidden: diets.length ? full.venues.length - venues.length : 0 }]
+      : []),
+    ...(covers.includes("stay")
+      ? [{ areas: full.areas, stays: m.visit.stay_kinds.includes("hotel") ? full.stays : [] }]
+      : []),
+  ]
+  const next = () => {
+    if (!missions.has(m.id) || m.stage !== "drafting") return
+    const part = parts.shift()
+    if (part) {
+      m.outputs.visit = { ...(m.outputs.visit ?? {}), ...part, checked_at: full.checked_at }
+      change(m, { written: m.written + 1 }, note)
+      return later(700, next)
+    }
+    change(m, { stage: "reviewing" }, note)
+    later(600, () => {
+      if (!missions.has(m.id)) return
+      deliver(m, note, ["visit"])
+    })
+  }
+  later(500, next)
+}
+
+/** A comparison's reading: its claims one at a time, then the memo built step by step. */
+function compare(m, note) {
+  drain(m, note, {
+    wanted: COMPARE_CLAIMS,
+    sources: COMPARE_SOURCES,
+    shape: ({ option, criterion, ...claim }) => ({ ...claim, option, criterion }),
+    next: () => {
+      change(m, { stage: "drafting", written: 0 }, note)
+      later(800, () => memo(m, note))
+    },
+  })
 }
 
 /** A verification's two lanes, reading side by side: each search kept, then each claim recorded. */
@@ -983,17 +1319,23 @@ function write(m, note) {
     if (!missions.has(m.id)) return
     const formats = [m.format, ...m.formats.filter((f) => f !== m.format)]
     const { pending } = m
+    if (!pending) return deliver(m, note, formats, { suggestions: SUGGESTIONS })
     m.formats = formats
-    if (pending)
-      revise(
-        m,
-        pending.reason,
-        pending.reason === "followup" ? { questions: pending.questions } : { model: pending.model },
-      )
-    else if (!m.revisions.length) revise(m, "first")
-    change(m, { stage: "delivered", pending: null, suggestions: pending ? [] : SUGGESTIONS }, note)
+    revise(
+      m,
+      pending.reason,
+      pending.reason === "followup" ? { questions: pending.questions } : { model: pending.model },
+    )
+    change(m, { stage: "delivered", pending: null, suggestions: [] }, note)
   }
   later(1500, draft)
+}
+
+/** A writer's last move: its one format recorded, revised and delivered. */
+function deliver(m, note, formats, extra = {}) {
+  m.formats = formats
+  if (!m.revisions.length) revise(m, "first")
+  change(m, { stage: "delivered", pending: null, ...extra }, note)
 }
 
 function makeFormat(m, note) {
@@ -1006,11 +1348,40 @@ function makeFormat(m, note) {
   })
 }
 
+/** What picks a mission back up after a failure: one reading and one writing per type. */
+const READERS = { literature: reviewRead, visit: visitRead, compare, verify: verifyRead }
+const DRAFTERS = { literature: synthesise, visit: writeVisit, verify: judgeClaim }
+
 /** Answers a research route, or returns false for any other path. */
 export async function handleResearch(req, res, path, { json, readBody, noteEvent }) {
   if (!path.startsWith("/api/plugins/gots/research")) return false
+  const picture = path.match(/^\/api\/plugins\/gots\/research\/visit-image\/([a-z]+)\.svg$/)
+  if (picture && req.method === "GET") {
+    const bytes = standIn(picture[1])
+    if (!bytes) return json(res, 404, { error: { message: "No such picture." } }), true
+    res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "max-age=3600", "Access-Control-Allow-Origin": "*" })
+    res.end(bytes)
+    return true
+  }
   const note = (id) => noteEvent("research", id)
-  const answer = (m) => json(res, 200, { object: "gots.research.mission", mission: full(m) })
+  const host = `http://${req.headers.host}`
+  // A visit's pictures name the host they are served from, as the plugin's signed addresses would.
+  const answer = (m) => {
+    const mission = full(m)
+    const visit = mission.outputs?.visit
+    if (!visit) return json(res, 200, { object: "gots.research.mission", mission })
+    return json(res, 200, {
+      object: "gots.research.mission",
+      mission: {
+        ...mission,
+        outputs: { ...mission.outputs, visit: hosted(visit, host) },
+        revisions: mission.revisions?.map((revision) => ({
+          ...revision,
+          outputs: { ...revision.outputs, visit: hosted(revision.outputs?.visit, host) },
+        })),
+      },
+    })
+  }
   const fail = (status, message) => json(res, status, { error: { message } })
   if (path === "/api/plugins/gots/research") {
     if (req.method === "GET") {
@@ -1020,8 +1391,8 @@ export async function handleResearch(req, res, path, { json, readBody, noteEvent
     }
     const { input, type } = await readBody(req)
     if (typeof input !== "string" || !input.trim()) return fail(400, "The question is required."), true
-    if (type && !["learn", "compare", "verify", "literature"].includes(type))
-      return fail(400, "Only Learn & understand, Compare & decide, Verify a claim and Literature review missions can be started so far."), true
+    if (type && !["learn", "compare", "verify", "literature", "visit"].includes(type))
+      return fail(400, "Only Learn & understand, Compare & decide, Verify a claim, Literature review and Visit a place missions can be started so far."), true
     const m = mission({
       id: `r_${Math.random().toString(16).slice(2, 18)}`,
       input,
@@ -1030,10 +1401,12 @@ export async function handleResearch(req, res, path, { json, readBody, noteEvent
       ...(type === "compare" ? { type, format: "memo" } : {}),
       ...(type === "verify" ? { type, format: "verdict", restatement: null, parts: [], terms: [], uncheckable: null, strictness: null } : {}),
       ...(type === "literature" ? { type, format: "review", source_kinds: ["papers"], review: null, funnel: null } : {}),
+      ...(type === "visit" ? { type, format: "visit", source_kinds: VISIT_KINDS, visit: null } : {}),
     })
     missions.set(m.id, m)
     note(m.id)
     if (type === "literature") readReview(m, note)
+    else if (type === "visit") readVisit(m, note)
     else if (type === "compare") readComparison(m, note)
     else if (type === "verify") readClaim(m, note)
     else readBrief(m, note)
@@ -1050,6 +1423,31 @@ export async function handleResearch(req, res, path, { json, readBody, noteEvent
   switch (action) {
     case "brief":
       if (moved(["brief"])) return fail(409, "The mission has moved on; reload it."), true
+      if (m.type === "visit") {
+        const place = body.place ?? {}
+        if (typeof place.name !== "string" || !place.name.trim()) return fail(400, "Name the place."), true
+        if (typeof place.country !== "string" || !place.country.trim()) return fail(400, "Name the country."), true
+        const covers = SECTIONS.filter((s) => (body.covers ?? []).includes(s))
+        if (!covers.length) return fail(400, "Cover at least one of the city centre, places to visit, food or where to stay."), true
+        const diets = (body.diets ?? []).filter((d) => DIETS.includes(d))
+        const month = Number.isInteger(body.month) && body.month >= 1 && body.month <= 12 ? body.month : null
+        const visit = {
+          ...m.visit,
+          place: { name: place.name.trim(), region: (place.region ?? "").trim(), country: place.country.trim() },
+          covers,
+          diets: covers.includes("food") ? diets : [],
+          diet_note: covers.includes("food") ? (body.diet_note ?? "").trim() : "",
+          month,
+          interests: (body.interests ?? "").trim(),
+          stay_kinds: covers.includes("stay") ? STAY_KINDS.filter((k) => (body.stay_kinds ?? []).includes(k)) : [],
+          budget: covers.includes("stay") && BUDGETS.includes(body.budget) ? body.budget : "any",
+          stay_note: covers.includes("stay") ? (body.stay_note ?? "").trim() : "",
+        }
+        if (covers.includes("stay") && !visit.stay_kinds.length) return fail(400, "Pick hotels, holiday rentals or both."), true
+        change(m, { visit, title: `Visiting ${visit.place.name}`, stage: "scope", busy: "outline", outline: [], error: null }, note)
+        planVisit(m, note)
+        break
+      }
       if (m.type === "literature") {
         if (typeof body.goal !== "string" || !body.goal.trim()) return fail(400, "The question is required."), true
         const criteria = [...new Set((body.criteria ?? []).filter((c) => typeof c === "string" && c.trim()).map((c) => c.trim()))]
@@ -1116,6 +1514,18 @@ export async function handleResearch(req, res, path, { json, readBody, noteEvent
       break
     case "start": {
       if (moved(["scope"])) return fail(409, "The mission has moved on; reload it."), true
+      if (m.type === "visit") {
+        const plan = Object.fromEntries(SECTIONS.map((s) => [s, (body.plan?.[s] ?? []).filter((p) => typeof p === "string" && p.trim()).slice(0, 8)]))
+        if (m.visit.covers.some((s) => !plan[s].length)) return fail(400, "Each section needs a point."), true
+        const kinds = body.source_kinds ?? []
+        if (!kinds.length || kinds.some((k) => !VISIT_KINDS.includes(k))) return fail(400, "Pick the kinds of source."), true
+        if (typeof body.day_trips !== "boolean") return fail(400, "day_trips is true or false."), true
+        m.ledger = { sources: [], claims: [] }
+        m.outputs = {}
+        change(m, { visit: { ...m.visit, plan, day_trips: body.day_trips }, outline: Object.values(plan).flat(), source_kinds: kinds, stage: "reading", written: 0, formats: [], error: null }, note)
+        visitRead(m, note)
+        break
+      }
       if (m.type === "literature") {
         const queries = [...new Set((body.queries ?? []).filter((q) => typeof q === "string" && q.trim()).map((q) => q.trim()))]
         if (queries.length < 1 || queries.length > 6) return fail(400, "Give 1 to 6 search queries."), true
@@ -1166,6 +1576,7 @@ export async function handleResearch(req, res, path, { json, readBody, noteEvent
       if (m.type === "compare") return fail(400, "A comparison has one format, the memo."), true
       if (m.type === "verify") return fail(400, "A verification has one format, the verdict."), true
       if (m.type === "literature") return fail(400, "A literature review has one format, the review."), true
+      if (m.type === "visit") return fail(400, "A visit has one format, the visit guide."), true
       if (moved(["delivered"]) || m.making || m.formats.includes(body.format))
         return fail(409, "That format is already made or on its way."), true
       change(m, { making: body.format, error: null }, note)
@@ -1201,10 +1612,8 @@ export async function handleResearch(req, res, path, { json, readBody, noteEvent
     case "retry":
       if (!m.error) return fail(409, "Nothing failed."), true
       change(m, { error: null }, note)
-      if (m.stage === "reading")
-        (m.type === "literature" ? reviewRead : m.type === "compare" ? compare : m.type === "verify" ? verifyRead : research)(m, note)
-      else if (m.stage === "drafting")
-        (m.type === "literature" ? synthesise : m.type === "verify" ? judgeClaim : write)(m, note)
+      if (m.stage === "reading") (READERS[m.type] ?? research)(m, note)
+      else if (m.stage === "drafting") (DRAFTERS[m.type] ?? write)(m, note)
       break
     case "remove":
       missions.delete(m.id)
