@@ -121,6 +121,15 @@ export function botRoutinesPath(botId: string): string {
   return `${botMainPath(botId)}/routines`
 }
 
+/**
+ * One of a bot's routines, at its own address under the routines list: the screen a card's Edit opens,
+ * and the list is the way back from it. Built from the list's address rather than beside it, so the
+ * two cannot drift apart.
+ */
+export function botRoutinePath(botId: string, jobId: string): string {
+  return `${botRoutinesPath(botId)}/${jobId}`
+}
+
 /** A page's address: every page carries its own segment, General's included. */
 export function botTabPath(botId: string, tab: BotTab): string {
   return `${botPath(botId)}/${tab}`

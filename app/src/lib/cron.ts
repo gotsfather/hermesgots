@@ -2,6 +2,7 @@ import type { Conversation, Profile } from "@/lib/db"
 import {
   HermesError,
   controlCronJob,
+  getCronJob,
   listCronJobs,
   listCronRuns,
   type CronExecutionRun,
@@ -171,6 +172,14 @@ export function controlJob(
   action: "pause" | "resume" | "run",
 ): Promise<CronJob | null> {
   return controlCronJob(profile, jobId, action)
+}
+
+/**
+ * One routine as its host holds it, read by id. No screen reaches Hermes's client for a routine: this
+ * is the one door, and a job the host no longer has is its 404, thrown for the screen to read.
+ */
+export function getRoutine(profile: Profile, jobId: string): Promise<CronJob> {
+  return getCronJob(profile, jobId)
 }
 
 /** The profile's jobs and their recent runs. */

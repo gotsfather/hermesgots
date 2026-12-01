@@ -1722,6 +1722,24 @@ export async function listCronJobs(config: HermesConfig): Promise<CronJob[]> {
 }
 
 /**
+ * One cron job by id, as the host holds it, in the same record a card draws. A job the host no longer
+ * has is Hermes's 404, thrown as the `HermesError` it is, so a screen can say the routine is gone
+ * rather than claim a failure it cannot name.
+ */
+export async function getCronJob(config: HermesConfig, jobId: string): Promise<CronJob> {
+  const response = await request(
+    `${serverRoot(config.baseUrl)}/api/jobs/${encodeURIComponent(jobId)}`,
+    {
+      headers: headers(config),
+    },
+  )
+  const body = await response.json()
+  const job = toCronJob(body?.job)
+  if (!job) throw new HermesError("The host answered without the routine.")
+  return job
+}
+
+/**
  * Pause, resume or run a job now. Answers the job as the host holds it after the write — the control
  * routes answer `{ job }`, which a caller that has just written needs to see — and `null` for a host
  * that answered with no job of its own. A refusal throws, as it always has.

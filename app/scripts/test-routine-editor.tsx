@@ -1,0 +1,256 @@
+/**
+ * A routine is a screen of its own: `/b/<bot>/routines/<job>` reads the job from its host, by id, and
+ * draws the app's pinned bar over a form holding what the host holds — its name, its prompt, when it
+ * runs, where it delivers and which skills it may use. Nothing is written: Save is quiet while the
+ * form still says what the host said, and a job the host no longer has says so and leads back to the
+ * bot's routines.
+ *
+ * The boundary is Hermes's own: the job is `GET /api/jobs/<id>` and the bot's skills are the plugin's
+ * `/skills`, so the screen is driven through the reads it really makes.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { MemoryRouter, Route, Routes } from "react-router"
+
+import { db } from "@/lib/db"
+import { RoutinesPage } from "@/routes/routines"
+import { RoutinePage } from "@/routes/routine"
+
+import {
+  Path,
+  absent,
+  botProfile,
+  click,
+  find,
+  findAll,
+  findText,
+  json,
+  mount,
+  path,
+  seedSettings,
+  settle,
+  text,
+  until,
+  wordsOf,
+} from "./component-kit.tsx"
+
+/** A bot whose host holds one routine, with every one of the form's five settings set. */
+const BOT = botProfile("routine-editor", {
+  id: "bot-editor",
+  name: "Editable",
+  hermesProfile: "editor",
+})
+/** A bot whose plugin advertises the edit route, and one whose plugin is too old to. */
+const BOT_EDIT = botProfile("routine-edit-on", {
+  id: "bot-edit-on",
+  name: "Editable",
+  hermesProfile: "on",
+})
+const BOT_OLD = botProfile("routine-edit-off", {
+  id: "bot-edit-off",
+  name: "Oldly",
+  hermesProfile: "off",
+})
+
+const PROMPT = "Read the tide table and tell me what changed overnight."
+
+const JOB = {
+  id: "job-morning",
+  name: "Morning watch",
+  prompt: PROMPT,
+  schedule: { kind: "interval", minutes: 30, display: "every 30m" },
+  schedule_display: "every 30m",
+  deliver: "gots:main",
+  skills: ["skill-kept"],
+  enabled: true,
+  state: "scheduled",
+  next_run_at: "2026-12-02T00:00:00Z",
+  last_run_at: "2026-12-01T00:00:00Z",
+  last_status: "ok",
+}
+
+/** What the bot's own skills read answers: one the routine also stores, one it does not. */
+const SKILLS = [
+  { name: "code-review", description: "Review a change." },
+  { name: "plan", description: "Write a plan first." },
+]
+
+async function seedHost({
+  bots = [BOT],
+  jobs = [JOB],
+  missing = false,
+  features = [] as string[],
+}: {
+  bots?: (typeof BOT)[]
+  jobs?: unknown[]
+  /** Whether the host no longer holds the routine the address names. */
+  missing?: boolean
+  /** What the bot's plugin advertises. */
+  features?: string[]
+} = {}) {
+  await seedSettings({ developer: true, activeProfileId: bots[0]?.id })
+  await db.profiles.clear()
+  await db.profiles.bulkPut(bots)
+  await db.conversations.clear()
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs/job-morning"))
+      return missing ? json({ error: "Job not found" }, 404) : json({ job: JOB })
+    if (url.pathname.endsWith("/api/jobs")) return json({ jobs })
+    if (url.pathname.endsWith("/plugins/gots/cron/runs"))
+      return json({ object: "cron_runs", jobs: {} })
+    if (url.pathname.endsWith("/plugins/gots/skills")) return json({ object: "list", data: SKILLS })
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({
+        name: "gots",
+        version: "0.130.0",
+        // Only the bot whose plugin is new enough advertises the write, as its host would.
+        features: url.host.startsWith("routine-edit-on") ? features : [],
+      })
+    if (url.pathname.endsWith("/capabilities")) return json({ features: {} })
+    return json({})
+  }) as typeof fetch
+}
+
+/** A routine's screen at the address its card's Edit opens. */
+const routineScreen = (botId = BOT.id, jobId = JOB.id) => (
+  <MemoryRouter initialEntries={[`/b/${botId}/routines/${jobId}`]}>
+    <Path />
+    <Routes>
+      <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
+      <Route path="b/:profileId/routines" element={<p data-list />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/** A bot's routines, with the routine's own screen behind the address its Edit opens. */
+const listScreen = (botId: string) => (
+  <MemoryRouter initialEntries={[`/b/${botId}/routines`]}>
+    <Path />
+    <Routes>
+      <Route path="b/:profileId/routines" element={<RoutinesPage />} />
+      <Route path="b/:profileId/routines/:jobId" element={<p data-routine />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+const field = (id: string) => find(`#${id}`) as HTMLInputElement | HTMLTextAreaElement | null
+const save = () => findAll("button").find((one) => wordsOf(one) === "Save") ?? null
+const buttonSaying = (label: string) =>
+  findAll("button").find((one) => wordsOf(one) === label) ?? null
+/** One row of a pick list, by the words it reads. */
+const pickRow = (list: string, label: string) =>
+  findAll(`[data-pick-list="${list}"] li > button`).find((one) => wordsOf(one).includes(label)) ??
+  null
+
+test("a routine opens in its own screen with the settings the host holds", async () => {
+  await seedHost()
+  await mount(routineScreen(), async () => {
+    await until(async () => Boolean(field("routine-name")), "the routine's form")
+    // The pinned bar is the app's own: the routine's name, its state and its schedule in words, and
+    // the way back to the list the card stands in.
+    assert.equal(find("header h1")?.textContent, "Morning watch", "the bar names the routine")
+    assert.ok(text().includes("Healthy"), "its state, as its badge words it")
+    assert.ok(text().includes("Every 30 minutes"), "and when it runs, in words")
+    assert.ok(find('[aria-label="Back to routines"]'), "the bar leads back to the bot's routines")
+
+    assert.equal(field("routine-name")?.value, "Morning watch", "the name the host stores")
+    assert.equal(field("routine-prompt")?.value, PROMPT, "the prompt the host stores")
+    assert.equal(
+      field("routine-schedule")?.value,
+      "30m",
+      "the schedule as the string the host would accept, meaning the same thing",
+    )
+    assert.ok(
+      find('[data-setting="routine-deliver"]')?.textContent?.includes("This bot's chats"),
+      "the delivery, as the choice it is",
+    )
+    assert.ok(
+      find('[data-setting="routine-skills"]')?.textContent?.includes("skill-kept"),
+      "the routine's own skills, kept even though the bot lists others",
+    )
+    assert.equal(
+      find("[data-prompt-count]")?.textContent?.trim(),
+      `${PROMPT.length} / 5,000`,
+      "the prompt's count against the host's 5,000",
+    )
+    assert.equal(save()?.hasAttribute("disabled"), true, "nothing was changed, so Save is quiet")
+
+    // The delivery is a pick of one: the bot's chats, ticked and carrying the stored `gots` target so
+    // choosing it again writes nothing, and the one other meaning a routine can have.
+    await click(find('[data-setting="routine-deliver"]'))
+    await until(async () => Boolean(find('[data-pick-list="Deliver"]')), "the delivery pick")
+    assert.equal(
+      pickRow("Deliver", "This bot's chats")?.getAttribute("aria-checked"),
+      "true",
+      "the stored target, ticked",
+    )
+    assert.ok(pickRow("Deliver", "Nowhere — deliver nothing"), "and the one other meaning offered")
+    await click(find('[data-popup-form] [aria-label="Close"]'))
+    await settle()
+
+    // Skills is a pick of many, over the routine's own skills and the bot's together.
+    await click(find('[data-setting="routine-skills"]'))
+    await until(async () => Boolean(find('[data-pick-list="Skills"]')), "the skills pick")
+    const skills = findAll('[data-pick-list="Skills"] li > button')
+    assert.deepEqual(
+      skills.filter((one) => one.getAttribute("aria-pressed") === "true").map(wordsOf),
+      ["skill-kept"],
+      "the skill the routine holds, ticked",
+    )
+    assert.ok(pickRow("Skills", "code-review"), "and the bot's own skills offered beside it")
+    assert.ok(pickRow("Skills", "plan"), "so a save cannot drop one the host still has")
+  })
+})
+
+test("a routine that is gone says so, and leads back to the list", async () => {
+  await seedHost({ missing: true })
+  await mount(routineScreen(), async () => {
+    await until(async () => text().includes("This routine is gone."), "the screen's sentence")
+    assert.ok(findText("p", "This routine is gone."), "the screen says the routine is gone")
+    absent("#routine-name", "and draws no form for a routine the host doesn't have")
+    await click(buttonSaying("Back to routines"))
+    await until(async () => path() === `/b/${BOT.id}/routines`, "the bot's routines")
+    assert.ok(find("[data-list]"), "the list in the routine's place")
+  })
+})
+
+test("a card's Edit opens the routine only where the host advertises it", async () => {
+  await seedHost({
+    bots: [BOT_EDIT, BOT_OLD],
+    jobs: [{ ...JOB, schedule_display: "every 30m" }],
+    features: ["routine_edit"],
+  })
+  await mount(listScreen(BOT_EDIT.id), async () => {
+    await until(
+      async () => Boolean(find('[aria-label="Morning watch options"]')),
+      "the card's options",
+    )
+    await click(find('[aria-label="Morning watch options"]'))
+    const edit = () => findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Edit") ?? null
+    await until(async () => Boolean(edit()), "the card's Edit")
+    await click(edit())
+    await until(
+      async () => path() === `/b/${BOT_EDIT.id}/routines/job-morning`,
+      "the routine's address",
+    )
+    assert.ok(find("[data-routine]"), "the routine's own screen under the bot")
+  })
+
+  // The same card on a host whose plugin is too old to write a routine: no Edit to fail.
+  await mount(listScreen(BOT_OLD.id), async () => {
+    await until(
+      async () => Boolean(find('[aria-label="Morning watch options"]')),
+      "the card's options",
+    )
+    await click(find('[aria-label="Morning watch options"]'))
+    await until(
+      async () => Boolean(findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Run now")),
+      "the card's options",
+    )
+    assert.ok(
+      !findAll('[role="menuitem"]').some((one) => wordsOf(one) === "Edit"),
+      "a host that cannot save a routine offers no screen that could not",
+    )
+  })
+})

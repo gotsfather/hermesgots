@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, useNavigate, useParams } from "react-router"
-import { EllipsisIcon, PauseIcon, PlayIcon, RefreshCwIcon, RotateCwIcon } from "lucide-react"
+import { EllipsisIcon, PauseIcon, PencilIcon, PlayIcon, RefreshCwIcon, RotateCwIcon } from "lucide-react"
 
-import { botRoutinesPath } from "@/lib/bot-tabs"
+import { botRoutinePath, botRoutinesPath } from "@/lib/bot-tabs"
 import { LIST_MS, SAFETY_MS } from "@/lib/freshness"
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
 import { CopyBlock } from "@/components/copy-block"
-import { Badge } from "@/components/ui/badge"
+import { RoutineBadge } from "@/components/routine-badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import {
@@ -26,14 +26,13 @@ import {
   isFailing,
   isPaused,
   refusalWords,
-  routineState,
   runRowOf,
   syncCron,
   type CronRun,
   type CronState,
-  type RoutineTone,
 } from "@/lib/cron"
 import { db, conversationsOf, getActiveProfile, type Conversation, type Profile } from "@/lib/db"
+import { usePluginFeatureOn } from "@/lib/features"
 import { listPathOf, UNNAMED, useChatLead } from "@/lib/chat-lead"
 import { useChatLayout } from "@/lib/chat-layout"
 import { useChanges, useLive } from "@/lib/live"
@@ -317,24 +316,6 @@ const BAR_COLOR: Record<CronRun["status"], string> = {
   unknown: "bg-muted-foreground/40",
 }
 
-/** How each of the routine's tones is drawn: the badge the card has always worn for that state. */
-const TONE: Record<
-  RoutineTone,
-  { variant?: "secondary" | "destructive" | "outline"; className?: string }
-> = {
-  secondary: { variant: "secondary" },
-  warning: { className: "bg-warning/15 text-warning" },
-  destructive: { variant: "destructive" },
-  outline: { variant: "outline" },
-  success: { className: "bg-success/15 text-success" },
-}
-
-/** A routine's state, as the routines domain words it and the badge is drawn. */
-function JobStatus({ job, latest }: { job: CronJob; latest?: CronRun }) {
-  const { word, tone } = routineState(job, latest)
-  return <Badge {...TONE[tone]}>{word}</Badge>
-}
-
 function formatWhen(timestamp: number) {
   return new Date(timestamp).toLocaleString([], {
     month: "short",
@@ -363,6 +344,9 @@ function JobCard({
   onChanged: () => void
 }) {
   const navigate = useNavigate()
+  // A routine's screen writes through the plugin's own route, so a host whose plugin doesn't advertise
+  // it offers no Edit at all rather than a control that could only fail.
+  const canEdit = usePluginFeatureOn(profile, "routine_edit")
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pending, setPending] = useState<"pause" | "resume" | "run" | null>(null)
   const selected = runs.find((run) => run.id === selectedId)
@@ -408,7 +392,7 @@ function JobCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="truncate font-medium">{job.title}</h3>
-            <JobStatus job={job} latest={latest} />
+            <RoutineBadge job={job} latest={latest} />
           </div>
           {schedule && <p className="text-xs text-muted-foreground">{schedule}</p>}
         </div>
@@ -427,6 +411,12 @@ function JobCard({
             {pending !== null ? <Spinner className="size-4" /> : <EllipsisIcon />}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-40">
+            {canEdit && (
+              <DropdownMenuItem onClick={() => navigate(botRoutinePath(profile.id, job.id))}>
+                <PencilIcon />
+                Edit
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => act("run")}>
               <RotateCwIcon />
               Run now
