@@ -205,6 +205,12 @@ function networkHint(url: string) {
   return `Can't reach Hermes. Check it's running and that API_SERVER_CORS_ORIGINS includes ${window.location.origin}.`
 }
 
+/**
+ * The sentence a refusal carries, read from whichever envelope the route writes: Hermes's own error
+ * object (`{"error": {"message": …, "code": …}}`), the cron routes' plain string (`{"error": "…"}`),
+ * or a bare `message`. A body naming nothing a reader could understand is left to the caller's
+ * sentence below.
+ */
 async function errorBody(
   response: Response,
 ): Promise<{ message: string; code?: string; body?: unknown }> {
@@ -212,7 +218,8 @@ async function errorBody(
   try {
     const body = await response.json()
     if (typeof body?.error?.code === "string") code = body.error.code
-    const message = body?.error?.message ?? body?.message
+    const said = typeof body?.error === "string" ? body.error : body?.error?.message
+    const message = said ?? body?.message
     if (message) return { message: String(message), code, body }
   } catch {
     // Not JSON; fall through.
@@ -1654,7 +1661,16 @@ export interface CronExecution {
 
 export interface CronJob {
   id: string
+  /** The name the host stores, `""` where it holds none — what a form would save back. */
   name: string
+  /** The word a card draws for the job: the stored name, else the id it is stored under. */
+  title: string
+  /** What the routine does, as the host stores it. */
+  prompt: string
+  /** The skills it may use, as the host stores them. */
+  skills: string[]
+  /** Where a run delivers, as the host stores it: `""` where it named none. */
+  deliver: string
   schedule: CronSchedule
   enabled: boolean
   /** `scheduled`, `paused`, `running`, `completed` or `error`. */
@@ -1667,13 +1683,24 @@ export interface CronJob {
   failureStreak: number
 }
 
+/**
+ * A job as this app keeps it: what a card draws of it, and the record a form would edit — the stored
+ * name beside the word a card is named by, and the fields a write sends back.
+ */
 function toCronJob(raw: any): CronJob | null {
   if (typeof raw?.id !== "string") return null
   const spec = raw.schedule && typeof raw.schedule === "object" ? raw.schedule : {}
   const display = raw.schedule_display ?? spec.display ?? spec.expr ?? raw.schedule
+  const name = typeof raw.name === "string" ? raw.name : ""
   return {
     id: raw.id,
-    name: typeof raw.name === "string" && raw.name ? raw.name : raw.id,
+    name,
+    title: name || raw.id,
+    prompt: typeof raw.prompt === "string" ? raw.prompt : "",
+    skills: Array.isArray(raw.skills)
+      ? raw.skills.filter((skill: unknown): skill is string => typeof skill === "string")
+      : [],
+    deliver: typeof raw.deliver === "string" ? raw.deliver : "",
     schedule: {
       kind: typeof spec.kind === "string" ? spec.kind : undefined,
       minutes: typeof spec.minutes === "number" ? spec.minutes : undefined,
@@ -1701,16 +1728,116 @@ export async function listCronJobs(config: HermesConfig): Promise<CronJob[]> {
   return jobs.map(toCronJob).filter((job): job is CronJob => job !== null)
 }
 
+/**
+ * One cron job by id, as the host holds it, in the same record a card draws. A job the host no longer
+ * has is Hermes's 404, thrown as the `HermesError` it is, so a screen can say the routine is gone
+ * rather than claim a failure it cannot name.
+ */
+export async function getCronJob(config: HermesConfig, jobId: string): Promise<CronJob> {
+  const response = await request(
+    `${serverRoot(config.baseUrl)}/api/jobs/${encodeURIComponent(jobId)}`,
+    {
+      headers: headers(config),
+    },
+  )
+  const body = await response.json()
+  const job = toCronJob(body?.job)
+  if (!job) throw new HermesError("The host answered without the routine.")
+  return job
+}
+
+/**
+ * Pause, resume or run a job now. Answers the job as the host holds it after the write — the control
+ * routes answer `{ job }`, which a caller that has just written needs to see — and `null` for a host
+ * that answered with no job of its own. A refusal throws, as it always has.
+ */
 export async function controlCronJob(
   config: HermesConfig,
   jobId: string,
   action: "pause" | "resume" | "run",
-) {
-  await request(`${serverRoot(config.baseUrl)}/api/jobs/${encodeURIComponent(jobId)}/${action}`, {
+): Promise<CronJob | null> {
+  const response = await request(
+    `${serverRoot(config.baseUrl)}/api/jobs/${encodeURIComponent(jobId)}/${action}`,
+    {
+      method: "POST",
+      headers: headers(config),
+      body: "{}",
+    },
+  )
+  // A host that answered a success with no body answered no job; it is no refusal either.
+  const body = await response.json().catch(() => null)
+  return toCronJob(body?.job)
+}
+
+/**
+ * The five settings a routine's save writes — exactly the fields the routine's form shows, which is
+ * what Hermes's own job update writes back. A field left out is a field the save doesn't touch, so a
+ * setting this app cannot show is never rewritten or nulled.
+ */
+export interface CronJobUpdate {
+  name?: string
+  prompt?: string
+  schedule?: string
+  deliver?: string
+  skills?: string[]
+}
+
+/**
+ * Change a routine's settings and answer the job the store now holds.
+ *
+ * The door is the plugin's own route, because Hermes's API server answers every CORS preflight with
+ * GET, POST, DELETE and OPTIONS — so no browser can send the `PATCH /api/jobs/{id}` that would do
+ * this, while a POST reaches the host. The body is the patch itself: only the fields that changed.
+ */
+export async function updateCronJob(
+  config: HermesConfig,
+  jobId: string,
+  patch: CronJobUpdate,
+): Promise<CronJob> {
+  const response = await request(
+    `${pluginRoot(config.baseUrl)}/cron/jobs/${encodeURIComponent(jobId)}`,
+    { method: "POST", headers: headers(config), body: JSON.stringify(patch) },
+  )
+  const body = await response.json()
+  const job = toCronJob(body?.job)
+  if (!job) throw new HermesError("The host answered without the routine.")
+  return job
+}
+
+/**
+ * Make a routine and answer the job the host made.
+ *
+ * The official `POST /api/jobs`, which a browser may send — unlike the update, whose `PATCH` the
+ * host's CORS preflight refuses (`AGENTS.md`, Hermes API). The body is the five settings the form
+ * shows, because a create has nothing to be partial about.
+ */
+export async function createCronJob(config: HermesConfig, body: CronJobUpdate): Promise<CronJob> {
+  const response = await request(`${serverRoot(config.baseUrl)}/api/jobs`, {
     method: "POST",
     headers: headers(config),
-    body: "{}",
+    body: JSON.stringify(body),
   })
+  const answer = await response.json()
+  const job = toCronJob(answer?.job)
+  if (!job) throw new HermesError("The host answered without the routine it made.", response.status)
+  return job
+}
+
+/**
+ * Take a routine away, and its run history with it. The official `DELETE /api/jobs/{id}`, which a
+ * browser may send. A host that answers 404 is not refusing: the routine is gone either way, which
+ * is what the reader asked for.
+ */
+export async function deleteCronJob(config: HermesConfig, jobId: string): Promise<void> {
+  try {
+    await request(`${serverRoot(config.baseUrl)}/api/jobs/${encodeURIComponent(jobId)}`, {
+      method: "DELETE",
+      headers: headers(config),
+    })
+  } catch (error) {
+    if (error instanceof HermesError && error.status === 404) return
+    throw error
+  }
 }
 
 /** One run from Hermes's cron execution ledger, as the Gots plugin serves it. */

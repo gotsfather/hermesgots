@@ -16,7 +16,7 @@ class PluginImportTests(unittest.TestCase):
         "alerts", "attachments", "chats", "clarify", "cleanup",
         "clones", "community", "compactions", "context", "delegation", "events", "github",
         "host_model", "link", "mcp", "media", "merges", "outbox", "rooms", "skill_catalog",
-        "projects", "progress", "repos", "sessions", "push", "ship", "speech",
+        "projects", "progress", "repos", "routines", "sessions", "push", "ship", "speech",
         "stream", "todos", "usage", "platform_gots", "ticker",
     ]
 
