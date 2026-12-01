@@ -34,6 +34,8 @@ first) or picks another model to write it; every delivery is kept as a revision 
 
 from __future__ import annotations
 
+import calendar
+import concurrent.futures
 import contextlib
 import html
 import ipaddress
@@ -408,7 +410,7 @@ def _ledger(conn: Any, mission_id: str) -> Dict[str, List[Dict[str, Any]]]:
     ).fetchall()
     claims = conn.execute(
         """SELECT id, text, source_id, snippet, confidence, option_id, criterion_id, stance, part_id,
-                  lane, field, theme, section, place_id, diets FROM research_claims WHERE mission_id = ? ORDER BY at, rowid""",
+                  lane, field, theme, section, place_id, place_name, diets, at FROM research_claims WHERE mission_id = ? ORDER BY at, rowid""",
         (mission_id,),
     ).fetchall()
     return {
@@ -424,7 +426,10 @@ def _ledger(conn: Any, mission_id: str) -> Dict[str, List[Dict[str, Any]]]:
                 **({"stance": row["stance"], "part": row["part_id"], "lane": row["lane"]} if row["stance"] else {}),
                 **({"field": row["field"], "theme": row["theme"]} if row["field"] else {}),
                 **(
-                    {"section": row["section"], "place": row["place_id"], "diet": _loads(row["diets"], [])}
+                    {
+                        "section": row["section"], "place": row["place_id"], "name": row["place_name"],
+                        "diet": _loads(row["diets"], []), "at": row["at"],
+                    }
                     if row["section"] else {}
                 ),
             }
@@ -1436,17 +1441,18 @@ def _fetch_words(url: str) -> Optional[str]:
     return words
 
 
-def _download(url: str) -> Optional[Tuple[bytes, str]]:
+def _download(url: str, accept: str = "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
+              timeout: float = FETCH_TIMEOUT_S) -> Optional[Tuple[bytes, str]]:
     """A page's bytes and content type, or None when it can't be reached."""
     request = urllib.request.Request(
         url,
         headers={
             "User-Agent": "Mozilla/5.0 (compatible; Gots research; +https://github.com/gotsfather/hermesgots)",
-            "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
+            "Accept": accept,
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_S) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read(FETCH_MAX_BYTES)
             return raw, (response.headers.get("Content-Type") or "").lower()
     except (urllib.error.URLError, OSError, ValueError):
@@ -1522,12 +1528,19 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
         raise ResearchError("snippet must be the whole passage, a full sentence at least.")
     title = _clip(args.get("title"), 300) or urllib.parse.urlparse(url).netloc
     known_kinds = type_of(row).kinds
-    kind = args.get("kind") if args.get("kind") in known_kinds else type_of(row).fallback_kind
+    kind = args.get("kind") or type_of(row).fallback_kind
+    if kind not in known_kinds:
+        # Filing it under another kind would change what it counts as: an official page read as a
+        # guide loses the strongest diet level a visit has.
+        raise ResearchError(f"kind must be one of: {', '.join(known_kinds)}.")
     bearing: Dict[str, Optional[str]] = {
         "option_id": None, "criterion_id": None, "stance": None, "part_id": None, "section": None,
         "place_kind": None, "place_name": None, "diets": None,
     }
     bearing.update(type_of(row).bearing(row, args))
+    if _claim_count(path, mission_id) >= MAX_CLAIMS:
+        # Before the page is fetched, so a full ledger costs no download.
+        raise ResearchError(f"The ledger is full ({MAX_CLAIMS} claims). Finish with what you have.")
     held = check_passage((fetch or _fetch_words)(url), snippet)
     if held is False:
         raise ResearchError(
@@ -1583,6 +1596,16 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
     return answer
 
 
+def _claim_count(path: Path, mission_id: str) -> int:
+    conn = _open(path)
+    try:
+        return conn.execute(
+            "SELECT COUNT(*) FROM research_claims WHERE mission_id = ?", (mission_id,)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
+
 def _place_id(conn: Any, mission_id: str, kind: Optional[str], name: Optional[str]) -> Optional[str]:
     """The id a visit's named thing goes by: the one an earlier claim gave the same name of the same
     kind, else the next of that kind (v1 for a place, w1 for a venue...), so every claim about it is
@@ -1620,7 +1643,14 @@ SCHEMA = {
             "claim": {"type": "string", "description": "The fact, in your own plain words, one sentence."},
             "url": {"type": "string", "description": "The page the passage is on."},
             "title": {"type": "string", "description": "The page's title."},
-            "kind": {"type": "string", "enum": list(dict.fromkeys((*SOURCE_KINDS, *VISIT_KINDS)))},
+            "kind": {
+                "type": "string",
+                "enum": list(dict.fromkeys((*SOURCE_KINDS, *VISIT_KINDS))),
+                "description": (
+                    "The kind of source. Visits: official, guides, reviews or forums. Every other "
+                    "mission: papers, docs, articles, videos or forums."
+                ),
+            },
             "snippet": {
                 "type": "string",
                 "description": "The passage that supports the claim, copied word for word from the page: one to three whole sentences.",
@@ -1777,17 +1807,21 @@ def spans(paragraph: str, known: set) -> List[Dict[str, Any]]:
     return out
 
 
+def _claim_line(claim: Dict[str, Any], source: Dict[str, Any], about: Optional[str] = None, url: bool = False) -> str:
+    """One claim as a writer is told it: its id, whether it is uncertain, its words, its source and
+    the passage that says so."""
+    note = " (uncertain)" if claim["confidence"] == "uncertain" else ""
+    where = f" ({source.get('url', '')})" if url else ""
+    about = f"({about}) " if about is not None else ""
+    return (
+        f"[{claim['id']}]{note} {about}{claim['text']}\n    Source: {source.get('title', '')}{where}\n"
+        f"    Passage: \"{claim['snippet']}\""
+    )
+
+
 def _ledger_text(ledger: Dict[str, List[Dict[str, Any]]]) -> str:
     sources = {source["id"]: source for source in ledger["sources"]}
-    lines = []
-    for claim in ledger["claims"]:
-        source = sources.get(claim["source"]) or {}
-        note = " (uncertain)" if claim["confidence"] == "uncertain" else ""
-        lines.append(
-            f"[{claim['id']}]{note} {claim['text']}\n    Source: {source.get('title', '')}\n"
-            f"    Passage: \"{claim['snippet']}\""
-        )
-    return "\n".join(lines)
+    return "\n".join(_claim_line(claim, sources.get(claim["source"]) or {}) for claim in ledger["claims"])
 
 
 def _writer_system(found: Dict[str, Any], what: str) -> str:
@@ -2278,15 +2312,10 @@ def _compare_ledger_text(found: Dict[str, Any], only: Optional[str] = None) -> s
     for claim in found["ledger"]["claims"]:
         if only and claim.get("option") not in (None, only):
             continue
-        source = sources.get(claim["source"]) or {}
-        note = " (uncertain)" if claim["confidence"] == "uncertain" else ""
         about = names.get(claim.get("option"), "")
         if claim.get("criterion") in topics:
             about = f"{about} / {topics[claim['criterion']]}"
-        lines.append(
-            f"[{claim['id']}]{note} ({about}) {claim['text']}\n    Source: {source.get('title', '')}\n"
-            f"    Passage: \"{claim['snippet']}\""
-        )
+        lines.append(_claim_line(claim, sources.get(claim["source"]) or {}, about))
     return "\n".join(lines)
 
 
@@ -2298,7 +2327,7 @@ CASE_SCHEMA = {
 CITE_RULE = (
     "End every sentence with the ids of the claims behind it in square brackets, right after its "
     "full stop, like \"... the values. [c3]\" or \"[c3, c7]\". Write no sentence the ledger doesn't "
-    "support, and never make up an id."
+    "support, and never make up an id or a name."
 )
 
 
@@ -2522,12 +2551,7 @@ def _verify_ledger_text(found: Dict[str, Any]) -> str:
     sources = {source["id"]: source for source in found["ledger"]["sources"]}
     lines = []
     for claim in found["ledger"]["claims"]:
-        source = sources.get(claim["source"]) or {}
-        note = " (uncertain)" if claim["confidence"] == "uncertain" else ""
-        lines.append(
-            f"[{claim['id']}]{note} {claim['text']}\n    Source: {source.get('title', '')} "
-            f"({source.get('url', '')})\n    Passage: \"{claim['snippet']}\""
-        )
+        lines.append(_claim_line(claim, sources.get(claim["source"]) or {}, url=True))
     return _claim_text(found) + "\nLedger:\n" + "\n".join(lines)
 
 
@@ -3292,10 +3316,6 @@ SECTION_WORDS = {
     "food": "dishes to try and places to eat",
     "stay": "areas to stay in and, where asked, hotels",
 }
-MONTHS = (
-    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-    "November", "December",
-)
 DIET_NAMES = {
     "vegan": "vegan", "vegetarian": "vegetarian", "pescatarian": "pescatarian", "halal": "halal",
     "kosher": "kosher", "gluten_free": "gluten-free",
@@ -3322,7 +3342,12 @@ def _visit_place(raw: Any, required: bool) -> Dict[str, str]:
     }
 
 
-def visit_brief(raw: Dict[str, Any], plan: Optional[Dict[str, List[str]]] = None, day_trips: bool = True) -> Dict[str, Any]:
+def _month(value: Any) -> Optional[int]:
+    """A month 1 to 12, or None for anything else (a bool is not a month)."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 12 else None
+
+
+def visit_brief(raw: Dict[str, Any]) -> Dict[str, Any]:
     """A visit as the user confirmed it, held to what the guide can cover: a diet is asked only where
     food is covered, a stay only where where to stay is, and month is a month or nothing."""
     covers = _picked(raw.get("covers"), VISIT_SECTIONS)
@@ -3334,7 +3359,7 @@ def visit_brief(raw: Dict[str, Any], plan: Optional[Dict[str, List[str]]] = None
     if stay and not stay_kinds:
         raise ResearchError("Pick hotels, holiday rentals or both.")
     month = raw.get("month")
-    if month is not None and (not isinstance(month, int) or isinstance(month, bool) or not 1 <= month <= 12):
+    if month is not None and _month(month) is None:
         raise ResearchError("The month must be 1 to 12, or none for any time of year.")
     budget = raw.get("budget") if raw.get("budget") in BUDGETS else "any"
     return {
@@ -3347,7 +3372,16 @@ def visit_brief(raw: Dict[str, Any], plan: Optional[Dict[str, List[str]]] = None
         "stay_kinds": stay_kinds,
         "budget": budget if stay else "any",
         "stay_note": _text(raw.get("stay_note"), MAX_GOAL, "The note on staying", False) if stay else "",
-        "plan": {section: list((plan or {}).get(section) or []) if section in covers else [] for section in VISIT_SECTIONS},
+    }
+
+
+def _visit_scope(visit: Dict[str, Any], plan: Dict[str, List[str]], day_trips: bool) -> Dict[str, Any]:
+    """A confirmed visit with its plan and whether day trips count; day trips are a question about
+    places, so with places not covered there is nothing to reach."""
+    covers = visit.get("covers") or []
+    return {
+        **visit,
+        "plan": {section: list(plan.get(section) or []) if section in covers else [] for section in VISIT_SECTIONS},
         "day_trips": bool(day_trips) and "places" in covers,
     }
 
@@ -3363,18 +3397,17 @@ def _visit_brief(path: Path, row: Dict[str, Any]) -> None:
     place = _visit_place(answer.get("place"), False)
     if not place["name"]:
         raise ResearchError("The model couldn't read a place to visit in that. Try again.", 502)
-    month = answer.get("month")
     raw = {
         **answer,
         "place": place,
         "covers": _picked(answer.get("covers"), VISIT_SECTIONS) or list(VISIT_SECTIONS),
         "stay_kinds": _picked(answer.get("stay_kinds"), STAY_KINDS) or list(STAY_KINDS),
-        "month": month if isinstance(month, int) and 1 <= month <= 12 else None,
+        "month": _month(answer.get("month")),
         "diet_note": _clip(answer.get("diet_note"), MAX_GOAL),
         "interests": _clip(answer.get("interests"), MAX_GOAL),
         "stay_note": _clip(answer.get("stay_note"), MAX_GOAL),
     }
-    visit = visit_brief(raw)
+    visit = _visit_scope(visit_brief(raw), {}, True)
     title = _clip(answer.get("title"), MAX_TITLE) or f"Visiting {place['name']}"
     _update(path, row["id"], title=title, goal=_visit_goal(visit), visit=visit, busy=None)
     _tell(path, "research_brief", row["id"], title)
@@ -3383,7 +3416,7 @@ def _visit_brief(path: Path, row: Dict[str, Any]) -> None:
 def _confirm_visit_brief(path: Path, mission_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
     found = mission(path, mission_id) or {}
     held = found.get("visit") or {}
-    visit = visit_brief(body, None, held.get("day_trips", True))
+    visit = _visit_scope(visit_brief(body), {}, held.get("day_trips", True))
     fields: Dict[str, Any] = {"goal": _visit_goal(visit)}
     if body.get("title") is not None:
         fields["title"] = _text(body.get("title"), MAX_TITLE, "The title")
@@ -3405,7 +3438,7 @@ def visit_brief_text(row: Dict[str, Any]) -> str:
     where = ", ".join(part for part in (place.get("name"), place.get("region"), place.get("country")) if part)
     lines = [f"Place: {where}"]
     month = visit.get("month")
-    lines.append(f"When: {MONTHS[month - 1]}" if month else "When: any time of year")
+    lines.append(f"When: {calendar.month_name[month]}" if month else "When: any time of year")
     if visit.get("interests"):
         lines.append(f"They like: {visit['interests']}")
     covers = visit.get("covers") or []
@@ -3474,8 +3507,7 @@ def _approve_visit_scope(path: Path, found: Dict[str, Any], body: Dict[str, Any]
             raise ResearchError(f"A section can have {MAX_PLAN_POINTS} points at most.")
         plan[section] = points
     kinds = _source_kinds(body, VISIT_KINDS)
-    # Day trips are a question about places: with places not covered there is nothing to reach.
-    confirmed = visit_brief(visit, plan, body.get("day_trips") is True)
+    confirmed = _visit_scope(visit, plan, body.get("day_trips") is True)
     mission_id = found["id"]
     _clear(path, mission_id)
     _update(
@@ -3502,11 +3534,16 @@ def _visit_prompt(found: Dict[str, Any]) -> str:
         for section in visit.get("covers") or []
     )
     kinds = ", ".join(VISIT_KIND_NAMES[kind] for kind in found["source_kinds"] if kind in VISIT_KIND_NAMES)
+    per_point = max(1, min(6, MAX_CLAIMS // max(1, _plan_points(visit))))
     return (
         f"Mission: {found['title']}\n{visit_brief_text(found)}\nPlan, by section:\n{sections}\n"
-        f"Prefer: {kinds}\n\nRecord 3 to 6 claims per point, and for each place to eat, a claim for "
-        f"every diet it meets."
+        f"Prefer: {kinds}\n\nRecord up to {per_point} claims per point, and for each place to eat, a "
+        f"claim for every diet it meets."
     )
+
+
+def _plan_points(visit: Dict[str, Any]) -> int:
+    return sum(len(points) for points in (visit.get("plan") or {}).values())
 
 
 def _visit_bearing(row: Any, args: Dict[str, Any]) -> Dict[str, Optional[str]]:
@@ -3599,39 +3636,34 @@ def venue_diets(claims: List[Dict[str, Any]], kinds: Dict[str, str], diets: List
     return found
 
 
-def visit_things(path: Path, found: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+KIND_OF_PREFIX = {prefix: kind for kind, prefix in PLACE_KINDS.items()}
+
+
+def visit_things(found: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     """Every named thing the researcher recorded: its kind, its name as first recorded, its claims,
-    whether any of them was checked, and when it was last checked."""
-    conn = _open(path)
-    try:
-        rows = conn.execute(
-            """SELECT id, place_id, place_name, confidence, at FROM research_claims
-               WHERE mission_id = ? AND place_id IS NOT NULL ORDER BY at, rowid""",
-            (found["id"],),
-        ).fetchall()
-    finally:
-        conn.close()
-    claims = {claim["id"]: claim for claim in found["ledger"]["claims"]}
+    whether none of them was checked, and when it was last checked (else last recorded)."""
     things: Dict[str, Dict[str, Any]] = {}
-    for row in rows:
-        thing = things.setdefault(
-            row["place_id"],
-            {"id": row["place_id"], "name": row["place_name"] or "", "claims": [], "checked": False, "checked_at": 0},
-        )
-        if row["id"] in claims:
-            thing["claims"].append(claims[row["id"]])
-        if row["confidence"] == "supported":
-            thing["checked"] = True
-            thing["checked_at"] = max(thing["checked_at"], row["at"])
+    for claim in found["ledger"]["claims"]:
+        place = claim.get("place")
+        if not place:
+            continue
+        thing = things.setdefault(place, {
+            "id": place, "kind": KIND_OF_PREFIX[place[0]], "name": claim.get("name") or "", "claims": [],
+            "unconfirmed": True, "checked_at": 0, "last_at": 0,
+        })
+        thing["claims"].append(claim)
+        thing["last_at"] = max(thing["last_at"], claim.get("at") or 0)
+        if claim["confidence"] == "supported":
+            thing["unconfirmed"] = False
+            thing["checked_at"] = max(thing["checked_at"], claim.get("at") or 0)
     for thing in things.values():
-        thing["unconfirmed"] = not thing["checked"]
-        if not thing["checked_at"]:
-            thing["checked_at"] = max((r["at"] for r in rows if r["place_id"] == thing["id"]), default=0)
+        thing["checked_at"] = thing["checked_at"] or thing.pop("last_at")
+        thing.pop("last_at", None)
     return things
 
 
 def _of_kind(things: Dict[str, Dict[str, Any]], kind: str) -> List[Dict[str, Any]]:
-    return [thing for thing in things.values() if thing["id"].startswith(PLACE_KINDS[kind])]
+    return [thing for thing in things.values() if thing["kind"] == kind]
 
 
 def visit_venues(found: Dict[str, Any], things: Dict[str, Dict[str, Any]]) -> Tuple[Dict[str, List[Dict[str, str]]], int]:
@@ -3651,10 +3683,11 @@ def visit_venues(found: Dict[str, Any], things: Dict[str, Dict[str, Any]]) -> Tu
     return listed, hidden
 
 
-def _visit_ledger_text(found: Dict[str, Any], things: Dict[str, Dict[str, Any]], section: Optional[str] = None,
-                       only: Optional[set] = None) -> str:
+def _visit_ledger_text(found: Dict[str, Any], things: Dict[str, Dict[str, Any]], listed: set,
+                       section: Optional[str] = None) -> str:
     """The ledger grouped by section and by the thing each claim is about, so a writer sees every
-    claim about one venue together under the name the code will print."""
+    claim about one venue together under the name the code will print. A venue that can't be listed
+    is left out for every part, so no part sends the reader to a venue the guide counts as hidden."""
     sources = {source["id"]: source for source in found["ledger"]["sources"]}
     names = {thing["id"]: thing["name"] for thing in things.values()}
     groups: Dict[Tuple[str, str], List[str]] = {}
@@ -3662,13 +3695,10 @@ def _visit_ledger_text(found: Dict[str, Any], things: Dict[str, Dict[str, Any]],
         if section and claim.get("section") != section:
             continue
         place = claim.get("place") or ""
-        if place and only is not None and place.startswith(PLACE_KINDS["venue"]) and place not in only:
+        if place and things[place]["kind"] == "venue" and place not in listed:
             continue
-        source = sources.get(claim["source"]) or {}
-        note = " (uncertain)" if claim["confidence"] == "uncertain" else ""
         groups.setdefault((claim.get("section") or "", place), []).append(
-            f"[{claim['id']}]{note} {claim['text']}\n    Source: {source.get('title', '')}\n"
-            f"    Passage: \"{claim['snippet']}\""
+            _claim_line(claim, sources.get(claim["source"]) or {})
         )
     blocks = []
     for (sect, place), lines in groups.items():
@@ -3677,11 +3707,6 @@ def _visit_ledger_text(found: Dict[str, Any], things: Dict[str, Dict[str, Any]],
     return "\n\n".join(blocks)
 
 
-VISIT_CITE_RULE = (
-    "End every sentence with the ids of the claims behind it in square brackets, right after its "
-    "full stop, like \"... the souk. [c3]\" or \"[c3, c7]\". Write no sentence the ledger doesn't "
-    "support, and never make up an id or a name."
-)
 PARAS = {"type": "array", "items": {"type": "string"}}
 
 
@@ -3702,7 +3727,7 @@ def _card(kind: str, extra: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-VISIT_PART_SCHEMAS: Dict[str, Dict[str, Any]] = {
+_VISIT_SCHEMAS: Dict[str, Dict[str, Any]] = {
     "glance": {"type": "object", "properties": {"glance": PARAS}, "required": ["glance"]},
     "centre": {
         "type": "object",
@@ -3762,7 +3787,7 @@ VISIT_PART_SCHEMAS: Dict[str, Dict[str, Any]] = {
         "required": ["areas", "hotels"],
     },
 }
-VISIT_PART_ASKS = {
+_VISIT_ASKS = {
     "glance": "Write the guide's opening, at a glance: one or two short paragraphs on what the place is and why people go.",
     "centre": "Write the city centre as one short subsection per point of its plan: a heading in a few plain words and one or two paragraphs each.",
     "places": (
@@ -3787,6 +3812,24 @@ VISIT_PART_ASKS = {
 }
 
 
+_VISIT_EMPTIES: Dict[str, Dict[str, Any]] = {
+    "glance": {"glance": []},
+    "centre": {"centre": []},
+    "places": {"history": [], "places": []},
+    "food": {"dishes": [], "venues": [], "hidden": 0},
+    "stay": {"areas": [], "stays": []},
+}
+# The guide's parts, each with the schema its writer answers in, what it is asked and what it is when
+# there is nothing to write: the glance, then one part per section a visit can cover.
+VISIT_PARTS: Dict[str, Dict[str, Any]] = {
+    part: {"schema": _VISIT_SCHEMAS[part], "ask": _VISIT_ASKS[part], "empty": _VISIT_EMPTIES[part]}
+    for part in ("glance", *VISIT_SECTIONS)
+}
+if set(_VISIT_SCHEMAS) != set(VISIT_PARTS) or set(_VISIT_ASKS) != set(VISIT_PARTS) or set(_VISIT_EMPTIES) != set(VISIT_PARTS):
+    # A section the brief can pick has to be a part the guide can write, or a mission dies at drafting.
+    raise RuntimeError("Every visit section needs a schema, an ask and an empty part.")
+
+
 def _paragraphs(raw: Any, known: set) -> List[List[Dict[str, Any]]]:
     out = [spans(text, known) for text in raw or [] if isinstance(text, str) and text.strip()]
     return [paragraph for paragraph in out if paragraph]
@@ -3797,10 +3840,12 @@ def write_visit_part(found: Dict[str, Any], part: str, things: Dict[str, Dict[st
     ledger by code."""
     visit = found["visit"] or {}
     known = {claim["id"] for claim in found["ledger"]["claims"]}
-    listed, hidden = visit_venues(found, things) if part == "food" else ({}, 0)
+    listed, hidden = visit_venues(found, things)
+    if part != "food":
+        hidden = 0
     section = None if part == "glance" else part
-    ledger = _visit_ledger_text(found, things, section, set(listed) if part == "food" else None)
-    ask = VISIT_PART_ASKS[part]
+    ledger = _visit_ledger_text(found, things, set(listed), section)
+    ask = VISIT_PARTS[part]["ask"]
     if part == "centre":
         ask += " The plan: " + "; ".join((visit.get("plan") or {}).get("centre") or [])
     if part == "food":
@@ -3810,10 +3855,10 @@ def write_visit_part(found: Dict[str, Any], part: str, things: Dict[str, Dict[st
     if part == "stay" and "hotel" not in (visit.get("stay_kinds") or []):
         ask += " Hotels weren't asked for, so write an empty hotels list."
     if not ledger:
-        return _empty_part(part, hidden)
+        return {**VISIT_PARTS[part]["empty"], **({"hidden": hidden} if part == "food" else {})}
     answer = _structured(
-        f"visit_{part}", _visit_system(found), f"{ask}\n{VISIT_CITE_RULE}\n\n{visit_brief_text(found)}",
-        ledger, VISIT_PART_SCHEMAS[part], 6000,
+        f"visit_{part}", _visit_system(found), f"{ask}\n{CITE_RULE}\n\n{visit_brief_text(found)}",
+        ledger, VISIT_PARTS[part]["schema"], 6000,
     )
 
     def cards(key: str, kind: str, allowed: Optional[set] = None) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
@@ -3825,7 +3870,7 @@ def write_visit_part(found: Dict[str, Any], part: str, things: Dict[str, Dict[st
             if not isinstance(raw, dict):
                 continue
             thing = things.get(str(raw.get("id") or "").strip())
-            if not thing or thing["id"] in seen or not thing["id"].startswith(PLACE_KINDS[kind]):
+            if not thing or thing["id"] in seen or thing["kind"] != kind:
                 continue
             if allowed is not None and thing["id"] not in allowed:
                 continue
@@ -3880,7 +3925,7 @@ def write_visit_part(found: Dict[str, Any], part: str, things: Dict[str, Dict[st
             "practical": _paragraphs(raw.get("practical"), known),
         }
         for raw, thing in cards("hotels", "hotel")
-    ] if "hotel" in (visit.get("stay_kinds") or []) else []
+    ]
     return {"areas": areas, "stays": stays}
 
 
@@ -3889,29 +3934,21 @@ def _price(value: Any) -> str:
     return price if re.fullmatch(r"\${1,4}", price) else ""
 
 
-def _empty_part(part: str, hidden: int = 0) -> Dict[str, Any]:
-    return {
-        "glance": {"glance": []},
-        "centre": {"centre": []},
-        "places": {"history": [], "places": []},
-        "food": {"dishes": [], "venues": [], "hidden": hidden},
-        "stay": {"areas": [], "stays": []},
-    }[part]
-
-
 def _empty_visit() -> Dict[str, Any]:
-    return {
-        "glance": [], "centre": [], "history": [], "places": [], "dishes": [], "venues": [], "hidden": 0,
-        "areas": [], "stays": [], "checked_at": 0,
-    }
+    content: Dict[str, Any] = {}
+    for part in VISIT_PARTS.values():
+        content.update(part["empty"])
+    return {**content, "checked_at": 0}
 
 
 # Pictures come from Wikimedia Commons, whose files carry their author and licence, so every one the
 # guide draws can be credited; a picture of a venue or a hotel is never looked for, since a search by
 # name finds another business as readily as this one.
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+# Half a page fetch's allowance: a picture is best effort, and the guide waits on it to be delivered.
 PICTURE_TIMEOUT_S = 10
 MAX_PICTURES = 16
+PICTURE_THREADS = 4
 PICTURE_MIMES = ("image/jpeg", "image/png", "image/webp")
 
 
@@ -3931,76 +3968,91 @@ def commons_picture(query: str, alt: str, fetch: Optional[Callable[[str], Option
     if not raw:
         return None
     try:
-        pages = (json.loads(raw).get("query") or {}).get("pages") or {}
-    except (ValueError, AttributeError):
+        reply = json.loads(raw)
+    except ValueError:
+        logger.info("gots: Commons answered something that isn't JSON")
         return None
-    for page in sorted(pages.values(), key=lambda p: p.get("index", 0) if isinstance(p, dict) else 0):
-        info = ((page or {}).get("imageinfo") or [{}])[0]
-        meta = info.get("extmetadata") or {}
+    pages = _dict(_dict(reply).get("query")).get("pages")
+    if pages is None:
+        return None
+    if not isinstance(pages, dict):
+        logger.info("gots: Commons answered pages in a shape this plugin doesn't read")
+        return None
+    pages_in_order = sorted((page for page in pages.values() if isinstance(page, dict)), key=lambda p: p.get("index") or 0)
+    for page in pages_in_order:
+        infos = page.get("imageinfo")
+        info = _dict(infos[0]) if isinstance(infos, list) and infos else {}
+        meta = _dict(info.get("extmetadata"))
         url = info.get("thumburl") or info.get("url") or ""
-        license_ = _plain_html((meta.get("LicenseShortName") or {}).get("value"))
-        credit = _plain_html((meta.get("Artist") or {}).get("value"))
-        if info.get("mime") not in PICTURE_MIMES or not url.startswith("https://") or not license_:
+        license_ = _plain_html(_dict(meta.get("LicenseShortName")).get("value"))
+        credit = _plain_html(_dict(meta.get("Artist")).get("value"))
+        # The licence holder is credited by name, so a file that names no author isn't used.
+        if info.get("mime") not in PICTURE_MIMES or not isinstance(url, str) or not url.startswith("https://"):
+            continue
+        if not license_ or not credit:
             continue
         return {
-            "url": url, "alt": _clip(alt, MAX_POINT), "credit": _clip(credit or "Wikimedia Commons", MAX_NAME),
-            "license": _clip(license_, MAX_NAME), "page": info.get("descriptionurl") or "",
+            "url": url, "alt": _clip(alt, MAX_POINT), "credit": _clip(credit, MAX_NAME),
+            "license": _clip(license_, MAX_NAME), "page": _clip(info.get("descriptionurl"), 2000),
         }
     return None
 
 
+def _dict(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def _commons_get(url: str) -> Optional[bytes]:
-    request = urllib.request.Request(url, headers={"User-Agent": "Gots research (https://hermesgots.dev)"})
-    try:
-        with urllib.request.urlopen(request, timeout=PICTURE_TIMEOUT_S) as response:
-            return response.read(FETCH_MAX_BYTES)
-    except Exception:
-        logger.debug("gots: couldn't read Commons", exc_info=True)
-        return None
+    got = _download(url, accept="application/json", timeout=PICTURE_TIMEOUT_S)
+    return got[0] if got else None
 
 
 def add_pictures(found: Dict[str, Any], content: Dict[str, Any],
-                 fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> Dict[str, Any]:
-    """A cover, and a picture on each place, dish and area that Commons has one for. Best effort: a
-    picture not found leaves the card as text."""
+                 fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> int:
+    """A cover, and a picture on each place, dish and area that Commons has one for, set on the cards
+    in place; answers how many were kept. Best effort: a picture not found leaves the card as text."""
     place = (found["visit"] or {}).get("place") or {}
     town = " ".join(part for part in (place.get("name"), place.get("country")) if part)
+    kinds: List[List[Tuple[Dict[str, Any], str, str, str]]] = [
+        [(p, "image", f"{p['name']} {place.get('name', '')}", p["name"]) for p in content.get("places") or []],
+        [(d, "image", f"{d['name']} food", d["name"]) for d in content.get("dishes") or []],
+        [(a, "image", f"{a['name']} {place.get('name', '')}", a["name"]) for a in content.get("areas") or []],
+    ]
+    # The cover, then a place, a dish and an area in turn, so the cap leaves no kind without one.
     asks: List[Tuple[Dict[str, Any], str, str, str]] = [(content, "cover", town, place.get("name", ""))]
-    asks += [(p, "image", f"{p['name']} {place.get('name', '')}", p["name"]) for p in content.get("places") or []]
-    asks += [(d, "image", f"{d['name']} food", d["name"]) for d in content.get("dishes") or []]
-    asks += [(a, "image", f"{a['name']} {place.get('name', '')}", a["name"]) for a in content.get("areas") or []]
-    for target, key, query, alt in asks[:MAX_PICTURES]:
-        if target.get(key):
-            continue
-        try:
-            picture = commons_picture(query, alt, fetch)
-        except Exception:
-            picture = None
+    for index in range(max((len(kind) for kind in kinds), default=0)):
+        asks += [kind[index] for kind in kinds if index < len(kind)]
+    asks = [ask for ask in asks if not ask[0].get(ask[1])][:MAX_PICTURES]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=PICTURE_THREADS) as pool:
+        pictures = list(pool.map(lambda ask: commons_picture(ask[2], ask[3], fetch), asks))
+    kept = 0
+    for (target, key, _query, _alt), picture in zip(asks, pictures):
         if picture:
             target[key] = picture
-    return content
+            kept += 1
+    return kept
 
 
 def _draft_visit(path: Path, found: Dict[str, Any]) -> None:
     """The guide a part at a time, picking up after the parts already saved; then its pictures."""
     mission_id = found["id"]
+    content = dict(found["outputs"].get(VISIT_FORMAT) or _empty_visit())
     if found["stage"] == "drafting":
-        things = visit_things(path, found)
+        things = visit_things(found)
         parts = ["glance", *((found["visit"] or {}).get("covers") or [])]
-        content = dict(found["outputs"].get(VISIT_FORMAT) or _empty_visit()) if found["written"] else _empty_visit()
         for index in range(found["written"], len(parts)):
             content.update(write_visit_part(found, parts[index], things))
             content["checked_at"] = _now()
             _save_output(path, mission_id, VISIT_FORMAT, content)
             _update(path, mission_id, written=index + 1)
         _update(path, mission_id, stage="reviewing")
-        found = mission(path, mission_id) or found
-    content = dict(found["outputs"].get(VISIT_FORMAT) or _empty_visit())
-    if not content.get("pictured"):
-        content = add_pictures(found, content)
-        content["pictured"] = True
-        _save_output(path, mission_id, VISIT_FORMAT, content)
-    found = mission(path, mission_id) or found
+    # Whether the pictures were looked up is the mission's own state, never the guide's: a lookup that
+    # kept nothing leaves it unset, so a later run looks again.
+    if not (found.get("pending") or {}).get("pictured"):
+        if add_pictures(found, content):
+            _save_output(path, mission_id, VISIT_FORMAT, content)
+            _update(path, mission_id, pending={"pictured": True})
+    found["outputs"] = {**found["outputs"], VISIT_FORMAT: content}
     found["formats"] = [VISIT_FORMAT]
     if not found["revisions"]:
         _revision(path, found, "first")
@@ -4140,7 +4192,8 @@ MISSION_TYPES: Dict[str, MissionType] = {
         outline_call=True,
         lanes=(Lane(ONE_LANE, VISIT_RESEARCHER_INSTRUCTIONS, _visit_prompt),),
         bearing=_visit_bearing,
-        min_claims=lambda found: MIN_CLAIMS,
+        # A claim a point at least: three claims across a four-section plan is a stalled run.
+        min_claims=lambda found: max(MIN_CLAIMS, _plan_points(found.get("visit") or {})),
         draft=_draft_visit,
         derived_fields=lambda found: {},
         formats_refused="A visit has one format, the guide to the place.",

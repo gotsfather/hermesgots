@@ -620,7 +620,6 @@ const VISIT_OUTPUT = {
       diets: [
         { diet: "halal", level: "stated", claim: "c16" },
         { diet: "vegan", level: "reported", claim: "c31" },
-        { diet: "vegetarian", level: "reported", claim: "c31" },
       ],
       unconfirmed: false, checked_at: VISIT_DAY,
     },

@@ -253,6 +253,32 @@ class VisitTest(unittest.TestCase):
         food = next(call for call in self.llm.calls if call["purpose"].endswith("visit_food"))
         self.assertIn("Venues to write: w1, w2, w3", food["instructions"])
         self.assertNotIn("Lighthouse", food["input"][0]["text"])
+        # Nor is any other part told about a venue the guide hides.
+        glance = next(call for call in self.llm.calls if call["purpose"].endswith("visit_glance"))
+        self.assertNotIn("Lighthouse", glance["input"][0]["text"])
+        # Whether pictures were looked up is the mission's, never the guide's.
+        self.assertNotIn("pictured", guide)
+
+    def test_a_kind_the_visit_does_not_have_is_refused_not_refiled(self) -> None:
+        mission_id = self.reading()
+        town = "https://egypt.travel/hurghada"
+        with self.assertRaises(research.ResearchError) as error:
+            self.add(mission_id, claim("centre", "Old town.", town, PAGES[town].split(". ")[0] + ".", "docs"))
+        self.assertIn("official, guides, reviews, forums", str(error.exception))
+
+    def test_a_full_ledger_is_refused_before_the_page_is_fetched(self) -> None:
+        mission_id = self.reading()
+        fetched: list = []
+        args = claim("centre", "Old town.", "https://egypt.travel/hurghada", "El Dahar is the oldest part of the town.")
+        with mock.patch.object(research, "MAX_CLAIMS", 0):
+            with self.assertRaises(research.ResearchError) as error:
+                research.record(self.path, mission_id, args, fetch=lambda url: fetched.append(url))
+        self.assertIn("full", str(error.exception))
+        self.assertEqual(fetched, [])
+
+    def test_a_visit_needs_a_claim_for_every_point_of_its_plan(self) -> None:
+        found = research.mission(self.path, self.reading())
+        self.assertEqual(research.type_of(found).min_claims(found), 7)
 
     def test_places_within_reach_are_left_out_without_day_trips(self) -> None:
         mission_id = self.at_scope(covers=["places"])
@@ -291,6 +317,31 @@ class PictureTest(unittest.TestCase):
             "page": "https://commons.example/b",
         })
         self.assertIsNone(research.commons_picture("x", "x", lambda url: None))
+
+    def test_a_picture_that_names_no_author_is_not_used(self) -> None:
+        answer = {"query": {"pages": {"1": {"index": 1, "imageinfo": [{
+            "mime": "image/jpeg", "thumburl": "https://upload.example/a.jpg",
+            "extmetadata": {"LicenseShortName": {"value": "CC BY 4.0"}}}]}}}}
+        self.assertIsNone(research.commons_picture("x", "x", lambda url: json.dumps(answer).encode()))
+
+    def test_a_reply_in_another_shape_is_no_picture_and_no_error(self) -> None:
+        for answer in (
+            {"query": {"pages": []}},
+            {"query": {"pages": {"1": "a page"}}},
+            {"query": {"pages": {"1": {"imageinfo": {"mime": "image/jpeg"}}}}},
+            ["not", "an", "object"],
+        ):
+            self.assertIsNone(research.commons_picture("x", "x", lambda url, a=answer: json.dumps(a).encode()))
+
+    def test_the_cap_reaches_every_kind_of_card(self) -> None:
+        asked: list = []
+        found = {"visit": {"place": {"name": "Hurghada", "country": "Egypt"}}}
+        content = {"places": [{"name": f"Place {n}"} for n in range(20)], "dishes": [{"name": "Koshari"}],
+                   "areas": [{"name": "Sakkala"}]}
+        research.add_pictures(found, content, lambda url: asked.append(url))
+        self.assertEqual(len(asked), research.MAX_PICTURES)
+        self.assertTrue(any("Koshari" in url for url in asked))
+        self.assertTrue(any("Sakkala" in url for url in asked))
 
     def test_venues_and_hotels_are_never_given_a_picture(self) -> None:
         asked: list = []
