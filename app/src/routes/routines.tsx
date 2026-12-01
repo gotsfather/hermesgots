@@ -56,8 +56,9 @@ export function RoutinesPage() {
   }, [profileId])
   const bot = answered && answered.profileId === profileId ? answered.bot : undefined
   // A bot's screens all wear one way back — the control leading the bar, named for the list it lands on
-  // — with the platform's press registered beside it (ADR 0144). The routines control stands in the
-  // corner of the Side Chat List, so this page steps back onto that list.
+  // — with the platform's press registered beside it (ADR 0144). Under Bot Chat v1 the routines control
+  // stands in the corner of the bot's Side Chat List, so this page steps back onto that list; under the
+  // new UX there is no bot's list to stand in, and it steps back onto the app's one Chat list.
   // A page, not a chat: it keeps its way back even with the list beside it.
   const lead = useChatLead({ bot: profileId, beside: false })
   const layout = useChatLayout()
@@ -83,8 +84,9 @@ export function RoutinesPage() {
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/*
         The app's bar in its pinned form (ADR 0140) — the same row, slots and frosted circles the chat
-        and the bot's list draw. Its leading control is the way back at every width — a bot's list, or
-        the legacy layout's chats. Its title is the screen's own, its action is Refresh, and the four
+        and the bot's list draw. Its leading control is the way back at every width — a bot's Side Chat
+        List under Bot Chat v1, the app's one Chat list under the new UX. Its title is the screen's own,
+        its action is Refresh, and the four
         states it filters by are pinned under the row inside the same sticky box, so a long list is
         filtered without scrolling back up to reach them.
       */}

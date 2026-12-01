@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useRef } from "react"
 
 import { BackButton } from "@/components/back-button"
-import { drawsMain, listPathOf, useChatLayout } from "@/lib/chat-layout"
+import { backPathOf, drawsMain, listPathOf, useChatLayout } from "@/lib/chat-layout"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
 import { useBotChatsPane, useChatsPane } from "@/lib/pane"
@@ -64,9 +64,11 @@ export function useChatLead({
   const onMain = drawsMain(layout, main)
   // The list this screen's row stands in: Main's row does not stand in it, so Main itself names no
   // list and `list` — the way back — stays nothing on it. The layout decides where that list is: a
-  // bot's Side Chat List under `v1`, the app's one Chat list under `chats` (ADR 0182).
+  // bot's Side Chat List under `v1`, the app's one Chat list under `chats` (ADR 0182) — and until it
+  // has answered, there is no list to name and no control onto one, since a control drawn on a guess
+  // would land a reader on a list this device may not draw.
   const listPath = bot ? listPathOf(layout, bot) : undefined
-  const list = onMain ? undefined : listPath
+  const list = backPathOf(layout, bot, main)
   // Which list stands beside this screen is the pane's to say: under Bot Chat v1 the bot's list names
   // its own address, so a chat asks whether its list is the one held rather than whether the lane
   // belongs to the same bot; under the new UX the Chat list's lane is the one, and it holds every
@@ -106,8 +108,10 @@ export function useChatLead({
     return setBackGuard(listed)
   }, [list, listed])
   // A Code session's way out leads to Code, which is a place a screen opened, not a list its row
-  // stands in; every other screen of a bot leads back to the list its row stands in.
-  const words = named ? `Back to ${named}` : UNNAMED
+  // stands in; every other screen of a bot leads back to the list its row stands in. The words name
+  // that list: under `v1` it is the bot's own, so it names the bot the way this device does; under
+  // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one.
+  const words = layout === "chats" ? "Back to Chat" : named ? `Back to ${named}` : UNNAMED
   const leading = underCode ? (
     <BackButton label="Back to Code" onClick={() => void leave?.()} floating />
   ) : list && !besideList ? (

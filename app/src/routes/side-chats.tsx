@@ -6,7 +6,7 @@
  * pills: the way back to Main leading where there is a Main to go back to, "Sidechats" over the bot
  * and how many side chats it has, the routines control trailing, and five pills — All, Unread,
  * Archived, Chats and Rooms — because a routine's run is the routines page's row, not a conversation
- * of the bot's (G11). At the split width the bot's **Main** stands above the rows with a Home glyph,
+ * of the bot's (ADR 0182). At the split width the bot's **Main** stands above the rows with a Home glyph,
  * since Main is the chat drawn beside this list, and the rows under it wear the "Side Chats" heading
  * that names the divider between them, under Main's own bar — the bot's face and name onto its
  * settings, with no way back to a Main that stands beside it. At one pane there is no row for Main

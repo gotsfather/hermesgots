@@ -101,6 +101,8 @@ interface Seed {
   streaming?: boolean
   /** The run a routine's delivery is: its record's own line, and the clock that row wears. */
   routine?: string
+  /** A room whose log ends asking the reader: the member named in the needs-you line. */
+  needs?: string
   said?: Said[]
 }
 
@@ -136,6 +138,9 @@ async function seed(chats: Seed[]) {
       updatedAt: one.at,
       changedAt: one.at,
       ...(one.routine ? { routine: true, line: one.routine } : {}),
+      // The mark is stamped at the record's own clock, so the list does not read the room's page for
+      // a row whose log this device is already said to have drawn.
+      ...(one.needs ? { roomNeeds: { at: one.at, seq: 2, name: one.needs } } : {}),
     })),
   )
   await db.messages.bulkPut(
@@ -537,6 +542,180 @@ test("the switch hides the runs, and the account carries the choice", async () =
     await until(async () => Boolean(menu()), "the menu opened again")
     await pressOutside()
     await until(async () => !menu(), "the menu shut by a press outside")
+  })
+})
+
+/**
+ * A row draws no bot name, so the name it *announces* is the one word left for a screen reader — and
+ * it has to be the label this device gives the bot, the one the search and the pickers use (ADR
+ * 0149), not the bare name its host sealed. Two hosts seal "Hermes", so both read with their host.
+ */
+test("a row announces the label the app gives its bot, not the name its host sealed", async () => {
+  const hostA = botProfile("host-a", {
+    id: "bot-a",
+    botId: "crumb",
+    name: "Hermes",
+    hermesProfile: "a",
+    createdAt: 1,
+  })
+  const hostB = botProfile("host-b", {
+    id: "bot-b",
+    botId: "bubble",
+    name: "Hermes",
+    hermesProfile: "b",
+    createdAt: 2,
+  })
+  await seedSettings({ activeProfileId: hostA.id })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([hostA, hostB])
+  await db.conversations.clear()
+  await db.messages.clear()
+  await db.conversations.bulkPut([
+    {
+      id: "rest",
+      profileId: hostA.id,
+      title: "Trip to Lisbon",
+      hermesSessionId: "s-rest",
+      createdAt: 10,
+      updatedAt: 20,
+      changedAt: 20,
+    },
+    {
+      id: "waits",
+      profileId: hostB.id,
+      title: "Notes from the call",
+      hermesSessionId: "s-waits",
+      createdAt: 10,
+      updatedAt: 30,
+      changedAt: 30,
+    },
+  ])
+  await db.messages.bulkPut([
+    {
+      id: "rest-said",
+      conversationId: "rest",
+      role: "assistant" as const,
+      content: "Booked the flights",
+      status: "done" as const,
+      createdAt: 20,
+    },
+    {
+      id: "waits-said",
+      conversationId: "waits",
+      role: "assistant" as const,
+      content: "Shall I send it?",
+      status: "done" as const,
+      createdAt: 30,
+      clarify: {
+        runId: "run-1",
+        clarifyId: "ask-1",
+        questions: [{ id: "q1", question: "Shall I send it?" }],
+      },
+    },
+  ])
+  globalThis.fetch = (async () => json({})) as typeof fetch
+  await mount(screen(), async () => {
+    await until(async () => rowIds().length === 2, "both bots' chats")
+    assert.equal(
+      faceLabel(markOf("rest")),
+      "Hermes (host-a)",
+      "the disc announces the label the app says for that bot",
+    )
+    assert.equal(
+      cornerLabel("waits"),
+      "Hermes (host-b)",
+      "and so does the face a state leaves on the corner",
+    )
+  })
+})
+
+/**
+ * The list reads the tails of the newest fifty rows it draws — and a bot's **Main** is no row of it
+ * (G7), so a Main must spend none of those slots: a slot spent on one is a chat the reader can see
+ * drawn with no line at all.
+ *
+ * Three bots' Mains are the newest records on the device here, over fifty chats of one bot: on a read
+ * that tailed the merged set and dropped Mains afterwards, the three oldest chats drew no line.
+ */
+test("a bot's Main spends none of the slots the list reads a tail in", async () => {
+  const third = botProfile("shared", {
+    id: "bot-c",
+    botId: "pixel",
+    name: "Gamma",
+    hermesProfile: "gamma",
+    createdAt: 3,
+  })
+  const chats: Seed[] = Array.from({ length: 50 }, (_, n) => ({
+    id: `c-${n}`,
+    profileId: alpha.id,
+    title: `Chat ${n}`,
+    at: 10 + n,
+    said: [{ content: `Said ${n}`, at: 10 + n }],
+  }))
+  const mains: Seed[] = [alpha, beta, third].map((bot, n) => ({
+    id: `main-${bot.id}`,
+    profileId: bot.id,
+    title: "Bot Chat",
+    at: 900 + n,
+    main: true,
+    said: [{ content: "A word in Main", at: 900 + n }],
+  }))
+  await seed([...chats, ...mains])
+  await db.profiles.put(third)
+  await mount(screen(), async () => {
+    await until(async () => rowIds().length === 50, "the fifty chats the list draws")
+    const lines = findAll('[data-slot="chat-rows"] a[href^="/c/"] [data-slot="row-line"]').map(
+      wordsOf,
+    )
+    assert.equal(lines.length, 50, "one line for every row drawn")
+    assert.deepEqual(
+      lines.filter((line) => line === "No messages yet"),
+      [],
+      "and every one of them read its tail: no Main spent a slot",
+    )
+    assert.ok(
+      rowIds().every((id) => !mains.some((main) => main.id === id)),
+      "while no bot's Main is drawn at all",
+    )
+  })
+})
+
+/**
+ * A room's disc is its members' faces — the cluster is the app's mark for a room, not a bot's face —
+ * so a room that needs the reader draws no alert over it. What it says instead is the sentence, in the
+ * warning line where the line stands: the same anatomy a chat's wait wears, minus the icon it has no
+ * face to move to the corner.
+ */
+test("a room that needs the reader keeps its cluster and says so in the warning line", async () => {
+  await seed([
+    { id: ROOM, profileId: alpha.id, title: "The Den", at: 50, room: true, needs: "Beta" },
+  ])
+  await mount(screen(), async () => {
+    await until(async () => rowIds().length === 1, "the room's row")
+    await until(
+      async () => /Beta needs you — reply in the room\./.test(wordsOf(rowOf(ROOM))),
+      "the room's needs-you line",
+    )
+    assert.equal(
+      markOf(ROOM)?.querySelectorAll("[data-room-faces] img").length,
+      2,
+      "the cluster stands in the mark's place",
+    )
+    assert.equal(
+      markOf(ROOM)?.querySelector("svg.lucide-circle-alert"),
+      null,
+      "and no alert takes a disc a room does not have",
+    )
+    assert.match(
+      wordsOf(rowOf(ROOM)),
+      /Beta needs you — reply in the room\./,
+      "while the line says what the room needs",
+    )
+    assert.match(
+      rowOf(ROOM)?.querySelector('[data-slot="row-line"]')?.getAttribute("class") ?? "",
+      /\btext-warning\b/,
+      "in the warning tone every wait is drawn in",
+    )
   })
 })
 

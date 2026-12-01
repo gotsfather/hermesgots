@@ -24,7 +24,6 @@ export type ChatLayout = "chats" | "v1"
  */
 export const CHATS_PATH = "/chat"
 
-/** The stored switch's layout: on is `v1`, off — or no settings row — is `chats`. */
 export function chatLayout(settings: Pick<Settings, "botChatV1"> | undefined): ChatLayout {
   return settings?.botChatV1 ? "v1" : "chats"
 }
@@ -63,4 +62,22 @@ export function useChatLayout(): ChatLayout | undefined {
  */
 export function listPathOf(layout: ChatLayout | undefined, bot: string): string {
   return layout === "v1" ? botChatsPath(bot) : CHATS_PATH
+}
+
+/**
+ * The list a screen's way back lands on, by the layout this device draws: the bot's own Side Chat
+ * List under `v1`, the app's one Chat list under `chats` — and **nothing** while the layout has not
+ * answered, since a control drawn on a guess would land a reader on a list this device may not draw.
+ *
+ * A bot's **Main** names no list at all: it is what the bot opens onto, so there is nothing behind it
+ * to lead back to, and a screen of no bot names none either. `drawsMain` and `listPathOf` are asked
+ * here rather than restated, so the lead cannot disagree with either.
+ */
+export function backPathOf(
+  layout: ChatLayout | undefined,
+  bot: string | undefined,
+  main: boolean | undefined,
+): string | undefined {
+  if (layout === undefined || !bot || drawsMain(layout, main)) return undefined
+  return listPathOf(layout, bot)
 }

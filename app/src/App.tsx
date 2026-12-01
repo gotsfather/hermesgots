@@ -24,9 +24,7 @@ const SideChatsPage = lazy(() =>
  * The app's one list of chats: every enabled bot's, at `/chat`. Off the startup path, like every
  * screen but a chat, since only a chat is what a reader lands on.
  */
-const ChatsPage = lazy(() =>
-  import("@/routes/chats").then((m) => ({ default: m.ChatsPage })),
-)
+const ChatsPage = lazy(() => import("@/routes/chats").then((m) => ({ default: m.ChatsPage })))
 const OpenSessionPage = lazy(() =>
   import("@/routes/open-session").then((m) => ({ default: m.OpenSessionPage })),
 )
@@ -105,7 +103,7 @@ export function Home() {
  * A bot's entry. It is a doorway rather than a screen: it lands on the bot's **Main** chat, taking
  * that chat's address in this entry's place so that back from Main is the app rather than this
  * address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the list's
- * lane while the row loads. The bot's Main is the same screen under either layout (G9, ADR 0182).
+ * lane while the row loads. The bot's Main is the same screen under either layout (ADR 0182).
  *
  * A bot whose Main this device does not hold — a host that publishes none yet — lands on the bot's
  * **Side Chat List** under Bot Chat v1, where a bot's own list is a screen, and on the app's one
@@ -119,7 +117,6 @@ function BotMain() {
   return <BotMainOrList profileId={profileId} />
 }
 
-/** The bot's entry: Main, or the list this layout has where there is no Main yet. */
 function BotMainOrList({ profileId }: { profileId: string }) {
   const layout = useChatLayout()
   const main = useBotMain(profileId)
@@ -130,7 +127,7 @@ function BotMainOrList({ profileId }: { profileId: string }) {
 
 /**
  * A bot's side-chat address: the **Side Chat List** under Bot Chat v1, and the app's one **Chat**
- * list under the new UX, which draws no bot's list of its own (G9, ADR 0182). A page, not a
+ * list under the new UX, which draws no bot's list of its own (ADR 0182). A page, not a
  * doorway, so back from it is wherever the reader came from rather than another screen of ours.
  */
 function SideChatsRoute() {

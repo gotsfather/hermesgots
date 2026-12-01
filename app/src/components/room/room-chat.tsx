@@ -28,7 +28,7 @@ import { serverConfig } from "@/lib/connection"
 import { usePluginFeatureOn } from "@/lib/features"
 import { useChatLead } from "@/lib/chat-lead"
 import { useNav } from "@/lib/nav"
-import { useBotChatsPane } from "@/lib/pane"
+import { useBotChatsPane, useChatsPane } from "@/lib/pane"
 import { AttachmentError } from "@/lib/send-turn"
 import { tell } from "@/lib/tell"
 import type { HermesConfig } from "@/lib/hermes"
@@ -66,10 +66,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   const seated = useMemo(() => new Map((bots ?? []).map((bot) => [bot.id, bot])), [bots])
   // The member that answers for the room: one of its roster this device holds, so a room no member
   // of ours can reach still draws, read-only (ADR 0115).
-  const answerer = useMemo(
-    () => (chat ? chatOwner(chat, seated).bot : undefined),
-    [chat, seated],
-  )
+  const answerer = useMemo(() => (chat ? chatOwner(chat, seated).bot : undefined), [chat, seated])
   const { live, rows, send, approve, answer, stop } = useRoom(chat, answerer)
   const { root } = useNav()
   const location = useLocation()
@@ -79,9 +76,15 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   // (`listsAsChat`), so the shell seats its pane from that state alone; whether a bot has a list at
   // all is the lead's to say, since that is the layout's answer rather than the address's.
   const carrier = (location.state as { bot?: string } | null)?.bot ?? chat?.profileId
+  // Whether a list is on screen beside this room is the lane's own answer, and the lane that is
+  // actually there is asked: the bot's own pane under Bot Chat v1, the app's one Chat list under the
+  // new UX — where the bot's pane answers nothing at all, since that list is no screen of it. Both
+  // are asked on every render, since exactly one of them answers and a hook cannot be skipped.
+  const botPane = useBotChatsPane()
+  const chatsPane = useChatsPane()
   const lead = useChatLead({
     bot: carrier,
-    beside: Boolean(useBotChatsPane()),
+    beside: Boolean(botPane ?? chatsPane),
   })
   // A room's row going while the room is open — a disband on another device, or a merge landing
   // first — leaves to the list: the chat screen's own "gone" state would draw an empty chat for a
@@ -100,7 +103,11 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
       await send(text, files)
     } catch (error) {
       if (!(error instanceof AttachmentError))
-        tell.error(error instanceof Error && error.message ? error.message : "The room didn't take that message.")
+        tell.error(
+          error instanceof Error && error.message
+            ? error.message
+            : "The room didn't take that message.",
+        )
       throw error
     }
   }
@@ -216,7 +223,9 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
       <RoomWaiting
         roomId={id}
         members={live.members}
-        waiting={asksQuestions ? live.waiting : live.waiting.filter((one) => one.kind === "approval")}
+        waiting={
+          asksQuestions ? live.waiting : live.waiting.filter((one) => one.kind === "approval")
+        }
         asking={live.asking}
         onApprove={approve}
         onAnswer={answer}
@@ -241,7 +250,9 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
             // A room's photo is a file the Host stores, never an inline image part.
             imagesAvailable={false}
             placeholder={
-              answerer && live.canSend !== false ? "Message the room…" : "This room can't be written to"
+              answerer && live.canSend !== false
+                ? "Message the room…"
+                : "This room can't be written to"
             }
             sendOnEnter={sendOnEnter ?? DEFAULT_SETTINGS.sendOnEnter}
             onSend={write}

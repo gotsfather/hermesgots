@@ -331,7 +331,7 @@ function PageRow({
 /**
  * A bot's routines: the one screen behind its page that is not a page of its settings. The bar that
  * used to open it — the control in the bot's list — belongs to Bot Chat v1 alone, so the page keeps
- * the door under both layouts, wearing the icon that control wore (G13).
+ * the door under both layouts, wearing the icon that control wore (ADR 0182).
  */
 function RoutinesRow({ botId }: { botId: string }) {
   return (
@@ -478,7 +478,8 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
       sub={sub}
       close={close}
     />
-  ),  notifications: ({ profile, sub, close, large }) => (
+  ),
+  notifications: ({ profile, sub, close, large }) => (
     <NtfyTab key={`${profile.id}:ntfy`} profile={profile} sub={sub} close={close} large={large} />
   ),
 }

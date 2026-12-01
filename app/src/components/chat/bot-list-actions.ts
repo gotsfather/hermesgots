@@ -27,7 +27,6 @@ export interface BotListActions {
   newRoom: () => void
 }
 
-/** What a bot's list does, built by the screen that knows which bot it draws. */
 export function botListActions(botId: string, navigate: NavigateFunction): BotListActions {
   return {
     press: (row, replace) => ({ to: `/c/${row.id}`, state: { bot: botId }, replace }),

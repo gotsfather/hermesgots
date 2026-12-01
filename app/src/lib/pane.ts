@@ -86,7 +86,7 @@ export function useCodePane(): FeaturePane | undefined {
 
 /**
  * The **Chat** list beside the chat it opened: the app's one list of every bot's chats and rooms
- * (G3), at `/chat`.
+ * (ADR 0182), at `/chat`.
  *
  * At its own address the pair still stands — the lane holds the list and the item lane asks for a
  * chat, since this list is not a screen a chat opens over but the left half of the two — so `open`
@@ -103,14 +103,20 @@ export function useChatsPane(): FeaturePane | undefined {
   const split = useSplit()
   const layout = useChatLayout()
   const { pathname } = useLocation()
-  const id = matchPath("/c/:id", pathname)?.params.id
+  // Read only where this lane is the one that could claim it: under Bot Chat v1 this list is no
+  // screen, so a chat opened there costs this device no read at all.
+  const id = layout === "chats" ? matchPath("/c/:id", pathname)?.params.id : undefined
   // Tagged with the id it ran for, since a new id still sees the last answer for a moment.
   const read = useLiveQuery(async () => {
     const found = id ? await db.conversations.get(id) : undefined
+    // The bot the record names has to be one the list shows: a chat of a bot this device turned off
+    // is no row of the list, so the lane claims nothing beside it.
+    const bot = found ? await db.profiles.get(found.profileId) : undefined
     return {
       id,
       listed: Boolean(found && listsAsChat(found)),
       room: Boolean(found?.room),
+      enabled: Boolean(bot && !bot.disabled),
     }
   }, [id])
   // The lane the last render held. A chat is only claimable once its record has been read, and the
@@ -124,7 +130,8 @@ export function useChatsPane(): FeaturePane | undefined {
     if (matchPath(CHATS_PATH, pathname)) pane = { open: true }
     else if (id) {
       const answered = read?.id === id ? read : undefined
-      const claimed = answered ? answered.listed || answered.room : last.current.open
+      const listed = Boolean(answered && (answered.listed || answered.room) && answered.enabled)
+      const claimed = answered ? listed : last.current.open
       if (claimed) pane = { open: true, selected: id }
     }
   }
@@ -171,7 +178,9 @@ export function useBotChatsPane(): BotPane | undefined {
   // lands the app's one Chat list, so a chat of a bot's opens beside that list like any other.
   const layout = useChatLayout()
   const { pathname, state } = useLocation()
-  const id = matchPath("/c/:id", pathname)?.params.id
+  // Read only where this lane is the one that could claim it: under the new UX there is no bot's list
+  // on screen, so a chat opened there costs this device no read at all.
+  const id = layout === "v1" ? matchPath("/c/:id", pathname)?.params.id : undefined
   // A bot's own screen, and everything the list opens over it: the splat matches the bare address
   // too, so one pattern answers every address under a bot.
   const own = matchPath("/b/:profileId/*", pathname)
@@ -180,7 +189,7 @@ export function useBotChatsPane(): BotPane | undefined {
   // read off the one place each is built, so a renamed address cannot leave Main unselected.
   const atList = Boolean(
     matchPath(botMainPath(":profileId"), pathname) ||
-      matchPath(botChatsPath(":profileId"), pathname),
+    matchPath(botChatsPath(":profileId"), pathname),
   )
   // Tagged with the id it ran for, since a new id still sees the last answer for a moment.
   const read = useLiveQuery(async () => {

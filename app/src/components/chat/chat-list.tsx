@@ -137,7 +137,7 @@ export function ChatList({
   // is in flight here too, and only the poll can say so.
   const runs = useAllLiveRuns()
   // A room is made on a Host that advertises it, so the control is offered only where it can be used
-  // — the same rule the legacy layout's Rooms section keeps (ADR 0129).
+  // — the rule every list of the app's keeps (ADR 0129).
   const canMakeRoom = useCanMakeRoom()
   const now = useNow()
   // From the laptop width up the list has room for the field to stand in the bar, and the foot draws no
@@ -147,18 +147,14 @@ export function ChatList({
   // The pill narrows first and the search narrows what it kept, so the two emptinesses stay apart: a pill
   // that holds nothing says its own sentence, and a pill whose rows the words miss says the search's.
   // The runs switch takes the runs out of the rows first, so what the pill and the search see is the
-  // list without them at all: a hidden run is no row of All and no match of a search (G6).
+  // list without them at all: a hidden run is no row of All and no match of a search (ADR 0182).
+  const runsOn = routineRuns?.on
   const kept = useMemo(
-    () => filterChatRows(shownRuns(rows, routineRuns?.on ?? true), filter, marks),
-    [rows, filter, marks, routineRuns?.on],
+    () => filterChatRows(runsOn === undefined ? rows : shownRuns(rows, runsOn), filter, marks),
+    [rows, filter, marks, runsOn],
   )
   const shown = useMemo(() => chatList(kept, query, clock), [kept, query, clock])
-  const empty =
-    kept.length === 0
-      ? emptyOf(filter)
-      : shown.length === 0
-        ? "No chats match."
-        : null
+  const empty = kept.length === 0 ? emptyOf(filter) : shown.length === 0 ? "No chats match." : null
 
   // A row opens its conversation over this list: a push from the list's own screen, so the list stays
   // the rung behind it. Where an item already stands beside the list the press replaces it instead —

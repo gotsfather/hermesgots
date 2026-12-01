@@ -102,7 +102,9 @@ const pinSwitch = () => find("[data-chat-pin] [role=switch]")
 const archiveButton = () => find("[data-chat-archive]")
 /** Whether a switch is shut, whichever way the component says so. */
 const shut = (element: Element | null) =>
-  Boolean(element && (element.hasAttribute("disabled") || element.getAttribute("data-disabled") !== null))
+  Boolean(
+    element && (element.hasAttribute("disabled") || element.getAttribute("data-disabled") !== null),
+  )
 
 test("a bot's chat draws no way to its list and no menu in its bar", async () => {
   await seed()
@@ -182,7 +184,10 @@ test("the sheet's switch mutes the chat, and unmutes it again", async () => {
     await until(async () => (await db.conversations.get(CHAT))?.muted === true, "the chat muted")
     await settle()
     await click(find('[role="switch"]'))
-    await until(async () => (await db.conversations.get(CHAT))?.muted === undefined, "unmuted again")
+    await until(
+      async () => (await db.conversations.get(CHAT))?.muted === undefined,
+      "unmuted again",
+    )
   })
 })
 
@@ -256,11 +261,7 @@ test("an archived chat's sheet draws no Pin, only its name, its mute and Unarchi
     await until(async () => Boolean(sheet()), "the chat's settings")
     await until(async () => Boolean(archiveButton()), "the way back")
     assert.equal(archiveButton()?.textContent, "Unarchive", "drawn, naming what the press does")
-    assert.equal(
-      findAll('[role="switch"]').length,
-      1,
-      "one switch: the mute, and no pin beside it",
-    )
+    assert.equal(findAll('[role="switch"]').length, 1, "one switch: the mute, and no pin beside it")
     assert.equal(
       missing("[data-chat-pin]"),
       true,
@@ -386,8 +387,8 @@ test("the cap is five across every bot", async () => {
   const seedBots = async (rows: Conversation[]) => {
     localStorage.clear()
     // A bot's chat, its sheet and Main's own bar are Bot Chat v1's screens, so the file draws that
-  // layout: under the new UX a Main is a chat like any other and its way back is the Chat list.
-  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+    // layout: under the new UX a Main is a chat like any other and its way back is the Chat list.
+    await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
     await db.profiles.clear()
     await db.profiles.bulkPut([bot, other, third])
     await db.messages.clear()
@@ -449,6 +450,61 @@ test("the cap is five across every bot", async () => {
   assert.equal((await db.conversations.get(SIXTH))?.pinned, true, "the chat is pinned")
 })
 
+/**
+ * A bot turned off is hidden from every list, but its chats are still on the device — and a pin on one
+ * of them is still a pin the app holds. Counting only the bots the lists draw would free those slots
+ * the moment a bot was switched off, so a reader could pin five more of another bot and then turn the
+ * first back on into a book of ten, with every new pin refused. The book counts every bot's rows.
+ */
+test("a bot turned off still holds the pins its chats wear", async () => {
+  const off = botProfile("chat-settings-off", { id: "bot-off", botId: "bot-off", name: "Off" })
+  const pinnedRow = (id: string, profileId: string, at: number): Conversation =>
+    chatRow({
+      id,
+      profileId,
+      title: `A chat of ${profileId}`,
+      hermesSessionId: `s-${id}`,
+      createdAt: 1,
+      updatedAt: at,
+      changedAt: at,
+      pinned: true,
+      pinnedAt: at,
+    })
+  localStorage.clear()
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([bot, { ...off, disabled: true }])
+  await db.messages.clear()
+  await db.conversations.clear()
+  await db.conversations.bulkPut([
+    ...[0, 1, 2, 3, 4].map((n) => pinnedRow(`c-off-${n}`, off.id, 20 + n)),
+    chatRow({ updatedAt: 30 }),
+  ])
+  globalThis.fetch = async () => json({})
+  await mount(screen(), async () => {
+    await until(async () => Boolean(titlePress()), "the chat's bar")
+    await click(titlePress())
+    await until(async () => Boolean(sheet()), "its settings")
+    await until(
+      async () => shut(pinSwitch()),
+      "the switch shut: the bot's five pins are the app's, though it is turned off",
+    )
+    assert.ok(
+      findText("[data-chat-pin]", "Five pins is the most the app holds. Unpin one to make room."),
+      "and the line says what has to happen first",
+    )
+  })
+  // The writer counts the same book, so the switch is not the only thing standing in the way.
+  assert.equal(await setPinned(CHAT, true), false, "and the write behind the switch is refused")
+  // Turning the bot back on finds the book exactly as full as it was: nothing was freed meanwhile.
+  await db.profiles.update(off.id, { disabled: undefined })
+  assert.equal(
+    await setPinned(CHAT, true),
+    false,
+    "a bot turned on again frees no pin it never lost",
+  )
+})
+
 test("Delete asks first, and takes the chat away only when answered", async () => {
   await seed()
   globalThis.fetch = async () => json({})
@@ -489,7 +545,10 @@ test("a project session's header opens the sheet that held its menu, and has no 
       "the header to name the first repository and count the rest",
     )
     await click(titlePress())
-    await until(async () => Boolean(findText("[role=dialog]", "Edit session")), "the session's settings")
+    await until(
+      async () => Boolean(findText("[role=dialog]", "Edit session")),
+      "the session's settings",
+    )
     assert.deepEqual(
       [...findAll("[data-session-repos] span.truncate")].map((row) => row.textContent),
       ["gots/app", "gots/docs", "gots/site"],
@@ -511,12 +570,22 @@ test("a project session's header opens the sheet that held its menu, and has no 
  * archive and no delete, because there is nothing a press on it opens.
  */
 test("Main is offered no name, no pin, no archive and no sheet at all", async () => {
-  await seed({ id: "main-1", title: "Bot Chat", main: true, updatedAt: 11, hermesSessionId: "s-main" })
+  await seed({
+    id: "main-1",
+    title: "Bot Chat",
+    main: true,
+    updatedAt: 11,
+    hermesSessionId: "s-main",
+  })
   globalThis.fetch = async () => json({})
   await mount(screen("main-1"), async () => {
     await until(async () => Boolean(find('[data-slot="header-title"]')), "Main's bar")
     assert.equal(missing("[data-chat-settings-open]"), true, "no press that opens an Edit sheet")
-    assert.equal(missing("[data-chat-name]"), true, "no name field: the host's title is not ours to write")
+    assert.equal(
+      missing("[data-chat-name]"),
+      true,
+      "no name field: the host's title is not ours to write",
+    )
     assert.equal(missing("[data-chat-pin]"), true, "no pin: Main stands where it stands")
     assert.equal(missing("[data-chat-archive]"), true, "and no way to put it away")
     absentText("button", "Delete chat")

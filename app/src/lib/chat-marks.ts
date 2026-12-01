@@ -20,13 +20,15 @@ import { listingChats, readBotsChats, seatedRoomRows } from "./chat-rows"
 import { hasServer, serverConfig } from "./connection"
 import {
   db,
-  listEnabledProfiles,
+  listProfiles,
   updateConversation,
   type Conversation,
+  type Profile,
   type Room,
 } from "./db"
 import { hasPluginFeature, hostAnswered, setSessionArchived } from "./hermes"
-import { readRoomNeeds, useRoomNeeds } from "./room"
+import { noteFailure } from "./report"
+import { readRoomNeeds, useRoomNeeds, type RoomNeedsRow } from "./room"
 import { seatingBots } from "./rooms"
 import { syncChatsOf } from "./sync"
 
@@ -42,7 +44,7 @@ import { syncChatsOf } from "./sync"
  * The cap is held here and not only by the switch that offers it (`pinSwitchOf`): a switch is one way
  * in, and a pin written straight through this function — by a screen, a queue, or a caller this build
  * has not written yet — would spend a slot the app has not got. The cap is one book of pins over every
- * bot the app draws, so a sixth pin is refused whatever bot or list it was pressed in (G11); a pin
+ * bot the app draws, so a sixth pin is refused whatever bot or list it was pressed in (ADR 0182); a pin
  * already made is no sixth and is never taken away, so a device that holds more than five keeps every
  * one of them and only new pins are refused.
  */
@@ -52,7 +54,7 @@ export async function setPinned(id: string, on: boolean): Promise<boolean> {
   // ever the wire's way of saying "no pin", never this device's (`sync.ts` spells it there).
   const marks = on ? { pinned: true, pinnedAt: now } : { pinned: undefined, pinnedAt: undefined }
   const row = await db.conversations.get(id)
-  // A bot's Main is not the reader's to mark (G2): it stands where it stands on every surface, so the
+  // A bot's Main is not the reader's to mark (ADR 0182): it stands where it stands on every surface, so the
   // press is refused here rather than only by the switch that offers it.
   if (row?.main) return false
   // A row that already carries its pin is no sixth: the app may hold more than five pins from before
@@ -93,7 +95,7 @@ export async function setArchived(id: string, on: boolean): Promise<boolean> {
     ? { archived: true, pinned: undefined, pinnedAt: undefined }
     : { archived: undefined }
   const row = await db.conversations.get(id)
-  // Main is never put away, on any Host (G2): nothing is written on the row and nothing is asked of
+  // Main is never put away, on any Host (ADR 0182): nothing is written on the row and nothing is asked of
   // the Host, so no press can leave a bot without the conversation its screen opens on. An
   // **unarchive** is always allowed, though: a device that put a Main away before the plugin's flag
   // reached it would otherwise be stranded under the Archived pill, with no list that could bring
@@ -142,9 +144,47 @@ async function writeSessionArchive(row: Conversation, on: boolean): Promise<bool
     await setSessionArchived(config, row.id, on)
     return false
   } catch (error) {
-    // Away, or a Host from before the route: the mark on the row above is what this device reads.
-    return hostAnswered(error) && error.status === 409
+    // A 409 is the one failure that is an answer about the row, and the caller takes the mark back.
+    if (hostAnswered(error) && error.status === 409) return true
+    // Away, or a Host from before the route: the mark on the row above is what this device reads, and
+    // the failure is noted rather than swallowed, so a plugin that stops answering is still seen.
+    noteFailure("Archiving the session on its host", error)
+    return false
   }
+}
+
+/** The book's record half: the bots this device holds, and the rows of theirs that are pins. */
+interface PinBook {
+  bots: Profile[]
+  rows: ChatListRow[]
+}
+
+/**
+ * The chats that are pins, over every bot this device holds — the half of the book that is a record.
+ *
+ * A book is `pinned && !archived` rows, so the pins are what a listing pass is asked of, not every chat
+ * on the device: one read of the records, narrowed to the pins, and only a pin no list would draw
+ * (one nothing was said in, with no draft holding it) is dropped. No tail is read: a pin and its
+ * archive mark are on the record.
+ *
+ * Every bot, not only the ones the lists draw: a bot turned off is hidden and its pins are not —
+ * counting those as free would let a reader pin five more of another bot and turn the first back on
+ * into a book of ten, with every new pin refused from then on.
+ */
+async function readPinBook(): Promise<PinBook> {
+  const bots = await listProfiles()
+  const held = await readBotsChats(bots.map((bot) => bot.id))
+  const pins = await listingChats(held.filter((chat) => chat.pinned && !chat.archived))
+  return { bots, rows: pins.map((chat) => chatRowOf(chat)) }
+}
+
+/**
+ * The whole book: the pinned chats and the rooms the bots' rosters seat, which is the composition both
+ * the switch that offers a pin and the write that makes it read — one book, so the two cannot count
+ * different pins.
+ */
+function bookOf(book: PinBook, rooms: readonly RoomNeedsRow[]): ChatListRow[] {
+  return pinsOf([...book.rows, ...seatedRoomRows(rooms, book.bots)])
 }
 
 /**
@@ -152,20 +192,12 @@ async function writeSessionArchive(row: Conversation, on: boolean): Promise<bool
  * count: a pin already made is no sixth, so a book holding five with this row among them still has
  * room for the pin it has.
  *
- * The book is every enabled bot's rows — the chats each list draws and the rooms their rosters seat,
- * `chat-rows.ts` owning both halves — counted as the switch counts them, an archived pin being no pin
- * (`pinsOf`). One book and not one list's: the pinned band is read as one glance across every bot
- * (G11), so the same five bound the whole app.
+ * One book and not one list's: the pinned band is read as one glance across every bot (ADR 0182), so the
+ * same five bound the whole app.
  */
 async function hasRoomForPin(exceptId: string): Promise<boolean> {
-  const bots = await listEnabledProfiles()
-  const rooms = await readRoomNeeds()
-  const chats = await listingChats(await readBotsChats(bots.map((bot) => bot.id)))
-  const rows = [
-    ...chats.map((chat) => chatRowOf(chat)),
-    ...seatedRoomRows(rooms, bots),
-  ].filter((drawn) => drawn.id !== exceptId)
-  return pinsOf(rows).length < PIN_LIMIT
+  const book = bookOf(await readPinBook(), await readRoomNeeds())
+  return book.filter((row) => row.id !== exceptId).length < PIN_LIMIT
 }
 
 /**
@@ -195,17 +227,12 @@ async function markRoom(
 /**
  * The app's book of pins — the chats, a routine's run among them, and the rooms the enabled bots'
  * rosters seat — which is what the cap is counted over: one book across every bot, whichever list a
- * row is drawn in (G11). `undefined` until every read has answered, and that answer is what a sheet
+ * row is drawn in (ADR 0182). `undefined` until every read has answered, and that answer is what a sheet
  * reads a switch by: a book read as empty would offer a sixth pin over one already holding five.
  */
 export function usePinsInApp(): ChatListRow[] | undefined {
   const rooms = useRoomNeeds()
-  const held = useLiveQuery(async () => {
-    const bots = await listEnabledProfiles()
-    const chats = await listingChats(await readBotsChats(bots.map((bot) => bot.id)))
-    // The record alone is enough: a row's marks are on it, and no tail is read for a count.
-    return { bots, rows: chats.map((chat) => chatRowOf(chat)) }
-  }, [])
+  const held = useLiveQuery(readPinBook, [])
   if (!held || !rooms) return undefined
-  return pinsOf([...held.rows, ...seatedRoomRows(rooms, held.bots)])
+  return bookOf(held, rooms)
 }

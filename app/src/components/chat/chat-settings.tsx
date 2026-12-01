@@ -122,7 +122,7 @@ function PinRow({ chat }: { chat: Conversation }) {
  * and its archive are still the reader's own marks, drawn on any Host. A **run** keeps the name and the
  * mute a chat has, and a chat keeps everything else. A bot's **Main** keeps its mute alone: its title is
  * the Host's, its place is permanent, and nothing on any surface renames, pins, archives or deletes it
- * (G2). A project session is edited here too, on `code`: the repositories it works in,
+ * (ADR 0182). A project session is edited here too, on `code`: the repositories it works in,
  * and its own resolve, discard and delete beside the name, mute and pin; it is never archived, since
  * discarding is its way of being put away. The bot's own mute and delete stay on its settings page.
  */
@@ -166,7 +166,7 @@ export function ChatSettings({
 }) {
   const room = Boolean(chat.room)
   // A bot's Main is the host's record with the host's title: it may not be renamed, pinned, archived or
-  // deleted from any surface (G2), so the sheet opens with none of those on it. Its mute stays — what a
+  // deleted from any surface (ADR 0182), so the sheet opens with none of those on it. Its mute stays — what a
   // reader says about Main's notifications is still theirs.
   const main = Boolean(chat.main)
   // A room's writes are its Host's, and a control that can only come back refused is worse than none.

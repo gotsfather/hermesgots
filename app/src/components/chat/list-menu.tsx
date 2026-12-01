@@ -1,6 +1,6 @@
 /**
  * The list's own options, behind the three-dot its bar trails: today one switch, which says whether a
- * routine's run is a row of the list (G6).
+ * routine's run is a row of the list (ADR 0182).
  *
  * Every other bar spends its trailing slot on a link to one screen, so this is a control of a
  * different kind and it has to read as one: the menu item is a check item rather than an action, so a
@@ -30,7 +30,6 @@ export function ListMenu({
   runs,
   onRuns,
 }: {
-  /** Whether a routine's run is drawn as a row, which is the switch's state. */
   runs: boolean
   /** The write the press makes: the account's, through the appearance clock. */
   onRuns: (runs: boolean) => void

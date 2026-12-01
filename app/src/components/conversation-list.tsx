@@ -388,16 +388,15 @@ export function ConversationList({
   const meetings = useMeetingsEnabled()
   const canvas = useCanvasEnabled()
   // The layout this device draws (`chat-layout.ts`, ADR 0182): `chats` is the app's own front door and
-  // `v1` is today's UX frozen. Nothing is drawn until the switch answers, so a device is never drawn
-  // under the other layout for a frame — no Chat row that is about to go, no Bots that are about to
-  // arrive.
+  // `v1` is today's UX frozen. The rows the layout gates (`open`) are drawn only once it answers, so a
+  // device is never drawn under the other layout for a frame — no Chat row that is about to go, no
+  // Bots that are about to arrive — while the rows no layout gates draw at once.
   const appLayout = useChatLayout()
   // The Charm is the charm's own timeline: its row needs a paired charm **and** Developer Settings'
   // Charm switch on, and draws nothing until both have answered. The screen keeps its own refusal
   // for a bot whose host cannot take takes, which is a thing to say and not a row to leave out.
   const charmLinked = usePairedCharm() !== null
   const charmEnabled = useCharmEnabled() === true
-  // This device's lab switches, which decide what is drawn.
   const gates: Record<SidebarLab, boolean> = {
     canvas: canvas === true,
     meetings: meetings === true,
@@ -541,7 +540,7 @@ export function ConversationList({
         <Separator className="mx-1 my-3 data-horizontal:w-auto" />
         <Waiting onNavigate={onNavigate} collapsed={collapsed} />
         {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
-            through Settings alone (G12), so the section is drawn under the frozen layout only. */}
+            through Settings alone (ADR 0182), so the section is drawn under the frozen layout only. */}
         {appLayout === "v1" && <Bots onNavigate={onNavigate} collapsed={collapsed} />}
       </div>
 

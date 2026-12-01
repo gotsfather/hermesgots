@@ -8,13 +8,16 @@
  * what keeps an edit made with a lab off, or under the other layout, from dropping that row out of
  * the account's record.
  *
- * The icons are the drawing component's, so this holds no JSX and imports nothing:
- * `scripts/test-sidebar-layout.mjs` runs it as a pure rule.
+ * The icons are the drawing component's, so this holds no JSX and imports nothing at all — a lint rule
+ * holds it to that, and `scripts/test-sidebar-layout.mjs` runs it as a pure rule.
  */
-/** The two layouts a row can be a screen of, by the names `chat-layout.ts` gives them. Restated here
- * because this table imports nothing at all (`scripts/test-sidebar-layout.mjs` loads it through
- * Node's type stripping, which resolves no path alias): a third layout is a `pnpm typecheck` failure
- * wherever the two are compared, which is the same guard the named union gives every other reader. */
+
+/**
+ * The two layouts a row can be a screen of, by the names `chat-layout.ts` gives them. Restated here
+ * rather than imported, since this table imports nothing: a third layout has to be added to this
+ * union by hand, and nothing would fail to compile without it — the rows gated to it would simply
+ * draw under neither name until it was.
+ */
 export type SidebarLayoutName = "chats" | "v1"
 
 /** The lab switches a row can need. `canvas` is also what a pin needs, since a pin is a canvas. */
@@ -37,7 +40,7 @@ interface SidebarGate {
  * Today's sidebar, top to bottom: the one place the features, their labels and their order live.
  * `end` is the address being the whole screen, so an address under it is no row of this one.
  *
- * The Chat row sits between Projects and Code (G3): it opens the app's one list of every bot's chats
+ * The Chat row sits between Projects and Code (ADR 0182): it opens the app's one list of every bot's chats
  * and rooms, has no counterpart under Bot Chat v1 (whose sidebar carries the bots instead), and so is
  * the one row gated to a layout. It keeps its id and its place in the account's record whatever
  * layout a device draws, since the record is the account's rather than a layout's.

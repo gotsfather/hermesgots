@@ -22,11 +22,13 @@
  * A room is one of these rows, drawn by the same rule: it is nobody's bot, so it wears its members'
  * pictures in the face's place and says the last message received in it, and while its own log ends
  * asking the reader for something its line is that sentence, in the warning tone, because the line is
- * where the room's own screen says it too (ADR 0115, ADR 0126).
+ * where the room's own screen says it too (ADR 0115, ADR 0126). The cluster **is** a room's disc, so
+ * no state takes it: a chat's alert has a bot's face to move to the corner and a room has none, and a
+ * room says what it needs in words — the warning line is the whole of its wait.
  *
- * Where the row leads is the caller's (`link`) and not the row's: a bot's list opens the chat tagged
- * with the bot whose lane the shell keeps, and a list standing for the app opens it tagged with the
- * list it came from.
+ * Where the row leads is the caller's (`link`) and not the row's, and the press is tagged with the bot
+ * the row carries — the one a bot's list keeps a lane for, and the one the app's one list names when
+ * it draws rows of many bots.
  */
 import type { ReactNode } from "react"
 import { CircleAlertIcon, RotateCcwClockIcon } from "lucide-react"
@@ -39,7 +41,6 @@ import { chatAge, type BotListRow } from "@/lib/chat-list"
 import type { LiveRunStatus } from "@/lib/hermes"
 import { isUnread, runInFlight } from "@/lib/session-work"
 
-/** Where a row's press goes: the address, the entry it carries, and whether it replaces what is open. */
 export interface ChatRowPress {
   to: string
   /** The entry the shell reads, which is how a lane is kept while the row loads. */
@@ -76,8 +77,12 @@ export function BotChatRow({
   link: ChatRowPress
 }) {
   const working = runInFlight(live, { streaming: row.streaming, waiting: Boolean(row.needs) })
-  /** What the row is doing, where it is doing something: the disc is this state's, not the face's. */
-  const state = row.routine ? (
+  /**
+   * What the row is doing, where it is doing something: the disc is this state's, not the face's. A
+   * room has no disc to take — its members' cluster stands there whatever the room is doing — so its
+   * wait is said in the warning line alone.
+   */
+  const state = row.room ? undefined : row.routine ? (
     <RotateCcwClockIcon />
   ) : row.needs ? (
     <CircleAlertIcon />
@@ -86,7 +91,7 @@ export function BotChatRow({
   ) : undefined
   return (
     <ItemRow
-      icon={state ?? icon ?? <Bot id={row.bot.botId} label={row.bot.name} className="size-[85%]" />}
+      icon={state ?? icon ?? <Bot id={row.bot.botId} label={row.botLabel} className="size-[85%]" />}
       avatar={
         row.room ? (
           <RoomFaces shown={row.room.shown} more={row.room.more} label={row.room.names} />
@@ -95,7 +100,7 @@ export function BotChatRow({
       // The face moves to the corner wherever a state has taken the disc, so the row never loses the
       // bot it is of; a room's corner stays bare, since its cluster is already nobody's one face.
       botId={!row.room && state ? row.bot.botId : undefined}
-      botName={row.bot.name}
+      botName={row.botLabel}
       tone={row.room ? undefined : row.needs ? "warning" : "muted"}
       unread={isUnread(row.at, mark)}
       selected={selected}

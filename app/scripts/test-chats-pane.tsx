@@ -223,6 +223,69 @@ test(
 )
 
 /**
+ * A chat of a bot this device has turned off: its row is no row of the Chat list, since the list reads
+ * the bots it shows (`listEnabledProfiles`). A chat reached another way — a notification, a reload —
+ * must not raise that list's lane over a chat the lane would not draw, so the chat stands whole.
+ */
+test(
+  "the Chat lane claims no chat of a bot this device has turned off",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    await db.profiles.update(alpha.id, { disabled: true })
+    await mount(screen(`/c/${CHATS[0].id}`), async () => {
+      await until(async () => Boolean(find('[data-slot="header-title"]')), "the chat")
+      assert.equal(missing(LANE), true, "no list beside a chat that list does not draw")
+      assert.equal(missing(EMPTY), true, "and no lane asking for one")
+      assert.equal(
+        wordsOf(find(`${ITEM} [data-slot="header-title"]`)),
+        "Trip",
+        "the chat stands whole",
+      )
+    })
+  }),
+)
+
+/**
+ * A room opened at split width: the app's one Chat list holds it as a row, so that list stands in the
+ * lane beside it — and a screen whose list is already on screen keeps no way back to it. The bot's own
+ * list is no screen of this layout, so asking only for that pane answers nothing here.
+ */
+test(
+  "a room beside the Chat list draws no back control",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    await db.conversations.put({
+      id: "den",
+      profileId: alpha.id,
+      title: "The Den",
+      hermesSessionId: "gots-den",
+      createdAt: 5,
+      updatedAt: 5,
+      changedAt: 5,
+      room: {
+        id: "room-den",
+        members: [{ memberId: "m-a", profile: "alpha", handle: "alpha", displayName: "Alpha" }],
+      },
+    })
+    await mount(screen("/c/den"), async () => {
+      await until(async () => laneTitle() === "Chat", "the Chat list standing beside the room")
+      await until(
+        async () => wordsOf(find(`${ITEM} [data-slot="header-title"]`)) === "The Den",
+        "the room in the item lane",
+      )
+      // The room's own pane read answers a beat after the shell's, so the control's absence is waited
+      // for rather than read off the frame the title lands on.
+      await until(
+        async () => !find('[data-slot="header-leading"] button[aria-label^="Back to "]'),
+        "the room's bar to drop the way back onto a list already on screen",
+      )
+    })
+  }),
+)
+
+/**
  * At one pane there is nothing to keep beside: `/chat` is the screen, drawn whole, with no lane and
  * nothing asking for a chat — the list the address has always drawn.
  */
@@ -266,8 +329,16 @@ test(
     // The new UX: the bot's list address is no screen of this layout, so it lands the Chat list.
     await mount(app(`/b/${alpha.id}/sidechats`), async () => {
       await until(async () => path() === "/chat", "the Chat list the address lands")
-      assert.equal(nav(), "REPLACE:/chat", "stepped onto it, so back is not the bot's address again")
-      assert.equal(missing('[data-slot="side-chats-button"]'), true, "and no Side Chat List is drawn")
+      assert.equal(
+        nav(),
+        "REPLACE:/chat",
+        "stepped onto it, so back is not the bot's address again",
+      )
+      assert.equal(
+        missing('[data-slot="side-chats-button"]'),
+        true,
+        "and no Side Chat List is drawn",
+      )
     })
     // A bot with no Main at all lands the same list: there is nothing to open, and the app's own list
     // is the screen a reader can use.

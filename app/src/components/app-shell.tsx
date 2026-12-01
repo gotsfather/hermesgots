@@ -19,6 +19,7 @@ import { DrawerContext } from "@/components/drawer-context"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useForgetOpenCanvas } from "@/lib/canvas-open"
+import { CHATS_PATH } from "@/lib/chat-layout"
 import { prefersReducedMotion, useLarge, useWide } from "@/lib/media"
 import { depth } from "@/lib/nav"
 import {
@@ -224,7 +225,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
       }
     : chats
       ? {
-          screen: "/chat",
+          screen: CHATS_PATH,
           open: chats.open,
           itemKey: chats.selected,
           node: <ChatsPane pane={chats} />,

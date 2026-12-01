@@ -25,6 +25,7 @@ import { MemoryRouter } from "react-router"
 import { AppRoutes } from "@/App"
 import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
+import { backPathOf } from "@/lib/chat-layout"
 import { db } from "@/lib/db"
 import { markRead } from "@/lib/read-marks"
 import { DeveloperSettings } from "@/routes/settings"
@@ -195,13 +196,15 @@ test("the bot's list keeps an address of its own", async () => {
 })
 
 test("a chat leads back to its own layout's list", async () => {
-  const back = () => find('button[aria-label="Back to Mainly"]')
+  // The control is worded by the list it lands on: under Bot Chat v1 that list is the bot's, so it
+  // names the bot; under the new UX it is the app's one Chat list, which belongs to no bot.
+  const back = (label: string) => find(`button[aria-label="${label}"]`)
   // Bot Chat v1: the bot's Side Chat List, at its own address.
   await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${SIDE}`), async () => {
-    await until(async () => Boolean(back()), "the chat's way back")
-    await click(back())
+    await until(async () => Boolean(back("Back to Mainly")), "the chat's way back")
+    await click(back("Back to Mainly"))
     await until(async () => path() === `/b/${bot.id}/sidechats`, "the list the chat stands in")
     assert.equal(
       nav(),
@@ -213,11 +216,40 @@ test("a chat leads back to its own layout's list", async () => {
   await seed([mainRow(), sideRow()], { layout: "chats" })
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${SIDE}`), async () => {
-    await until(async () => Boolean(back()), "the chat's way back")
-    await click(back())
+    await until(async () => Boolean(back("Back to Chat")), "the chat's way back")
+    assert.equal(
+      missing('button[aria-label="Back to Mainly"]'),
+      true,
+      "worded by the list it lands on, which is no bot of its own here",
+    )
+    await click(back("Back to Chat"))
     await until(async () => path() === "/chat", "the Chat list the chat stands in")
     assert.equal(nav(), "REPLACE:/chat", "stepped onto the app's own list")
   })
+})
+
+test("the way back lands on the list its layout draws, and nowhere until it answers", async () => {
+  // Which list the control lands on is the layout's answer — the bot's own under Bot Chat v1, the
+  // app's one under the new UX — so a control drawn before that answer would name a list the device
+  // may not have. Main names no list at all, in either layout (`drawsMain`).
+  assert.equal(
+    backPathOf(undefined, bot.id, false),
+    undefined,
+    "no list, and so no control, until the layout answers",
+  )
+  assert.equal(backPathOf("chats", bot.id, false), "/chat", "the app's one Chat list under chats")
+  assert.equal(
+    backPathOf("v1", bot.id, false),
+    `/b/${bot.id}/sidechats`,
+    "the bot's own Side Chat List under v1",
+  )
+  assert.equal(backPathOf("v1", bot.id, true), undefined, "and Main is no rung of a list")
+  assert.equal(
+    backPathOf("chats", bot.id, true),
+    "/chat",
+    "while under chats a Main is a chat with the list beside it, as `drawsMain` says",
+  )
+  assert.equal(backPathOf("chats", undefined, false), undefined, "a screen of no bot names none")
 })
 
 test("Main is where a bot opens, so nothing leads back from it", async () => {
@@ -292,7 +324,11 @@ test("a device that kept the flat flag lands on the new UX, and the page offers 
   globalThis.fetch = async () => json({})
   await mount(app(`/b/${bot.id}`), async () => {
     await until(async () => path() === `/c/${MAIN}`, "the bot's Main")
-    assert.equal(nav(), `REPLACE:/c/${MAIN}`, "the stored flag hands the address to no other screen")
+    assert.equal(
+      nav(),
+      `REPLACE:/c/${MAIN}`,
+      "the stored flag hands the address to no other screen",
+    )
     assert.ok(
       missing('[data-slot="side-chats-button"]'),
       "and Main is a chat with the Chat list beside it, not a bot's entry with a control onto a list",

@@ -52,7 +52,7 @@ export interface Settings {
    */
   sidebarLayout?: SidebarLayoutRecord
   /**
-   * Whether a routine's run is a row of the app's one list (G6). Shown by default, and it follows the
+   * Whether a routine's run is a row of the app's one list (ADR 0182). Shown by default, and it follows the
    * account like the switches above rather than staying on this device: every device draws the same
    * list, so hiding the runs hides them everywhere — the three-dot on the Chat list's bar is its only
    * control.
@@ -1667,8 +1667,8 @@ db.version(22).stores({ prompts: "id" })
  * and syncs, can carry them. Dexie v23 takes them out of every row, and each save takes them out
  * again — a save re-puts the row it reads, so without that a dead key would outlive its screen.
  * `botThreads` and `legacyChat` are the old layout switches: bot threads became the default, and the
- * flat chat list is gone — the layout it named came back as Bot Chat v1 under a key of its own
- * (`botChatV1`), so a row that still says `legacyChat` says nothing and is shed the same way.
+ * flat chat list is gone — `botChatV1` names today's UX, the one `legacyChat` never named — so a row
+ * that still says `legacyChat` says nothing and is shed the same way.
  * `chatNext` is the chat screen's old switch: a chat now opens on chat-next whenever its bot can be
  * called, so a row that still says `chatNext` decides nothing. `chatThreads` and its clock are the
  * account's old "may a bot start a thread" record: a chat is a plain chat now, so the pair decides
@@ -2085,9 +2085,9 @@ db.version(56).upgrade((tx) =>
 /**
  * v57: the flat chat list is deleted, so the switch that drew it is retired. Nothing reads
  * `legacyChat` any more — a device that turned it on lands on the app's new UX like every other, and
- * the layout it named came back as Bot Chat v1 under a key of its own — and leaving the key behind
- * would keep a dead switch on every save and every account record that adopted this device's
- * appearance. The key goes, and a later save would take it anyway. No store moves.
+ * `botChatV1` names that UX, the one `legacyChat` never did — and leaving the key behind would keep a
+ * dead switch on every save and every account record that adopted this device's appearance. The key
+ * goes, and a later save would take it anyway. No store moves.
  */
 db.version(57).upgrade((tx) =>
   tx
