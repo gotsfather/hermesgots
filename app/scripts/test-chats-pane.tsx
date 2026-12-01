@@ -1,0 +1,240 @@
+/**
+ * The Chat list at the split width: the list keeps its lane and the item lane asks for one.
+ *
+ * The app's one list of every bot's chats (G3) is a list like any other, so where the width holds two
+ * panes it stands in the list's 412px lane and the item lane says what is missing — "Pick a chat" —
+ * until a row is opened. A row's press is tagged with the list it came from (`state.chats`), which is
+ * how the Chat lane claims it: a chat of either bot opens beside *this* list and not the one bot's
+ * own, and a second press takes the place of the first rather than stacking above it, so a step back
+ * from it is still the list.
+ *
+ * A code session is a chat's address too, which is why the last case opens one: the pane is Code's,
+ * asked before the Chat lane, and the list beside the session is Code's rather than every bot's chats.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { MemoryRouter, Route, Routes } from "react-router"
+
+import { AppShell } from "@/components/app-shell"
+import { db } from "@/lib/db"
+import { ChatPage } from "@/routes/chat"
+import { ChatsPage } from "@/routes/chats"
+
+import {
+  atWidth,
+  botProfile,
+  click,
+  find,
+  findAll,
+  json,
+  laptop,
+  missing,
+  mount,
+  Nav,
+  nav,
+  Path,
+  path,
+  seedSettings,
+  until,
+  wordsOf,
+} from "./component-kit.tsx"
+
+const alpha = botProfile("shared", {
+  id: "bot-a",
+  botId: "crumb",
+  name: "Alpha",
+  hermesProfile: "alpha",
+  createdAt: 1,
+})
+const beta = botProfile("shared", {
+  id: "bot-b",
+  botId: "bubble",
+  name: "Beta",
+  hermesProfile: "beta",
+  createdAt: 2,
+})
+
+/** A chat of either bot, and a project session that is Code's and no row of the Chat list. */
+const CHATS = [
+  { id: "c-a", profileId: alpha.id, title: "Trip", at: 13 },
+  { id: "c-b", profileId: beta.id, title: "Notes", at: 12 },
+]
+
+/** Two bots with a chat each, a Main that is no row of the merged list, and one code session. */
+async function seed() {
+  await seedSettings({ activeProfileId: alpha.id })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([alpha, beta])
+  await db.conversations.clear()
+  await db.messages.clear()
+  await db.conversations.bulkPut([
+    ...CHATS.map((chat) => ({
+      id: chat.id,
+      profileId: chat.profileId,
+      title: chat.title,
+      titleEdited: true,
+      hermesSessionId: `gots-${chat.id}`,
+      createdAt: chat.at - 2,
+      updatedAt: chat.at,
+      changedAt: chat.at,
+    })),
+    {
+      id: "main-a",
+      profileId: alpha.id,
+      title: "Main",
+      titleEdited: true,
+      main: true,
+      hermesSessionId: "gots-main-a",
+      createdAt: 1,
+      updatedAt: 1,
+      changedAt: 0,
+    },
+    {
+      id: "s-1",
+      profileId: alpha.id,
+      title: "A session",
+      hermesSessionId: "gots-s-1",
+      projectId: "p-1",
+      createdAt: 5,
+      updatedAt: 6,
+      changedAt: 6,
+    },
+  ])
+  await db.messages.bulkPut(
+    CHATS.map((chat) => ({
+      id: `${chat.id}-said`,
+      conversationId: chat.id,
+      role: "user" as const,
+      content: `${chat.title}, said`,
+      status: "done" as const,
+      createdAt: chat.at - 1,
+    })),
+  )
+  globalThis.fetch = async () => json({})
+}
+
+/** The shell over the two addresses this step has: the Chat list and a chat of any bot's. */
+const screen = (entry: string) => (
+  <MemoryRouter initialEntries={[entry]}>
+    <Path />
+    <Nav />
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="chat" element={<ChatsPage />} />
+        <Route path="c/:id" element={<ChatPage slot="route" />} />
+      </Route>
+    </Routes>
+  </MemoryRouter>
+)
+
+const LANE = '[data-slot="list-lane"]'
+const ITEM = '[data-slot="item-lane"]'
+/** The Chat list's empty item lane: the words the reader picked for a pane with nothing in it. */
+const EMPTY = '[data-slot="chats-pane-empty"]'
+const laneClass = () => find(LANE)?.getAttribute("class") ?? ""
+/** The bar the lane wears, which names the list standing in it. */
+const laneTitle = () => wordsOf(find(`${LANE} [data-slot="header-title"]`))
+/** The row a pane's chat is, as the list marks it. */
+const openRow = () => find(`${LANE} ul a[aria-current="page"]`)
+/** A row's press, from the list's own lane. */
+const row = (id: string) => find(`${LANE} ul a[href="/c/${id}"]`)
+
+test(
+  "the list keeps its lane and the item lane asks for one",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    await mount(screen("/chat"), async () => {
+      await until(
+        async () => findAll('[data-slot="chat-rows"] a[href^="/c/"]').length === 2,
+        "the Chat list",
+      )
+      // The list stands in its lane, not the whole screen: the item lane has room to ask.
+      assert.ok(find(LANE), "the Chat list keeps a lane at the split width")
+      assert.match(laneClass(), /\bw-103\b/, "the 412px lane every list of the app's keeps")
+      assert.equal(laneTitle(), "Chat", "and the lane holds the Chat list, named by its own bar")
+      assert.equal(
+        findAll('[data-slot="chat-rows"]').length,
+        1,
+        "the list is drawn once, not twice",
+      )
+      // The item lane says what is missing, in the same shape every empty pane of the app's wears.
+      const empty = find(EMPTY)
+      assert.ok(empty, "the item lane asks for a chat")
+      assert.equal(
+        empty?.closest(ITEM) !== null,
+        true,
+        "the words stand in the item lane rather than the list's",
+      )
+      assert.equal(wordsOf(empty), "Pick a chat", "with the words the reader picked")
+      assert.ok(empty?.querySelector("svg"), "under a chat's mark")
+
+      // A row opens its chat beside this list, as a push from the list's own screen.
+      await click(row(CHATS[0].id))
+      await until(async () => path() === `/c/${CHATS[0].id}`, "the row's own address")
+      assert.equal(nav(), `PUSH:/c/${CHATS[0].id}`, "the row is a step off the list")
+      assert.match(laneClass(), /\bw-103\b/, "and the list keeps its lane beside the chat")
+      assert.equal(
+        wordsOf(find(`${ITEM} [data-slot="header-title"]`)),
+        "Trip",
+        "which stands in the item lane",
+      )
+      assert.equal(laneTitle(), "Chat", "beside the Chat list, not the one bot's own")
+      assert.equal(openRow()?.getAttribute("href"), `/c/${CHATS[0].id}`, "with its row marked open")
+      assert.equal(missing(EMPTY), true, "and the lane no longer asking for a chat")
+
+      // The other bot's chat takes the first's place: two rows are siblings, not steps.
+      await click(row(CHATS[1].id))
+      await until(async () => path() === `/c/${CHATS[1].id}`, "the second row's address")
+      assert.equal(
+        nav(),
+        `REPLACE:/c/${CHATS[1].id}`,
+        "a row pressed beside an open chat replaces it rather than stacking a second",
+      )
+      assert.match(laneClass(), /\bw-103\b/, "the lane stays through the switch")
+      assert.equal(laneTitle(), "Chat", "the other bot's chat opens beside this list, not its own")
+      assert.equal(openRow()?.getAttribute("href"), `/c/${CHATS[1].id}`, "the row now marked open")
+    })
+
+    // Code is asked first, since a session's address is a chat's too: the lane is Code's.
+    await mount(screen("/c/s-1"), async () => {
+      await until(async () => laneTitle() === "Code", "Code's list beside the session")
+      assert.equal(missing(EMPTY), true, "the Chat list's asking lane is no part of a session's")
+      assert.equal(
+        missing(`${LANE} [data-slot="chat-rows"]`),
+        true,
+        "nor are any bot's chats a row beside it",
+      )
+    })
+  }),
+)
+
+/**
+ * At one pane there is nothing to keep beside: `/chat` is the screen, drawn whole, with no lane and
+ * nothing asking for a chat — the list the address has always drawn.
+ */
+test(
+  "a phone draws the Chat list whole, with no lane asking for one",
+  atWidth(390, async () => {
+    localStorage.clear()
+    await seed()
+    await mount(screen("/chat"), async () => {
+      await until(
+        async () => findAll('[data-slot="chat-rows"] a[href^="/c/"]').length === 2,
+        "the Chat list",
+      )
+      assert.equal(missing(LANE), true, "no list lane stands at one pane")
+      assert.equal(missing(EMPTY), true, "and nothing asks for a chat beside the list")
+      assert.equal(
+        wordsOf(find('[data-slot="header-title"]')),
+        "Chat",
+        "the screen is the Chat list",
+      )
+      assert.deepEqual(
+        findAll('[data-slot="chat-rows"] a[href^="/c/"]').map((row) => row.getAttribute("href")),
+        CHATS.map((chat) => `/c/${chat.id}`),
+        "with its rows, as they always drew",
+      )
+    })
+  }),
+)

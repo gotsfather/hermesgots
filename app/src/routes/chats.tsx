@@ -19,20 +19,26 @@
  * rows, so a hidden run is nowhere: not a row of All and no match of a search.
  *
  * The address is reached by URL alone for now: the sidebar's row and the layout switch land in a
- * later step. Its foot **starts** both things, and each asks which bot first: this list draws every
- * bot's chats, so it has no bot to start one of (G8). New chat opens the bot chooser and, once a bot
- * is picked, mints one of that bot's with `beginChat` and opens it at `/c/<id>`, tagged with the bot
- * the way a bot's own list tags it, so the Chat lane holds; New room opens `/new-room` with that bot
- * in the router state, as a bot's list does. Nothing is minted before a pick, and dismissing the
- * chooser starts nothing.
+ * later step. At the split width it is a pair of panes like any list's: this screen is the item lane
+ * and the shell stands the list in its own, so the lane asks for a chat — "Pick a chat" — until a row
+ * is opened, and a row opens its chat beside the list it came from rather than the bot's own (G9).
+ * That claim is the press's tag (`state.chats`) at this step, since a bot's list still draws the
+ * default; the record answers it at the cutover. Its foot **starts** both things, and each asks which
+ * bot first: this list draws every bot's chats, so it has no bot to start one of (G8). New chat opens
+ * the bot chooser and, once a bot is picked, mints one of that bot's with `beginChat` and opens it at
+ * `/c/<id>`, tagged with the bot and this list the way a row's press is, so the Chat lane holds; New
+ * room opens `/new-room` with that bot in the router state, as a bot's list does. Nothing is minted
+ * before a pick, and dismissing the chooser starts nothing.
  */
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
+import { MessageCircleIcon } from "lucide-react"
 import { useNavigate } from "react-router"
 
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
+import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
 import { CHAT_FILTERS, type BotListRow } from "@/lib/chat-list"
 import {
@@ -43,6 +49,7 @@ import {
   saveChatFilter,
   type Profile,
 } from "@/lib/db"
+import { useChatsPane, type FeaturePane } from "@/lib/pane"
 import { quietly } from "@/lib/report"
 import { beginChat } from "@/lib/threads"
 import { useChatFilter } from "@/lib/use-chat-filter"
@@ -66,17 +73,45 @@ const PILLS = CHAT_FILTERS.filter((pill) => pill.key !== "routines")
 
 /**
  * A row's press: its chat's address, tagged with the bot the row carries — the row's own bot, not
- * the one a screen was opened for, since one list draws rows of many bots. `replace` is the list's
- * word about the item already standing beside it.
+ * the one a screen was opened for, since one list draws rows of many bots — and with this list, the
+ * way Code's links tag theirs (`state.chats`): a chat is one address for every screen, so the tag is
+ * what tells the shell the chat opens beside this list rather than the bot's own. `replace` is the
+ * list's word about the item already standing beside it.
  */
 const press = (row: BotListRow, replace: boolean): ChatRowPress => ({
   to: `/c/${row.id}`,
-  state: { bot: row.bot.id },
+  state: { bot: row.bot.id, chats: true },
   replace,
 })
 
-/** The app's one list of chats: every enabled bot's, and the rooms they seat. */
+/**
+ * The app's one list of chats: every enabled bot's, and the rooms they seat. At the split width the
+ * shell draws this list in its lane and this screen is the item lane beside it, where nothing is
+ * picked yet.
+ */
 export function ChatsPage() {
+  return useChatsPane() ? <NoChatOpen /> : <ChatsList />
+}
+
+/** The same list as the lane beside the chat it opened, with that chat's row marked. */
+export function ChatsPane({ pane }: { pane: FeaturePane }) {
+  return <ChatsList selected={pane.selected} beside />
+}
+
+/**
+ * The item lane with nothing picked: the Chat list stands in its lane, and a chat opened from it is
+ * what goes here, so the lane asks for one rather than explaining itself.
+ */
+function NoChatOpen() {
+  return (
+    <EmptyPane icon={MessageCircleIcon} slot="chats-pane-empty">
+      Pick a chat
+    </EmptyPane>
+  )
+}
+
+/** The list itself: the app's one list of chats, as the screen or as the lane beside a chat. */
+function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }) {
   const filter = useChatFilter(FILTER_KEY, PILLS)
   const navigate = useNavigate()
   // The pick the foot's New chat or New room is waiting on: which one, and whether it takes the place
@@ -106,7 +141,10 @@ export function ChatsPage() {
     }
     void beginChat(bot.id)
       .then((chat) =>
-        navigate(`/c/${chat.id}`, { replace: asking.replace, state: { bot: bot.id } }),
+        navigate(`/c/${chat.id}`, {
+          replace: asking.replace,
+          state: { bot: bot.id, chats: true },
+        }),
       )
       .catch(quietly("Starting a chat"))
   }
@@ -136,6 +174,8 @@ export function ChatsPage() {
         // A bot's Main is out of this list: it is the bot's own conversation with its host, reached at
         // the bot's address, never a row of the app's one list (G7).
         rows={answer.rows.filter((row) => !row.main)}
+        selected={selected}
+        beside={beside}
       />
       <BotChooser
         open={Boolean(pending)}

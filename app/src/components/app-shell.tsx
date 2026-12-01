@@ -23,6 +23,7 @@ import { prefersReducedMotion, useLarge, useWide } from "@/lib/media"
 import { depth } from "@/lib/nav"
 import {
   useBotChatsPane,
+  useChatsPane,
   useCodePane,
   useMeetingsPane,
   useProjectsPane,
@@ -35,9 +36,9 @@ import { onChatSwap, type HoldSlot } from "@/lib/chat-hold"
 import { PaneTransition } from "@/components/pane-transition"
 
 /**
- * A list kept on screen beside what it opened: a bot's chats beside the chat they opened, or Code's
- * sessions, the projects, the meetings, or research missions beside one (where `useSplit` says
- * there is room). `screen` is the list's own path.
+ * A list kept on screen beside what it opened: the app's one Chat list beside the chat it opened, a
+ * bot's chats beside the chat its own list opened, or Code's sessions, the projects, the meetings, or
+ * research missions beside one (where `useSplit` says there is room). `screen` is the list's own path.
  */
 interface ListPane {
   screen: string
@@ -75,6 +76,7 @@ const SideChatsPane = lazy(() =>
 const BotChatsPane = lazy(() =>
   import("@/routes/bot-chats").then((m) => ({ default: m.BotChatsPane })),
 )
+const ChatsPane = lazy(() => import("@/routes/chats").then((m) => ({ default: m.ChatsPane })))
 
 function chatOf(screen: string) {
   const chat = matchPath("/c/:id", screen)?.params.id
@@ -207,8 +209,11 @@ export function AppShell({ children }: { children?: ReactNode }) {
   useForgetOpenCanvas(pathname)
   const main = useRef<HTMLElement>(null)
   // Code is asked first: a session's address is a chat's too, and the pane it belongs to is Code's
-  // list, never the list of the bot that happens to hold its record (ADR 0115).
+  // list, never the list of the bot that happens to hold its record (ADR 0115). The Chat list is
+  // asked next, and before any bot's own: a chat of its rows opens beside the app's one list rather
+  // than the list of the bot that holds it.
   const code = useCodePane()
+  const chats = useChatsPane()
   const bot = useBotChatsPane()
   const projects = useProjectsPane()
   const meetings = useMeetingsPane()
@@ -220,35 +225,43 @@ export function AppShell({ children }: { children?: ReactNode }) {
         itemKey: code.selected,
         node: <CodePane pane={code} />,
       }
-    : bot
+    : chats
       ? {
-          // The pane names the list it holds and where that list stands, so the shell draws it without
-          // asking the layout anything of its own (ADR 0161).
-          screen: bot.screen,
-          open: bot.open,
-          itemKey: bot.selected,
-          node: bot.list === "bot-chats" ? <BotChatsPane pane={bot} /> : <SideChatsPane pane={bot} />,
+          screen: "/chat",
+          open: chats.open,
+          itemKey: chats.selected,
+          node: <ChatsPane pane={chats} />,
         }
-      : projects
+      : bot
         ? {
-            screen: "/projects",
-            open: projects.open,
-            itemKey: projects.selected,
-            node: <ProjectsPane pane={projects} />,
+            // The pane names the list it holds and where that list stands, so the shell draws it without
+            // asking the layout anything of its own (ADR 0161).
+            screen: bot.screen,
+            open: bot.open,
+            itemKey: bot.selected,
+            node:
+              bot.list === "bot-chats" ? <BotChatsPane pane={bot} /> : <SideChatsPane pane={bot} />,
           }
-        : meetings
+        : projects
           ? {
-              screen: "/meetings",
-              open: meetings.open,
-              itemKey: meetings.selected,
-              node: <MeetingsPane pane={meetings} />,
+              screen: "/projects",
+              open: projects.open,
+              itemKey: projects.selected,
+              node: <ProjectsPane pane={projects} />,
             }
-          : research && {
-              screen: "/research",
-              open: research.open,
-              itemKey: research.selected,
-              node: <ResearchPane pane={research} />,
-            }
+          : meetings
+            ? {
+                screen: "/meetings",
+                open: meetings.open,
+                itemKey: meetings.selected,
+                node: <MeetingsPane pane={meetings} />,
+              }
+            : research && {
+                screen: "/research",
+                open: research.open,
+                itemKey: research.selected,
+                node: <ResearchPane pane={research} />,
+              }
   usePageTransition(main, pane)
 
   return (

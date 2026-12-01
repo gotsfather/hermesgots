@@ -23,7 +23,10 @@ export function useSplit() {
 }
 
 export interface FeaturePane {
-  /** Something is open beside the list. */
+  /**
+   * Whether the list is narrowed to its lane with the item pane standing beside it — something open
+   * there, or a list whose own screen says what a lane with nothing picked holds.
+   */
   open: boolean
   /** The item open beside the list. */
   selected?: string
@@ -79,6 +82,31 @@ export function useCodePane(): FeaturePane | undefined {
   return found?.projectId || (found === undefined && hint)
     ? { open: true, selected: chat }
     : undefined
+}
+
+/** The app's one list of chats' address: where its lane stands of its own. */
+const CHATS_PATH = "/chat"
+
+/**
+ * The **Chat** list beside the chat it opened: the app's one list of every bot's chats and rooms
+ * (G3), at `/chat`.
+ *
+ * At its own address the pair still stands — the lane holds the list and the item lane asks for a
+ * chat, since this list is not a screen a chat opens over but the left half of the two — so `open`
+ * is true there with nothing selected. A chat is one address for every screen (`/c/<id>`), so which
+ * list one opens beside is its link's to say: this list's rows tag their press with `state.chats`,
+ * as Code's links say `state.code`, and a chat opened from a bot's own list carries no such tag and
+ * so keeps that list's lane. The record answers the question at the cutover; until then the tag is
+ * the whole of the claim, which is why a bot's own list must be asked after this one.
+ */
+export function useChatsPane(): FeaturePane | undefined {
+  const split = useSplit()
+  const { pathname, state } = useLocation()
+  if (!split) return undefined
+  if (matchPath(CHATS_PATH, pathname)) return { open: true }
+  const id = matchPath("/c/:id", pathname)?.params.id
+  const from = (state as { chats?: boolean } | null)?.chats
+  return id && from ? { open: true, selected: id } : undefined
 }
 
 /**
