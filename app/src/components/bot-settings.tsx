@@ -106,7 +106,8 @@ import { useSyncState } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
 import { plural } from "@/lib/tools"
 import { cn } from "@/lib/utils"
-import { MIN_PLUGIN_VERSION, pluginOutdated } from "@/lib/version"
+import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
+import { pluginOutdated } from "@/lib/version"
 
 /** What a page wears, and the plugin feature it needs where a host can withhold it. */
 type PageMeta = {

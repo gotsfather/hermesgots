@@ -496,6 +496,9 @@ function cronJobs(profile = "default") {
       every,
       paused,
       runs,
+      prompt: `${name}: read the day's state and say what changed.`,
+      deliver: "gots",
+      skills: [],
     }
   }
   const jobs = [
@@ -527,6 +530,9 @@ function jobRecord(job) {
       ? { kind: "cron", expr: job.schedule, display: job.schedule }
       : { kind: "interval", minutes: job.every, display: `every ${job.every}m` },
     schedule_display: job.schedule ?? `every ${job.every}m`,
+    prompt: job.prompt ?? "",
+    deliver: job.deliver ?? "",
+    skills: job.skills ?? [],
     enabled: !job.paused,
     state: job.paused ? "paused" : last && !last.end ? "running" : "scheduled",
     next_run_at: job.paused ? null : iso((last?.start ?? Date.now()) + job.every * MINUTE),
@@ -4336,6 +4342,42 @@ http
       const jobs = cronJobs(profile).filter((job) => all || !job.paused)
       return json(res, 200, { jobs: jobs.map(jobRecord) })
     }
+    const oneJob = /^\/api\/jobs\/([^/]+)$/.exec(url.pathname)
+    if (req.method === "GET" && oneJob) {
+      const job = cronJobs(profile).find((j) => j.id === oneJob[1])
+      if (!job) return json(res, 404, { error: "Job not found" })
+      return json(res, 200, { job: jobRecord(job) })
+    }
+    // The plugin's door for an update: a browser cannot send the host's own PATCH, so a routine's
+    // settings arrive here as a POST of the five fields the form holds (plugin/routines.py).
+    const editJob = /^\/api\/plugins\/gots\/cron\/jobs\/([^/]+)$/.exec(url.pathname)
+    if (req.method === "POST" && editJob) {
+      const job = cronJobs(profile).find((j) => j.id === editJob[1])
+      if (!job) return json(res, 404, { error: { message: "No such routine." } })
+      const body = await readBody(req)
+      const unknown = Object.keys(body).filter((key) => !["name", "prompt", "schedule", "deliver", "skills"].includes(key))
+      if (unknown.length)
+        return json(res, 400, { error: { message: `A routine takes exactly name, prompt, schedule, deliver, skills; not ${unknown.join(", ")}.` } })
+      if (typeof body.name === "string" && !body.name.trim())
+        return json(res, 400, { error: { message: "Name the routine." } })
+      if (typeof body.prompt === "string" && body.prompt.length > 5000)
+        return json(res, 400, { error: { message: "A prompt can be at most 5,000 characters." } })
+      if (typeof body.schedule === "string" && !body.schedule.trim())
+        return json(res, 400, { error: { message: "Say when the routine runs." } })
+      if (typeof body.name === "string") job.name = body.name.trim()
+      if (typeof body.prompt === "string") job.prompt = body.prompt
+      if (typeof body.schedule === "string") {
+        const expr = body.schedule.trim()
+        // A five-field expression is a cron schedule; anything else counts minutes, as Hermes reads it.
+        const interval = /^(?:every\s+)?(\d+)\s*m$/i.exec(expr)
+        job.schedule = interval ? null : expr
+        job.every = interval ? Number(interval[1]) : job.every
+      }
+      if (typeof body.deliver === "string") job.deliver = body.deliver
+      if (Array.isArray(body.skills)) job.skills = body.skills.filter((name) => typeof name === "string")
+      noteEvent("cron", undefined, profile ?? "")
+      return json(res, 200, { job: jobRecord(job) })
+    }
     const jobAction = /^\/api\/jobs\/([^/]+)\/(pause|resume|run)$/.exec(url.pathname)
     if (req.method === "POST" && jobAction) {
       const job = cronJobs(profile).find((j) => j.id === jobAction[1])
@@ -4356,6 +4398,7 @@ http
         version: PLUGIN_VERSION,
         features: [
           "cron_runs",
+          "routine_edit",
           "chats",
           "draft_text",
           "context",
