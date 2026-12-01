@@ -1275,7 +1275,8 @@ async function runDelegation(parent, goal, out) {
   return report
 }
 
-/** Core's own words for a finished background delegation (tools/process_registry_notifications.py). */
+/** Core's own words for a finished background delegation: `agent/completion_notices/rendering.py` on
+ * Hermes main, `tools/process_registry_notifications.py` on the latest release. */
 const DELEGATION_INTRO =
   "A background subagent you dispatched earlier has finished. You may have moved on since dispatching it; the full task source is below so you can act on the result or re-dispatch if things have changed."
 /** The footer core puts on a notification the model reads (gateway/run_notifications.py). */
