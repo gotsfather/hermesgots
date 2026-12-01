@@ -42,11 +42,10 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
-# Where core keeps a module now, and where the latest release still kept it. A group is a tuple of
-# relative paths meaning "any of these holds it": the first that exists and carries the text answers,
-# so a checkout on either side of a move is checked. A move to a third home is a finding here, which
-# is the point — a hard path is what once turned a move into seven findings about text that had not
-# changed at all.
+# The paths a module may live at, as a group meaning "any of these holds it": an anchor below accepts
+# its text in any member, and a constant is read from the first member that carries it, so a checkout
+# on either side of a move is checked. A move to a third home is a finding here, which is the point —
+# a hard path is what once turned a move into seven findings about text that had not changed at all.
 REGISTRY_PATHS: Tuple[str, ...] = ("agent/subagents/registry.py", "tools/delegate_tool_registry.py")
 NOTICE_PATHS: Tuple[str, ...] = (
     "agent/completion_notices/rendering.py",
@@ -224,9 +223,10 @@ PLACEHOLDER_REL = "agent/session_persistence.py"
 # to answer: the completion notice is `agent/completion_notices/rendering.py` on main and
 # `tools/process_registry_notifications.py` on the latest release, and the rules module is where the
 # summary's own markers and the inline image's line live now, the older module still carrying them on
-# a host that predates that move. Each key is where the module lives now, and each value is the group
-# it is read from; a constant is taken from the first path of the group that holds it, so neither side
-# answers "not found" for a module that merely moved.
+# a host that predates that move. Each key is a path the constants table still names — not
+# necessarily where the module lives now — and each value is the group it is read from, newest home
+# first. A constant is taken from the first path of the group that holds it, so neither side answers
+# "not found" for a module that merely moved.
 MOVED: Dict[str, Tuple[str, ...]] = {
     NOTICE_REL: NOTICE_PATHS,
     SUMMARY_REL: ("session_rules/turns.py", SUMMARY_REL),
@@ -300,6 +300,10 @@ APP_COPIES: Tuple[Tuple[str, str, str, str, bool], ...] = (
 # The plugin's own half of the names above: a rename here would leave the checks below passing while
 # the plugin stopped reading what they guard.
 PLUGIN_NAMES: Tuple[Tuple[str, str], ...] = (
+    # The two homes the resolver names, so a rename or a drop fails here even while the file-path pins
+    # above still find their text.
+    ("agent.subagents.registry", "the registry's home on Hermes main"),
+    ("tools.delegate_tool_registry", "the registry's home on the latest release"),
     ("_active_subagents", "the live-subagent registry"),
     ("_run_statuses", "the run table the gate check reads"),
     ("interrupt_subagent", "core's per-child stop"),
@@ -536,9 +540,6 @@ def main(argv: List[str]) -> int:
             failures.append(f"hermes:{' or '.join(rels)}: missing file")
         return True
 
-    def sourced(rel: str) -> Optional[str]:
-        return None if absent((rel,)) else read(hermes / rel)
-
     def derive_any(key: str, rels: Tuple[str, ...], reader, what: str) -> None:
         """A value read from the first of ``rels`` that carries it, and the file it came from.
 
@@ -570,18 +571,6 @@ def main(argv: List[str]) -> int:
     # placeholder's details).
     derived: Dict[str, Tuple[Union[str, List[str]], str]] = {}
 
-    def derive(key: str, rel: str, source: Optional[str], reader, what: str) -> None:
-        if source is None:
-            return  # its file is already reported missing
-        value = reader(source)
-        if value is None:
-            failures.append(f"hermes:{rel}: {what} not found")
-            return
-        derived[key] = (value, rel)
-
-    footer = sourced(FOOTER_REL)
-    nudge = sourced(NUDGE_REL)
-
     # The notice is one module under two homes, so its text is read the same way its constants are:
     # from the first path of the group that carries it, never from one hard path.
     def _batch_header(src: str) -> Optional[str]:
@@ -595,18 +584,18 @@ def main(argv: List[str]) -> int:
 
     derive_any(
         "header",
-        MOVED[NOTICE_REL],
+        NOTICE_PATHS,
         lambda src: _joined(src, '"[ASYNC DELEGATION COMPLETE — '),
         "the completion notice's first line",
     )
     derive_any(
         "intro",
-        MOVED[NOTICE_REL],
+        NOTICE_PATHS,
         lambda src: _joined(src, '"A background subagent you dispatched earlier has finished.'),
         "the completion notice's intro",
     )
-    derive_any("batch", MOVED[NOTICE_REL], _batch_header, "the batch header")
-    derive_any("mark", MOVED[NOTICE_REL], _status_mark, "the Status line's truncation mark")
+    derive_any("batch", NOTICE_PATHS, _batch_header, "the batch header")
+    derive_any("mark", NOTICE_PATHS, _status_mark, "the Status line's truncation mark")
     for rel, name, key, what in CONSTANTS:
         derive_any(
             key,
@@ -614,25 +603,22 @@ def main(argv: List[str]) -> int:
             lambda src, name=name: _constant(src, name),
             what,
         )
-    derive(
+    derive_any(
         "reloadBody",
-        RELOAD_REL,
-        sourced(RELOAD_REL),
+        (RELOAD_REL,),
         lambda src: _joined(src, '"The task list above crossed'),
         "the reload notice's own opening",
     )
-    derive("markers", TODO_REL, sourced(TODO_REL), _todo_markers, "the status markers an item prints")
-    derive(
+    derive_any("markers", (TODO_REL,), _todo_markers, "the status markers an item prints")
+    derive_any(
         "hintAt",
-        MEDIA_REL,
-        sourced(MEDIA_REL),
+        (MEDIA_REL,),
         lambda src: _joined(src, "'[Image attached at: "),
         "the line naming a photo's committed copy",
     )
-    derive(
+    derive_any(
         "hintRemote",
-        MEDIA_REL,
-        sourced(MEDIA_REL),
+        (MEDIA_REL,),
         lambda src: _joined(src, "'[Image attached: "),
         "the line naming a photo's address",
     )
