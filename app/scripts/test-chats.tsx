@@ -20,11 +20,16 @@
  *
  * The bar's three-dot holds the list's one switch: whether a routine's run is a row. The last case
  * turns it off and on, and reads the choice off the account's record rather than this device's row.
+ *
+ * The foot starts nothing on its own: New chat and New room each ask which bot first. The case that
+ * reads that presses each, reads the enabled bots on the sheet by their faces and names, and reads
+ * the device's own records to prove nothing is made until a bot is picked — and nothing at all by a
+ * picker that is dismissed.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { AppRoutes } from "@/App"
 import { adoptAppearance, db, getSettings, saveSettings } from "@/lib/db"
@@ -36,6 +41,7 @@ import {
   Path,
   botProfile,
   click,
+  connection,
   find,
   findAll,
   json,
@@ -45,6 +51,7 @@ import {
   path,
   seedSettings,
   settle,
+  shutSheet,
   text,
   type,
   until,
@@ -414,7 +421,10 @@ test("a row's disc is its bot's face at rest, and its state takes the disc", asy
     // A chat at rest says which bot it is by the face in its disc, and nothing else: no bubble, and no
     // second copy of the face on the corner.
     assert.equal(faceLabel(markOf("calm")), "Alpha", "the disc wears its bot's face")
-    assert.ok(missing("svg.lucide-message-circle"), "and no row draws a chat's bubble")
+    assert.ok(
+      missing('[data-slot="chat-rows"] svg.lucide-message-circle'),
+      "and no row draws a chat's bubble",
+    )
     assert.equal(cornerLabel("calm"), null, "with nothing on the corner while it is at rest")
 
     // The three states take the disc, and the face it displaced stands on the corner.
@@ -527,5 +537,139 @@ test("the switch hides the runs, and the account carries the choice", async () =
     await until(async () => Boolean(menu()), "the menu opened again")
     await pressOutside()
     await until(async () => !menu(), "the menu shut by a press outside")
+  })
+})
+
+/**
+ * A bot turned off on this device: it draws no row, and it is no answer to "which bot?" either. The
+ * other two bots are the ones the list already draws.
+ */
+const gamma = botProfile("shared", {
+  id: "bot-c",
+  botId: "pixel",
+  name: "Gamma",
+  hermesProfile: "gamma",
+  createdAt: 3,
+  disabled: true,
+})
+
+/**
+ * The host this screen is read over: one that advertises a room can be made, so the foot offers New
+ * room beside New chat. Nothing else is asked of it — the rows are this device's own records.
+ */
+const roomsHost = (async (input: RequestInfo | URL) => {
+  const url = new URL(String(input))
+  if (url.pathname.endsWith("/plugins/gots/info"))
+    return json({ name: "gots", features: ["chats", "rooms", "rooms_write"] })
+  return json({})
+}) as typeof fetch
+
+/** The screen a pick lands on: the state the move carried there, so a test reads the bot it kept. */
+const Landed = () => <p data-landed>{JSON.stringify(useLocation().state)}</p>
+
+/** The list at its own address, with what each of the foot's picks opens standing in for a screen. */
+const startScreen = () => (
+  <MemoryRouter initialEntries={["/chat"]}>
+    <Path />
+    <Nav />
+    <Routes>
+      <Route path="chat" element={<ChatsPage />} />
+      <Route path="c/:id" element={<Landed />} />
+      <Route path="new-room" element={<Landed />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/** The foot's own `+`, and the two picks it rises above it. */
+const newMenu = () => find("[data-new-menu]")
+const pick = (label: string) => find(`[data-picks] [aria-label="${label}"]`)
+
+/** The sheet that asks which bot, and the bots it offers. */
+const chooser = () => find("[data-bot-chooser]")
+const choices = () => findAll("[data-bot-chooser] [data-bot]")
+const choiceNamed = (name: string) =>
+  choices()
+    .find((row) => wordsOf(row) === name)
+    ?.querySelector("button") ?? null
+/** The face each row wears, as the picture announces itself. */
+const choiceFaces = () =>
+  choices().map((row) => row.querySelector('[role="img"]')?.getAttribute("aria-label") ?? null)
+/** The state a landing screen was handed, read back as the object the app wrote. */
+const landed = () => JSON.parse(find("[data-landed]")?.textContent ?? "null")
+
+test("New chat picks a bot before it starts one", async () => {
+  await seed(device())
+  // The two bots on a host of this case's own: a plugin's answer is remembered per connection for the
+  // page, and the device the other cases seed answers without rooms — so this host is what lets the
+  // foot offer New room at all. The bot turned off is neither a row nor a pick.
+  await db.profiles.bulkPut([
+    { ...alpha, ...connection("starting") },
+    { ...beta, ...connection("starting") },
+    gamma,
+  ])
+  globalThis.fetch = roomsHost
+  const before = await db.conversations.count()
+  await mount(startScreen(), async () => {
+    await until(async () => rowIds().length === 4, "every bot's chats and rooms")
+    // Drawing the list is not starting anything.
+    assert.equal(await db.conversations.count(), before, "nothing is made before a bot is picked")
+
+    // The foot's New chat asks which bot before it begins one.
+    await click(newMenu())
+    await click(pick("New chat"))
+    await until(async () => Boolean(chooser()), "the bots a chat can start in")
+    assert.deepEqual(
+      choices().map((row) => wordsOf(row)),
+      ["Alpha", "Beta"],
+      "the enabled bots, by name",
+    )
+    assert.deepEqual(choiceFaces(), ["Crumb", "Bubble"], "each wearing its own bot's face")
+    assert.ok(
+      missing(`[data-bot-chooser] [data-bot="${gamma.id}"]`),
+      "and the bot turned off is offered nowhere",
+    )
+    // Asking is not starting: the sheet is drawn over a device that still holds what it held.
+    assert.equal(await db.conversations.count(), before, "and asking makes nothing")
+
+    // Dismissing it starts nothing either: the sheet shuts and the list is where it was.
+    await shutSheet(chooser)
+    assert.ok(missing("[data-bot-chooser]"), "the sheet shut")
+    assert.equal(path(), "/chat", "the list stays where it was")
+    assert.equal(await db.conversations.count(), before, "and nothing is started")
+
+    // A pick begins a chat of that bot — not the bot the device was on — and opens it from the list.
+    await click(newMenu())
+    await click(pick("New chat"))
+    await until(async () => Boolean(chooser()), "the bots a chat can start in")
+    await click(choiceNamed("Beta"))
+    await until(async () => path().startsWith("/c/"), "the chat the pick began")
+    assert.equal(await db.conversations.count(), before + 1, "one chat, made by the pick")
+    const begun = (await db.conversations.toArray()).find((chat) => chat.id === path().slice(3))
+    assert.equal(
+      begun?.profileId,
+      beta.id,
+      "a chat of the bot picked, not the one the device was on",
+    )
+    assert.match(nav(), /^PUSH:\/c\//, "a push: the Chat list stays the rung behind it")
+    assert.deepEqual(
+      landed(),
+      { bot: beta.id },
+      "tagged with the bot picked, so the Chat lane holds",
+    )
+  })
+
+  // New room asks the same way, and opens the room screen with the bot that was picked.
+  const held = await db.conversations.count()
+  await mount(startScreen(), async () => {
+    await until(async () => rowIds().length >= 4, "the list again")
+    await until(async () => Boolean(pick("New room")), "the foot's New room")
+    await click(newMenu())
+    await click(pick("New room"))
+    await until(async () => Boolean(chooser()), "the bots a room can start in")
+    assert.equal(await db.conversations.count(), held, "and opening the pick makes nothing")
+    await click(choiceNamed("Beta"))
+    await until(async () => path() === "/new-room", "the room screen the pick opens")
+    assert.equal(await db.conversations.count(), held, "a room is made by that screen, not here")
+    assert.deepEqual(landed(), { bot: beta.id }, "with the bot picked carried to it")
   })
 })

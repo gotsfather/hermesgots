@@ -69,9 +69,9 @@ export function ListFoot({
   // One value, three states: the foot shows the search, the picks, or neither — never two of them,
   // and no pair of booleans that could both be true (ADR 0141).
   const [surface, setSurface] = useState<"closed" | "picks" | "search">("closed")
-  // What the button can start. A list that starts nothing — the app's Chat list, whose picks choose a
-  // bot first — has no picks to offer, and draws no button over a search that already has its own
-  // circle; where the bar holds the field there is nothing left for the button to be at all.
+  // What the button can start. A list that starts nothing has no picks to offer, and draws no button
+  // over a search that already has its own circle; where the bar holds the field there is nothing
+  // left for the button to be at all.
   const starts = Boolean(onNew || onNewChat || (onNewRoom && canMakeRoom))
   const open = surface === "picks" && !onNew && starts
   const searching = searchable && surface === "search"

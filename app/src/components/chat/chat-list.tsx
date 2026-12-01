@@ -114,9 +114,9 @@ export function ChatList({
    * every list of a screen's rows decides the same way.
    */
   press: (row: BotListRow, replace: boolean) => ChatRowPress
-  /** The foot's New chat, which the caller starts for its own bot; `replace` as its press is given.
-   * A list that starts nothing yet — the app's Chat list, whose picks pick a bot first — passes none,
-   * and its foot draws the search alone. */
+  /** The foot's New chat, which the caller starts — for a bot of its own, or for the one this list
+   * asks which bot it is; `replace` as its press is given. A list that starts nothing passes none, and
+   * its foot draws the search alone. */
   onNewChat?: (replace: boolean) => void
   /** The foot's New room, which opens over the list rather than in the place of anything in it. */
   onNewRoom?: () => void

@@ -19,12 +19,19 @@
  * rows, so a hidden run is nowhere: not a row of All and no match of a search.
  *
  * The address is reached by URL alone for now: the sidebar's row and the layout switch land in a
- * later step, and the foot starts nothing yet — New chat and New room pick a bot first, and that pick
- * is the next step's (G8).
+ * later step. Its foot **starts** both things, and each asks which bot first: this list draws every
+ * bot's chats, so it has no bot to start one of (G8). New chat opens the bot chooser and, once a bot
+ * is picked, mints one of that bot's with `beginChat` and opens it at `/c/<id>`, tagged with the bot
+ * the way a bot's own list tags it, so the Chat lane holds; New room opens `/new-room` with that bot
+ * in the router state, as a bot's list does. Nothing is minted before a pick, and dismissing the
+ * chooser starts nothing.
  */
+import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
+import { useNavigate } from "react-router"
 
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
+import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
 import { useBotRows } from "@/lib/chat-rows"
 import { CHAT_FILTERS, type BotListRow } from "@/lib/chat-list"
@@ -34,8 +41,10 @@ import {
   listEnabledProfiles,
   saveAppearance,
   saveChatFilter,
+  type Profile,
 } from "@/lib/db"
 import { quietly } from "@/lib/report"
+import { beginChat } from "@/lib/threads"
 import { useChatFilter } from "@/lib/use-chat-filter"
 
 /** The address this list stands on, which a row's press is a push from. */
@@ -69,6 +78,10 @@ const press = (row: BotListRow, replace: boolean): ChatRowPress => ({
 /** The app's one list of chats: every enabled bot's, and the rooms they seat. */
 export function ChatsPage() {
   const filter = useChatFilter(FILTER_KEY, PILLS)
+  const navigate = useNavigate()
+  // The pick the foot's New chat or New room is waiting on: which one, and whether it takes the place
+  // of the item already beside this list. Nothing is written until a bot answers it.
+  const [pending, setPending] = useState<{ kind: "chat" | "room"; replace: boolean } | null>(null)
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
   // the app, not deleted — and the set is read live, so turning one on or off redraws the list.
   const bots = useLiveQuery(async () => (await listEnabledProfiles()).map((bot) => bot.id), [])
@@ -77,26 +90,61 @@ export function ChatsPage() {
   // written before the switch carries nothing, and that reads as shown.
   const settings = useLiveQuery(() => getSettings(), [])
   const answer = useBotRows(bots ?? [], filter)
+
+  /**
+   * The bot picked starts what the foot asked for: a chat of that bot's, made here before the address
+   * moves to it (so the list behind it is this one), or the room screen with the bot in its state. The
+   * sheet is shut first, since the pick was the answer it wanted.
+   */
+  const start = (bot: Profile) => {
+    const asking = pending
+    if (!asking) return
+    setPending(null)
+    if (asking.kind === "room") {
+      navigate("/new-room", { state: { bot: bot.id } })
+      return
+    }
+    void beginChat(bot.id)
+      .then((chat) =>
+        navigate(`/c/${chat.id}`, { replace: asking.replace, state: { bot: bot.id } }),
+      )
+      .catch(quietly("Starting a chat"))
+  }
+
   // Nothing is drawn until every read has answered: an empty set would say "No chats yet." over a
   // device with chats in it, and the bar's switch would stand before the list it belongs to.
   if (!bots || !answer || !settings) return null
   return (
-    <ChatList
-      title="Chat"
-      pills={PILLS}
-      filter={filter}
-      onFilter={(next) => void saveChatFilter(FILTER_KEY, next).catch(quietly("Saving the filter"))}
-      listPath={CHATS_PATH}
-      clock="latest"
-      press={press}
-      routineRuns={{
-        on: settings.routineRuns ?? DEFAULT_SETTINGS.routineRuns,
-        onChange: (runs) =>
-          void saveAppearance({ routineRuns: runs }).catch(quietly("Saving the runs switch")),
-      }}
-      // A bot's Main is out of this list: it is the bot's own conversation with its host, reached at
-      // the bot's address, never a row of the app's one list (G7).
-      rows={answer.rows.filter((row) => !row.main)}
-    />
+    <>
+      <ChatList
+        title="Chat"
+        pills={PILLS}
+        filter={filter}
+        onFilter={(next) =>
+          void saveChatFilter(FILTER_KEY, next).catch(quietly("Saving the filter"))
+        }
+        listPath={CHATS_PATH}
+        clock="latest"
+        press={press}
+        onNewChat={(replace) => setPending({ kind: "chat", replace })}
+        onNewRoom={() => setPending({ kind: "room", replace: false })}
+        routineRuns={{
+          on: settings.routineRuns ?? DEFAULT_SETTINGS.routineRuns,
+          onChange: (runs) =>
+            void saveAppearance({ routineRuns: runs }).catch(quietly("Saving the runs switch")),
+        }}
+        // A bot's Main is out of this list: it is the bot's own conversation with its host, reached at
+        // the bot's address, never a row of the app's one list (G7).
+        rows={answer.rows.filter((row) => !row.main)}
+      />
+      <BotChooser
+        open={Boolean(pending)}
+        onOpenChange={(open) => {
+          if (!open) setPending(null)
+        }}
+        title={pending?.kind === "room" ? "New room" : "New chat"}
+        onPick={start}
+      />
+    </>
   )
 }
