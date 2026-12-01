@@ -3646,7 +3646,7 @@ KIND_OF_PREFIX = {prefix: kind for kind, prefix in PLACE_KINDS.items()}
 
 def visit_things(found: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     """Every named thing the researcher recorded: its kind, its name as first recorded, its claims,
-    whether none of them was checked, and when it was last checked (else last recorded)."""
+    whether none of them was checked, and when it was last checked (0 where none was)."""
     things: Dict[str, Dict[str, Any]] = {}
     for claim in found["ledger"]["claims"]:
         place = claim.get("place")

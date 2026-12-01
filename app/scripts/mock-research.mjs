@@ -548,7 +548,7 @@ const img = (name, alt) => ({
   page: "",
 })
 
-const VISIT_OUTPUT = {
+export const VISIT_OUTPUT = {
   cover: img("cover", "The Red Sea coast at sunset"),
   glance: [[
     { text: "Hurghada is a resort town on Egypt's Red Sea coast that grew from a small fishing village.", cites: ["c1"] },
@@ -1132,15 +1132,18 @@ function visitRead(m, note) {
   })
 }
 
+/** research.py's rule: listed only where every diet asked for is confirmed, showing those diets alone. */
+export function listedVenues(venues, diets) {
+  const meets = (venue) => diets.every((diet) => venue.diets.some((d) => d.diet === diet))
+  const asked = (venue) => ({ ...venue, diets: venue.diets.filter((d) => diets.includes(d.diet)) })
+  return venues.filter(meets).map(asked)
+}
+
 function writeVisit(m, note) {
   const covers = m.visit.covers
   const full = VISIT_OUTPUT
-  const diets = m.visit.diets
   const day = (rows) => (m.visit.day_trips ? rows : rows.filter((p) => p.group === "city"))
-  // research.py's rule: listed only where every diet asked for is confirmed, showing those diets alone.
-  const meets = (venue) => diets.every((diet) => venue.diets.some((d) => d.diet === diet))
-  const asked = (venue) => ({ ...venue, diets: venue.diets.filter((d) => diets.includes(d.diet)) })
-  const venues = full.venues.filter(meets).map(asked)
+  const venues = listedVenues(full.venues, m.visit.diets)
   const parts = [
     { cover: full.cover, glance: full.glance, centre: [], history: [], places: [], dishes: [], venues: [], hidden: 0, areas: [], stays: [] },
     ...(covers.includes("centre") ? [{ centre: full.centre }] : []),
