@@ -142,7 +142,14 @@ async function seed({
   published = false,
   bots = [BOT_A, BOT_B],
   legacy = false,
-}: { published?: boolean; bots?: (typeof BOT_A)[]; legacy?: boolean } = {}) {
+  deleteRefuses = "",
+}: {
+  published?: boolean
+  bots?: (typeof BOT_A)[]
+  legacy?: boolean
+  /** The sentence a host refuses a delete with, where it refuses one. */
+  deleteRefuses?: string
+} = {}) {
   // The active bot is the one the page is *not* opened for, so the root address has to read it.
   await seedSettings({ developer: true, legacyChat: legacy, activeProfileId: BOT_B.id })
   await db.profiles.clear()
@@ -150,19 +157,35 @@ async function seed({
   await db.conversations.clear()
   await db.messages.clear()
   if (published) await db.conversations.put(RUN_ROW)
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  /** The writes the page made, and the jobs a delete took, so the read after one sees them gone. */
+  const writes: { method: string; path: string }[] = []
+  const removed = new Set<string>()
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     const host = HOSTS[url.host]
+    const method = init?.method ?? "GET"
+    const deleted = url.pathname.match(/\/api\/jobs\/([^/]+)$/)
+    if (deleted && method === "DELETE") {
+      writes.push({ method, path: url.pathname })
+      if (deleteRefuses) return json({ error: deleteRefuses }, 400)
+      removed.add(deleted[1])
+      return json({ ok: true })
+    }
     if (url.pathname.endsWith("/api/jobs"))
       return host?.refuses
         ? json({ error: { message: "Cron scheduler is not available." } }, host.refuses)
-        : json({ jobs: host?.jobs ?? [] })
+        : json({
+            jobs: (host?.jobs ?? []).filter(
+              (job) => !removed.has(String((job as { id?: string }).id)),
+            ),
+          })
     if (url.pathname.endsWith("/plugins/gots/cron/runs"))
       return json({ object: "cron_runs", jobs: host?.runs ?? {} })
     if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features: [] })
     if (url.pathname.endsWith("/capabilities")) return json({ features: {} })
     return json({})
   }) as typeof fetch
+  return writes
 }
 
 /**
@@ -521,5 +544,66 @@ test("an empty list offers the one action that fills it", async () => {
     assert.ok(offer, "the action that fills it")
     await click(offer)
     await until(async () => path() === `/b/${BOT_F.id}/routines/new`, "the create address")
+  })
+})
+
+/**
+ * Delete: the card's options ask first, in the app's one destructive confirmation, and the write is
+ * the official `DELETE /api/jobs/<id>` — a verb a browser may send. The card goes with the answer,
+ * and a refusal stays where the reader is looking rather than disappearing into a toast.
+ */
+test("deleting a routine asks first and takes its card away", async () => {
+  const writes = await seed()
+  await mount(routinesScreen(BOT_A.id), async () => {
+    const said: string[] = []
+    spyToaster(said)
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the routine's card")
+    await click(find('[aria-label="Morning watch options"]'))
+    const remove = () =>
+      findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Delete") ?? null
+    await until(async () => Boolean(remove()), "the card's Delete")
+    await click(remove())
+
+    await until(async () => text().includes("Delete this routine?"), "the confirmation")
+    assert.ok(text().includes("Morning watch"), "naming the routine it takes")
+    // Cancel writes nothing at all.
+    const cancel = findAll("button").find((one) => wordsOf(one) === "Cancel") ?? null
+    await click(cancel)
+    await settle()
+    assert.equal(writes.length, 0, "a cancelled delete writes nothing")
+
+    await click(find('[aria-label="Morning watch options"]'))
+    await until(async () => Boolean(remove()), "the card's Delete again")
+    await click(remove())
+    await until(async () => text().includes("Delete this routine?"), "the confirmation again")
+    const confirm = findAll("button").find((one) => wordsOf(one) === "Delete routine") ?? null
+    await click(confirm)
+
+    await until(async () => writes.length > 0, "the delete's request")
+    assert.deepEqual(writes[0], { method: "DELETE", path: "/api/jobs/job-morning" })
+    await until(async () => !findText("h3", "Morning watch"), "the card gone")
+    assert.ok(said.includes("Deleted “Morning watch”"), "said once, where the card was")
+  })
+})
+
+test("a delete the host refuses stays in the dialog", async () => {
+  const writes = await seed({ deleteRefuses: "The routine is running right now." })
+  await mount(routinesScreen(BOT_A.id), async () => {
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the routine's card")
+    await click(find('[aria-label="Morning watch options"]'))
+    const remove = () =>
+      findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Delete") ?? null
+    await until(async () => Boolean(remove()), "the card's Delete")
+    await click(remove())
+    await until(async () => text().includes("Delete this routine?"), "the confirmation")
+    const confirm = findAll("button").find((one) => wordsOf(one) === "Delete routine") ?? null
+    await click(confirm)
+
+    await until(async () => writes.length > 0, "the delete's request")
+    await until(
+      async () => text().includes("The routine is running right now."),
+      "the host's own sentence, in the dialog",
+    )
+    assert.ok(findText("h3", "Morning watch"), "the card stays, because the routine did")
   })
 })

@@ -9,11 +9,13 @@ import {
   PlusIcon,
   RefreshCwIcon,
   RotateCwIcon,
+  Trash2Icon,
 } from "lucide-react"
 
 import { botNewRoutinePath, botRoutinePath, botRoutinesPath } from "@/lib/bot-tabs"
 import { LIST_MS, SAFETY_MS } from "@/lib/freshness"
 import { BackButton } from "@/components/back-button"
+import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
 import { CopyBlock } from "@/components/copy-block"
@@ -31,6 +33,7 @@ import {
   HISTORY_LENGTH,
   PluginMissingError,
   controlJob,
+  deleteRoutine,
   isFailing,
   isPaused,
   refusalWords,
@@ -384,6 +387,7 @@ function JobCard({
   const canEdit = usePluginFeatureOn(profile, "routine_edit")
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pending, setPending] = useState<"pause" | "resume" | "run" | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const selected = runs.find((run) => run.id === selectedId)
   const latest = runs.at(-1)
   const paused = isPaused(job)
@@ -467,6 +471,13 @@ function JobCard({
                 Pause
               </DropdownMenuItem>
             )}
+            {/* The one destructive item, apart from the switches above it and behind the app's own
+                confirmation — which is also where a refusal is read, since a dialog is what the
+                reader is looking at. */}
+            <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
+              <Trash2Icon />
+              Delete
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -527,6 +538,26 @@ function JobCard({
           )}
         </div>
       )}
+
+      {/* The dialog owns the write, so a host that refuses keeps the reader's words where the reader
+          is looking, and cancelling writes nothing at all. */}
+      <ConfirmDestructive
+        open={deleting}
+        title="Delete this routine?"
+        description={
+          <>
+            “{job.title}” and its run history are removed from the bot's server. This can't be
+            undone.
+          </>
+        }
+        confirmLabel="Delete routine"
+        onOpenChange={setDeleting}
+        onConfirm={async () => {
+          await deleteRoutine(profile, job.id)
+          tell.success(`Deleted “${job.title}”`)
+          onChanged()
+        }}
+      />
     </Card>
   )
 }

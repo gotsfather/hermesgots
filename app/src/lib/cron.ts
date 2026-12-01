@@ -3,6 +3,7 @@ import {
   HermesError,
   controlCronJob,
   createCronJob,
+  deleteCronJob,
   getCronJob,
   listCronJobs,
   listCronRuns,
@@ -204,6 +205,14 @@ export function updateRoutine(
  */
 export function createRoutine(profile: Profile, body: CronJobUpdate): Promise<CronJob> {
   return createCronJob(profile, body)
+}
+
+/**
+ * Take a routine away, and its run history with it. The official `DELETE /api/jobs/<id>`; a host
+ * that answers 404 is not a refusal, since the routine is gone either way.
+ */
+export function deleteRoutine(profile: Profile, jobId: string): Promise<void> {
+  return deleteCronJob(profile, jobId)
 }
 
 /** The profile's jobs and their recent runs. */

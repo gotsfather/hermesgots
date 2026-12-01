@@ -1823,6 +1823,23 @@ export async function createCronJob(config: HermesConfig, body: CronJobUpdate): 
   return job
 }
 
+/**
+ * Take a routine away, and its run history with it. The official `DELETE /api/jobs/{id}`, which a
+ * browser may send. A host that answers 404 is not refusing: the routine is gone either way, which
+ * is what the reader asked for.
+ */
+export async function deleteCronJob(config: HermesConfig, jobId: string): Promise<void> {
+  try {
+    await request(`${serverRoot(config.baseUrl)}/api/jobs/${encodeURIComponent(jobId)}`, {
+      method: "DELETE",
+      headers: headers(config),
+    })
+  } catch (error) {
+    if (error instanceof HermesError && error.status === 404) return
+    throw error
+  }
+}
+
 /** One run from Hermes's cron execution ledger, as the Gots plugin serves it. */
 export interface CronExecutionRun extends CronExecution {
   id: string
