@@ -133,6 +133,24 @@ SOURCE_NAMES = {
     "videos": "videos and talks",
     "forums": "forums",
 }
+VISIT_FORMAT = "visit"
+VISIT_KINDS = ("official", "guides", "reviews", "forums")
+VISIT_KIND_NAMES = {
+    "official": "official sites (the place's, venue's or hotel's own, a government or tourist board)",
+    "guides": "travel guides",
+    "reviews": "reviews",
+    "forums": "forums",
+}
+VISIT_SECTIONS = ("centre", "places", "food", "stay")
+# What a visit's claim can be about, with the letter its id is numbered under, and the section it
+# belongs to.
+PLACE_KINDS = {"place": "v", "venue": "w", "dish": "d", "area": "a", "hotel": "h"}
+PLACE_SECTIONS = {"place": "places", "venue": "food", "dish": "food", "area": "stay", "hotel": "stay"}
+DIETS = ("vegan", "vegetarian", "pescatarian", "halal", "kosher", "gluten_free")
+STAY_KINDS = ("hotel", "rental")
+BUDGETS = ("any", "budget", "mid", "luxury")
+MAX_PLAN_POINTS = 8
+MAX_PLACE = 120
 SESSION_PREFIX = "research-"
 ONE_LANE = ""
 MAX_INPUT = 2000
@@ -268,6 +286,7 @@ def _summary(row: Any, conn: Any) -> Dict[str, Any]:
         "strictness": row["strictness"],
         "review": _loads(row["review"], None),
         "funnel": _loads(row["funnel"], None),
+        "visit": _loads(row["visit"], None),
         "found": counts[0],
         "claims": counts[1],
         "created_at": row["created_at"],
@@ -282,7 +301,7 @@ def _row(conn: Any, mission_id: str) -> Any:
 def _update(path: Path, mission_id: str, **fields: Any) -> None:
     for key in (
         "outline", "source_kinds", "formats", "followups", "suggestions", "pending", "writer", "researcher",
-        "options", "criteria", "judge", "parts", "terms", "review", "funnel",
+        "options", "criteria", "judge", "parts", "terms", "review", "funnel", "visit",
     ):
         if key in fields and fields[key] is not None and not isinstance(fields[key], str):
             fields[key] = json.dumps(fields[key])
@@ -389,7 +408,7 @@ def _ledger(conn: Any, mission_id: str) -> Dict[str, List[Dict[str, Any]]]:
     ).fetchall()
     claims = conn.execute(
         """SELECT id, text, source_id, snippet, confidence, option_id, criterion_id, stance, part_id,
-                  lane, field, theme FROM research_claims WHERE mission_id = ? ORDER BY at, rowid""",
+                  lane, field, theme, section, place_id, diets FROM research_claims WHERE mission_id = ? ORDER BY at, rowid""",
         (mission_id,),
     ).fetchall()
     return {
@@ -404,6 +423,10 @@ def _ledger(conn: Any, mission_id: str) -> Dict[str, List[Dict[str, Any]]]:
                 **({"option": row["option_id"], "criterion": row["criterion_id"]} if row["option_id"] or row["criterion_id"] else {}),
                 **({"stance": row["stance"], "part": row["part_id"], "lane": row["lane"]} if row["stance"] else {}),
                 **({"field": row["field"], "theme": row["theme"]} if row["field"] else {}),
+                **(
+                    {"section": row["section"], "place": row["place_id"], "diet": _loads(row["diets"], [])}
+                    if row["section"] else {}
+                ),
             }
             for row in claims
         ],
@@ -447,8 +470,8 @@ def create(path: Path, profile: Optional[str], text: Any, kind: Any = "learn") -
     kind = kind or "learn"
     if kind not in MISSION_TYPES:
         raise ResearchError(
-            "Only Learn & understand, Compare & decide, Verify a claim and Literature review missions "
-            "can be started so far."
+            "Only Learn & understand, Compare & decide, Verify a claim, Literature review and Visit a "
+            "place missions can be started so far."
         )
     mission_id = f"r_{uuid.uuid4().hex[:16]}"
     now = _now()
@@ -461,7 +484,7 @@ def create(path: Path, profile: Optional[str], text: Any, kind: Any = "learn") -
                        ?, ?)""",
             (
                 mission_id, profile, kind, text, _title_from(text),
-                MISSION_TYPES[kind].default_format, json.dumps(list(SOURCE_KINDS[:3])), now, now,
+                MISSION_TYPES[kind].default_format, json.dumps(list(MISSION_TYPES[kind].kinds[:3])), now, now,
             ),
         )
     finally:
@@ -631,10 +654,10 @@ def approve_scope(path: Path, mission_id: str, body: Dict[str, Any]) -> Dict[str
     return type_of(found).approve_scope(path, found, body)
 
 
-def _source_kinds(body: Dict[str, Any]) -> List[str]:
+def _source_kinds(body: Dict[str, Any], known: Tuple[str, ...] = SOURCE_KINDS) -> List[str]:
     """The Scope Gate's kinds of source, each known, repeats dropped; none is refused."""
     kinds = body.get("source_kinds")
-    if not isinstance(kinds, list) or not kinds or any(kind not in SOURCE_KINDS for kind in kinds):
+    if not isinstance(kinds, list) or not kinds or any(kind not in known for kind in kinds):
         raise ResearchError("Pick the kinds of source.")
     return list(dict.fromkeys(kinds))
 
@@ -1191,6 +1214,10 @@ def _learn_brief(path: Path, row: Dict[str, Any]) -> None:
 
 
 def _outline(path: Path, row: Dict[str, Any]) -> None:
+    plan = type_of(row).plan
+    if plan is not None:
+        plan(path, row)
+        return
     instructions = (
         f"Propose {'4 to 6' if row['depth'] == 'deep' else '3 to 5'} outline points for the brief "
         f"below. Each point is a short heading-like phrase (under 80 characters), in plain words "
@@ -1494,8 +1521,12 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
     if len(snippet) < MIN_SNIPPET:
         raise ResearchError("snippet must be the whole passage, a full sentence at least.")
     title = _clip(args.get("title"), 300) or urllib.parse.urlparse(url).netloc
-    kind = args.get("kind") if args.get("kind") in SOURCE_KINDS else "articles"
-    bearing = {"option_id": None, "criterion_id": None, "stance": None, "part_id": None}
+    known_kinds = type_of(row).kinds
+    kind = args.get("kind") if args.get("kind") in known_kinds else type_of(row).fallback_kind
+    bearing: Dict[str, Optional[str]] = {
+        "option_id": None, "criterion_id": None, "stance": None, "part_id": None, "section": None,
+        "place_kind": None, "place_name": None, "diets": None,
+    }
     bearing.update(type_of(row).bearing(row, args))
     held = check_passage((fetch or _fetch_words)(url), snippet)
     if held is False:
@@ -1530,20 +1561,50 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
         else:
             source_id = source["id"]
         claim_id = f"c{count + 1}"
+        place_id = _place_id(conn, mission_id, bearing["place_kind"], bearing["place_name"])
         conn.execute(
             """INSERT INTO research_claims (mission_id, id, source_id, text, snippet, confidence, at,
-                   option_id, criterion_id, stance, part_id, lane)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   option_id, criterion_id, stance, part_id, lane, section, place_id, place_name, diets)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 mission_id, claim_id, source_id, text, snippet, confidence, now, bearing["option_id"],
                 bearing["criterion_id"], bearing["stance"], bearing["part_id"], lane or None,
+                bearing["section"], place_id, bearing["place_name"] if place_id else None,
+                bearing["diets"],
             ),
         )
         conn.execute("COMMIT")
     finally:
         conn.close()
     events.note("research", mission_id, path, True)
-    return {"id": claim_id, "source": source_id, "checked": held is True, "confidence": confidence}
+    answer = {"id": claim_id, "source": source_id, "checked": held is True, "confidence": confidence}
+    if place_id:
+        answer["place"] = place_id
+    return answer
+
+
+def _place_id(conn: Any, mission_id: str, kind: Optional[str], name: Optional[str]) -> Optional[str]:
+    """The id a visit's named thing goes by: the one an earlier claim gave the same name of the same
+    kind, else the next of that kind (v1 for a place, w1 for a venue...), so every claim about it is
+    found together whatever the researcher called it after."""
+    if not kind or not name:
+        return None
+    prefix = PLACE_KINDS[kind]
+    rows = conn.execute(
+        "SELECT DISTINCT place_id, place_name FROM research_claims WHERE mission_id = ? AND place_id LIKE ?",
+        (mission_id, f"{prefix}%"),
+    ).fetchall()
+    key = _name_key(name)
+    for row in rows:
+        if _name_key(row["place_name"] or "") == key:
+            return row["place_id"]
+    return f"{prefix}{len({row['place_id'] for row in rows}) + 1}"
+
+
+def _name_key(name: str) -> str:
+    # "The Lighthouse" and "lighthouse," are one venue; an article or punctuation is no new place.
+    words = re.findall(r"\w+", name.lower())
+    return " ".join(word for word in words if word not in ("the", "a", "an")) or name.lower()
 
 
 SCHEMA = {
@@ -1559,7 +1620,7 @@ SCHEMA = {
             "claim": {"type": "string", "description": "The fact, in your own plain words, one sentence."},
             "url": {"type": "string", "description": "The page the passage is on."},
             "title": {"type": "string", "description": "The page's title."},
-            "kind": {"type": "string", "enum": list(SOURCE_KINDS)},
+            "kind": {"type": "string", "enum": list(dict.fromkeys((*SOURCE_KINDS, *VISIT_KINDS)))},
             "snippet": {
                 "type": "string",
                 "description": "The passage that supports the claim, copied word for word from the page: one to three whole sentences.",
@@ -1572,6 +1633,22 @@ SCHEMA = {
                 "type": "string",
                 "enum": list(VERIFY_STANCES),
                 "description": "Claim checks only: whether the passage supports or refutes that part, or is context that settles neither.",
+            },
+            "section": {
+                "type": "string",
+                "enum": list(VISIT_SECTIONS),
+                "description": "Visits only: the section the claim was read for.",
+            },
+            "place_kind": {
+                "type": "string",
+                "enum": list(PLACE_KINDS),
+                "description": "Visits only: what the claim is about, where it is about one named thing: a place to visit, a venue to eat at, a dish, an area to stay in or a hotel.",
+            },
+            "place": {"type": "string", "description": "Visits only: that thing's name, spelled the same way every time."},
+            "diet": {
+                "type": "array",
+                "items": {"type": "string", "enum": list(DIETS)},
+                "description": "Visits only, for a venue: the diets the passage says it meets, of those the visit asks for.",
             },
         },
         "required": ["claim", "url", "title", "snippet"],
@@ -3164,6 +3241,773 @@ def _draft_literature(path: Path, found: Dict[str, Any]) -> None:
     _tell(path, "research_done", mission_id, found["title"])
 
 
+# --- a visit ---------------------------------------------------------------------------------------
+#
+# The fifth type researches one town before a trip. Its researcher is an ordinary run like a guide's,
+# but every claim says the section it was read for and, where it is about one named thing, what that
+# thing is, so a place, a venue or a hotel is a set of claims rather than a model's memory. Three
+# things hold whatever a model writes: a card's name is the one the researcher recorded, a venue is
+# listed only where every diet asked for has a checked passage that names it, and how strong that
+# evidence is (certified, stated, reported) is worked out here, from the passage and its source.
+
+VISIT_BRIEF_SYSTEM = (
+    "You read back a trip someone is planning, so they can correct it before any research starts. "
+    "Stay close to what they asked; never add a place or a diet they didn't name."
+)
+VISIT_BRIEF_INSTRUCTIONS = (
+    "Read the request below and fill in the brief. title: 'Visiting' and the place, at most six "
+    "words. place: the one town or city they mean, with its region and country as plain names "
+    "(empty where you can't tell). covers: the sections they want, of centre (the city centre and "
+    "getting around), places (places to visit and their history), food (what to eat and where) and "
+    "stay (where to stay); all four unless they ask for fewer. diets: only the diets they name. "
+    "diet_note: anything else about eating they say, such as an allergy, else empty. month: the "
+    "month they travel as 1 to 12, or 0 when they don't say. interests: what they say they like, "
+    "in a few words, else empty. stay_kinds: hotel, rental or both, as they ask; both when they "
+    "don't say. budget: any, budget, mid or luxury, any unless they say. stay_note: anything else "
+    "about where to stay, else empty."
+)
+VISIT_BRIEF_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"},
+        "place": {
+            "type": "object",
+            "properties": {"name": {"type": "string"}, "region": {"type": "string"}, "country": {"type": "string"}},
+            "required": ["name", "region", "country"],
+        },
+        "covers": {"type": "array", "items": {"type": "string", "enum": list(VISIT_SECTIONS)}},
+        "diets": {"type": "array", "items": {"type": "string", "enum": list(DIETS)}},
+        "diet_note": {"type": "string"},
+        "month": {"type": "integer", "minimum": 0, "maximum": 12},
+        "interests": {"type": "string"},
+        "stay_kinds": {"type": "array", "items": {"type": "string", "enum": list(STAY_KINDS)}},
+        "budget": {"type": "string", "enum": list(BUDGETS)},
+        "stay_note": {"type": "string"},
+    },
+    "required": ["title", "place", "covers", "diets", "month", "stay_kinds", "budget"],
+}
+SECTION_WORDS = {
+    "centre": "the city centre: its quarters, what it is like and getting around",
+    "places": "places to visit in the town, and what each is and the history behind it",
+    "food": "dishes to try and places to eat",
+    "stay": "areas to stay in and, where asked, hotels",
+}
+MONTHS = (
+    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+    "November", "December",
+)
+DIET_NAMES = {
+    "vegan": "vegan", "vegetarian": "vegetarian", "pescatarian": "pescatarian", "halal": "halal",
+    "kosher": "kosher", "gluten_free": "gluten-free",
+}
+BUDGET_WORDS = {"any": "any budget", "budget": "a low budget", "mid": "a mid-range budget", "luxury": "luxury"}
+
+
+def _picked(raw: Any, allowed: Tuple[str, ...]) -> List[str]:
+    """The known values of a list, in the list's own order, each once."""
+    if not isinstance(raw, list):
+        return []
+    return [value for value in allowed if value in raw]
+
+
+def _visit_place(raw: Any, required: bool) -> Dict[str, str]:
+    place = raw if isinstance(raw, dict) else {}
+    name = _clip(place.get("name"), MAX_PLACE)
+    if required and not name:
+        raise ResearchError("Name the place to visit.")
+    return {
+        "name": name,
+        "region": _clip(place.get("region"), MAX_PLACE),
+        "country": _clip(place.get("country"), MAX_PLACE),
+    }
+
+
+def visit_brief(raw: Dict[str, Any], plan: Optional[Dict[str, List[str]]] = None, day_trips: bool = True) -> Dict[str, Any]:
+    """A visit as the user confirmed it, held to what the guide can cover: a diet is asked only where
+    food is covered, a stay only where where to stay is, and month is a month or nothing."""
+    covers = _picked(raw.get("covers"), VISIT_SECTIONS)
+    if not covers:
+        raise ResearchError("Pick at least one thing to cover.")
+    food = "food" in covers
+    stay = "stay" in covers
+    stay_kinds = _picked(raw.get("stay_kinds"), STAY_KINDS) if stay else []
+    if stay and not stay_kinds:
+        raise ResearchError("Pick hotels, holiday rentals or both.")
+    month = raw.get("month")
+    if month is not None and (not isinstance(month, int) or isinstance(month, bool) or not 1 <= month <= 12):
+        raise ResearchError("The month must be 1 to 12, or none for any time of year.")
+    budget = raw.get("budget") if raw.get("budget") in BUDGETS else "any"
+    return {
+        "place": _visit_place(raw.get("place"), True),
+        "covers": covers,
+        "diets": _picked(raw.get("diets"), DIETS) if food else [],
+        "diet_note": _text(raw.get("diet_note"), MAX_GOAL, "The note on eating", False) if food else "",
+        "month": month,
+        "interests": _text(raw.get("interests"), MAX_GOAL, "The interests", False),
+        "stay_kinds": stay_kinds,
+        "budget": budget if stay else "any",
+        "stay_note": _text(raw.get("stay_note"), MAX_GOAL, "The note on staying", False) if stay else "",
+        "plan": {section: list((plan or {}).get(section) or []) if section in covers else [] for section in VISIT_SECTIONS},
+        "day_trips": bool(day_trips) and "places" in covers,
+    }
+
+
+def _visit_goal(visit: Dict[str, Any]) -> str:
+    return f"Get to know {visit['place']['name']} before a visit."
+
+
+def _visit_brief(path: Path, row: Dict[str, Any]) -> None:
+    answer = _structured(
+        "brief", VISIT_BRIEF_SYSTEM, VISIT_BRIEF_INSTRUCTIONS, row["input"], VISIT_BRIEF_SCHEMA, 1500
+    )
+    place = _visit_place(answer.get("place"), False)
+    if not place["name"]:
+        raise ResearchError("The model couldn't read a place to visit in that. Try again.", 502)
+    month = answer.get("month")
+    raw = {
+        **answer,
+        "place": place,
+        "covers": _picked(answer.get("covers"), VISIT_SECTIONS) or list(VISIT_SECTIONS),
+        "stay_kinds": _picked(answer.get("stay_kinds"), STAY_KINDS) or list(STAY_KINDS),
+        "month": month if isinstance(month, int) and 1 <= month <= 12 else None,
+        "diet_note": _clip(answer.get("diet_note"), MAX_GOAL),
+        "interests": _clip(answer.get("interests"), MAX_GOAL),
+        "stay_note": _clip(answer.get("stay_note"), MAX_GOAL),
+    }
+    visit = visit_brief(raw)
+    title = _clip(answer.get("title"), MAX_TITLE) or f"Visiting {place['name']}"
+    _update(path, row["id"], title=title, goal=_visit_goal(visit), visit=visit, busy=None)
+    _tell(path, "research_brief", row["id"], title)
+
+
+def _confirm_visit_brief(path: Path, mission_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    found = mission(path, mission_id) or {}
+    held = found.get("visit") or {}
+    visit = visit_brief(body, None, held.get("day_trips", True))
+    fields: Dict[str, Any] = {"goal": _visit_goal(visit)}
+    if body.get("title") is not None:
+        fields["title"] = _text(body.get("title"), MAX_TITLE, "The title")
+    # The plan is proposed next, from the confirmed brief, by a model call.
+    _update(path, mission_id, **fields, visit=visit, stage="scope", busy="outline", outline=[], error=None)
+    return mission(path, mission_id)  # type: ignore[return-value]
+
+
+VISIT_PLAN_SYSTEM = (
+    "You plan the research for a guide to one place, for someone about to visit it. Each point is "
+    "one thing to find out, a short phrase under 80 characters, in plain words. No numbering."
+)
+
+
+def visit_brief_text(row: Dict[str, Any]) -> str:
+    """The visit as the user confirmed it, which every later call is told."""
+    visit = row.get("visit") or {}
+    place = visit.get("place") or {}
+    where = ", ".join(part for part in (place.get("name"), place.get("region"), place.get("country")) if part)
+    lines = [f"Place: {where}"]
+    month = visit.get("month")
+    lines.append(f"When: {MONTHS[month - 1]}" if month else "When: any time of year")
+    if visit.get("interests"):
+        lines.append(f"They like: {visit['interests']}")
+    covers = visit.get("covers") or []
+    lines.append("Covers: " + "; ".join(SECTION_WORDS[section] for section in covers))
+    if "places" in covers:
+        lines.append(
+            "Places within about three hours' travel count too."
+            if visit.get("day_trips") else "Only places in the town itself, no day trips."
+        )
+    if "food" in covers:
+        diets = [DIET_NAMES[diet] for diet in visit.get("diets") or []]
+        lines.append(f"Diets every place to eat must meet: {', '.join(diets)}" if diets else "Diets: none asked for")
+        if visit.get("diet_note"):
+            lines.append(f"About eating: {visit['diet_note']}")
+    if "stay" in covers:
+        kinds = " and ".join("hotels" if kind == "hotel" else "holiday rentals" for kind in visit.get("stay_kinds") or [])
+        lines.append(f"Where to stay: {kinds}, on {BUDGET_WORDS.get(visit.get('budget') or 'any')}")
+        if visit.get("stay_note"):
+            lines.append(f"About staying: {visit['stay_note']}")
+    return "\n".join(lines)
+
+
+def _visit_plan(path: Path, row: Dict[str, Any]) -> None:
+    visit = row["visit"] or {}
+    covers = visit.get("covers") or []
+    schema = {
+        "type": "object",
+        "properties": {
+            section: {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MAX_PLAN_POINTS}
+            for section in covers
+        },
+        "required": list(covers),
+    }
+    instructions = (
+        "Propose 3 to 5 points for each section the visit covers, in the order a visitor would want "
+        "them. For places, name the places themselves where you know them. For food, the dishes and "
+        "the kinds of places to eat that meet the diets. For where to stay, the areas, and hotels "
+        "only where hotels are asked for."
+    )
+    answer = _structured("outline", VISIT_PLAN_SYSTEM, instructions, visit_brief_text(row), schema, 1500)
+    plan: Dict[str, List[str]] = {}
+    for section in VISIT_SECTIONS:
+        points = [_clip(point, MAX_POINT) for point in answer.get(section) or [] if isinstance(point, str)]
+        plan[section] = list(dict.fromkeys(p for p in points if p))[:MAX_PLAN_POINTS] if section in covers else []
+    if not any(plan.values()):
+        raise ResearchError("The model proposed no plan.", 502)
+    _update(
+        path, row["id"], visit={**visit, "plan": plan}, outline=[p for points in plan.values() for p in points],
+        busy=None,
+    )
+    _tell(path, "research_scope", row["id"], row["title"])
+
+
+def _approve_visit_scope(path: Path, found: Dict[str, Any], body: Dict[str, Any]) -> Dict[str, Any]:
+    visit = found.get("visit") or {}
+    raw_plan = body.get("plan") if isinstance(body.get("plan"), dict) else {}
+    plan: Dict[str, List[str]] = {}
+    for section in visit.get("covers") or []:
+        points = raw_plan.get(section)
+        points = [
+            _text(point, MAX_POINT, "A point") for point in points or [] if isinstance(point, str) and point.strip()
+        ] if isinstance(points, list) else []
+        if not points:
+            raise ResearchError("Every section the visit covers needs a point.")
+        if len(points) > MAX_PLAN_POINTS:
+            raise ResearchError(f"A section can have {MAX_PLAN_POINTS} points at most.")
+        plan[section] = points
+    kinds = _source_kinds(body, VISIT_KINDS)
+    # Day trips are a question about places: with places not covered there is nothing to reach.
+    confirmed = visit_brief(visit, plan, body.get("day_trips") is True)
+    mission_id = found["id"]
+    _clear(path, mission_id)
+    _update(
+        path, mission_id, visit=confirmed, outline=[p for points in confirmed["plan"].values() for p in points],
+        source_kinds=kinds, stage="reading", busy=None, error=None,
+    )
+    return mission(path, mission_id)  # type: ignore[return-value]
+
+
+VISIT_RESEARCHER_INSTRUCTIONS = """You are the researcher of a Gots visit: a guide to one place for someone about to go there. Your output is the evidence ledger, not the guide: someone else writes from the claims you record, and from nothing else.
+- For each point of the plan, find sources with web_search and read the best ones in full with web_extract.
+- Call claim_add once for every fact a writer would need: the claim in your own plain words, the page's URL and title, the kind of source, the section it was read for, and the passage that says so copied word for word from the page (one to three whole sentences, no ellipses, no paraphrase). The tool fetches the page and refuses a passage it can't find there; copy it again exactly, or pick another passage.
+- A claim about one named thing also gives place_kind (place, venue, dish, area or hotel) and place, its name, spelled the same way every time: a place to visit, where it is and how far from the town, what it is and its history; a venue, where it is, what it serves and its price; an area to stay in, who it suits; a hotel, its area, its kind and its prices.
+- For a venue, give diet only for the diets the passage itself says it meets. Never infer a diet from a cuisine or a country: a venue nothing confirms is left out of the guide, which is better than a wrong one. Use kind official only for a page the place, venue or hotel publishes itself, or a government, tourist board or certifying body.
+- Never record a holiday rental listing: for rentals, find the areas to stay in. Mark a claim uncertain when sources disagree or the source is weak.
+- Never use the terminal, write files or ask the user anything. When the plan is covered, reply with one line saying how many claims you recorded."""
+
+
+def _visit_prompt(found: Dict[str, Any]) -> str:
+    visit = found["visit"] or {}
+    plan = visit.get("plan") or {}
+    sections = "\n".join(
+        f"{section}:\n" + "\n".join(f"- {point}" for point in plan.get(section) or [])
+        for section in visit.get("covers") or []
+    )
+    kinds = ", ".join(VISIT_KIND_NAMES[kind] for kind in found["source_kinds"] if kind in VISIT_KIND_NAMES)
+    return (
+        f"Mission: {found['title']}\n{visit_brief_text(found)}\nPlan, by section:\n{sections}\n"
+        f"Prefer: {kinds}\n\nRecord 3 to 6 claims per point, and for each place to eat, a claim for "
+        f"every diet it meets."
+    )
+
+
+def _visit_bearing(row: Any, args: Dict[str, Any]) -> Dict[str, Optional[str]]:
+    # A claim says what it is about, so the writer finds every claim about one thing together and the
+    # code can tell a venue's diets; one that names something the visit doesn't cover is refused.
+    visit = _loads(row["visit"], {}) or {}
+    covers = visit.get("covers") or []
+    section = args.get("section")
+    if section not in covers:
+        raise ResearchError(f"section must be one of: {', '.join(covers)}.")
+    kind = args.get("place_kind") or None
+    name = _clip(args.get("place"), MAX_PLACE) or None
+    if kind is not None and kind not in PLACE_KINDS:
+        raise ResearchError(f"place_kind must be one of: {', '.join(PLACE_KINDS)}.")
+    if kind and PLACE_SECTIONS[kind] != section:
+        raise ResearchError(f"A {kind} belongs to the {PLACE_SECTIONS[kind]} section.")
+    if kind and not name:
+        raise ResearchError(f"Name the {kind} with place.")
+    if kind == "hotel" and "hotel" not in (visit.get("stay_kinds") or []):
+        raise ResearchError("This visit doesn't look for hotels: record the areas to stay in.")
+    diets = args.get("diet") or []
+    if not isinstance(diets, list):
+        raise ResearchError("diet must be a list.")
+    asked = visit.get("diets") or []
+    if diets and kind != "venue":
+        raise ResearchError("diet is only for a venue.")
+    if any(diet not in asked for diet in diets):
+        raise ResearchError(
+            f"diet can only name the diets this visit asks for: {', '.join(asked)}." if asked
+            else "This visit asks for no diet."
+        )
+    return {
+        "section": section,
+        "place_kind": kind,
+        "place_name": name if kind else None,
+        "diets": json.dumps(list(dict.fromkeys(diets))) if diets else None,
+    }
+
+
+# What a passage has to say for a venue to count as meeting a diet: the diet's own words, not under a
+# negation ("not halal", "non-halal", "no vegan options").
+DIET_WORDS = {
+    "vegan": r"vegan",
+    "vegetarian": r"vegetarian|veggie",
+    "pescatarian": r"pesc[ae]tarian",
+    "halal": r"halal",
+    "kosher": r"kosher",
+    "gluten_free": r"gluten[\s-]*free|co?eliac",
+}
+_NEGATED = r"\b(?:not|no|non|isn't|aren't|wasn't|never|without)\b[\s-]+(?:\w+[\s-]+){0,2}?(?:%s)"
+_CERTIFIED = re.compile(r"certif|accredit|supervis|hechsher|mashgiach", re.I)
+_NOT_CERTIFIED = re.compile(r"\b(?:not|no|un|non)[\s-]*(?:\w+[\s-]+)?certif", re.I)
+DIET_LEVELS = ("certified", "stated", "reported")
+
+
+def passage_confirms(snippet: str, diet: str) -> bool:
+    """Whether a passage says, in so many words, that a venue meets the diet."""
+    words = DIET_WORDS[diet]
+    if not re.search(rf"\b(?:{words})", snippet, re.I):
+        return False
+    return not re.search(_NEGATED % words, snippet, re.I)
+
+
+def diet_level(snippet: str, kind: str) -> str:
+    """How strong one checked passage is: a certification named by the venue or the body itself,
+    the venue's own word, or what someone else reports."""
+    if kind == "official":
+        return "certified" if _CERTIFIED.search(snippet) and not _NOT_CERTIFIED.search(snippet) else "stated"
+    return "reported"
+
+
+def venue_diets(claims: List[Dict[str, Any]], kinds: Dict[str, str], diets: List[str]) -> Optional[List[Dict[str, str]]]:
+    """Each diet asked for, with the strongest checked passage that confirms it and its level; None
+    where any diet has none, which leaves the venue out."""
+    found: List[Dict[str, str]] = []
+    for diet in diets:
+        best: Optional[Tuple[int, str]] = None
+        for claim in claims:
+            if claim["confidence"] != "supported" or diet not in (claim.get("diet") or []):
+                continue
+            if not passage_confirms(claim["snippet"], diet):
+                continue
+            level = diet_level(claim["snippet"], kinds.get(claim["source"], ""))
+            rank = DIET_LEVELS.index(level)
+            if best is None or rank < best[0]:
+                best = (rank, claim["id"])
+        if best is None:
+            return None
+        found.append({"diet": diet, "level": DIET_LEVELS[best[0]], "claim": best[1]})
+    return found
+
+
+def visit_things(path: Path, found: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Every named thing the researcher recorded: its kind, its name as first recorded, its claims,
+    whether any of them was checked, and when it was last checked."""
+    conn = _open(path)
+    try:
+        rows = conn.execute(
+            """SELECT id, place_id, place_name, confidence, at FROM research_claims
+               WHERE mission_id = ? AND place_id IS NOT NULL ORDER BY at, rowid""",
+            (found["id"],),
+        ).fetchall()
+    finally:
+        conn.close()
+    claims = {claim["id"]: claim for claim in found["ledger"]["claims"]}
+    things: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        thing = things.setdefault(
+            row["place_id"],
+            {"id": row["place_id"], "name": row["place_name"] or "", "claims": [], "checked": False, "checked_at": 0},
+        )
+        if row["id"] in claims:
+            thing["claims"].append(claims[row["id"]])
+        if row["confidence"] == "supported":
+            thing["checked"] = True
+            thing["checked_at"] = max(thing["checked_at"], row["at"])
+    for thing in things.values():
+        thing["unconfirmed"] = not thing["checked"]
+        if not thing["checked_at"]:
+            thing["checked_at"] = max((r["at"] for r in rows if r["place_id"] == thing["id"]), default=0)
+    return things
+
+
+def _of_kind(things: Dict[str, Dict[str, Any]], kind: str) -> List[Dict[str, Any]]:
+    return [thing for thing in things.values() if thing["id"].startswith(PLACE_KINDS[kind])]
+
+
+def visit_venues(found: Dict[str, Any], things: Dict[str, Dict[str, Any]]) -> Tuple[Dict[str, List[Dict[str, str]]], int]:
+    """The venues that can be listed, with their diets, and how many are left out. With diets asked
+    for, a venue is listed only where every one of them has a checked passage; with none, every venue
+    is, an unchecked one marked as such."""
+    diets = (found["visit"] or {}).get("diets") or []
+    kinds = {source["id"]: source.get("kind", "") for source in found["ledger"]["sources"]}
+    listed: Dict[str, List[Dict[str, str]]] = {}
+    hidden = 0
+    for venue in _of_kind(things, "venue"):
+        met = venue_diets(venue["claims"], kinds, diets)
+        if met is None:
+            hidden += 1
+        else:
+            listed[venue["id"]] = met
+    return listed, hidden
+
+
+def _visit_ledger_text(found: Dict[str, Any], things: Dict[str, Dict[str, Any]], section: Optional[str] = None,
+                       only: Optional[set] = None) -> str:
+    """The ledger grouped by section and by the thing each claim is about, so a writer sees every
+    claim about one venue together under the name the code will print."""
+    sources = {source["id"]: source for source in found["ledger"]["sources"]}
+    names = {thing["id"]: thing["name"] for thing in things.values()}
+    groups: Dict[Tuple[str, str], List[str]] = {}
+    for claim in found["ledger"]["claims"]:
+        if section and claim.get("section") != section:
+            continue
+        place = claim.get("place") or ""
+        if place and only is not None and place.startswith(PLACE_KINDS["venue"]) and place not in only:
+            continue
+        source = sources.get(claim["source"]) or {}
+        note = " (uncertain)" if claim["confidence"] == "uncertain" else ""
+        groups.setdefault((claim.get("section") or "", place), []).append(
+            f"[{claim['id']}]{note} {claim['text']}\n    Source: {source.get('title', '')}\n"
+            f"    Passage: \"{claim['snippet']}\""
+        )
+    blocks = []
+    for (sect, place), lines in groups.items():
+        head = f"## {sect}" + (f" — {place}: {names.get(place, '')}" if place else "")
+        blocks.append(head + "\n" + "\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+VISIT_CITE_RULE = (
+    "End every sentence with the ids of the claims behind it in square brackets, right after its "
+    "full stop, like \"... the souk. [c3]\" or \"[c3, c7]\". Write no sentence the ledger doesn't "
+    "support, and never make up an id or a name."
+)
+PARAS = {"type": "array", "items": {"type": "string"}}
+
+
+def _visit_system(found: Dict[str, Any]) -> str:
+    place = ((found["visit"] or {}).get("place") or {}).get("name", "the place")
+    return (
+        f"You write one part of a guide to {place} for someone about to visit, from an evidence "
+        f"ledger and nothing else. Use only facts the ledger's claims support; don't add any of your "
+        f"own. Plain words, short sentences, no markdown."
+    )
+
+
+def _card(kind: str, extra: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {"id": {"type": "string", "description": f"The {kind}'s id in the ledger."}, **extra},
+        "required": ["id", *extra],
+    }
+
+
+VISIT_PART_SCHEMAS: Dict[str, Dict[str, Any]] = {
+    "glance": {"type": "object", "properties": {"glance": PARAS}, "required": ["glance"]},
+    "centre": {
+        "type": "object",
+        "properties": {
+            "sections": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"title": {"type": "string"}, "paragraphs": PARAS},
+                    "required": ["title", "paragraphs"],
+                },
+            }
+        },
+        "required": ["sections"],
+    },
+    "places": {
+        "type": "object",
+        "properties": {
+            "history": PARAS,
+            "places": {
+                "type": "array",
+                "items": _card("place", {
+                    "kind": {"type": "string"}, "area": {"type": "string"},
+                    "group": {"type": "string", "enum": ["city", "reach"]}, "travel": {"type": "string"},
+                    "why": PARAS, "history": PARAS, "practical": PARAS,
+                }),
+            },
+        },
+        "required": ["history", "places"],
+    },
+    "food": {
+        "type": "object",
+        "properties": {
+            "dishes": {"type": "array", "items": _card("dish", {"line": PARAS})},
+            "venues": {
+                "type": "array",
+                "items": _card("venue", {
+                    "area": {"type": "string"}, "cuisine": {"type": "string"}, "price": {"type": "string"},
+                    "why": PARAS,
+                }),
+            },
+        },
+        "required": ["dishes", "venues"],
+    },
+    "stay": {
+        "type": "object",
+        "properties": {
+            "areas": {"type": "array", "items": _card("area", {"suits": {"type": "string"}, "why": PARAS})},
+            "hotels": {
+                "type": "array",
+                "items": _card("hotel", {
+                    "kind": {"type": "string"}, "area": {"type": "string"}, "price": {"type": "string"},
+                    "why": PARAS, "practical": PARAS,
+                }),
+            },
+        },
+        "required": ["areas", "hotels"],
+    },
+}
+VISIT_PART_ASKS = {
+    "glance": "Write the guide's opening, at a glance: one or two short paragraphs on what the place is and why people go.",
+    "centre": "Write the city centre as one short subsection per point of its plan: a heading in a few plain words and one or two paragraphs each.",
+    "places": (
+        "Write a paragraph or two of the place's history, then a card for each place to visit the "
+        "ledger has claims about, by its id: what kind of place it is in a word or two, its area, "
+        "group city where it is in the town and reach where it is outside it with travel saying how "
+        "far where a claim says so, why to go, its history, and hours and entry only where a claim "
+        "states them."
+    ),
+    "food": (
+        "Write a card for each dish the ledger has claims about, by its id, with one line on what it "
+        "is; then a card for each venue below, by its id: its area, its cuisine in a word or two, its "
+        "price as $ to $$$$ where a claim says, and why to go. Don't write about diets: those are "
+        "shown from the ledger itself."
+    ),
+    "stay": (
+        "Write a card for each area to stay in the ledger has claims about, by its id: who it suits "
+        "in a few words and why to stay there. Then a card for each hotel, by its id, where the "
+        "ledger has any: what kind of hotel, its area, its price as $ to $$$$ where a claim says, "
+        "why to stay, and what a claim says about booking."
+    ),
+}
+
+
+def _paragraphs(raw: Any, known: set) -> List[List[Dict[str, Any]]]:
+    out = [spans(text, known) for text in raw or [] if isinstance(text, str) and text.strip()]
+    return [paragraph for paragraph in out if paragraph]
+
+
+def write_visit_part(found: Dict[str, Any], part: str, things: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """One part of the guide: the writer's prose, with every card's id, name and facts held to the
+    ledger by code."""
+    visit = found["visit"] or {}
+    known = {claim["id"] for claim in found["ledger"]["claims"]}
+    listed, hidden = visit_venues(found, things) if part == "food" else ({}, 0)
+    section = None if part == "glance" else part
+    ledger = _visit_ledger_text(found, things, section, set(listed) if part == "food" else None)
+    ask = VISIT_PART_ASKS[part]
+    if part == "centre":
+        ask += " The plan: " + "; ".join((visit.get("plan") or {}).get("centre") or [])
+    if part == "food":
+        ask += " Venues to write: " + (", ".join(listed) if listed else "none, so write an empty venues list.")
+    if part == "places" and not visit.get("day_trips"):
+        ask += " Write only places in the town itself."
+    if part == "stay" and "hotel" not in (visit.get("stay_kinds") or []):
+        ask += " Hotels weren't asked for, so write an empty hotels list."
+    if not ledger:
+        return _empty_part(part, hidden)
+    answer = _structured(
+        f"visit_{part}", _visit_system(found), f"{ask}\n{VISIT_CITE_RULE}\n\n{visit_brief_text(found)}",
+        ledger, VISIT_PART_SCHEMAS[part], 6000,
+    )
+
+    def cards(key: str, kind: str, allowed: Optional[set] = None) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
+        # A card names a thing the researcher recorded, once, in the writer's order; anything else is
+        # dropped rather than printed under a name nobody checked.
+        seen: set = set()
+        out = []
+        for raw in answer.get(key) or []:
+            if not isinstance(raw, dict):
+                continue
+            thing = things.get(str(raw.get("id") or "").strip())
+            if not thing or thing["id"] in seen or not thing["id"].startswith(PLACE_KINDS[kind]):
+                continue
+            if allowed is not None and thing["id"] not in allowed:
+                continue
+            seen.add(thing["id"])
+            out.append((raw, thing))
+        return out
+
+    def base(raw: Dict[str, Any], thing: Dict[str, Any]) -> Dict[str, Any]:
+        return {"id": thing["id"], "name": thing["name"], "unconfirmed": thing["unconfirmed"], "checked_at": thing["checked_at"]}
+
+    if part == "glance":
+        return {"glance": _paragraphs(answer.get("glance"), known)}
+    if part == "centre":
+        sections = []
+        for raw in answer.get("sections") or []:
+            if isinstance(raw, dict) and _paragraphs(raw.get("paragraphs"), known):
+                sections.append({"title": _clip(raw.get("title"), MAX_POINT), "paragraphs": _paragraphs(raw.get("paragraphs"), known)})
+        return {"centre": sections}
+    if part == "places":
+        places = []
+        for raw, thing in cards("places", "place"):
+            group = "reach" if raw.get("group") == "reach" else "city"
+            if group == "reach" and not visit.get("day_trips"):
+                continue
+            places.append({
+                **base(raw, thing), "kind": _clip(raw.get("kind"), MAX_NAME), "area": _clip(raw.get("area"), MAX_NAME),
+                "group": group, "travel": _clip(raw.get("travel"), MAX_NAME) if group == "reach" else "",
+                "why": _paragraphs(raw.get("why"), known), "history": _paragraphs(raw.get("history"), known),
+                "practical": _paragraphs(raw.get("practical"), known),
+            })
+        return {"history": _paragraphs(answer.get("history"), known), "places": places}
+    if part == "food":
+        dishes = [
+            {"name": thing["name"], "line": _paragraphs(raw.get("line"), known)} for raw, thing in cards("dishes", "dish")
+        ]
+        venues = [
+            {
+                **base(raw, thing), "area": _clip(raw.get("area"), MAX_NAME), "cuisine": _clip(raw.get("cuisine"), MAX_NAME),
+                "price": _price(raw.get("price")), "why": _paragraphs(raw.get("why"), known), "diets": listed[thing["id"]],
+            }
+            for raw, thing in cards("venues", "venue", set(listed))
+        ]
+        return {"dishes": dishes, "venues": venues, "hidden": hidden}
+    areas = [
+        {**base(raw, thing), "suits": _clip(raw.get("suits"), MAX_NAME), "why": _paragraphs(raw.get("why"), known)}
+        for raw, thing in cards("areas", "area")
+    ]
+    stays = [
+        {
+            **base(raw, thing), "kind": _clip(raw.get("kind"), MAX_NAME), "area": _clip(raw.get("area"), MAX_NAME),
+            "price": _price(raw.get("price")), "why": _paragraphs(raw.get("why"), known),
+            "practical": _paragraphs(raw.get("practical"), known),
+        }
+        for raw, thing in cards("hotels", "hotel")
+    ] if "hotel" in (visit.get("stay_kinds") or []) else []
+    return {"areas": areas, "stays": stays}
+
+
+def _price(value: Any) -> str:
+    price = _clip(value, 8)
+    return price if re.fullmatch(r"\${1,4}", price) else ""
+
+
+def _empty_part(part: str, hidden: int = 0) -> Dict[str, Any]:
+    return {
+        "glance": {"glance": []},
+        "centre": {"centre": []},
+        "places": {"history": [], "places": []},
+        "food": {"dishes": [], "venues": [], "hidden": hidden},
+        "stay": {"areas": [], "stays": []},
+    }[part]
+
+
+def _empty_visit() -> Dict[str, Any]:
+    return {
+        "glance": [], "centre": [], "history": [], "places": [], "dishes": [], "venues": [], "hidden": 0,
+        "areas": [], "stays": [], "checked_at": 0,
+    }
+
+
+# Pictures come from Wikimedia Commons, whose files carry their author and licence, so every one the
+# guide draws can be credited; a picture of a venue or a hotel is never looked for, since a search by
+# name finds another business as readily as this one.
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+PICTURE_TIMEOUT_S = 10
+MAX_PICTURES = 16
+PICTURE_MIMES = ("image/jpeg", "image/png", "image/webp")
+
+
+def _plain_html(value: Any) -> str:
+    text = re.sub(r"<[^>]+>", " ", value if isinstance(value, str) else "")
+    return re.sub(r"\s+", " ", html.unescape(text)).strip()
+
+
+def commons_picture(query: str, alt: str, fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> Optional[Dict[str, str]]:
+    """The first picture Commons finds for a search that names its author and licence, or None."""
+    params = {
+        "action": "query", "format": "json", "generator": "search", "gsrnamespace": "6", "gsrsearch": query,
+        "gsrlimit": "5", "prop": "imageinfo", "iiprop": "url|mime|extmetadata", "iiurlwidth": "960",
+        "iiextmetadatafilter": "Artist|LicenseShortName",
+    }
+    raw = (fetch or _commons_get)(f"{COMMONS_API}?{urllib.parse.urlencode(params)}")
+    if not raw:
+        return None
+    try:
+        pages = (json.loads(raw).get("query") or {}).get("pages") or {}
+    except (ValueError, AttributeError):
+        return None
+    for page in sorted(pages.values(), key=lambda p: p.get("index", 0) if isinstance(p, dict) else 0):
+        info = ((page or {}).get("imageinfo") or [{}])[0]
+        meta = info.get("extmetadata") or {}
+        url = info.get("thumburl") or info.get("url") or ""
+        license_ = _plain_html((meta.get("LicenseShortName") or {}).get("value"))
+        credit = _plain_html((meta.get("Artist") or {}).get("value"))
+        if info.get("mime") not in PICTURE_MIMES or not url.startswith("https://") or not license_:
+            continue
+        return {
+            "url": url, "alt": _clip(alt, MAX_POINT), "credit": _clip(credit or "Wikimedia Commons", MAX_NAME),
+            "license": _clip(license_, MAX_NAME), "page": info.get("descriptionurl") or "",
+        }
+    return None
+
+
+def _commons_get(url: str) -> Optional[bytes]:
+    request = urllib.request.Request(url, headers={"User-Agent": "Gots research (https://hermesgots.dev)"})
+    try:
+        with urllib.request.urlopen(request, timeout=PICTURE_TIMEOUT_S) as response:
+            return response.read(FETCH_MAX_BYTES)
+    except Exception:
+        logger.debug("gots: couldn't read Commons", exc_info=True)
+        return None
+
+
+def add_pictures(found: Dict[str, Any], content: Dict[str, Any],
+                 fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> Dict[str, Any]:
+    """A cover, and a picture on each place, dish and area that Commons has one for. Best effort: a
+    picture not found leaves the card as text."""
+    place = (found["visit"] or {}).get("place") or {}
+    town = " ".join(part for part in (place.get("name"), place.get("country")) if part)
+    asks: List[Tuple[Dict[str, Any], str, str, str]] = [(content, "cover", town, place.get("name", ""))]
+    asks += [(p, "image", f"{p['name']} {place.get('name', '')}", p["name"]) for p in content.get("places") or []]
+    asks += [(d, "image", f"{d['name']} food", d["name"]) for d in content.get("dishes") or []]
+    asks += [(a, "image", f"{a['name']} {place.get('name', '')}", a["name"]) for a in content.get("areas") or []]
+    for target, key, query, alt in asks[:MAX_PICTURES]:
+        if target.get(key):
+            continue
+        try:
+            picture = commons_picture(query, alt, fetch)
+        except Exception:
+            picture = None
+        if picture:
+            target[key] = picture
+    return content
+
+
+def _draft_visit(path: Path, found: Dict[str, Any]) -> None:
+    """The guide a part at a time, picking up after the parts already saved; then its pictures."""
+    mission_id = found["id"]
+    if found["stage"] == "drafting":
+        things = visit_things(path, found)
+        parts = ["glance", *((found["visit"] or {}).get("covers") or [])]
+        content = dict(found["outputs"].get(VISIT_FORMAT) or _empty_visit()) if found["written"] else _empty_visit()
+        for index in range(found["written"], len(parts)):
+            content.update(write_visit_part(found, parts[index], things))
+            content["checked_at"] = _now()
+            _save_output(path, mission_id, VISIT_FORMAT, content)
+            _update(path, mission_id, written=index + 1)
+        _update(path, mission_id, stage="reviewing")
+        found = mission(path, mission_id) or found
+    content = dict(found["outputs"].get(VISIT_FORMAT) or _empty_visit())
+    if not content.get("pictured"):
+        content = add_pictures(found, content)
+        content["pictured"] = True
+        _save_output(path, mission_id, VISIT_FORMAT, content)
+    found = mission(path, mission_id) or found
+    found["formats"] = [VISIT_FORMAT]
+    if not found["revisions"]:
+        _revision(path, found, "first")
+    _update(path, mission_id, stage="delivered", formats=[VISIT_FORMAT], pending=None)
+    _tell(path, "research_done", mission_id, found["title"])
+
+
 @dataclass(frozen=True)
 class Lane:
     """One researcher of a mission: its session (named by the lane), what it is told and what it is
@@ -3203,6 +4047,11 @@ class MissionType:
     formats_refused: Optional[str] = None
     followup_refused: Optional[str] = None
     rewrite_refused: Optional[str] = None
+    # The kinds of source its Scope Gate offers, and the one a claim naming none is filed under.
+    kinds: Tuple[str, ...] = SOURCE_KINDS
+    fallback_kind: str = "articles"
+    # The Scope Gate's proposal, where it is the type's own rather than a guide's outline.
+    plan: Optional[Callable[[Path, Dict[str, Any]], None]] = None
 
 
 # What a delivered mission of a type other than Learn & understand is refused.
@@ -3281,6 +4130,25 @@ MISSION_TYPES: Dict[str, MissionType] = {
         formats_refused="A literature review has one format, the review.",
         followup_refused=FOLLOWUP_LEARN_ONLY,
         rewrite_refused=REWRITE_LEARN_ONLY,
+    ),
+    "visit": MissionType(
+        default_format=VISIT_FORMAT,
+        read_brief=_visit_brief,
+        confirm_brief=_confirm_visit_brief,
+        brief_text=visit_brief_text,
+        approve_scope=_approve_visit_scope,
+        outline_call=True,
+        lanes=(Lane(ONE_LANE, VISIT_RESEARCHER_INSTRUCTIONS, _visit_prompt),),
+        bearing=_visit_bearing,
+        min_claims=lambda found: MIN_CLAIMS,
+        draft=_draft_visit,
+        derived_fields=lambda found: {},
+        formats_refused="A visit has one format, the guide to the place.",
+        followup_refused=FOLLOWUP_LEARN_ONLY,
+        rewrite_refused=REWRITE_LEARN_ONLY,
+        kinds=VISIT_KINDS,
+        fallback_kind="guides",
+        plan=_visit_plan,
     ),
 }
 

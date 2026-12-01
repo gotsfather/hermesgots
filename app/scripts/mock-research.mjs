@@ -523,6 +523,7 @@ const VISIT_CLAIMS = [
   vclaim("c14", "s5", "food", "Its meat is certified halal by the regional board.", "All our meat is certified halal by the Red Sea Halal Board.", { place: "w1", diet: ["halal"] }),
   vclaim("c15", "s6", "food", "Koshary El Corniche is a cheap, busy koshari shop.", "Koshary El Corniche is the busiest koshari counter on the seafront, and cheap.", { place: "w2" }),
   vclaim("c16", "s6", "food", "Its owner says everything served is halal.", "The owner told us everything they serve is halal; there is no alcohol on the menu.", { place: "w2", diet: ["halal"] }),
+  vclaim("c31", "s6", "food", "Its koshari is vegan, cooked without butter or ghee.", "The koshari here is vegan: no butter, no ghee, just oil.", { place: "w2", diet: ["vegan", "vegetarian"] }),
   vclaim("c17", "s7", "food", "Sakkala Grill House is a family grill locals recommend.", "Sakkala Grill House is where we take family, proper kofta and grilled chicken.", { place: "w3" }),
   vclaim("c18", "s7", "food", "Forum posters say its meat is halal.", "It's halal, like most places in town that aren't in the hotels.", { place: "w3", diet: ["halal"] }),
   vclaim("c19", "s8", "food", "Reviewers name The Lighthouse as good for seafood by the marina.", "The Lighthouse has great seafood right by the marina.", { place: "w4", diet: ["halal"], confidence: "uncertain" }),
@@ -616,7 +617,11 @@ const VISIT_OUTPUT = {
     {
       image: img("koshari", "A bowl of koshari"), id: "w2", name: "Koshary El Corniche", area: "Corniche", cuisine: "Egyptian", price: "$",
       why: [[{ text: "The busiest koshari counter on the seafront, and cheap.", cites: ["c15"] }]],
-      diets: [{ diet: "halal", level: "stated", claim: "c16" }],
+      diets: [
+        { diet: "halal", level: "stated", claim: "c16" },
+        { diet: "vegan", level: "reported", claim: "c31" },
+        { diet: "vegetarian", level: "reported", claim: "c31" },
+      ],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
@@ -628,7 +633,8 @@ const VISIT_OUTPUT = {
     {
       image: img("seafood", "A plate of prawns and mussels"), id: "w4", name: "The Lighthouse", area: "Marina", cuisine: "Seafood", price: "$$$",
       why: [[{ text: "Seafood by the marina, as reviewers tell it.", cites: ["c19"] }]],
-      diets: [{ diet: "halal", level: "reported", claim: "c19" }],
+      // Its one passage on halal couldn't be checked again, which confirms nothing.
+      diets: [],
       unconfirmed: true, checked_at: VISIT_DAY,
     },
     {
@@ -1133,14 +1139,16 @@ function writeVisit(m, note) {
   const full = VISIT_OUTPUT
   const diets = m.visit.diets
   const day = (rows) => (m.visit.day_trips ? rows : rows.filter((p) => p.group === "city"))
+  // research.py's rule: listed only where every diet asked for is confirmed, showing those diets alone.
   const meets = (venue) => diets.every((diet) => venue.diets.some((d) => d.diet === diet))
-  const venues = diets.length ? full.venues.filter(meets) : full.venues
+  const asked = (venue) => ({ ...venue, diets: venue.diets.filter((d) => diets.includes(d.diet)) })
+  const venues = full.venues.filter(meets).map(asked)
   const parts = [
     { cover: full.cover, glance: full.glance, centre: [], history: [], places: [], dishes: [], venues: [], hidden: 0, areas: [], stays: [] },
     ...(covers.includes("centre") ? [{ centre: full.centre }] : []),
     ...(covers.includes("places") ? [{ history: full.history, places: day(full.places) }] : []),
     ...(covers.includes("food")
-      ? [{ dishes: full.dishes, venues, hidden: diets.length ? full.venues.length - venues.length : 0 }]
+      ? [{ dishes: full.dishes, venues, hidden: full.venues.length - venues.length }]
       : []),
     ...(covers.includes("stay")
       ? [{ areas: full.areas, stays: m.visit.stay_kinds.includes("hotel") ? full.stays : [] }]
