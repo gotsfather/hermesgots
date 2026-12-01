@@ -4,7 +4,6 @@ import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   ChevronUpIcon,
-  EllipsisIcon,
   MoonStarIcon,
   PencilIcon,
   PinIcon,
@@ -19,6 +18,7 @@ import { HOST_WORK_MS, SAFETY_MS } from "@/lib/freshness"
 import { quietly } from "@/lib/report"
 import { AfkPopup, AFK_FEATURE } from "@/components/afk"
 import { ChatHeader } from "@/components/chat/chat-header"
+import { HeaderMenu } from "@/components/header-menu"
 import { PR_GROUPS } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { PrRow } from "@/components/pr-row"
@@ -29,13 +29,7 @@ import { RepoChips } from "@/components/repos"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { stopMessage } from "@/lib/chat"
 import { projectKey, useProjectSessions, useSessionFollowUps } from "@/lib/code"
@@ -48,7 +42,7 @@ import {
   type PullRequestRef,
 } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
-import { HEADER_BUTTON, PAGE } from "@/lib/layout"
+import { PAGE } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import { useChanges, useLive } from "@/lib/live"
 import { setBackGuard } from "@/lib/native"
@@ -177,65 +171,51 @@ export function ProjectPage() {
         leading={beside ? null : <BackButton label="Back to Projects" onClick={leave} />}
         actions={
           ready && (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="icon-lg"
-                    className={HEADER_BUTTON}
-                    aria-label="Project options"
-                  />
+            <HeaderMenu label="Project options">
+              <DropdownMenuItem className="min-h-11" onClick={() => setSettingsOpen(true)}>
+                <PencilIcon />
+                Edit
+              </DropdownMenuItem>
+              {afk && (
+                <DropdownMenuItem className="min-h-11" onClick={() => setAfkOpen(true)}>
+                  <MoonStarIcon />
+                  AFK
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                className="min-h-11"
+                onClick={() =>
+                  void act(
+                    () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
+                    "Couldn't pin the project.",
+                  )
                 }
               >
-                <EllipsisIcon />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-48">
-                <DropdownMenuItem className="min-h-11" onClick={() => setSettingsOpen(true)}>
-                  <PencilIcon />
-                  Edit
-                </DropdownMenuItem>
-                {afk && (
-                  <DropdownMenuItem className="min-h-11" onClick={() => setAfkOpen(true)}>
-                    <MoonStarIcon />
-                    AFK
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  className="min-h-11"
-                  onClick={() =>
-                    void act(
-                      () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
-                      "Couldn't pin the project.",
-                    )
-                  }
-                >
-                  {project.pinnedAt ? <PinOffIcon /> : <PinIcon />}
-                  {project.pinnedAt ? "Unpin" : "Pin"}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="min-h-11"
-                  onClick={() =>
-                    void act(
-                      () => updateProject(profile, projectId, { archived: !project.archived }),
-                      "Couldn't archive the project.",
-                    )
-                  }
-                >
-                  {project.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-                  {project.archived ? "Unarchive" : "Archive"}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  className="min-h-11"
-                  onClick={() => setDeleting(true)}
-                >
-                  <Trash2Icon />
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                {project.pinnedAt ? <PinOffIcon /> : <PinIcon />}
+                {project.pinnedAt ? "Unpin" : "Pin"}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11"
+                onClick={() =>
+                  void act(
+                    () => updateProject(profile, projectId, { archived: !project.archived }),
+                    "Couldn't archive the project.",
+                  )
+                }
+              >
+                {project.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+                {project.archived ? "Unarchive" : "Archive"}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                className="min-h-11"
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2Icon />
+                Delete
+              </DropdownMenuItem>
+            </HeaderMenu>
           )
         }
       />

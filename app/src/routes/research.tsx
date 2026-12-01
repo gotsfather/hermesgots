@@ -9,7 +9,6 @@ import {
   BookOpenTextIcon,
   CheckIcon,
   ClipboardCopyIcon,
-  EllipsisIcon,
   FileTextIcon,
   HistoryIcon,
   LibraryBigIcon,
@@ -27,6 +26,7 @@ import {
 
 import { Banner, Refusal } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
+import { HeaderMenu } from "@/components/header-menu"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { CompareBriefForm, CompareScopeForm, MemoCanvas, SourceKinds } from "@/components/compare"
@@ -51,13 +51,7 @@ import {
   StageStrip,
 } from "@/components/research"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -645,73 +639,59 @@ function MissionMenu({
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="outline"
-              size="icon-lg"
-              className="size-11 rounded-full"
-              aria-label="Mission options"
-            />
-          }
-        >
-          <EllipsisIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-48">
-          {made && (
-            <>
-              <DropdownMenuItem
-                className="min-h-11"
-                onClick={() =>
-                  void navigator.clipboard
-                    .writeText(toMarkdown(mission, format))
-                    .then(() => tell.note("Copied"))
-                    .catch(() => tell.error("Couldn't copy."))
-                }
-              >
-                <ClipboardCopyIcon />
-                Copy
-              </DropdownMenuItem>
-              <DropdownMenuItem className="min-h-11" onClick={download}>
-                <FileTextIcon />
-                Markdown
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          {onRevisions && (
-            <>
-              <DropdownMenuItem className="min-h-11" onClick={onRevisions}>
-                <HistoryIcon />
-                Revisions
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          {canAsk && (
-            <DropdownMenuItem className="min-h-11" onClick={() => setAsking(true)}>
-              <MessageCircleQuestionIcon />
-              Missed something?
+      <HeaderMenu label="Mission options" className="size-11 rounded-full">
+        {made && (
+          <>
+            <DropdownMenuItem
+              className="min-h-11"
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(toMarkdown(mission, format))
+                  .then(() => tell.note("Copied"))
+                  .catch(() => tell.error("Couldn't copy."))
+              }
+            >
+              <ClipboardCopyIcon />
+              Copy
             </DropdownMenuItem>
-          )}
-          {canRewrite && (
-            <DropdownMenuItem className="min-h-11" onClick={() => setRewriting(true)}>
-              <SparklesIcon />
-              Rewrite with another model
+            <DropdownMenuItem className="min-h-11" onClick={download}>
+              <FileTextIcon />
+              Markdown
             </DropdownMenuItem>
-          )}
-          {(canAsk || canRewrite) && <DropdownMenuSeparator />}
-          <DropdownMenuItem
-            variant="destructive"
-            className="min-h-11"
-            onClick={() => setConfirming(true)}
-          >
-            <Trash2Icon />
-            Delete
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {onRevisions && (
+          <>
+            <DropdownMenuItem className="min-h-11" onClick={onRevisions}>
+              <HistoryIcon />
+              Revisions
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {canAsk && (
+          <DropdownMenuItem className="min-h-11" onClick={() => setAsking(true)}>
+            <MessageCircleQuestionIcon />
+            Missed something?
           </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        )}
+        {canRewrite && (
+          <DropdownMenuItem className="min-h-11" onClick={() => setRewriting(true)}>
+            <SparklesIcon />
+            Rewrite with another model
+          </DropdownMenuItem>
+        )}
+        {(canAsk || canRewrite) && <DropdownMenuSeparator />}
+        <DropdownMenuItem
+          variant="destructive"
+          className="min-h-11"
+          onClick={() => setConfirming(true)}
+        >
+          <Trash2Icon />
+          Delete
+        </DropdownMenuItem>
+      </HeaderMenu>
       <Popup open={asking && canAsk} onOpenChange={setAsking}>
         <PopupContent>
           <PopupHeader>

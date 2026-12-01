@@ -12,16 +12,11 @@
  * The choice is not this menu's to keep: it is a setting the account carries, so the screen holds it
  * and hands the write here.
  */
-import { EllipsisIcon } from "lucide-react"
-
-import { Button } from "@/components/ui/button"
+import { HeaderMenu } from "@/components/header-menu"
 import {
-  DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuLabel,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { HEADER_BUTTON } from "@/lib/layout"
 import { cn } from "@/lib/utils"
@@ -35,34 +30,23 @@ export function ListMenu({
   onRuns: (runs: boolean) => void
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="icon-lg"
-            className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
-            aria-label="List options"
-          />
-        }
-      >
-        <EllipsisIcon />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Show in Chat</DropdownMenuLabel>
-          {/* The menu stays open on the press: the switch is the menu's whole errand, and closing it
-              would make a reader reopen the menu to see what the list did. */}
-          <DropdownMenuCheckboxItem
-            checked={runs}
-            onCheckedChange={onRuns}
-            closeOnClick={false}
-            className="min-h-11"
-          >
-            Routine runs
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <HeaderMenu
+      label="List options"
+      className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
+    >
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Show in Chat</DropdownMenuLabel>
+        {/* The menu stays open on the press: the switch is the menu's whole errand, and closing it
+            would make a reader reopen the menu to see what the list did. */}
+        <DropdownMenuCheckboxItem
+          checked={runs}
+          onCheckedChange={onRuns}
+          closeOnClick={false}
+          className="min-h-11"
+        >
+          Routine runs
+        </DropdownMenuCheckboxItem>
+      </DropdownMenuGroup>
+    </HeaderMenu>
   )
 }
