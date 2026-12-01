@@ -31,6 +31,7 @@ import {
   findText,
   json,
   mount,
+  researchHost,
   type,
 } from "./component-kit.tsx"
 
@@ -41,7 +42,7 @@ const BRIEF: VisitBrief = {
   dietNote: "",
   month: 3,
   interests: "",
-  stay: { kinds: [], budget: "any", note: "" },
+  stay: { kinds: ["hotel", "rental"], budget: "any", note: "" },
   plan: {
     centre: ["El Dahar, the old town"],
     places: ["El Mina Mosque", "Mons Porphyrites"],
@@ -63,7 +64,7 @@ function mission(patch: Partial<Mission> = {}): Mission {
     audience: "",
     depth: "overview",
     outline: [],
-    sources: [],
+    sources: ["official", "guides", "reviews", "forums"],
     stage: "brief",
     createdAt: 1,
     found: 0,
@@ -76,17 +77,6 @@ function mission(patch: Partial<Mission> = {}): Mission {
     visit: BRIEF,
     ...patch,
   }
-}
-
-function host(features: string[]) {
-  const posts: { path: string; body: unknown }[] = []
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input))
-    if (url.pathname.endsWith("/info")) return json({ object: "gots.info", features })
-    posts.push({ path: url.pathname, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-    return json({ mission: { id: "r_1", type: "visit", stage: "scope" } })
-  }) as unknown as typeof fetch
-  return posts
 }
 
 const span = (text: string, cites: string[] = []) => [{ text, cites }]
@@ -129,7 +119,7 @@ const OUTPUT: VisitOutput = {
   cover: photo("coast"),
   glance: [span("A resort town that grew from a fishing village.", ["c1"])],
   centre: [{ title: "El Dahar", paragraphs: [span("The oldest quarter.", ["c1"])] }],
-  background: [span("The town is young.", ["c1"])],
+  history: [span("The town is young.", ["c1"])],
   places: [
     {
       id: "v1",
@@ -192,6 +182,7 @@ const OUTPUT: VisitOutput = {
       name: "Sakkala",
       suits: "First visits, divers",
       why: [span("A walk from the marina.", ["c6"])],
+      unconfirmed: false,
       checkedAt: CHECKED,
     },
   ],
@@ -235,7 +226,7 @@ const delivered = (patch: Partial<Mission> = {}) =>
 test("the visit brief confirms the place, what it covers, the diets and when, as edited", async () => {
   const bot = botProfile("visit-brief")
   await db.profiles.put(bot)
-  const posts = host(["research", "research_visit"])
+  const posts = researchHost(["research", "research_visit"], "visit")
   await mount(<VisitBriefForm mission={mission()} />, async () => {
     assert.equal((find('input[aria-label="Place"]') as HTMLInputElement).value, "Hurghada")
     assert.equal((find('input[aria-label="Country"]') as HTMLInputElement).value, "Egypt")
@@ -273,7 +264,7 @@ test("the visit brief confirms the place, what it covers, the diets and when, as
 test("a visit that leaves food out asks no diets and sends none", async () => {
   const bot = botProfile("visit-no-food")
   await db.profiles.put(bot)
-  const posts = host(["research", "research_visit"])
+  const posts = researchHost(["research", "research_visit"], "visit")
   await mount(<VisitBriefForm mission={mission()} />, async () => {
     await click(findText('[role="checkbox"]', "Food"))
     absent('[aria-label="Dietary needs"]')
@@ -290,7 +281,7 @@ test("a visit that leaves food out asks no diets and sends none", async () => {
 test("the visit Scope Gate sends each section's points, whether day trips count and where it reads", async () => {
   const bot = botProfile("visit-scope")
   await db.profiles.put(bot)
-  const posts = host(["research", "research_visit"])
+  const posts = researchHost(["research", "research_visit"], "visit")
   await mount(<VisitScopeForm mission={mission({ stage: "scope" })} />, async () => {
     assert.equal(
       findText('[role="radio"]', "Up to 3 hours away")?.getAttribute("aria-checked"),
@@ -314,8 +305,24 @@ test("the visit Scope Gate sends each section's points, whether day trips count 
   await db.profiles.delete(bot.id)
 })
 
+test("a visit that covers no places asks no day trips and sends none", async () => {
+  const bot = botProfile("visit-no-day-trips")
+  await db.profiles.put(bot)
+  const posts = researchHost(["research", "research_visit"], "visit")
+  const scoped = mission({
+    stage: "scope",
+    visit: { ...BRIEF, covers: ["food"], plan: { ...BRIEF.plan, centre: [], places: [], stay: [] } },
+  })
+  await mount(<VisitScopeForm mission={scoped} />, async () => {
+    absent('[role="radio"]')
+    await click(findText("button", "Approve and start research"))
+  })
+  assert.equal((posts[0]?.body as { day_trips: unknown }).day_trips, false)
+  await db.profiles.delete(bot.id)
+})
+
 test("a visit is refused where the plugin lacks research_visit", async () => {
-  const posts = host(["research", "research_literature"])
+  const posts = researchHost(["research", "research_literature"], "visit")
   await assert.rejects(
     createMission(botProfile("visit-old"), "Hurghada in March", "visit"),
     /needs an update for Visit a place/,
@@ -405,7 +412,7 @@ test("a visit's pictures carry their credit, and a card the plugin found none fo
 test("a visit that covers where to stay sends the kinds of stay, the budget and the note", async () => {
   const bot = botProfile("visit-stay")
   await db.profiles.put(bot)
-  const posts = host(["research", "research_visit"])
+  const posts = researchHost(["research", "research_visit"], "visit")
   await mount(<VisitBriefForm mission={mission()} />, async () => {
     absent('[aria-label="Budget"]')
     await click(findText('[role="checkbox"]', "Where to stay"))

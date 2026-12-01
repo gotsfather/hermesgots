@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
-  CheckIcon,
   ChevronDownIcon,
   CircleSlashIcon,
   PlusIcon,
@@ -11,6 +10,7 @@ import {
 } from "lucide-react"
 
 import { Banner, Refusal } from "@/components/banner"
+import { CheckChips } from "@/components/chip"
 import { Bot } from "@/components/bot"
 import { ModelPicker, PICKER_HEIGHT } from "@/components/chat/model-picker"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -215,53 +215,11 @@ export function CompareBriefForm({ mission }: { mission: Mission }) {
 export function SourceKinds({
   value,
   onChange,
-  kinds = SOURCE_KINDS,
 }: {
   value: SourceKind[]
   onChange: (kinds: SourceKind[]) => void
-  /** The kinds a type reads from; a visit's are its own (`VISIT_SOURCE_KINDS`). */
-  kinds?: { id: SourceKind; name: string }[]
 }) {
-  return <CheckChips label="Sources" options={kinds} value={value} onChange={onChange} />
-}
-
-/** Pills any number of which are on, each a checkbox: the kinds of source, a visit's diets. */
-export function CheckChips<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string
-  options: { id: T; name: string }[]
-  value: T[]
-  onChange: (value: T[]) => void
-}) {
-  return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
-      {options.map((option) => {
-        const on = value.includes(option.id)
-        return (
-          <button
-            key={option.id}
-            type="button"
-            role="checkbox"
-            aria-checked={on}
-            onClick={() =>
-              onChange(on ? value.filter((s) => s !== option.id) : [...value, option.id])
-            }
-            className={cn(
-              "flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors",
-              on ? "border-primary/40 bg-primary/10 font-medium" : "text-muted-foreground",
-            )}
-          >
-            {on ? <CheckIcon className="size-4 text-primary" /> : <PlusIcon className="size-4" />}
-            {option.name}
-          </button>
-        )
-      })}
-    </div>
-  )
+  return <CheckChips label="Sources" options={SOURCE_KINDS} value={value} onChange={onChange} />
 }
 
 /** The models of the host to judge with; the first row is the bot's own. */

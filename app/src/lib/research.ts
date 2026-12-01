@@ -14,7 +14,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 
 import { hostTargets } from "@/lib/connection"
 import { db, listEnabledProfiles, type ModelChoice, type Profile } from "@/lib/db"
-import { formatDate } from "@/lib/format"
+import { formatDate, MONTHS } from "@/lib/format"
 import { HOST_WORK_MS, LIST_MS, SAFETY_MS } from "@/lib/freshness"
 import {
   createResearch,
@@ -99,16 +99,31 @@ const REVIEWED: MissionWriting = {
   },
 }
 
+/** The parts of the place the brief asked for; before it is confirmed, all of them. */
+const coveredCount = (mission: Mission) => mission.visit?.covers.length ?? VISIT_SECTIONS.length
+
+/** What a visit's named things are called: a restaurant is not a place to see. */
+const VISIT_TARGETS: Record<VisitSection, [one: string, many: string]> = {
+  centre: ["place", "places"],
+  places: ["place", "places"],
+  food: ["place to eat", "places to eat"],
+  stay: ["place to stay", "places to stay"],
+}
+
 /** A section per covered part of the place, after the opening paragraph at a glance. */
 const VISITED: MissionWriting = {
   feature: { id: "research_visit", name: "Visit a place" },
   reworks: false,
-  pieces: (mission) => (mission.visit?.covers.length ?? 3) + 1,
+  pieces: (mission) => coveredCount(mission) + 1,
   drafted: (mission) => `${mission.written} of ${VISITED.pieces(mission)} sections`,
-  claims: (mission) => (mission.visit?.covers.length ?? 3) * 8,
+  claims: (mission) => coveredCount(mission) * 8,
   read: (mission) => {
-    const places = new Set((mission.ledger?.claims ?? []).map((c) => c.place).filter(Boolean))
-    return `${mission.found} sources · ${plural(places.size, "place")}`
+    const named = (mission.ledger?.claims ?? []).filter((c) => c.place)
+    const sections = new Set(named.map((c) => c.section).filter((s): s is VisitSection => !!s))
+    const only = sections.size === 1 ? [...sections][0] : undefined
+    const [one, many] = only ? VISIT_TARGETS[only] : ["place", "places"]
+    const count = new Set(named.map((c) => c.place)).size
+    return `${mission.found} sources · ${count} ${count === 1 ? one : many}`
   },
 }
 
@@ -206,7 +221,6 @@ export const SOURCE_KINDS: { id: SourceKind; name: string }[] = [
   { id: "videos", name: "Videos and talks" },
   { id: "forums", name: "Forums" },
 ]
-/** What a place is read from: its own sites, guides to it, what visitors say, and their forums. */
 export const VISIT_SOURCE_KINDS: { id: SourceKind; name: string }[] = [
   { id: "official", name: "Official sites" },
   { id: "guides", name: "Travel guides" },
@@ -447,6 +461,14 @@ export const VISIT_SECTIONS: { id: VisitSection; name: string }[] = [
   { id: "stay", name: "Where to stay" },
 ]
 
+/** Where a place to visit is: in the town, or within reach of it. */
+export type VisitGroup = "city" | "reach"
+export const VISIT_GROUPS: { id: VisitGroup; name: string }[] = [
+  { id: "city", name: "In the city" },
+  { id: "reach", name: "Within reach" },
+]
+const GROUP_IDS = VISIT_GROUPS.map((g) => g.id)
+
 /** The kinds of stay a visit looks for: hotels as named places, rentals as the areas to search. */
 export type StayKind = "hotel" | "rental"
 export const STAY_KINDS: { id: StayKind; name: string }[] = [
@@ -454,7 +476,6 @@ export const STAY_KINDS: { id: StayKind; name: string }[] = [
   { id: "rental", name: "Holiday rentals" },
 ]
 
-/** A stay's budget, drawn as the price bands its cards wear. */
 export type StayBudget = "any" | "budget" | "mid" | "luxury"
 export const STAY_BUDGETS: { id: StayBudget; label: string }[] = [
   { id: "any", label: "Any" },
@@ -475,21 +496,6 @@ export const DIETS: { id: Diet; name: string }[] = [
 /** The needs a wrong label costs most on, whose reported evidence is shown in the warning tone. */
 export const STRICT_DIETS: Diet[] = ["halal", "kosher"]
 
-export const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-]
-
 /** A visit as confirmed: the place resolved, what it covers, the diets, and the Scope Gate's plan. */
 export interface VisitBrief {
   place: { name: string; region: string; country: string }
@@ -500,7 +506,6 @@ export interface VisitBrief {
   /** 1 to 12, or absent for any time of year. */
   month?: number
   interests: string
-  /** What kind of stay to look for, the budget, and anything the chips don't name. */
   stay: { kinds: StayKind[]; budget: StayBudget; note: string }
   /** The points each covered section reads for, proposed at the Scope Gate and edited there. */
   plan: Record<VisitSection, string[]>
@@ -535,7 +540,7 @@ export interface VisitPlace {
   /** What it is: a mosque, a museum, a beach. */
   kind: string
   area: string
-  group: "city" | "reach"
+  group: VisitGroup
   /** How far a place within reach is, where a source says. */
   travel: string
   why: Span[][]
@@ -574,6 +579,8 @@ export interface VisitArea {
   suits: string
   why: Span[][]
   image?: VisitImage
+  /** Known only from a page that couldn't be fetched again. */
+  unconfirmed: boolean
   checkedAt: number
 }
 
@@ -594,12 +601,10 @@ export interface VisitStay {
 }
 
 export interface VisitOutput {
-  /** The place itself, above the guide. */
   cover?: VisitImage
   glance: Span[][]
   centre: Section[]
-  /** The place's own history, above the places to visit. */
-  background: Span[][]
+  history: Span[][]
   places: VisitPlace[]
   dishes: { name: string; line: Span[][]; image?: VisitImage }[]
   venues: VisitVenue[]
@@ -611,6 +616,12 @@ export interface VisitOutput {
 }
 
 export const MAX_PLAN_POINTS = 8
+
+/** The plan as it stands before the Scope Gate proposes one: nothing to read for. */
+export const NO_PLAN: VisitBrief["plan"] = { centre: [], places: [], food: [], stay: [] }
+
+/** The stay nobody asked for, posted as such rather than left off the brief. */
+export const NO_STAY: VisitBrief["stay"] = { kinds: [], budget: "any", note: "" }
 
 export const MAX_QUERIES = 6
 export const MAX_REVIEW_CRITERIA = 6
@@ -750,18 +761,10 @@ const pick = <T extends string>(value: unknown, options: readonly T[], fallback:
   options.includes(value as T) ? (value as T) : fallback
 const text = (value: unknown) => (typeof value === "string" ? value : "")
 const list = (value: unknown) => (Array.isArray(value) ? value : [])
+const spans = (value: unknown) => list(value) as Span[][]
 const STAGES = ["brief", "scope", "reading", "drafting", "reviewing", "delivered"] as const
 const FORMAT_IDS = ["guide", "quiz", "glossary", "memo", "verdict", "review", "visit"] as const
-const KIND_IDS = [
-  "papers",
-  "docs",
-  "articles",
-  "videos",
-  "forums",
-  "official",
-  "guides",
-  "reviews",
-] as const
+const KIND_IDS: string[] = [...SOURCE_KINDS, ...VISIT_SOURCE_KINDS].map((kind) => kind.id)
 
 function toOutputs(raw: unknown): Outputs | undefined {
   const outputs = raw as Record<string, Record<string, unknown>> | undefined
@@ -779,6 +782,17 @@ function toOutputs(raw: unknown): Outputs | undefined {
 }
 
 const ids = (value: unknown) => list(value).filter((id): id is string => typeof id === "string")
+
+/** The values in `value` that are one of `options`, in the order they arrived. */
+const picks = <T extends string>(value: unknown, options: readonly T[]) =>
+  ids(value).filter((one): one is T => options.includes(one as T))
+
+/** A paragraph's spans as a Markdown line carries them, its citations spliced in. */
+const proseOf = (paragraphs: Span[][], cite: (ids?: string[]) => string) =>
+  paragraphs.map((paragraph) =>
+    paragraph.map((s) => `${s.text}${s.flagged ? " (no source)" : cite(s.cites)}`).join(""),
+  )
+
 export const VERDICT_NAMES: Record<VerdictLabel, string> = {
   supported: "Supported",
   partly_supported: "Partly supported",
@@ -818,7 +832,7 @@ function toVerdictOutput(raw: Record<string, unknown>): VerdictOutput | undefine
     verdict && {
       tags: list(raw.tags) as VerdictOutput["tags"],
       verdict,
-      change: list(raw.change) as Span[][],
+      change: spans(raw.change),
       checkedAt: Number(raw.checked_at) || 0,
     }
   )
@@ -851,7 +865,6 @@ const SECTION_IDS = VISIT_SECTIONS.map((s) => s.id)
 const DIET_IDS = DIETS.map((d) => d.id)
 const STAY_KIND_IDS = STAY_KINDS.map((k) => k.id)
 const BUDGET_IDS = STAY_BUDGETS.map((b) => b.id)
-const spans = (value: unknown) => list(value) as Span[][]
 
 function toVisit(raw: unknown): VisitBrief | undefined {
   const visit = raw as Record<string, unknown> | null | undefined
@@ -861,13 +874,13 @@ function toVisit(raw: unknown): VisitBrief | undefined {
   const month = Number(visit.month)
   return {
     place: { name: text(place.name), region: text(place.region), country: text(place.country) },
-    covers: ids(visit.covers).filter((s): s is VisitSection => SECTION_IDS.includes(s as never)),
-    diets: ids(visit.diets).filter((d): d is Diet => DIET_IDS.includes(d as never)),
+    covers: picks(visit.covers, SECTION_IDS),
+    diets: picks(visit.diets, DIET_IDS),
     dietNote: text(visit.diet_note),
     month: month >= 1 && month <= 12 ? month : undefined,
     interests: text(visit.interests),
     stay: {
-      kinds: ids(visit.stay_kinds).filter((k): k is StayKind => STAY_KIND_IDS.includes(k as never)),
+      kinds: picks(visit.stay_kinds, STAY_KIND_IDS),
       budget: pick(visit.budget, BUDGET_IDS, "any"),
       note: text(visit.stay_note),
     },
@@ -881,7 +894,7 @@ function toVisit(raw: unknown): VisitBrief | undefined {
   }
 }
 
-const LEVEL_IDS = ["certified", "stated", "reported"] as const
+const LEVEL_IDS = Object.keys(DIET_LEVEL_NAMES) as DietLevel[]
 
 /** A picture, or nothing where the plugin found none or sent no address. */
 function toVisitImage(raw: unknown): VisitImage | undefined {
@@ -902,13 +915,13 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
     cover: toVisitImage(raw.cover),
     glance: spans(raw.glance),
     centre: list(raw.centre) as Section[],
-    background: spans(raw.background),
+    history: spans(raw.history),
     places: list(raw.places).map((p: Record<string, unknown>) => ({
       id: text(p.id),
       name: text(p.name),
       kind: text(p.kind),
       area: text(p.area),
-      group: p.group === "reach" ? "reach" : "city",
+      group: pick(p.group, GROUP_IDS, "city"),
       travel: text(p.travel),
       why: spans(p.why),
       history: spans(p.history),
@@ -947,6 +960,7 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
       suits: text(a.suits),
       why: spans(a.why),
       image: toVisitImage(a.image),
+      unconfirmed: Boolean(a.unconfirmed),
       checkedAt: at(a.checked_at),
     })),
     stays: list(raw.stays).map((h: Record<string, unknown>) => ({
@@ -1018,7 +1032,7 @@ function toReviewOutput(raw: Record<string, unknown>): ReviewOutput {
     themes: list(raw.themes).map((theme: Record<string, unknown>) => ({
       id: text(theme.id),
       title: text(theme.title),
-      paragraphs: list(theme.paragraphs) as Span[][],
+      paragraphs: spans(theme.paragraphs),
       claims: ids(theme.claims),
       papers: Number(theme.papers) || 0,
       full: Number(theme.full) || 0,
@@ -1029,7 +1043,7 @@ function toReviewOutput(raw: Record<string, unknown>): ReviewOutput {
       theme: text(pair.theme),
       about: text(pair.about),
     })),
-    gaps: list(raw.gaps) as Span[][],
+    gaps: spans(raw.gaps),
     method: method && { ...method, index: text((raw.method as Record<string, unknown>).index) },
     funnel: toFunnel(raw.funnel),
     read: {
@@ -1053,8 +1067,8 @@ function toMemo(raw: Record<string, unknown>): Memo {
     options: rows(raw.options).map((o) => ({
       id: text(o.id),
       name: text(o.name),
-      case: list(o.case) as Span[][],
-      rebuttal: list(o.rebuttal) as Span[][],
+      case: spans(o.case),
+      rebuttal: spans(o.rebuttal),
     })),
     scores: scores && Object.keys(scores).length ? scores : undefined,
     ruledOut: rows(raw.ruled_out).map((r) => ({
@@ -1062,8 +1076,8 @@ function toMemo(raw: Record<string, unknown>): Memo {
       criterion: text(r.criterion),
       claim: text(r.claim),
     })),
-    verdict: list(raw.verdict) as Span[][],
-    flip: list(raw.flip) as Span[][],
+    verdict: spans(raw.verdict),
+    flip: spans(raw.flip),
     judgedBy: toChoice(raw.judged_by),
   }
 }
@@ -1494,10 +1508,7 @@ function memoMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
   const memo = mission.outputs?.memo
   const out: string[] = []
   if (!memo) return out
-  const prose = (paragraphs: Span[][]) =>
-    paragraphs.map((p) =>
-      p.map((s) => `${s.text}${s.flagged ? " (no source)" : cite(s.cites)}`).join(""),
-    )
+  const prose = (paragraphs: Span[][]) => proseOf(paragraphs, cite)
   const name = (id: string) => memo.options.find((o) => o.id === id)?.name ?? id
   const decision = mission.decision
   if (decision?.leader) {
@@ -1566,10 +1577,7 @@ function verdictMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
   if (!verdict) return []
   const ledger = mission.ledger ?? { sources: [], claims: [] }
   const sources = new Map(ledger.sources.map((s) => [s.id, s]))
-  const prose = (paragraphs: Span[][]) =>
-    paragraphs.map((p) =>
-      p.map((s) => `${s.text}${s.flagged ? " (no source)" : cite(s.cites)}`).join(""),
-    )
+  const prose = (paragraphs: Span[][]) => proseOf(paragraphs, cite)
   const out = [`**${VERDICT_NAMES[verdict.label]}.** ${verdict.why}`, ""]
   out.push(
     [sourcesLine(verdict), verdict.leads ? leadsLine(verdict) : ""].filter(Boolean).join(" · "),
@@ -1707,10 +1715,7 @@ export const droppedLine = (dropped: number) =>
 function reviewMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
   const review = mission.outputs?.review
   if (!review) return []
-  const prose = (paragraphs: Span[][]) =>
-    paragraphs.map((p) =>
-      p.map((s) => `${s.text}${s.flagged ? " (no source)" : cite(s.cites)}`).join(""),
-    )
+  const prose = (paragraphs: Span[][]) => proseOf(paragraphs, cite)
   const cell = (claims: Claim[]) =>
     claims.map((c) => `${c.text.replace(/\|/g, "/")}${cite([c.id])}`).join(" ") || "–"
   const out = ["A narrative review, not a systematic one.", ""]
@@ -1774,6 +1779,9 @@ function reviewMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
   return out
 }
 
+/** A card's facts in one line: "Mosque · El Dahar · About 2 hours by road". */
+export const factsLine = (parts: (string | undefined)[]) => parts.filter(Boolean).join(" · ")
+
 /** A place as the brief names it: its name, then its region and country where they add anything. */
 export const placeLine = (place: VisitBrief["place"]) =>
   [place.name, place.region, place.country].filter(Boolean).join(", ")
@@ -1786,13 +1794,11 @@ export const mapsUrl = (name: string, area: string, place?: VisitBrief["place"])
 
 export const dietName = (diet: Diet) => DIETS.find((d) => d.id === diet)?.name ?? diet
 
+const CONJUNCTION = new Intl.ListFormat("en-GB", { type: "conjunction" })
+
 /** Diets as a sentence names them: "halal", "vegan and gluten-free". */
-export function dietsWords(diets: Diet[]) {
-  const words = diets.map((d) => dietName(d).toLowerCase())
-  return words.length > 1
-    ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
-    : (words[0] ?? "")
-}
+export const dietsWords = (diets: Diet[]) =>
+  CONJUNCTION.format(diets.map((d) => dietName(d).toLowerCase()))
 
 /**
  * A search for homes in an area on Airbnb, built from the area's name and the place: the guide
@@ -1803,13 +1809,17 @@ export const rentalsUrl = (area: string, place?: VisitBrief["place"]) =>
     [area, place?.name, place?.country].filter(Boolean).join(", "),
   )}/homes`
 
-/** The count of venues left out because nothing confirmed they meet the diets. */
+/**
+ * The count of venues left out because nothing confirmed they meet the diets, and nothing at all
+ * when no diet was asked for: nothing can be hidden for want of evidence about a diet nobody named.
+ */
 export const hiddenLine = (hidden: number, diets: Diet[]) =>
-  `${hidden} more ${hidden === 1 ? "place" : "places"} came up, but nothing confirmed ${
-    hidden === 1 ? "it's" : "they're"
-  } ${dietsWords(diets)}.`
+  hidden < 1 || !diets.length
+    ? ""
+    : `${hidden} more ${hidden === 1 ? "place" : "places"} came up, but nothing confirmed ${
+        hidden === 1 ? "it's" : "they're"
+      } ${dietsWords(diets)}.`
 
-/** The visit's facts in the brief's summary line: the month, the diets and what it covers. */
 export function visitFacts(visit: VisitBrief) {
   return [
     visit.month ? MONTHS[visit.month - 1] : undefined,
@@ -1820,15 +1830,15 @@ export function visitFacts(visit: VisitBrief) {
   ]
 }
 
-/** The visit guide: at a glance, then each covered section, its cards as headed entries. */
+/** Whether the guide drew a Food section: dishes, places to eat, or a count of those left out. */
+export const hasFood = (visit: VisitOutput) =>
+  visit.dishes.length > 0 || visit.venues.length > 0 || visit.hidden > 0
+
 function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
   const visit = mission.outputs?.visit
   const brief = mission.visit
   if (!visit) return []
-  const prose = (paragraphs: Span[][]) =>
-    paragraphs.map((p) =>
-      p.map((s) => `${s.text}${s.flagged ? " (no source)" : cite(s.cites)}`).join(""),
-    )
+  const prose = (paragraphs: Span[][]) => proseOf(paragraphs, cite)
   const out: string[] = []
   if (brief) out.push(placeLine(brief.place), "")
   out.push(`Checked on ${checkedOn(visit.checkedAt)}.`, "")
@@ -1839,13 +1849,13 @@ function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
       out.push(`### ${section.title}`, "", ...prose(section.paragraphs).flatMap((p) => [p, ""]))
   }
   if (visit.places.length) {
-    out.push("## Places to visit", "", ...prose(visit.background).flatMap((p) => [p, ""]))
-    for (const group of ["city", "reach"] as const) {
-      const places = visit.places.filter((p) => p.group === group)
+    out.push("## Places to visit", "", ...prose(visit.history).flatMap((p) => [p, ""]))
+    for (const group of VISIT_GROUPS) {
+      const places = visit.places.filter((p) => p.group === group.id)
       if (!places.length) continue
-      out.push(`### ${group === "city" ? "In the city" : "Within reach"}`, "")
+      out.push(`### ${group.name}`, "")
       for (const place of places) {
-        const facts = [place.kind, place.area, place.travel].filter(Boolean).join(" · ")
+        const facts = factsLine([place.kind, place.area, place.travel])
         out.push(
           `**${place.name}**${facts ? ` (${facts})` : ""}${place.unconfirmed ? " · Unconfirmed" : ""}`,
           "",
@@ -1856,7 +1866,7 @@ function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
       }
     }
   }
-  if (visit.dishes.length || visit.venues.length) {
+  if (hasFood(visit)) {
     out.push("## Food", "")
     if (visit.dishes.length) {
       out.push("### Dishes to try", "")
@@ -1866,7 +1876,7 @@ function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
     if (visit.venues.length) {
       out.push("### Places to eat", "")
       for (const venue of visit.venues) {
-        const facts = [venue.cuisine, venue.area, venue.price].filter(Boolean).join(" · ")
+        const facts = factsLine([venue.cuisine, venue.area, venue.price])
         const diets = venue.diets
           .map(
             (d) =>
@@ -1881,7 +1891,7 @@ function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
         if (diets) out.push(diets, "")
       }
     }
-    if (visit.hidden && brief?.diets.length) out.push(hiddenLine(visit.hidden, brief.diets), "")
+    if (brief && visit.hidden) out.push(hiddenLine(visit.hidden, brief.diets), "")
   }
   if (visit.areas.length || visit.stays.length) {
     out.push("## Where to stay", "")
@@ -1897,7 +1907,7 @@ function visitMarkdown(mission: Mission, cite: (ids?: string[]) => string) {
     if (visit.stays.length) {
       out.push("### Hotels", "")
       for (const stay of visit.stays) {
-        const facts = [stay.kind, stay.area, stay.price].filter(Boolean).join(" · ")
+        const facts = factsLine([stay.kind, stay.area, stay.price])
         out.push(
           `**${stay.name}**${facts ? ` (${facts})` : ""}${stay.unconfirmed ? " · Unconfirmed" : ""}`,
           "",
@@ -1929,11 +1939,7 @@ export function toMarkdown(mission: Mission, format: OutputFormat) {
   } else if (format === "guide") {
     for (const section of outputs.guide ?? []) {
       out.push(`## ${section.title}`, "")
-      for (const paragraph of section.paragraphs)
-        out.push(
-          paragraph.map((s) => `${s.text}${s.flagged ? " (no source)" : cite(s.cites)}`).join(""),
-          "",
-        )
+      for (const paragraph of section.paragraphs) out.push(...proseOf([paragraph], cite), "")
     }
   } else if (format === "quiz") {
     ;(outputs.quiz ?? []).forEach((q, index) => {

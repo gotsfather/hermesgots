@@ -24,6 +24,7 @@ import {
   findText,
   json,
   mount,
+  researchHost,
   text,
   type,
 } from "./component-kit.tsx"
@@ -65,22 +66,11 @@ function mission(patch: Partial<Mission> = {}): Mission {
 }
 
 /** Answers `info` with the features given and records every other request it is sent. */
-function host(features: string[]) {
-  const posts: { path: string; body: unknown }[] = []
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input))
-    if (url.pathname.endsWith("/info")) return json({ object: "gots.info", features })
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined
-    posts.push({ path: url.pathname, body })
-    return json({ mission: { id: "r_1", type: "verify", stage: "scope" } })
-  }) as unknown as typeof fetch
-  return posts
-}
 
 test("the verify brief keeps the original beside the restatement and confirms the edited parts", async () => {
   const bot = botProfile("verify-brief")
   await db.profiles.put(bot)
-  const posts = host(["research", "research_verify"])
+  const posts = researchHost(["research", "research_verify"], "verify")
   await mount(<VerifyBriefForm mission={mission()} />, async () => {
     assert.match(text(), new RegExp(loaded.replace(/[!?]/g, "\\$&")), "the user's own words stay")
     const restatement = find('textarea[aria-label="Restatement"]') as HTMLTextAreaElement
@@ -138,7 +128,7 @@ test("a claim read back as not checkable shows why and offers nothing to confirm
 })
 
 test("a verify mission is refused where the plugin lacks research_verify", async () => {
-  const posts = host(["research", "research_compare"])
+  const posts = researchHost(["research", "research_compare"], "verify")
   await assert.rejects(
     createMission(botProfile("verify-old"), "Coffee raises heart attack risk", "verify"),
     /needs an update for Verify a claim/,
@@ -149,7 +139,7 @@ test("a verify mission is refused where the plugin lacks research_verify", async
 test("the verify Scope Gate sends the kinds and the strictness", async () => {
   const bot = botProfile("verify-scope")
   await db.profiles.put(bot)
-  const posts = host(["research", "research_verify"])
+  const posts = researchHost(["research", "research_verify"], "verify")
   const atScope = mission({
     stage: "scope",
     outline: ["Coffee is drunk daily", "The risk of a heart attack rises"],

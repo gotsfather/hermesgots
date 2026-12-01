@@ -46,6 +46,19 @@ export function json(body: unknown, status = 200) {
  * proves a retry needs, in one place rather than one per fake. Call it once per read; it answers the
  * refusal to send, or nothing at all where this is the read that lands.
  */
+/** The fake host a research form posts to: its features, the posts it saw, and the mission back. */
+export function researchHost(features: string[], type: string) {
+  const posts: { path: string; body: unknown }[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info")) return json({ object: "gots.info", features })
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined
+    posts.push({ path: url.pathname, body })
+    return json({ mission: { id: "r_1", type, stage: "scope" } })
+  }) as unknown as typeof fetch
+  return posts
+}
+
 export function refuseFirst(times: number, message: string, status = 500) {
   let reads = 0
   return () => {

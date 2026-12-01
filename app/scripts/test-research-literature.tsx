@@ -38,6 +38,7 @@ import {
   findText,
   json,
   mount,
+  researchHost,
   text,
   type,
 } from "./component-kit.tsx"
@@ -76,17 +77,6 @@ function mission(patch: Partial<Mission> = {}): Mission {
     review: BRIEF,
     ...patch,
   }
-}
-
-function host(features: string[]) {
-  const posts: { path: string; body: unknown }[] = []
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input))
-    if (url.pathname.endsWith("/info")) return json({ object: "gots.info", features })
-    posts.push({ path: url.pathname, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-    return json({ mission: { id: "r_1", type: "literature", stage: "scope" } })
-  }) as unknown as typeof fetch
-  return posts
 }
 
 const paper = (
@@ -211,7 +201,7 @@ const delivered = (patch: Partial<Mission> = {}) =>
 test("the review brief confirms the question, the field, the years and the edited criteria", async () => {
   const bot = botProfile("review-brief")
   await db.profiles.put(bot)
-  const posts = host(["research", "research_literature"])
+  const posts = researchHost(["research", "research_literature"], "literature")
   await mount(<LiteratureBriefForm mission={mission()} />, async () => {
     assert.equal(
       (find('textarea[aria-label="Question"]') as HTMLTextAreaElement).value,
@@ -254,7 +244,7 @@ test("the review brief confirms the question, the field, the years and the edite
 test("the review Scope Gate sends the queries, the cap and whether preprints count", async () => {
   const bot = botProfile("review-scope")
   await db.profiles.put(bot)
-  const posts = host(["research", "research_literature"])
+  const posts = researchHost(["research", "research_literature"], "literature")
   await mount(<LiteratureScopeForm mission={mission({ stage: "scope" })} />, async () => {
     assert.deepEqual(
       findAll('input[aria-label^="Query "]').map((one) => (one as HTMLInputElement).value),
@@ -286,7 +276,7 @@ test("the review Scope Gate sends the queries, the cap and whether preprints cou
 })
 
 test("a review is refused where the plugin lacks research_literature", async () => {
-  const posts = host(["research", "research_verify"])
+  const posts = researchHost(["research", "research_verify"], "literature")
   await assert.rejects(
     createMission(botProfile("review-old"), "sleep and working memory", "literature"),
     /needs an update for Literature review/,

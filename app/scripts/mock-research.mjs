@@ -5,7 +5,7 @@
 // and writes the whole guide again; a rewrite with another model writes it again from the ledger.
 // Each delivery is kept as a revision. MOCK_RESEARCH_FAIL=1 fails the reading once, to show Try
 // again; MOCK_RESEARCH_WRITERS=off refuses another model.
-import { existsSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 
 const SOURCES = [
   {
@@ -490,10 +490,7 @@ const REVIEW_FUNNEL = { index: "OpenAlex", keyed: false, found: 7, duplicates: 2
 const reference = (s) =>
   `${s.authors.length > 6 ? s.authors.slice(0, 6).join(", ") + ", et al." : s.authors.join(", ")} (${s.year}). ${s.title}. ${s.venue}.${s.preprint ? " Preprint." : ""} ${s.url}`
 
-/**
- * A visit's fixed reading of Hurghada. The names of the places to eat are made up for the mock; what
- * the plugin will record of a real one is its own reading.
- */
+/** A visit's fixed reading of Hurghada. The places to eat are made up for the mock. */
 const VISIT_SOURCES = [
   { id: "s1", title: "Hurghada | Experience Egypt", url: "https://www.experienceegypt.eg/en/destinations/hurghada", kind: "official" },
   { id: "s2", title: "Hurghada", url: "https://en.wikipedia.org/wiki/Hurghada", kind: "guides" },
@@ -542,7 +539,6 @@ const VISIT_CLAIMS = [
   vclaim("c30", "s11", "stay", "Dar El Dahar is a guesthouse in the old town that reviewers call good value.", "Dar El Dahar is great value: a family-run guesthouse in the old town.", { place: "h3", confidence: "uncertain" }),
 ]
 const VISIT_DAY = Date.UTC(2026, 10, 30)
-/** A stand-in picture: drawn for the mock (`scripts/mock-visit/`), served under the plugin's prefix. */
 const img = (name, alt) => ({
   url: `{{host}}/api/plugins/gots/research/visit-image/${name}.svg`,
   alt,
@@ -563,7 +559,7 @@ const VISIT_OUTPUT = {
     { title: "Sakkala and the marina", paragraphs: [[{ text: "Sakkala is where the shops, restaurants and the marina are.", cites: ["c3"] }]] },
     { title: "Getting around", paragraphs: [[{ text: "Microbuses run along the main roads all day and cost a few pounds.", cites: ["c4"] }]] },
   ],
-  background: [[
+  history: [[
     { text: "The town itself is young: it was a fishing village until tourism grew from the 1980s.", cites: ["c1"] },
     { text: " Its deeper history lies inland, where Rome quarried stone in the Eastern Desert.", cites: ["c10"] },
   ]],
@@ -635,23 +631,28 @@ const VISIT_OUTPUT = {
       diets: [{ diet: "halal", level: "reported", claim: "c19" }],
       unconfirmed: true, checked_at: VISIT_DAY,
     },
+    {
+      image: img("koshari", "A café counter with bread and jam"), id: "w5", name: "Corniche Café", area: "Corniche", cuisine: "Café", price: "$",
+      why: [[{ text: "A café locals mention for breakfast, with no page left to check it against.", flagged: true }]],
+      diets: [],
+      unconfirmed: true, checked_at: VISIT_DAY,
+    },
   ],
-  hidden: 6,
   areas: [
     {
       image: img("marina", "Sailing boats in the marina at dusk"), id: "a1", name: "Sakkala", suits: "First visits, divers",
       why: [[{ text: "A walk from the marina, the shops and the boats out to the islands.", cites: ["c22"] }, { text: " Holiday flats are easiest to find here.", cites: ["c23"] }]],
-      checked_at: VISIT_DAY,
+      unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
       image: img("mosque", "A white mosque with twin minarets by the sea"), id: "a2", name: "El Dahar", suits: "Budgets, local life",
       why: [[{ text: "The cheapest part of town and the closest to how Hurghada lives.", cites: ["c24"] }]],
-      checked_at: VISIT_DAY,
+      unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
       image: img("resort", "A low white hotel above a pool with palms"), id: "a3", name: "The resort strip", suits: "Beaches, families",
       why: [[{ text: "Beach hotels with their own sand and reefs,", cites: ["c25"] }, { text: " a taxi ride from the old town.", cites: ["c26"] }]],
-      checked_at: VISIT_DAY,
+      unconfirmed: false, checked_at: VISIT_DAY,
     },
   ],
   stays: [
@@ -679,7 +680,7 @@ const VISIT_OUTPUT = {
 const VISIT_PLAN = {
   centre: ["What El Dahar, the old town, is like", "Sakkala and the marina", "Getting around"],
   places: ["El Mina Mosque", "Hurghada Marina", "Giftun Islands", "Mons Porphyrites, the Roman quarry"],
-  food: ["Egyptian dishes to try", "Halal places to eat in the centre", "Seafood by the marina"],
+  food: ["Egyptian dishes to try", "Places to eat in the centre that meet the diet", "Seafood by the marina"],
   stay: ["Which areas suit a first visit", "Hotels by the beach or the marina", "Renting a flat"],
 }
 
@@ -861,6 +862,37 @@ function full(m) {
   return found
 }
 
+// The stand-in drawings, read once: a guide names a dozen and the mock answers on one thread.
+const PICTURES = new Map()
+function standIn(name) {
+  if (!PICTURES.has(name)) {
+    let bytes = null
+    try {
+      bytes = readFileSync(new URL(`./mock-visit/${name}.svg`, import.meta.url))
+    } catch {
+      bytes = null
+    }
+    PICTURES.set(name, bytes)
+  }
+  return PICTURES.get(name)
+}
+
+/** A visit's pictures, at the address the host answering this request really serves them from. */
+function hosted(visit, host) {
+  if (!visit) return visit
+  const picture = (image) => image && { ...image, url: image.url.replaceAll("{{host}}", host) }
+  const cards = (rows) => (rows ?? []).map((row) => (row.image ? { ...row, image: picture(row.image) } : row))
+  return {
+    ...visit,
+    cover: picture(visit.cover),
+    places: cards(visit.places),
+    dishes: cards(visit.dishes),
+    venues: cards(visit.venues),
+    areas: cards(visit.areas),
+    stays: cards(visit.stays),
+  }
+}
+
 function change(m, fields, note) {
   Object.assign(m, fields, { updated_at: Date.now() })
   note(m.id)
@@ -1020,7 +1052,7 @@ function synthesise(m, note) {
   })
 }
 
-/** A visit read back: the place resolved to one town, all three sections, and the diet it names. */
+/** A visit read back: the place resolved to one town, the sections it covers, and the diet it names. */
 function readVisit(m, note) {
   later(1500, () => {
     if (!missions.has(m.id)) return
@@ -1052,7 +1084,6 @@ function readVisit(m, note) {
   })
 }
 
-/** A visit's plan for each covered section, proposed after the brief. */
 function planVisit(m, note) {
   later(1500, () => {
     if (!missions.has(m.id)) return
@@ -1061,36 +1092,56 @@ function planVisit(m, note) {
   })
 }
 
-/** A visit's reading: the claims of the sections it covers, one at a time. */
-function visitRead(m, note) {
-  const wanted = VISIT_CLAIMS.filter((c) => m.visit.covers.includes(c.section))
+/**
+ * A mission's claims recorded one at a time, each source kept once, then whatever the type does
+ * next: a comparison's reading and a visit's are the same walk.
+ */
+function drain(m, note, { wanted, sources, delay = 400, shape = (claim) => ({ ...claim }), next }) {
   const step = () => {
     if (!missions.has(m.id) || m.stage !== "reading") return
     const claims = m.ledger.claims
     if (claims.length < wanted.length) {
       const claim = wanted[claims.length]
-      if (!m.ledger.sources.some((s) => s.id === claim.source))
-        m.ledger.sources.push(VISIT_SOURCES.find((s) => s.id === claim.source))
-      claims.push({ ...claim })
+      if (!m.ledger.sources.some((s) => s.id === claim.source)) {
+        const source = sources.find((s) => s.id === claim.source)
+        if (source) m.ledger.sources.push(source)
+      }
+      claims.push(shape(claim))
       change(m, {}, note)
-      return later(350, step)
+      return later(delay, step)
     }
-    change(m, { stage: "drafting", written: 0 }, note)
-    writeVisit(m, note)
+    next()
   }
   later(400, step)
 }
 
-/** The fixed guide, written a section at a time: at a glance, then each covered section. */
+function visitRead(m, note) {
+  const wanted = VISIT_CLAIMS.filter((c) => m.visit.covers.includes(c.section))
+  drain(m, note, {
+    wanted,
+    sources: VISIT_SOURCES,
+    delay: 350,
+    next: () => {
+      change(m, { stage: "drafting", written: 0 }, note)
+      writeVisit(m, note)
+    },
+  })
+}
+
 function writeVisit(m, note) {
   const covers = m.visit.covers
   const full = VISIT_OUTPUT
+  const diets = m.visit.diets
   const day = (rows) => (m.visit.day_trips ? rows : rows.filter((p) => p.group === "city"))
+  const meets = (venue) => diets.every((diet) => venue.diets.some((d) => d.diet === diet))
+  const venues = diets.length ? full.venues.filter(meets) : full.venues
   const parts = [
-    { cover: full.cover, glance: full.glance, centre: [], background: [], places: [], dishes: [], venues: [], hidden: 0, areas: [], stays: [] },
+    { cover: full.cover, glance: full.glance, centre: [], history: [], places: [], dishes: [], venues: [], hidden: 0, areas: [], stays: [] },
     ...(covers.includes("centre") ? [{ centre: full.centre }] : []),
-    ...(covers.includes("places") ? [{ background: full.background, places: day(full.places) }] : []),
-    ...(covers.includes("food") ? [{ dishes: full.dishes, venues: full.venues, hidden: m.visit.diets.length ? full.hidden : 0 }] : []),
+    ...(covers.includes("places") ? [{ history: full.history, places: day(full.places) }] : []),
+    ...(covers.includes("food")
+      ? [{ dishes: full.dishes, venues, hidden: diets.length ? full.venues.length - venues.length : 0 }]
+      : []),
     ...(covers.includes("stay")
       ? [{ areas: full.areas, stays: m.visit.stay_kinds.includes("hotel") ? full.stays : [] }]
       : []),
@@ -1106,9 +1157,7 @@ function writeVisit(m, note) {
     change(m, { stage: "reviewing" }, note)
     later(600, () => {
       if (!missions.has(m.id)) return
-      m.formats = ["visit"]
-      revise(m, "first")
-      change(m, { stage: "delivered", formats: ["visit"], pending: null }, note)
+      deliver(m, note, ["visit"])
     })
   }
   later(500, next)
@@ -1116,21 +1165,15 @@ function writeVisit(m, note) {
 
 /** A comparison's reading: its claims one at a time, then the memo built step by step. */
 function compare(m, note) {
-  const step = () => {
-    if (!missions.has(m.id) || m.stage !== "reading") return
-    const claims = m.ledger.claims
-    if (claims.length < COMPARE_CLAIMS.length) {
-      const { option, criterion, ...claim } = COMPARE_CLAIMS[claims.length]
-      if (!m.ledger.sources.some((s) => s.id === claim.source))
-        m.ledger.sources.push(COMPARE_SOURCES.find((s) => s.id === claim.source))
-      claims.push({ ...claim, option, criterion })
-      change(m, {}, note)
-      return later(400, step)
-    }
-    change(m, { stage: "drafting", written: 0 }, note)
-    later(800, () => memo(m, note))
-  }
-  later(400, step)
+  drain(m, note, {
+    wanted: COMPARE_CLAIMS,
+    sources: COMPARE_SOURCES,
+    shape: ({ option, criterion, ...claim }) => ({ ...claim, option, criterion }),
+    next: () => {
+      change(m, { stage: "drafting", written: 0 }, note)
+      later(800, () => memo(m, note))
+    },
+  })
 }
 
 /** A verification's two lanes, reading side by side: each search kept, then each claim recorded. */
@@ -1276,17 +1319,23 @@ function write(m, note) {
     if (!missions.has(m.id)) return
     const formats = [m.format, ...m.formats.filter((f) => f !== m.format)]
     const { pending } = m
+    if (!pending) return deliver(m, note, formats, { suggestions: SUGGESTIONS })
     m.formats = formats
-    if (pending)
-      revise(
-        m,
-        pending.reason,
-        pending.reason === "followup" ? { questions: pending.questions } : { model: pending.model },
-      )
-    else if (!m.revisions.length) revise(m, "first")
-    change(m, { stage: "delivered", pending: null, suggestions: pending ? [] : SUGGESTIONS }, note)
+    revise(
+      m,
+      pending.reason,
+      pending.reason === "followup" ? { questions: pending.questions } : { model: pending.model },
+    )
+    change(m, { stage: "delivered", pending: null, suggestions: [] }, note)
   }
   later(1500, draft)
+}
+
+/** A writer's last move: its one format recorded, revised and delivered. */
+function deliver(m, note, formats, extra = {}) {
+  m.formats = formats
+  if (!m.revisions.length) revise(m, "first")
+  change(m, { stage: "delivered", pending: null, ...extra }, note)
 }
 
 function makeFormat(m, note) {
@@ -1299,22 +1348,40 @@ function makeFormat(m, note) {
   })
 }
 
+/** What picks a mission back up after a failure: one reading and one writing per type. */
+const READERS = { literature: reviewRead, visit: visitRead, compare, verify: verifyRead }
+const DRAFTERS = { literature: synthesise, visit: writeVisit, verify: judgeClaim }
+
 /** Answers a research route, or returns false for any other path. */
 export async function handleResearch(req, res, path, { json, readBody, noteEvent }) {
   if (!path.startsWith("/api/plugins/gots/research")) return false
   const picture = path.match(/^\/api\/plugins\/gots\/research\/visit-image\/([a-z]+)\.svg$/)
   if (picture && req.method === "GET") {
-    const file = new URL(`./mock-visit/${picture[1]}.svg`, import.meta.url)
-    if (!existsSync(file)) return json(res, 404, { error: { message: "No such picture." } }), true
+    const bytes = standIn(picture[1])
+    if (!bytes) return json(res, 404, { error: { message: "No such picture." } }), true
     res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "max-age=3600", "Access-Control-Allow-Origin": "*" })
-    res.end(readFileSync(file))
+    res.end(bytes)
     return true
   }
   const note = (id) => noteEvent("research", id)
   const host = `http://${req.headers.host}`
   // A visit's pictures name the host they are served from, as the plugin's signed addresses would.
-  const answer = (m) =>
-    json(res, 200, JSON.parse(JSON.stringify({ object: "gots.research.mission", mission: full(m) }).replaceAll("{{host}}", host)))
+  const answer = (m) => {
+    const mission = full(m)
+    const visit = mission.outputs?.visit
+    if (!visit) return json(res, 200, { object: "gots.research.mission", mission })
+    return json(res, 200, {
+      object: "gots.research.mission",
+      mission: {
+        ...mission,
+        outputs: { ...mission.outputs, visit: hosted(visit, host) },
+        revisions: mission.revisions?.map((revision) => ({
+          ...revision,
+          outputs: { ...revision.outputs, visit: hosted(revision.outputs?.visit, host) },
+        })),
+      },
+    })
+  }
   const fail = (status, message) => json(res, status, { error: { message } })
   if (path === "/api/plugins/gots/research") {
     if (req.method === "GET") {
@@ -1545,10 +1612,8 @@ export async function handleResearch(req, res, path, { json, readBody, noteEvent
     case "retry":
       if (!m.error) return fail(409, "Nothing failed."), true
       change(m, { error: null }, note)
-      if (m.stage === "reading")
-        (m.type === "literature" ? reviewRead : m.type === "visit" ? visitRead : m.type === "compare" ? compare : m.type === "verify" ? verifyRead : research)(m, note)
-      else if (m.stage === "drafting")
-        (m.type === "literature" ? synthesise : m.type === "visit" ? writeVisit : m.type === "verify" ? judgeClaim : write)(m, note)
+      if (m.stage === "reading") (READERS[m.type] ?? research)(m, note)
+      else if (m.stage === "drafting") (DRAFTERS[m.type] ?? write)(m, note)
       break
     case "remove":
       missions.delete(m.id)

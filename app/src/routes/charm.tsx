@@ -36,7 +36,7 @@ import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { usePluginFeature } from "@/lib/features"
-import { APPROVAL_WAITING } from "@/lib/format"
+import { APPROVAL_WAITING, MONTHS } from "@/lib/format"
 import {
   readTakeDay,
   readTakeHeader,
@@ -75,21 +75,6 @@ function failureWords(error: unknown, alone: string): string {
   return "said" in failure ? failure.said : failure.alone
 }
 
-/** A day as the stepper names it, without asking a locale what it calls a month. */
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-]
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
 /** The day's own words, from its key alone: Today, Yesterday, else the weekday, and its date. */

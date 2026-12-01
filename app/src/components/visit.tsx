@@ -9,12 +9,13 @@ import {
   ShieldCheckIcon,
   StoreIcon,
   UtensilsIcon,
+  type LucideIcon,
 } from "lucide-react"
 
 import { Refusal } from "@/components/banner"
 import { Bot } from "@/components/bot"
-import { CheckChips, SourceKinds } from "@/components/compare"
-import { Bars, CiteChip, Spans } from "@/components/research"
+import { CheckChips } from "@/components/chip"
+import { CiteChip, Prose, Waiting } from "@/components/research"
 import { Segmented } from "@/components/segmented"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -37,20 +38,25 @@ import {
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { ListEditor, Section } from "@/components/verify"
+import { MONTHS } from "@/lib/format"
 import {
   DIETS,
   DIET_LEVEL_NAMES,
   MAX_PLAN_POINTS,
-  MONTHS,
+  NO_PLAN,
+  NO_STAY,
   STAY_BUDGETS,
   STAY_KINDS,
   STRICT_DIETS,
+  VISIT_GROUPS,
   VISIT_SECTIONS,
   VISIT_SOURCE_KINDS,
   approveVisit,
   checkedOn,
   confirmVisit,
   dietName,
+  factsLine,
+  hasFood,
   hiddenLine,
   mapsUrl,
   placeLine,
@@ -84,16 +90,12 @@ export function VisitBriefForm({ mission }: { mission: Mission }) {
   const [name, setName] = useState(visit?.place.name ?? "")
   const [region, setRegion] = useState(visit?.place.region ?? "")
   const [country, setCountry] = useState(visit?.place.country ?? "")
-  const [covers, setCovers] = useState<VisitSection[]>(
-    visit?.covers ?? VISIT_SECTIONS.map((s) => s.id),
-  )
+  const [covers, setCovers] = useState<VisitSection[]>(visit?.covers ?? [])
   const [diets, setDiets] = useState<Diet[]>(visit?.diets ?? [])
   const [dietNote, setDietNote] = useState(visit?.dietNote ?? "")
   const [month, setMonth] = useState(visit?.month ? String(visit.month) : ANY_TIME)
   const [interests, setInterests] = useState(visit?.interests ?? "")
-  const [stayKinds, setStayKinds] = useState<StayKind[]>(
-    visit?.stay.kinds.length ? visit.stay.kinds : STAY_KINDS.map((k) => k.id),
-  )
+  const [stayKinds, setStayKinds] = useState<StayKind[]>(visit?.stay.kinds ?? [])
   const [budget, setBudget] = useState<StayBudget>(visit?.stay.budget ?? "any")
   const [stayNote, setStayNote] = useState(visit?.stay.note ?? "")
   const [saving, setSaving] = useState(false)
@@ -120,7 +122,7 @@ export function VisitBriefForm({ mission }: { mission: Mission }) {
               budget,
               note: stayNote.trim(),
             }
-          : { kinds: [], budget: "any", note: "" },
+          : NO_STAY,
       }),
     )
     setSaving(false)
@@ -248,13 +250,10 @@ const DAY_TRIPS = [
 export function VisitScopeForm({ mission, botId }: { mission: Mission; botId?: string }) {
   const visit = mission.visit
   const covers = visit?.covers ?? []
-  const [plan, setPlan] = useState<VisitBrief["plan"]>(
-    visit?.plan ?? { centre: [], places: [], food: [], stay: [] },
-  )
-  const [dayTrips, setDayTrips] = useState(visit?.dayTrips === false ? "out" : "in")
-  const [sources, setSources] = useState(
-    mission.sources.length ? mission.sources : VISIT_SOURCE_KINDS.map((k) => k.id),
-  )
+  const [plan, setPlan] = useState<VisitBrief["plan"]>(visit?.plan ?? NO_PLAN)
+  const asksDayTrips = covers.includes("places")
+  const [within, setWithin] = useState(visit?.dayTrips !== false)
+  const [sources, setSources] = useState(mission.sources)
   const [starting, setStarting] = useState(false)
   const refusal = useRefusal(mission.id)
   const kept = Object.fromEntries(
@@ -280,18 +279,23 @@ export function VisitScopeForm({ mission, botId }: { mission: Mission; botId?: s
           />
         </Section>
       ))}
-      {covers.includes("places") && (
+      {asksDayTrips && (
         <Section label="Day trips">
           <Segmented
             label="Day trips"
             options={DAY_TRIPS}
-            value={dayTrips}
-            onChange={setDayTrips}
+            value={within ? "in" : "out"}
+            onChange={(next) => setWithin(next === "in")}
           />
         </Section>
       )}
       <Section label="Sources">
-        <SourceKinds value={sources} onChange={setSources} kinds={VISIT_SOURCE_KINDS} />
+        <CheckChips
+          label="Sources"
+          options={VISIT_SOURCE_KINDS}
+          value={sources}
+          onChange={setSources}
+        />
       </Section>
       <Button
         size="lg"
@@ -300,7 +304,8 @@ export function VisitScopeForm({ mission, botId }: { mission: Mission; botId?: s
         onClick={async () => {
           setStarting(true)
           await refusal.write("start the research", () =>
-            approveVisit(mission, { plan: kept, dayTrips: dayTrips === "in", sources }),
+            // A visit never asked about day trips posts the answer it would have given.
+            approveVisit(mission, { plan: kept, dayTrips: asksDayTrips && within, sources }),
           )
           setStarting(false)
         }}
@@ -312,16 +317,7 @@ export function VisitScopeForm({ mission, botId }: { mission: Mission; botId?: s
   )
 }
 
-function Prose({ paragraphs, onCite }: { paragraphs: Span[][]; onCite: (id: string) => void }) {
-  return paragraphs.map((paragraph, index) => (
-    <p key={index} className="leading-7">
-      <Spans spans={paragraph} onCite={onCite} />
-    </p>
-  ))
-}
-
-/** A labelled run of prose inside a card: the history behind a place, how to visit it. */
-function Part({
+function ProsePart({
   label,
   paragraphs,
   onCite,
@@ -334,42 +330,46 @@ function Part({
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      {paragraphs.map((paragraph, index) => (
-        <p key={index} className="leading-6">
-          <Spans spans={paragraph} onCite={onCite} />
-        </p>
-      ))}
+      <Prose paragraphs={paragraphs} onCite={onCite} className="leading-6" />
     </div>
   )
 }
 
-/** A card's foot: when its source was checked, whether it was, and the way to it on a map. */
+/** The one pill a card's foot has room for: where it leads and what it says. */
+type FootAction = { href: string; label: string; icon: LucideIcon; aria: string }
+
 function CardFoot({
-  checkedAt,
-  unconfirmed,
-  maps,
-  name,
+  item,
+  where,
   photo,
+  action,
 }: {
-  checkedAt: number
-  unconfirmed: boolean
-  maps: string
-  name: string
+  item: { name: string; area?: string; checkedAt: number; unconfirmed?: boolean }
+  where?: VisitBrief["place"]
   /** A picture drawn too small to carry its own credit, credited here. */
   photo?: VisitImage
+  /** Where the foot leads; the place on a map unless a card says otherwise. */
+  action?: FootAction
 }) {
-  const credit = photo && [photo.credit, photo.license].filter(Boolean).join(" · ")
+  const credit = photo && factsLine([photo.credit, photo.license])
+  const link = action ?? {
+    href: mapsUrl(item.name, item.area ?? "", where),
+    label: "Open in Maps",
+    icon: MapPinIcon,
+    aria: `${item.name} on a map`,
+  }
+  const Icon = link.icon
   return (
     <div className="-mb-2 flex items-center gap-2 border-t pt-2">
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {unconfirmed && (
+        {item.unconfirmed && (
           <Badge variant="outline" className="text-muted-foreground">
             Unconfirmed
           </Badge>
         )}
-        {checkedAt > 0 && <span>Checked {checkedOn(checkedAt)}</span>}
+        {item.checkedAt > 0 && <span>Checked {checkedOn(item.checkedAt)}</span>}
         {credit &&
-          (photo.page ? (
+          (photo?.page ? (
             <a href={photo.page} target="_blank" rel="noreferrer" className="hover:underline">
               Photo: {credit}
             </a>
@@ -382,24 +382,30 @@ function CardFoot({
         size="lg"
         className="-mr-2 h-11 shrink-0 rounded-full px-3"
         nativeButton={false}
-        render={<a href={maps} target="_blank" rel="noreferrer" aria-label={`${name} on a map`} />}
+        render={<a href={link.href} target="_blank" rel="noreferrer" aria-label={link.aria} />}
       >
-        <MapPinIcon data-icon="inline-start" />
-        Open in Maps
+        <Icon data-icon="inline-start" />
+        {link.label}
       </Button>
     </div>
   )
 }
 
-/**
- * A picture with its credit over its corner. Its place is held while the bytes land, and a picture
- * that can't be read takes nothing: the card or the tile reads as it would with none.
- */
-function Photo({ image, className }: { image: VisitImage; className?: string }) {
+/** A picture that can't be read takes nothing: the card reads as it would with none. */
+function Photo({
+  image,
+  className,
+  caption = true,
+}: {
+  image: VisitImage
+  className?: string
+  /** Drawn on the picture unless a smaller frame carries the credit in its foot. */
+  caption?: boolean
+}) {
   const { ready, onLoad } = useImageReady(image.url)
   const [failed, setFailed] = useState<string>()
   if (failed === image.url) return null
-  const credit = [image.credit, image.license].filter(Boolean).join(" · ")
+  const credit = caption && factsLine([image.credit, image.license])
   return (
     <figure data-photo className={cn("relative overflow-hidden bg-muted", className)}>
       {!ready && <Skeleton className="absolute inset-0 rounded-none" />}
@@ -415,22 +421,37 @@ function Photo({ image, className }: { image: VisitImage; className?: string }) 
         )}
       />
       {credit && (
-        <figcaption className="absolute right-1.5 bottom-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/50 px-2 py-0.5 text-[11px] text-white">
+        <figcaption className="absolute right-1.5 bottom-1.5 max-w-[calc(100%-0.75rem)]">
           {image.page ? (
             <a
               href={image.page}
               target="_blank"
               rel="noreferrer"
-              className="underline-offset-2 hover:underline"
+              className="flex min-h-11 items-center rounded-full bg-foreground/70 px-3 text-[11px] text-background underline-offset-2 hover:underline"
             >
               {credit}
             </a>
           ) : (
-            credit
+            <span className="flex min-h-11 items-center rounded-full bg-foreground/70 px-3 text-[11px] text-background">
+              {credit}
+            </span>
           )}
         </figcaption>
       )}
     </figure>
+  )
+}
+
+/** A card's thumbnail, and the mark that stands in for it when nothing was found. */
+function Thumb({ image, icon: Icon }: { image?: VisitImage; icon: LucideIcon }) {
+  return (
+    <CardAction>
+      {image ? (
+        <Photo image={image} caption={false} className="size-18 rounded-xl" />
+      ) : (
+        <Icon className="size-4 text-muted-foreground" />
+      )}
+    </CardAction>
   )
 }
 
@@ -443,7 +464,7 @@ function PlaceCard({
   where?: VisitBrief["place"]
   onCite: (id: string) => void
 }) {
-  const facts = [place.kind, place.area, place.travel].filter(Boolean).join(" · ")
+  const facts = factsLine([place.kind, place.area, place.travel])
   return (
     <Card size="sm" data-place={place.id} className="has-[>figure:first-child]:pt-0">
       {place.image && <Photo image={place.image} className="aspect-video lg:aspect-[21/9]" />}
@@ -452,19 +473,10 @@ function PlaceCard({
         {facts && <CardDescription>{facts}</CardDescription>}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {place.why.map((paragraph, index) => (
-          <p key={index} className="leading-6">
-            <Spans spans={paragraph} onCite={onCite} />
-          </p>
-        ))}
-        <Part label="The history behind it" paragraphs={place.history} onCite={onCite} />
-        <Part label="Visiting" paragraphs={place.practical} onCite={onCite} />
-        <CardFoot
-          checkedAt={place.checkedAt}
-          unconfirmed={place.unconfirmed}
-          maps={mapsUrl(place.name, place.area, where)}
-          name={place.name}
-        />
+        <Prose paragraphs={place.why} onCite={onCite} className="leading-6" />
+        <ProsePart label="The history behind it" paragraphs={place.history} onCite={onCite} />
+        <ProsePart label="Visiting" paragraphs={place.practical} onCite={onCite} />
+        <CardFoot item={place} where={where} />
       </CardContent>
     </Card>
   )
@@ -476,10 +488,6 @@ const LEVEL_ICONS: Record<DietLevel, typeof ShieldCheckIcon> = {
   reported: MessageSquareIcon,
 }
 
-/**
- * How a venue meets one diet, as the plugin's code decided it. Reported evidence for a diet whose
- * wrong label costs most wears the warning tone.
- */
 function DietBadge({
   diet,
   level,
@@ -520,22 +528,13 @@ function VenueCard({
   where?: VisitBrief["place"]
   onCite: (id: string) => void
 }) {
-  const facts = [venue.cuisine, venue.area, venue.price].filter(Boolean).join(" · ")
+  const facts = factsLine([venue.cuisine, venue.area, venue.price])
   return (
     <Card size="sm" data-venue={venue.id}>
       <CardHeader className="has-data-[slot=card-description]:grid-rows-[auto_1fr]">
         <CardTitle className="font-semibold">{venue.name}</CardTitle>
         {facts && <CardDescription>{facts}</CardDescription>}
-        <CardAction>
-          {venue.image ? (
-            <Photo
-              image={{ ...venue.image, credit: "", license: "" }}
-              className="size-18 rounded-xl"
-            />
-          ) : (
-            <UtensilsIcon className="size-4 text-muted-foreground" />
-          )}
-        </CardAction>
+        <Thumb image={venue.image} icon={UtensilsIcon} />
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {venue.diets.length > 0 && (
@@ -545,27 +544,13 @@ function VenueCard({
             ))}
           </div>
         )}
-        {venue.why.map((paragraph, index) => (
-          <p key={index} className="leading-6">
-            <Spans spans={paragraph} onCite={onCite} />
-          </p>
-        ))}
-        <CardFoot
-          checkedAt={venue.checkedAt}
-          unconfirmed={venue.unconfirmed}
-          maps={mapsUrl(venue.name, venue.area, where)}
-          name={venue.name}
-          photo={venue.image}
-        />
+        <Prose paragraphs={venue.why} onCite={onCite} className="leading-6" />
+        <CardFoot item={venue} where={where} photo={venue.image} />
       </CardContent>
     </Card>
   )
 }
 
-/**
- * An area to stay in. Where the visit looks for rentals the card ends on a search of that area's
- * homes, since a listing is the reader's to pick with their own dates.
- */
 function AreaCard({
   area,
   where,
@@ -585,31 +570,21 @@ function AreaCard({
         {area.suits && <CardDescription>Good for {area.suits.toLowerCase()}</CardDescription>}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <Prose paragraphs={area.why} onCite={onCite} />
-        <div className="-mb-2 flex items-center gap-2 border-t pt-2">
-          <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-            {area.checkedAt > 0 && <>Checked {checkedOn(area.checkedAt)}</>}
-          </span>
-          {rentals && (
-            <Button
-              variant="ghost"
-              size="lg"
-              className="-mr-2 h-11 shrink-0 rounded-full px-3"
-              nativeButton={false}
-              render={
-                <a
-                  href={rentalsUrl(area.name, where)}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Search homes in ${area.name}`}
-                />
-              }
-            >
-              <HouseIcon data-icon="inline-start" />
-              Search homes
-            </Button>
-          )}
-        </div>
+        <Prose paragraphs={area.why} onCite={onCite} className="leading-6" />
+        <CardFoot
+          item={area}
+          where={where}
+          action={
+            rentals
+              ? {
+                  href: rentalsUrl(area.name, where),
+                  label: "Search homes",
+                  icon: HouseIcon,
+                  aria: `Search homes in ${area.name}`,
+                }
+              : undefined
+          }
+        />
       </CardContent>
     </Card>
   )
@@ -624,65 +599,39 @@ function StayCard({
   where?: VisitBrief["place"]
   onCite: (id: string) => void
 }) {
-  const facts = [stay.kind, stay.area, stay.price].filter(Boolean).join(" · ")
+  const facts = factsLine([stay.kind, stay.area, stay.price])
   return (
     <Card size="sm" data-stay={stay.id}>
       <CardHeader className="has-data-[slot=card-description]:grid-rows-[auto_1fr]">
         <CardTitle className="font-semibold">{stay.name}</CardTitle>
         {facts && <CardDescription>{facts}</CardDescription>}
-        <CardAction>
-          {stay.image ? (
-            <Photo
-              image={{ ...stay.image, credit: "", license: "" }}
-              className="size-18 rounded-xl"
-            />
-          ) : (
-            <BedDoubleIcon className="size-4 text-muted-foreground" />
-          )}
-        </CardAction>
+        <Thumb image={stay.image} icon={BedDoubleIcon} />
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {stay.why.map((paragraph, index) => (
-          <p key={index} className="leading-6">
-            <Spans spans={paragraph} onCite={onCite} />
-          </p>
-        ))}
-        <Part label="Booking" paragraphs={stay.practical} onCite={onCite} />
-        <CardFoot
-          checkedAt={stay.checkedAt}
-          unconfirmed={stay.unconfirmed}
-          maps={mapsUrl(stay.name, stay.area, where)}
-          name={stay.name}
-          photo={stay.image}
-        />
+        <Prose paragraphs={stay.why} onCite={onCite} className="leading-6" />
+        <ProsePart label="Booking" paragraphs={stay.practical} onCite={onCite} />
+        <CardFoot item={stay} where={where} photo={stay.image} />
       </CardContent>
     </Card>
   )
 }
 
-function Heading({ id, children }: { id: VisitSection | "glance"; children: ReactNode }) {
+/**
+ * One covered section of the guide: its heading over what the plugin wrote, or that heading alone
+ * while it is still being written. The name comes off the registry, so the heading and the one it
+ * waits under cannot drift apart.
+ */
+function Guide({ id, ready, children }: { id: VisitSection; ready: boolean; children: ReactNode }) {
+  const name = VISIT_SECTIONS.find((section) => section.id === id)?.name ?? id
+  if (!ready) return <Waiting title={name} />
   return (
-    <h3 id={`visit-${id}`} className="text-lg font-semibold tracking-tight">
+    <section data-section={id} className="flex flex-col gap-4">
+      <h3 className="text-lg font-semibold tracking-tight">{name}</h3>
       {children}
-    </h3>
-  )
-}
-
-function Waiting({ title }: { title: string }) {
-  return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-lg font-semibold tracking-tight text-muted-foreground/60">{title}</h3>
-      <Bars />
     </section>
   )
 }
 
-/**
- * The visit guide as the plugin wrote it: at a glance, then each section it covers. Places and
- * venues are cards; a venue is listed only where the plugin's code found a checked passage for
- * every diet asked for, with how strong that passage is, and the venues left out are counted. While
- * it reads and writes, each covered section waits under its heading.
- */
 export function VisitCanvas({
   mission,
   onCite,
@@ -694,8 +643,7 @@ export function VisitCanvas({
   const brief = mission.visit
   const covers = brief?.covers ?? []
   const where = brief?.place
-  const city = visit?.places.filter((p) => p.group === "city") ?? []
-  const reach = visit?.places.filter((p) => p.group === "reach") ?? []
+  const hidden = visit && brief ? hiddenLine(visit.hidden, brief.diets) : ""
 
   return (
     <div className="flex flex-col gap-8">
@@ -735,118 +683,96 @@ export function VisitCanvas({
         <Waiting title="At a glance" />
       )}
 
-      {covers.includes("centre") &&
-        (visit?.centre.length ? (
-          <section data-section="centre" className="flex flex-col gap-4">
-            <Heading id="centre">City centre</Heading>
-            {visit.centre.map((part) => (
-              <div key={part.title} className="flex flex-col gap-1">
-                <h4 className="font-semibold">{part.title}</h4>
-                <Prose paragraphs={part.paragraphs} onCite={onCite} />
-              </div>
-            ))}
-          </section>
-        ) : (
-          <Waiting title="City centre" />
-        ))}
+      {covers.includes("centre") && (
+        <Guide id="centre" ready={!!visit?.centre.length}>
+          {visit?.centre.map((part) => (
+            <div key={part.title} className="flex flex-col gap-1">
+              <h4 className="font-semibold">{part.title}</h4>
+              <Prose paragraphs={part.paragraphs} onCite={onCite} />
+            </div>
+          ))}
+        </Guide>
+      )}
 
-      {covers.includes("places") &&
-        (visit?.places.length ? (
-          <section data-section="places" className="flex flex-col gap-4">
-            <Heading id="places">Places to visit</Heading>
-            <Prose paragraphs={visit.background} onCite={onCite} />
-            {[
-              { title: "In the city", places: city },
-              { title: "Within reach", places: reach },
-            ].map(
-              (group) =>
-                group.places.length > 0 && (
-                  <div key={group.title} className="flex flex-col gap-3">
-                    <h4 className="font-semibold">{group.title}</h4>
-                    {group.places.map((place) => (
-                      <PlaceCard key={place.id} place={place} where={where} onCite={onCite} />
-                    ))}
-                  </div>
-                ),
-            )}
-          </section>
-        ) : (
-          <Waiting title="Places to visit" />
-        ))}
-
-      {covers.includes("food") &&
-        (visit && (visit.venues.length || visit.dishes.length || visit.hidden) ? (
-          <section data-section="food" className="flex flex-col gap-4">
-            <Heading id="food">Food</Heading>
-            {visit.dishes.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <h4 className="font-semibold">Dishes to try</h4>
-                <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
-                  {visit.dishes.map((dish) => (
-                    <li key={dish.name} data-dish className="flex flex-col gap-1.5">
-                      {dish.image && (
-                        <Photo image={dish.image} className="aspect-[4/3] rounded-xl" />
-                      )}
-                      <span className="font-medium">{dish.name}</span>
-                      <span className="text-sm leading-5 text-muted-foreground">
-                        {dish.line.map((paragraph, index) => (
-                          <Spans key={index} spans={paragraph} onCite={onCite} />
-                        ))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {visit.venues.length > 0 && (
-              <div className="flex flex-col gap-3">
-                <h4 className="font-semibold">Places to eat</h4>
-                {visit.venues.map((venue) => (
-                  <VenueCard key={venue.id} venue={venue} where={where} onCite={onCite} />
+      {covers.includes("places") && (
+        <Guide id="places" ready={!!visit?.places.length}>
+          <Prose paragraphs={visit?.history ?? []} onCite={onCite} />
+          {VISIT_GROUPS.map((group) => {
+            const places = visit?.places.filter((place) => place.group === group.id) ?? []
+            if (!places.length) return null
+            return (
+              <div key={group.id} className="flex flex-col gap-3">
+                <h4 className="font-semibold">{group.name}</h4>
+                {places.map((place) => (
+                  <PlaceCard key={place.id} place={place} where={where} onCite={onCite} />
                 ))}
               </div>
-            )}
-            {visit.hidden > 0 && brief && brief.diets.length > 0 && (
-              <p data-hidden className="flex items-start gap-2 text-sm text-muted-foreground">
-                <EyeOffIcon className="mt-0.5 size-4 shrink-0" />
-                {hiddenLine(visit.hidden, brief.diets)}
-              </p>
-            )}
-          </section>
-        ) : (
-          <Waiting title="Food" />
-        ))}
+            )
+          })}
+        </Guide>
+      )}
 
-      {covers.includes("stay") &&
-        (visit && (visit.areas.length || visit.stays.length) ? (
-          <section data-section="stay" className="flex flex-col gap-4">
-            <Heading id="stay">Where to stay</Heading>
-            {visit.areas.length > 0 && (
-              <div className="flex flex-col gap-3">
-                <h4 className="font-semibold">Areas</h4>
-                {visit.areas.map((area) => (
-                  <AreaCard
-                    key={area.id}
-                    area={area}
-                    where={where}
-                    rentals={brief?.stay.kinds.includes("rental") ?? false}
-                    onCite={onCite}
-                  />
+      {covers.includes("food") && (
+        <Guide id="food" ready={!!visit && hasFood(visit)}>
+          {!!visit?.dishes.length && (
+            <div className="flex flex-col gap-2">
+              <h4 className="font-semibold">Dishes to try</h4>
+              <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                {visit.dishes.map((dish) => (
+                  <li key={dish.name} data-dish className="flex flex-col gap-1.5">
+                    {dish.image && <Photo image={dish.image} className="aspect-[4/3] rounded-xl" />}
+                    <span className="font-medium">{dish.name}</span>
+                    <div className="text-sm leading-5 text-muted-foreground">
+                      <Prose paragraphs={dish.line} onCite={onCite} className="leading-5" />
+                    </div>
+                  </li>
                 ))}
-              </div>
-            )}
-            {visit.stays.length > 0 && (
-              <div className="flex flex-col gap-3">
-                <h4 className="font-semibold">Hotels</h4>
-                {visit.stays.map((stay) => (
-                  <StayCard key={stay.id} stay={stay} where={where} onCite={onCite} />
-                ))}
-              </div>
-            )}
-          </section>
-        ) : (
-          <Waiting title="Where to stay" />
-        ))}
+              </ul>
+            </div>
+          )}
+          {!!visit?.venues.length && (
+            <div className="flex flex-col gap-3">
+              <h4 className="font-semibold">Places to eat</h4>
+              {visit.venues.map((venue) => (
+                <VenueCard key={venue.id} venue={venue} where={where} onCite={onCite} />
+              ))}
+            </div>
+          )}
+          {hidden && (
+            <p data-hidden className="flex items-start gap-2 text-sm text-muted-foreground">
+              <EyeOffIcon className="mt-0.5 size-4 shrink-0" />
+              {hidden}
+            </p>
+          )}
+        </Guide>
+      )}
+
+      {covers.includes("stay") && (
+        <Guide id="stay" ready={!!visit && (visit.areas.length > 0 || visit.stays.length > 0)}>
+          {!!visit?.areas.length && (
+            <div className="flex flex-col gap-3">
+              <h4 className="font-semibold">Areas</h4>
+              {visit.areas.map((area) => (
+                <AreaCard
+                  key={area.id}
+                  area={area}
+                  where={where}
+                  rentals={brief?.stay.kinds.includes("rental") ?? false}
+                  onCite={onCite}
+                />
+              ))}
+            </div>
+          )}
+          {!!visit?.stays.length && (
+            <div className="flex flex-col gap-3">
+              <h4 className="font-semibold">Hotels</h4>
+              {visit.stays.map((stay) => (
+                <StayCard key={stay.id} stay={stay} where={where} onCite={onCite} />
+              ))}
+            </div>
+          )}
+        </Guide>
+      )}
     </div>
   )
 }
