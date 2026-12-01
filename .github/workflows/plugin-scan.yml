@@ -51,10 +51,13 @@ jobs:
           path: .hermes
           # The scanner lives in `tools` and Hermes's own shim forwards it to `hermes_cli`
           # (whose `hermes_agent` bootstrap sets up the module moves), so all three come along.
+          # `approval` rides with them: the scanner's context imports Hermes's threat patterns from
+          # it, and a checkout without that package fails to import at all rather than scanning.
           sparse-checkout: |
             tools
             hermes_cli
             hermes_agent
+            approval
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
