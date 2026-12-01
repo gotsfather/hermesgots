@@ -19,7 +19,7 @@
  *
  * At the split width the list is the lane and this address draws Main in the item lane beside it — the
  * two panes hold one pair of screens, the same pair a picked side chat opens beside (`useBotChatsPane`
- * names the bot's one screen for all three addresses, so moving between them replays no transition).
+ * names the list's one screen for all three addresses, so moving between them replays no transition).
  * A bot whose Main this device does not hold keeps the list standing whole rather than beside a blank.
  *
  * The rows, the subtitle's count and Main's badge all read `sideChats(rows)`, less the archived ones

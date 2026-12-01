@@ -18,8 +18,6 @@ import { KeyboardShortcuts } from "@/components/keyboard-shortcuts"
 import { DrawerContext } from "@/components/drawer-context"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
-import { listPathOf } from "@/lib/chat-lead"
-import { useChatLayout } from "@/lib/chat-layout"
 import { useForgetOpenCanvas } from "@/lib/canvas-open"
 import { prefersReducedMotion, useLarge, useWide } from "@/lib/media"
 import { depth } from "@/lib/nav"
@@ -205,7 +203,6 @@ export function AppShell({ children }: { children?: ReactNode }) {
   // press at the app's edge offers nothing rather than a sheet over a list that is already there.
   useEffect(() => (wide ? undefined : setMenuOpener(openDrawer)), [openDrawer, wide])
   const [collapsed, toggleCollapsed] = useSidebarCollapsed()
-  const layout = useChatLayout()
   const { pathname } = useLocation()
   useForgetOpenCanvas(pathname)
   const main = useRef<HTMLElement>(null)
@@ -223,15 +220,14 @@ export function AppShell({ children }: { children?: ReactNode }) {
         itemKey: code.selected,
         node: <CodePane pane={code} />,
       }
-    : bot && layout
+    : bot
       ? {
-          // The layout names its own list, through the one rule that says which address that is: the
-          // new UX's stands at the bot's side-chat address, and the flat list's is the bot's own, so
-          // the pane's identity is where a reader sees that list.
-          screen: listPathOf(layout, bot.profileId),
+          // The pane names the list it holds and where that list stands, so the shell draws it without
+          // asking the layout anything of its own (ADR 0161).
+          screen: bot.screen,
           open: bot.open,
           itemKey: bot.selected,
-          node: layout === "flat" ? <BotChatsPane pane={bot} /> : <SideChatsPane pane={bot} />,
+          node: bot.list === "bot-chats" ? <BotChatsPane pane={bot} /> : <SideChatsPane pane={bot} />,
         }
       : projects
         ? {

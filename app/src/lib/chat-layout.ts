@@ -13,6 +13,7 @@
  */
 import { useLiveQuery } from "dexie-react-hooks"
 
+import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
 import { getSettings, type Settings } from "@/lib/db"
 
 export type ChatLayout = "sides" | "flat"
@@ -41,4 +42,16 @@ export function drawsMain(layout: ChatLayout | undefined, main: boolean | undefi
 /** `chatLayout`, kept live from the settings row. `undefined` until settings answer. */
 export function useChatLayout(): ChatLayout | undefined {
   return useLiveQuery(async () => chatLayout(await getSettings()), [])
+}
+
+/**
+ * The address a layout draws a bot's list of chats on: the new UX's has one of its own under the bot,
+ * and the flat layout's is the bot's own address, because that layout's list is the bot's screen.
+ *
+ * One rule for every reader of a list's address — the pane that names the list standing in a lane,
+ * the lead that steps back onto it, and the routines page that offers it — so a list cannot have one
+ * address in one place and another somewhere else.
+ */
+export function listPathOf(layout: ChatLayout, bot: string): string {
+  return layout === "flat" ? botMainPath(bot) : botChatsPath(bot)
 }
