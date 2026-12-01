@@ -1003,6 +1003,14 @@ refuses turns. It is also listed on its bot's routines screen, which is where a 
 row can still be read.
 _Avoid_: job run, execution, log, cron session
 
+**Routine's screen**:
+The screen one of a bot's routines has of its own, at an address under the bot's routines list: its
+settings — the name, the prompt, when it runs, where it delivers and which skills it may use — with
+Save writing only what the reader changed. The same screen with `new` where a job's id would be is
+where a routine is made. It is a screen and not a sheet because its form is the routine: there is
+nothing to read there that the card does not already say.
+_Avoid_: routine editor, cron page, routine settings page
+
 **Notifications**:
 The one Settings entry and screen that decides whether a device is told anything, how, and about what: the switch, the **Transport**, and the categories — the app's own list where the transport has no channels, and the row that opens Android's own notification settings where it has.
 _Avoid_: notification settings, notification types, notification preferences, alert settings
