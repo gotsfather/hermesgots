@@ -25,7 +25,6 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
-import sys
 import tempfile
 import time
 import unittest
@@ -36,7 +35,7 @@ from unittest import mock
 
 import plugin
 from plugin import chats, delegation, outbox, sessions
-from plugin.tests._helpers import App, Context, FakeWeb, Router
+from plugin.tests._helpers import App, Context, FakeWeb, Router, plant_subagent_registry
 from plugin.store import SCHEMA_VERSION, connect, db_path, put_setting
 
 # Core's own machine-provenance footer (gateway/run_notifications.py `INTERNAL_NOTIFICATION_FOOTER`),
@@ -619,7 +618,7 @@ class WakeTest(unittest.TestCase):
             trailing='[{"name": "shell"}]', ended=False,
         )
         sessions.remember_agent(db_path(self.home), "c1", "sa-1")
-        with mock.patch.dict(sys.modules, Registry().modules()):
+        with plant_subagent_registry(Registry().module(), at="tools.delegate_tool_registry"):
             self.assertEqual(delegation.stop_all(self.home, "s", {"s"})["stopped"], 1)
         # Core closes the child's row the way it closes any other: the stop leaves no trace in it.
         self.conn.execute(
@@ -932,21 +931,20 @@ class Registry:
     def __init__(self) -> None:
         self.stopped: List[str] = []
         self.live: List[str] = ["sa-1"]
-        # ``tools.delegate_tool_registry``'s own table of live children, keyed by core's id.
+        # Core's own table of live children, keyed by its id: ``agent.subagents.registry`` on Hermes
+        # main, ``tools.delegate_tool_registry`` on the latest release.
         self._active_subagents: Dict[str, Any] = {}
 
     def interrupt_subagent(self, agent_id: str) -> bool:
         self.stopped.append(agent_id)
         return agent_id in self.live
 
-    def modules(self) -> Dict[str, Any]:
-        """The ``sys.modules`` a caller plants so the plugin's ``tools`` imports reach this fake."""
+    def module(self) -> ModuleType:
+        """The registry as ``plant_subagent_registry`` takes it, at the release's home."""
         module = ModuleType("tools.delegate_tool_registry")
         module.interrupt_subagent = self.interrupt_subagent
         module._active_subagents = self._active_subagents
-        tools = ModuleType("tools")
-        tools.delegate_tool_registry = module
-        return {"tools": tools, "tools.delegate_tool_registry": module}
+        return module
 
 
 class RouteAdapter:
@@ -970,12 +968,13 @@ class StopRouteTest(unittest.TestCase):
         aiohttp = ModuleType("aiohttp")
         aiohttp.web = FakeWeb()
         planted = {
-            **self.registry.modules(),
             "hermes_constants": constants,
             "aiohttp": aiohttp,
             "aiohttp.web": aiohttp.web,
         }
-        wiring = mock.patch.dict(sys.modules, planted)
+        wiring = plant_subagent_registry(
+            self.registry.module(), at="tools.delegate_tool_registry", also=planted
+        )
         wiring.start()
         self.addCleanup(wiring.stop)
         held = getattr(sessions, "adapter", None)
@@ -1134,18 +1133,17 @@ class RunsLiveRouteTest(unittest.TestCase):
         registry._active_subagents = {}
         constants = ModuleType("hermes_constants")
         constants.get_hermes_home = lambda: str(self.home)
-        tools = ModuleType("tools")
-        tools.delegate_tool_registry = registry
         aiohttp = ModuleType("aiohttp")
         aiohttp.web = FakeWeb()
-        planted = {
-            "tools": tools,
-            "tools.delegate_tool_registry": registry,
-            "hermes_constants": constants,
-            "aiohttp": aiohttp,
-            "aiohttp.web": aiohttp.web,
-        }
-        wiring = mock.patch.dict(sys.modules, planted)
+        wiring = plant_subagent_registry(
+            registry,
+            at="tools.delegate_tool_registry",
+            also={
+                "hermes_constants": constants,
+                "aiohttp": aiohttp,
+                "aiohttp.web": aiohttp.web,
+            },
+        )
         wiring.start()
         self.addCleanup(wiring.stop)
         held = getattr(sessions, "adapter", None)

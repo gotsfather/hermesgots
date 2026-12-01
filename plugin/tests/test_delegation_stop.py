@@ -8,11 +8,12 @@ hands a stopped run's stop to the children that run started, one at a time, thro
 per-child call a card's Stop makes.
 
 These tests pin that from outside, against a fake of core's own selectors: core's delegation records
-are selected by a session and nothing finer (``tools.async_delegation._session_records``,
-``:738-750``), so its ``interrupt_for_session`` stops every live child of the session; its
-``delegate_tool_registry.interrupt_subagent`` (``:92-105``) stops one child, by core's ``sa-…`` id.
-Which children a stopped run names, which it leaves alone, and — the point — that a child the run
-didn't start survives with its card still running.
+are selected by a session and nothing finer (``_session_records``, in ``agent/subagents/background.py``
+on Hermes main and ``tools/async_delegation.py`` on the latest release), so its
+``interrupt_for_session`` stops every live child of the session; its ``interrupt_subagent`` (in
+``agent/subagents/registry.py`` on Hermes main and ``tools/delegate_tool_registry.py`` on the latest
+release) stops one child, by core's ``sa-…`` id. Which children a stopped run names, which it leaves
+alone, and — the point — that a child the run didn't start survives with its card still running.
 
 Run: python3 -m unittest plugin.tests.test_delegation_stop -v
 """
@@ -31,6 +32,7 @@ from unittest import mock
 
 from plugin import delegation, sessions
 from plugin.store import db_path
+from plugin.tests._helpers import plant_subagent_registry
 
 
 class Adapter:
@@ -56,12 +58,13 @@ class Live:
 class Core:
     """Core's stop machinery, with the selectors it really has.
 
-    ``tools.async_delegation``'s records are one per delegation *unit*, not one per child, and
-    ``_session_records`` selects them by a session alone — ``session_key``, ``origin_ui_session_id``
-    or ``parent_session_id`` — so ``interrupt_for_session`` stops every live child of that session, an
-    earlier turn's included. ``interrupt_subagent`` takes one child, by core's own ``sa-…`` id. Both
-    are modelled here, so a plugin that reached for the session-wide call would interrupt the earlier
-    child for real and fail the test that says it must not.
+    ``interrupt_for_session``'s records — ``agent/subagents/background.py`` on Hermes main,
+    ``tools/async_delegation.py`` on the latest release — are one per delegation *unit*, not one per
+    child, and ``_session_records`` selects them by a session alone — ``session_key``,
+    ``origin_ui_session_id`` or ``parent_session_id`` — so ``interrupt_for_session`` stops every live
+    child of that session, an earlier turn's included. ``interrupt_subagent`` takes one child, by
+    core's own ``sa-…`` id. Both are modelled here, so a plugin that reached for the session-wide call
+    would interrupt the earlier child for real and fail the test that says it must not.
 
     A stopped child leaves the live registry, as it does when the child reaches its next iteration
     boundary — which is what makes its card read stopped while another's still reads running.
@@ -134,24 +137,27 @@ class Harness(unittest.TestCase):
         self.plant()
         self.adapter = Adapter()
 
-    def plant(self) -> None:
-        """Core's two modules, planted the way the suite's harness trap says: this machine has no
-        ``tools`` package, and the plugin imports both lazily."""
-        registry = ModuleType("tools.delegate_tool_registry")
+    def plant(self, at: str = "tools.delegate_tool_registry") -> None:
+        """Core's registry and session-wide stop, planted at the home ``at`` names.
+
+        ``at`` is the registry's home — the latest release's ``tools.delegate_tool_registry`` by
+        default, or Hermes main's ``agent.subagents.registry`` — with the other home hidden by
+        ``plant_subagent_registry`` so a host that keeps it cannot answer for this fixture. The
+        session-wide stop is planted beside the release's registry only: it lives in
+        ``tools/async_delegation.py`` there and ``agent/subagents/background.py`` on main, and the
+        plugin never calls it.
+        """
+        registry = ModuleType(at)
         registry.interrupt_subagent = self.core.interrupt_subagent
         registry._active_subagents = self.core._active_subagents
         async_delegation = ModuleType("tools.async_delegation")
         async_delegation.interrupt_for_session = self.core.interrupt_for_session
-        tools = ModuleType("tools")
-        tools.delegate_tool_registry = registry
-        tools.async_delegation = async_delegation
-        patching = mock.patch.dict(
-            sys.modules,
-            {
-                "tools": tools,
-                "tools.delegate_tool_registry": registry,
-                "tools.async_delegation": async_delegation,
-            },
+        patching = plant_subagent_registry(
+            registry,
+            at=at,
+            also={"tools.async_delegation": async_delegation}
+            if at.startswith("tools.")
+            else None,
         )
         patching.start()
         self.addCleanup(patching.stop)
@@ -345,6 +351,16 @@ class StopTest(Harness):
         with mock.patch.object(registry, "interrupt_subagent", side_effect=broken):
             self.assertEqual(delegation.sweep_stops(self.adapter, [self.home]), ["c1"])
 
+    def test_a_card_s_stop_reaches_core_at_its_new_home(self) -> None:
+        # The registry module lives in agent/subagents/ on Hermes main and in tools/ on the latest
+        # release: a press on the child's card has to reach core there, or the stop is answered and
+        # does nothing.
+        self.session("s")
+        self.session("c1", "s", delegate_from="s")
+        self.plant(at="agent.subagents.registry")
+        self.assertIs(delegation._interrupt_one(self.home, "c1"), True, "the stop reached core")
+        self.assertEqual(self.core.stopped, ["c1"], "and core stopped the child it holds")
+
     def test_the_watch_hands_a_stop_over_and_waits_a_tick(self) -> None:
         self.session("s")
         self.session("c1", "s", delegate_from="s")
@@ -489,7 +505,7 @@ class StoppedWakeTest(Harness):
         self.adapter.run("run-1", "stopping", "s")
         bare = ModuleType("tools.delegate_tool_registry")
         bare._active_subagents = self.core._active_subagents
-        with mock.patch.dict(sys.modules, {"tools.delegate_tool_registry": bare}):
+        with plant_subagent_registry(bare, at="tools.delegate_tool_registry"):
             self.assertEqual(delegation.sweep_stops(self.adapter, [self.home]), ["c1"])
         self.assertEqual(self.wake_mark("c1"), {})
 

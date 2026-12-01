@@ -33,7 +33,9 @@ export const RELOAD_NOTICE_BODY = "The task list above crossed the compression b
 /** `tools/todo_tool.py` `_STATUS_MARKERS`, and the `[?]` an item is printed in before it has one. */
 export const SNAPSHOT_MARKERS = ["x", ">", "~", "?", " "] as const
 
-/** `tools/process_registry_notifications.py`: a completion, a watch hit, or a heartbeat. */
+/** `agent/completion_notices/rendering.py` on Hermes main,
+ * `tools/process_registry_notifications.py` on the latest release: a completion, a watch hit, or a
+ * heartbeat. */
 const BACKGROUND_NOTICE =
   /^\[(?:IMPORTANT: )?Background process \S+ [^\n]*(?:\(exit code -?\d+\)|matched watch pattern "|heartbeat #)/
 

@@ -322,7 +322,10 @@ def _timeout_response() -> Any:
 def _timeout() -> Optional[float]:
     """Hermes's own ``agent.clarify_timeout``; ``<= 0`` means wait without limit."""
     try:
-        from tools.clarify_gateway import get_clarify_timeout
+        try:
+            from approval.clarify_gateway import get_clarify_timeout
+        except ImportError:
+            from tools.clarify_gateway import get_clarify_timeout
 
         seconds = float(get_clarify_timeout())
     except Exception:
