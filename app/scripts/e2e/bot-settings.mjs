@@ -9,7 +9,7 @@ import { app, assert, flow, pass, settled } from "./lib.mjs"
 /** The banner a bot whose plugin is behind wears over its list, verbatim, for the app's own floor. */
 const bannerOf = (page) =>
   page.evaluate(async () => {
-    const { MIN_PLUGIN_VERSION } = await import("/src/lib/version.ts")
+    const { MIN_PLUGIN_VERSION } = await import("/src/lib/plugin-version.ts")
     return `This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`
   })
 /** One row's subtitle, so a row is proved to say what it holds rather than only to be there. */
