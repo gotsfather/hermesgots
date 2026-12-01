@@ -43,7 +43,13 @@ import {
   startsUntouched,
   type RoutineDraft,
 } from "@/lib/routine-form"
-import { choiceOf, describeChoice, scheduleOf, type SchedulePreset } from "@/lib/schedule"
+import {
+  choiceOf,
+  describeChoice,
+  scheduleOf,
+  type ScheduleChoice,
+  type SchedulePreset,
+} from "@/lib/schedule"
 import { useSkills } from "@/lib/skills"
 import { useUnsavedChanges } from "@/lib/unsaved"
 import { useRefusal } from "@/lib/use-refusal"
@@ -128,6 +134,7 @@ export function RoutineForm({
   const opened = base ? draftOf(base) : newDraft()
   const [draft, setDraft] = useState<RoutineDraft>(() => (job ? draftOf(job) : newDraft()))
   const [picking, setPicking] = useState<"deliver" | "skills" | "schedule" | null>(null)
+  const [customPicked, setCustomPicked] = useState(false)
   const [saving, setSaving] = useState(false)
   const refusal = useRefusal(`${profile.id}:${job?.id ?? "new"}`)
   // The bot's skills, read while the form is open: a save may offer one the routine doesn't hold yet,
@@ -179,6 +186,8 @@ export function RoutineForm({
       const written = await updateRoutine(profile, base.id, patch)
       setBase(written)
       setDraft(draftOf(written))
+      // The host's answer is what the schedule now is: whatever it stored decides the preset again.
+      setCustomPicked(false)
       onSaved?.(written)
     })
     setSaving(false)
@@ -189,8 +198,11 @@ export function RoutineForm({
     delivery.find((choice) => choice.id === draft.deliver)?.label ?? draft.deliver
   const skillsLabel = draft.skills.length ? draft.skills.join(", ") : "None"
   // The schedule as the form says it: a preset, its count or time, and the expression it sends. The
-  // expression is the draft's own string, so typing one is the same act as picking a preset.
-  const choice = choiceOf(draft.schedule)
+  // expression is the draft's own string, so typing one is the same act as picking a preset — except
+  // that Custom has to be remembered: an expression like "60m" reads back as Hours, so a reader who
+  // picks Custom on an hourly routine would otherwise land on the preset they just left.
+  const derived = choiceOf(draft.schedule)
+  const choice: ScheduleChoice = customPicked ? { ...derived, preset: "custom" } : derived
   const counted =
     choice.preset === "minutes" || choice.preset === "hours" || choice.preset === "once"
   const timed = choice.preset === "daily" || choice.preset === "weekdays"
@@ -380,7 +392,9 @@ export function RoutineForm({
           options={PRESETS}
           selected={choice.preset}
           onPick={(id) => {
-            set("schedule")(scheduleOf({ ...choice, preset: id as SchedulePreset }))
+            const preset = id as SchedulePreset
+            setCustomPicked(preset === "custom")
+            if (preset !== "custom") set("schedule")(scheduleOf({ ...choice, preset }))
             setPicking(null)
           }}
         />

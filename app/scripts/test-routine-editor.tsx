@@ -401,6 +401,29 @@ test("picking weekdays at ten sends the expression the field shows", async () =>
   })
 })
 
+test("picking Custom keeps the form on Custom, even when the string reads as a preset", async () => {
+  // "every 30m" is a preset's shape, so nothing in the string says the reader chose Custom. Without
+  // the choice being remembered, the sheet's pick lands them back on Minutes with no field to type in.
+  const writes = await seedHost({})
+  await mount(routineScreen(), async () => {
+    await until(async () => Boolean(field("routine-name")), "the routine's form")
+    await click(find('[data-setting="routine-schedule-preset"]'))
+    await until(async () => Boolean(find('[data-pick-list="Schedule"]')), "the schedule pick")
+    await click(pickRow("Schedule", "Custom expression"))
+    await until(async () => Boolean(field("routine-schedule")), "the expression field")
+    assert.equal(
+      field("routine-schedule")?.value,
+      "30m",
+      "the expression it opened with is what the field holds",
+    )
+    await type(field("routine-schedule"), "0 7 * * *")
+    await until(async () => save()?.hasAttribute("disabled") === false, "Save to wake")
+    await click(save())
+    await until(async () => writes.length > 0, "the save's request")
+    assert.deepEqual(writes[0].body, { schedule: "0 7 * * *" }, "the expression the field holds")
+  })
+})
+
 /**
  * A create: the same screen with nothing to read, saving all five settings through the official
  * `POST /api/jobs` — a create has nothing to be partial about — and landing on the routine it made.
