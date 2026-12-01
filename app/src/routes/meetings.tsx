@@ -327,11 +327,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <Header
-        title={
-          <LabLabel>Meetings</LabLabel>
-        }
-      />
+      <Header title={<LabLabel>Meetings</LabLabel>} />
 
       <div
         className={cn(
@@ -346,7 +342,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
             <ItemSearch value={query} onChange={setQuery} label="Search meetings" />
             {projects.length > 1 && (
               <div
-                className="-mx-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4"
+                className="-mx-4 no-scrollbar flex gap-2 overflow-x-auto px-4"
                 role="group"
                 aria-label="Projects"
               >
@@ -620,7 +616,7 @@ function TargetFields({ target }: { target: Target }) {
     <>
       {bots.length > 1 && (
         <div
-          className="-mx-6 flex [scrollbar-width:none] gap-2 overflow-x-auto px-6"
+          className="-mx-6 no-scrollbar flex gap-2 overflow-x-auto px-6"
           role="group"
           aria-label="Bot"
         >
@@ -1206,7 +1202,8 @@ function Working({ meeting }: { meeting: Meeting }) {
               ) : undefined
             }
           >
-            {meeting.error ?? "The upload didn't finish, so the host never got the whole recording."}
+            {meeting.error ??
+              "The upload didn't finish, so the host never got the whole recording."}
           </Banner>
         </>
       )}
@@ -1840,7 +1837,7 @@ function AskBar({ meeting }: { meeting: Meeting }) {
       <div className={cn(PAGE_BODY, "flex flex-col gap-2.5")}>
         <Refusal hold={refusal} />
         {!meeting.chat?.length && (
-          <div className="-mx-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4">
+          <div className="-mx-4 no-scrollbar flex gap-2 overflow-x-auto px-4">
             {PROMPTS.map(({ icon: Icon, text: prompt }) => (
               <Button
                 key={prompt}
