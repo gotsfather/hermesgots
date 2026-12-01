@@ -100,10 +100,12 @@ export function ChatList({
    * every list of a screen's rows decides the same way.
    */
   press: (row: BotListRow, replace: boolean) => ChatRowPress
-  /** The foot's New chat, which the caller starts for its own bot; `replace` as its press is given. */
-  onNewChat: (replace: boolean) => void
+  /** The foot's New chat, which the caller starts for its own bot; `replace` as its press is given.
+   * A list that starts nothing yet — the app's Chat list, whose picks pick a bot first — passes none,
+   * and its foot draws the search alone. */
+  onNewChat?: (replace: boolean) => void
   /** The foot's New room, which opens over the list rather than in the place of anything in it. */
-  onNewRoom: () => void
+  onNewRoom?: () => void
   rows: readonly BotListRow[]
   selected?: string
   /** Whether the list stands beside a chat, which is what its rows' presses turn on. */
@@ -222,7 +224,7 @@ export function ChatList({
         searchable={!wide}
         query={query}
         onQueryChange={setQuery}
-        onNewChat={() => void onNewChat(replace)}
+        onNewChat={onNewChat ? () => void onNewChat(replace) : undefined}
         onNewRoom={onNewRoom}
       />
     </div>

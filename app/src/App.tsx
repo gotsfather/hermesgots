@@ -23,6 +23,13 @@ const SideChatsPage = lazy(() =>
 const BotChatsPage = lazy(() =>
   import("@/routes/bot-chats").then((m) => ({ default: m.BotChatsPage })),
 )
+/**
+ * The app's one list of chats: every enabled bot's, at `/chat`. Off the startup path, like every
+ * screen but a chat, since only a chat is what a reader lands on.
+ */
+const ChatsPage = lazy(() =>
+  import("@/routes/chats").then((m) => ({ default: m.ChatsPage })),
+)
 const OpenSessionPage = lazy(() =>
   import("@/routes/open-session").then((m) => ({ default: m.OpenSessionPage })),
 )
@@ -170,6 +177,8 @@ export function AppRoutes() {
         <Route path="b/:profileId" element={<BotMain />} />
         <Route path="b/:profileId/sidechats" element={<SideChatsRoute />} />
         <Route path="b/:profileId/routines" element={<RoutinesPage />} />
+        {/* The app's one list of every enabled bot's chats and rooms. */}
+        <Route path="chat" element={<ChatsPage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
         {/* A room that does not exist yet: its first send makes it (ADR 0125). */}
         <Route path="new-room" element={<NewRoomScreen slot="route" />} />
