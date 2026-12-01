@@ -24,6 +24,7 @@ import { stateLine } from "@/lib/bot-chrome"
 import { closeCanvas, useCanvasOpened } from "@/lib/canvas-open"
 import { updateCanvas, useCanvasEnabled, usePinnedCanvases, type Canvas } from "@/lib/canvases"
 import { chatOwner } from "@/lib/chat-owner"
+import { useChatsUnread } from "@/lib/chat-rows"
 import { useCharmEnabled, usePairedCharm } from "@/lib/charm"
 import { useChatLayout } from "@/lib/chat-layout"
 import { db } from "@/lib/db"
@@ -102,10 +103,13 @@ function SidebarRow({
   row,
   collapsed,
   onNavigate,
+  unread = false,
 }: {
   row: SidebarLayoutRow<Canvas>
   collapsed: boolean
   onNavigate?: () => void
+  /** News the row reports, worn on its mark: the Chat row is the one row above the boundary with any. */
+  unread?: boolean
 }) {
   if (row.kind === "pin")
     return <CanvasRow row={row} collapsed={collapsed} onNavigate={onNavigate} />
@@ -118,9 +122,22 @@ function SidebarRow({
       data-sidebar-row={row.id}
       className={collapsed ? railClass : rowClass}
     >
-      <SidebarRowBody row={row} collapsed={collapsed} />
+      <SidebarRowBody row={row} collapsed={collapsed} unread={unread} />
     </RootLink>
   )
+}
+
+/**
+ * The Chat row, drawn where its news is read: it is the one row of the table that carries a dot, so
+ * the query behind that dot runs where the row is mounted rather than for every row of the sidebar.
+ */
+function ChatSidebarRow(props: {
+  row: SidebarLayoutRow<Canvas>
+  collapsed: boolean
+  onNavigate?: () => void
+}) {
+  const unread = useChatsUnread()
+  return <SidebarRow {...props} unread={unread} />
 }
 
 /**
@@ -532,9 +549,19 @@ export function ConversationList({
               onReset={() => saveLayout({ ...DEFAULT_SIDEBAR_LAYOUT })}
             />
           ) : (
-            rows.map((row) => (
-              <SidebarRow key={row.id} row={row} collapsed={collapsed} onNavigate={onNavigate} />
-            ))
+            rows.map((row) =>
+              // The Chat row is the one that carries news, so it is drawn by the row that reads it.
+              row.id === "chat" ? (
+                <ChatSidebarRow
+                  key={row.id}
+                  row={row}
+                  collapsed={collapsed}
+                  onNavigate={onNavigate}
+                />
+              ) : (
+                <SidebarRow key={row.id} row={row} collapsed={collapsed} onNavigate={onNavigate} />
+              ),
+            )
           )}
         </nav>
         <Separator className="mx-1 my-3 data-horizontal:w-auto" />

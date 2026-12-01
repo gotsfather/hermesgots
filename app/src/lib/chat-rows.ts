@@ -14,6 +14,7 @@ import {
   chatRowOf,
   isListed,
   lineOf,
+  shownRuns,
   shownSideChats,
   type BotListRow,
   type ChatFilter,
@@ -24,8 +25,11 @@ import { drawnWordsOf } from "@/chat-next/fold"
 import { opensOnChatNext } from "@/chat-next/route"
 import { labelOf } from "@/lib/bot-name"
 import {
+  DEFAULT_SETTINGS,
   db,
+  getSettings,
   isReply,
+  listEnabledProfiles,
   mainChatOf,
   newestMessage,
   newestSessionRow,
@@ -36,7 +40,7 @@ import {
 import { draftKey, unsentAmong } from "@/lib/drafts"
 import { listsAsChat } from "@/lib/lists-as-chat"
 import { useReadMarks } from "@/lib/read-marks"
-import { useRoomNeeds, type RoomNeedsRow } from "@/lib/room"
+import { readRoomNeeds, useRoomNeeds, type RoomNeedsRow } from "@/lib/room"
 import { roomRowOf } from "@/lib/rooms"
 import { isUnread } from "@/lib/session-work"
 import { useBotLabels } from "@/lib/use-bot-labels"
@@ -280,6 +284,47 @@ export function useSideChatsUnread(profileId: string): boolean {
         isUnread(chat.at, marks[chat.id]),
       )
     }, [profileId, marks]) ?? false
+  )
+}
+
+/**
+ * Whether any row the Chat list draws is unread: the news the sidebar's Chat row wears, and the one
+ * dot on a sidebar that has no Bots section to carry the bots' (ADR 0182).
+ *
+ * It counts what the list draws and nothing else — every enabled bot's chats and the rooms they seat,
+ * less a chat nothing has been said in (`isListed`, ADR 0158) and a row the reader archived (no pill
+ * but Archived draws it) and less every Main (no row of the list at all) — plus a routine's run while
+ * the bar's switch shows runs. `shownRuns` is the switch's own rule, so the badge cannot count a run
+ * the list is hiding.
+ *
+ * The clock is the one every dot is read by: the record's own `updatedAt`, which is the clock an
+ * arrival moves, against this device's read mark (`isUnread`) — so a chat read up to its newest turn
+ * clears the row, and one this device never opened holds no mark to be past. No tail is read and no
+ * poller is started: a badge is a comparison of clocks over the records the device already holds,
+ * which is what makes it cheap enough to stand on every screen.
+ */
+export function useChatsUnread(): boolean {
+  const marks = useReadMarks()
+  return (
+    useLiveQuery(async () => {
+      const bots = await listEnabledProfiles()
+      if (!bots.length) return false
+      const runs = (await getSettings()).routineRuns ?? DEFAULT_SETTINGS.routineRuns
+      // The rooms are this device's own rows, read as a plain read rather than through
+      // `useRoomNeeds`: a badge is no screen of a room, so it starts none of the reads that hook
+      // makes. Both reads are of what this device holds, and neither needs the other's answer.
+      const [chats, rooms] = await Promise.all([
+        readBotsChats(bots.map((bot) => bot.id)),
+        readRoomNeeds(),
+      ])
+      const drawn = shownRuns(
+        [...chats.filter(isListed).map(badgeMarkOf), ...seatedRoomRows(rooms, bots)],
+        runs,
+      )
+      return drawn
+        .filter((row) => !row.main && !row.archived)
+        .some((row) => isUnread(row.at, marks[row.id]))
+    }, [marks]) ?? false
   )
 }
 
