@@ -14,7 +14,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { db } from "@/lib/db"
 import { pressBack } from "@/lib/native"
 import { AppShell } from "@/components/app-shell"
-import { BotChatsPage } from "@/routes/bot-chats"
+import { SideChatsPage } from "@/routes/side-chats"
 import { RoutinesHome, RoutinesPage } from "@/routes/routines"
 
 import {
@@ -122,10 +122,9 @@ const HOSTS: Record<string, Host> = {
 async function seed({
   published = false,
   bots = [BOT_A, BOT_B],
-  legacy = false,
-}: { published?: boolean; bots?: (typeof BOT_A)[]; legacy?: boolean } = {}) {
+}: { published?: boolean; bots?: (typeof BOT_A)[] } = {}) {
   // The active bot is the one the page is *not* opened for, so the root address has to read it.
-  await seedSettings({ developer: true, legacyChat: legacy, activeProfileId: BOT_B.id })
+  await seedSettings({ developer: true, activeProfileId: BOT_B.id })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
@@ -180,10 +179,10 @@ const pill = (label: string) => findAll("button").find((one) => wordsOf(one) ===
 
 /** A bot's list, with the page its own control opens behind it. */
 const listScreen = (profileId: string) => (
-  <MemoryRouter initialEntries={[`/b/${profileId}`]}>
+  <MemoryRouter initialEntries={[`/b/${profileId}/sidechats`]}>
     <Path />
     <Routes>
-      <Route path="b/:profileId" element={<BotChatsPage />} />
+      <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
       <Route path="b/:profileId/routines" element={<p data-routines />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
@@ -355,8 +354,8 @@ test("the bar's Refresh is a frosted circle of the bar's own size", async () => 
 })
 
 test("the list's header carries the control that opens the bot's routines", async () => {
-  // The flat list, which is the layout the switch turns on and which keeps its routines control.
-  await seed({ legacy: true })
+  // The Side Chat List's bar keeps the control onto its bot's routines page.
+  await seed()
   await mount(listScreen(BOT_A.id), async () => {
     await until(async () => Boolean(find('header a[aria-label="Routines"]')), "the routine control")
     await click(find('header a[aria-label="Routines"]'))
@@ -385,13 +384,13 @@ test(
   "where there is room the bot's list keeps its lane beside the routines",
   laptop(async () => {
     localStorage.clear()
-    await seed({ legacy: true })
+    await seed()
     await mount(
       <MemoryRouter initialEntries={[`/b/${BOT_A.id}/routines`]}>
         <Path />
         <Routes>
           <Route element={<AppShell />}>
-            <Route path="b/:profileId" element={<BotChatsPage />} />
+            <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
             <Route path="b/:profileId/routines" element={<RoutinesPage />} />
             <Route path="c/:id" element={<p data-chat />} />
           </Route>

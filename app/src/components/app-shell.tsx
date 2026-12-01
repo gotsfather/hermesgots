@@ -73,9 +73,6 @@ const ProjectsPane = lazy(() =>
 const SideChatsPane = lazy(() =>
   import("@/routes/side-chats").then((m) => ({ default: m.SideChatsPane })),
 )
-const BotChatsPane = lazy(() =>
-  import("@/routes/bot-chats").then((m) => ({ default: m.BotChatsPane })),
-)
 const ChatsPane = lazy(() => import("@/routes/chats").then((m) => ({ default: m.ChatsPane })))
 
 function chatOf(screen: string) {
@@ -235,12 +232,11 @@ export function AppShell({ children }: { children?: ReactNode }) {
       : bot
         ? {
             // The pane names the list it holds and where that list stands, so the shell draws it without
-            // asking the layout anything of its own (ADR 0161).
+            // asking anything of its own (ADR 0161).
             screen: bot.screen,
             open: bot.open,
             itemKey: bot.selected,
-            node:
-              bot.list === "bot-chats" ? <BotChatsPane pane={bot} /> : <SideChatsPane pane={bot} />,
+            node: <SideChatsPane pane={bot} />,
           }
         : projects
           ? {

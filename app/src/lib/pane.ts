@@ -4,7 +4,7 @@ import { matchPath, useLocation } from "react-router"
 
 import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
 import { useBotMain } from "@/lib/chat-rows"
-import { listPathOf, useChatLayout } from "@/lib/chat-layout"
+import { listPathOf } from "@/lib/chat-layout"
 import { db } from "@/lib/db"
 import { listsAsChat } from "@/lib/lists-as-chat"
 import { useLarge, useXLarge } from "@/lib/media"
@@ -110,22 +110,14 @@ export function useChatsPane(): FeaturePane | undefined {
 }
 
 /**
- * Which of a bot's lists of chats a lane holds: the new UX's **Side Chat List** at its own address
- * under the bot, or the flat layout's one list standing at the bot's own address.
- */
-export type ChatList = "side-chats" | "bot-chats"
-
-/**
- * A bot's list of chats beside the screen it opened: the list itself — which one it is, where it
- * stands and whose chats it holds — and the chat open in it.
+ * A bot's Side Chat List beside the screen it opened: the list itself — where it stands and whose
+ * chats it holds — and the chat open in it.
  *
  * The lane names the **list**, not the bot the list happens to be of: a list is what stands beside a
  * chat and the address its way back lands on, so `screen` is the list's own address, read off the one
  * rule the routes build their lists from.
  */
 export interface BotPane extends FeaturePane {
-  /** The list standing in the lane. */
-  list: ChatList
   /** The list's own screen: where a chat's way back lands, and the one screen the pair counts as. */
   screen: string
   /** The bot whose chats the list holds. */
@@ -134,28 +126,24 @@ export interface BotPane extends FeaturePane {
 
 /**
  * A bot's own chats stay beside the chat they opened, the way Code's sessions stay beside theirs:
- * its own addresses (`/b/<bot>`, its list and the routines under it) keep the list's lane, and a chat
+ * its own addresses (`/b/<bot>/sidechats` and the routines under it) keep the list's lane, and a chat
  * of that bot's (`/c/<id>`) opens it with the chat's row selected. A chat is read from its address's
  * row, and the list's own links say which bot they are for in `state.bot`, so the lane holds while
  * the row loads.
  *
- * Which list the lane holds is the layout's (ADR 0161), and this rule answers it rather than leaving
- * a caller to work it out: the new UX draws its **Side Chat List** at both of the bot's list
- * addresses, with the bot's **Main** selected beside it — open only where this device holds one, so a
- * bot whose Main is not known yet keeps its list standing whole rather than beside a blank — and the
- * flat layout draws its one list at the bot's address with no chat selected, since nothing stands
- * beside it. Its routines are a page of the bot's rather than a chat, so either list stands beside
- * them without a selected row.
+ * The **Side Chat List** stands at both of the bot's list addresses, with the bot's **Main** selected
+ * beside it — open only where this device holds one, so a bot whose Main is not known yet keeps its
+ * list standing whole rather than beside a blank. Its routines are a page of the bot's rather than a
+ * chat, so the list stands beside them without a selected row.
  *
- * Everything the list draws is a row of it — the bot's chats, the rooms its roster seats and its
- * routines' runs — so each opens beside it; a project session is Code's and a canvas is its own
- * screen's, which is why neither answers here (ADR 0115). A room's record names its Host and not the
- * bot whose list it was picked from, so a room reads the state its row carries instead of its
- * record's owner: the list the reader was looking at is the one that stays.
+ * Everything the list draws is a row of it — the bot's side chats and the rooms its roster seats — so
+ * each opens beside it; a project session is Code's and a canvas is its own screen's, which is why
+ * neither answers here (ADR 0115). A room's record names its Host and not the bot whose list it was
+ * picked from, so a room reads the state its row carries instead of its record's owner: the list the
+ * reader was looking at is the one that stays.
  */
 export function useBotChatsPane(): BotPane | undefined {
   const split = useSplit()
-  const layout = useChatLayout()
   const { pathname, state } = useLocation()
   const id = matchPath("/c/:id", pathname)?.params.id
   // A bot's own screen, and everything the list opens over it: the splat matches the bare address
@@ -180,23 +168,18 @@ export function useBotChatsPane(): BotPane | undefined {
   }, [id])
   // Main, read only for the address whose item it is, and only where that address has an item lane:
   // the one read of it (`useBotMain`), which answers null for the empty id every other case passes.
-  const main = useBotMain(own && atList && layout === "sides" ? profileId : "")
-  if (!split || !layout) return undefined
-  // The list this layout draws a bot's chats on. The lane is named by it — which list, and where it
-  // stands — so nothing downstream has to ask the layout again.
-  const list: ChatList = layout === "flat" ? "bot-chats" : "side-chats"
+  const main = useBotMain(own && atList ? profileId : "")
+  if (!split) return undefined
   const held = (bot: string, open: boolean, selected?: string): BotPane => ({
-    list,
-    screen: listPathOf(layout, bot),
+    screen: listPathOf(bot),
     open,
     selected,
     profileId: bot,
   })
   if (own) {
-    // The flat layout's bot address is its one list's screen: the lane holds the list and the item
-    // lane says nothing is selected. The new UX draws the pair — the list in the lane and Main beside
-    // it — and nothing stands there until Main is known, so the list is the screen, not half of one.
-    if (layout === "flat" || !atList) return held(profileId, true)
+    // The bot's list address draws the pair — the list in the lane and Main beside it — and nothing
+    // stands there until Main is known, so the list is the screen, not half of one.
+    if (!atList) return held(profileId, true)
     return main ? held(profileId, true, main) : held(profileId, false)
   }
   if (!id) return undefined

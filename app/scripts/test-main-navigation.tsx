@@ -10,9 +10,9 @@
  * gone where that list is already beside the chat, and the title leads to the bot's settings page
  * rather than opening an Edit sheet. The last cases hold that.
  *
- * The Developer switch turns the app back onto the flat list (ADR 0162): the bot's own address draws
- * every chat of it, a routine's delivery included, and the side-chat address lands there rather than
- * on a list the layout has not got. The case before the sidebar's holds that.
+ * The flat list and its Developer switch are deleted (ADR 0162): a device that kept the stored flag
+ * lands on the bot's Main like every other, and the Developer page offers no layout switch. The case
+ * before the sidebar's holds that.
  *
  * The sidebar's rows are one table (`lib/sidebar-layout.ts`): the features, then the canvases the
  * reader pinned. The two cases before it hold which of them a lab switch draws and which wear the
@@ -27,6 +27,7 @@ import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
 import { db } from "@/lib/db"
 import { markRead } from "@/lib/read-marks"
+import { DeveloperSettings } from "@/routes/settings"
 
 import {
   Nav,
@@ -46,6 +47,7 @@ import {
   path,
   seedSettings,
   servePinnedCanvases,
+  text,
   until,
 } from "./component-kit.tsx"
 
@@ -82,7 +84,7 @@ const sideRow = () => ({
 
 async function seed(
   rows: ReturnType<typeof mainRow>[] = [],
-  patch: { developer?: boolean; legacyChat?: boolean; meetings?: boolean; canvas?: boolean } = {},
+  patch: { developer?: boolean; meetings?: boolean; canvas?: boolean } = {},
 ) {
   await seedSettings({
     activeProfileId: bot.id,
@@ -256,97 +258,36 @@ test("a chat open writes no memory", async () => {
   })
 })
 
-test("the switch turns on today's flat list, at the bot's own address", async () => {
-  // The flat layout is the one screen of every chat the app shipped before a bot opened on a Main
-  // (ADR 0162): the bot's address draws it, its routines' deliveries are rows among the chats, and the
-  // six pills are back. A chat of it is one step above that list.
-  const run = {
-    id: "run-bot-1",
-    profileId: bot.id,
-    title: "Morning watch",
-    routine: true,
-    line: "The tide turns at 06:40.",
-    hermesSessionId: `gots-run-${bot.id}`,
-    createdAt: 5,
-    updatedAt: 5,
-    changedAt: 5,
-  }
-  await seed([mainRow(), sideRow(), run], { legacyChat: true })
+test("a device that kept the flat flag lands on the bot's Main, and the Developer page offers no layout switch", async () => {
+  // The flat list is deleted, and with it the switch that drew it. A row an older build wrote keeps
+  // the key — nothing migrates it — and it decides nothing: the bot's address opens its Main exactly
+  // as it does on a device that never turned the switch on.
+  await seed([mainRow(), sideRow()])
+  await db.table("settings").update("settings", { legacyChat: true })
   globalThis.fetch = async () => json({})
   await mount(app(`/b/${bot.id}`), async () => {
-    await until(
-      async () => Boolean(findText('[data-slot="header-title"]', "Mainly")),
-      "the bot's list",
-    )
-    assert.equal(path(), `/b/${bot.id}`, "the bot's address is its list, not a chat")
-    assert.equal(
-      findAll('[role="group"][aria-label="Filter chats"] button')
-        .map((one) => (one.textContent ?? "").trim())
-        .join(" "),
-      "All Unread Archived Chats Rooms Routines",
-      "the six pills of that list, the routines' one among them",
-    )
+    await until(async () => path() === `/c/${MAIN}`, "the bot's Main")
+    assert.equal(nav(), `REPLACE:/c/${MAIN}`, "the stored flag hands the address to no other screen")
     assert.ok(
-      rowIds().includes(`/c/${run.id}`),
-      "and its routines' deliveries are rows of it, which the new UX's list leaves to the page",
-    )
-    assert.ok(
-      rowIds().includes(`/c/${SIDE}`),
-      "with Main drawn as one of its rows rather than a screen of its own",
+      find('[data-slot="side-chats-button"]'),
+      "Main's bar offers the Side Chat List, as on every device that never knew the flag",
     )
   })
-  // A chat of it leads back to that address, which is the list's own under this layout.
-  await mount(app(`/c/${SIDE}`), async () => {
-    const back = () => find('button[aria-label="Back to Mainly"]')
-    await until(async () => Boolean(back()), "the chat's way back")
-    await click(back())
-    await until(async () => path() === `/b/${bot.id}`, "the list the chat stands in")
-  })
-  // The new UX's address is no screen under this layout: it lands the list this one draws.
-  await mount(app(`/b/${bot.id}/sidechats`), async () => {
-    await until(
-      async () => path() === `/b/${bot.id}`,
-      "the address the flat layout's list stands on",
-    )
-    await until(
-      async () => Boolean(findText('[data-slot="header-title"]', "Mainly")),
-      "its one list, drawn there",
-    )
-  })
-})
-
-test("with the switch on, Main is one chat of the flat list: its ring, its sheet, its way back", async () => {
-  // The flat layout is the list this app shipped before a bot opened on a Main (ADR 0162), so it is
-  // that list unchanged: Main stands as one of its rows and is drawn as the chat it is — the context
-  // ring in the actions slot, a title that opens the Edit sheet, and a way back to the list its row
-  // stands in. None of the new UX's bar belongs to it (ADR 0161).
-  await seed([mainRow(), sideRow()], { legacyChat: true })
-  globalThis.fetch = async () => json({})
-  await mount(app(`/c/${MAIN}`), async () => {
-    await until(async () => Boolean(find('[data-slot="header-actions"]')), "Main's bar")
-    assert.equal(
-      findAll('[data-slot="header-actions"] [aria-label^="Context"]').length,
-      1,
-      "the ring every chat of that list keeps",
-    )
-    assert.ok(missing('[data-slot="side-chats-button"]'), "and no list control in its place")
-    const title = () => find("[data-chat-settings-open]")
-    await until(async () => Boolean(title()), "Main's title as a chat's own press")
-    assert.equal(
-      (title()?.textContent ?? "").trim(),
-      "Bot Chat",
-      "wearing the host's title, as that list draws its rows",
-    )
-    await click(title())
-    await until(async () => Boolean(findText("[role=dialog]", "Edit chat")), "the Edit sheet")
-  })
-  // And the list it leads back to is the flat layout's, which is the bot's own address.
-  await mount(app(`/c/${MAIN}`), async () => {
-    const back = () => find('button[aria-label="Back to Mainly"]')
-    await until(async () => Boolean(back()), "the chat's way back")
-    await click(back())
-    await until(async () => path() === `/b/${bot.id}`, "the list Main's row stands in")
-  })
+  // The Developer page offers the switches the app still has, and no layout among them.
+  await mount(
+    <MemoryRouter initialEntries={["/settings/developer"]}>
+      <DeveloperSettings />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(find('[role="switch"]')), "the Developer page's switches")
+      assert.ok(missing("#legacy-chat"), "no layout switch is drawn")
+      assert.equal(
+        text().includes("Flat chat list"),
+        false,
+        "and nothing on the page names the list the app has lost",
+      )
+    },
+  )
 })
 
 test("the sidebar's Canvas row follows its Labs switch", async () => {

@@ -108,7 +108,6 @@ const device = () => ({
   route: "/c/main-bot-1",
   schema: 25,
   developer: true,
-  layout: "flat",
   bots: [],
 })
 

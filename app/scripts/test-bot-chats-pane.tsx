@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
 import { db } from "@/lib/db"
-import { BotChatsPage } from "@/routes/bot-chats"
 import { ChatPage } from "@/routes/chat"
 import { SideChatsPage } from "@/routes/side-chats"
 import {
@@ -36,16 +35,13 @@ const CHATS = [
 ]
 
 /**
- * A bot of two chats and a project session: settings answering the bot-first layout, and one message
- * in each chat, which is what a row's line and its time are read from.
+ * A bot of two chats and a project session: one message in each chat, which is what a row's line and
+ * its time are read from.
  */
-async function seed({ collapsed = false, main = true, flat = false } = {}) {
-  // The switch is the flat layout's (ADR 0162): every case here is the new UX's pair of panes unless
-  // it says otherwise.
+async function seed({ collapsed = false, main = true } = {}) {
   await seedSettings({
     activeProfileId: bot.id,
     sidebarCollapsed: collapsed,
-    ...(flat ? { legacyChat: true } : {}),
   })
   await db.profiles.clear()
   await db.profiles.put(bot)
@@ -126,22 +122,6 @@ const screen = (entry: string | { pathname: string; state?: unknown }) => (
   </MemoryRouter>
 )
 
-/**
- * The flat layout's own screen, mounted with no shell: it is the list the switch turns back on, and at
- * the split width it is the item lane's empty state the screen draws where the shell would put it. Its
- * address is the bot's own, which is why these two cases seed the switch.
- */
-const flatList = () => (
-  <MemoryRouter initialEntries={[`/b/${bot.id}`]}>
-    <Path />
-    <Nav />
-    <Routes>
-      <Route path="b/:profileId" element={<BotChatsPage />} />
-      <Route path="c/:id" element={<ChatPage slot="route" />} />
-    </Routes>
-  </MemoryRouter>
-)
-
 /** A pane fades its predecessor out over it (`PaneTransition` marks the copy `inert`), so only the
  * live headers are read. */
 const live = (node: Element) => node.closest('[aria-hidden="true"]') === null
@@ -182,12 +162,7 @@ test(
       assert.equal(
         missing('[data-slot="main-row"]'),
         false,
-        "over the Side Chat List, Main above it, not the flat one",
-      )
-      assert.equal(
-        missing('[data-slot="bot-chats-empty"]'),
-        true,
-        "and draws none of the flat list's empty item lane",
+        "over the Side Chat List, Main above it",
       )
       assert.deepEqual(
         sideRows().sort(),
@@ -316,67 +291,6 @@ test(
   }),
 )
 
-/**
- * The flat layout's list address keeps the state it has always had: the item lane beside the list says
- * nothing is open, and marks no chat. The new UX draws Main beside its list at an address of its own.
- */
-test(
-  'the flat list\'s own address keeps its "No chat selected" lane',
-  laptop(async () => {
-    localStorage.clear()
-    await seed({ flat: true })
-    await mount(flatList(), async () => {
-      await until(
-        async () => missing('[data-slot="bot-chats-empty"]') === false,
-        "the item lane's empty state",
-      )
-      assert.equal(missing(CHAT_BESIDE), true, "no chat is drawn beside the list")
-      assert.equal(missing(LANE), true, "and no lane is opened for a chat that is not there")
-      assert.equal(missing(OPEN_ROW), true, "with no row marked open")
-    })
-  }),
-)
-
-/**
- * The lane beside the flat list, with nothing open in it, says so properly: a chat's mark on one line
- * and the words under it on the next, both standing centred in the lane the state fills (F5).
- */
-test(
-  "the item pane says what is not there",
-  laptop(async () => {
-    localStorage.clear()
-    await seed({ flat: true })
-    await mount(flatList(), async () => {
-      await until(
-        async () => missing('[data-slot="bot-chats-empty"]') === false,
-        "the item lane's empty state",
-      )
-      const empty = find('[data-slot="bot-chats-empty"]')
-      assert.ok(empty, "the lane beside the list says there is nothing open in it")
-      const mark = empty?.querySelector("svg")
-      assert.ok(mark, "and draws a chat's mark")
-      assert.equal(
-        mark?.parentElement,
-        empty,
-        "with the mark a line of the lane's own, not wrapped in the words' paragraph",
-      )
-      const words = [...(empty?.children ?? [])].find((child) => child.tagName === "P")
-      assert.equal(words?.textContent?.trim(), "No chat selected", "the words on the line under it")
-      assert.equal(empty?.textContent?.trim(), "No chat selected", "and no other words in the lane")
-      assert.match(
-        empty?.getAttribute("class") ?? "",
-        /\bflex-col\b/,
-        "the two stand as separate lines, one above the other",
-      )
-      assert.match(
-        empty?.getAttribute("class") ?? "",
-        /\bitems-center\b.*\bjustify-center\b/,
-        "and centred on both axes of the lane",
-      )
-    })
-  }),
-)
-
 test(
   "the list marks the chat its address names, and keeps its lane across the switch",
   laptop(async () => {
@@ -438,9 +352,9 @@ test(
         "the bot's own chats are no rows of the list drawn beside a session",
       )
       assert.equal(
-        missing('[data-slot="bot-chats-empty"]'),
+        missing('[data-slot="main-row"]'),
         true,
-        "and the bot's screen is not the pane a session opens",
+        "and no bot's list is the pane a session opens",
       )
     })
   }),

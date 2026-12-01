@@ -29,7 +29,7 @@ import {
 } from "@/lib/cron"
 import { db, conversationsOf, getActiveProfile, type Conversation, type Profile } from "@/lib/db"
 import { UNNAMED, useChatLead } from "@/lib/chat-lead"
-import { listPathOf, useChatLayout } from "@/lib/chat-layout"
+import { listPathOf } from "@/lib/chat-layout"
 import { useChanges, useLive } from "@/lib/live"
 import { useNav } from "@/lib/nav"
 import { usePoll } from "@/lib/poll"
@@ -57,14 +57,10 @@ export function RoutinesPage() {
   const bot = answered && answered.profileId === profileId ? answered.bot : undefined
   // A bot's screens all wear one way back — the control leading the bar, named for the list it lands on
   // — with the platform's press registered beside it (ADR 0144). The routines control stands in the
-  // corner of the list its layout draws, so this page steps back onto that list: the Side Chat
-  // List's, or the flat layout's bot screen. The lead withholds its own control until the device's
-  // settings answer, and the new UX's list is what a device with no settings row draws, which is the
-  // fallback below.
+  // corner of the Side Chat List, so this page steps back onto that list.
   // A page, not a chat: it keeps its way back even with the list beside it.
   const lead = useChatLead({ bot: profileId, beside: false })
-  const layout = useChatLayout()
-  const list = listPathOf(layout ?? "sides", profileId)
+  const list = listPathOf(profileId)
   const { up } = useNav()
   const [tick, setTick] = useState(0)
   const [pollTick, setPollTick] = useState(0)

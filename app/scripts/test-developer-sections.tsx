@@ -3,8 +3,8 @@
  * the switch off lands back on the menu rather than drawing a screen the device cannot use. The menu
  * row is gated separately, which is why this reads the address rather than the list.
  *
- * The page's own switches are read here too: **Flat chat list** is the layout's one switch, and hiding
- * Developer must not flip the layout back under the user.
+ * The page's own switches are read here too, and the layout switch the flat list once had is gone
+ * with that list: there is one layout, so the page offers none.
  *
  * The settings row's own writes are read at the foot, beside the screen that hides them: what
  * `adoptAppearance` keeps of another device's record, and which of this device's writes move the
@@ -27,13 +27,10 @@ import { syncedAppearance } from "@/lib/sync"
 import { DeveloperSettings, SettingsPage } from "@/routes/settings"
 import {
   Path,
-  absent,
   click,
   find,
   findAll,
   findText,
-  json,
-  missing,
   mount,
   path,
   seedSettings,
@@ -52,13 +49,12 @@ const at = (entry: string) => (
   </MemoryRouter>
 )
 
-const LEGACY = "Flat chat list"
+const LAYOUT = "Flat chat list"
 
 /** The row a title names, as the label Base UI wraps its switch in. */
 const rowOf = (title: string) =>
   findAll("label").find((one) => (one.textContent ?? "").includes(title)) ?? null
 const switchOf = (title: string) => rowOf(title)?.querySelector('[role="switch"]') ?? null
-const checkedOf = (title: string) => switchOf(title)?.getAttribute("aria-checked")
 
 const developerPage = (
   <MemoryRouter initialEntries={["/settings/developer"]}>
@@ -88,23 +84,14 @@ test("the Developer screen offers no AFK Workflows row", async () => {
   })
 })
 
-test("/settings/developer with the switch on draws it", async () => {
+test("/settings/developer with the switch on draws it, and offers no layout switch", async () => {
   await seedSettings({ developer: true })
   await mount(at("/settings/developer"), async () => {
     await settle()
     assert.equal(path(), "/settings/developer", "the address is kept")
-    assert.ok(switchOf(LEGACY), "the layout switch is drawn")
-    assert.match(text(), /Flat chat list/, "under its own name")
-    assert.match(
-      text(),
-      /Every chat of a bot in one list/,
-      "saying what it draws, now that it turns the flat list on rather than the old chat UX",
-    )
-    assert.equal(
-      rowOf(LEGACY)?.querySelector('[data-slot="badge"]'),
-      null,
-      "and wears no mark: the layout is the app's own, not a lab feature",
-    )
+    assert.equal(switchOf(LAYOUT), null, "the layout switch is gone with the layout")
+    assert.doesNotMatch(text(), /Flat chat list/, "and nothing names the list the app has lost")
+    assert.ok(switchOf("Show progress reminders"), "the page's own switches are still drawn")
     assert.ok(!findText("label", "Bot threads"), "the old switch is gone")
     assert.ok(
       !findText("label", "New chat screen"),
@@ -113,23 +100,10 @@ test("/settings/developer with the switch on draws it", async () => {
   })
 })
 
-test("the flat-list switch writes legacyChat and nothing else", async () => {
-  await seedSettings({ developer: true })
-  await mount(developerPage, async () => {
-    assert.equal(checkedOf(LEGACY), "false", "off until it is turned on")
-    await click(switchOf(LEGACY))
-    assert.equal(checkedOf(LEGACY), "true", "and on once it is")
-  })
-  const stored = await db.settings.get("settings")
-  assert.equal(stored?.legacyChat, true, "the device kept the flat list")
-  assert.equal("botThreads" in (stored ?? {}), false, "the retired key is never written")
-  await mount(developerPage, async () => {
-    assert.equal(checkedOf(LEGACY), "true", "a fresh read of the device finds it on")
-  })
-})
-
 test("Hide developer settings writes developer and netLog alone", async () => {
-  await seedSettings({ developer: true, netLog: true, legacyChat: true })
+  await seedSettings({ developer: true, netLog: true })
+  // A device that turned the flat list on under an older build keeps the dead key in its row.
+  await db.table("settings").update("settings", { legacyChat: true })
   await mount(developerPage, async () => {
     const hide = findText("button", "Hide developer settings")
     assert.ok(hide, "the hide control is on the page")
@@ -138,7 +112,7 @@ test("Hide developer settings writes developer and netLog alone", async () => {
   const stored = await db.settings.get("settings")
   assert.equal(stored?.developer, false, "the Developer section is hidden")
   assert.equal(stored?.netLog, false, "and the network log with it")
-  assert.equal(stored?.legacyChat, true, "the layout survives it")
+  assert.equal("legacyChat" in (stored ?? {}), false, "and the retired layout key is shed")
 })
 
 test("the hide button takes Remove server's shape, and Device state sits with Sync server", async () => {

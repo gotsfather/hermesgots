@@ -13,8 +13,8 @@
  *
  * A row carries a second clock beside that one — `latest`, the newest message of either role — which
  * rides the same tail read, so a list can be ordered by when a chat last moved at all without paying
- * for another read: the Side Chat List reads that one, because a chat the reader has just written in is
- * the one they are in, and the flat list keeps the received clock it has always drawn (`ChatClock`).
+ * for another read: the Side Chat List and the app's one list read that one, because a chat the reader
+ * has just written in is the one they are in (`ChatClock`).
  *
  * A bot's **Main** is a row like any other, drawn at the app's own word (`MAIN_TITLE`) rather than the
  * host's title, and `sideChats` is the one rule for the rows a bot's screen lists beside it.
@@ -342,7 +342,8 @@ export function shownSideChats<T extends SidedRow>(rows: readonly T[]): T[] {
  * The clock a list orders its rows by. `at` is what a bot's list of its chats has always been ordered
  * by — the newest word the bot sent, so a chat is as new as the last thing the reader was told — and
  * `latest` is the newest message of either role, which is the clock the Side Chat List reads: a chat
- * the reader has just written in is where they are, so it stands on top. The flat layout keeps `at`.
+ * the reader has just written in is where they are, so it stands on top. `at` remains the rule's own
+ * default for a list that names no clock.
  *
  * The list is the one owner of this: `chatList` applies it as the rows are drawn, and no query that
  * answers rows orders them by a clock of its own, since a second order would be the one the reader
@@ -555,8 +556,8 @@ export function filterChatRows<T extends ChatListRow>(
  * The switch is not a pill. A pill narrows what the list already holds and says its own sentence when
  * it keeps nothing; this takes the runs out of the list before either the pill or the search narrows
  * it, so a hidden run is nowhere at all — not a row of All, not a match of a search, not a row the
- * pill it would have kept is counted by. `keptBy`/`KEEPS` never ask it, and the runs pill the flat
- * list holds is no part of this list's five.
+ * pill it would have kept is counted by. `keptBy`/`KEEPS` never ask it, and a Routines pill is no part
+ * of this list's five.
  */
 export function shownRuns<T extends Pick<ChatListRow, "routine">>(
   rows: readonly T[],

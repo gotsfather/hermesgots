@@ -157,7 +157,7 @@ async function resetRoom(bots: Profile[]) {
   seated = undefined
   held.id = undefined
   held.name = ""
-  await seedSettings({ onboarded: true, legacyChat: true })
+  await seedSettings({ onboarded: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
@@ -324,8 +324,8 @@ test("a room whose create seated a profile says so once, above its first message
 
 test("a blank room opened from a bot's list leads back to it", async () => {
   const bots = await freshSeats()
-  // A bot's list exists in the bot layout alone, and this is the picker its foot opens.
-  await seedSettings({ onboarded: true, legacyChat: false })
+  // A bot's list is where a room starts from, and this is the picker its foot opens.
+  await seedSettings({ onboarded: true })
   await mount(openedFrom(bots[0]), async () => {
     await until(async () => Boolean(find('[data-slot="seats-pill"]')), "the blank room")
     await until(

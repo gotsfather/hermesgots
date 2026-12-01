@@ -92,8 +92,8 @@ export function ChatList({
   group?: string
   /**
    * The clock the rows are ordered by (`ChatClock`). A bot's list is as old as the last thing it was
-   * told, so the flat layout takes the default; the Side Chat List asks for `latest`, since the chat
-   * the reader has just written in is the one they are in.
+   * told, so the default is that received clock; the Side Chat List and the app's one list ask for
+   * `latest`, since the chat the reader has just written in is the one they are in.
    */
   clock?: ChatClock
   /**

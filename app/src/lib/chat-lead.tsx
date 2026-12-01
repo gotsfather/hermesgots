@@ -11,15 +11,14 @@
  * names the list in its lane, and this module asks whether that list is the one the screen's row
  * stands in.
  *
- * The bot's **Main** is the one screen of a bot's that leads nowhere — on the new UX's layout: it is
- * what the bot's own entry opens onto (G1), so it names no list and draws no way back from it. The
- * flat layout's list holds Main's row, so there Main is one chat among the rest and leads back like
- * any other (ADR 0162); `drawsMain` is the one rule that says which screen a reader is on.
+ * The bot's **Main** is the one screen of a bot's that leads nowhere: it is what the bot's own entry
+ * opens onto, so it names no list and draws no way back from it; `drawsMain` is the one rule that says
+ * which screen a reader is on.
  */
 import { useCallback, useEffect, useRef } from "react"
 
 import { BackButton } from "@/components/back-button"
-import { drawsMain, listPathOf, useChatLayout } from "@/lib/chat-layout"
+import { drawsMain, listPathOf } from "@/lib/chat-layout"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
 import { useBotChatsPane } from "@/lib/pane"
@@ -49,7 +48,6 @@ export function useChatLead({
   /** Where that control goes; the session's own way out of Code. */
   leave?: () => void
 }) {
-  const layout = useChatLayout()
   const pane = useBotChatsPane()
   const { up, root } = useNav()
   // The label this device's lists give that bot, so a bot whose namesake answers elsewhere is told
@@ -57,15 +55,12 @@ export function useChatLead({
   // the bot's own row: the screens this leads already hold that row, and a second read of it would
   // leave the row's first slot empty until it landed.
   const named = useBotLabels().get(bot ?? "")
-  // A Main is no rung of a list on the new UX's layout alone: the flat layout's list holds its row, so
-  // there the control leads back like any other chat's (`drawsMain`). The flat layout's list is the
-  // bot's own address and the new UX's has one of its own, so a chat's way back is the list its layout
-  // draws; a device whose settings have not answered draws the control once they do.
-  const onMain = drawsMain(layout, main)
-  // The list this screen's row stands in, where a layout draws one: Main's row stands in it too, on
-  // the layout that holds a Main's row, which is why its address is asked for on both. Main itself
-  // still names no list, so `list` — the way back — stays nothing on it.
-  const listPath = bot && layout ? listPathOf(layout, bot) : undefined
+  // Main is no rung of a list: it is the bot's entry, so the control leads back like any other chat's
+  // only where the screen is not a Main (`drawsMain`).
+  const onMain = drawsMain(main)
+  // The list this screen's row stands in: Main's row does not stand in it, so Main itself names no
+  // list and `list` — the way back — stays nothing on it.
+  const listPath = bot ? listPathOf(bot) : undefined
   const list = onMain ? undefined : listPath
   // Which list stands beside this screen is the pane's to say: it names the list in its lane by that
   // list's own address, so a chat asks whether its list is the one held rather than whether the lane

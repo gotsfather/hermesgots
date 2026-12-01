@@ -528,7 +528,7 @@ export const FLOWS = {
   "bot-list": {
     script: "e2e/bot-list.mjs",
     about:
-      "The flat chat list, with the Developer switch on: a bot's address draws every chat of its, a routine's run among the rows, ordered by the last message received, each row opening in the pane beside the list at 1280px with the bot's face drawn once, the bar's control returning to the list beside the item lane's 'No chat selected', a bot's sidebar row at the app's 56px row with its picture on the centre line, and on a phone a row opening its chat one step above the list",
+      "A bot's Side Chat List at its own address: its chats and rooms ordered by when each last moved at all, a routine's run left to the routines page, each row opening in the pane beside the list at 1280px with the bot's face drawn once and Main above the side chats as the pane's chat, the list in the app's 412px lane, a bot's sidebar row at the app's 56px row with its picture on the centre line, and on a phone a row opening its chat one step above the list",
   },
   "side-chats": {
     script: "e2e/side-chats.mjs",

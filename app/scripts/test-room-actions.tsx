@@ -115,9 +115,9 @@ async function fresh(host: string) {
     baseUrl: `http://${host}/v1`,
     hermesProfile: "default",
   })
-  // The layout the Archived pill belongs to, since it is the only way back to an archived row: a room
-  // in the legacy bands has no archive to offer, and this file reads the sheet that layout draws.
-  await seedSettings({ onboarded: true, legacyChat: false })
+  // Every list draws the Archived pill, since it is the only way back to an archived row, so the
+  // sheet a room's row opens offers Archive wherever a chat's sheet does.
+  await seedSettings({ onboarded: true })
   await db.profiles.clear()
   await db.profiles.bulkPut([bot])
   await db.conversations.clear()

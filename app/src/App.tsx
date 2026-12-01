@@ -11,7 +11,6 @@ import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
 import { useShareReceiver } from "@/lib/share"
 import { toHex } from "@/lib/theme"
-import { useChatLayout } from "@/lib/chat-layout"
 import { NewRoomScreen } from "@/components/room/new-room-screen"
 import { ChatPage } from "@/routes/chat"
 import { SetupGate } from "@/routes/setup"
@@ -19,9 +18,6 @@ import { SetupGate } from "@/routes/setup"
 // Only a chat is on the startup path; every other screen loads when it's first opened.
 const SideChatsPage = lazy(() =>
   import("@/routes/side-chats").then((m) => ({ default: m.SideChatsPage })),
-)
-const BotChatsPage = lazy(() =>
-  import("@/routes/bot-chats").then((m) => ({ default: m.BotChatsPage })),
 )
 /**
  * The app's one list of chats: every enabled bot's, at `/chat`. Off the startup path, like every
@@ -95,9 +91,8 @@ function ThemeColor() {
 }
 
 /**
- * Home is the selected bot's screen: its entry, which is where the bot opens — its **Main** in the new
- * UX, its one list under the flat layout. Both layouts reach the same address, and the address is
- * what decides which screen that is.
+ * Home is the selected bot's screen: its entry, which is where the bot opens — its **Main**, or its
+ * list where this device holds no Main yet.
  */
 export function Home() {
   const active = useLiveQuery(async () => (await getActiveProfile()) ?? null, [])
@@ -106,29 +101,23 @@ export function Home() {
 }
 
 /**
- * A bot's entry. In the new UX it is a doorway rather than a screen: it lands on the bot's **Main**
- * chat, taking that chat's address in this entry's place so that back from Main is the app rather than
- * this address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the
- * list's lane while the row loads.
+ * A bot's entry. It is a doorway rather than a screen: it lands on the bot's **Main** chat, taking
+ * that chat's address in this entry's place so that back from Main is the app rather than this
+ * address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the list's
+ * lane while the row loads.
  *
  * A bot whose Main this device does not hold — a host that publishes none yet — keeps its Side Chat
  * List where the address stands rather than drawing a blank, and the answer is still out on the first
  * read, so nothing is drawn until it lands. Nothing is ever made here: the plugin is Main's only
  * writer.
- *
- * Under the flat layout this address is the bot's one list (ADR 0162): the reader who turned the
- * switch on lands exactly where that layout left them, and Main is a row of it like any other.
  */
 function BotMain() {
   const { profileId } = useParams()
-  const layout = useChatLayout()
   if (!profileId) return <Navigate to="/" replace />
-  if (layout === undefined) return null
-  if (layout === "flat") return <BotChatsPage />
   return <BotMainOrList profileId={profileId} />
 }
 
-/** The new UX's entry: Main, or the Side Chat List where this device holds no Main for the bot. */
+/** The bot's entry: Main, or the Side Chat List where this device holds no Main for the bot. */
 function BotMainOrList({ profileId }: { profileId: string }) {
   const main = useBotMain(profileId)
   if (main === undefined) return null
@@ -136,16 +125,10 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
 }
 
-/**
- * A bot's side-chat address. It draws the Side Chat List in the new UX; under the flat layout that
- * list does not exist, so the address is the bot's own, where that layout's one list stands.
- */
+/** A bot's side-chat address: the Side Chat List. */
 function SideChatsRoute() {
   const { profileId } = useParams()
-  const layout = useChatLayout()
-  if (layout === undefined) return null
   if (!profileId) return <Navigate to="/" replace />
-  if (layout === "flat") return <Navigate to={botMainPath(profileId)} replace />
   return <SideChatsPage />
 }
 

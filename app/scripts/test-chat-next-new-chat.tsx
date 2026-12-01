@@ -99,7 +99,7 @@ const blankScreen = (
 test("a new chat opens on chat-next's blank surface and writes no record", async () => {
   // A new chat belongs to the bot whose list started it, so the surface draws no picker of bots over
   // its composer: the bot is the one the address was opened from (ADR 0161).
-  await seedChats([], { bots: [bot], legacyChat: true })
+  await seedChats([], { bots: [bot] })
   anySession()
   await mount(blankScreen, async () => {
     await until(() => Boolean(find("[data-blank]")), "chat-next's blank surface")
@@ -112,7 +112,7 @@ test("a new chat opens on chat-next's blank surface and writes no record", async
 })
 
 test("a draft typed on the blank surface is the app's own, so it outlives the surface", async () => {
-  await seedChats([], { bots: [bot], legacyChat: true })
+  await seedChats([], { bots: [bot] })
   anySession()
   await mount(blankScreen, async () => {
     await until(() => Boolean(composerField()), "the composer")
@@ -131,7 +131,7 @@ test("a draft typed on the blank surface is the app's own, so it outlives the su
 })
 
 test("the blank surface's first send makes the chat and the thread sends it as its first turn", async () => {
-  await seedChats([], { bots: [bot], legacyChat: true })
+  await seedChats([], { bots: [bot] })
   const host = anySession()
   await mount(blankScreen, async () => {
     await until(() => Boolean(find("[data-blank]")), "the blank surface")
@@ -166,7 +166,7 @@ test("the blank surface's first send makes the chat and the thread sends it as i
 })
 
 test("a new chat's first message draws its photo as the thread sends it", async () => {
-  await seedChats([], { bots: [bot], legacyChat: true })
+  await seedChats([], { bots: [bot] })
   const host = anySession({ plugin: true, uploads: true })
   await mount(blankScreen, async () => {
     await until(() => Boolean(find("[data-blank]")), "the blank surface")
@@ -214,7 +214,7 @@ test("a blank chat's first send makes a chat of the bot's", async () => {
 })
 
 test("a keyless bot keeps the current screen and writes nothing", async () => {
-  await seedChats([], { bots: [{ ...bot, baseUrl: "", apiKey: undefined }], legacyChat: true })
+  await seedChats([], { bots: [{ ...bot, baseUrl: "", apiKey: undefined }] })
   globalThis.fetch = async () => json({})
   await mount(blankScreen, async () => {
     await until(
@@ -230,7 +230,6 @@ test("a keyless bot keeps the current screen and writes nothing", async () => {
 test("a bot with an address and no key keeps setup, not a dead composer", async () => {
   await seedChats([], {
     bots: [{ ...bot, baseUrl: "http://keyless.test/v1", apiKey: undefined }],
-    legacyChat: true,
   })
   globalThis.fetch = async () => json({})
   await mount(blankScreen, async () => {
@@ -249,7 +248,7 @@ test("a model picked on the blank surface is the one the chat is made with", asy
   const sonnet = { provider: "anthropic", model: "claude-sonnet-4.5" }
   // An address of its own: the model read is remembered per connection.
   const modelBot = { ...botProfile("model-pick"), modelChoice: sonnet }
-  await seedChats([], { bots: [modelBot], legacyChat: true })
+  await seedChats([], { bots: [modelBot] })
   anySession()
   const appFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {

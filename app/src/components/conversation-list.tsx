@@ -24,7 +24,6 @@ import { stateLine } from "@/lib/bot-chrome"
 import { closeCanvas, useCanvasOpened } from "@/lib/canvas-open"
 import { updateCanvas, useCanvasEnabled, usePinnedCanvases, type Canvas } from "@/lib/canvases"
 import { chatOwner } from "@/lib/chat-owner"
-import { useChatLayout } from "@/lib/chat-layout"
 import { useCharmEnabled, usePairedCharm } from "@/lib/charm"
 import { db } from "@/lib/db"
 import { formatRelative } from "@/lib/format"
@@ -392,18 +391,14 @@ export function ConversationList({
   // for a bot whose host cannot take takes, which is a thing to say and not a row to leave out.
   const charmLinked = usePairedCharm() !== null
   const charmEnabled = useCharmEnabled() === true
-  // A switch this device has not answered yet draws no row: `undefined` is no yes.
+  // This device's lab switches, which decide what is drawn.
   const gates: Record<SidebarLab, boolean> = {
     canvas: canvas === true,
     meetings: meetings === true,
   }
-  // The layout this device draws, which a row may be a row of. A switch the settings row has not
-  // answered yet counts as none: a row a layout would take away is not drawn until the layout says.
-  const chatLayout = useChatLayout()
   // The gates decide what is drawn, never what the record says.
   const open = (row: SidebarLayoutRow<Canvas>) =>
     (row.lab === null || gates[row.lab]) &&
-    (row.layout === null || row.layout === chatLayout) &&
     (row.kind === "pin" || !row.charm || (charmEnabled && charmLinked))
   // The pins are read only under Canvas's switch, so a build with Canvas off refreshes nothing.
   const pinned = usePinnedCanvases(gates.canvas)

@@ -7,8 +7,8 @@
  * A room's row is the chat list's own: it stands among a bot's chats by its last activity, its pin
  * lifts it above a newer chat, and it says the room needs the user — naming the member who asked —
  * until the device has drawn what asks, which is the room's own screen opening. The cases read that
- * row in a bot's list, which is the only place a room stands now that the sidebar draws no chats
- * (ADR 0162): the Side Chat List and the flat list alike draw it among their rows.
+ * row in a bot's Side Chat List, which is the only place a room stands now that the sidebar draws no
+ * chats (ADR 0162).
  *
  * The record is the plugin's answer, not a document: the fake below answers `GET`/`POST /chats` the
  * way the plugin does, projecting the room beside whatever the device sent, and one read of the
@@ -21,7 +21,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
 import { RoomChat } from "@/components/room/room-chat"
-import { BotChatsPage } from "@/routes/bot-chats"
+import { SideChatsPage } from "@/routes/side-chats"
 import { chatOwner } from "@/lib/chat-owner"
 import { setPinned } from "@/lib/chat-marks"
 import { db, chatTombstones, writeRoomRow, type Profile } from "@/lib/db"
@@ -252,9 +252,9 @@ async function fresh({
   forgetPluginAnswer(bots[0])
   stored = {}
   posts = []
-  // A room's row is a row of a bot's list, and the list these cases read is the flat layout's — the
-  // one the Developer switch draws (ADR 0162), which holds every row the old sidebar bands did.
-  await seedSettings({ onboarded: true, legacyChat: true })
+  // A room's row is a row of a bot's list: the Side Chat List draws it among the chats the bot's
+  // roster seats it with.
+  await seedSettings({ onboarded: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
@@ -306,10 +306,10 @@ const sidebar = () => (
  * that carried the record. Its rows are the chats and the rooms the roster seats, in one order.
  */
 const screen = (bot = CODER) => (
-  <MemoryRouter initialEntries={[`/b/${bot}`]}>
+  <MemoryRouter initialEntries={[`/b/${bot}/sidechats`]}>
     <Path />
     <Routes>
-      <Route path="b/:profileId" element={<BotChatsPage />} />
+      <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
   </MemoryRouter>
@@ -336,10 +336,10 @@ const asksOn = (href: string) => {
 
 /** A bot's list, at the address the sidebar's row for that bot takes. */
 const listScreen = (profileId: string) => (
-  <MemoryRouter initialEntries={[`/b/${profileId}`]}>
+  <MemoryRouter initialEntries={[`/b/${profileId}/sidechats`]}>
     <Path />
     <Routes>
-      <Route path="b/:profileId" element={<BotChatsPage />} />
+      <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
   </MemoryRouter>
@@ -600,8 +600,7 @@ test("the room's needs-you mark stands on its row, and clears when the room is o
 test("a room opened from a bot's list leads back to that list, by its control and by back", async () => {
   // A room's screen is a screen the list pushed wherever it is opened from, and without a control of
   // its own the only way out would be Android's hardware back: its bar leads to the list whose row it
-  // was picked from, which the link's `state.bot` names. Under the flat layout that list is the bot's
-  // own address, since that is where the layout's one list stands (ADR 0162).
+  // was picked from, which the link's `state.bot` names — that bot's Side Chat List.
   await fresh({ chats: true })
   await merged()
   const roomFromList = () => (
@@ -609,7 +608,7 @@ test("a room opened from a bot's list leads back to that list, by its control an
       <Path />
       <Routes>
         <Route path="/c/:id" element={<RoomChat id={ROOM} slot="route" />} />
-        <Route path="/b/:profileId" element={<p data-list />} />
+        <Route path="/b/:profileId/sidechats" element={<p data-list />} />
       </Routes>
     </MemoryRouter>
   )
@@ -626,7 +625,7 @@ test("a room opened from a bot's list leads back to that list, by its control an
       "and draws no drawer beside a bar that leads back",
     )
     await click(find(`[aria-label="Back to Coder"]`))
-    await until(async () => path() === `/b/${CODER}`, "the list the row stands in")
+    await until(async () => path() === `/b/${CODER}/sidechats`, "the list the row stands in")
     assert.ok(find("[data-list]"), "and the room's screen is what was left")
   })
   await mount(roomFromList(), async () => {
@@ -635,7 +634,7 @@ test("a room opened from a bot's list leads back to that list, by its control an
       "the screen's own way out",
     )
     assert.equal(pressBack(), "screen", "Android's back is the same answer")
-    await until(async () => path() === `/b/${CODER}`, "the list behind it")
+    await until(async () => path() === `/b/${CODER}/sidechats`, "the list behind it")
   })
 })
 

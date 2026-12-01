@@ -75,12 +75,6 @@ export interface Settings {
   /** Shows the Developer section in Settings (tapping the version five times). */
   developer?: boolean
   /**
-   * The layout the app drew before a bot's screen became the list of its chats: Recents in the
-   * sidebar and a New chat screen. Local and off by default; on is the opt-out, read by
-   * `chatLayout` in `chat-layout.ts`.
-   */
-  legacyChat?: boolean
-  /**
    * The master switch over every lab feature: on unless this device turns it off, and off means none
    * of them runs — the page's own rows say which are on when it comes back.
    */
@@ -1664,8 +1658,8 @@ db.version(22).stores({ prompts: "id" })
  * Settings keys this build retired: a row an older build wrote, or one another device still runs
  * and syncs, can carry them. Dexie v23 takes them out of every row, and each save takes them out
  * again — a save re-puts the row it reads, so without that a dead key would outlive its screen.
- * `botThreads` is the layout's old switch: bot threads became the default and the switch now stores
- * `legacyChat`, so a row that still says `botThreads` says nothing and is shed the same way.
+ * `botThreads` and `legacyChat` are the old layout switches: bot threads became the default, and the
+ * flat chat list was deleted, so a row that still says either says nothing and is shed the same way.
  * `chatNext` is the chat screen's old switch: a chat now opens on chat-next whenever its bot can be
  * called, so a row that still says `chatNext` decides nothing. `chatThreads` and its clock are the
  * account's old "may a bot start a thread" record: a chat is a plain chat now, so the pair decides
@@ -1676,6 +1670,7 @@ db.version(22).stores({ prompts: "id" })
 const RETIRED_SETTINGS_KEYS = [
   "foldThinkingByDefault",
   "botThreads",
+  "legacyChat",
   "chatNext",
   "chatThreads",
   "chatThreadsAt",
@@ -2075,6 +2070,21 @@ db.version(56).upgrade((tx) =>
     .modify((row: Record<string, unknown>) => {
       if (row.takeBotId === undefined) row.takeBotId = row.rambleBotId
       delete row.rambleBotId
+    }),
+)
+
+/**
+ * v57: the flat chat list is deleted, so the switch that drew it is retired. Nothing reads
+ * `legacyChat` any more — a device that turned it on lands on the bot's Main like every other — and
+ * leaving the key behind would keep a dead switch on every save and every account record that adopted
+ * this device's appearance. The key goes, and a later save would take it anyway. No store moves.
+ */
+db.version(57).upgrade((tx) =>
+  tx
+    .table("settings")
+    .filter((row: Record<string, unknown>) => "legacyChat" in row)
+    .modify((row: Record<string, unknown>) => {
+      delete row.legacyChat
     }),
 )
 

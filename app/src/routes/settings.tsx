@@ -101,7 +101,6 @@ import {
   type TestAlertReason,
 } from "@/lib/charm"
 import { CHARM, charmSubtitle } from "@/lib/charm-words"
-import { chatLayout } from "@/lib/chat-layout"
 import { useLarge } from "@/lib/media"
 import { openNotificationSettings, setBackGuard, siteUrl } from "@/lib/native"
 import { useNav } from "@/lib/nav"
@@ -784,14 +783,6 @@ export function DeveloperSettings() {
   return (
     <>
       <Group>
-        <SwitchRow
-          id="legacy-chat"
-          icon={MessagesSquareIcon}
-          title="Flat chat list"
-          subtitle="Every chat of a bot in one list, its routines' runs among them"
-          checked={chatLayout(settings) === "flat"}
-          onCheckedChange={(checked) => saveSettings({ legacyChat: checked })}
-        />
         <SwitchRow
           id="show-progress-reminders"
           icon={MessageSquareTextIcon}
