@@ -532,6 +532,23 @@ export function filterChatRows<T extends ChatListRow>(
   return rows.filter((row) => keptBy(filter, row) && KEEPS[filter](row, marks))
 }
 
+/**
+ * The rows a list draws with its runs switch as it stands: every row while a routine's run is shown,
+ * and none of them while it is hidden (G6).
+ *
+ * The switch is not a pill. A pill narrows what the list already holds and says its own sentence when
+ * it keeps nothing; this takes the runs out of the list before either the pill or the search narrows
+ * it, so a hidden run is nowhere at all — not a row of All, not a match of a search, not a row the
+ * pill it would have kept is counted by. `keptBy`/`KEEPS` never ask it, and the runs pill the flat
+ * list holds is no part of this list's five.
+ */
+export function shownRuns<T extends Pick<ChatListRow, "routine">>(
+  rows: readonly T[],
+  runs: boolean,
+): T[] {
+  return runs ? [...rows] : rows.filter((row) => !row.routine)
+}
+
 /** Whether a stored value is one of the pills, for a setting read off a device an older build wrote. */
 export function isChatFilter(value: unknown): value is ChatFilter {
   return CHAT_FILTERS.some((entry) => entry.key === value)

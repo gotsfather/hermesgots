@@ -16,13 +16,18 @@
  * A row is its bot's: the face stands in the disc at rest and announces the bot's name, a state — a
  * wait's alert, a working run's spinner, a routine's clock — takes the disc and moves the face to the
  * corner, and a room keeps its members' cluster. No row draws the bot's name as words.
+ *
+ * The bar's three-dot holds the list's one switch: whether a routine's run is a row. The last case
+ * turns it off and on, and reads the choice off the account's record rather than this device's row.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { AppRoutes } from "@/App"
-import { db } from "@/lib/db"
+import { adoptAppearance, db, getSettings, saveSettings } from "@/lib/db"
+import { syncedAppearance } from "@/lib/sync"
 import { ChatsPage } from "@/routes/chats"
 
 import {
@@ -38,6 +43,8 @@ import {
   nav,
   path,
   seedSettings,
+  settle,
+  text,
   type,
   until,
   wordsOf,
@@ -226,6 +233,24 @@ const pills = () =>
   )
 const bar = (slot: string) => findAll(`[data-slot="header-${slot}"]`)[0] ?? null
 
+/** The bar's three-dot: the list's own control, named for the menu it opens rather than its icon. */
+const menuTrigger = () => find('[data-slot="header-actions"] button[aria-label="List options"]')
+/** The menu it opens, and the switches the menu holds. */
+const menu = () => find('[data-slot="dropdown-menu-content"]')
+const menuItems = () => findAll('[data-slot="dropdown-menu-checkbox-item"]')
+const checked = (element: Element | null) => element?.getAttribute("aria-checked") === "true"
+
+/**
+ * A press outside a pop-up: the pointer event the app's own menu dismisses on. It is the same event a
+ * browser sends when a thumb lands anywhere else, and the app listens for it rather than for a click.
+ */
+async function pressOutside() {
+  await act(async () => {
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }))
+  })
+  await settle()
+}
+
 test("every bot's chats and rooms, once, newest first", async () => {
   await seed(device())
   await mount(
@@ -262,14 +287,18 @@ test("every bot's chats and rooms, once, newest first", async () => {
       // No day heading and no group heading: one flat band.
       assert.ok(missing("main h2"), "no heading over the rows")
 
-      // The bar names the list, and nothing on it leads to a bot: no face, no title link, no control.
+      // The bar names the list, and nothing on it leads to a bot: no face, no title link. Its one
+      // control is the list's own menu, which opens the runs switch and goes nowhere.
       assert.equal(wordsOf(bar("title")), "Chat", "the bar's own word")
       assert.ok(missing('[data-slot="header-title"] a'), "and not a link to a bot")
       assert.ok(missing('[data-slot="header-row"] img'), "with no bot's face beside it")
-      assert.ok(
-        missing('[data-slot="header-actions"] a, [data-slot="header-actions"] button'),
-        "and no control trailing it",
+      assert.ok(missing('[data-slot="header-actions"] a'), "and no way to a bot trailing it")
+      assert.equal(
+        findAll('[data-slot="header-actions"] button').length,
+        1,
+        "one control trailing it",
       )
+      assert.ok(menuTrigger(), "and it is the list's own menu rather than a way to a bot")
 
       // The five pills this list holds, and no Routines among them.
       assert.deepEqual(
@@ -399,5 +428,84 @@ test("a row's disc is its bot's face at rest, and its state takes the disc", asy
     // The face is the name: no row draws the bot's name as words, so nothing says it twice.
     for (const id of ["calm", "asking", "working", "nightly"])
       assert.doesNotMatch(wordsOf(rowOf(id)), /\bAlpha\b|\bBeta\b/, `no bot name in ${id}'s row`)
+  })
+})
+
+test("the switch hides the runs, and the account carries the choice", async () => {
+  await seed(identity())
+  await mount(screen(), async () => {
+    await until(async () => rowIds().length === 5, "every bot's chats and rooms")
+    // A routine's run is a row of this list, and it is shown by default.
+    assert.ok(rowIds().includes("nightly"), "a run is a row, shown by default")
+
+    // The bar's trailing slot is the three-dot, and the menu it opens holds one thing.
+    await click(menuTrigger())
+    await until(async () => Boolean(menu()), "the list's menu")
+    assert.equal(menuItems().length, 1, "one switch and no actions")
+    const item = menuItems()[0] ?? null
+    assert.equal(wordsOf(item), "Routine runs", "labelled in words")
+    assert.equal(
+      wordsOf(find('[data-slot="dropdown-menu-label"]')),
+      "Show in Chat",
+      "under its heading",
+    )
+    // It reads as a switch rather than an action: a check item says whether a state is on, where a
+    // plain menu item would say "press me and something happens".
+    assert.equal(item?.getAttribute("role"), "menuitemcheckbox", "a switch, not an action")
+    assert.equal(checked(item), true, "checked while the runs are drawn")
+
+    // Turning it off takes every run out of the rows — before the pill and the search narrow them,
+    // so neither can find one — and the switch reads back what the list did.
+    await click(item)
+    await until(async () => rowIds().length === 4, "the runs gone")
+    assert.ok(missing(`a[href="/c/nightly"]`), "no run among the rows")
+    assert.deepEqual(
+      [...rowIds()].sort(),
+      ["asking", "calm", ROOM, "working"],
+      "chats and rooms alone",
+    )
+    await until(async () => !checked(menuItems()[0]), "the switch read back off the list")
+
+    // At the one-pane width the field is the foot's, as it is on a bot's list.
+    await click(find("[data-search-toggle]"))
+    await until(async () => Boolean(find("#chats-search")), "the foot's field")
+    await type(find("#chats-search"), "nightly")
+    await until(async () => rowIds().length === 0, "the search over the runs it cannot see")
+    assert.match(text(), /No chats match\./, "a hidden run is no match for its own title")
+    await type(find("#chats-search"), "")
+    await until(async () => rowIds().length === 4, "the list the switch left")
+
+    // The choice is the account's: written to this device's row through the appearance clock, so
+    // sync's record carries it — and every device draws the same list.
+    const saved = await getSettings()
+    assert.equal(saved.routineRuns, false, "held in the settings row")
+    assert.ok((saved.appearanceAt ?? 0) > 0, "written through the appearance clock")
+    const record = syncedAppearance(saved).appearance
+    assert.equal(record.value.routineRuns, false, "and the account's record carries it")
+
+    // A second device: one that has not heard the choice draws the runs, and adopting the record
+    // takes them out of its list too. The list follows the account, not this device's memory.
+    await saveSettings({ routineRuns: true, appearanceAt: 0 })
+    await until(async () => rowIds().length === 5, "the runs a device that has not heard draws")
+    await adoptAppearance(record.value, record.at)
+    await until(async () => rowIds().length === 4, "the runs the account's record takes away")
+    assert.equal((await getSettings()).appearanceAt, record.at, "at the clock the record named")
+
+    // Turning it on again brings them back, from the same menu.
+    await click(menuItems()[0])
+    await until(async () => rowIds().length === 5, "the runs back")
+    assert.equal((await getSettings()).routineRuns, true, "and the account holds that too")
+
+    // Escape shuts the menu, as it shuts every menu in the app, and so does a press outside.
+    await act(async () => {
+      menu()?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      )
+    })
+    await until(async () => !menu(), "the menu shut on Escape")
+    await click(menuTrigger())
+    await until(async () => Boolean(menu()), "the menu opened again")
+    await pressOutside()
+    await until(async () => !menu(), "the menu shut by a press outside")
   })
 })

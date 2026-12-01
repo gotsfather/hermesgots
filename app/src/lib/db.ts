@@ -52,6 +52,13 @@ export interface Settings {
    */
   sidebarLayout?: SidebarLayoutRecord
   /**
+   * Whether a routine's run is a row of the app's one list (G6). Shown by default, and it follows the
+   * account like the switches above rather than staying on this device: every device draws the same
+   * list, so hiding the runs hides them everywhere — the three-dot on the Chat list's bar is its only
+   * control.
+   */
+  routineRuns?: boolean
+  /**
    * Enter sends the message instead of starting a new line; off by default, and then Ctrl+Enter
    * sends. Local, and never in `APPEARANCE_FIELDS`: it describes this device's keyboard, so a phone
    * and a laptop answer it separately (ADR 0078).
@@ -176,6 +183,7 @@ export const APPEARANCE_FIELDS = [
   "breakReminders",
   "navShortcuts",
   "sidebarLayout",
+  "routineRuns",
 ] as const
 
 /** Those fields as sync reads them, present rather than optional, so a read needs no fallback. */
@@ -192,6 +200,7 @@ export const APPEARANCE_NAMES = {
   breakReminders: "breakReminders",
   navShortcuts: "navShortcuts",
   sidebarLayout: "sidebarLayout",
+  routineRuns: "routineRuns",
 } satisfies { [Field in keyof Appearance]: Field }
 
 /** A Hermes profile Gots can talk to. Its Gots plugin registers it (see `registry.ts`). */
@@ -1056,6 +1065,7 @@ export const DEFAULT_SETTINGS: Settings & Appearance & Required<Pick<Settings, "
   breakReminders: true,
   navShortcuts: false,
   sidebarLayout: DEFAULT_SIDEBAR_LAYOUT,
+  routineRuns: true,
   sendOnEnter: false,
   labs: true,
   canvas: true,
