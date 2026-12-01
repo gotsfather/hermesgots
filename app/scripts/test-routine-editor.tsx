@@ -167,7 +167,6 @@ const buttonSaying = (label: string) =>
 const pickRow = (list: string, label: string) =>
   findAll(`[data-pick-list="${list}"] li > button`).find((one) => wordsOf(one).includes(label)) ??
   null
-
 test("a routine opens in its own screen with the settings the host holds", async () => {
   await seedHost()
   await mount(routineScreen(), async () => {
@@ -338,5 +337,44 @@ test("a card's Edit opens the routine only where the host advertises it", async 
       !findAll('[role="menuitem"]').some((one) => wordsOf(one) === "Edit"),
       "a host that cannot save a routine offers no screen that could not",
     )
+  })
+})
+
+/**
+ * A schedule: the reader picks the shape, sets the time, and the expression the form shows is the one
+ * it sends — the same grammar the host parses, so the proof line is never a second guess at it.
+ */
+test("picking weekdays at ten sends the expression the field shows", async () => {
+  const expr = "0 10 * * 1-5"
+  const writes = await seedHost({
+    save: {
+      job: { ...JOB, schedule: { kind: "cron", expr, display: expr }, schedule_display: expr },
+    },
+  })
+  await mount(routineScreen(), async () => {
+    await until(async () => Boolean(field("routine-schedule")), "the routine's form")
+    await click(find('[data-setting="routine-schedule-preset"]'))
+    await until(async () => Boolean(find('[data-pick-list="Schedule"]')), "the schedule pick")
+    await click(pickRow("Schedule", "Weekdays"))
+    await until(async () => Boolean(field("routine-schedule-time")), "the time of day")
+    await type(field("routine-schedule-time"), "10:00")
+    await until(
+      async () => Boolean(find("[data-schedule-expression]")),
+      "the expression the form sends",
+    )
+    assert.ok(
+      find("[data-schedule-expression]")?.textContent?.includes(expr),
+      "the expression the field shows is the one it sends",
+    )
+    assert.ok(
+      find('[data-setting="routine-schedule-preset"]')?.textContent?.includes(
+        "Weekdays at 10:00 AM",
+      ),
+      "and the same shape in words",
+    )
+    await until(async () => save()?.hasAttribute("disabled") === false, "Save to wake")
+    await click(save())
+    await until(async () => writes.length > 0, "the save's request")
+    assert.deepEqual(writes[0].body, { schedule: expr }, "the schedule, and no other key")
   })
 })

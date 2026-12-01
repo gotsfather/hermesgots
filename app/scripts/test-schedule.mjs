@@ -6,7 +6,24 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { describeSchedule, readSchedule } from "../src/lib/schedule.ts"
+import {
+  choiceOf,
+  describeChoice,
+  describeSchedule,
+  readSchedule,
+  scheduleOf,
+} from "../src/lib/schedule.ts"
+
+/** A choice, with the two fields a preset doesn't use left at what the form starts them at. */
+const choice = (preset, fields = {}) => ({ preset, count: 30, time: "09:00", expr: "", ...fields })
+
+/** Just the fields a choice's preset actually says, for comparing a reading with what it means. */
+const pick = ({ preset, count, time, expr }) =>
+  preset === "custom"
+    ? { preset, expr }
+    : preset === "minutes" || preset === "hours" || preset === "once"
+      ? { preset, count }
+      : { preset, time }
 
 test("a stored interval says how often, in the unit it counts", () => {
   assert.equal(describeSchedule({ kind: "interval", minutes: 30 }), "Every 30 minutes")
@@ -63,4 +80,43 @@ test("a display nothing here can read reads as that display", () => {
       text: "last day of the month",
     },
   )
+})
+
+// The presets a routine's form offers: the shapes it can say, the string each one sends, and the
+// words for it — the same words the card draws, because both come from this module.
+
+test("every preset builds the expression the host parses", () => {
+  assert.equal(scheduleOf(choice("minutes", { count: 30 })), "30m")
+  assert.equal(scheduleOf(choice("hours", { count: 2 })), "2h")
+  assert.equal(scheduleOf(choice("daily", { time: "09:30" })), "30 9 * * *")
+  assert.equal(scheduleOf(choice("weekdays", { time: "10:00" })), "0 10 * * 1-5")
+  assert.equal(scheduleOf(choice("once", { count: 15 })), "in 15m")
+  assert.equal(scheduleOf(choice("custom", { expr: "0 9 L * *" })), "0 9 L * *")
+})
+
+test("every stored shape opens as the preset that builds it, and back again", () => {
+  for (const text of ["30m", "2h", "30 9 * * *", "0 10 * * 1-5", "in 15m"]) {
+    assert.equal(scheduleOf(choiceOf(text)), text, text)
+  }
+})
+
+test("a stored expression no preset rebuilds opens as custom, exactly as it was stored", () => {
+  assert.deepEqual(pick(choiceOf("0 9 L * *")), { preset: "custom", expr: "0 9 L * *" })
+  assert.deepEqual(pick(choiceOf("0 9 * * 3")), { preset: "custom", expr: "0 9 * * 3" })
+})
+
+test("a stored shape reads as the preset it is, with its own time", () => {
+  assert.deepEqual(pick(choiceOf("30 9 * * *")), { preset: "daily", time: "09:30" })
+  assert.deepEqual(pick(choiceOf("0 10 * * 1-5")), { preset: "weekdays", time: "10:00" })
+  assert.equal(choiceOf("30m").count, 30)
+  assert.equal(choiceOf("2h").count, 2)
+  assert.equal(choiceOf("in 15m").count, 15)
+})
+
+test("a preset says what it runs, in the words the card uses", () => {
+  assert.equal(describeChoice(choice("minutes", { count: 30 })), "Every 30 minutes")
+  assert.equal(describeChoice(choice("hours", { count: 2 })), "Every 2 hours")
+  assert.equal(describeChoice(choice("daily", { time: "09:30" })), "Every day at 9:30 AM")
+  assert.equal(describeChoice(choice("weekdays", { time: "10:00" })), "Weekdays at 10:00 AM")
+  assert.equal(describeChoice(choice("once", { count: 15 })), "Once, in 15 minutes")
 })

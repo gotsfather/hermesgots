@@ -202,3 +202,123 @@ function hostZone(nextRunAt?: string | null) {
   const minutes = Math.abs(host) % 60
   return `UTC${host < 0 ? "−" : "+"}${hours}${minutes ? `:${pad(minutes)}` : ""}`
 }
+
+// -- The presets a routine's form offers --------------------------------------
+
+/**
+ * The shapes a routine's form can say — how often it runs, and for the timed ones, at what time —
+ * plus `custom`, which is any other expression taken exactly as it was typed. A stored schedule no
+ * preset rebuilds opens here rather than being rewritten into something that means less.
+ */
+export type SchedulePreset = "minutes" | "hours" | "daily" | "weekdays" | "once" | "custom"
+
+/** A schedule as the form asks for it: the preset, its count or time, and the custom expression. */
+export interface ScheduleChoice {
+  preset: SchedulePreset
+  /** Minutes, hours and once: how many. The other presets ignore it. */
+  count: number
+  /** Daily and weekdays: the wall time, `HH:MM`, on the bot's server's clock. */
+  time: string
+  /** Custom: the expression exactly as it is typed. */
+  expr: string
+}
+
+/** What a form starts a choice at, before the reader says otherwise. */
+const DEFAULTS = { count: 30, time: "09:00" } as const
+
+/**
+ * The choice a schedule string stands for. A shape no preset rebuilds — a monthly expression, a
+ * named weekday — is `custom`, holding the text exactly as it was stored, so opening a routine and
+ * saving something else can never rewrite a schedule the form cannot say.
+ */
+export function choiceOf(text: string): ScheduleChoice {
+  const schedule = text.trim()
+  // A custom choice carries the text it was read from, so switching a preset to Custom keeps what
+  // the routine runs today rather than emptying the field.
+  const custom: ScheduleChoice = { preset: "custom", ...DEFAULTS, expr: schedule }
+  const every = schedule.match(/^(?:every\s+)?(\d+)\s*([mh])$/i)
+  if (every) {
+    const count = Number(every[1])
+    if (count > 0)
+      return { ...custom, preset: every[2].toLowerCase() === "m" ? "minutes" : "hours", count }
+  }
+  const once = schedule.match(/^in\s+(\d+)\s*m$/i)
+  if (once && Number(once[1]) > 0) return { ...custom, preset: "once", count: Number(once[1]) }
+  const at = timeOfCron(schedule)
+  if (at) return { ...custom, preset: at.daily ? "daily" : "weekdays", time: at.time }
+  return custom
+}
+
+/** The string the host parses for a choice: exactly the expression the form shows it sends. */
+export function scheduleOf(choice: ScheduleChoice): string {
+  const count = countOf(choice)
+  switch (choice.preset) {
+    case "minutes":
+      return `${count}m`
+    case "hours":
+      return `${count}h`
+    case "daily":
+      return cronAt(choice.time, "*")
+    case "weekdays":
+      return cronAt(choice.time, "1-5")
+    case "once":
+      return `in ${count}m`
+    case "custom":
+      return choice.expr.trim()
+  }
+}
+
+/** What a choice runs, in the app's own words — the same words the routine's card draws. */
+export function describeChoice(choice: ScheduleChoice): string {
+  const count = countOf(choice)
+  switch (choice.preset) {
+    case "minutes":
+      return describeInterval(count)
+    case "hours":
+      return describeInterval(count * 60)
+    case "once":
+      return count === 1 ? "Once, a minute from now" : `Once, in ${count} minutes`
+    case "daily":
+    case "weekdays":
+    case "custom":
+      return describeCron(scheduleOf(choice)) ?? scheduleOf(choice)
+  }
+}
+
+/** A count the form can act on: a whole number of at least one, whatever a field handed over. */
+function countOf(choice: ScheduleChoice) {
+  const count = Math.floor(choice.count)
+  return Number.isFinite(count) && count > 0 ? count : 1
+}
+
+/** `HH:MM` as the minute and hour a cron expression names, or null. */
+function fieldsOfTime(time: string) {
+  const match = time.match(/^(\d{1,2}):(\d{2})$/)
+  if (!match) return null
+  const hour = Number(match[1])
+  const minute = Number(match[2])
+  if (hour > 23 || minute > 59) return null
+  return { hour, minute }
+}
+
+/** The expression for a time of day, either every day or on weekdays. */
+function cronAt(time: string, days: string) {
+  const at = fieldsOfTime(time) ?? fieldsOfTime(DEFAULTS.time)!
+  return `${at.minute} ${at.hour} * * ${days}`
+}
+
+/** A five-field expression at one time of day: every day, or Monday to Friday; else null. */
+function timeOfCron(expr: string): { time: string; daily: boolean } | null {
+  const fields = expr.split(/\s+/)
+  if (fields.length !== 5) return null
+  const [minute, hour, dom, month, dow] = fields
+  if (dom !== "*" || month !== "*") return null
+  if (!/^\d{1,2}$/.test(minute) || !/^\d{1,2}$/.test(hour)) return null
+  const m = Number(minute)
+  const h = Number(hour)
+  if (m > 59 || h > 23) return null
+  const time = `${pad(h)}:${pad(m)}`
+  if (isAny(dow)) return { time, daily: true }
+  if (dow === "1-5" || dow === "1,2,3,4,5") return { time, daily: false }
+  return null
+}

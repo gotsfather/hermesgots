@@ -34,9 +34,11 @@ import { updateRoutine } from "@/lib/cron"
 import type { Profile } from "@/lib/db"
 import type { CronJob, Skill } from "@/lib/hermes"
 import { draftOf, patchOf, problemOf, type RoutineDraft } from "@/lib/routine-form"
+import { choiceOf, describeChoice, scheduleOf, type SchedulePreset } from "@/lib/schedule"
 import { useSkills } from "@/lib/skills"
 import { useUnsavedChanges } from "@/lib/unsaved"
 import { useRefusal } from "@/lib/use-refusal"
+import { cn } from "@/lib/utils"
 
 /** The host's own bound on a routine's prompt, which the field's count is drawn against. */
 const MAX_PROMPT = 5_000
@@ -44,6 +46,20 @@ const MAX_PROMPT = 5_000
 /** The choice a routine delivers to its own bot's chat list, and the choice that delivers nowhere. */
 const BOT_CHATS = "This bot's chats"
 const NOWHERE = "Nowhere — deliver nothing"
+
+/** The shapes the schedule pick offers, in the order a reader expects them. */
+const PRESETS: { id: SchedulePreset; label: string; detail: string }[] = [
+  { id: "minutes", label: "Every few minutes", detail: "A count of minutes between runs." },
+  { id: "hours", label: "Every few hours", detail: "A count of hours between runs." },
+  { id: "daily", label: "Every day", detail: "Once a day, at a time you pick." },
+  { id: "weekdays", label: "Weekdays", detail: "Monday to Friday, at a time you pick." },
+  { id: "once", label: "Once", detail: "A single run, in a count of minutes." },
+  {
+    id: "custom",
+    label: "Custom expression",
+    detail: "Any expression the bot's server parses, exactly as you type it.",
+  },
+]
 
 type DeliverChoice = { id: string; label: string; detail: string }
 
@@ -98,7 +114,7 @@ export function RoutineForm({
   const [base, setBase] = useState<CronJob>(job)
   const opened = draftOf(base)
   const [draft, setDraft] = useState<RoutineDraft>(() => draftOf(job))
-  const [picking, setPicking] = useState<"deliver" | "skills" | null>(null)
+  const [picking, setPicking] = useState<"deliver" | "skills" | "schedule" | null>(null)
   const [saving, setSaving] = useState(false)
   const refusal = useRefusal(`${profile.id}:${job.id}`)
   // The bot's skills, read while the form is open: a save may offer one the routine doesn't hold yet,
@@ -148,6 +164,14 @@ export function RoutineForm({
   const deliverLabel =
     delivery.find((choice) => choice.id === draft.deliver)?.label ?? draft.deliver
   const skillsLabel = draft.skills.length ? draft.skills.join(", ") : "None"
+  // The schedule as the form says it: a preset, its count or time, and the expression it sends. The
+  // expression is the draft's own string, so typing one is the same act as picking a preset.
+  const choice = choiceOf(draft.schedule)
+  const counted =
+    choice.preset === "minutes" || choice.preset === "hours" || choice.preset === "once"
+  const timed = choice.preset === "daily" || choice.preset === "weekdays"
+  const unit = choice.preset === "hours" ? "hours" : "minutes"
+  const presetLabel = PRESETS.find((preset) => preset.id === choice.preset)?.label ?? "Custom"
 
   return (
     <form
@@ -218,13 +242,53 @@ export function RoutineForm({
           />
         </Group>
 
+        <Group>
+          <ValueRow
+            title="Schedule"
+            purpose="When the routine runs, in the bot's server's clock."
+            value={describeChoice(choice)}
+            onClick={() => setPicking("schedule")}
+            data-setting="routine-schedule-preset"
+          />
+        </Group>
+
         <div className="flex flex-col gap-2">
+          <span className={fieldLabelClass}>{presetLabel}</span>
+          {counted && (
+            <div className="flex items-center gap-3">
+              <Input
+                id="routine-schedule-count"
+                type="number"
+                min={1}
+                inputMode="numeric"
+                aria-label={`How many ${unit}`}
+                className={cn(fieldInputClass, "w-28")}
+                value={choice.count}
+                onChange={(event) =>
+                  set("schedule")(scheduleOf({ ...choice, count: Number(event.target.value) }))
+                }
+              />
+              <span className="text-sm text-muted-foreground">{unit}</span>
+            </div>
+          )}
+          {timed && (
+            <input
+              id="routine-schedule-time"
+              type="time"
+              aria-label="Time of day"
+              className={fieldInputClass}
+              value={choice.time}
+              onChange={(event) =>
+                set("schedule")(scheduleOf({ ...choice, time: event.target.value }))
+              }
+            />
+          )}
           <label htmlFor="routine-schedule" className={fieldLabelClass}>
-            Schedule
+            Expression
           </label>
           <Input
             id="routine-schedule"
-            className={fieldInputClass}
+            className={cn(fieldInputClass, "font-mono")}
             autoComplete="off"
             autoCapitalize="off"
             autoCorrect="off"
@@ -233,10 +297,10 @@ export function RoutineForm({
             value={draft.schedule}
             onChange={(event) => set("schedule")(event.target.value)}
           />
-          <p className="px-1 text-xs text-muted-foreground">
-            The expression the bot's server runs, as the dashboard takes it — for example{" "}
-            <span className="font-mono">every 30m</span> or{" "}
-            <span className="font-mono">0 7 * * *</span>.
+          {/* The two proofs of what a save will say: the expression itself, and the same schedule in
+              the words the routine's card draws. */}
+          <p data-schedule-expression className="px-1 text-xs text-muted-foreground">
+            Sends as <span className="font-mono text-foreground">{scheduleOf(choice)}</span>
           </p>
         </div>
       </div>
@@ -257,6 +321,22 @@ export function RoutineForm({
           selected={draft.deliver}
           onPick={(id) => {
             set("deliver")(id)
+            setPicking(null)
+          }}
+        />
+      </PickSurface>
+
+      <PickSurface
+        open={picking === "schedule"}
+        onOpenChange={(open) => !open && setPicking(null)}
+        title="Schedule"
+      >
+        <PickList
+          label="Schedule"
+          options={PRESETS}
+          selected={choice.preset}
+          onPick={(id) => {
+            set("schedule")(scheduleOf({ ...choice, preset: id as SchedulePreset }))
             setPicking(null)
           }}
         />
