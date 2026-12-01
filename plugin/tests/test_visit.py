@@ -291,6 +291,15 @@ class VisitTest(unittest.TestCase):
         guide = research.mission(self.path, mission_id)["outputs"]["visit"]
         self.assertEqual([p["name"] for p in guide["places"]], ["El Mina Mosque"])
 
+    def test_a_thing_no_checked_claim_speaks_for_has_no_checked_date(self) -> None:
+        things = research.visit_things({"ledger": {"claims": [
+            {"place": "v1", "name": "Old Fort", "confidence": "uncertain", "at": 1700},
+            {"place": "w1", "name": "Sea Cafe", "confidence": "uncertain", "at": 1800},
+            {"place": "w1", "name": "Sea Cafe", "confidence": "supported", "at": 1600},
+        ]}})
+        self.assertEqual((things["v1"]["unconfirmed"], things["v1"]["checked_at"]), (True, 0))
+        self.assertEqual((things["w1"]["unconfirmed"], things["w1"]["checked_at"]), (False, 1600))
+
     def test_a_visit_has_one_format(self) -> None:
         mission_id = self.reading()
         research._update(self.path, mission_id, stage="delivered", formats=["visit"])

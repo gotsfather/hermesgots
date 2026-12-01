@@ -3464,7 +3464,7 @@ def _visit_plan(path: Path, row: Dict[str, Any]) -> None:
     schema = {
         "type": "object",
         "properties": {
-            section: {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MAX_PLAN_POINTS}
+            section: {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 5}
             for section in covers
         },
         "required": list(covers),
@@ -3654,16 +3654,12 @@ def visit_things(found: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
             continue
         thing = things.setdefault(place, {
             "id": place, "kind": KIND_OF_PREFIX[place[0]], "name": claim.get("name") or "", "claims": [],
-            "unconfirmed": True, "checked_at": 0, "last_at": 0,
+            "unconfirmed": True, "checked_at": 0,
         })
         thing["claims"].append(claim)
-        thing["last_at"] = max(thing["last_at"], claim.get("at") or 0)
         if claim["confidence"] == "supported":
             thing["unconfirmed"] = False
             thing["checked_at"] = max(thing["checked_at"], claim.get("at") or 0)
-    for thing in things.values():
-        thing["checked_at"] = thing["checked_at"] or thing.pop("last_at")
-        thing.pop("last_at", None)
     return things
 
 

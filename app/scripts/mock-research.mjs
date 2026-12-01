@@ -584,7 +584,7 @@ const VISIT_OUTPUT = {
       why: [[{ text: "A protected group of islands with reefs and beaches, reached on a day's boat trip.", cites: ["c8", "c9"] }]],
       history: [],
       practical: [],
-      unconfirmed: true, checked_at: VISIT_DAY,
+      unconfirmed: true, checked_at: 0,
     },
     {
       image: img("quarry", "Ruined columns below desert mountains"), id: "v4", name: "Mons Porphyrites", kind: "Roman quarry", area: "Eastern Desert", group: "reach", travel: "About 2 hours by road",
@@ -633,13 +633,13 @@ const VISIT_OUTPUT = {
       image: img("seafood", "A plate of prawns and mussels"), id: "w4", name: "The Lighthouse", area: "Marina", cuisine: "Seafood", price: "$$$",
       why: [[{ text: "Seafood by the marina, as reviewers tell it.", cites: ["c19"] }]],
       diets: [],
-      unconfirmed: true, checked_at: VISIT_DAY,
+      unconfirmed: true, checked_at: 0,
     },
     {
       image: img("koshari", "A café counter with bread and jam"), id: "w5", name: "Corniche Café", area: "Corniche", cuisine: "Café", price: "$",
       why: [[{ text: "A café locals mention for breakfast, with no page left to check it against.", flagged: true }]],
       diets: [],
-      unconfirmed: true, checked_at: VISIT_DAY,
+      unconfirmed: true, checked_at: 0,
     },
   ],
   areas: [
@@ -676,7 +676,7 @@ const VISIT_OUTPUT = {
       image: img("guesthouse", "A small white house with a blue door"), id: "h3", name: "Dar El Dahar", kind: "Guesthouse", area: "El Dahar", price: "$",
       why: [[{ text: "A family-run guesthouse in the old town that reviewers call good value.", cites: ["c30"] }]],
       practical: [],
-      unconfirmed: true, checked_at: VISIT_DAY,
+      unconfirmed: true, checked_at: 0,
     },
   ],
   checked_at: VISIT_DAY,

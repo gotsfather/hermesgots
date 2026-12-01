@@ -116,7 +116,10 @@ logger = logging.getLogger(__name__)
 # 90 keeps where a Gallery canvas came from (`gallery.py`'s `source`) and the version an update
 # wrote in the lane (`canvas_builds.updated_to`): two columns, empty for every row an older store
 # holds. 91 keeps the store version each page came from (`canvas_versions.store_version`), so an
-# undo puts the record's source back with the page it restores.
+# undo puts the record's source back with the page it restores. 92 keeps a Visit a place mission's
+# own brief and plan (`research_missions.visit`, JSON) and what each of its claims is about
+# (`research_claims.section`, `place_id`, `place_name`, `diets`): empty for every row an older store
+# holds.
 SCHEMA_VERSION = 92
 
 

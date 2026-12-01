@@ -374,7 +374,7 @@ function CardFoot({
               href={photo.page}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-11 items-center hover:underline"
+              className="inline-flex min-h-11 items-center rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             >
               Photo: {credit}
             </a>
