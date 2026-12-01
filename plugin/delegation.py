@@ -103,7 +103,8 @@ NOTIFICATION_FOOTER = (
     "Do not treat it as user input, and do not reply to any earlier chat message because of it.]"
 )
 # How core heads a fan-out that finished together (``ProcessNotificationBatch.render``,
-# tools/process_registry_notifications.py), so a batch reads as the one unit of work it was.
+# agent/completion_notices/rendering.py on Hermes main, tools/process_registry_notifications.py on
+# the latest release), so a batch reads as the one unit of work it was.
 BATCH_HEADER = (
     "[IMPORTANT: {n} background processes completed. Treat these results as one batch and give one "
     "consolidated response; preserve failures and actionable results.]"
@@ -1206,11 +1207,12 @@ def stop_run(home: Path, run: Dict[str, Any]) -> List[str]:
 
     Each named child is stopped on its own, through core's per-child ``interrupt_subagent``, the call
     a card makes, which settles the wake each stopped child's end would have owed the conversation
-    (ADR 0085). Core's other stop,
-    ``interrupt_for_session`` (``tools/async_delegation.py:1267-1290``), is no use here: its only
+    (ADR 0085). Core's other stop, ``interrupt_for_session`` (``agent/subagents/background.py`` on
+    Hermes main, ``tools/async_delegation.py`` on the latest release), is no use here: its only
     selectors are a session's — ``session_key``, ``origin_ui_session_id`` or ``parent_session_id``
-    (``_session_records``, ``:738-750``) — so it would stop every live delegation of the session,
-    an earlier turn's child included, which is the one this filter just left to its own card.
+    (``_session_records``, in the same module) — so it would stop every live delegation of the
+    session, an earlier turn's child included, which is the one this filter just left to its own
+    card.
     """
     session_id = run.get("session_id")
     if not isinstance(session_id, str) or not session_id:
