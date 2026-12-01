@@ -522,8 +522,8 @@ export const DIET_LEVEL_NAMES: Record<DietLevel, string> = {
 }
 
 /**
- * A picture of a place, a venue or a dish, as the plugin keeps it: served from the host at an address
- * it signs, with who took it and under what licence, since a photo found on the web is credited.
+ * A picture of a place, a dish or an area, as the plugin found it on Wikimedia Commons: its address,
+ * who took it and under what licence, since every picture the guide draws is credited.
  */
 export interface VisitImage {
   url: string

@@ -1108,3 +1108,23 @@ _Avoid_: unverified, stale, unreliable
 **Stay kind**:
 What a visit mission looks for to sleep in: hotels, as named cards with a price band and a Booking part, or holiday rentals, which are never listings — only the areas to search, because listings change by the day and the rental sites forbid a bot reading them.
 _Avoid_: accommodation type, lodging, property
+
+**Within reach**:
+A place to visit outside the town itself, up to about three hours' travel away, drawn apart from the places in the city with how far it is. A visit includes them only when the Scope Gate says day trips count, and only where it covers places to visit; otherwise the plugin drops them whatever was written.
+_Avoid_: day trip destination, nearby, excursion
+
+**Named thing**:
+What one of a visit's claims is about, where it is about one: a place to visit, a venue, a dish, an area to stay in or a hotel. The researcher names it on every claim and the plugin numbers it by kind (v1, w1, d1, a1, h1), so every claim about it is read together, and the name on its card is the one the researcher recorded rather than one a writer chose.
+_Avoid_: entity, POI, item
+
+**Area to stay**:
+A part of the town a visit recommends sleeping in, with who it suits and why. It is the whole of the answer for holiday rentals: the guide ends each area on a rental search rather than naming a listing.
+_Avoid_: neighbourhood card, district, zone
+
+**Rental search**:
+The link an area to stay ends on, opening Airbnb's own search filtered to that area, so the reader looks for a flat themselves. It is a search, never a listing the plugin read, because listings change by the day and Airbnb's terms forbid automated access.
+_Avoid_: Airbnb listing, rental card, booking link
+
+**Picture credit**:
+Who took a picture in a visit's guide and under what licence, drawn with it and linking to the page it was found on. The plugin keeps a picture only where Wikimedia Commons names both, and never looks one up for a venue or a hotel, since a search by name finds another business as readily.
+_Avoid_: photo caption, attribution line, source

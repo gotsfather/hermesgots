@@ -818,6 +818,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "research_compare",
                     "research_verify",
                     "research_literature",
+                    "research_visit",
                     "meetings",
                     "meetings_ask",
                     # A take spoken into the charm is filed on this host (takes.py), which must
