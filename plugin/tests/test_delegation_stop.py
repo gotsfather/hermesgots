@@ -156,6 +156,38 @@ class Harness(unittest.TestCase):
         patching.start()
         self.addCleanup(patching.stop)
 
+    def plant_at_its_new_home(self) -> None:
+        """Core's registry where Hermes main keeps it: ``agent/subagents/registry.py``.
+
+        The same records and the same ``interrupt_subagent``, with no ``tools`` package in reach at
+        all — a host whose delegation runtime moved, which this suite never planted before.
+        """
+        registry = ModuleType("agent.subagents.registry")
+        registry.interrupt_subagent = self.core.interrupt_subagent
+        registry._active_subagents = self.core._active_subagents
+        subagents = ModuleType("agent.subagents")
+        subagents.__path__ = []
+        subagents.registry = registry
+        agent = ModuleType("agent")
+        agent.__path__ = []
+        agent.subagents = subagents
+        saved = {
+            name: sys.modules.pop(name)
+            for name in ("tools", "tools.delegate_tool_registry", "tools.async_delegation")
+            if name in sys.modules
+        }
+        self.addCleanup(sys.modules.update, saved)
+        patching = mock.patch.dict(
+            sys.modules,
+            {
+                "agent": agent,
+                "agent.subagents": subagents,
+                "agent.subagents.registry": registry,
+            },
+        )
+        patching.start()
+        self.addCleanup(patching.stop)
+
     def session(
         self,
         sid: str,
@@ -344,6 +376,15 @@ class StopTest(Harness):
         registry = sys.modules["tools.delegate_tool_registry"]
         with mock.patch.object(registry, "interrupt_subagent", side_effect=broken):
             self.assertEqual(delegation.sweep_stops(self.adapter, [self.home]), ["c1"])
+
+    def test_a_card_s_stop_reaches_core_at_its_new_home(self) -> None:
+        # Hermes main keeps the registry at agent/subagents/registry.py and has no tools package: a
+        # press on the child's card has to reach core there, or the stop is answered and does nothing.
+        self.session("s")
+        self.session("c1", "s", delegate_from="s")
+        self.plant_at_its_new_home()
+        self.assertIs(delegation._interrupt_one(self.home, "c1"), True, "the stop reached core")
+        self.assertEqual(self.core.stopped, ["c1"], "and core stopped the child it holds")
 
     def test_the_watch_hands_a_stop_over_and_waits_a_tick(self) -> None:
         self.session("s")

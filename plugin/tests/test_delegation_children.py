@@ -80,6 +80,47 @@ class ChildrenTest(unittest.TestCase):
         patching.start()
         self.addCleanup(patching.stop)
 
+    def plant_at_its_new_home(self, live: Optional[Dict[str, str]] = None) -> None:
+        """Core's registry where Hermes main keeps it: ``agent/subagents/registry.py``.
+
+        The same records under the same ``sa-…`` keys, with no ``tools`` package in reach at all —
+        a host whose delegation runtime moved, which this suite never planted before.
+        """
+        registry = ModuleType("agent.subagents.registry")
+        setattr(
+            registry,
+            "_active_subagents",
+            {
+                f"sa-{child}": {
+                    "agent": SimpleNamespace(session_id=child),
+                    "owner_agent_session_id": owner,
+                }
+                for child, owner in (live or {}).items()
+            },
+        )
+        subagents = ModuleType("agent.subagents")
+        subagents.__path__ = []
+        subagents.registry = registry
+        agent = ModuleType("agent")
+        agent.__path__ = []
+        agent.subagents = subagents
+        saved = {
+            name: sys.modules.pop(name)
+            for name in ("tools", "tools.delegate_tool_registry")
+            if name in sys.modules
+        }
+        self.addCleanup(sys.modules.update, saved)
+        patching = mock.patch.dict(
+            sys.modules,
+            {
+                "agent": agent,
+                "agent.subagents": subagents,
+                "agent.subagents.registry": registry,
+            },
+        )
+        patching.start()
+        self.addCleanup(patching.stop)
+
     def test_lists_the_delegations_with_their_goal(self) -> None:
         self.session("s")
         self.session("c1", "s", delegate_from="s", ended=True, reason="agent_close", calls=3, goal="Build  CP1\nnow")
@@ -117,6 +158,14 @@ class ChildrenTest(unittest.TestCase):
         self.session("s")
         self.session("c1", "s", delegate_from="s")
         self.plant({"c1": "s"})
+        self.assertEqual(delegation.children(self.home, "s", set())[0]["status"], "running")
+
+    def test_a_child_core_holds_at_its_new_home_reads_running(self) -> None:
+        # Hermes main keeps the registry at agent/subagents/registry.py and has no tools package:
+        # the card has to find the child where core keeps it now, or an at-work child reads stopped.
+        self.session("s")
+        self.session("c1", "s", delegate_from="s")
+        self.plant_at_its_new_home({"c1": "s"})
         self.assertEqual(delegation.children(self.home, "s", set())[0]["status"], "running")
 
     def test_a_row_left_open_by_a_restart_reads_stopped(self) -> None:
