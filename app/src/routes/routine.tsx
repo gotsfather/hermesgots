@@ -5,8 +5,9 @@
  * lands home as the list does. A job the host no longer has is the read's own 404: the screen says the
  * routine is gone and offers the one move it can make, back onto the list.
  *
- * Nothing is written here: the form opens on the host's values, Save is quiet until the draft changes,
- * and this step's submit sends nothing. The write is the step that follows.
+ * A save is the form's (`components/routine-form.tsx`): it writes the fields the reader changed and
+ * re-bases its draft on the job the host answers with, which is the job this screen holds from then
+ * on. A back that would throw an unsaved draft away asks first.
  */
 import { useCallback, useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
@@ -16,6 +17,7 @@ import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { RoutineBadge } from "@/components/routine-badge"
 import { RoutineForm } from "@/components/routine-form"
+import { useLeaveGuard } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
@@ -24,6 +26,7 @@ import { getRoutine, refusalWords, type CronRun } from "@/lib/cron"
 import { db } from "@/lib/db"
 import { HermesError, type CronJob } from "@/lib/hermes"
 import { PAGE_BODY } from "@/lib/layout"
+import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
 import { describeSchedule } from "@/lib/schedule"
 import { cn } from "@/lib/utils"
@@ -65,6 +68,18 @@ export function RoutinePage() {
   const [read, setRead] = useState<RoutineRead>()
   const { up } = useNav()
   const leave = useCallback(() => up(botRoutinesPath(profileId)), [up, profileId])
+  // A back that would throw an unsaved draft away asks first — the bar's own back and Android's
+  // gesture alike, since both leave this screen.
+  const guard = useLeaveGuard(leave)
+  const goBack = guard.back
+  useEffect(
+    () =>
+      setBackGuard(() => {
+        goBack()
+        return true
+      }),
+    [goBack],
+  )
 
   useEffect(() => {
     if (!bot || !jobId) return
@@ -102,7 +117,7 @@ export function RoutinePage() {
       <ChatHeader
         pinned
         showBot={false}
-        leading={<BackButton label="Back to routines" onClick={leave} floating />}
+        leading={<BackButton label="Back to routines" onClick={goBack} floating />}
         title={job?.title ?? "Routine"}
         below={
           job ? (
@@ -144,9 +159,13 @@ export function RoutinePage() {
             profile={bot}
             job={drawn.job}
             onLeave={leave}
+            // The bar names the routine, and its state and schedule, as the host last answered: a
+            // save that landed is a newer answer than this screen's own read.
+            onSaved={(saved) => setRead({ ...drawn, job: saved })}
           />
         )}
       </div>
+      {guard.dialog}
     </div>
   )
 }

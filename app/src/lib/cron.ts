@@ -5,8 +5,10 @@ import {
   getCronJob,
   listCronJobs,
   listCronRuns,
+  updateCronJob,
   type CronExecutionRun,
   type CronJob,
+  type CronJobUpdate,
 } from "@/lib/hermes"
 
 /** Bars shown per job. */
@@ -180,6 +182,19 @@ export function controlJob(
  */
 export function getRoutine(profile: Profile, jobId: string): Promise<CronJob> {
   return getCronJob(profile, jobId)
+}
+
+/**
+ * Change a routine's settings: the fields the reader changed, and nothing else. No screen reaches
+ * Hermes's client for a routine — this is the one door. The answer is the job the host now holds,
+ * which is what a form re-bases its draft on.
+ */
+export function updateRoutine(
+  profile: Profile,
+  jobId: string,
+  patch: CronJobUpdate,
+): Promise<CronJob> {
+  return updateCronJob(profile, jobId, patch)
 }
 
 /** The profile's jobs and their recent runs. */

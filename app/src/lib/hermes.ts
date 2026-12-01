@@ -205,6 +205,12 @@ function networkHint(url: string) {
   return `Can't reach Hermes. Check it's running and that API_SERVER_CORS_ORIGINS includes ${window.location.origin}.`
 }
 
+/**
+ * The sentence a refusal carries, read from whichever envelope the route writes: Hermes's own error
+ * object (`{"error": {"message": …, "code": …}}`), the cron routes' plain string (`{"error": "…"}`),
+ * or a bare `message`. A body naming nothing a reader could understand is left to the caller's
+ * sentence below.
+ */
 async function errorBody(
   response: Response,
 ): Promise<{ message: string; code?: string; body?: unknown }> {
@@ -212,7 +218,8 @@ async function errorBody(
   try {
     const body = await response.json()
     if (typeof body?.error?.code === "string") code = body.error.code
-    const message = body?.error?.message ?? body?.message
+    const said = typeof body?.error === "string" ? body.error : body?.error?.message
+    const message = said ?? body?.message
     if (message) return { message: String(message), code, body }
   } catch {
     // Not JSON; fall through.
@@ -1760,6 +1767,41 @@ export async function controlCronJob(
   // A host that answered a success with no body answered no job; it is no refusal either.
   const body = await response.json().catch(() => null)
   return toCronJob(body?.job)
+}
+
+/**
+ * The five settings a routine's save writes — exactly the fields the routine's form shows, which is
+ * what Hermes's own job update writes back. A field left out is a field the save doesn't touch, so a
+ * setting this app cannot show is never rewritten or nulled.
+ */
+export interface CronJobUpdate {
+  name?: string
+  prompt?: string
+  schedule?: string
+  deliver?: string
+  skills?: string[]
+}
+
+/**
+ * Change a routine's settings and answer the job the store now holds.
+ *
+ * The door is the plugin's own route, because Hermes's API server answers every CORS preflight with
+ * GET, POST, DELETE and OPTIONS — so no browser can send the `PATCH /api/jobs/{id}` that would do
+ * this, while a POST reaches the host. The body is the patch itself: only the fields that changed.
+ */
+export async function updateCronJob(
+  config: HermesConfig,
+  jobId: string,
+  patch: CronJobUpdate,
+): Promise<CronJob> {
+  const response = await request(
+    `${pluginRoot(config.baseUrl)}/cron/jobs/${encodeURIComponent(jobId)}`,
+    { method: "POST", headers: headers(config), body: JSON.stringify(patch) },
+  )
+  const body = await response.json()
+  const job = toCronJob(body?.job)
+  if (!job) throw new HermesError("The host answered without the routine.")
+  return job
 }
 
 /** One run from Hermes's cron execution ledger, as the Gots plugin serves it. */

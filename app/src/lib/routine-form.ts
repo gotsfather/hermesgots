@@ -1,15 +1,14 @@
 /**
- * A routine's form, as the values it opens with: the five settings a save writes, read from the job the
- * host answered. This is the module's first half; the patch a save sends is built here too, when the
- * form learns to write.
+ * A routine's form, as the values it opens with and the patch a save sends: the five settings a save
+ * writes, read from the job the host answered, and the fields whose values differ from it.
  *
  * `schedule` is the string the host's own parser accepts that means what the stored schedule means — an
  * interval's `<minutes>m`, a cron expression as it is stored, a one-shot's own `run_at` text, and a
  * display nothing else can read, as it stands — so the form opens saying the job's own when, in the one
  * grammar a save is written in.
  */
-import type { CronJob } from "@/lib/hermes"
-import { readSchedule } from "@/lib/schedule"
+import type { CronJob, CronJobUpdate } from "@/lib/hermes"
+import { readSchedule } from "./schedule.ts"
 
 /** What a routine's form holds, field by field, as a save would write it. */
 export interface RoutineDraft {
@@ -21,6 +20,9 @@ export interface RoutineDraft {
   deliver: string
   skills: string[]
 }
+
+/** A save's body: the fields that differ, and nothing else. */
+export type RoutinePatch = CronJobUpdate
 
 /** The job's schedule as the string a save would send, meaning the same thing. */
 export function scheduleTextOf(job: CronJob): string {
@@ -47,4 +49,43 @@ export function draftOf(job: CronJob): RoutineDraft {
     deliver: job.deliver,
     skills: [...job.skills],
   }
+}
+
+/**
+ * What a save cannot do with this draft, in the sentence a reader is told, or nothing where it can.
+ *
+ * A blank name is the app's own refusal, made before the host is asked: the host's own check is a
+ * length check that lets an empty string through, so the routine would be saved under a name nobody
+ * could find it by.
+ */
+export function problemOf(draft: RoutineDraft): string | undefined {
+  return draft.name.trim() ? undefined : "Name the routine."
+}
+
+/**
+ * The patch a save sends: each field whose value differs from the job the form opened with, and
+ * nothing else — so a setting this form cannot show is never rewritten or nulled, and a save writes
+ * only what the reader changed.
+ *
+ * A name is compared, and sent, stripped. A schedule is compared as the string the field shows, so an
+ * expression that opened unchanged — a Custom one included — is never sent back. Skills are compared
+ * as a set, since the order a list of names is held in is no change. Nothing is built for a blank
+ * name: `problemOf` is what says so, before any write.
+ */
+export function patchOf(draft: RoutineDraft, job: CronJob): RoutinePatch {
+  const opened = draftOf(job)
+  const patch: RoutinePatch = {}
+  const name = draft.name.trim()
+  if (name && name !== opened.name) patch.name = name
+  if (draft.prompt !== opened.prompt) patch.prompt = draft.prompt
+  const schedule = draft.schedule.trim()
+  if (schedule !== opened.schedule) patch.schedule = schedule
+  if (draft.deliver !== opened.deliver) patch.deliver = draft.deliver
+  if (!sameNames(draft.skills, opened.skills)) patch.skills = [...draft.skills]
+  return patch
+}
+
+/** Whether two lists name the same things, whatever order they are in. */
+function sameNames(one: readonly string[], two: readonly string[]): boolean {
+  return one.length === two.length && one.every((name) => two.includes(name))
 }

@@ -3,13 +3,18 @@
  * may use, and when it runs. The draft it opens with is the host's own record (`lib/routine-form.ts`
  * says how a stored job becomes one), and Save is quiet while the draft still says what the host said.
  *
+ * Save writes only the fields the reader changed (`patchOf`), through the plugin's own route, and
+ * re-bases the draft on the job the host answers with — so a save that lands leaves nothing to save.
+ * A save the host refuses draws the host's own sentence above the actions (`Refusal`) and leaves
+ * every value as the reader typed it; a blank name is refused here, before the host is asked.
+ *
  * The fields are the app's: a labelled pill for a name, a textarea for a prompt with the count the
  * host's 5,000 is drawn against, the settings rows the app draws a choice in, and the form foot every
- * pushed edit ends on. Nothing is written here yet — the form's submit has nothing to send — so a
- * refused save and the patch it makes are the step that teaches the form to write.
+ * pushed edit ends on.
  */
 import { useState } from "react"
 
+import { Refusal } from "@/components/banner"
 import { PickGroup, PickRow } from "@/components/pick-row"
 import {
   FormActions,
@@ -25,10 +30,13 @@ import {
 } from "@/components/settings-chrome"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { updateRoutine } from "@/lib/cron"
 import type { Profile } from "@/lib/db"
 import type { CronJob, Skill } from "@/lib/hermes"
-import { draftOf, type RoutineDraft } from "@/lib/routine-form"
+import { draftOf, patchOf, problemOf, type RoutineDraft } from "@/lib/routine-form"
 import { useSkills } from "@/lib/skills"
+import { useUnsavedChanges } from "@/lib/unsaved"
+import { useRefusal } from "@/lib/use-refusal"
 
 /** The host's own bound on a routine's prompt, which the field's count is drawn against. */
 const MAX_PROMPT = 5_000
@@ -68,37 +76,43 @@ function skillsOffered(job: CronJob, known: Skill[]): Skill[] {
   return names.map((name) => described.get(name) ?? { name })
 }
 
-/** Whether the draft still says exactly what the job the form opened with says. */
-function unchanged(draft: RoutineDraft, opened: RoutineDraft): boolean {
-  const same = (one: string[], two: string[]) =>
-    one.length === two.length && one.every((name) => two.includes(name))
-  return (
-    draft.name === opened.name &&
-    draft.prompt === opened.prompt &&
-    draft.schedule === opened.schedule &&
-    draft.deliver === opened.deliver &&
-    same(draft.skills, opened.skills)
-  )
-}
-
 export function RoutineForm({
   profile,
   job,
   onLeave,
+  onSaved,
 }: {
   profile: Profile
   job: CronJob
   /** The form's way out: back onto the list the routine stands in. */
   onLeave: () => void
+  /**
+   * The job the host answered a save with, so the bar above this form names the routine as it now
+   * is rather than as it was read.
+   */
+  onSaved?: (job: CronJob) => void
 }) {
-  const opened = draftOf(job)
+  // The job the draft is measured against: the one the screen read, and then whatever a save landed
+  // on. Both the patch and the fields' opening values come from here, which is what makes Save go
+  // quiet once the host has answered.
+  const [base, setBase] = useState<CronJob>(job)
+  const opened = draftOf(base)
   const [draft, setDraft] = useState<RoutineDraft>(() => draftOf(job))
   const [picking, setPicking] = useState<"deliver" | "skills" | null>(null)
+  const [saving, setSaving] = useState(false)
+  const refusal = useRefusal(`${profile.id}:${job.id}`)
   // The bot's skills, read while the form is open: a save may offer one the routine doesn't hold yet,
   // and must never drop one it does.
   const skills = useSkills(profile, true)
   const known = skills.status === "ok" ? skills.skills : []
-  const offered = skillsOffered(job, known)
+  const offered = skillsOffered(base, known)
+
+  const patch = patchOf(draft, base)
+  const changed = Object.keys(patch).length > 0
+  // A blank name is the app's own refusal, and Save is quiet while it stands.
+  const problem = problemOf(draft)
+  // A back would throw the draft away, so the screen asks first — the bar's back and Android's own.
+  useUnsavedChanges(changed)
 
   const set =
     <K extends keyof RoutineDraft>(key: K) =>
@@ -113,6 +127,23 @@ export function RoutineForm({
         : [...current.skills, name],
     }))
 
+  /**
+   * Write what changed. The host's answer is the job the form now stands on: the draft is re-based
+   * onto it, so the reader sees the routine the host holds and Save is quiet again. A refusal draws
+   * the host's own sentence where the save was made and touches nothing the reader typed.
+   */
+  async function save() {
+    if (!changed || problem) return
+    setSaving(true)
+    await refusal.write("save the routine", async () => {
+      const written = await updateRoutine(profile, job.id, patch)
+      setBase(written)
+      setDraft(draftOf(written))
+      onSaved?.(written)
+    })
+    setSaving(false)
+  }
+
   const delivery = deliverChoices(opened.deliver)
   const deliverLabel =
     delivery.find((choice) => choice.id === draft.deliver)?.label ?? draft.deliver
@@ -122,7 +153,10 @@ export function RoutineForm({
     <form
       className={formColumnClass}
       data-routine-form
-      onSubmit={(event) => event.preventDefault()}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void save()
+      }}
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
@@ -139,6 +173,13 @@ export function RoutineForm({
             value={draft.name}
             onChange={(event) => set("name")(event.target.value)}
           />
+          {/* A name is the one thing a save can't do without, so the sentence stands where it is
+              typed rather than a Save that only quietly refuses. */}
+          {problem && (
+            <p data-name-problem className="px-1 text-xs text-destructive">
+              {problem}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -201,7 +242,8 @@ export function RoutineForm({
       </div>
 
       <FormFoot>
-        <FormActions onCancel={onLeave} disabled={unchanged(draft, opened)} />
+        <Refusal hold={refusal} className="mb-3" />
+        <FormActions onCancel={onLeave} disabled={!changed || Boolean(problem)} busy={saving} />
       </FormFoot>
 
       <PickSurface

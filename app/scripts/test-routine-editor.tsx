@@ -30,6 +30,7 @@ import {
   seedSettings,
   settle,
   text,
+  type,
   until,
   wordsOf,
 } from "./component-kit.tsx"
@@ -75,11 +76,22 @@ const SKILLS = [
   { name: "plan", description: "Write a plan first." },
 ]
 
+/** A write the app made, as the fake host saw it. */
+interface Written {
+  path: string
+  method: string
+  body: unknown
+}
+
+/** What the plugin's route answers to a save: the job it now holds, or the sentence it refuses with. */
+type SaveAnswer = { job: unknown } | { refusal: string }
+
 async function seedHost({
   bots = [BOT],
   jobs = [JOB],
   missing = false,
   features = [] as string[],
+  save = { job: JOB } as SaveAnswer,
 }: {
   bots?: (typeof BOT)[]
   jobs?: unknown[]
@@ -87,13 +99,25 @@ async function seedHost({
   missing?: boolean
   /** What the bot's plugin advertises. */
   features?: string[]
+  /** What the plugin's own update route answers — the save is the one write this screen makes. */
+  save?: SaveAnswer
 } = {}) {
   await seedSettings({ developer: true, activeProfileId: bots[0]?.id })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  const writes: Written[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
+    // The plugin's own door for an update: a POST, since a browser can't send a PATCH (`routines.py`).
+    if (url.pathname.endsWith("/plugins/gots/cron/jobs/job-morning")) {
+      writes.push({
+        path: url.pathname,
+        method: init?.method ?? "GET",
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      })
+      return "refusal" in save ? json({ error: save.refusal }, 400) : json({ job: save.job })
+    }
     if (url.pathname.endsWith("/api/jobs/job-morning"))
       return missing ? json({ error: "Job not found" }, 404) : json({ job: JOB })
     if (url.pathname.endsWith("/api/jobs")) return json({ jobs })
@@ -110,6 +134,7 @@ async function seedHost({
     if (url.pathname.endsWith("/capabilities")) return json({ features: {} })
     return json({})
   }) as typeof fetch
+  return writes
 }
 
 /** A routine's screen at the address its card's Edit opens. */
@@ -212,6 +237,67 @@ test("a routine that is gone says so, and leads back to the list", async () => {
     await click(buttonSaying("Back to routines"))
     await until(async () => path() === `/b/${BOT.id}/routines`, "the bot's routines")
     assert.ok(find("[data-list]"), "the list in the routine's place")
+  })
+})
+
+/**
+ * A save: the reader changes the prompt, presses Save, and only the prompt is written — through the
+ * plugin's own POST, since a browser can't send the PATCH Hermes's cron route takes. The job the
+ * host answers with is the one the draft is measured against from then on, so Save goes quiet.
+ */
+test("an edit sends only the fields the reader changed", async () => {
+  const prompt = "Read the tide table and say what moved overnight."
+  const writes = await seedHost({ save: { job: { ...JOB, prompt } } })
+  await mount(routineScreen(), async () => {
+    await until(async () => Boolean(field("routine-prompt")), "the routine's form")
+    assert.equal(save()?.hasAttribute("disabled"), true, "nothing was changed, so Save is quiet")
+
+    await type(field("routine-prompt"), prompt)
+    await until(async () => save()?.hasAttribute("disabled") === false, "Save to wake")
+    await click(save())
+
+    await until(async () => writes.length > 0, "the save's request")
+    assert.equal(
+      writes[0].path,
+      "/api/plugins/gots/cron/jobs/job-morning",
+      "the plugin's own route",
+    )
+    assert.equal(writes[0].method, "POST", "a POST, which a browser may send")
+    assert.deepEqual(writes[0].body, { prompt }, "the prompt, and no other key")
+    await until(async () => save()?.hasAttribute("disabled") === true, "the draft re-based onto it")
+    assert.equal(field("routine-prompt")?.value, prompt, "holding the job the host answered with")
+  })
+})
+
+/**
+ * A refusal: the host's own sentence is drawn on the form, above its actions, and every value stays
+ * exactly as the reader typed it — nothing of the draft is lost to a save that didn't land.
+ */
+test("a refusal keeps the form and says the host's sentence", async () => {
+  const prompt = "Read the tide table and say what moved overnight."
+  const writes = await seedHost({ save: { refusal: "Say when the routine runs." } })
+  await mount(routineScreen(), async () => {
+    await until(async () => Boolean(field("routine-prompt")), "the routine's form")
+    await type(field("routine-prompt"), prompt)
+    await click(save())
+
+    await until(async () => Boolean(find('[role="alert"]')), "the host's refusal")
+    assert.equal(writes.length, 1, "one write was made, as the reader asked")
+    assert.equal(
+      wordsOf(find('[role="alert"]')),
+      "Say when the routine runs.",
+      "the host's sentence, in its own words",
+    )
+    const notice = find('[role="alert"]')
+    const actions = find("[data-form-actions]")
+    assert.ok(
+      notice &&
+        actions &&
+        notice.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "drawn above the form's actions",
+    )
+    assert.equal(field("routine-prompt")?.value, prompt, "the draft as the reader left it")
+    assert.equal(save()?.hasAttribute("disabled"), false, "so the same Save can be pressed again")
   })
 })
 
