@@ -24,7 +24,6 @@ import { drawnWordsOf } from "@/chat-next/fold"
 import { opensOnChatNext } from "@/chat-next/route"
 import { labelOf } from "@/lib/bot-name"
 import {
-  conversationsOf,
   db,
   isReply,
   mainChatOf,
@@ -50,25 +49,22 @@ import { useBotLabels } from "@/lib/use-bot-labels"
  * asked for it, so every list leaves it out — and the read a badge is counted from is this one, so no
  * dot stands for it — while the chat still opens at its own address, which reads the record by id.
  *
- * The one order over the whole set is the order one bot's read has always answered — newest first,
- * ties by id descending, which is the order the `[profileId+updatedAt]` index is walked backwards in
- * — so a list of one bot is the set's single-element case and draws exactly what it drew before.
+ * **One walk** of the `updatedAt` index, backwards, answers the whole set: the index already holds the
+ * order every list draws — newest first, ties by id descending, since it orders equal clocks by
+ * primary key and the walk is reversed — so the set costs one read whatever the number of bots, and no
+ * second sort has to be trusted to agree with it. A list of one bot is the set's single-element case.
  */
 export async function readBotsChats(profileIds: readonly string[]): Promise<Conversation[]> {
-  const held = await Promise.all(
-    profileIds.map((profileId) =>
-      conversationsOf(profileId)
-        .reverse()
-        .filter((chat) => listsAsChat(chat) && !chat.hidden)
-        .toArray(),
-    ),
+  if (!profileIds.length) return []
+  const held = new Set(profileIds)
+  return (
+    db.conversations
+      .orderBy("updatedAt")
+      .reverse()
+      // The set and the two rules a row must pass are asked of each record as the walk reaches it.
+      .filter((chat) => held.has(chat.profileId) && listsAsChat(chat) && !chat.hidden)
+      .toArray()
   )
-  // One bot is the single-element case, and the index walk above has already answered its order —
-  // newest first, ties by id descending — so its list is handed back unsorted.
-  if (held.length === 1) return held[0] ?? []
-  return held
-    .flat()
-    .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
 }
 
 export function readBotChats(profileId: string): Promise<Conversation[]> {

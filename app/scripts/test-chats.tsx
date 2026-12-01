@@ -32,7 +32,8 @@ import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { AppRoutes } from "@/App"
-import { adoptAppearance, db, getSettings, saveSettings } from "@/lib/db"
+import { readBotChats, readBotsChats } from "@/lib/chat-rows"
+import { adoptAppearance, db, getSettings, saveSettings, type Conversation } from "@/lib/db"
 import { syncedAppearance } from "@/lib/sync"
 import { ChatsPage } from "@/routes/chats"
 
@@ -851,4 +852,88 @@ test("New chat picks a bot before it starts one", async () => {
     assert.equal(await db.conversations.count(), held, "a room is made by that screen, not here")
     assert.deepEqual(landed(), { bot: beta.id }, "with the bot picked carried to it")
   })
+})
+
+/**
+ * The reads `fn` makes of the conversations table, by the door it came through: one walk of the
+ * `updatedAt` index is `{ where: 0, orderBy: 1 }`, and a read per bot is one `where` each. The gates
+ * count the table's own doors rather than the rows, so the number is the work a list's read costs.
+ */
+async function conversationReads(fn: () => Promise<unknown>) {
+  const table = db.conversations
+  const count = { where: 0, orderBy: 0 }
+  const real = { where: table.where, orderBy: table.orderBy }
+  table.where = function (...args: unknown[]) {
+    count.where += 1
+    return (real.where as (...one: unknown[]) => unknown).apply(table, args)
+  } as typeof table.where
+  table.orderBy = function (...args: unknown[]) {
+    count.orderBy += 1
+    return (real.orderBy as (...one: unknown[]) => unknown).apply(table, args)
+  } as typeof table.orderBy
+  try {
+    await fn()
+  } finally {
+    Reflect.deleteProperty(table, "where")
+    Reflect.deleteProperty(table, "orderBy")
+  }
+  return count
+}
+
+test("the merged read is one walk of the index, and keeps the order it holds", async () => {
+  // Two bots' chats, one instant they share — the walk breaks the tie by id, descending, exactly as
+  // the sort it replaces did — and two records no list draws: a chat the host marked hidden, and a
+  // project session. The set's order is the index's, which is what lets one walk answer every bot.
+  await seed([
+    { id: "alpha-old", profileId: alpha.id, title: "Alpha old", at: 100 },
+    { id: "tie-alpha", profileId: alpha.id, title: "Alpha tie", at: 300 },
+    { id: "beta-new", profileId: beta.id, title: "Beta new", at: 400 },
+    { id: "tie-beta", profileId: beta.id, title: "Beta tie", at: 300 },
+  ])
+  await db.conversations.bulkPut([
+    {
+      id: "hidden",
+      profileId: beta.id,
+      title: "Worked in, unasked",
+      hermesSessionId: "gots-hidden",
+      hidden: true,
+      createdAt: 1,
+      updatedAt: 500,
+      changedAt: 1,
+    },
+    {
+      id: "session",
+      profileId: alpha.id,
+      projectId: "project-1",
+      title: "A session",
+      hermesSessionId: "gots-session",
+      createdAt: 1,
+      updatedAt: 450,
+      changedAt: 1,
+    },
+  ])
+  const order = (rows: readonly Conversation[]) => rows.map((row) => row.id)
+
+  let merged: Conversation[] = []
+  const reads = await conversationReads(async () => {
+    merged = await readBotsChats([alpha.id, beta.id])
+  })
+  assert.deepEqual(
+    order(merged),
+    ["beta-new", "tie-beta", "tie-alpha", "alpha-old"],
+    "newest first, a tie by id descending, and a hidden chat and a project session left out",
+  )
+  assert.deepEqual(
+    reads,
+    { where: 0, orderBy: 1 },
+    "one walk of the updatedAt index, not a read per bot",
+  )
+
+  // The single bot's read is the same order it answered before the merged one existed: the sidebar
+  // reads it live, so it takes the set's one-element case and nothing of its own.
+  assert.deepEqual(
+    order(await readBotChats(alpha.id)),
+    ["tie-alpha", "alpha-old"],
+    "one bot, exact",
+  )
 })
