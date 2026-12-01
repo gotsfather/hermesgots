@@ -29,6 +29,8 @@ while IFS= read -r file; do
     # The native project and the config that feeds it: the app's TypeScript alone is not a reason to
     # package an APK.
     app/android/* | app/capacitor.config.ts) native=true ;;
+    app/src/lib/version-compare.ts | app/src/lib/plugin-version.ts | app/package.json) app=true ci=true ;;
+    plugin/plugin.yaml) plugin=true ci=true ;;
     app/*) app=true ;;
     plugin/*) plugin=true ;;
     website/*) website=true ;;

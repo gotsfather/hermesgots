@@ -11,7 +11,9 @@
 // that already exists. docs/adr/0004-a-release-is-a-dated-tag-on-main.md is what this implements.
 import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
+import { compareVersions, versionParts } from "../../app/src/lib/version-compare.ts"
 
 const PLUGIN_INSTALL = "gotsfather/hermesgots/plugin"
 
@@ -33,18 +35,6 @@ export function previousRelease(tags, tag) {
   return earlier.length ? earlier[earlier.length - 1] : null
 }
 
-/**
- * The order versions install in — the Android build's version code, which is the order everything
- * here compares in: 1.2.3-beta.2 < 1.2.3 < 1.2.4-beta.1. A version nothing can read is null.
- */
-export function versionOrder(version) {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(String(version ?? "").trim())
-  if (!match) return null
-  const [, major, minor, patch, pre] = match
-  const stage = pre === undefined ? 99 : Math.min(98, Number(/[0-9]+$/.exec(pre)?.[0] ?? 0))
-  return Number(major) * 1000000 + Number(minor) * 10000 + Number(patch) * 100 + stage
-}
-
 /** What's wrong with a date, or null: the tag's shape, a real day, and not one yet to come. */
 function dateProblem(date, today) {
   if (!/^\d{4}\.\d{2}\.\d{2}$/.test(String(date ?? ""))) {
@@ -59,31 +49,34 @@ function dateProblem(date, today) {
   return null
 }
 
-/**
- * Whether an artifact that moved had its version bumped — and never downwards, which can't install.
- * A version nothing can read is a refusal too: a silent pass here is a gate that never runs.
- */
+/** Whether an artifact that moved had its version bumped; null when the record is consistent. */
 function versionProblem(kind, version, before) {
   const file = VERSION_FILE[kind]
-  const now = versionOrder(version)
-  if (now === null) {
+  const now = String(version ?? "")
+  if (versionParts(now) === null) {
     return (
       `${file}'s version (${version ?? "none"}) isn't one a release can read, and a release names ` +
       `every version it contains`
     )
   }
   if (before === undefined || before === null) return null
-  if (version === before) {
+  const order = compareVersions(now, String(before))
+  if (order === null) {
+    return (
+      `${file} goes forward from ${before}, which the last release carried and this gate can't read: ` +
+      `a comparison that can't be made is not a version that moved`
+    )
+  }
+  if (order === 0) {
     return (
       `${file} is still ${version}, which the last release carried: bump it — the ${kind} changed ` +
       `in this release, and a release publishes what moved`
     )
   }
-  const then = versionOrder(before)
-  if (then !== null && now < then) {
+  if (order < 0) {
     return (
-      `${file} goes backwards: ${version} where the last release carried ${before}. A build installs ` +
-      `over the one before it only if its version is higher`
+      `${file} goes backwards: ${version} where the last release carried ${before}. A release ` +
+      `records the version it publishes, and that record can't claim to be older than the one before it`
     )
   }
   return null
@@ -124,14 +117,14 @@ export function decideRelease(state) {
     : null
   if (pluginProblem) return refuse(pluginProblem)
 
-  // The one thing a release can get wrong by construction: an app that requires a plugin newer than
-  // the one going out with it, which the field would then meet as an out-of-date plugin warning.
-  const needs = versionOrder(state.minPluginVersion)
-  const have = versionOrder(state.pluginVersion)
-  if (needs !== null && have !== null && needs > have) {
+  const order = compareVersions(
+    String(state.pluginVersion ?? ""),
+    String(state.minPluginVersion ?? ""),
+  )
+  if (order !== null && order < 0) {
     return refuse(
       `the app needs plugin ${state.minPluginVersion} or newer — MIN_PLUGIN_VERSION in ` +
-        `app/src/lib/version.ts — and this release's plugin is ${state.pluginVersion}: the app would ` +
+        `app/src/lib/plugin-version.ts — and this release's plugin is ${state.pluginVersion}: the app would ` +
         `demand a plugin that doesn't exist at ${tag}. Raise plugin/plugin.yaml's version, or lower ` +
         `MIN_PLUGIN_VERSION`,
     )
@@ -176,7 +169,8 @@ export function releaseNotes(state) {
   if (moved.app) {
     lines.push(
       `| App | \`${versions.app}\` | published: a production deploy, at 15 of the team's credits |`,
-      `| Android | \`${versions.app}\`, version code ${versionOrder(versions.app)} | the signed release APK, attached below |`,
+      `| Android | \`${versions.app}\` | the signed release APK, attached below, which installs over ` +
+        `any older build |`,
     )
   } else {
     lines.push(`| App | \`${versions.app}\` | ${unchanged}: nothing published, and no APK built |`)
@@ -270,12 +264,28 @@ function outputs(pairs) {
   process.stdout.write(text)
 }
 
-function decide(args) {
+/** The app's floor, from the file this checkout owns; a checkout without it is a refusal. */
+async function pluginFloor() {
+  try {
+    const module = await import(pathToFileURL(resolve("app/src/lib/plugin-version.ts")).href)
+    return module.MIN_PLUGIN_VERSION
+  } catch (error) {
+    console.error(
+      "app/src/lib/plugin-version.ts cannot be read, so the app's plugin floor is unknown: " +
+        error.message.split("\n")[0],
+    )
+    process.exit(1)
+  }
+}
+
+async function decide(args) {
   const today = new Date().toISOString().slice(0, 10).replaceAll("-", ".")
   const date = typeof args.date === "string" ? args.date : today
   const tag = `v${date}`
   const tags = repoTags()
   const previousTag = previousRelease(tags, tag)
+
+  const minPluginVersion = await pluginFloor()
 
   const decision = decideRelease({
     date,
@@ -286,9 +296,7 @@ function decide(args) {
     moved: movedBetween(previousTag),
     appVersion: JSON.parse(readFileSync("app/package.json", "utf8")).version,
     pluginVersion: pluginVersionOf(readFileSync("plugin/plugin.yaml", "utf8")),
-    minPluginVersion: /MIN_PLUGIN_VERSION\s*=\s*"([^"]+)"/.exec(
-      readFileSync("app/src/lib/version.ts", "utf8"),
-    )?.[1],
+    minPluginVersion,
     previous: previousTag
       ? {
           tag: previousTag,
@@ -337,15 +345,34 @@ function describe(args) {
   }
   const previousTag = previousRelease(repoTags(), args.tag)
   const moved = movedBetween(previousTag, args.tag)
+  // The APK's name is the tag's own version. Only a release that moved the app builds one, so a tag
+  // whose package.json this can't read is still a release when nothing app-side moved.
+  let appVersion = ""
+  try {
+    appVersion = JSON.parse(git("show", `${args.tag}:app/package.json`)).version
+  } catch (error) {
+    if (moved.app) {
+      console.error(`${args.tag} carries no app/package.json a release can read: ${error.message.split("\n")[0]}`)
+      process.exit(1)
+    }
+  }
+  if (moved.app && versionParts(String(appVersion ?? "")) === null) {
+    console.error(
+      `app/package.json at ${args.tag} carries ${JSON.stringify(appVersion)}, which is not a version ` +
+        "like 0.1.0 or 0.1.0-beta.1",
+    )
+    process.exit(1)
+  }
   outputs({
     tag: args.tag,
     previous: previousTag ?? "",
     app: String(moved.app),
     plugin: String(moved.plugin),
+    app_version: appVersion,
   })
 }
 
-function main(argv) {
+async function main(argv) {
   const [mode, ...rest] = argv
   const args = {}
   for (let i = 0; i < rest.length; i++) {
@@ -363,4 +390,4 @@ function main(argv) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  main(process.argv.slice(2))
+  await main(process.argv.slice(2))

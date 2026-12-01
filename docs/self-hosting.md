@@ -104,7 +104,7 @@ The debug APK lands at `app/android/app/build/outputs/apk/debug/app-debug.apk`. 
 
 ### A release build
 
-Three things separate a release APK from a debug one: the build points at production, it is signed with a keystore you keep, and it carries a version code that increases so it installs over the last one.
+Three things separate a release APK from a debug one: the build points at production, it is signed with a keystore you keep, and it carries a version code no earlier build can outrank — both workflows stamp it from the build's own minute (`docs/adr/0182-a-builds-version-code-is-when-it-was-built.md`), which a number derived from the app's version could not promise.
 
 ```bash
 # Once: a keystore. Keep it; every future build has to use it to update in place.
@@ -112,23 +112,29 @@ keytool -genkeypair -v -keystore gots-release.jks -alias gots \
   -keyalg RSA -keysize 4096 -validity 10000
 
 cd app
-VITE_SITE_URL=https://your-site.example \
-ANDROID_VERSION_CODE=2 ANDROID_VERSION_NAME=0.1.0 \
-  pnpm build:android
+# The native build's web assets, pointed at production. Nothing here is a version: Gradle is what
+# stamps the APK, so the code and the name go on the command that runs it, below.
+VITE_SITE_URL=https://your-site.example pnpm build:android
 
 cd android
+# Gradle reads both of these off its own environment. A hand build has no CI to stamp its minute, so
+# it asks the same leaf CI asks, and `--print` prints the code with no workflow's `$GITHUB_ENV` to
+# fill. Without a code at all, Gradle's default of 1 installs over nothing already on the phone, so
+# outside a workflow the script refuses to run without `--print`.
+ANDROID_VERSION_CODE="$(node ../../.github/scripts/build-code.mjs --print)" \
+ANDROID_VERSION_NAME=0.1.0 \
 ANDROID_KEYSTORE_PATH="$PWD/../../gots-release.jks" \
 ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
   ./gradlew assembleRelease
 ```
 
-`app/android/app/build.gradle` signs a release build only when `ANDROID_KEYSTORE_PATH` is set; without it the APK comes out unsigned. The version code has to go up with every install; `app/package.json`'s `version` is what releases derive theirs from, and setting `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME` overrides it for a hand build.
+`app/android/app/build.gradle` signs a release build only when `ANDROID_KEYSTORE_PATH` is set; without it the APK comes out unsigned, and it takes the code and the name from `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME`. The code is when the build was made, not what it is a version of, and nothing derives one from the app's version: every build — a workflow's or yours — stamps the minute it was built, through the one leaf above (`docs/adr/0182-a-builds-version-code-is-when-it-was-built.md`), and a hand build names its own `ANDROID_VERSION_NAME`.
 
 `VITE_SITE_URL` is read only by the native build — the web app uses whatever origin served it — and it is what the APK uses to name your deployment when it links a bot.
 
 ### Building it in CI instead
 
-`.github/workflows/android-release.yml` builds a signed APK for a dated tag (`v2026.09.17`), and `.github/workflows/android.yml` builds one per push to main for the Firebase tester group. To use them in your fork, set these repository secrets and variables:
+`.github/workflows/android-release.yml` builds a signed APK for a dated tag (`v2026.09.17`), and `.github/workflows/android.yml` builds one per push to main for the Firebase tester group. Neither needs Firebase: a fork that sets no `FIREBASE_*` name still builds both APKs, publishes the release page and keeps the artifact, and the distribution to testers quietly reaches nobody. To use them in your fork, set these repository secrets and variables:
 
 | Name | Kind | For |
 | --- | --- | --- |
@@ -137,7 +143,8 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
 | `FIREBASE_GOOGLE_SERVICES` | secret | `google-services.json`, as JSON or base64 — without it the APK builds and has no Android push |
 | `FIREBASE_SERVICE_ACCOUNT` | secret | the same service account as on Netlify, for App Distribution |
 | `MEMENTO_SITE_URL` | variable | your site's address, passed to the build as `VITE_SITE_URL` (the name predates Gots; it is still what the workflows read) |
-| `FIREBASE_APP_ID`, `FIREBASE_TESTER_GROUPS` | variables | which Firebase app to distribute to, and to whom |
+| `FIREBASE_APP_ID`, `FIREBASE_TESTER_GROUPS` | variables | which Firebase app both channels distribute to — a fork that sets this instead of the optional `google-services` secret still distributes — and which group a merge's build reaches (default `testers`, filled in by `android.yml`'s own `env:`) |
+| `FIREBASE_RELEASE_TESTER_GROUPS` | variable | the testers group a release tag's signed APK reaches; the group must already exist in the Firebase project, since CI never creates one, and unset it means a release reaches no testers — the step still runs, and the distribution script says so and exits 0 |
 | `SENTRY_DSN` | variable | optional, crash reports |
 
 ## 4. Push notifications
@@ -168,4 +175,4 @@ A PWA on a desktop or an Android phone can also subscribe to browser push, which
 | A bot links, then shows as offline | The gateway wasn't restarted after the `.env` lines were written, so the API server isn't listening. |
 | Function answers 401 | The session expired, or the Android build's `VITE_SITE_URL` names a different site than the one you're signed in to. |
 | Nothing arrives on Android, web push works | `google-services.json` wasn't in the APK's build, or `FIREBASE_SERVICE_ACCOUNT` is unset, or the FCM registration hasn't happened yet (it happens at app start). |
-| An APK won't install over the last one | Its version code didn't increase. |
+| An APK won't install over the last one | The build already on the phone is newer — its minute is later — or this APK was built outside a workflow with no code at all, so it carries Gradle's default of 1 and installs over nothing already there. |

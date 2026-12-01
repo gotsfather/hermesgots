@@ -13,7 +13,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
-import { MIN_PLUGIN_VERSION } from "@/lib/version"
+import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { SettingsPage } from "@/routes/settings"
 import {
   Path,

@@ -1,5 +1,7 @@
 # A release is a dated tag on main, and the tag publishes what moved
 
+**Superseded on one point by [ADR 0182](0182-a-builds-version-code-is-when-it-was-built.md)** (2026-11-30): a build's version code is the minute it was built rather than a number derived from the app's version. Everything here that argued install-over from a version — the second paragraph, check 2 and one considered option — now reads as the rule that stands: a release's record must not claim to be older than the one before it, and the APK's install order is its build minute. The rest of this — the dated tag, the publishes, the checks — stands.
+
 A release is an annotated dated tag on `main`'s head — `v2026.09.17` — cut by
 `.github/workflows/release.yml`, dispatched with the date (defaulting to today). The workflow runs the
 release's checks first and only creates and pushes the tag when they pass, so a tag cannot exist
@@ -26,6 +28,11 @@ code path, and a release re-verifies the commit it names. The candidate stays wh
 the newest merge's unpublished branch deploy, which is what testers install and what the tester APKs
 point at.
 
+A release's signed APK is also uploaded to the testers group named by the repository variable
+`FIREBASE_RELEASE_TESTER_GROUPS`, and to no group at all when that is unset — a release reaches its own
+testers rather than the merge channel's default group, and a fork that names no group still releases. The
+group has to exist in the Firebase project already: nothing here creates one.
+
 Nobody deploys the plugin, because its owner installs it:
 `hermes plugins install gotsfather/hermesgots/plugin --ref v2026.09.17` installs the plugin at a
 release, and the installer records the ref it checked out. A release is also what the plugin's version
@@ -37,8 +44,8 @@ in the release notes refers to.
    would ship an app demanding a plugin it doesn't contain.
 2. An artifact whose code moved since the previous release hasn't had its version bumped
    (`app/package.json` for `app/**`, `plugin/plugin.yaml` for `plugin/**`), and never downwards: a
-   build installs over the one before it only if its version is higher. For the app this is also
-   what keeps the APK's version code increasing.
+   release's record must not claim to be older than the one before it. The APK's install order is not
+   this number's to keep — that is the build's own minute (ADR 0182).
 3. The dated tag already exists.
 4. The date isn't a date — not `YYYY.MM.DD`, not a day a calendar has, or one still in the future,
    where a typo'd year would otherwise tag a release that hasn't happened.
@@ -53,9 +60,10 @@ human-facing warning about an out-of-date plugin. The release adds the one check
 
 ## Considered options
 
-- **One version shared by app, plugin and website** (the date, in all three). Rejected: the Android
-  build's version code and install-over rule need the app's own monotonic number, the website is
-  neither deployed nor installed by version, and it would make every release a major bump for no
+- **One version shared by app, plugin and website** (the date, in all three). Rejected: the app's
+  version is a record of what a release contains, and one shared date would say less than that; the
+  APK's install order is its own build minute rather than any version (ADR 0182); the website is
+  neither deployed nor installed by version; and it would make every release a major bump for no
   reader's benefit.
 - **A static `release` tag that moves**, alongside the dated ones. Rejected: a tag that moves can't be
   fetched reproducibly — two people fetching it on different days get different code, and pins and

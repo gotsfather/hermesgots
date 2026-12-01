@@ -76,7 +76,10 @@ jobs:
         run: |
           date="$DATE"
           [ -n "$date" ] || date=$(date -u +%Y.%m.%d)
-          node .github/scripts/release.mjs decide \
+          # `--experimental-strip-types` for the same reason the app's `test:unit` passes it: the
+          # decision imports the app's own `.ts` version grammar, which a runner older than Node
+          # 22.18 refuses to load without the flag.
+          node --experimental-strip-types .github/scripts/release.mjs decide \
             --date "$date" \
             --site-url "${{ vars.MEMENTO_SITE_URL }}" \
             --notes "$RUNNER_TEMP/release-notes.md"
