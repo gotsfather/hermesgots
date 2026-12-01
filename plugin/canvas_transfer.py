@@ -41,30 +41,22 @@ INSTALLED = "Installed from the Gallery."
 _DATA_OPEN = ',"data":['
 
 
-def _version_tuple(value: Any) -> Optional[Tuple[int, ...]]:
+def version_tuple(value: Any) -> Optional[Tuple[int, ...]]:
+    """A version as ``(major, minor, patch)``, or None where it doesn't read as one."""
     if not isinstance(value, str):
         return None
     found = re.match(r"^(\d+)\.(\d+)\.(\d+)", value.strip())
     return tuple(int(part) for part in found.groups()) if found else None
 
 
-def _past(ahead: Any, held: Any) -> Optional[bool]:
-    """Whether version ``ahead`` is past ``held``, or None where either isn't a number to compare."""
-    first, second = _version_tuple(ahead), _version_tuple(held)
-    return first > second if first and second else None
-
-
 def needs_newer(requires: Any, plugin_version: str) -> Optional[str]:
-    """The plugin version ``requires`` names where it is newer than this host's, else None."""
-    return requires.strip() if _past(requires, plugin_version) else None
+    """The plugin version ``requires`` names where it is newer than this host's, else None.
 
-
-def is_newer(latest: str, current: str) -> bool:
-    """Whether a store's ``latest`` version is past ``current``: by number where both read as one,
-    and otherwise wherever they differ, since the store refuses a changed package that keeps its
-    version."""
-    past = _past(latest, current)
-    return latest != current if past is None else past
+    A requirement that doesn't read as a version is never newer: it names no version this host can
+    be behind.
+    """
+    needed, held = version_tuple(requires), version_tuple(plugin_version)
+    return requires.strip() if needed and held and needed > held else None
 
 
 def _megabytes(size: int) -> str:
@@ -242,15 +234,16 @@ def import_(
     bot_id: Optional[str],
     package: Any,
     plugin_version: str,
-    source: Optional[Dict[str, Any]] = None,
+    source: Optional[canvases.GallerySource] = None,
+    summary: str = IMPORTED,
 ) -> Dict[str, Any]:
     """A canvas from a package, marked foreign, at version 1. No run is queued.
 
-    ``source`` is where a Gallery canvas came from (``gallery.install``), kept on its record so an
-    update can be offered; a file brought in has none.
-
-    A cap only the store can judge — the canvas's data, its folder — is broken after the canvas is
-    made, so it takes everything back, chat included: a refused import leaves no canvas behind.
+    ``source`` is where a Gallery canvas came from (``gallery.install``), kept on its record and on
+    its first version so an update can be offered and then undone; a file brought in has none, and
+    says so in ``summary``. A cap only the store can judge — the canvas's data, its folder — is
+    broken after the canvas is made, so it takes everything back, chat included: a refused import
+    leaves no canvas behind.
     """
     parts = read(package, plugin_version)
     found = canvases.admit(
@@ -269,7 +262,10 @@ def import_(
             canvas_id,
             html=parts["html"],
             tools=parts["tools"],
-            fields={"summary": INSTALLED if source else IMPORTED},
+            fields={
+                "summary": summary,
+                **({"store_version": source["version"]} if source else {}),
+            },
             image=parts["image"],
         )
         if parts["memory"]:

@@ -114,8 +114,10 @@ logger = logging.getLogger(__name__)
 # the old pair and their index go. The take's audio folder moves with them: what a store left under
 # `plugin-data/gots/rambles/` becomes `plugin-data/gots/takes/`, which is where a take's bytes live.
 # 90 keeps where a Gallery canvas came from (`gallery.py`'s `source`) and the version an update
-# wrote in the lane (`canvas_builds.updated_to`): two columns, empty for every row an older store holds.
-SCHEMA_VERSION = 90
+# wrote in the lane (`canvas_builds.updated_to`): two columns, empty for every row an older store
+# holds. 91 keeps the store version each page came from (`canvas_versions.store_version`), so an
+# undo puts the record's source back with the page it restores.
+SCHEMA_VERSION = 91
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1301,13 +1303,22 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         if "foreign_page" not in canvas_columns:
             conn.execute("ALTER TABLE canvases ADD COLUMN foreign_page INTEGER NOT NULL DEFAULT 0")
         # v90: where a Gallery canvas came from — the store, its slug, version and commit as JSON —
-        # so an update can be offered and applied (gallery.py), and the version an update wrote in
-        # the lane. Read by the column, as v87 is.
+        # so an update can be offered and applied (gallery.py). Read by the column, as v87 is.
         if "source" not in canvas_columns:
             conn.execute("ALTER TABLE canvases ADD COLUMN source TEXT")
+        # v91: the store version a page came from, written with the page, so an undo of a Gallery
+        # update puts `source` back with the page it restores (canvases.py `_restore`); and what a
+        # lane row is, so "this version took no session" is a fact rather than an empty string.
+        version_columns = {row[1] for row in conn.execute("PRAGMA table_info(canvas_versions)")}
+        if "store_version" not in version_columns:
+            conn.execute("ALTER TABLE canvas_versions ADD COLUMN store_version TEXT")
         build_columns = {row[1] for row in conn.execute("PRAGMA table_info(canvas_builds)")}
-        if build_columns and "updated_to" not in build_columns:
+        if "updated_to" not in build_columns:
             conn.execute("ALTER TABLE canvas_builds ADD COLUMN updated_to TEXT")
+        if "kind" not in build_columns:
+            conn.execute(
+                "ALTER TABLE canvas_builds ADD COLUMN kind TEXT NOT NULL DEFAULT 'build'"
+            )
         # v61: the data a canvas keeps, one row per document of one collection. `value` is the
         # document as JSON and `at` is the host's clock when it was written, since the page owns the
         # data and a device's copy is only the page it was drawn from. No version or undo reads or

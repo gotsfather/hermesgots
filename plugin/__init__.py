@@ -4132,7 +4132,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 builds=body.get("builds") is True,
             )
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         # The run is the queue's to start, and the request that made the canvas follows it so the
         # first turn runs with the app closed; a failure here is not the canvas's.
         try:
@@ -4162,7 +4162,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 read, store_path(), request.match_info["canvas_id"], *args
             )
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         return web.json_response({"object": kind, **({key: found} if key else found)})
 
     async def get_canvas(request: "web.Request") -> "web.Response":
@@ -4193,7 +4193,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 builds.listing, store_path(), request.match_info["canvas_id"]
             )
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         return web.json_response({"object": "gots.canvas.builds", "builds": rows})
 
     async def canvas_data(request: "web.Request") -> "web.Response":
@@ -4282,7 +4282,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         try:
             found = await asyncio.to_thread(builds.approve, store_path(), canvas_id)
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         if found is None:
             return _error(web, "There is no such canvas.", 404)
         session = found["session_id"]
@@ -4309,7 +4309,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         try:
             found = await asyncio.to_thread(builds.stop, store_path(), request.match_info["canvas_id"])
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         if found is None:
             return _error(web, "There is no such canvas.", 404)
         return web.json_response({"object": "gots.canvas.build", "build": found})
@@ -4350,7 +4350,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 request.query.get("data") == "1",
             )
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         return web.Response(body=body, content_type="application/json", charset="utf-8")
 
     async def import_canvas(request: "web.Request") -> "web.Response":
@@ -4379,7 +4379,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 plugin_version=VERSION,
             )
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         unmet: Optional[list] = []
         if found.get("tools"):
             # The servers of the profile this request is scoped to, which is the store the canvas
@@ -4404,7 +4404,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         try:
             found = await asyncio.to_thread(gallery.listing, VERSION)
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         return web.json_response({"object": "gots.gallery", **found})
 
     async def gallery_install(request: "web.Request") -> "web.Response":
@@ -4424,7 +4424,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 plugin_version=VERSION,
             )
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         return web.json_response({"object": "gots.canvas", "canvas": found}, status=201)
 
     async def delete_canvas(request: "web.Request") -> "web.Response":
@@ -4441,7 +4441,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 db=await session_db(),
             )
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         return web.json_response({"object": "gots.canvas.deleted", **found})
 
     # One table of act locks per wiring: a lock is one server's, held in the thread the call runs
@@ -4549,7 +4549,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 canvases.grant, path, canvas_id, body.get("tool"), body.get("allow")
             )
         except canvases.CanvasError as error:
-            return _error(web, str(error), error.status)
+            return _error(web, str(error), error.status, error.code)
         return web.json_response(
             {
                 "object": "gots.canvas.grant",

@@ -266,10 +266,6 @@ export interface CanvasRestoreRow {
   at: number
 }
 
-/**
- * A Gallery update in the lane (ADR 0181): the version it made and the store's version it took. Like
- * a restore it took no request and ran no session.
- */
 export interface CanvasUpdateRow {
   kind: "update"
   id: string
@@ -278,7 +274,6 @@ export interface CanvasUpdateRow {
   at: number
 }
 
-/** A row of a canvas's lane: a build, a restore or a Gallery update. */
 export type CanvasLaneRow = CanvasBuildRow | CanvasRestoreRow | CanvasUpdateRow
 
 function stepsOf(raw: unknown): CanvasBuildStep[] | undefined {
@@ -515,18 +510,17 @@ export interface CanvasSource {
   store: string
   slug: string
   version: string
-  commit: string
+  /** The commit the package was checked at. Provenance, not a rule: a host that omits it still
+   * says where the canvas came from. */
+  commit?: string
 }
 
 function sourceOf(raw: unknown): CanvasSource | undefined {
   if (!raw || typeof raw !== "object") return undefined
   const { store, slug, version, commit } = raw as Record<string, unknown>
-  return typeof store === "string" &&
-    typeof slug === "string" &&
-    typeof version === "string" &&
-    typeof commit === "string"
-    ? { store, slug, version, commit }
-    : undefined
+  if (typeof store !== "string" || typeof slug !== "string" || typeof version !== "string")
+    return undefined
+  return { store, slug, version, ...(typeof commit === "string" ? { commit } : {}) }
 }
 
 /** The open build a host's read answers, or nothing for a canvas with no build going. */
@@ -891,6 +885,19 @@ export async function checkGalleryUpdate(
  */
 export async function updateFromGallery(id: string) {
   return readInto(id, (profile, canvasId) => updateCanvasFromGallery(profile, canvasId))
+}
+
+/**
+ * Whether a refused update says the store has nothing to offer any more — this canvas is already
+ * that version, or the store no longer lists it — rather than something that may clear: a build
+ * working, another device mid-press, a host that didn't answer. The plugin names both with a code,
+ * so the screen reads the word rather than the sentence.
+ */
+export function updateClosed(failure: unknown) {
+  return (
+    failure instanceof HermesError &&
+    (failure.code === "canvas_update_latest" || failure.code === "canvas_update_unlisted")
+  )
 }
 
 /** One kept version, for the read-only preview; the host's own words where it no longer keeps one. */

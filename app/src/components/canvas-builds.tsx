@@ -16,8 +16,7 @@ import {
   laneSteps,
   phaseWord,
   pulsing,
-  restoreWords,
-  updateWords,
+  versionWords,
   rowWords,
   stepsWords,
   visitInProgress,
@@ -245,11 +244,6 @@ function CurrentTag() {
   )
 }
 
-/**
- * A restore or a Gallery update is a line rather than a card: it took no request and ran no session,
- * so there is no build to show, only the version it made — which carries the Current mark while it
- * is drawn.
- */
 function VersionLine({
   row,
   current,
@@ -260,9 +254,9 @@ function VersionLine({
   return (
     <SystemLine className={cn(REPLY_EDGE, "py-1")}>
       {row.kind === "restore" ? (
-        <span data-canvas-restore={row.restoredFrom}>{restoreWords(row)}</span>
+        <span data-canvas-restore={row.restoredFrom}>{versionWords(row)}</span>
       ) : (
-        <span data-canvas-update-line={row.updatedTo}>{updateWords(row)}</span>
+        <span data-canvas-update-line={row.updatedTo}>{versionWords(row)}</span>
       )}
       {current ? (
         <>

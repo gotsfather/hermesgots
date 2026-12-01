@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 from plugin import builds, canvas_transfer, canvases, gallery
+from plugin.store import connect
 from plugin.tests import test_canvases as base
 
 ROOT = "https://store.test/raw"
@@ -59,7 +60,7 @@ class GalleryTest(unittest.TestCase):
         rooted.start()
         self.addCleanup(rooted.stop)
 
-    def get(self, url: str, cap: int) -> bytes:
+    def get(self, url: str, cap: int, timeout: float = 0) -> bytes:
         self.asked.append(url)
         if url not in self.files:
             raise canvases.CanvasError("The Gallery doesn't have that file any more.", 404)
@@ -197,7 +198,6 @@ class GalleryTest(unittest.TestCase):
         return gallery.install(self.path, bot_id="bot-1", slug="habit-tracker", plugin_version=VERSION)
 
     def republish(self, version: str, **over) -> None:
-        """The store moved on: a new commit whose index lists ``version`` with a changed page."""
         page = base.DOCUMENT.replace("</body>", "<p>v2</p></body>")
         raw = json.dumps(package(page={"html": page, "tools": []})).encode()
         row = entry(raw, version=version, **over)
@@ -207,6 +207,19 @@ class GalleryTest(unittest.TestCase):
         ).encode()
         self.files[f"{ROOT}/{commit}/{row['path']}"] = raw
         gallery.forget()
+
+    def open_build(self, canvas_id: str) -> None:
+        """A build the host is working on, as a press during one finds it."""
+        conn = connect(self.path)
+        try:
+            conn.execute(
+                "INSERT INTO canvas_builds (id, canvas_id, session_id, phase, requests, at,"
+                " created_at) VALUES ('b-open', ?, 'canvas-b-open', 'building', '[]', 9, 5)",
+                (canvas_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
     def test_an_install_records_where_the_canvas_came_from(self) -> None:
         made = self.install()
@@ -267,10 +280,52 @@ class GalleryTest(unittest.TestCase):
         self.assertEqual(caught.exception.status, 409)
 
     def test_newer_reads_numbers_and_falls_back_to_difference(self) -> None:
-        self.assertTrue(canvas_transfer.is_newer("1.10.0", "1.9.0"))
-        self.assertFalse(canvas_transfer.is_newer("1.0.0", "1.0.0"))
-        self.assertFalse(canvas_transfer.is_newer("0.9.0", "1.0.0"))
-        self.assertTrue(canvas_transfer.is_newer("spring", "winter"))
+        self.assertTrue(gallery.is_newer("1.10.0", "1.9.0"))
+        self.assertFalse(gallery.is_newer("1.0.0", "1.0.0"))
+        self.assertFalse(gallery.is_newer("0.9.0", "1.0.0"))
+        self.assertTrue(gallery.is_newer("spring", "winter"))
+
+    def test_an_undo_puts_the_record_back_with_the_page(self) -> None:
+        """Undo takes the update back, so the store's offer has to come back with it (ADR 0181)."""
+        made = self.install()
+        self.republish("1.1.0")
+        gallery.update(self.path, made["id"], VERSION)
+        self.assertEqual(canvases.source(self.path, made["id"])["version"], "1.1.0")
+        canvases.undo(self.path, made["id"], documents=False)
+        self.assertEqual(canvases.source(self.path, made["id"])["version"], "1.0.0")
+        self.assertEqual(gallery.check(self.path, made["id"], VERSION)["latest"], "1.1.0")
+
+    def test_an_update_is_refused_while_a_build_is_open(self) -> None:
+        made = self.install()
+        self.republish("1.1.0")
+        self.open_build(made["id"])
+        asked = len(self.asked)
+        with self.assertRaises(canvases.CanvasError) as caught:
+            gallery.update(self.path, made["id"], VERSION)
+        self.assertEqual(caught.exception.status, 409)
+        self.assertIn("build", str(caught.exception))
+        self.assertEqual(
+            [url for url in self.asked[asked:] if "package" in url],
+            [],
+            "a press that cannot land fetches no bytes",
+        )
+        self.assertEqual(canvases.record(self.path, made["id"])["version"], 1)
+
+    def test_an_update_the_record_moved_under_is_refused(self) -> None:
+        """The compare-and-set: two devices pressing at once must not both land."""
+        made = self.install()
+        source = canvases.source(self.path, made["id"])
+        with self.assertRaises(canvases.CanvasError) as caught:
+            canvases.take_update(
+                self.path,
+                made["id"],
+                html=base.DOCUMENT,
+                tools=[],
+                source={**source, "version": "9.9.9"},
+                expected={**source, "version": "0.0.1"},
+            )
+        self.assertEqual(caught.exception.status, 409)
+        self.assertEqual(canvases.record(self.path, made["id"])["version"], 1)
 
     def test_a_needed_plugin_is_refused_in_words_that_fit_install_and_update_alike(self) -> None:
         made = self.install()

@@ -64,7 +64,7 @@ CI (`.github/workflows/tests.yml`) runs the plugin tests (`python3 -m unittest d
 ```
 
 - Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
-- Scopes, when they help: `chat`, `settings`, `bots`, `hermes`, `db`, `pwa`, `ui`, `deps`.
+- Scopes, when they help: `chat`, `settings`, `bots`, `hermes`, `db`, `pwa`, `ui`, `deps`, `canvas`, `plugin`.
 - Breaking changes: put `!` after the type or scope (e.g. `feat(db)!: ...`) and add a `BREAKING CHANGE:` footer.
 - Keep the summary line to 72 characters or fewer.
 - Use one logical change per commit.

@@ -610,8 +610,7 @@ function CanvasPagePane({
   previewing,
   onTrust,
   trustHold,
-  updates,
-  hostPlugin,
+  gallery,
 }: {
   /** A kept version drawn in the current one's place, and the bar that leads back from it. */
   previewing?: {
@@ -639,9 +638,9 @@ function CanvasPagePane({
   onTrust: () => Promise<unknown>
   /** The page's own refusal, which a trust the host refused is held in. */
   trustHold: RefusalHold
-  updates: boolean
-  /** The plugin version the bot's host runs, which a version's need of a newer one is judged by. */
-  hostPlugin: string | null
+  /** Whether this bot advertises Gallery updates, and the plugin version it runs — which a
+   * version's need of a newer one is judged by. */
+  gallery: { updates: boolean; plugin: string | null }
 }) {
   // The page that isn't there yet says which of the three it is: the bot has not written the first
   // version — the only state in which a canvas has no page at all — this screen is still reading the
@@ -686,9 +685,9 @@ function CanvasPagePane({
       {canvas?.source && !missing ? (
         <GalleryUpdateBanner
           canvas={canvas}
-          enabled={updates && !previewing && !awayNow}
-          plugin={hostPlugin}
-          hold={trustHold}
+          enabled={gallery.updates && !previewing && !awayNow}
+          plugin={gallery.plugin}
+          refusal={trustHold}
         />
       ) : null}
       {missing ? (
@@ -1114,8 +1113,7 @@ export function CanvasView() {
           : {})}
         onTrust={() => updateCanvas(id, { foreign: false })}
         trustHold={refusal}
-        updates={updatable}
-        hostPlugin={hostPlugin}
+        gallery={{ updates: updatable, plugin: hostPlugin }}
       />
 
       <CanvasConsentDialog

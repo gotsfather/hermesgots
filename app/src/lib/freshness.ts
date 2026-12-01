@@ -55,6 +55,11 @@ export const PROBE_TIMEOUT_MS = 120_000
 export const MCP_ACCESS_MS = 40_000
 /** A plugin that lacks a route (an older one) is left alone this long before it's asked again. */
 export const MISSING_ROUTE_MS = 5 * 60_000
+/**
+ * How often an installed Gallery canvas asks its host whether the store has moved on. The answer is
+ * one read of the index the Gallery list already keeps, so it costs the store nothing at this pace.
+ */
+export const GALLERY_CHECK_MS = 5 * 60_000
 
 /**
  * How long the account documents stay fresh after they were last read and written: Netlify is the

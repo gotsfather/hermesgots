@@ -32,8 +32,10 @@ interface Host {
   installed: string
   latest: string
   needs?: string
-  /** The host refuses the update in these words, as it does for a fact that is gone. */
-  refuse?: string
+  /** Whether the store still lists this canvas (`listed` false: it was renamed or dropped). */
+  listed?: boolean
+  /** The host refuses the update in these words, and with this code where it names one. */
+  refuse?: { message: string; code?: string }
   version: number
   checks: number
   updates: number
@@ -66,21 +68,25 @@ const canvas = (host: Host, id: string) => ({
 function serve(host: Host, id: string) {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
-    if (url.pathname.endsWith("/info")) return json({ version: "0.131.0", features: host.features })
+    if (url.pathname.endsWith("/info")) return json({ version: "0.132.0", features: host.features })
     if (url.pathname.endsWith(`/canvases/${id}/update`)) {
       if (init?.method === "POST") {
         host.updates += 1
-        if (host.refuse) return json({ error: { message: host.refuse } }, 409)
+        if (host.refuse)
+          return json(
+            { error: { message: host.refuse.message, ...(host.refuse.code ? { code: host.refuse.code } : {}) } },
+            409,
+          )
         host.installed = host.latest
         host.version += 1
         return json({ object: "gots.canvas", canvas: canvas(host, id) })
       }
       host.checks += 1
-      const moved = host.latest !== host.installed
+      const moved = (host.listed ?? true) && host.latest !== host.installed
       return json({
         object: "gots.canvas_update",
         current: host.installed,
-        listed: true,
+        listed: host.listed ?? true,
         ...(moved ? { latest: host.latest } : {}),
         ...(moved && host.needs ? { needs: host.needs } : {}),
       })
@@ -166,9 +172,11 @@ test(
 )
 
 test(
-  "an update the host refuses takes the notice away rather than offering it again",
+  "an update refused for a fact that is gone takes the notice away",
   atWidth(390, async () => {
-    const held = host({ refuse: "This canvas is already version 1.1.0." })
+    const held = host({
+      refuse: { message: "This canvas is already version 1.1.0.", code: "canvas_update_latest" },
+    })
     serve(held, "g-refused")
     await seed("canvas-gallery-update-refused")
     await mount(screen("g-refused"), async () => {
@@ -177,6 +185,42 @@ test(
       await until(() => held.updates === 1, "the update to be asked for")
       await until(() => find("[data-canvas-update-notice]") === null, "the notice to go")
       assert.equal(held.version, 1, "nothing was written")
+    })
+  }),
+)
+
+test(
+  "an update refused for something that may clear keeps the notice",
+  atWidth(390, async () => {
+    const held = host({
+      refuse: { message: "A build is working on this canvas. Update it once the build has finished." },
+    })
+    serve(held, "g-busy")
+    await seed("canvas-gallery-update-busy")
+    await mount(screen("g-busy"), async () => {
+      await until(() => find('[data-canvas-update-notice="1.1.0"]') !== null, "the notice")
+      await click(find("[data-canvas-update]"))
+      await until(() => held.updates === 1, "the update to be asked for")
+      await settle()
+      assert.ok(find('[data-canvas-update-notice="1.1.0"]'), "the offer is still there")
+      assert.equal(held.version, 1, "nothing was written")
+    })
+  }),
+)
+
+test(
+  "a canvas the store no longer lists says so with nothing to press",
+  atWidth(390, async () => {
+    const held = host({ listed: false })
+    serve(held, "g-unlisted")
+    await seed("canvas-gallery-update-unlisted")
+    await mount(screen("g-unlisted"), async () => {
+      await until(() => find('[data-canvas-update-notice="unlisted"]') !== null, "the notice")
+      assert.match(
+        find("[data-canvas-update-notice]")!.textContent ?? "",
+        /no longer in the Gallery/,
+      )
+      assert.ok(missing("[data-canvas-update]"), "no Update to press")
     })
   }),
 )
