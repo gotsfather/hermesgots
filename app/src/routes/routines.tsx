@@ -22,10 +22,16 @@ import { Spinner } from "@/components/ui/spinner"
 import {
   HISTORY_LENGTH,
   PluginMissingError,
+  controlJob,
+  isFailing,
+  isPaused,
+  refusalWords,
+  routineState,
   runRowOf,
   syncCron,
   type CronRun,
   type CronState,
+  type RoutineTone,
 } from "@/lib/cron"
 import { db, conversationsOf, getActiveProfile, type Conversation, type Profile } from "@/lib/db"
 import { listPathOf, UNNAMED, useChatLead } from "@/lib/chat-lead"
@@ -35,7 +41,7 @@ import { useNav } from "@/lib/nav"
 import { usePoll } from "@/lib/poll"
 import { formatDuration, formatRelative } from "@/lib/format"
 import { describeSchedule } from "@/lib/schedule"
-import { HermesError, controlCronJob, type CronJob } from "@/lib/hermes"
+import type { CronJob } from "@/lib/hermes"
 import { HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
 import { INSTALL_PLUGIN } from "@/lib/repo"
 import { tell } from "@/lib/tell"
@@ -76,6 +82,49 @@ export function RoutinesPage() {
   usePoll(() => setPollTick((n) => n + 1), LIST_MS, [], { immediate: false, onShow: false })
   // Coming back reads everything, not just what's due.
   usePoll(refresh, false, [], { immediate: false })
+
+  // The read lives here, above the bar and the list, because the bar's own actions will have to know
+  // what it answered; the list is handed what it draws. It is held with the bot it was read for, so
+  // one bot's jobs can never stand in for another's while the next read is out.
+  const [read, setRead] = useState<RoutineRead>()
+  const [ownTick, setOwnTick] = useState(0)
+  const live = useLive(bot)
+  const cronTick = useChanges("cron", bot)
+  const timedTick = live ? Math.floor(pollTick / (SAFETY_MS / LIST_MS)) : pollTick
+
+  useEffect(() => {
+    const reading = bot
+    if (!reading) return
+    let cancelled = false
+    syncCron(reading)
+      .then((cron) => {
+        if (cancelled) return
+        setRead({
+          profileId: reading.id,
+          cron,
+          syncedAt: Date.now(),
+          error: null,
+          pluginMissing: false,
+        })
+      })
+      .catch((reason) => {
+        if (cancelled) return
+        // A refresh that failed leaves the jobs it last read on the page, as it always has.
+        setRead((last) => ({
+          profileId: reading.id,
+          cron: last?.profileId === reading.id ? last.cron : undefined,
+          syncedAt: last?.profileId === reading.id ? last.syncedAt : 0,
+          error: refusalWords(reason, MISSING_JOBS),
+          pluginMissing: reason instanceof PluginMissingError,
+        }))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [bot, tick, ownTick, timedTick, cronTick])
+
+  const resync = useCallback(() => setOwnTick((n) => n + 1), [])
+  const drawn = read?.profileId === bot?.id ? read : undefined
 
   if (bot === undefined) return null
   // A bot that is gone — deleted here or on another device — lands home rather than on a page it
@@ -121,7 +170,7 @@ export function RoutinesPage() {
       <div
         className={cn(PAGE_BODY, "flex flex-col gap-3 pb-[max(2rem,env(safe-area-inset-bottom))]")}
       >
-        <BotRoutines profile={bot} tick={tick} pollTick={pollTick} filter={filter} />
+        <BotRoutines profile={bot} read={drawn} filter={filter} onChanged={resync} />
       </div>
     </div>
   )
@@ -137,13 +186,22 @@ export function RoutinesHome() {
   return active ? <Navigate to={botRoutinesPath(active.id)} replace /> : <Navigate to="/" replace />
 }
 
-function describeError(error: unknown) {
-  if (error instanceof HermesError) {
-    if (error.status === 501) return "Cron isn't available on this Hermes server."
-    if (error.status === 404) return "This Hermes version can't list routines yet."
-    return error.message
-  }
-  return error instanceof Error ? error.message : "Couldn't load routines."
+/**
+ * What the list says when Hermes's cron routes are not on the host at all: the sentence a 404 is
+ * drawn in, supplied by the caller that knows what the missing route meant.
+ */
+const MISSING_JOBS = "This Hermes version can't list routines yet."
+
+/** One read of a bot's routines, held with the bot it was read for. */
+interface RoutineRead {
+  profileId: string
+  cron?: CronState
+  /** When the jobs were fetched; relative times count from it. */
+  syncedAt: number
+  /** The sentence a failed read is drawn in. */
+  error: string | null
+  /** The host has no Gots plugin at all, which is drawn as its own page rather than a refusal. */
+  pluginMissing: boolean
 }
 
 /** The four states the page's pills name, and the page is filtered by. */
@@ -155,15 +213,6 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "paused", label: "Paused" },
   { key: "failing", label: "Failing" },
 ]
-
-const isPaused = (job: CronJob) => !job.enabled || job.state === "paused"
-
-/**
- * A job that is failing now: by the streak it is on, or by what its last run answered — the run's own
- * error, or a run that succeeded and whose delivery did not.
- */
-const isFailing = (job: CronJob) =>
-  job.failureStreak > 0 || job.lastStatus === "error" || job.lastStatus === "delivery_failed"
 
 /** What each pill keeps, and the one rule the pills and their empty lines both read. */
 const SHOWS: Record<Filter, (job: CronJob) => boolean> = {
@@ -194,23 +243,18 @@ function PluginMissing() {
 
 function BotRoutines({
   profile,
-  tick,
-  pollTick,
+  read,
   filter,
+  onChanged,
 }: {
   profile: Profile
-  tick: number
-  /** Timed refreshes, which a bot whose server streams its changes needs far less of. */
-  pollTick: number
+  /** The page's read of this bot's routines, and the words its failure is drawn in. */
+  read?: RoutineRead
   /** The state the page is asked for: the pills' own rule decides which jobs are drawn. */
   filter: Filter
+  /** The read asked again, after a card's control wrote to the host. */
+  onChanged: () => void
 }) {
-  const [cron, setCron] = useState<CronState>()
-  const [syncedAt, setSyncedAt] = useState(0)
-  const [error, setError] = useState<string | null>(null)
-  const [pluginMissing, setPluginMissing] = useState(false)
-  const [ownTick, setOwnTick] = useState(0)
-  const live = useLive(profile)
   // The rows this bot published for its runs: the only way a run's session is named here, since
   // Hermes's ledger keeps the execution and the session apart.
   const published = useLiveQuery(
@@ -220,42 +264,18 @@ function BotRoutines({
         .toArray(),
     [profile.id],
   )
-  const cronTick = useChanges("cron", profile)
-  const timedTick = live ? Math.floor(pollTick / (SAFETY_MS / LIST_MS)) : pollTick
-  const jobs = cron?.jobs
+  const jobs = read?.cron?.jobs
   const shown = jobs?.filter(SHOWS[filter])
-
-  useEffect(() => {
-    let cancelled = false
-    syncCron(profile)
-      .then((result) => {
-        if (cancelled) return
-        setCron(result)
-        setSyncedAt(Date.now())
-        setError(null)
-        setPluginMissing(false)
-      })
-      .catch((reason) => {
-        if (cancelled) return
-        setPluginMissing(reason instanceof PluginMissingError)
-        setError(describeError(reason))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [profile, tick, ownTick, timedTick, cronTick])
-
-  const resync = useCallback(() => setOwnTick((n) => n + 1), [])
 
   return (
     <div className="flex flex-col gap-3">
-      {pluginMissing ? (
+      {read?.pluginMissing ? (
         <PluginMissing />
-      ) : error ? (
+      ) : read?.error ? (
         // A host that answered with a refusal says so where its jobs would be: the page has no bot
         // header left to wear an Unreachable badge, and a bar with a Refresh is the way to ask again.
         <Card className="gap-1 rounded-3xl px-4 py-4">
-          <p className="text-sm">{error}</p>
+          <p className="text-sm">{read.error}</p>
           <p className="text-xs text-muted-foreground">Refresh asks the bot's server again.</p>
         </Card>
       ) : !jobs ? (
@@ -272,10 +292,10 @@ function BotRoutines({
             key={job.id}
             profile={profile}
             job={job}
-            runs={cron?.runs[job.id] ?? []}
+            runs={read?.cron?.runs[job.id] ?? []}
             published={published ?? []}
-            now={syncedAt}
-            onChanged={resync}
+            now={read?.syncedAt ?? 0}
+            onChanged={onChanged}
           />
         ))
       )}
@@ -297,16 +317,22 @@ const BAR_COLOR: Record<CronRun["status"], string> = {
   unknown: "bg-muted-foreground/40",
 }
 
+/** How each of the routine's tones is drawn: the badge the card has always worn for that state. */
+const TONE: Record<
+  RoutineTone,
+  { variant?: "secondary" | "destructive" | "outline"; className?: string }
+> = {
+  secondary: { variant: "secondary" },
+  warning: { className: "bg-warning/15 text-warning" },
+  destructive: { variant: "destructive" },
+  outline: { variant: "outline" },
+  success: { className: "bg-success/15 text-success" },
+}
+
+/** A routine's state, as the routines domain words it and the badge is drawn. */
 function JobStatus({ job, latest }: { job: CronJob; latest?: CronRun }) {
-  if (isPaused(job)) return <Badge variant="secondary">Paused</Badge>
-  if (job.state === "running" || latest?.status === "running") {
-    return <Badge className="bg-warning/15 text-warning">Running</Badge>
-  }
-  if (job.failureStreak > 0 || latest?.status === "failed") {
-    return <Badge variant="destructive">Failing</Badge>
-  }
-  if (!latest) return <Badge variant="outline">No runs yet</Badge>
-  return <Badge className="bg-success/15 text-success">Healthy</Badge>
+  const { word, tone } = routineState(job, latest)
+  return <Badge {...TONE[tone]}>{word}</Badge>
 }
 
 function formatWhen(timestamp: number) {
@@ -363,14 +389,14 @@ function JobCard({
   const act = async (action: "pause" | "resume" | "run") => {
     setPending(action)
     try {
-      await controlCronJob(profile, job.id, action)
+      await controlJob(profile, job.id, action)
       const done = { pause: "Paused", resume: "Resumed", run: "Started" }[action]
       tell.success(`${done} “${job.title}”`)
       onChanged()
       // A manual run starts in the background; look again once it has had a moment.
       if (action === "run") setTimeout(onChanged, 5_000)
     } catch (error) {
-      tell.error(describeError(error))
+      tell.error(refusalWords(error, MISSING_JOBS))
     } finally {
       setPending(null)
     }

@@ -1,6 +1,7 @@
 import type { Conversation, Profile } from "@/lib/db"
 import {
   HermesError,
+  controlCronJob,
   listCronJobs,
   listCronRuns,
   type CronExecutionRun,
@@ -108,6 +109,68 @@ export class PluginMissingError extends Error {
     super("The Gots plugin isn't installed on this Hermes server.")
     this.name = "PluginMissingError"
   }
+}
+
+/** A routine that isn't running now: its host holds it disabled, or its state says it is paused. */
+export const isPaused = (job: CronJob) => !job.enabled || job.state === "paused"
+
+/**
+ * A job that is failing now: by the streak it is on, or by what its last run answered — the run's own
+ * error, or a run that succeeded and whose delivery did not.
+ */
+export const isFailing = (job: CronJob) =>
+  job.failureStreak > 0 || job.lastStatus === "error" || job.lastStatus === "delivery_failed"
+
+/** The tone a routine's state is drawn in, one per state. */
+export type RoutineTone = "secondary" | "warning" | "destructive" | "outline" | "success"
+
+/** What a routine's badge says, and the tone it is drawn in. */
+export interface RoutineState {
+  word: "Paused" | "Running" | "Failing" | "No runs yet" | "Healthy"
+  tone: RoutineTone
+}
+
+/**
+ * A routine as its badge reads it: the one rule a screen draws a routine's state from, so the list's
+ * card and the routine's own screen cannot say different things about the same job. `latest` is the
+ * job's newest run, where this device has one.
+ */
+export function routineState(job: CronJob, latest?: CronRun): RoutineState {
+  if (isPaused(job)) return { word: "Paused", tone: "secondary" }
+  if (job.state === "running" || latest?.status === "running") {
+    return { word: "Running", tone: "warning" }
+  }
+  if (job.failureStreak > 0 || latest?.status === "failed") {
+    return { word: "Failing", tone: "destructive" }
+  }
+  if (!latest) return { word: "No runs yet", tone: "outline" }
+  return { word: "Healthy", tone: "success" }
+}
+
+/**
+ * The sentence a failed cron call is drawn in: a host that has no cron says so in the app's own
+ * words, a 404 says what it meant to the caller that knows (`missing`), and every other refusal is
+ * the host's own sentence. A failure that is no refusal at all keeps the generic sentence.
+ */
+export function refusalWords(error: unknown, missing: string): string {
+  if (error instanceof HermesError) {
+    if (error.status === 501) return "Cron isn't available on this Hermes server."
+    if (error.status === 404) return missing
+    return error.message
+  }
+  return error instanceof Error ? error.message : "Couldn't load routines."
+}
+
+/**
+ * Pause, resume or run a routine now. No screen reaches Hermes's client for a routine: this is the
+ * one door, and it answers what the host holds after the write, `null` where it named no job.
+ */
+export function controlJob(
+  profile: Profile,
+  jobId: string,
+  action: "pause" | "resume" | "run",
+): Promise<CronJob | null> {
+  return controlCronJob(profile, jobId, action)
 }
 
 /** The profile's jobs and their recent runs. */

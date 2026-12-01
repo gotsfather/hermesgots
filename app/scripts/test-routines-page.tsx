@@ -46,10 +46,14 @@ const BOT_B = botProfile("routine-b", { id: "bot-b", name: "Otherly", hermesProf
 const BOT_C = botProfile("routine-c", { id: "bot-c", name: "Stately", hermesProfile: "states" })
 /** A bot whose one job the host stores with no name of its own. */
 const BOT_D = botProfile("routine-d", { id: "bot-d", name: "Nameless", hermesProfile: "nameless" })
+/** A bot whose host has no cron at all: it refuses every read of `/api/jobs`. */
+const BOT_E = botProfile("routine-e", { id: "bot-e", name: "Cronless", hermesProfile: "cronless" })
 
 interface Host {
   jobs: unknown[]
   runs: Record<string, unknown[]>
+  /** The status a host that cannot serve cron answers `/api/jobs` with. */
+  refuses?: number
 }
 
 /** What each bot's Host answers: one job, and one run of it. */
@@ -126,6 +130,8 @@ const HOSTS: Record<string, Host> = {
     jobs: [{ id: "job-nameless", schedule_display: "Every day at 8:00", enabled: true }],
     runs: {},
   },
+  // A host whose cron the reader's server does not have: `/api/jobs` is refused with a 501.
+  "routine-e.test": { jobs: [], runs: {}, refuses: 501 },
 }
 
 async function seed({
@@ -143,7 +149,10 @@ async function seed({
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input))
     const host = HOSTS[url.host]
-    if (url.pathname.endsWith("/api/jobs")) return json({ jobs: host?.jobs ?? [] })
+    if (url.pathname.endsWith("/api/jobs"))
+      return host?.refuses
+        ? json({ error: { message: "Cron scheduler is not available." } }, host.refuses)
+        : json({ jobs: host?.jobs ?? [] })
     if (url.pathname.endsWith("/plugins/gots/cron/runs"))
       return json({ object: "cron_runs", jobs: host?.runs ?? {} })
     if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features: [] })
@@ -298,6 +307,25 @@ test("a filter with no jobs says so in the page's own words", async () => {
     await click(pill("Healthy"))
     assert.deepEqual(jobNames(), ["Morning watch"], "the healthy pill keeps the one job")
     absentText("p", "No healthy routines.")
+  })
+})
+
+test("a host with no cron says so in the page's own words", async () => {
+  await seed({ bots: [BOT_E] })
+  await mount(routinesScreen(BOT_E.id), async () => {
+    await until(
+      async () => text().includes("Cron isn't available on this Hermes server."),
+      "the page's sentence",
+    )
+    assert.ok(
+      findText("p", "Cron isn't available on this Hermes server."),
+      "the refusal is drawn where the jobs would be",
+    )
+    assert.ok(
+      !text().includes("Cron scheduler is not available."),
+      "and the page says it, not the host's own words",
+    )
+    assert.deepEqual(jobNames(), [], "with no routine drawn under it")
   })
 })
 
