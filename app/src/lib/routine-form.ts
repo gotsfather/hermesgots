@@ -89,3 +89,35 @@ export function patchOf(draft: RoutineDraft, job: CronJob): RoutinePatch {
 function sameNames(one: readonly string[], two: readonly string[]): boolean {
   return one.length === two.length && one.every((name) => two.includes(name))
 }
+
+/**
+ * The draft a routine starts as: a daily run at nine, delivered to this bot's chats, with nothing
+ * named and nothing to run yet. The two the reader must fill are what `creationProblemOf` refuses.
+ */
+export function newDraft(): RoutineDraft {
+  return { name: "", prompt: "", schedule: "0 9 * * *", deliver: "gots", skills: [] }
+}
+
+/**
+ * What a create cannot do with this draft, in the sentence a reader is told, or nothing.
+ *
+ * A blank name and an empty prompt are the app's own refusals, made before the host is asked: v1
+ * writes no script, so a routine made with nothing to run could only fire and answer nothing.
+ */
+export function creationProblemOf(draft: RoutineDraft): string | undefined {
+  if (!draft.name.trim()) return "Name the routine."
+  if (!draft.prompt.trim()) return "Say what the routine does."
+  if (!draft.schedule.trim()) return "Say when the routine runs."
+  return undefined
+}
+
+/** The body a create sends: every one of the five settings, since a create has nothing to be partial about. */
+export function bodyOf(draft: RoutineDraft): RoutinePatch {
+  return {
+    name: draft.name.trim(),
+    prompt: draft.prompt,
+    schedule: draft.schedule.trim(),
+    deliver: draft.deliver || "gots",
+    skills: [...draft.skills],
+  }
+}

@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { Navigate, useParams } from "react-router"
+import { Navigate, useNavigate, useParams } from "react-router"
 
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -21,7 +21,7 @@ import { useLeaveGuard } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
-import { botRoutinesPath } from "@/lib/bot-tabs"
+import { botRoutinePath, botRoutinesPath } from "@/lib/bot-tabs"
 import { getRoutine, refusalWords, type CronRun } from "@/lib/cron"
 import { db } from "@/lib/db"
 import { HermesError, type CronJob } from "@/lib/hermes"
@@ -58,6 +58,9 @@ function latestOf(job: CronJob): CronRun | undefined {
 
 export function RoutinePage() {
   const { profileId = "", jobId = "" } = useParams()
+  // The create address stands where a job's id would: a job id is twelve hex characters, so `new`
+  // can never be one, and the same screen is the form with nothing in it.
+  const creating = jobId === "new"
   // The answer names the address it ran for, so one bot's row can never pass for another's.
   const answered = useLiveQuery(async () => {
     const bot = profileId ? await db.profiles.get(profileId) : undefined
@@ -67,6 +70,7 @@ export function RoutinePage() {
 
   const [read, setRead] = useState<RoutineRead>()
   const { up } = useNav()
+  const navigate = useNavigate()
   const leave = useCallback(() => up(botRoutinesPath(profileId)), [up, profileId])
   // A back that would throw an unsaved draft away asks first — the bar's own back and Android's
   // gesture alike, since both leave this screen.
@@ -82,7 +86,7 @@ export function RoutinePage() {
   )
 
   useEffect(() => {
-    if (!bot || !jobId) return
+    if (!bot || !jobId || creating) return
     let cancelled = false
     const reading = { profileId: bot.id, jobId }
     getRoutine(bot, jobId)
@@ -118,7 +122,7 @@ export function RoutinePage() {
         pinned
         showBot={false}
         leading={<BackButton label="Back to routines" onClick={goBack} floating />}
-        title={job?.title ?? "Routine"}
+        title={creating ? "New routine" : (job?.title ?? "Routine")}
         below={
           job ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -132,7 +136,15 @@ export function RoutinePage() {
       <div
         className={cn(PAGE_BODY, "flex flex-col gap-3 pb-[max(2rem,env(safe-area-inset-bottom))]")}
       >
-        {!drawn ? (
+        {creating ? (
+          <RoutineForm
+            profile={bot}
+            onLeave={leave}
+            // A create lands on the routine it made, which takes this address's place in history so a
+            // back from it goes to the list rather than to a form that has already been used.
+            onCreated={(made) => navigate(botRoutinePath(bot.id, made.id), { replace: true })}
+          />
+        ) : !drawn ? (
           <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
             <Spinner className="size-4" /> Loading the routine…
           </p>

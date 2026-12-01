@@ -122,12 +122,17 @@ export function botRoutinesPath(botId: string): string {
 }
 
 /**
- * One of a bot's routines, at its own address under the routines list: the screen a card's Edit opens,
- * and the list is the way back from it. Built from the list's address rather than beside it, so the
- * two cannot drift apart.
+ * One of a bot's routines, and the address that makes one: a job's id, or `new` where a job id
+ * would be — a job id is twelve hex characters, so the two can never be the same segment. Both are
+ * children of the list's address, which is the way back from either.
  */
 export function botRoutinePath(botId: string, jobId: string): string {
   return `${botRoutinesPath(botId)}/${jobId}`
+}
+
+/** The address that makes a routine: the screen a job's own address draws, with nothing in it. */
+export function botNewRoutinePath(botId: string): string {
+  return botRoutinePath(botId, "new")
 }
 
 /** A page's address: every page carries its own segment, General's included. */

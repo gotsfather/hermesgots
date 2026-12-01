@@ -2,6 +2,7 @@ import type { Conversation, Profile } from "@/lib/db"
 import {
   HermesError,
   controlCronJob,
+  createCronJob,
   getCronJob,
   listCronJobs,
   listCronRuns,
@@ -10,7 +11,6 @@ import {
   type CronJob,
   type CronJobUpdate,
 } from "@/lib/hermes"
-
 /** Bars shown per job. */
 export const HISTORY_LENGTH = 24
 
@@ -195,6 +195,15 @@ export function updateRoutine(
   patch: CronJobUpdate,
 ): Promise<CronJob> {
   return updateCronJob(profile, jobId, patch)
+}
+
+/**
+ * Make a routine from the five settings a form holds. The official `POST /api/jobs`, since a create
+ * has nothing to be partial about; the answer is the job the host made, whose id the screen it lands
+ * on names.
+ */
+export function createRoutine(profile: Profile, body: CronJobUpdate): Promise<CronJob> {
+  return createCronJob(profile, body)
 }
 
 /** The profile's jobs and their recent runs. */

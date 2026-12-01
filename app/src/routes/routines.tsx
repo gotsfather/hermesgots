@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, useNavigate, useParams } from "react-router"
-import { EllipsisIcon, PauseIcon, PencilIcon, PlayIcon, RefreshCwIcon, RotateCwIcon } from "lucide-react"
+import {
+  EllipsisIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  RotateCwIcon,
+} from "lucide-react"
 
-import { botRoutinePath, botRoutinesPath } from "@/lib/bot-tabs"
+import { botNewRoutinePath, botRoutinePath, botRoutinesPath } from "@/lib/bot-tabs"
 import { LIST_MS, SAFETY_MS } from "@/lib/freshness"
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -71,6 +79,7 @@ export function RoutinesPage() {
   const layout = useChatLayout()
   const list = listPathOf(layout ?? "sides", profileId)
   const { up } = useNav()
+  const navigate = useNavigate()
   const [tick, setTick] = useState(0)
   const [pollTick, setPollTick] = useState(0)
   // Which state the reader asked the page for. A page remembers nothing across visits: this is the
@@ -145,15 +154,30 @@ export function RoutinesPage() {
         leading={lead.leading ?? <BackButton label={UNNAMED} onClick={() => up(list)} floating />}
         title="Routines"
         actions={
-          <Button
-            variant="outline"
-            size="icon-lg"
-            className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
-            onClick={refresh}
-            aria-label="Refresh"
-          >
-            <RefreshCwIcon />
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* New is offered only where routines can be read: a form that could only fail to save
+                is worse than no control at all. */}
+            {drawn?.cron && (
+              <Button
+                variant="outline"
+                size="icon-lg"
+                className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
+                onClick={() => navigate(botNewRoutinePath(bot.id))}
+                aria-label="New routine"
+              >
+                <PlusIcon />
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="icon-lg"
+              className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
+              onClick={refresh}
+              aria-label="Refresh"
+            >
+              <RefreshCwIcon />
+            </Button>
+          </div>
         }
         below={
           <ChipRow label="Routine states">
@@ -265,6 +289,7 @@ function BotRoutines({
   )
   const jobs = read?.cron?.jobs
   const shown = jobs?.filter(SHOWS[filter])
+  const navigate = useNavigate()
 
   return (
     <div className="flex flex-col gap-3">
@@ -282,7 +307,17 @@ function BotRoutines({
           <Spinner className="size-4" /> Loading routines…
         </p>
       ) : jobs.length === 0 ? (
-        <p className="px-1 py-2 text-sm text-muted-foreground">{EMPTY.all}</p>
+        <div className="flex flex-col items-start gap-3 px-1 py-2">
+          <p className="text-sm text-muted-foreground">{EMPTY.all}</p>
+          <Button
+            variant="outline"
+            className="h-11 rounded-full"
+            onClick={() => navigate(botNewRoutinePath(profile.id))}
+          >
+            <PlusIcon data-icon="inline-start" />
+            New routine
+          </Button>
+        </div>
       ) : !shown?.length ? (
         <p className="px-1 py-2 text-sm text-muted-foreground">{EMPTY[filter]}</p>
       ) : (

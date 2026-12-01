@@ -30,10 +30,18 @@ import {
 } from "@/components/settings-chrome"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { updateRoutine } from "@/lib/cron"
+import { updateRoutine, createRoutine } from "@/lib/cron"
 import type { Profile } from "@/lib/db"
 import type { CronJob, Skill } from "@/lib/hermes"
-import { draftOf, patchOf, problemOf, type RoutineDraft } from "@/lib/routine-form"
+import {
+  bodyOf,
+  creationProblemOf,
+  draftOf,
+  newDraft,
+  patchOf,
+  problemOf,
+  type RoutineDraft,
+} from "@/lib/routine-form"
 import { choiceOf, describeChoice, scheduleOf, type SchedulePreset } from "@/lib/schedule"
 import { useSkills } from "@/lib/skills"
 import { useUnsavedChanges } from "@/lib/unsaved"
@@ -86,8 +94,8 @@ function deliverChoices(stored: string): DeliverChoice[] {
 }
 
 /** The skills a pick offers: the routine's own and the bot's, each named once. */
-function skillsOffered(job: CronJob, known: Skill[]): Skill[] {
-  const names = [...new Set([...job.skills, ...known.map((skill) => skill.name)])].sort()
+function skillsOffered(stored: readonly string[], known: Skill[]): Skill[] {
+  const names = [...new Set([...stored, ...known.map((skill) => skill.name)])].sort()
   const described = new Map(known.map((skill) => [skill.name, skill]))
   return names.map((name) => described.get(name) ?? { name })
 }
@@ -97,9 +105,11 @@ export function RoutineForm({
   job,
   onLeave,
   onSaved,
+  onCreated,
 }: {
   profile: Profile
-  job: CronJob
+  /** The routine to edit, or nothing to make one: the same fields, starting empty. */
+  job?: CronJob
   /** The form's way out: back onto the list the routine stands in. */
   onLeave: () => void
   /**
@@ -107,26 +117,29 @@ export function RoutineForm({
    * is rather than as it was read.
    */
   onSaved?: (job: CronJob) => void
+  /** The job a create made, which the screen it lands on names. */
+  onCreated?: (job: CronJob) => void
 }) {
   // The job the draft is measured against: the one the screen read, and then whatever a save landed
   // on. Both the patch and the fields' opening values come from here, which is what makes Save go
-  // quiet once the host has answered.
-  const [base, setBase] = useState<CronJob>(job)
-  const opened = draftOf(base)
-  const [draft, setDraft] = useState<RoutineDraft>(() => draftOf(job))
+  // quiet once the host has answered. A create has no job yet, so every field is its own change.
+  const [base, setBase] = useState<CronJob | undefined>(job)
+  const opened = base ? draftOf(base) : newDraft()
+  const [draft, setDraft] = useState<RoutineDraft>(() => (job ? draftOf(job) : newDraft()))
   const [picking, setPicking] = useState<"deliver" | "skills" | "schedule" | null>(null)
   const [saving, setSaving] = useState(false)
-  const refusal = useRefusal(`${profile.id}:${job.id}`)
+  const refusal = useRefusal(`${profile.id}:${job?.id ?? "new"}`)
   // The bot's skills, read while the form is open: a save may offer one the routine doesn't hold yet,
   // and must never drop one it does.
   const skills = useSkills(profile, true)
   const known = skills.status === "ok" ? skills.skills : []
-  const offered = skillsOffered(base, known)
+  const offered = skillsOffered(base?.skills ?? draft.skills, known)
 
-  const patch = patchOf(draft, base)
-  const changed = Object.keys(patch).length > 0
-  // A blank name is the app's own refusal, and Save is quiet while it stands.
-  const problem = problemOf(draft)
+  const patch = base ? patchOf(draft, base) : bodyOf(draft)
+  const changed = base ? Object.keys(patch).length > 0 : true
+  // A blank name is the app's own refusal, and Save is quiet while it stands — as is a routine with
+  // nothing to run, which a host would happily make and then fire into nothing.
+  const problem = base ? problemOf(draft) : creationProblemOf(draft)
   // A back would throw the draft away, so the screen asks first — the bar's back and Android's own.
   useUnsavedChanges(changed)
 
@@ -151,8 +164,13 @@ export function RoutineForm({
   async function save() {
     if (!changed || problem) return
     setSaving(true)
-    await refusal.write("save the routine", async () => {
-      const written = await updateRoutine(profile, job.id, patch)
+    await refusal.write(base ? "save the routine" : "make the routine", async () => {
+      if (!base) {
+        const made = await createRoutine(profile, bodyOf(draft))
+        onCreated?.(made)
+        return
+      }
+      const written = await updateRoutine(profile, base.id, patch)
       setBase(written)
       setDraft(draftOf(written))
       onSaved?.(written)
@@ -307,7 +325,12 @@ export function RoutineForm({
 
       <FormFoot>
         <Refusal hold={refusal} className="mb-3" />
-        <FormActions onCancel={onLeave} disabled={!changed || Boolean(problem)} busy={saving} />
+        <FormActions
+          onCancel={onLeave}
+          saveLabel={base ? "Save" : "Create"}
+          disabled={!changed || Boolean(problem)}
+          busy={saving}
+        />
       </FormFoot>
 
       <PickSurface

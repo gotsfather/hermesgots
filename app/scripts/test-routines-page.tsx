@@ -48,6 +48,8 @@ const BOT_C = botProfile("routine-c", { id: "bot-c", name: "Stately", hermesProf
 const BOT_D = botProfile("routine-d", { id: "bot-d", name: "Nameless", hermesProfile: "nameless" })
 /** A bot whose host has no cron at all: it refuses every read of `/api/jobs`. */
 const BOT_E = botProfile("routine-e", { id: "bot-e", name: "Cronless", hermesProfile: "cronless" })
+/** A bot whose host has cron and no routines: the empty list is the one that offers to fill it. */
+const BOT_F = botProfile("routine-f", { id: "bot-f", name: "Emptily", hermesProfile: "empty" })
 
 interface Host {
   jobs: unknown[]
@@ -132,6 +134,8 @@ const HOSTS: Record<string, Host> = {
   },
   // A host whose cron the reader's server does not have: `/api/jobs` is refused with a 501.
   "routine-e.test": { jobs: [], runs: {}, refuses: 501 },
+  // A host with cron and nothing scheduled in it: an empty list is a list to fill, not a refusal.
+  "routine-f.test": { jobs: [], runs: {} },
 }
 
 async function seed({
@@ -185,6 +189,7 @@ const routinesScreen = (profileId: string) => (
     <Path />
     <Routes>
       <Route path="b/:profileId/routines" element={<RoutinesPage />} />
+      <Route path="b/:profileId/routines/:jobId" element={<p data-routine />} />
       <Route path="b/:profileId/sidechats" element={<p data-list />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
@@ -493,3 +498,28 @@ test(
     )
   }),
 )
+
+/**
+ * The list can make a routine: the bar's New control opens the screen the card's Edit opens, with
+ * nothing in it, and a bot with no routines at all offers the same move where its empty list is.
+ */
+test("the list's New control opens the create screen", async () => {
+  await seed()
+  await mount(routinesScreen(BOT_A.id), async () => {
+    await until(async () => Boolean(find('[aria-label="New routine"]')), "the bar's New control")
+    await click(find('[aria-label="New routine"]'))
+    await until(async () => path() === `/b/${BOT_A.id}/routines/new`, "the create address")
+    assert.ok(find("[data-routine]"), "the screen a routine's own address draws")
+  })
+})
+
+test("an empty list offers the one action that fills it", async () => {
+  await seed({ bots: [BOT_F] })
+  await mount(routinesScreen(BOT_F.id), async () => {
+    await until(async () => text().includes("No routines yet."), "the empty list's sentence")
+    const offer = findAll("button").find((one) => wordsOf(one) === "New routine")
+    assert.ok(offer, "the action that fills it")
+    await click(offer)
+    await until(async () => path() === `/b/${BOT_F.id}/routines/new`, "the create address")
+  })
+})

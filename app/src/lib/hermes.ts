@@ -1804,6 +1804,25 @@ export async function updateCronJob(
   return job
 }
 
+/**
+ * Make a routine and answer the job the host made.
+ *
+ * The official `POST /api/jobs`, which a browser may send — unlike the update, whose `PATCH` the
+ * host's CORS preflight refuses (`AGENTS.md`, Hermes API). The body is the five settings the form
+ * shows, because a create has nothing to be partial about.
+ */
+export async function createCronJob(config: HermesConfig, body: CronJobUpdate): Promise<CronJob> {
+  const response = await request(`${serverRoot(config.baseUrl)}/api/jobs`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify(body),
+  })
+  const answer = await response.json()
+  const job = toCronJob(answer?.job)
+  if (!job) throw new HermesError("The host answered without the routine it made.", response.status)
+  return job
+}
+
 /** One run from Hermes's cron execution ledger, as the Gots plugin serves it. */
 export interface CronExecutionRun extends CronExecution {
   id: string

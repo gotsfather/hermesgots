@@ -107,8 +107,30 @@ async function seedHost({
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
   const writes: Written[] = []
+  /** The routine a create made, so the page it lands on can read it back the way a host would. */
+  let made: unknown = null
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
+    const method = init?.method ?? "GET"
+    // The official create: a POST the browser may send, unlike the PATCH the host's update route takes.
+    if (url.pathname.endsWith("/api/jobs") && method === "POST") {
+      const body = JSON.parse(String(init?.body ?? "{}"))
+      writes.push({ path: url.pathname, method, body })
+      made = {
+        ...JOB,
+        id: "job-new",
+        name: body.name,
+        prompt: body.prompt,
+        deliver: body.deliver,
+        skills: body.skills,
+        schedule: { kind: "cron", expr: body.schedule, display: body.schedule },
+        schedule_display: body.schedule,
+        last_run_at: null,
+        last_status: null,
+      }
+      return json({ job: made })
+    }
+    if (url.pathname.endsWith("/api/jobs/job-new") && made) return json({ job: made })
     // The plugin's own door for an update: a POST, since a browser can't send a PATCH (`routines.py`).
     if (url.pathname.endsWith("/plugins/gots/cron/jobs/job-morning")) {
       writes.push({
@@ -377,4 +399,53 @@ test("picking weekdays at ten sends the expression the field shows", async () =>
     await until(async () => writes.length > 0, "the save's request")
     assert.deepEqual(writes[0].body, { schedule: expr }, "the schedule, and no other key")
   })
+})
+
+/**
+ * A create: the same screen with nothing to read, saving all five settings through the official
+ * `POST /api/jobs` — a create has nothing to be partial about — and landing on the routine it made.
+ */
+test("creating a routine sends what the form holds and lands on its own page", async () => {
+  const writes = await seedHost()
+  await mount(
+    <MemoryRouter initialEntries={[`/b/${BOT.id}/routines/new`]}>
+      <Path />
+      <Routes>
+        <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
+        <Route path="b/:profileId/routines" element={<p data-list />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(field("routine-name")), "the new routine's form")
+      assert.equal(find("header h1")?.textContent, "New routine", "the bar says what is being made")
+      const create = () => buttonSaying("Create")
+      assert.equal(
+        create()?.hasAttribute("disabled"),
+        true,
+        "a routine with no name and nothing to run is not made",
+      )
+
+      await type(field("routine-name"), "Tide watch")
+      await type(field("routine-prompt"), "Read the tide table.")
+      await until(async () => create()?.hasAttribute("disabled") === false, "Create to wake")
+      await click(create())
+
+      await until(async () => writes.length > 0, "the create's request")
+      assert.equal(writes[0].path, "/api/jobs", "the official create")
+      assert.equal(writes[0].method, "POST", "a POST, which a browser may send")
+      assert.deepEqual(
+        writes[0].body,
+        {
+          name: "Tide watch",
+          prompt: "Read the tide table.",
+          schedule: "0 9 * * *",
+          deliver: "gots",
+          skills: [],
+        },
+        "all five settings, since a create has nothing to be partial about",
+      )
+      await until(async () => path() === `/b/${BOT.id}/routines/job-new`, "the routine's own page")
+      assert.equal(find("header h1")?.textContent, "Tide watch", "the routine it made")
+    },
+  )
 })
