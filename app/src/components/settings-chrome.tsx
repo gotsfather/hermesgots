@@ -16,10 +16,8 @@ import { Link } from "react-router"
 import { Refusal } from "@/components/banner"
 import { ModelPicker } from "@/components/chat/model-picker"
 import { LabBadge } from "@/components/lab-badge"
+import { PickSurface } from "@/components/pick-surface"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { PickGroup, PickRow } from "@/components/pick-row"
-import { SearchField } from "@/components/search-field"
-import { CentredTitle, Popup, PopupContent, PopupHeader } from "@/components/popup"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
@@ -402,31 +400,13 @@ export function DestructiveButton({
 }
 
 /**
- * A pick's surface: the sheet a phone and a tablet get, or the centred card a wide screen gets, the
- * same list inside either. It is not a screen of its own, so nothing is pushed and nothing is kept.
+ * The pick's surface and list were hoisted out of this file into `components/pick-surface.tsx`: the
+ * chat's bot chooser draws through them now, and a chat screen should not pull a settings screen in to
+ * get a pop-up. They are re-exported here so every screen that already reads them from the settings
+ * chrome keeps reading them from it.
  */
-export function PickSurface({
-  open,
-  onOpenChange,
-  title,
-  children,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  title: string
-  children: ReactNode
-}) {
-  return (
-    <Popup open={open} onOpenChange={onOpenChange}>
-      <PopupContent initialFocus={false}>
-        <PopupHeader className="min-h-16">
-          <CentredTitle>{title}</CentredTitle>
-        </PopupHeader>
-        <div className="flex min-h-0 flex-col overflow-y-auto px-4 pb-4">{children}</div>
-      </PopupContent>
-    </Popup>
-  )
-}
+export { PickList, PickSurface } from "@/components/pick-surface"
+export type { PickOption } from "@/components/pick-surface"
 
 /** The centred card a wide screen shows an edit in; below 1024px the edit is a pushed screen. */
 export function EditCard({
@@ -884,78 +864,6 @@ export function ModelPick({
         <p className="px-1 py-2 text-sm text-muted-foreground">Couldn't read this bot's models.</p>
       )}
     </PickSurface>
-  )
-}
-
-/** One thing a list can pick: what it is called, and the muted line saying what it is. */
-export type PickOption = {
-  id: string
-  label: string
-  detail?: string
-  /** A muted word beside the label, for one row of a list that stands out from its neighbours. */
-  badge?: string
-  /** What the row shows before its label, a bot's avatar for one. */
-  leading?: ReactNode
-}
-
-/**
- * The list a pick offers: searchable where there is much to search, a row per option with the chosen
- * one ticked. It is the same list whether it is pushed as a screen or shown in a card.
- */
-export function PickList({
-  label,
-  options,
-  selected,
-  onPick,
-  searchable,
-}: {
-  label: string
-  options: PickOption[]
-  selected?: string
-  onPick: (id: string) => void
-  /** Whether a search field sits on top; default is on once there are more than six. */
-  searchable?: boolean
-}) {
-  const [query, setQuery] = useState("")
-  const search = searchable ?? options.length > 6
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = options.filter((option) =>
-    words.every((word) => `${option.label} ${option.detail ?? ""}`.toLowerCase().includes(word)),
-  )
-  return (
-    <div className="flex min-h-0 flex-col gap-3">
-      {search && (
-        <SearchField value={query} onChange={setQuery} label={`Search ${label.toLowerCase()}`} />
-      )}
-      <div data-pick-list={label} className="flex min-h-0 flex-col overflow-y-auto">
-        <PickGroup mode="choose" label={label}>
-          {shown.map((option) => (
-            <PickRow
-              key={option.id}
-              leading={option.leading}
-              selected={option.id === selected}
-              title={
-                <>
-                  <span className="text-base break-all">{option.label}</span>
-                  {option.badge && (
-                    // Muted, and outlined rather than filled: a chosen row is already `bg-muted`.
-                    <span
-                      className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
-                      data-pick-badge
-                    >
-                      {option.badge}
-                    </span>
-                  )}
-                </>
-              }
-              line={option.detail}
-              onPick={() => onPick(option.id)}
-            />
-          ))}
-        </PickGroup>
-        {!shown.length && <p className="px-1 text-sm text-muted-foreground">Nothing matches.</p>}
-      </div>
-    </div>
   )
 }
 
