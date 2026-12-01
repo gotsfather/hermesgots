@@ -454,77 +454,6 @@ li:hover > .bot-swap .bot-alt {
   transition-delay: calc(var(--i) * 55ms);
 }
 
-/* Byte stands between the words in the headline's own ink, his visor cut out of it, and his eyes
-   go through a few moods on a loop: a blink, a look round, curiosity, a smile, a doze. */
-.ht-byte svg {
-  display: block;
-  width: 1.04em;
-  height: 0.9em;
-  margin-inline: -0.03em;
-  transform: translateY(0.09em);
-  overflow: visible;
-}
-
-.hb-body {
-  fill: currentColor;
-  stroke: currentColor;
-  stroke-width: 16;
-  stroke-linejoin: round;
-}
-
-.hb-visor {
-  fill: var(--paper);
-}
-
-.hb-eye {
-  fill: currentColor;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: hb-l 10s ease-in-out infinite;
-}
-
-.hb-r {
-  animation-name: hb-r;
-}
-
-.hb-joy {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 5.5;
-  stroke-linecap: round;
-  opacity: 0;
-  animation: hb-joy 10s ease-in-out infinite;
-}
-
-@keyframes hb-l {
-  0%, 9%, 15%, 20% { transform: none; }
-  12% { transform: scaleY(0.08); }
-  24%, 32% { transform: translateX(10px); }
-  36%, 44% { transform: translateX(-10px); }
-  48%, 56% { transform: translate(-1px, 3px) scale(0.6); }
-  60%, 71% { transform: scaleY(0); }
-  75%, 86% { transform: translateY(5px) scaleY(0.18); }
-  89% { transform: scaleY(0.08); }
-  92%, 100% { transform: none; }
-}
-
-@keyframes hb-r {
-  0%, 9%, 15%, 20% { transform: none; }
-  12% { transform: scaleY(0.08); }
-  24%, 32% { transform: translateX(10px); }
-  36%, 44% { transform: translateX(-10px); }
-  48%, 56% { transform: translate(1px, -2px) scale(1.15); }
-  60%, 71% { transform: scaleY(0); }
-  75%, 86% { transform: translateY(5px) scaleY(0.18); }
-  89% { transform: scaleY(0.08); }
-  92%, 100% { transform: none; }
-}
-
-@keyframes hb-joy {
-  0%, 58%, 73%, 100% { opacity: 0; }
-  61%, 70% { opacity: 1; }
-}
-
 .ht-to .ht-w {
   opacity: 0;
   filter: blur(8px);
@@ -547,10 +476,6 @@ li:hover > .bot-swap .bot-alt {
 @media (prefers-reduced-motion: reduce) {
   .ht-w {
     transition: none;
-  }
-  .hb-eye,
-  .hb-joy {
-    animation: none;
   }
 }
 
@@ -1753,6 +1678,22 @@ li:hover > .bot-swap .bot-alt {
   padding: 1.5rem;
   border: 1px dashed var(--line-2);
   border-radius: var(--radius);
+}
+
+/* A count that doesn't fill its last row leaves a hole at the row's end. Six tracks with two
+   apiece give the short row somewhere to start from, so its cards sit centred instead. */
+@media (min-width: 1021px) {
+  .coming-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .coming-grid li {
+    grid-column: span 2;
+  }
+
+  .coming-grid li:nth-last-child(2):nth-child(3n + 1) {
+    grid-column: 2 / span 2;
+  }
 }
 
 @media (max-width: 1020px) {
