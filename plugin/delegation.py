@@ -6,8 +6,10 @@ subagents still work. Nothing here touches that dispatch: the plugin leaves it t
 
 What the plugin does own is the stop: a run the user stops never reaches the children it began, since
 core detaches a delegation before dispatching it, so ``sweep_stops`` hands a stopped run's stop to the
-subagents that run itself started, one child at a time through core's own ``interrupt_subagent`` — the
-card's own stop — since core's session-wide fan-out cannot be given a single child to stop.
+subagents that run itself started, one child at a time through core's own ``interrupt_subagent`` (the
+card's own stop, kept in ``agent/subagents/registry.py`` on Hermes main and in
+``tools/delegate_tool_registry.py`` on the latest release) — since core's session-wide fan-out cannot
+be given a single child to stop.
 
 Hermes keeps every delegated child as a session of its own (``platform="subagent"``, its parent's id
 in ``parent_session_id`` and in ``model_config``'s ``_delegate_from``), so ``children`` lists them for
@@ -49,7 +51,9 @@ import sqlite3
 import time
 import uuid
 from contextlib import closing
+from importlib import import_module
 from pathlib import Path
+from types import ModuleType
 from typing import Any, Collection, Dict, Iterable, Iterator, List, NamedTuple, Optional, Tuple
 
 from . import events, link, outbox, sessions
@@ -273,15 +277,32 @@ def _child(row: sqlite3.Row, tip: Dict[str, Any], parent_live: bool, child_live:
     }
 
 
+def _registry_module() -> Optional[ModuleType]:
+    """Core's live-subagent registry, wherever this host keeps it, or None if it keeps none.
+
+    Hermes main moved the delegation runtime to ``agent/subagents/``, so the registry that holds
+    ``_active_subagents`` and ``interrupt_subagent`` lives at ``agent/subagents/registry.py`` there;
+    the latest release still ships it at ``tools/delegate_tool_registry.py``, with the same names and
+    record shape. Both are tried in that order, and each is imported here rather than at module load
+    so the plugin still imports on a host missing core's packages.
+    """
+    for name in ("agent.subagents.registry", "tools.delegate_tool_registry"):
+        try:
+            return import_module(name)
+        except ImportError:
+            continue
+    return None
+
+
 def _live_subagents() -> Dict[str, LiveSubagent]:
     """Each subagent this process still runs, by the child session its work is written under.
 
-    Core's registry is the only report of a child being *worked on* (tools.delegate_tool_registry.py:20),
-    and it is imported here so the plugin still imports on a host missing core's tools.
+    Core's registry is the only report of a child being *worked on* (``agent/subagents/registry.py``
+    on Hermes main, ``tools/delegate_tool_registry.py`` on the latest release), and it is imported
+    there so the plugin still imports on a host missing core's tools.
     """
-    try:
-        from tools import delegate_tool_registry as registry
-    except ImportError:
+    registry = _registry_module()
+    if registry is None:
         return {}
     records = getattr(registry, "_active_subagents", None)
     if not isinstance(records, dict):
@@ -1097,21 +1118,25 @@ def _settle_stopped_wakes(hermes_home: Path, parent_id: str, child_ids: Iterable
 def _interrupt_one(home: Path, subagent_id: str) -> Optional[bool]:
     """Stops one subagent through core's registry: whether it did, or None if core has no such call.
 
-    Core's own per-child stop is ``interrupt_subagent`` (``tools/delegate_tool_registry.py:92-105``),
-    the function its model-facing ``delegate_task(action='stop')`` calls (``:288``): a cooperative
-    hard interrupt at the child's next iteration boundary, asked of the same live agent a parent's
-    own interrupt fans out to, so in-flight tools are told to cancel. The registry is keyed by core's
-    own ``sa-…`` id, so the pair ``subagent_start`` recorded is what names the child; one that
-    started before this process loaded the plugin has no row, and the registry itself is then read
-    for it. The registry is this process's, which is where an api_server session's child runs — a
-    child some other process dispatched is simply not found, which is what a stop answers anyway.
+    Core's own per-child stop is ``interrupt_subagent`` (``agent/subagents/registry.py`` on Hermes
+    main, ``tools/delegate_tool_registry.py`` on the latest release), the function its model-facing
+    ``delegate_task(action='stop')`` calls: a cooperative hard interrupt at the child's next
+    iteration boundary, asked of the same live agent a parent's own interrupt fans out to, so
+    in-flight tools are told to cancel. The registry is keyed by core's own ``sa-…`` id, so the pair
+    ``subagent_start`` recorded is what names the child; one that started before this process loaded
+    the plugin has no row, and the registry itself is then read for it. The registry is this
+    process's, which is where an api_server session's child runs — a child some other process
+    dispatched is simply not found, which is what a stop answers anyway.
     """
     agent_id = sessions.agent_for(db_path(home), subagent_id) or _live_agent(subagent_id)
     if not agent_id:
         return False
     try:
-        from tools.delegate_tool_registry import interrupt_subagent
+        registry = _registry_module()
+        interrupt_subagent = getattr(registry, "interrupt_subagent", None)
     except Exception:
+        interrupt_subagent = None
+    if not callable(interrupt_subagent):
         logger.debug("gots: this Hermes has no subagent registry to stop %s", subagent_id)
         return None
     try:
@@ -1125,10 +1150,10 @@ def _live_agent(subagent_id: str) -> Optional[str]:
     """Core's id for a subagent still running that this plugin never saw start, if it has one.
 
     The registry keeps one record per live child, keyed by that id, and each holds the live child
-    agent (``tools.delegate_tool_registry.py:20``) — which carries its own session id, the only place
-    the two are written side by side (``_live_subagents``). Read here rather than trusted from a
-    store that may predate the child; a child that has finished is in neither, which is the answer a
-    card is given anyway.
+    agent (``agent/subagents/registry.py`` on Hermes main, ``tools/delegate_tool_registry.py`` on the
+    latest release) — which carries its own session id, the only place the two are written side by
+    side (``_live_subagents``). Read here rather than trusted from a store that may predate the
+    child; a child that has finished is in neither, which is the answer a card is given anyway.
     """
     live = _live_subagents().get(subagent_id)
     return live.agent if live else None
