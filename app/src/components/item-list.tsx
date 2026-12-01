@@ -114,6 +114,7 @@ export function ItemRow({
   tone,
   unread,
   botId,
+  botName,
   title,
   badge,
   when,
@@ -135,6 +136,11 @@ export function ItemRow({
   /** New activity since this device last rendered the thread: the blue dot on the icon's corner. */
   unread?: boolean
   botId?: string
+  /**
+   * The name the corner's face announces, where the row knows the bot it stands for: the bot's own
+   * name rather than its character's, so a row whose state has taken the disc still says whose it is.
+   */
+  botName?: string
   title: string
   /** A mark beside the title, for what the row is rather than what it's doing. */
   badge?: ReactNode
@@ -178,7 +184,7 @@ export function ItemRow({
           )}
           {botId && (
             <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-full bg-background ring-2 ring-background">
-              <Bot id={botId} className="size-[85%]" />
+              <Bot id={botId} label={botName} className="size-[85%]" />
             </span>
           )}
           {unread && (

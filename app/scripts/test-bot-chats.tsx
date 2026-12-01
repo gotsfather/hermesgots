@@ -1,11 +1,11 @@
 /**
  * The flat layout's one screen is the list of a bot's chats: `/b/<bot>` draws them, flat — its pinned
- * ones first and the rest by what was last said — each a row with a chat's icon, its title, its last
- * line, its age and the dot this device's read mark decides, and a reply that waits on the reader
- * marked on its row. The header's title is the way to the bot's settings, the search floats at the
- * foot's left and narrows the rows to what it finds in a title or a line, and one button at the foot's
- * right starts a chat or a room. `scripts/test-chat-list.mjs` holds the rules (the order, the row's
- * shape, the search); this holds the screen they are drawn by.
+ * ones first and the rest by what was last said — each a row wearing its bot's face in the disc, then
+ * its title, its last line, its age and the dot this device's read mark decides, and a reply that
+ * waits on the reader marked on its row. The header's title is the way to the bot's settings, the
+ * search floats at the foot's left and narrows the rows to what it finds in a title or a line, and one
+ * button at the foot's right starts a chat or a room. `scripts/test-chat-list.mjs` holds the rules
+ * (the order, the row's shape, the search); this holds the screen they are drawn by.
  *
  * It is the layout the Developer switch turns on (ADR 0162), so every case here seeds the switch; the
  * last one holds the other half of it, where a bot's address is its **Main** and this list is nowhere.
@@ -193,11 +193,9 @@ const rowIds = () =>
 /** One chat's row, by the chat it leads to. */
 const rowOf = (id: string) => find(`ul a[href="/c/${id}"]`)
 const dotted = (id: string) => Boolean(rowOf(id)?.querySelector("[data-unread]"))
-/** The picture a row wears where its title starts: its own icon, never the bot's face. */
+/** The glyph a row wears in its disc wherever a state has taken it from the bot's face. */
 const iconOf = (id: string) =>
-  rowOf(id)?.querySelector(
-    "svg.lucide-rotate-ccw-clock, svg.lucide-message-circle, svg.lucide-circle-alert",
-  )
+  rowOf(id)?.querySelector("svg.lucide-rotate-ccw-clock, svg.lucide-circle-alert")
 /** The disc a row's icon stands in, which is where a list picks its tone. */
 const discOf = (id: string) => rowOf(id)?.querySelector('[data-slot="row-mark"] span.rounded-full')
 
@@ -369,8 +367,8 @@ test("a chat's icon is grey at rest, a spinner while a run is in flight, and yel
     await until(async () => rowIds().length === 3, "the bot's chats")
     // Grey is the app's colour for nothing to say: a bullet has no business being green here.
     assert.ok(
-      rowOf("rest")?.querySelector("svg.lucide-message-circle"),
-      "a chat at rest wears its own icon",
+      discOf("rest")?.querySelector(`[role="img"][aria-label="${LABEL}"]`),
+      "a chat at rest wears its bot's face",
     )
     assert.ok(discOf("rest")?.className.includes("bg-muted"), "on the muted disc")
     assert.ok(!discOf("rest")?.className.includes("bg-primary"), "and never the green one")
@@ -421,8 +419,8 @@ test("a waiting row is drawn the way Code draws a waiting session", async () => 
       "and an approval names the command it wants to run",
     )
     assert.ok(
-      rowOf("quiet")?.querySelector("svg.lucide-message-circle"),
-      "a chat at rest keeps the chat icon",
+      discOf("quiet")?.querySelector(`[role="img"][aria-label="${LABEL}"]`),
+      "a chat at rest keeps its bot's face",
     )
     assert.ok(!discOf("quiet")?.className.includes("text-warning"), "and no warning tone")
   })
@@ -480,8 +478,8 @@ test("a routine's delivery is a row of its own, with the routine's icon and the 
       "the row wears the routine's icon",
     )
     assert.ok(
-      iconOf("chat")?.classList.contains("lucide-message-circle"),
-      "while a chat's row keeps the chat's",
+      discOf("chat")?.querySelector(`[role="img"][aria-label="${LABEL}"]`),
+      "while a chat at rest wears its bot's face in the disc",
     )
     assert.equal(
       rowOf("routine-job-1-cron_9")?.querySelector("[data-waiting]"),

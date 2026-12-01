@@ -12,6 +12,10 @@
  *
  * The first case draws the app's own route table, so the address itself is what is under test: a
  * build without `/chat` lands on the chat screen's fallback and this list is nowhere.
+ *
+ * A row is its bot's: the face stands in the disc at rest and announces the bot's name, a state — a
+ * wait's alert, a working run's spinner, a routine's clock — takes the disc and moves the face to the
+ * corner, and a room keeps its members' cluster. No row draws the bot's name as words.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -45,14 +49,14 @@ import {
  */
 const alpha = botProfile("shared", {
   id: "bot-a",
-  botId: "bot-a",
+  botId: "crumb",
   name: "Alpha",
   hermesProfile: "alpha",
   createdAt: 1,
 })
 const beta = botProfile("shared", {
   id: "bot-b",
-  botId: "bot-b",
+  botId: "bubble",
   name: "Beta",
   hermesProfile: "beta",
   createdAt: 2,
@@ -76,6 +80,12 @@ interface Seed {
   main?: boolean
   /** A room both bots seat: the Host's record, read once for the list. */
   room?: boolean
+  /** A reply that waits on the reader: the question its newest row asked. */
+  waits?: "clarify"
+  /** The newest reply is still arriving, so the row has a run in flight to draw. */
+  streaming?: boolean
+  /** The run a routine's delivery is: its record's own line, and the clock that row wears. */
+  routine?: string
   said?: Said[]
 }
 
@@ -110,19 +120,31 @@ async function seed(chats: Seed[]) {
       createdAt: one.at,
       updatedAt: one.at,
       changedAt: one.at,
+      ...(one.routine ? { routine: true, line: one.routine } : {}),
     })),
   )
   await db.messages.bulkPut(
-    chats.flatMap((one) =>
-      (one.said ?? []).map((said, index) => ({
+    chats.flatMap((one) => {
+      const said = one.said ?? []
+      const newest = said.length - 1
+      return said.map((row, index) => ({
         id: `${one.id}-${index}`,
         conversationId: one.id,
-        role: said.role ?? ("assistant" as const),
-        content: said.content,
-        status: "done" as const,
-        createdAt: said.at,
-      })),
-    ),
+        role: row.role ?? ("assistant" as const),
+        content: row.content,
+        status: (one.streaming && index === newest ? "streaming" : "done") as "streaming" | "done",
+        createdAt: row.at,
+        ...(one.waits && index === newest
+          ? {
+              clarify: {
+                runId: "run-1",
+                clarifyId: "ask-1",
+                questions: [{ id: "q1", question: row.content }],
+              },
+            }
+          : {}),
+      }))
+    }),
   )
   globalThis.fetch = (async () => json({})) as typeof fetch
 }
@@ -179,6 +201,21 @@ const rowOf = (id: string) =>
   findAll('[data-slot="chat-rows"] a[href^="/c/"]').find(
     (row) => row.getAttribute("href") === `/c/${id}`,
   ) ?? null
+/** The mark a row wears where a chat's disc stands: the disc, or a room's cluster in its place. */
+const markOf = (id: string) =>
+  rowOf(id)?.querySelector('[data-slot="row-mark"] > span > :first-child') ?? null
+/** The face a mark draws, and the name it announces: the mark itself where it is one picture (a
+ * room's cluster), else the face standing inside it (a chat's disc). */
+const faceLabel = (element: Element | null | undefined) =>
+  (element?.matches('[role="img"]')
+    ? element
+    : element?.querySelector('[role="img"]')
+  )?.getAttribute("aria-label") ?? null
+/** The face on the mark's corner: what a row wears while a state has its disc. */
+const cornerLabel = (id: string) =>
+  rowOf(id)
+    ?.querySelector('[data-slot="row-mark"] span.absolute [role="img"]')
+    ?.getAttribute("aria-label") ?? null
 const filterPill = (label: string) =>
   findAll('[role="group"][aria-label="Filter chats"] button').find(
     (one) => (one.textContent ?? "").trim() === label,
@@ -235,7 +272,11 @@ test("every bot's chats and rooms, once, newest first", async () => {
       )
 
       // The five pills this list holds, and no Routines among them.
-      assert.deepEqual(pills(), ["All", "Unread", "Archived", "Chats", "Rooms"], "the five, in order")
+      assert.deepEqual(
+        pills(),
+        ["All", "Unread", "Archived", "Chats", "Rooms"],
+        "the five, in order",
+      )
       await click(filterPill("Rooms"))
       await until(async () => rowIds().length === 1, "the room the pill keeps")
       assert.deepEqual(rowIds(), [ROOM], "and a pill narrows the rows it names")
@@ -260,7 +301,7 @@ test("the search narrows by a title or a line, and a row opens its chat", async 
   await mount(screen(), async () => {
     await until(async () => rowIds().length === 4, "every bot's chats and rooms")
     // At the one-pane width the field is the foot's: the circle opens it, as it does on a bot's list.
-    await click(find('[data-search-toggle]'))
+    await click(find("[data-search-toggle]"))
     await until(async () => Boolean(find("#chats-search")), "the foot's field")
     await type(find("#chats-search"), "standup")
     await until(async () => rowIds().length === 1, "the row the line keeps")
@@ -274,5 +315,89 @@ test("the search narrows by a title or a line, and a row opens its chat", async 
     await click(rowOf("notes"))
     await until(async () => path() === "/c/notes", "the chat the row opens")
     assert.equal(nav(), "PUSH:/c/notes", "a push: the list stays the rung behind it")
+  })
+})
+
+/**
+ * The device the row's identity is read over: a quiet chat of each bot, a wait, a run in flight, a
+ * routine's delivery, and the room both bots seat. Their titles and lines name neither bot, so a row's
+ * words say nothing the face is saying.
+ */
+const identity = (): Seed[] => [
+  {
+    id: "calm",
+    profileId: alpha.id,
+    title: "Trip to Lisbon",
+    at: 400,
+    said: [{ content: "Booked the flights", at: 400 }],
+  },
+  {
+    id: "asking",
+    profileId: beta.id,
+    title: "Notes from the call",
+    at: 300,
+    waits: "clarify",
+    said: [{ content: "Shall I send it?", at: 300 }],
+  },
+  {
+    id: "working",
+    profileId: alpha.id,
+    title: "Recipe",
+    at: 200,
+    streaming: true,
+    said: [{ content: "Salt first, then the stock", at: 200 }],
+  },
+  {
+    id: "nightly",
+    profileId: beta.id,
+    title: "Nightly tidy",
+    at: 100,
+    routine: "Tidied 14 files",
+  },
+  { id: ROOM, profileId: alpha.id, title: "The Den", at: 50, room: true },
+]
+
+test("a row's disc is its bot's face at rest, and its state takes the disc", async () => {
+  await seed(identity())
+  await mount(screen(), async () => {
+    await until(async () => rowIds().length === 5, "every bot's chats and rooms")
+
+    // A chat at rest says which bot it is by the face in its disc, and nothing else: no bubble, and no
+    // second copy of the face on the corner.
+    assert.equal(faceLabel(markOf("calm")), "Alpha", "the disc wears its bot's face")
+    assert.ok(missing("svg.lucide-message-circle"), "and no row draws a chat's bubble")
+    assert.equal(cornerLabel("calm"), null, "with nothing on the corner while it is at rest")
+
+    // The three states take the disc, and the face it displaced stands on the corner.
+    assert.ok(markOf("asking")?.querySelector("svg.lucide-circle-alert"), "a wait takes the disc")
+    assert.equal(cornerLabel("asking"), "Beta", "and its bot's face moves to the corner")
+    assert.ok(
+      markOf("working")?.querySelector('[data-slot="spinner"]'),
+      "a working run takes the disc",
+    )
+    assert.equal(cornerLabel("working"), "Alpha", "and its bot's face moves to the corner")
+    assert.ok(
+      markOf("nightly")?.querySelector("svg.lucide-rotate-ccw-clock"),
+      "a routine's clock takes the disc",
+    )
+    assert.equal(
+      cornerLabel("nightly"),
+      "Beta",
+      "and the face of the bot it ran for takes the corner",
+    )
+
+    // A room is nobody's bot, so its cluster of members stands where a face would, and the cluster is
+    // the row's one named picture.
+    assert.equal(
+      markOf(ROOM)?.querySelectorAll("[data-room-faces] img").length,
+      2,
+      "a room keeps its members' faces in the mark's place",
+    )
+    assert.equal(faceLabel(markOf(ROOM)), "Alpha, Beta", "as one picture named for them")
+    assert.equal(cornerLabel(ROOM), null, "and no bot's face on its corner")
+
+    // The face is the name: no row draws the bot's name as words, so nothing says it twice.
+    for (const id of ["calm", "asking", "working", "nightly"])
+      assert.doesNotMatch(wordsOf(rowOf(id)), /\bAlpha\b|\bBeta\b/, `no bot name in ${id}'s row`)
   })
 })
