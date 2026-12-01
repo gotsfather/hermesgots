@@ -133,7 +133,7 @@ pnpm dev       # Vite dev server on :5173
 <summary><b>How does sync keep my data private?</b></summary>
 <br>
 
-<a href="assets/video/sync-explainer.mp4"><img src="assets/video/sync-explainer-poster.jpg" width="100%" alt="Watch: how Gots sync keeps your data private (1:11)"></a>
+https://github.com/user-attachments/assets/3afac989-dc10-421e-9e1b-0092dd8d5d91
 
 Your device makes the encryption key, and only your passkey or recovery code can unlock it. Your bot list, settings and saved prompts are sealed with that key before they leave the device, so the sync server stores data it cannot read. When you link a bot, its host seals the bot's address and API key to a public key from your account, so only your devices can open them.
 
