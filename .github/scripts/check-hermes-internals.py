@@ -298,10 +298,9 @@ APP_COPIES: Tuple[Tuple[str, str, str, str, bool], ...] = (
 )
 
 # The plugin's own half of the names above: a rename here would leave the checks below passing while
-# the plugin stopped reading what they guard.
+# the plugin stopped reading what they guard. The first pair are the two homes the resolver names, so
+# a rename or a drop fails here even while the file-path pins above still find their text.
 PLUGIN_NAMES: Tuple[Tuple[str, str], ...] = (
-    # The two homes the resolver names, so a rename or a drop fails here even while the file-path pins
-    # above still find their text.
     ("agent.subagents.registry", "the registry's home on Hermes main"),
     ("tools.delegate_tool_registry", "the registry's home on the latest release"),
     ("_active_subagents", "the live-subagent registry"),
@@ -571,8 +570,6 @@ def main(argv: List[str]) -> int:
     # placeholder's details).
     derived: Dict[str, Tuple[Union[str, List[str]], str]] = {}
 
-    # The notice is one module under two homes, so its text is read the same way its constants are:
-    # from the first path of the group that carries it, never from one hard path.
     def _batch_header(src: str) -> Optional[str]:
         """The batch header, identified by its sentence rather than its first 13 characters: the
         module writes other ``[IMPORTANT:`` lines, and one arriving earlier must not rebind this

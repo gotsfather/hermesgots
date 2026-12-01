@@ -118,8 +118,9 @@ class ChildrenTest(unittest.TestCase):
         self.assertEqual(delegation.children(self.home, "s", set())[0]["status"], "running")
 
     def test_a_child_core_holds_at_its_new_home_reads_running(self) -> None:
-        # Hermes main keeps the registry at agent/subagents/registry.py and has no tools package:
-        # the card has to find the child where core keeps it now, or an at-work child reads stopped.
+        # The registry module lives in agent/subagents/ on Hermes main and in tools/ on the latest
+        # release: the card has to find the child where core keeps it now, or an at-work child
+        # reads stopped.
         self.session("s")
         self.session("c1", "s", delegate_from="s")
         self.plant({"c1": "s"}, at="agent.subagents.registry")

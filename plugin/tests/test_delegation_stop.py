@@ -143,8 +143,9 @@ class Harness(unittest.TestCase):
         ``at`` is the registry's home — the latest release's ``tools.delegate_tool_registry`` by
         default, or Hermes main's ``agent.subagents.registry`` — with the other home hidden by
         ``plant_subagent_registry`` so a host that keeps it cannot answer for this fixture. The
-        session-wide stop is planted beside the release's registry only: a host on main has no
-        ``tools`` package, and the plugin must not reach for that stop anyway.
+        session-wide stop is planted beside the release's registry only: it lives in
+        ``tools/async_delegation.py`` there and ``agent/subagents/background.py`` on main, and the
+        plugin never calls it.
         """
         registry = ModuleType(at)
         registry.interrupt_subagent = self.core.interrupt_subagent
@@ -351,8 +352,9 @@ class StopTest(Harness):
             self.assertEqual(delegation.sweep_stops(self.adapter, [self.home]), ["c1"])
 
     def test_a_card_s_stop_reaches_core_at_its_new_home(self) -> None:
-        # Hermes main keeps the registry at agent/subagents/registry.py and has no tools package: a
-        # press on the child's card has to reach core there, or the stop is answered and does nothing.
+        # The registry module lives in agent/subagents/ on Hermes main and in tools/ on the latest
+        # release: a press on the child's card has to reach core there, or the stop is answered and
+        # does nothing.
         self.session("s")
         self.session("c1", "s", delegate_from="s")
         self.plant(at="agent.subagents.registry")

@@ -286,10 +286,9 @@ def _registry_module(*needed: str) -> Optional[ModuleType]:
     ``_active_subagents`` and ``interrupt_subagent`` lives at ``agent/subagents/registry.py`` there;
     the latest release still ships it at ``tools/delegate_tool_registry.py``, with the same names
     and record shape. A module already loaded is read from ``sys.modules`` without importing it
-    again — ``runs/live`` asks on every poll, where a failed import costs tens of microseconds — and
-    one that is not is imported here rather than at module load, so the plugin still imports on a
-    host that keeps no registry. A candidate is absent only when importing it fails to find the
-    candidate itself; any other failure is logged and the next home tried.
+    again, and one that is not is imported here rather than at module load, so the plugin still
+    imports on a host that keeps no registry. A candidate is absent only when importing it fails to
+    find the candidate itself; any other failure is logged and the next home tried.
     """
     for candidate in REGISTRY_MODULES:
         if candidate in sys.modules:
@@ -313,9 +312,10 @@ def _registry_module(*needed: str) -> Optional[ModuleType]:
 def _live_subagents() -> Dict[str, LiveSubagent]:
     """Each subagent this process still runs, by the child session its work is written under.
 
-    Core's registry is the only report of a child being *worked on*; it is read through
-    ``_registry_module`` when this runs rather than imported at module load, so the plugin still
-    imports on a host that keeps no registry.
+    A child reads as running while its parent's run is in flight, so this is what says a child is
+    still at work after that turn ended. It is read through ``_registry_module`` when this runs
+    rather than imported at module load, so the plugin still imports on a host that keeps no
+    registry.
     """
     registry = _registry_module("_active_subagents")
     if registry is None:
@@ -1140,15 +1140,15 @@ def _interrupt_one(home: Path, subagent_id: str) -> Optional[bool]:
     fans out to, so in-flight tools are told to cancel. The registry is keyed by core's own ``sa-…``
     id, so the pair ``subagent_start`` recorded is what names the child; one that started before
     this process loaded the plugin has no row, and the registry itself is then read for it. The
-    registry is this process's, which is where an api_server session's child runs — a child some
-    other process dispatched is simply not found, which is what a stop answers anyway.
+    registry is this process's, which is where an api_server session's child runs: a child some
+    other process dispatched is not found.
     """
     agent_id = sessions.agent_for(db_path(home), subagent_id) or _live_agent(subagent_id)
     if not agent_id:
         return False
     registry = _registry_module("interrupt_subagent")
     if registry is None:
-        logger.warning("gots: this Hermes has no subagent registry to stop %s", subagent_id)
+        logger.debug("gots: this Hermes has no subagent registry to stop %s", subagent_id)
         return None
     interrupt_subagent = getattr(registry, "interrupt_subagent", None)
     if not callable(interrupt_subagent):
