@@ -12,6 +12,7 @@ import { handBackNativeSignIn, handleBackButton } from "@/lib/native"
 import { startMcpHandoff } from "@/lib/native-mcp"
 import { startLive } from "@/lib/live"
 import { startNetLog } from "@/lib/net-recorder"
+import { isNative, markNativeScrollbars } from "@/lib/platform"
 import { startPush } from "@/lib/push"
 import { startResumeTrace } from "@/lib/resume-trace"
 import { startScrollQuiet } from "@/lib/scroll-quiet"
@@ -22,12 +23,15 @@ import { onReturn } from "@/lib/wake"
 import "@/index.css"
 
 void startSentry()
+markNativeScrollbars()
 
 if (!handBackNativeSignIn()) {
   handleBackButton()
   startMcpHandoff()
   watchToastOffset()
-  startScrollQuiet()
+  // The quiet is a drawn bar stepping aside, which only the web's bar does: Android draws its own
+  // and fades it.
+  if (!isNative()) startScrollQuiet()
   void recoverInterruptedMessages()
   void startSync()
   startLive()
