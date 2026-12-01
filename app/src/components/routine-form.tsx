@@ -328,8 +328,9 @@ export function RoutineForm({
               }
             />
           )}
-          {/* A preset says its own expression, so the field is only a preset's reader needs one
-              written: Custom. The two proofs below say what any save sends either way. */}
+          {/* A preset says its own expression: the row above words it and the count or time under
+              it is the detail, so only Custom — the one shape nobody else can derive — needs a
+              field to type in, and that field is itself what a save sends. */}
           {choice.preset === "custom" && (
             <>
               <label htmlFor="routine-schedule" className={fieldLabelClass}>
@@ -348,11 +349,6 @@ export function RoutineForm({
               />
             </>
           )}
-          {/* The two proofs of what a save will say: the expression itself, and the same schedule in
-              the words the routine's card draws. */}
-          <p data-schedule-expression className="px-1 text-xs text-muted-foreground">
-            Sends as <span className="font-mono text-foreground">{draft.schedule.trim()}</span>
-          </p>
         </div>
       </div>
 

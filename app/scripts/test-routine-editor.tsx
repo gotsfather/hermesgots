@@ -203,9 +203,14 @@ test("a routine opens in its own screen with the settings the host holds", async
 
     assert.equal(field("routine-name")?.value, "Morning watch", "the name the host stores")
     assert.equal(field("routine-prompt")?.value, PROMPT, "the prompt the host stores")
+    assert.equal(
+      field("routine-schedule-count")?.value,
+      "30",
+      "the schedule's own count, in the control that changes it",
+    )
     assert.ok(
-      find("[data-schedule-expression]")?.textContent?.includes("30m"),
-      "the schedule as the string a save would send, meaning what the host holds",
+      missing("[data-schedule-expression]"),
+      "and no restatement of the string the reader never typed",
     )
     assert.ok(
       find('[data-setting="routine-deliver"]')?.textContent?.includes("This bot's chats"),
@@ -381,12 +386,15 @@ test("picking weekdays at ten sends the expression the field shows", async () =>
     await until(async () => Boolean(field("routine-schedule-time")), "the time of day")
     await type(field("routine-schedule-time"), "10:00")
     await until(
-      async () => Boolean(find("[data-schedule-expression]")),
-      "the expression the form sends",
+      async () =>
+        find('[data-setting="routine-schedule-preset"]')?.textContent?.includes(
+          "Weekdays at 10:00 AM",
+        ) ?? false,
+      "the shape in words",
     )
     assert.ok(
-      find("[data-schedule-expression]")?.textContent?.includes(expr),
-      "the expression the field shows is the one it sends",
+      missing("[data-schedule-expression]"),
+      "a preset shows no expression of its own",
     )
     assert.ok(
       find('[data-setting="routine-schedule-preset"]')?.textContent?.includes(
