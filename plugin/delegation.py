@@ -349,10 +349,9 @@ def _registry_module(*needed: str) -> Optional[ModuleType]:
 def _live_subagents() -> Dict[str, LiveSubagent]:
     """Each subagent this process still runs, by the child session its work is written under.
 
-    A child reads as running while its parent's run is in flight, so this is what says a child is
-    still at work after that turn ended. It is read through ``_registry_module`` when this runs
-    rather than imported at module load, so the plugin still imports on a host that keeps no
-    registry.
+    A parent's run in flight covers its children; once that turn has ended, this registry is what
+    still says a child is at work. It is read through ``_registry_module`` when this runs rather
+    than imported at module load, so the plugin still imports on a host that keeps no registry.
     """
     registry = _registry_module("_active_subagents", "interrupt_subagent")
     if registry is None:
