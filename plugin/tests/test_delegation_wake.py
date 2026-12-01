@@ -25,7 +25,6 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
-import sys
 import tempfile
 import time
 import unittest
@@ -1134,18 +1133,17 @@ class RunsLiveRouteTest(unittest.TestCase):
         registry._active_subagents = {}
         constants = ModuleType("hermes_constants")
         constants.get_hermes_home = lambda: str(self.home)
-        tools = ModuleType("tools")
-        tools.delegate_tool_registry = registry
         aiohttp = ModuleType("aiohttp")
         aiohttp.web = FakeWeb()
-        planted = {
-            "tools": tools,
-            "tools.delegate_tool_registry": registry,
-            "hermes_constants": constants,
-            "aiohttp": aiohttp,
-            "aiohttp.web": aiohttp.web,
-        }
-        wiring = mock.patch.dict(sys.modules, planted)
+        wiring = plant_subagent_registry(
+            registry,
+            at="tools.delegate_tool_registry",
+            also={
+                "hermes_constants": constants,
+                "aiohttp": aiohttp,
+                "aiohttp.web": aiohttp.web,
+            },
+        )
         wiring.start()
         self.addCleanup(wiring.stop)
         held = getattr(sessions, "adapter", None)

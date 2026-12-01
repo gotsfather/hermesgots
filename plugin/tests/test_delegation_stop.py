@@ -505,7 +505,7 @@ class StoppedWakeTest(Harness):
         self.adapter.run("run-1", "stopping", "s")
         bare = ModuleType("tools.delegate_tool_registry")
         bare._active_subagents = self.core._active_subagents
-        with mock.patch.dict(sys.modules, {"tools.delegate_tool_registry": bare}):
+        with plant_subagent_registry(bare, at="tools.delegate_tool_registry"):
             self.assertEqual(delegation.sweep_stops(self.adapter, [self.home]), ["c1"])
         self.assertEqual(self.wake_mark("c1"), {})
 
