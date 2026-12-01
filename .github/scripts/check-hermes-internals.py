@@ -9,6 +9,16 @@ its internals are read by name (``_active_subagents``, ``_run_statuses``, ``inte
 Hermes renames and rewrites them without knowing this plugin exists, so this check says so on the
 next pull request, or on the weekly run, instead of on a user's wake.
 
+Core moves those internals between modules, so each one is pinned at every path a host may keep it
+under rather than at one: the delegation registry and the per-child stop live in
+``agent/subagents/registry.py`` on Hermes main and in ``tools/delegate_tool_registry.py`` on the
+latest release, the notice's text in ``agent/completion_notices/rendering.py`` and
+``tools/process_registry_notifications.py``, and the session-wide stop a comment cites rather than
+calls (``interrupt_for_session``) in ``agent/subagents/background.py`` and
+``tools/async_delegation.py``. A group is read in order, so a constant answers from the first path
+that carries it and both checkouts are checked — and a move to a third home fails here rather than
+reading as text that changed.
+
 The prompt caps are pinned for the same reason rather than mirrored by Gots: a system-prompt section
 past its cap is dropped whole, and a context file past its own is truncated. Gots tells neither —
 the host reads SOUL.md as the session's identity — so what drifts is what Gots believed about the host.
@@ -32,30 +42,47 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
-# What the plugin reads by name, and the notice text it mirrors, in the Hermes checkout. A tuple of
-# relative paths means "any of these holds it" — the API server's run table has moved once already.
+# Where core keeps a module now, and where the latest release still kept it. A group is a tuple of
+# relative paths meaning "any of these holds it": the first that exists and carries the text answers,
+# so a checkout on either side of a move is checked. A move to a third home is a finding here, which
+# is the point — a hard path is what once turned a move into seven findings about text that had not
+# changed at all.
+REGISTRY_PATHS: Tuple[str, ...] = ("agent/subagents/registry.py", "tools/delegate_tool_registry.py")
+NOTICE_PATHS: Tuple[str, ...] = (
+    "agent/completion_notices/rendering.py",
+    "tools/process_registry_notifications.py",
+)
+BACKGROUND_PATHS: Tuple[str, ...] = (
+    "agent/subagents/background.py",
+    "tools/async_delegation.py",
+)
+
 ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     # The live-subagent registry: the record a delegation's own card reads, and the per-child stop
-    # that card's button calls.
-    (("tools/delegate_tool_registry.py",), "_active_subagents"),
-    (("tools/delegate_tool_registry.py",), "def interrupt_subagent"),
+    # that card's button calls. Core moved both out of `tools/` into the subagents package.
+    (REGISTRY_PATHS, "_active_subagents"),
+    (REGISTRY_PATHS, "def interrupt_subagent"),
+    # The session-wide stop `plugin/delegation.py` cites in a comment and never calls, pinned so a
+    # reader who follows that comment to the rejected alternative is never sent to a module that is
+    # gone: it moved out of `tools/async_delegation.py` into the subagents package's background run.
+    (BACKGROUND_PATHS, "def interrupt_for_session"),
     # The run table the gate check reads, in whichever module holds it.
     (("gateway/platforms/api_server.py", "gateway/platforms/api_server_runs.py"), "_run_statuses"),
-    # Core's completion notice: first line, intro, truncation note, its Status-line mark, the batch
-    # header, and the line a failed child gets.
-    (("tools/process_registry_notifications.py",), "[ASYNC DELEGATION COMPLETE — "),
+    # Core's completion notice, moved out of `tools/` into the completion-notice package: first line,
+    # intro, truncation note, its Status-line mark, the batch header, and the line a failed child gets.
+    (NOTICE_PATHS, "[ASYNC DELEGATION COMPLETE — "),
     (
-        ("tools/process_registry_notifications.py",),
+        NOTICE_PATHS,
         "A background subagent you dispatched earlier has finished. You may",
     ),
-    (("tools/process_registry_notifications.py",), "TRUNCATED — subagent hit its iteration cap"),
+    (NOTICE_PATHS, "TRUNCATED — subagent hit its iteration cap"),
     (
-        ("tools/process_registry_notifications.py",),
+        NOTICE_PATHS,
         "Unrecorded outcomes remain unknown; inspect evidence before retrying side effects.",
     ),
-    (("tools/process_registry_notifications.py",), "hit max_iterations — work may be incomplete"),
-    (("tools/process_registry_notifications.py",), "background processes completed."),
-    (("tools/process_registry_notifications.py",), "The subagent did not complete successfully (status="),
+    (NOTICE_PATHS, "hit max_iterations — work may be incomplete"),
+    (NOTICE_PATHS, "background processes completed."),
+    (NOTICE_PATHS, "The subagent did not complete successfully (status="),
     # The nudge a truncated child's transcript is recognized by, on both sides.
     (("agent/context_compressor.py",), "You've reached the maximum number of tool-calling iterations allowed"),
     # The status markers the app's snapshot check reads an item line by.
@@ -64,10 +91,10 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     # (`plugin`, `app-data`), not a number, and the app tells the snapshot by it.
     (("tools/todo_tool.py",), "{marker} {item['id']}. "),
     # The process notices the app draws nothing of, told from a message that names one.
-    (("tools/process_registry_notifications.py",), "[IMPORTANT: Background process "),
-    (("tools/process_registry_notifications.py",), "matched watch pattern"),
-    (("tools/process_registry_notifications.py",), "heartbeat #"),
-    (("tools/process_registry_notifications.py",), "background processes completed."),
+    (NOTICE_PATHS, "[IMPORTANT: Background process "),
+    (NOTICE_PATHS, "matched watch pattern"),
+    (NOTICE_PATHS, "heartbeat #"),
+    (NOTICE_PATHS, "background processes completed."),
     # The function that names a committed photo's copy in the row; the app's hints are pinned to it.
     # It moved out of `session_persistence.py` into the rules module that words a transcript.
     (("session_rules/turns.py", "agent/session_persistence.py"), "_image_marker"),
@@ -185,7 +212,7 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
 # compared against, so nothing here restates the sentence.
 FOOTER_REL = "gateway/run_notifications.py"
 NUDGE_REL = "agent/context_compressor.py"
-NOTICE_REL = "tools/process_registry_notifications.py"
+NOTICE_REL = NOTICE_PATHS[0]
 REPLAY_REL = "agent/context_compressor.py"
 TODO_REL = "tools/todo_tool.py"
 RELOAD_REL = "agent/conversation_compression.py"
@@ -193,11 +220,15 @@ SUMMARY_REL = "agent/context_compressor.py"
 MEDIA_REL = "gateway/session_api_media.py"
 PLACEHOLDER_REL = "agent/session_persistence.py"
 
-# Hermes has moved two of these modules once already, and a checkout on either side of the move has to
-# answer: the rules module is where the summary's own markers and the inline image's line live now,
-# and the older module still carries them on a host that predates the move. Each value is read from the
-# first of these that holds it, so neither side answers "not found" for a module that merely moved.
+# Hermes has moved three of these modules once already, and a checkout on either side of the move has
+# to answer: the completion notice is `agent/completion_notices/rendering.py` on main and
+# `tools/process_registry_notifications.py` on the latest release, and the rules module is where the
+# summary's own markers and the inline image's line live now, the older module still carrying them on
+# a host that predates that move. Each key is where the module lives now, and each value is the group
+# it is read from; a constant is taken from the first path of the group that holds it, so neither side
+# answers "not found" for a module that merely moved.
 MOVED: Dict[str, Tuple[str, ...]] = {
+    NOTICE_REL: NOTICE_PATHS,
     SUMMARY_REL: ("session_rules/turns.py", SUMMARY_REL),
     PLACEHOLDER_REL: ("session_rules/turns.py", PLACEHOLDER_REL),
 }
@@ -511,9 +542,10 @@ def main(argv: List[str]) -> int:
     def derive_any(key: str, rels: Tuple[str, ...], reader, what: str) -> None:
         """A value read from the first of ``rels`` that carries it, and the file it came from.
 
-        The same module is not always at the same path — Hermes moved the summary's markers and the
-        inline image's line into `session_rules/turns.py` — so a value is looked for where it lives
-        now and where it lived before, and the group is reported missing only when neither answers.
+        The same module is not always at the same path — Hermes moved the completion notice into
+        `agent/completion_notices/rendering.py`, and the summary's markers and the inline image's
+        line into `session_rules/turns.py` — so a value is looked for where it lives now and where it
+        lived before, and the group is reported missing only when neither answers.
         """
         for rel in rels:
             source = read(hermes / rel)
@@ -547,15 +579,11 @@ def main(argv: List[str]) -> int:
             return
         derived[key] = (value, rel)
 
-    notice = sourced(NOTICE_REL)
     footer = sourced(FOOTER_REL)
     nudge = sourced(NUDGE_REL)
 
-    derive("header", NOTICE_REL, notice, lambda src: _joined(src, '"[ASYNC DELEGATION COMPLETE — '),
-           "the completion notice's first line")
-    derive("intro", NOTICE_REL, notice,
-           lambda src: _joined(src, '"A background subagent you dispatched earlier has finished.'),
-           "the completion notice's intro")
+    # The notice is one module under two homes, so its text is read the same way its constants are:
+    # from the first path of the group that carries it, never from one hard path.
     def _batch_header(src: str) -> Optional[str]:
         """The batch header, identified by its sentence rather than its first 13 characters: the
         module writes other ``[IMPORTANT:`` lines, and one arriving earlier must not rebind this
@@ -565,8 +593,20 @@ def main(argv: List[str]) -> int:
             return None
         return joined
 
-    derive("batch", NOTICE_REL, notice, _batch_header, "the batch header")
-    derive("mark", NOTICE_REL, notice, _status_mark, "the Status line's truncation mark")
+    derive_any(
+        "header",
+        MOVED[NOTICE_REL],
+        lambda src: _joined(src, '"[ASYNC DELEGATION COMPLETE — '),
+        "the completion notice's first line",
+    )
+    derive_any(
+        "intro",
+        MOVED[NOTICE_REL],
+        lambda src: _joined(src, '"A background subagent you dispatched earlier has finished.'),
+        "the completion notice's intro",
+    )
+    derive_any("batch", MOVED[NOTICE_REL], _batch_header, "the batch header")
+    derive_any("mark", MOVED[NOTICE_REL], _status_mark, "the Status line's truncation mark")
     for rel, name, key, what in CONSTANTS:
         derive_any(
             key,
