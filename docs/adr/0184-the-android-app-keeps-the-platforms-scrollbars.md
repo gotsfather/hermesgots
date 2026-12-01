@@ -4,8 +4,8 @@ The app draws its own scrollbar on the web: an 8px rail whose thumb is the ink m
 up under the pointer and taken away 800ms after a scroll (`app/src/index.css`,
 `app/src/lib/scroll-quiet.ts`). It was written for a browser, where the OS's 15px rail is wider than
 the app's surfaces and its colours belong to the OS. The Android app loads the same stylesheet —
-`vite build --mode native` changes the service worker and nothing else — so the same rail is drawn
-inside the WebView, where a bar is Android's to draw.
+`vite build --mode native` turns off the service worker and the manifest link, and changes nothing
+in the stylesheet — so the same rail is drawn inside the WebView, where a bar is Android's to draw.
 
 **A WebView's bar is an overlay bar.** Android draws it over the content, thin, only while a screen
 scrolls, and it fades on its own. An authored rail is a different thing: it takes width from the

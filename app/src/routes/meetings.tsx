@@ -327,7 +327,11 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <Header title={<LabLabel>Meetings</LabLabel>} />
+      <Header
+        title={
+          <LabLabel>Meetings</LabLabel>
+        }
+      />
 
       <div
         className={cn(
@@ -1198,8 +1202,7 @@ function Working({ meeting }: { meeting: Meeting }) {
               ) : undefined
             }
           >
-            {meeting.error ??
-              "The upload didn't finish, so the host never got the whole recording."}
+            {meeting.error ?? "The upload didn't finish, so the host never got the whole recording."}
           </Banner>
         </>
       )}

@@ -21,7 +21,7 @@
 | Stylesheet (`app/src/index.css`) | changed | G1, G2 | `app/scripts/test-native-scrollbars.tsx` |
 | Platform (`app/src/lib/platform.ts`) | changed | G1 | `app/scripts/test-native-scrollbars.tsx` |
 | Startup (`app/src/main.tsx`) | changed | G1 | `app/scripts/test-native-scrollbars.tsx` |
-| UI strips (`chip.tsx`, `conversation-list.tsx`, `chat.tsx`, `chat-body.tsx`, `question-card.tsx`, `repos.tsx`, `meetings.tsx`, `research.tsx`) | changed | G2 | `app/scripts/test-native-scrollbars.tsx` |
+| UI strips (`chip.tsx`, `conversation-list.tsx`, `chat.tsx`, `chat-body.tsx`, `question-card.tsx`, `repos.tsx`, `meetings.tsx`, `research.tsx`) | changed | G2 | `app/scripts/test-native-scrollbars.tsx`, which mounts `ChipRow` and the sidebar; the other strips are the headed probe's and the reviews' check |
 | Decision record (`docs/adr/0184-…`) | new | G1 | — |
 
 ## Flows
@@ -100,8 +100,11 @@ stacked pill rows draw no bar".
 ## Risks
 
 - **The Android WebView is not runnable here.** What was measured is Chromium's classic path in
-  this image: a list scroller draws a 10px rail today, and the marker changes nothing (10 before
-  and after). A device check of the platform's own bar is still wanted before merge.
+  this image: a list scroller draws the app's 10px rail with no mark, and with the mark the
+  platform's own bar decides — 15px classic there, where Android's is an overlay bar taking no
+  width. The bet is that overlay width, so the device check is the thread's gutter: `THREAD_GUTTER`
+  is 16px less the bar's width, and `pnpm e2e card-widths` is the flow that measures a reply's text
+  against its header with the scrollbar balanced. Run it at a phone's width on the APK before merge.
 - **The pill strips' opt-out is only as good as the engine.** `scrollbar-width` reached Chromium
   121; an older WebView ignores it and draws the app's 8px rail instead (measured: 8 for the
   shipped class list, 0 with `no-scrollbar`). The fix makes that engine-independent.

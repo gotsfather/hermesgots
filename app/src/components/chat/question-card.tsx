@@ -362,9 +362,7 @@ export function QuestionCard({
   const commit = (form: PickedForm) => {
     if (!oneAtATime)
       return void send(
-        Object.fromEntries(
-          questions.map((one) => [one.id, answerOf(one, form[one.id] ?? NOTHING_PICKED)]),
-        ),
+        Object.fromEntries(questions.map((one) => [one.id, answerOf(one, form[one.id] ?? NOTHING_PICKED)])),
       )
     setCommitted(form)
     void answerAsked(form)
