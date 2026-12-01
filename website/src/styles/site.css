@@ -353,7 +353,7 @@ li:hover > .bot-swap .bot-alt {
 }
 
 .nav-links a,
-.nav-gh {
+.nav-social {
   display: inline-flex;
   min-height: 2.5rem;
   align-items: center;
@@ -368,14 +368,14 @@ li:hover > .bot-swap .bot-alt {
     background-color 160ms ease;
 }
 
-.nav-gh {
+.nav-social {
   min-width: 2.75rem;
   justify-content: center;
   padding: 0;
 }
 
 .nav-links a:hover,
-.nav-gh:hover {
+.nav-social:hover {
   background: var(--line);
   color: var(--ink);
 }
