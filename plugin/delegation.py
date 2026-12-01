@@ -88,6 +88,10 @@ DROP_STOPPED = "stopped"
 # The modules core may keep its live-subagent registry in, in the order tried: Hermes main's home,
 # then the latest release's. Both carry ``_active_subagents`` and ``interrupt_subagent``.
 REGISTRY_MODULES: Tuple[str, ...] = ("agent.subagents.registry", "tools.delegate_tool_registry")
+# Whether this process has already said which home it reads when more than one answers. A
+# half-upgraded tree keeps both, and asking the modules cannot tell it from a good one, so the
+# choice is said once rather than left silent.
+_registry_homes_reported = False
 
 # Core's completion notice, and its machine-provenance footer (``INTERNAL_NOTIFICATION_FOOTER``,
 # gateway/run_notifications.py), which every notification that re-enters a conversation as a
@@ -285,11 +289,20 @@ def _registry_module(*needed: str) -> Optional[ModuleType]:
     Hermes main moved the delegation runtime to ``agent/subagents/``, so the registry that holds
     ``_active_subagents`` and ``interrupt_subagent`` lives at ``agent/subagents/registry.py`` there;
     the latest release still ships it at ``tools/delegate_tool_registry.py``, with the same names
-    and record shape. A module already loaded is read from ``sys.modules`` without importing it
-    again, and one that is not is imported here rather than at module load, so the plugin still
-    imports on a host that keeps no registry. A candidate is absent only when importing it fails to
-    find the candidate itself; any other failure is logged and the next home tried.
+    and record shape. The read and the stop both ask for that pair, so one module answers for a
+    host: a host whose table and stop really are split gives both calls the same empty answer,
+    instead of a card that says running beside a stop that says it isn't.
+
+    Every candidate that imports and carries the names is collected, and when more than one does —
+    a half-upgraded tree, where the new home is present and stale — this process says so once,
+    naming both homes and the one it reads. A module already loaded is read from ``sys.modules``
+    without importing it again, and one that is not is imported here rather than at module load, so
+    the plugin still imports on a host that keeps no registry. A candidate is absent only when
+    importing it fails to find the candidate itself; any other failure is logged and the next home
+    tried.
     """
+    global _registry_homes_reported
+    found: List[Tuple[str, ModuleType]] = []
     for candidate in REGISTRY_MODULES:
         if candidate in sys.modules:
             module = sys.modules[candidate]
@@ -305,8 +318,17 @@ def _registry_module(*needed: str) -> Optional[ModuleType]:
                 logger.warning("gots: couldn't read %s", candidate, exc_info=True)
                 continue
         if module is not None and all(hasattr(module, name) for name in needed):
-            return module
-    return None
+            found.append((candidate, module))
+    if not found:
+        return None
+    if len(found) > 1 and not _registry_homes_reported:
+        _registry_homes_reported = True
+        logger.warning(
+            "gots: more than one subagent registry answers (%s); reading %s",
+            " and ".join(name for name, _module in found),
+            found[0][0],
+        )
+    return found[0][1]
 
 
 def _live_subagents() -> Dict[str, LiveSubagent]:
@@ -317,7 +339,7 @@ def _live_subagents() -> Dict[str, LiveSubagent]:
     rather than imported at module load, so the plugin still imports on a host that keeps no
     registry.
     """
-    registry = _registry_module("_active_subagents")
+    registry = _registry_module("_active_subagents", "interrupt_subagent")
     if registry is None:
         return {}
     records = getattr(registry, "_active_subagents", None)
@@ -1146,7 +1168,7 @@ def _interrupt_one(home: Path, subagent_id: str) -> Optional[bool]:
     agent_id = sessions.agent_for(db_path(home), subagent_id) or _live_agent(subagent_id)
     if not agent_id:
         return False
-    registry = _registry_module("interrupt_subagent")
+    registry = _registry_module("_active_subagents", "interrupt_subagent")
     if registry is None:
         logger.debug("gots: this Hermes has no subagent registry to stop %s", subagent_id)
         return None

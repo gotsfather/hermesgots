@@ -63,6 +63,9 @@ class ChildrenTest(unittest.TestCase):
         installed cannot answer for this fixture.
         """
         registry = ModuleType(at)
+        # Core's module carries both names, and the read asks for the pair so the module a stop
+        # would use is the one that answered it.
+        setattr(registry, "interrupt_subagent", lambda agent_id: False)
         setattr(
             registry,
             "_active_subagents",
