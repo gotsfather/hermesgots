@@ -150,7 +150,7 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     # `is_chat` lineage by. Hermes gates its own Bot Chat prompt section on it and resumes `-c "Bot
     # Chat"` by it, so a rename or a reword here would leave every Main a chat this plugin can no
     # longer resolve while nothing of ours failed.
-    (("tools/bot_mode_probe.py",), 'BOT_CHAT_TITLE = "Bot Chat"'),
+    (("bots/roster_probe.py", "tools/bot_mode_probe.py"), 'BOT_CHAT_TITLE = "Bot Chat"'),
     # The Host's rooms, as `plugin/rooms.py` reaches them (ADR 0117): the dispatcher the seam hands a
     # request to in process, the two contract entries it calls and the `groups.capabilities` fields
     # it reads (`driver`, `methods`, `features`, `seatable_profiles`), and the loopback client it
@@ -200,7 +200,7 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     # What a question answered on the run route becomes (`app/src/lib/clarify.ts`): the value the
     # route records as skipped, which the app sends for a blank answer since the route stores the
     # word "skip" as an answer, and the JSON list the only multi-select shape split back into picks.
-    (("tools/clarify_gateway.py",), 'SKIPPED = "\\x00skipped"'),
+    (("approval/clarify_gateway.py", "tools/clarify_gateway.py"), 'SKIPPED = "\\x00skipped"'),
     (("tools/clarify_tool.py",), "raw = parsed if isinstance(parsed, list) else [raw]"),
     (("hermes_cli/gateway_client.py",), "async def connect_gateway"),
     (("hermes_cli/gateway_runtime.py",), "def discover_gateway_endpoint"),

@@ -116,13 +116,15 @@ export function clarifyAnswered(
 }
 
 /**
- * The word Hermes's chat surfaces turn into a skip (`SKIP_WORD` in `tools/clarify_gateway.py`). Its
+ * The word Hermes's chat surfaces turn into a skip (`SKIP_WORD`, in `approval/clarify_gateway.py` on
+ * Hermes main and `tools/clarify_gateway.py` on the latest release). Its
  * run route stores it as the answer, so a call this app skipped through that word reads it back.
  */
 export const SKIP_WORD = "skip"
 
 /**
- * What Hermes's run route records as a question skipped (`SKIPPED` in `tools/clarify_gateway.py`):
+ * What Hermes's run route records as a question skipped (`SKIPPED`, in `approval/clarify_gateway.py`
+ * on Hermes main and `tools/clarify_gateway.py` on the latest release):
  * the call goes on to its next question, and the result says `skipped` rather than an answer.
  */
 export const SKIPPED = "\u0000skipped"

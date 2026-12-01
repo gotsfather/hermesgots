@@ -127,7 +127,8 @@ def carrying_archive(
 
 # The flag a record carries when it is the bot's Main, and the title such a record is minted with:
 # Hermes's own word for the profile's canonical chat, which the app draws its own "Main" over. It is
-# the host's constant (`BOT_CHAT_TITLE` in ``tools.bot_mode_probe``, pinned by
+# the host's constant (`BOT_CHAT_TITLE`, in ``bots/roster_probe.py`` on Hermes main and
+# ``tools/bot_mode_probe.py`` on the latest release, pinned by
 # ``.github/scripts/check-hermes-internals.py``) and never the app's word, so a rename there fails the
 # drift check rather than leaving this plugin resolving nothing. A record that stops being Main keeps
 # that title and reads as the thread it is, rather than as a second row called Main.
