@@ -14,6 +14,7 @@ import { startLive } from "@/lib/live"
 import { startNetLog } from "@/lib/net-recorder"
 import { startPush } from "@/lib/push"
 import { startResumeTrace } from "@/lib/resume-trace"
+import { startScrollQuiet } from "@/lib/scroll-quiet"
 import { startSentry } from "@/lib/sentry"
 import { startSync } from "@/lib/sync"
 import { watchToastOffset } from "@/lib/toast"
@@ -26,6 +27,7 @@ if (!handBackNativeSignIn()) {
   handleBackButton()
   startMcpHandoff()
   watchToastOffset()
+  startScrollQuiet()
   void recoverInterruptedMessages()
   void startSync()
   startLive()

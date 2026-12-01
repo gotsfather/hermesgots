@@ -405,7 +405,7 @@
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
   }
-  *:hover {
+  *:not([data-scroll-idle]):hover {
     scrollbar-color: color-mix(in oklab, var(--foreground) 35%, transparent) transparent;
   }
   ::-webkit-scrollbar {
@@ -419,8 +419,19 @@
     background: color-mix(in oklab, var(--foreground) 18%, transparent);
     border-radius: 999px;
   }
-  *:hover::-webkit-scrollbar-thumb {
+  *:not([data-scroll-idle]):hover::-webkit-scrollbar-thumb {
     background: color-mix(in oklab, var(--foreground) 35%, transparent);
+  }
+  /*
+    The mark is `lib/scroll-quiet.ts`'s, set on an element 800ms after its scrolling stopped, so the
+    bar steps aside until the next scroll brings it back. Both mechanisms, as above: Chromium 121+
+    ignores the WebKit pseudo-elements once `scrollbar-color` is set.
+  */
+  *[data-scroll-idle] {
+    scrollbar-color: transparent transparent;
+  }
+  *[data-scroll-idle]::-webkit-scrollbar-thumb {
+    background: transparent;
   }
 }
 
