@@ -25,6 +25,7 @@ import {
   findAll,
   findText,
   json,
+  missing,
   mount,
   path,
   seedSettings,
@@ -202,10 +203,9 @@ test("a routine opens in its own screen with the settings the host holds", async
 
     assert.equal(field("routine-name")?.value, "Morning watch", "the name the host stores")
     assert.equal(field("routine-prompt")?.value, PROMPT, "the prompt the host stores")
-    assert.equal(
-      field("routine-schedule")?.value,
-      "30m",
-      "the schedule as the string the host would accept, meaning the same thing",
+    assert.ok(
+      find("[data-schedule-expression]")?.textContent?.includes("30m"),
+      "the schedule as the string a save would send, meaning what the host holds",
     )
     assert.ok(
       find('[data-setting="routine-deliver"]')?.textContent?.includes("This bot's chats"),
@@ -374,7 +374,7 @@ test("picking weekdays at ten sends the expression the field shows", async () =>
     },
   })
   await mount(routineScreen(), async () => {
-    await until(async () => Boolean(field("routine-schedule")), "the routine's form")
+    await until(async () => Boolean(field("routine-name")), "the routine's form")
     await click(find('[data-setting="routine-schedule-preset"]'))
     await until(async () => Boolean(find('[data-pick-list="Schedule"]')), "the schedule pick")
     await click(pickRow("Schedule", "Weekdays"))
@@ -425,8 +425,19 @@ test("creating a routine sends what the form holds and lands on its own page", a
         "a routine with no name and nothing to run is not made",
       )
 
-      await type(field("routine-name"), "Tide watch")
+      // A create nobody has written in shows no refusal: a red sentence over an empty field the
+      // reader has not reached yet is a telling-off, not help.
+      assert.ok(missing("[data-name-problem]"), "a pristine create shows no refusal")
       await type(field("routine-prompt"), "Read the tide table.")
+      await until(
+        async () => Boolean(find("[data-name-problem]")),
+        "the refusal once something is written",
+      )
+      assert.ok(
+        wordsOf(find("[data-name-problem]")).includes("Name the routine."),
+        "the name is what a create still wants",
+      )
+      await type(field("routine-name"), "Tide watch")
       await until(async () => create()?.hasAttribute("disabled") === false, "Create to wake")
       await click(create())
 

@@ -120,3 +120,12 @@ test("a preset says what it runs, in the words the card uses", () => {
   assert.equal(describeChoice(choice("weekdays", { time: "10:00" })), "Weekdays at 10:00 AM")
   assert.equal(describeChoice(choice("once", { count: 15 })), "Once, in 15 minutes")
 })
+
+test("whole hours read as hours, however they were written", () => {
+  // Hermes stores an hourly job as "60m"; the form says "Every few hours: 1", which is the same
+  // thing the card says. A job left untouched still sends nothing, because the draft string is the
+  // one the host stored, not the one the preset would build.
+  assert.deepEqual(pick(choiceOf("60m")), { preset: "hours", count: 1 })
+  assert.deepEqual(pick(choiceOf("every 120m")), { preset: "hours", count: 2 })
+  assert.deepEqual(pick(choiceOf("90m")), { preset: "minutes", count: 90 })
+})

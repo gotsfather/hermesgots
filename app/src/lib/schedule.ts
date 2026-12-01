@@ -239,6 +239,9 @@ export function choiceOf(text: string): ScheduleChoice {
   const every = schedule.match(/^(?:every\s+)?(\d+)\s*([mh])$/i)
   if (every) {
     const count = Number(every[1])
+    // Whole hours read as hours however they were written: Hermes stores an hourly job as "60m", and
+    // a form that called that "every few minutes: 60" would disagree with the "Every hour" beside it.
+    if (count > 0 && count % 60 === 0) return { ...custom, preset: "hours", count: count / 60 }
     if (count > 0)
       return { ...custom, preset: every[2].toLowerCase() === "m" ? "minutes" : "hours", count }
   }

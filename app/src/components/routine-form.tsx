@@ -58,8 +58,8 @@ const NOWHERE = "Nowhere — deliver nothing"
 
 /** The shapes the schedule pick offers, in the order a reader expects them. */
 const PRESETS: { id: SchedulePreset; label: string; detail: string }[] = [
-  { id: "minutes", label: "Every few minutes", detail: "A count of minutes between runs." },
-  { id: "hours", label: "Every few hours", detail: "A count of hours between runs." },
+  { id: "minutes", label: "Every N minutes", detail: "A count of minutes between runs." },
+  { id: "hours", label: "Every N hours", detail: "A count of hours between runs." },
   { id: "daily", label: "Every day", detail: "Once a day, at a time you pick." },
   { id: "weekdays", label: "Weekdays", detail: "Monday to Friday, at a time you pick." },
   { id: "once", label: "Once", detail: "A single run, in a count of minutes." },
@@ -138,8 +138,10 @@ export function RoutineForm({
 
   const patch = base ? patchOf(draft, base) : bodyOf(draft)
   // Whether there is anything to write: an edit differs from the job it opened, and a create says
-  // something its starting draft did not.
-  const changed = base ? Object.keys(patch).length > 0 : !startsUntouched(draft)
+  // something its starting draft did not. A create nobody has written in shows no refusal either —
+  // a red sentence over an empty field the reader has not reached yet is a telling-off, not help.
+  const untouched = !base && startsUntouched(draft)
+  const changed = base ? Object.keys(patch).length > 0 : !untouched
   // A blank name is the app's own refusal, and Save is quiet while it stands — as is a routine with
   // nothing to run, which a host would happily make and then fire into nothing.
   const problem = base ? problemOf(draft) : creationProblemOf(draft)
@@ -192,7 +194,14 @@ export function RoutineForm({
   const counted =
     choice.preset === "minutes" || choice.preset === "hours" || choice.preset === "once"
   const timed = choice.preset === "daily" || choice.preset === "weekdays"
-  const unit = choice.preset === "hours" ? "hours" : "minutes"
+  const unit =
+    choice.preset === "hours"
+      ? choice.count === 1
+        ? "hour"
+        : "hours"
+      : choice.count === 1
+        ? "minute"
+        : "minutes"
   const presetLabel = PRESETS.find((preset) => preset.id === choice.preset)?.label ?? "Custom"
 
   return (
@@ -204,7 +213,9 @@ export function RoutineForm({
         void save()
       }}
     >
-      <div className="flex flex-col gap-4">
+      {/* The fields keep clear of the foot: it stands on the screen's floor, and the last field
+          scrolls above it rather than under it. */}
+      <div className="flex flex-col gap-4 pb-28">
         <div className="flex flex-col gap-2">
           <label htmlFor="routine-name" className={fieldLabelClass}>
             Name
@@ -221,7 +232,7 @@ export function RoutineForm({
           />
           {/* A name is the one thing a save can't do without, so the sentence stands where it is
               typed rather than a Save that only quietly refuses. */}
-          {problem && (
+          {problem && (base || !untouched) && (
             <p data-name-problem className="px-1 text-xs text-destructive">
               {problem}
             </p>
@@ -305,24 +316,30 @@ export function RoutineForm({
               }
             />
           )}
-          <label htmlFor="routine-schedule" className={fieldLabelClass}>
-            Expression
-          </label>
-          <Input
-            id="routine-schedule"
-            className={cn(fieldInputClass, "font-mono")}
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="every 30m"
-            value={draft.schedule}
-            onChange={(event) => set("schedule")(event.target.value)}
-          />
+          {/* A preset says its own expression, so the field is only a preset's reader needs one
+              written: Custom. The two proofs below say what any save sends either way. */}
+          {choice.preset === "custom" && (
+            <>
+              <label htmlFor="routine-schedule" className={fieldLabelClass}>
+                Expression
+              </label>
+              <Input
+                id="routine-schedule"
+                className={cn(fieldInputClass, "font-mono")}
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="every 30m"
+                value={draft.schedule}
+                onChange={(event) => set("schedule")(event.target.value)}
+              />
+            </>
+          )}
           {/* The two proofs of what a save will say: the expression itself, and the same schedule in
               the words the routine's card draws. */}
           <p data-schedule-expression className="px-1 text-xs text-muted-foreground">
-            Sends as <span className="font-mono text-foreground">{scheduleOf(choice)}</span>
+            Sends as <span className="font-mono text-foreground">{draft.schedule.trim()}</span>
           </p>
         </div>
       </div>
