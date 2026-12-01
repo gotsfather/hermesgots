@@ -157,7 +157,7 @@ export function RoutinesPage() {
         leading={lead.leading ?? <BackButton label={UNNAMED} onClick={() => up(list)} floating />}
         title="Routines"
         actions={
-          <div className="flex shrink-0 items-center gap-2">
+          <>
             {/* New is offered only where routines can be read: a form that could only fail to save
                 is worse than no control at all. */}
             {drawn?.cron && (
@@ -180,7 +180,7 @@ export function RoutinesPage() {
             >
               <RefreshCwIcon />
             </Button>
-          </div>
+          </>
         }
         below={
           <ChipRow label="Routine states">
