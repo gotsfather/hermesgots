@@ -9,7 +9,15 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { draftOf, patchOf, problemOf } from "../src/lib/routine-form.ts"
+import {
+  bodyOf,
+  creationProblemOf,
+  draftOf,
+  newDraft,
+  patchOf,
+  problemOf,
+  startsUntouched,
+} from "../src/lib/routine-form.ts"
 
 /** A job with all five of the form's settings set, as `toCronJob` answers it. */
 const JOB = {
@@ -84,4 +92,29 @@ test("two settings changed are two fields, and only those", () => {
     deliver: "local",
     skills: ["code-review", "plan", "new-one"],
   })
+})
+
+// A create: all five settings go (nothing is partial about a job that does not exist yet), and its
+// form is only "changed" once a reader has said something its starting draft did not.
+
+test("a new routine's draft starts untouched, and says so until a reader writes in it", () => {
+  assert.equal(startsUntouched(newDraft()), true)
+  assert.equal(startsUntouched({ ...newDraft(), name: "Tide watch" }), false)
+  assert.equal(startsUntouched({ ...newDraft(), skills: ["plan"] }), false)
+  // The same settings in another order are the same draft.
+  assert.equal(startsUntouched({ ...newDraft(), skills: [] }), true)
+})
+
+test("a create sends all five settings, and refuses a blank name or nothing to run", () => {
+  const draft = { ...newDraft(), name: " Tide watch ", prompt: "Read the tide table." }
+  assert.deepEqual(bodyOf(draft), {
+    name: "Tide watch",
+    prompt: "Read the tide table.",
+    schedule: "0 9 * * *",
+    deliver: "gots",
+    skills: [],
+  })
+  assert.equal(creationProblemOf({ ...newDraft(), name: "Tide watch" }), "Say what the routine does.")
+  assert.equal(creationProblemOf(newDraft()), "Name the routine.")
+  assert.equal(creationProblemOf(draft), undefined)
 })

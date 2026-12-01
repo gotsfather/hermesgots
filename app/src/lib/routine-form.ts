@@ -121,3 +121,18 @@ export function bodyOf(draft: RoutineDraft): RoutinePatch {
     skills: [...draft.skills],
   }
 }
+
+/**
+ * Whether a create's draft still says what a create starts at — so a form nobody has typed in
+ * leaves without asking, and Save waits until there is something to make.
+ */
+export function startsUntouched(draft: RoutineDraft): boolean {
+  const start = newDraft()
+  return (
+    draft.name === start.name &&
+    draft.prompt === start.prompt &&
+    draft.schedule === start.schedule &&
+    draft.deliver === start.deliver &&
+    sameNames(draft.skills, start.skills)
+  )
+}

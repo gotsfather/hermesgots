@@ -40,6 +40,7 @@ import {
   newDraft,
   patchOf,
   problemOf,
+  startsUntouched,
   type RoutineDraft,
 } from "@/lib/routine-form"
 import { choiceOf, describeChoice, scheduleOf, type SchedulePreset } from "@/lib/schedule"
@@ -136,11 +137,14 @@ export function RoutineForm({
   const offered = skillsOffered(base?.skills ?? draft.skills, known)
 
   const patch = base ? patchOf(draft, base) : bodyOf(draft)
-  const changed = base ? Object.keys(patch).length > 0 : true
+  // Whether there is anything to write: an edit differs from the job it opened, and a create says
+  // something its starting draft did not.
+  const changed = base ? Object.keys(patch).length > 0 : !startsUntouched(draft)
   // A blank name is the app's own refusal, and Save is quiet while it stands — as is a routine with
   // nothing to run, which a host would happily make and then fire into nothing.
   const problem = base ? problemOf(draft) : creationProblemOf(draft)
   // A back would throw the draft away, so the screen asks first — the bar's back and Android's own.
+  // A create nobody has typed in throws nothing away, so it leaves without a word.
   useUnsavedChanges(changed)
 
   const set =
