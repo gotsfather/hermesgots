@@ -21,7 +21,7 @@
 | Stylesheet (`app/src/index.css`) | changed | G1, G2 | `app/scripts/test-native-scrollbars.tsx` |
 | Platform (`app/src/lib/platform.ts`) | changed | G1 | `app/scripts/test-native-scrollbars.tsx` |
 | Startup (`app/src/main.tsx`) | changed | G1 | `app/scripts/test-native-scrollbars.tsx` |
-| UI strips (`chip.tsx`, `conversation-list.tsx`, `chat.tsx`, `chat-body.tsx`, `question-card.tsx`, `repos.tsx`, `meetings.tsx`, `research.tsx`, `share.tsx`) | changed | G2 | `app/scripts/test-native-scrollbars.tsx` |
+| UI strips (`chip.tsx`, `conversation-list.tsx`, `chat.tsx`, `chat-body.tsx`, `question-card.tsx`, `repos.tsx`, `meetings.tsx`, `research.tsx`) | changed | G2 | `app/scripts/test-native-scrollbars.tsx` |
 | Decision record (`docs/adr/0184-…`) | new | G1 | — |
 
 ## Flows
@@ -58,7 +58,8 @@ sequenceDiagram
   end
 ```
 
-Test: "every strip of pills hides its bar with the one word".
+Test: "a strip of pills wears the one word that hides its bar in every engine", and "the sidebar's
+stacked pill rows draw no bar".
 
 ## Steps
 

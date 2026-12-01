@@ -20,11 +20,13 @@ one a reader meets. `startScrollQuiet()` is not started there either — there i
 800ms to take away. The web is unchanged.
 
 **A strip of pills draws no bar on any engine.** A row of chips is chrome rather than content, and a
-bar under it is noise: the tree already had eight sideways strips hiding theirs, half of them with
-`scrollbar-width` alone. `scrollbar-width` reached Chromium 121, so an older WebView ignores it and
-draws the app's `::-webkit-scrollbar` rail instead. Every such strip, and the sidebar's stacked rows,
-now carry the `no-scrollbar` utility that shadcn's stylesheet already defines — the standard property
-and the WebKit twin together — so an engine reading only one of the two still draws nothing.
+bar under it is noise: eight sideways strips already hid theirs, half of them with `scrollbar-width`
+alone. `scrollbar-width` reached Chromium 121, so an older WebView ignores it and draws the app's
+`::-webkit-scrollbar` rail instead. Those eight now carry the `no-scrollbar` utility that shadcn's
+stylesheet already defines — the standard property and the WebKit twin together — so an engine
+reading only one of the two still draws nothing. Two strips had no opt-out at all, the research
+screen's mission types and its output formats, and the sidebar's scroller is new to the rule too:
+rows of pills, every one of them.
 
 ## Considered options
 

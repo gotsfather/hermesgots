@@ -404,51 +404,53 @@
     bar — which is the one place the colour cannot be expressed for it. It is a thin bar all the
     same, and `scrollbar-color` itself only reached engines new enough to carry the mix.
 
-    None of it is drawn in the Android app, whose page carries `data-native` from
-    `lib/platform.ts`: a WebView's bars are the platform's, they overlay the content and fade on
-    their own, and an authored rail is exactly what a reader must not see over an Android screen
-    (ADR 0184). Every selector below skips that page, so the platform's bar is the only one there.
+    None of it is drawn in the Android app: `lib/platform.ts` marks the native page with
+    `data-native`, and the block below is scoped to the page without it, so a WebView's own bar is
+    the only one there (ADR 0184).
   */
-  :root:not([data-native]),
-  :root:not([data-native]) * {
-    --scrollbar-thumb: color-mix(in oklch, var(--foreground) 18%, transparent);
-    --scrollbar-thumb-hover: color-mix(in oklch, var(--foreground) 35%, transparent);
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) transparent;
-  }
-  :root:not([data-native]) *:not([data-scroll-idle]):hover {
-    scrollbar-color: var(--scrollbar-thumb-hover) transparent;
-  }
-  :root:not([data-native])::-webkit-scrollbar,
-  :root:not([data-native]) ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  :root:not([data-native])::-webkit-scrollbar-track,
-  :root:not([data-native]) ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  :root:not([data-native])::-webkit-scrollbar-thumb,
-  :root:not([data-native]) ::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 999px;
-  }
-  :root:not([data-native]) *:not([data-scroll-idle]):hover::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb-hover);
-  }
-  /*
-    The mark is `lib/scroll-quiet.ts`'s: the bar steps aside once its quiet has passed, and the next
-    scroll brings it back — a step, since neither mechanism has a transition. The strip the bar stands
-    in stays, because removing it would reflow the content and no engine can un-hit-test it: a click
-    there still pages the scroller, as it does with the OS's own overlay bars.
-  */
-  :root:not([data-native])[data-scroll-idle],
-  :root:not([data-native]) *[data-scroll-idle] {
-    scrollbar-color: transparent transparent;
-  }
-  :root:not([data-native])[data-scroll-idle]::-webkit-scrollbar-thumb,
-  :root:not([data-native]) *[data-scroll-idle]::-webkit-scrollbar-thumb {
-    background: transparent;
+  :root:not([data-native]) {
+    &,
+    * {
+      --scrollbar-thumb: color-mix(in oklch, var(--foreground) 18%, transparent);
+      --scrollbar-thumb-hover: color-mix(in oklch, var(--foreground) 35%, transparent);
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+    *:not([data-scroll-idle]):hover {
+      scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+    }
+    &::-webkit-scrollbar,
+    & ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    &::-webkit-scrollbar-track,
+    & ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    &::-webkit-scrollbar-thumb,
+    & ::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 999px;
+    }
+    *:not([data-scroll-idle]):hover::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb-hover);
+    }
+    /*
+      The mark is `lib/scroll-quiet.ts`'s: the bar steps aside once its quiet has passed, and the
+      next scroll brings it back — a step, since neither mechanism has a transition. The strip the
+      bar stands in stays, because removing it would reflow the content and no engine can
+      un-hit-test it: a click there still pages the scroller, as it does with the OS's own overlay
+      bars.
+    */
+    &[data-scroll-idle],
+    *[data-scroll-idle] {
+      scrollbar-color: transparent transparent;
+    }
+    &[data-scroll-idle]::-webkit-scrollbar-thumb,
+    *[data-scroll-idle]::-webkit-scrollbar-thumb {
+      background: transparent;
+    }
   }
 }
 

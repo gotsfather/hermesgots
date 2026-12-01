@@ -1,12 +1,4 @@
 /**
- * The scrollbar the app draws, and where it must not be drawn.
- *
- * The web's bar is the app's own: a thin rail mixed from the ink, painted on every element. On the
- * Android app that rail is not the platform's, so `markNativeScrollbars` marks the document and
- * `index.css` leaves the bar to Android. A row of pills is the one scroller that never shows a bar
- * in any engine: its strip says `no-scrollbar`, which carries both the standard property and the
- * WebKit twin, so an engine that reads only one of the two still draws nothing.
- *
  * jsdom has no layout, so this tier pins the marker and the words each strip wears; the widths the
  * browser draws are its own check (ADR 0019).
  */

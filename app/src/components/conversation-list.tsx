@@ -493,8 +493,6 @@ export function ConversationList({
         )}
       </div>
 
-      {/* The rows are a stack of pills, so the stack draws no bar: `no-scrollbar` carries the
-          standard property and the WebKit twin, and an engine that reads only one still shows none. */}
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         <nav className={cn("flex flex-col gap-0.5", collapsed && "items-center")} aria-label="Main">
           {editing || leaving ? (
