@@ -53,7 +53,7 @@ from contextlib import closing
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Collection, Dict, Iterable, Iterator, List, NamedTuple, Optional, Tuple
+from typing import Any, Collection, Dict, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 from . import events, link, outbox, sessions
 from .store import db_path, get_setting, put_setting
@@ -92,6 +92,9 @@ REGISTRY_MODULES: Tuple[str, ...] = ("agent.subagents.registry", "tools.delegate
 # half-upgraded tree keeps both, and asking the modules cannot tell it from a good one, so the
 # choice is said once rather than left silent.
 _registry_homes_reported = False
+# The candidates whose broken import this process has already reported. ``runs/live`` is polled
+# every 10 seconds per device, so a warning per poll would bury the log.
+_broken_registry_homes: Set[str] = set()
 
 # Core's completion notice, and its machine-provenance footer (``INTERNAL_NOTIFICATION_FOOTER``,
 # gateway/run_notifications.py), which every notification that re-enters a conversation as a
@@ -283,6 +286,18 @@ def _child(row: sqlite3.Row, tip: Dict[str, Any], parent_live: bool, child_live:
     }
 
 
+def _warn_broken_home(candidate: str) -> None:
+    """Reports a candidate whose import failed for a reason other than its own absence, once.
+
+    The warning carries the traceback, so the first poll says what is broken; later polls leave the
+    log alone. A host that fails this way is a broken install, and the next home is still tried.
+    """
+    if candidate in _broken_registry_homes:
+        return
+    _broken_registry_homes.add(candidate)
+    logger.warning("gots: couldn't read %s", candidate, exc_info=True)
+
+
 def _registry_module(*needed: str) -> Optional[ModuleType]:
     """The first of ``REGISTRY_MODULES`` carrying every name in ``needed``, or None.
 
@@ -298,8 +313,8 @@ def _registry_module(*needed: str) -> Optional[ModuleType]:
     naming both homes and the one it reads. A module already loaded is read from ``sys.modules``
     without importing it again, and one that is not is imported here rather than at module load, so
     the plugin still imports on a host that keeps no registry. A candidate is absent only when
-    importing it fails to find the candidate itself; any other failure is logged and the next home
-    tried.
+    importing it fails to find the candidate itself; any other failure is reported once per process
+    and the next home tried.
     """
     global _registry_homes_reported
     found: List[Tuple[str, ModuleType]] = []
@@ -312,10 +327,10 @@ def _registry_module(*needed: str) -> Optional[ModuleType]:
             except ModuleNotFoundError as exc:
                 if exc.name == candidate or candidate.startswith(f"{exc.name}."):
                     continue
-                logger.warning("gots: couldn't read %s", candidate, exc_info=True)
+                _warn_broken_home(candidate)
                 continue
             except Exception:
-                logger.warning("gots: couldn't read %s", candidate, exc_info=True)
+                _warn_broken_home(candidate)
                 continue
         if module is not None and all(hasattr(module, name) for name in needed):
             found.append((candidate, module))
