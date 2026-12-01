@@ -15,7 +15,8 @@
  *
  * A row is its bot's: the face stands in the disc at rest and announces the bot's name, a state — a
  * wait's alert, a working run's spinner, a routine's clock — takes the disc and moves the face to the
- * corner, and a room keeps its members' cluster. No row draws the bot's name as words.
+ * corner, and a room keeps its members' cluster. No row draws the bot's name as words, so the search
+ * is what finds a chat by it: the label the query puts on each row is read beside the title and line.
  *
  * The bar's three-dot holds the list's one switch: whether a routine's run is a row. The last case
  * turns it off and on, and reads the choice off the account's record rather than this device's row.
@@ -325,7 +326,7 @@ const screen = () => (
   </MemoryRouter>
 )
 
-test("the search narrows by a title or a line, and a row opens its chat", async () => {
+test("the search narrows by a title, a line or the bot's name, and a row opens its chat", async () => {
   await seed(device())
   await mount(screen(), async () => {
     await until(async () => rowIds().length === 4, "every bot's chats and rooms")
@@ -338,6 +339,25 @@ test("the search narrows by a title or a line, and a row opens its chat", async 
     await type(find("#chats-search"), "recipe")
     await until(async () => rowIds().length === 1, "the row the title keeps")
     assert.deepEqual(rowIds(), ["recipe"], "and so is a title")
+    // A row draws no bot name, so the bot's name is the one word left to find its chats by: the label
+    // the query puts on each row (`useBotRows`), read here off the screen rather than the rule. The
+    // matcher is Code's, forgiving of letters in order (ADR 0097), so another bot's row can trail a
+    // loose match — what this reads is that the bot's own rows are the ones kept first, in the list's
+    // order.
+    await type(find("#chats-search"), "alpha")
+    await until(async () => rowIds()[0] === "trip", "the rows the bot's name keeps")
+    assert.deepEqual(
+      rowIds().slice(0, 2),
+      ["trip", ROOM],
+      "the bot's name keeps its own chat and the room it seats, above anything it only scatters into",
+    )
+    await type(find("#chats-search"), "beta")
+    await until(async () => rowIds().length === 4, "the rows the other bot's name keeps")
+    assert.deepEqual(
+      rowIds().slice(0, 2),
+      ["recipe", "notes"],
+      "and the other bot's name keeps its rows, the pinned one still on top",
+    )
     await type(find("#chats-search"), "")
 
     await until(async () => rowIds().length === 4, "the whole list again")

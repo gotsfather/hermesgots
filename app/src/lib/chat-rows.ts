@@ -21,6 +21,7 @@ import {
 } from "@/lib/chat-list"
 import { drawnWordsOf } from "@/chat-next/fold"
 import { opensOnChatNext } from "@/chat-next/route"
+import { labelOf } from "@/lib/bot-name"
 import {
   conversationsOf,
   db,
@@ -38,6 +39,7 @@ import { useReadMarks } from "@/lib/read-marks"
 import { useRoomNeeds, type RoomNeedsRow } from "@/lib/room"
 import { roomRowOf } from "@/lib/rooms"
 import { isUnread } from "@/lib/session-work"
+import { useBotLabels } from "@/lib/use-bot-labels"
 
 /**
  * The chats these bots hold, as one list, newest first. Every one of them is a row of the list — a
@@ -362,11 +364,28 @@ export function useBotRows(
   // The rooms this device lists, read by their membership: a room belongs to its Host and lists in
   // every bot its roster seats, whatever bot carried the record here (ADR 0115).
   const rooms = useRoomNeeds()
+  // The label each row's bot wears on this device — the one the bar's title and the pickers show, so a
+  // row cannot be found by a name the app never says (ADR 0149). One peer set for every bot the device
+  // holds, not just the ones this list draws, since a label read against a smaller set would name one
+  // bot two ways.
+  const labels = useBotLabels()
   // The answer names the addresses it ran for, so one set of bots' answer can never pass for another's.
   const fresh = answer && answer.key === key ? answer : undefined
   return useMemo(() => {
     if (!fresh) return undefined
     const bots = fresh.bots.filter((bot): bot is Profile => Boolean(bot))
-    return { bots: fresh.bots, rows: [...fresh.rows, ...seatedRoomRows(rooms ?? [], bots)] }
-  }, [fresh, rooms])
+    const rows = [...fresh.rows, ...seatedRoomRows(rooms ?? [], bots)]
+    // Every row is labelled with the bot it carries, here where the rows of many bots are composed:
+    // the row draws no bot name (G4), so the label is the one word a search has to find a chat by
+    // (`chatList`, G10), and this file may hold React while the rule may not.
+    //
+    // A bot's own list gains it too, on purpose. Its rows are all one bot's, so a query naming that
+    // bot keeps every row rather than none — the widening a reader sees is "all of this bot's chats"
+    // where they used to see "No chats match.", which is harmless, and a rule that asked each caller
+    // which list it draws would be a second rule for one field.
+    return {
+      bots: fresh.bots,
+      rows: rows.map((row) => ({ ...row, botLabel: labelOf(labels, row.bot) })),
+    }
+  }, [fresh, rooms, labels])
 }

@@ -21,6 +21,7 @@ import {
   pinSwitchOf,
   sideChats,
 } from "../src/lib/chat-list.ts"
+import { botLabels, labelOf } from "../src/lib/bot-name.ts"
 import { roomRowOf } from "../src/lib/rooms.ts"
 
 const HOUR = 3_600_000
@@ -36,6 +37,22 @@ const chat = (id, at, patch = {}) => ({
 
 /** The newest message this device holds for a chat. */
 const said = (text, at, patch = {}) => ({ content: text, createdAt: at, ...patch })
+
+/** Two bots this device holds, and the labels it names them by (ADR 0149). */
+const HERMES = { id: "hermes", name: "Hermes", baseUrl: "https://hermes.test" }
+const STUDIO = { id: "studio", name: "Studio", baseUrl: "https://studio.test" }
+const LABELS = botLabels([HERMES, STUDIO])
+
+/**
+ * A row as the app's list draws one: a chat's row and the bot it is a chat of, labelled where the
+ * rows are composed (`chat-rows.ts`). The one list draws rows of many bots, and the label rides the
+ * row because the row draws no bot name at all (G4).
+ */
+const botRow = (id, at, bot, patch = {}, line = "") => ({
+  ...chatRowOf(chat(id, at, patch), line ? said(line, at) : undefined),
+  bot,
+  botLabel: labelOf(LABELS, bot),
+})
 
 test("a row's line is the bot's last word, and its time the chat's newest message", () => {
   const row = chatRowOf(chat("a", 100), said("the last thing said", 240))
@@ -396,6 +413,41 @@ test("a search never re-orders the rows it keeps", () => {
     chatList(rows, "plan").map((row) => row.id),
     ["a", "b"],
     "the pinned row is still on top of the rows the search kept",
+  )
+})
+
+test("a search naming the bot finds its chats", () => {
+  // A row draws no bot name: the face is its identity and the title is the chat's own word (G4), so a
+  // reader looking for "the chats of Hermes" has nothing on the row to type. The bot's label — the one
+  // this device gives it, `labelOf`'s answer — is what the search reads instead, and it reaches the row
+  // where the rows are composed (`chat-rows.ts`), since this rule imports no React. A row built here
+  // carries it the same way the query hands it over.
+  const rows = [
+    botRow("plan", 300, HERMES, { title: "Dinner Friday" }, "the flights are booked"),
+    botRow("deploy", 200, HERMES, { title: "Deploy notes" }, "the build is green"),
+    botRow("letters", 100, STUDIO, { title: "Letters" }, "sent on Monday"),
+  ]
+  assert.deepEqual(
+    chatList(rows, "hermes").map((row) => row.id),
+    ["plan", "deploy"],
+    "the bot's name keeps both of its chats, in the order the list already stands in",
+  )
+  assert.deepEqual(
+    chatList(rows, "studio").map((row) => row.id),
+    ["letters"],
+    "and another bot's name keeps only that bot's chats",
+  )
+  assert.deepEqual(chatList(rows, "friday").map((row) => row.id), ["plan"], "a title still matches")
+  assert.deepEqual(chatList(rows, "green").map((row) => row.id), ["deploy"], "and so does a line")
+  // A pinned row is still on top of the rows the bot's name kept: a search narrows, it never re-orders.
+  const pinned = [
+    botRow("pinned", 50, HERMES, { title: "First thing", pinned: true }, "still working"),
+    ...rows,
+  ]
+  assert.deepEqual(
+    chatList(pinned, "hermes").map((row) => row.id),
+    ["pinned", "plan", "deploy"],
+    "the pinned row keeps the top of the rows the search kept",
   )
 })
 

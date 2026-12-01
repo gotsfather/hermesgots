@@ -147,6 +147,14 @@ export interface ChatListRow {
   title: string
   line?: string
   /**
+   * The bot this row is of, as this device names it (`labelOf` in `bot-name.ts`): the row draws no bot
+   * name at all (G4), so this is the one word a reader can still find a chat by — the search reads it
+   * beside the title and the line (G10). It is put on the row where the rows of many bots are
+   * composed (`chat-rows.ts`), since this rule imports no React and a label is a device's, not a
+   * record's.
+   */
+  botLabel?: string
+  /**
    * The clock this row is ordered by when a list keeps the received one: the newest message the *bot*
    * sent, since a chat is as new as the last thing the reader was told. A row whose reply has not
    * arrived falls to the record's own clock.
@@ -384,9 +392,11 @@ export function orderChatRows<T extends ChatListRow>(
 }
 
 /**
- * The rows the list draws for a search: the order above, narrowed to the chats whose title or last
- * line answers the query through the matcher Code's list uses. A search narrows the list, it never
- * re-orders it — which is why it is handed the same clock the list is drawn by.
+ * The rows the list draws for a search: the order above, narrowed to the chats whose title, last line
+ * or bot answers the query through the matcher Code's list uses. The bot's label is one of those
+ * words because the row no longer draws the bot's name (G4, G10) — so "Hermes" finds Hermes's chats,
+ * which is the one thing a reader can no longer read off the row to narrow by. A search narrows the
+ * list, it never re-orders it — which is why it is handed the same clock the list is drawn by.
  *
  * Generic over the row, so a list whose rows carry more than a row — their bot — draws those rows
  * back rather than a row stripped of them.
@@ -396,7 +406,11 @@ export function chatList<T extends ChatListRow>(
   query: string,
   clock: ChatClock = "at",
 ): T[] {
-  return filterByFuzzy(orderChatRows(rows, clock), query, (row) => [row.title, row.line])
+  return filterByFuzzy(orderChatRows(rows, clock), query, (row) => [
+    row.title,
+    row.line,
+    row.botLabel,
+  ])
 }
 
 /**
