@@ -1050,9 +1050,10 @@ def started(
 ) -> None:
     """The ``subagent_start`` hook: keeps the id core knows a subagent by.
 
-    Hermes fires it as a delegation's child is built (``tools/delegate_tool.py:332-338``), carrying
-    the child's session id — what the app's card holds, and what a stop is asked with — beside core's
-    own ``sa-…`` id. The registry a stop goes through is keyed by the latter, so the pair is kept.
+    Hermes fires it as a delegation's child is built (``agent/subagents/spawn.py`` on Hermes main,
+    ``tools/delegate_tool.py`` on the latest release), carrying the child's session id — what the
+    app's card holds, and what a stop is asked with — beside core's own ``sa-…`` id. The registry a
+    stop goes through is keyed by the latter, so the pair is kept.
     """
     try:
         if not child_session_id or not child_subagent_id:
