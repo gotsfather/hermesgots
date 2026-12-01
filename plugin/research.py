@@ -144,8 +144,6 @@ VISIT_KIND_NAMES = {
     "forums": "forums",
 }
 VISIT_SECTIONS = ("centre", "places", "food", "stay")
-# What a visit's claim can be about, with the letter its id is numbered under, and the section it
-# belongs to.
 PLACE_KINDS = {"place": "v", "venue": "w", "dish": "d", "area": "a", "hotel": "h"}
 PLACE_SECTIONS = {"place": "places", "venue": "food", "dish": "food", "area": "stay", "hotel": "stay"}
 DIETS = ("vegan", "vegetarian", "pescatarian", "halal", "kosher", "gluten_free")
@@ -3420,9 +3418,8 @@ def _confirm_visit_brief(path: Path, mission_id: str, body: Dict[str, Any]) -> D
     fields: Dict[str, Any] = {"goal": _visit_goal(visit)}
     if body.get("title") is not None:
         fields["title"] = _text(body.get("title"), MAX_TITLE, "The title")
-    # The plan is proposed next, from the confirmed brief, by a model call.
     _update(path, mission_id, **fields, visit=visit, stage="scope", busy="outline", outline=[], error=None)
-    return mission(path, mission_id)  # type: ignore[return-value]
+    return _written(path, mission_id)
 
 
 VISIT_PLAN_SYSTEM = (
@@ -3514,7 +3511,15 @@ def _approve_visit_scope(path: Path, found: Dict[str, Any], body: Dict[str, Any]
         path, mission_id, visit=confirmed, outline=[p for points in confirmed["plan"].values() for p in points],
         source_kinds=kinds, stage="reading", busy=None, error=None,
     )
-    return mission(path, mission_id)  # type: ignore[return-value]
+    return _written(path, mission_id)
+
+
+def _written(path: Path, mission_id: str) -> Dict[str, Any]:
+    """The mission just written; gone at once only where the store itself went away."""
+    found = mission(path, mission_id)
+    if found is None:
+        raise ResearchError("No such mission.", 404)
+    return found
 
 
 VISIT_RESEARCHER_INSTRUCTIONS = """You are the researcher of a Gots visit: a guide to one place for someone about to go there. Your output is the evidence ledger, not the guide: someone else writes from the claims you record, and from nothing else.
@@ -3941,8 +3946,8 @@ def _empty_visit() -> Dict[str, Any]:
     return {**content, "checked_at": 0}
 
 
-# Pictures come from Wikimedia Commons, whose files carry their author and licence, so every one the
-# guide draws can be credited; a picture of a venue or a hotel is never looked for, since a search by
+# Pictures come from Wikimedia Commons, and only a file that names its author and licence is used, so
+# every one the guide draws can be credited; a picture of a venue or a hotel is never looked for, since a search by
 # name finds another business as readily as this one.
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 # Half a page fetch's allowance: a picture is best effort, and the guide waits on it to be delivered.

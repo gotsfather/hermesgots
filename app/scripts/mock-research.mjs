@@ -526,7 +526,7 @@ const VISIT_CLAIMS = [
   vclaim("c31", "s6", "food", "Its koshari is vegan, cooked without butter or ghee.", "The koshari here is vegan: no butter, no ghee, just oil.", { place: "w2", diet: ["vegan", "vegetarian"] }),
   vclaim("c17", "s7", "food", "Sakkala Grill House is a family grill locals recommend.", "Sakkala Grill House is where we take family, proper kofta and grilled chicken.", { place: "w3" }),
   vclaim("c18", "s7", "food", "Forum posters say its meat is halal.", "It's halal, like most places in town that aren't in the hotels.", { place: "w3", diet: ["halal"] }),
-  vclaim("c19", "s8", "food", "Reviewers name The Lighthouse as good for seafood by the marina.", "The Lighthouse has great seafood right by the marina.", { place: "w4", diet: ["halal"], confidence: "uncertain" }),
+  vclaim("c19", "s8", "food", "Reviewers name The Lighthouse as good for seafood by the marina.", "The Lighthouse has great seafood right by the marina.", { place: "w4", confidence: "uncertain" }),
   vclaim("c20", "s2", "food", "Koshari, of rice, lentils and pasta under tomato sauce, is Egypt's everyday dish.", "Koshari, a mixture of rice, lentils and macaroni topped with tomato sauce, is a national dish."),
   vclaim("c21", "s2", "food", "Sayadeya is the coast's fish and rice dish.", "Sayadeya, fish served on spiced rice, is a speciality of the coastal towns."),
   vclaim("c22", "s9", "stay", "Sakkala puts you a walk from the marina, the shops and the boats out to the islands.", "Stay in Sakkala to be within walking distance of the marina, the shops and the dive boats.", { place: "a1" }),
@@ -632,7 +632,6 @@ const VISIT_OUTPUT = {
     {
       image: img("seafood", "A plate of prawns and mussels"), id: "w4", name: "The Lighthouse", area: "Marina", cuisine: "Seafood", price: "$$$",
       why: [[{ text: "Seafood by the marina, as reviewers tell it.", cites: ["c19"] }]],
-      // Its one passage on halal couldn't be checked again, which confirms nothing.
       diets: [],
       unconfirmed: true, checked_at: VISIT_DAY,
     },
