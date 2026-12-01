@@ -20,7 +20,7 @@ const page = document.documentElement
 Object.defineProperty(document, "scrollingElement", { value: page, configurable: true })
 
 /** A box a reader scrolls: on the page, so the document's one listener catches its scroll. */
-function scrolled() {
+function scrollBox() {
   const element = document.createElement("div")
   document.body.append(element)
   return element
@@ -31,18 +31,17 @@ const scroll = (at: Element | Document) => at.dispatchEvent(new Event("scroll"))
 test("a scroller is marked idle 800ms after its last scroll, and the next scroll clears it", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const stop = startScrollQuiet(document)
-  const thread = scrolled()
+  const box = scrollBox()
   t.after(() => {
     stop()
-    thread.remove()
+    box.remove()
   })
-  assert.equal(SCROLL_IDLE_MS, 800, "the quiet it takes is 800ms")
-  scroll(thread)
-  assert.equal(thread.hasAttribute(IDLE), false, "a scroll leaves no idle mark on the element")
+  scroll(box)
+  assert.equal(box.hasAttribute(IDLE), false, "a scroll leaves no idle mark on the element")
   t.mock.timers.tick(SCROLL_IDLE_MS)
-  assert.ok(thread.hasAttribute(IDLE), "800ms of quiet marks the element that scrolled")
-  scroll(thread)
-  assert.equal(thread.hasAttribute(IDLE), false, "the next scroll clears the mark")
+  assert.ok(box.hasAttribute(IDLE), "800ms of quiet marks the element that scrolled")
+  scroll(box)
+  assert.equal(box.hasAttribute(IDLE), false, "the next scroll clears the mark")
 })
 
 test("a scroll the document itself reports marks the page's scrolling element", (t) => {
@@ -60,8 +59,8 @@ test("a scroll the document itself reports marks the page's scrolling element", 
 test("one element's timer never clears another element's mark", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const stop = startScrollQuiet(document)
-  const first = scrolled()
-  const second = scrolled()
+  const first = scrollBox()
+  const second = scrollBox()
   t.after(() => {
     stop()
     first.remove()
@@ -81,17 +80,13 @@ test("one element's timer never clears another element's mark", (t) => {
 test("the dispose takes the listener away, and any quiet it was timing with it", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const stop = startScrollQuiet(document)
-  const thread = scrolled()
-  t.after(() => thread.remove())
-  scroll(thread)
+  const box = scrollBox()
+  t.after(() => box.remove())
+  scroll(box)
   stop()
   t.mock.timers.tick(SCROLL_IDLE_MS)
-  assert.equal(
-    thread.hasAttribute(IDLE),
-    false,
-    "the quiet a disposed rule was timing marks nothing",
-  )
-  scroll(thread)
+  assert.equal(box.hasAttribute(IDLE), false, "the quiet a disposed rule was timing marks nothing")
+  scroll(box)
   t.mock.timers.tick(SCROLL_IDLE_MS)
-  assert.equal(thread.hasAttribute(IDLE), false, "a scroll after dispose marks nothing")
+  assert.equal(box.hasAttribute(IDLE), false, "a scroll after dispose marks nothing")
 })

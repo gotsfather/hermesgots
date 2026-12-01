@@ -395,18 +395,23 @@
   }
   /*
     A scrollbar is the app's, on the web: thin, and a grey mixed down from the ink, so light and dark
-    draw the same weight instead of the OS's 15px rail (ADR 0166 measured a thread's gutter against a
-    bar this thin). `scrollbar-color` is what Firefox and Chrome 121+ read; the WebKit
-    pseudo-elements carry Safari and older Chromium, which ignore the standard properties. A bar
-    under the pointer is a step stronger, and an element `lib/scroll-quiet.ts` has marked idle takes
-    it away.
+    draw the same weight instead of the OS's 15px rail. ADR 0166 sized a thread's gutter on the
+    assumption that the app drew its own thin bar; this is what makes that true. `scrollbar-color` is
+    what Firefox and the current Chromium read, and Chromium draws `thin` at 10px; the WebKit
+    pseudo-elements carry Safari and older Chromium, where 8px is the width asked for. A bar under the
+    pointer is a step stronger, and an element `lib/scroll-quiet.ts` has marked idle takes it away.
+    An engine without `color-mix` gets the compiler's fallback — the same ink, unmixed, so an opaque
+    bar — which is the one place the colour cannot be expressed for it. It is a thin bar all the
+    same, and `scrollbar-color` itself only reached engines new enough to carry the mix.
   */
   * {
+    --scrollbar-thumb: color-mix(in oklch, var(--foreground) 18%, transparent);
+    --scrollbar-thumb-hover: color-mix(in oklch, var(--foreground) 35%, transparent);
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
   *:not([data-scroll-idle]):hover {
-    scrollbar-color: color-mix(in oklab, var(--foreground) 35%, transparent) transparent;
+    scrollbar-color: var(--scrollbar-thumb-hover) transparent;
   }
   ::-webkit-scrollbar {
     width: 8px;
@@ -416,16 +421,17 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: color-mix(in oklab, var(--foreground) 18%, transparent);
+    background: var(--scrollbar-thumb);
     border-radius: 999px;
   }
   *:not([data-scroll-idle]):hover::-webkit-scrollbar-thumb {
-    background: color-mix(in oklab, var(--foreground) 35%, transparent);
+    background: var(--scrollbar-thumb-hover);
   }
   /*
-    The mark is `lib/scroll-quiet.ts`'s, set on an element 800ms after its scrolling stopped, so the
-    bar steps aside until the next scroll brings it back. Both mechanisms, as above: Chromium 121+
-    ignores the WebKit pseudo-elements once `scrollbar-color` is set.
+    The mark is `lib/scroll-quiet.ts`'s: the bar steps aside once its quiet has passed, and the next
+    scroll brings it back — a step, since neither mechanism has a transition. The strip the bar stands
+    in stays, because removing it would reflow the content and no engine can un-hit-test it: a click
+    there still pages the scroller, as it does with the OS's own overlay bars.
   */
   *[data-scroll-idle] {
     scrollbar-color: transparent transparent;
