@@ -21,5 +21,5 @@ whatever the store's own CI let through.
 ## Consequences
 
 - Installing reaches GitHub from the host, never from the device, so a phone fetches nothing new.
-- A store canvas updates only when phase 5 lands: its record does not yet say where it came from.
+- A store canvas updates through ADR 0181: its record says where it came from.
 - An entry needing a newer plugin is listed with the version it needs, and the host refuses its install on the same comparison.

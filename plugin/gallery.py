@@ -26,25 +26,31 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import canvas_transfer, credentials, github
+from . import canvas_transfer, canvases, credentials, github
 from .canvases import CanvasError, check_image, check_mark
 
 logger = logging.getLogger(__name__)
 
 FEATURE = "canvas_gallery"
+UPDATES_FEATURE = "canvas_gallery_updates"
 ROOT_ENV = "GOTS_GALLERY_ROOT"
 DEFAULT_ROOT = "https://raw.githubusercontent.com/gotsfather/gots-canvas-gallery"
 BRANCH = "main"
 INDEX_FORMAT = 1
 INDEX_TTL_S = 3600
 FAILURE_TTL_S = 30
+# An index read is a hint, not a package: it is capped well under the package timeout so a store
+# that hangs cannot hold one of github's three egress slots for the whole of TIMEOUT_S.
+INDEX_TIMEOUT_S = 10
+# How old a held index may be when a press reads it. It does not repeat the read the check just
+# made, and it does not write a page pinned to a commit the notice never saw.
+PRESS_INDEX_AGE_S = 30
 MAX_INDEX_BYTES = 2 * 1024 * 1024
 TIMEOUT_S = 20
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 UNREACHABLE = "The Gallery couldn't be reached"
-INSTALLED = "Installed from the Gallery."
 
 _lock = threading.Lock()
 # One read of a store's index at a time: a cold cache is filled by whoever asks first.
@@ -68,12 +74,12 @@ def package_path(slug: str) -> str:
     return f"canvases/{slug}/package{canvas_transfer.SUFFIX}"
 
 
-def _get(url: str, cap: int) -> bytes:
+def _get(url: str, cap: int, timeout: float = TIMEOUT_S) -> bytes:
     """One file of the store, at most ``cap`` bytes, or a CanvasError in words a sheet can show."""
     request = urllib.request.Request(url, headers={"User-Agent": "Gots gallery"})
     try:
-        with github.outbound(min(TIMEOUT_S, github.READ_TIMEOUT_S)):
-            with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+        with github.outbound(min(timeout, github.READ_TIMEOUT_S)):
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw = response.read(cap + 1)
     except github.GitHubBusy as busy:
         raise CanvasError(str(busy), busy.status) from None
@@ -160,7 +166,13 @@ def parse_index(raw: bytes) -> Dict[str, Any]:
     return {"commit": commit, "canvases": entries, "pins": pins}
 
 
-def index(fresh: bool = False) -> Dict[str, Any]:
+def index(fresh: bool = False, max_age: Optional[float] = None) -> Dict[str, Any]:
+    """The store's index, from the hour's cache unless ``fresh`` asks for it read again.
+
+    ``max_age`` is the oldest a held index may be, in seconds, for a caller that needs it newer than
+    the hour's without paying for a read the last one just made; a held failure stands for its own
+    short while, which ``fresh`` is the one way past.
+    """
     base = root()
     with _lock:
         flight = _flights.setdefault(base, threading.Lock())
@@ -169,12 +181,14 @@ def index(fresh: bool = False) -> Dict[str, Any]:
             held = _cache.get(base)
         if held and not fresh:
             age = time.monotonic() - held[0]
-            if held[1] is not None and age < INDEX_TTL_S:
+            if held[1] is not None and age < (INDEX_TTL_S if max_age is None else max_age):
                 return {**held[1], "base": base}
             if held[2] is not None and age < FAILURE_TTL_S:
                 raise held[2]
         try:
-            found = parse_index(_get(f"{base}/{BRANCH}/index.json", MAX_INDEX_BYTES))
+            found = parse_index(
+                _get(f"{base}/{BRANCH}/index.json", MAX_INDEX_BYTES, INDEX_TIMEOUT_S)
+            )
         except CanvasError as error:
             with _lock:
                 _cache[base] = (time.monotonic(), None, error)
@@ -184,10 +198,22 @@ def index(fresh: bool = False) -> Dict[str, Any]:
     return {**found, "base": base}
 
 
+def is_newer(latest: str, current: str) -> bool:
+    """Whether the store's ``latest`` is past ``current``: by number where both read as one, and
+    otherwise wherever they differ, since the store refuses a changed package that keeps its version.
+
+    The store's policy, not the package's: a requirement (``needs_newer``) that isn't a number is
+    never newer, where a republished version that isn't one is.
+    """
+    ahead = canvas_transfer.version_tuple(latest)
+    held = canvas_transfer.version_tuple(current)
+    return latest != current if not (ahead and held) else ahead > held
+
+
 def listing(plugin_version: str) -> Dict[str, Any]:
     rows = []
     for entry in index()["canvases"]:
-        needs = canvas_transfer.needs_newer(entry["requires"].get("plugin"), plugin_version)
+        needs = _needs(entry, plugin_version)
         rows.append({**entry, **({"needs": needs} if needs else {})})
     return {"canvases": rows}
 
@@ -210,6 +236,40 @@ def package_of(entry: Dict[str, Any], sha256: str, raw: bytes) -> Any:
     return package
 
 
+def _find(held: Dict[str, Any], slug: str) -> Optional[Dict[str, Any]]:
+    return next((one for one in held["canvases"] if one["slug"] == slug), None)
+
+
+def _needs(entry: Dict[str, Any], plugin_version: str) -> Optional[str]:
+    return canvas_transfer.needs_newer(entry["requires"].get("plugin"), plugin_version)
+
+
+def _refuse_newer(entry: Dict[str, Any], plugin_version: str) -> None:
+    needs = _needs(entry, plugin_version)
+    if needs:
+        raise CanvasError(
+            f"This canvas needs plugin {needs} or newer, and this bot runs {plugin_version}. "
+            "Update the bot's plugin, then try again."
+        )
+
+
+def _package(held: Dict[str, Any], entry: Dict[str, Any]) -> Any:
+    slug = entry["slug"]
+    raw = _get(
+        f"{held['base']}/{held['commit']}/{package_path(slug)}", canvas_transfer.MAX_IMPORT_BYTES
+    )
+    return package_of(entry, held["pins"][slug], raw)
+
+
+def _source(held: Dict[str, Any], entry: Dict[str, Any]) -> canvases.GallerySource:
+    return {
+        "store": held["base"],
+        "slug": entry["slug"],
+        "version": entry["version"],
+        "commit": held["commit"],
+    }
+
+
 def install(path: Path, *, bot_id: Optional[str], slug: Any, plugin_version: str) -> Dict[str, Any]:
     """Installs one Gallery canvas as a foreign canvas of this bot's, from its pinned bytes.
 
@@ -219,21 +279,98 @@ def install(path: Path, *, bot_id: Optional[str], slug: Any, plugin_version: str
     if not (isinstance(slug, str) and SLUG.match(slug)):
         raise CanvasError("Name a Gallery canvas by its slug.")
     held = index(fresh=True)
-    entry = next((one for one in held["canvases"] if one["slug"] == slug), None)
+    entry = _find(held, slug)
     if entry is None:
         raise CanvasError("The Gallery has no canvas by that name.", 404)
-    needs = canvas_transfer.needs_newer(entry["requires"].get("plugin"), plugin_version)
-    if needs:
-        raise CanvasError(
-            f"This canvas needs plugin {needs} or newer, and this bot runs {plugin_version}. "
-            "Update the bot's plugin and install it again."
-        )
-    raw = _get(
-        f"{held['base']}/{held['commit']}/{package_path(slug)}", canvas_transfer.MAX_IMPORT_BYTES
-    )
-    package = package_of(entry, held["pins"][slug], raw)
+    _refuse_newer(entry, plugin_version)
     return canvas_transfer.import_(
-        path, bot_id=bot_id, package=package, plugin_version=plugin_version, summary=INSTALLED
+        path,
+        bot_id=bot_id,
+        package=_package(held, entry),
+        plugin_version=plugin_version,
+        source=_source(held, entry),
+        summary=canvas_transfer.INSTALLED,
+    )
+
+
+def _installed(path: Path, canvas_id: str) -> Dict[str, Any]:
+    source = canvases.source(path, canvas_id)
+    if source is None:
+        raise CanvasError("There is no such canvas.", 404)
+    if not source:
+        raise CanvasError("This canvas didn't come from the Gallery.", 409)
+    return source
+
+
+def _installed(path: Path, canvas_id: str) -> canvases.GallerySource:
+    """The provenance an update is judged against, or the refusal that stops it where there is
+    none. ``canvases.source`` answers 404 for a canvas this store doesn't have."""
+    source = canvases.source(path, canvas_id)
+    if source is None:
+        raise CanvasError("This canvas didn't come from the Gallery.", 409)
+    return source
+
+
+def check(path: Path, canvas_id: str, plugin_version: str) -> Dict[str, Any]:
+    """Whether the store holds a newer version of this canvas, from the index the list keeps.
+
+    Answers the version installed and, where the store has moved past it, the one it would take and
+    the plugin that one needs. A canvas from another store — and a slug the store no longer lists —
+    says ``listed`` false rather than offering nothing.
+    """
+    source = _installed(path, canvas_id)
+    # The store's own root first: another store's canvas is not listed here whatever this host's
+    # index holds, and asking for the index would be a read whose answer cannot depend on it.
+    if source.get("store") != root():
+        return {"current": source["version"], "listed": False}
+    entry = _find(index(), source["slug"])
+    answer: Dict[str, Any] = {"current": source["version"], "listed": entry is not None}
+    if entry and is_newer(entry["version"], source["version"]):
+        answer["latest"] = entry["version"]
+        needs = _needs(entry, plugin_version)
+        if needs:
+            answer["needs"] = needs
+    return answer
+
+
+def update(path: Path, canvas_id: str, plugin_version: str) -> Dict[str, Any]:
+    """Writes the store's newer page as this canvas's next version, from its pinned bytes.
+
+    The new page goes through the import's own reader and the store's rules, as an install does.
+    Nothing else of the canvas moves: its title, picture, data, memory and tests stay as they are,
+    and Undo takes the page back with the record's source, so the update can be offered again
+    (ADR 0181). A build working on the canvas refuses the press before any bytes are fetched.
+    """
+    source = _installed(path, canvas_id)
+    if source.get("store") != root():
+        raise CanvasError(
+            "This canvas came from another Gallery store than this host reads.",
+            409,
+            "canvas_update_foreign_store",
+        )
+    if canvases.open_build(path, canvas_id):
+        raise CanvasError(
+            "A build is working on this canvas. Update it once the build has finished.", 409
+        )
+    held = index(max_age=PRESS_INDEX_AGE_S)
+    entry = _find(held, source["slug"])
+    if entry is None:
+        raise CanvasError(
+            "The Gallery no longer lists this canvas.", 404, "canvas_update_unlisted"
+        )
+    if not is_newer(entry["version"], source["version"]):
+        raise CanvasError(
+            f"This canvas is already version {source['version']}.", 409, "canvas_update_latest"
+        )
+    _refuse_newer(entry, plugin_version)
+    parts = canvas_transfer.read(_package(held, entry), plugin_version)
+    return canvases.take_update(
+        path,
+        canvas_id,
+        html=parts["html"],
+        tools=parts["tools"],
+        source=_source(held, entry),
+        expected=source,
     )
 
 
@@ -242,4 +379,16 @@ def forget() -> None:
         _cache.clear()
 
 
-__all__: List[str] = ["FEATURE", "index", "listing", "install", "parse_index", "package_of", "forget"]
+__all__: List[str] = [
+    "FEATURE",
+    "UPDATES_FEATURE",
+    "index",
+    "listing",
+    "install",
+    "check",
+    "update",
+    "is_newer",
+    "parse_index",
+    "package_of",
+    "forget",
+]

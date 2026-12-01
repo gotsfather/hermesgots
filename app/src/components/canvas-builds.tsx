@@ -16,14 +16,20 @@ import {
   laneSteps,
   phaseWord,
   pulsing,
-  restoreWords,
+  versionWords,
   rowWords,
   stepsWords,
   visitInProgress,
   visitWords,
 } from "@/lib/build-steps"
 import type { ChatMark } from "@/lib/chat-flow"
-import type { CanvasBuildRow, CanvasBuildStep, CanvasLaneRow, CanvasRestoreRow } from "@/lib/canvases"
+import type {
+  CanvasBuildRow,
+  CanvasBuildStep,
+  CanvasLaneRow,
+  CanvasRestoreRow,
+  CanvasUpdateRow,
+} from "@/lib/canvases"
 import { COLUMN, COMPOSER_SLOT, REPLY_EDGE, REPLY_TEXT, THREAD_GUTTER } from "@/lib/layout"
 import { useRefusal } from "@/lib/use-refusal"
 import { cn } from "@/lib/utils"
@@ -238,14 +244,20 @@ function CurrentTag() {
   )
 }
 
-/**
- * A restore is a line rather than a card: it took no request and ran no session, so there is no
- * build to show, only the version it made — which carries the Current mark while it is drawn.
- */
-function RestoreLine({ row, current }: { row: CanvasRestoreRow; current: boolean }) {
+function VersionLine({
+  row,
+  current,
+}: {
+  row: CanvasRestoreRow | CanvasUpdateRow
+  current: boolean
+}) {
   return (
     <SystemLine className={cn(REPLY_EDGE, "py-1")}>
-      <span data-canvas-restore={row.restoredFrom}>{restoreWords(row)}</span>
+      {row.kind === "restore" ? (
+        <span data-canvas-restore={row.restoredFrom}>{versionWords(row)}</span>
+      ) : (
+        <span data-canvas-update-line={row.updatedTo}>{versionWords(row)}</span>
+      )}
       {current ? (
         <>
           {" · "}
@@ -278,19 +290,20 @@ function BuildBlock({
   const steps = laneSteps(row)
   const inProgress = visitInProgress(row)
   // Built only where it is drawn: the lane re-renders on every poll, and a folded build draws none.
-  const stepLines = steps && (working || unfolded) ? (
-    <div data-build-steps className="flex flex-col">
-      {steps.map((visit) => (
-        <StepLine
-          key={`${visit.phase}-${visit.startedAt}`}
-          visit={visit}
-          inProgress={working && visit === inProgress}
-          {...(row.activity ? { activity: row.activity } : {})}
-          onOpen={() => onOpen(visit.startedAt)}
-        />
-      ))}
-    </div>
-  ) : null
+  const stepLines =
+    steps && (working || unfolded) ? (
+      <div data-build-steps className="flex flex-col">
+        {steps.map((visit) => (
+          <StepLine
+            key={`${visit.phase}-${visit.startedAt}`}
+            visit={visit}
+            inProgress={working && visit === inProgress}
+            {...(row.activity ? { activity: row.activity } : {})}
+            onOpen={() => onOpen(visit.startedAt)}
+          />
+        ))}
+      </div>
+    ) : null
   return (
     <div data-canvas-build={row.id} className="flex flex-col gap-3">
       {row.requests.map((request, at) => (
@@ -387,8 +400,8 @@ export function CanvasBuildsView({ waiting, composer, streaming, queue, send }: 
             </p>
           ) : null}
           {lane.rows.map((row) =>
-            row.kind === "restore" ? (
-              <RestoreLine key={row.id} row={row} current={row.version === lane.drawn} />
+            row.kind === "restore" || row.kind === "update" ? (
+              <VersionLine key={row.id} row={row} current={row.version === lane.drawn} />
             ) : (
               <BuildBlock
                 key={row.id}

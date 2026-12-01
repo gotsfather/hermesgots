@@ -47,6 +47,7 @@ import { setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
 import { Button } from "@/components/ui/button"
 import { failed, type RefusalHold } from "@/lib/refusal"
+import { GalleryUpdateBanner } from "@/components/canvas-update"
 import { useRefusal, useSaidRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { awayLine } from "@/lib/away"
@@ -92,7 +93,7 @@ import {
 import { db, type Attachment, type Profile } from "@/lib/db"
 import { MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import { serverConfig } from "@/lib/connection"
-import { usePluginFeature, usePluginFeatureOn } from "@/lib/features"
+import { usePluginFeature, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
 import { BuildPlanCard } from "@/components/chat/session-cards"
 import {
   CanvasBuildsLane,
@@ -609,6 +610,7 @@ function CanvasPagePane({
   previewing,
   onTrust,
   trustHold,
+  gallery,
 }: {
   /** A kept version drawn in the current one's place, and the bar that leads back from it. */
   previewing?: {
@@ -636,6 +638,9 @@ function CanvasPagePane({
   onTrust: () => Promise<unknown>
   /** The page's own refusal, which a trust the host refused is held in. */
   trustHold: RefusalHold
+  /** Whether this bot advertises Gallery updates, and the plugin version it runs — which a
+   * version's need of a newer one is judged by. */
+  gallery: { updates: boolean; plugin: string | null }
 }) {
   // The page that isn't there yet says which of the three it is: the bot has not written the first
   // version — the only state in which a canvas has no page at all — this screen is still reading the
@@ -676,6 +681,14 @@ function CanvasPagePane({
       ) : null}
       {canvas?.foreign && !missing ? (
         <ForeignBanner canvas={canvas} hold={trustHold} onTrust={onTrust} />
+      ) : null}
+      {canvas?.source && !missing ? (
+        <GalleryUpdateBanner
+          canvas={canvas}
+          enabled={gallery.updates && !previewing && !awayNow}
+          plugin={gallery.plugin}
+          refusal={trustHold}
+        />
       ) : null}
       {missing ? (
         <p className={cn(PAGE_BODY, "py-4 text-center text-sm text-muted-foreground")}>{GONE}</p>
@@ -723,6 +736,8 @@ export function CanvasView() {
   // The same for the mark a pinned row draws (#1065): a host whose record has no field for one
   // offers no picker, rather than one whose every pick it would refuse.
   const markable = usePluginFeatureOn(profile, "canvas_mark")
+  const updatable = usePluginFeatureOn(profile, "canvas_gallery_updates")
+  const hostPlugin = usePluginVersion(profile)?.version ?? null
   const dark = useDark()
   const mode: CanvasMode = dark ? "dark" : "light"
   // A kept version picked from the lane is drawn in the current one's place, read-only (ADR 0177),
@@ -1098,6 +1113,7 @@ export function CanvasView() {
           : {})}
         onTrust={() => updateCanvas(id, { foreign: false })}
         trustHold={refusal}
+        gallery={{ updates: updatable, plugin: hostPlugin }}
       />
 
       <CanvasConsentDialog

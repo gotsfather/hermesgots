@@ -34,13 +34,15 @@ MAX_IMPORT_BYTES = attachments.MAX_BYTES
 MAX_DOCS = 20000
 # What an import's first version says it is, where a build's would carry its summary.
 IMPORTED = "Imported from a file."
+INSTALLED = "Installed from the Gallery."
 
 # The file is compact JSON with its text left as text, and its data spliced in from the store's own
 # JSON, so the bytes an export weighs are the bytes it ships and the bytes an import is held to.
 _DATA_OPEN = ',"data":['
 
 
-def _version_tuple(value: Any) -> Optional[Tuple[int, ...]]:
+def version_tuple(value: Any) -> Optional[Tuple[int, ...]]:
+    """A version as ``(major, minor, patch)``, or None where it doesn't read as one."""
     if not isinstance(value, str):
         return None
     found = re.match(r"^(\d+)\.(\d+)\.(\d+)", value.strip())
@@ -48,8 +50,12 @@ def _version_tuple(value: Any) -> Optional[Tuple[int, ...]]:
 
 
 def needs_newer(requires: Any, plugin_version: str) -> Optional[str]:
-    """The plugin version ``requires`` names where it is newer than this host's, else None."""
-    needed, held = _version_tuple(requires), _version_tuple(plugin_version)
+    """The plugin version ``requires`` names where it is newer than this host's, else None.
+
+    A requirement that doesn't read as a version is never newer: it names no version this host can
+    be behind.
+    """
+    needed, held = version_tuple(requires), version_tuple(plugin_version)
     return requires.strip() if needed and held and needed > held else None
 
 
@@ -228,16 +234,26 @@ def import_(
     bot_id: Optional[str],
     package: Any,
     plugin_version: str,
+    source: Optional[canvases.GallerySource] = None,
     summary: str = IMPORTED,
 ) -> Dict[str, Any]:
     """A canvas from a package, marked foreign, at version 1. No run is queued.
 
-    A cap only the store can judge — the canvas's data, its folder — is broken after the canvas is
-    made, so it takes everything back, chat included: a refused import leaves no canvas behind.
+    ``source`` is where a Gallery canvas came from (``gallery.install``), kept on its record and on
+    its first version so an update can be offered and then undone; a file brought in has none, and
+    says so in ``summary``. A cap only the store can judge — the canvas's data, its folder — is
+    broken after the canvas is made, so it takes everything back, chat included: a refused import
+    leaves no canvas behind.
     """
     parts = read(package, plugin_version)
     found = canvases.admit(
-        path, bot_id=bot_id, title=parts["title"], builds=True, foreign=True, mark=parts["mark"]
+        path,
+        bot_id=bot_id,
+        title=parts["title"],
+        builds=True,
+        foreign=True,
+        mark=parts["mark"],
+        source=source,
     )
     canvas_id, chat = found["id"], (found["chat_id"], found["session_id"])
     try:
@@ -246,7 +262,10 @@ def import_(
             canvas_id,
             html=parts["html"],
             tools=parts["tools"],
-            fields={"summary": summary},
+            fields={
+                "summary": summary,
+                **({"store_version": source["version"]} if source else {}),
+            },
             image=parts["image"],
         )
         if parts["memory"]:

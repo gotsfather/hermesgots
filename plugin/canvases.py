@@ -64,7 +64,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, TypedDict
 
 from . import (
     canvas_docs,
@@ -167,11 +167,13 @@ _wired = False
 
 
 class CanvasError(ValueError):
-    """A write or a read the canvas rules refuse; ``status`` is what a route answers."""
+    """A write or a read the canvas rules refuse; ``status`` is what a route answers, and ``code``
+    the word a client acts on rather than reads — "already the newest" from a build working on it."""
 
-    def __init__(self, message: str, status: int = 400):
+    def __init__(self, message: str, status: int = 400, code: Optional[str] = None):
         super().__init__(message)
         self.status = status
+        self.code = code
 
 
 # --- the scan ------------------------------------------------------------------------------------
@@ -550,6 +552,16 @@ def warnings(html: Any) -> List[str]:
 
 # --- the record ----------------------------------------------------------------------------------
 
+class GallerySource(TypedDict):
+    """Where a Gallery canvas's page came from: the store's root, the entry's slug, the version it
+    took and the commit those bytes were checked at (gallery.py writes it, ADR 0181)."""
+
+    store: str
+    slug: str
+    version: str
+    commit: str
+
+
 _COLUMNS = (
     "id",
     "title",
@@ -574,6 +586,9 @@ _COLUMNS = (
     # after a build edits the page, since the code it came with is still in it, until the user says
     # they trust it (`update`).
     "foreign_page",
+    # Where a Gallery canvas came from (``GallerySource``), or null for a canvas its bot wrote or a
+    # file brought in.
+    "source",
     "at",
     "created_at",
 )
@@ -583,6 +598,9 @@ _COLUMNS = (
 # moved since (canvas_docs.py). Kept apart from `_COLUMNS` so adding a column cannot silently shift
 # the record's SQL.
 _DERIVED = ("docs_at",)
+# The columns `_row_of` may read on their own. A name is interpolated into its own SELECT, so the
+# set is a whitelist rather than whatever a caller passes.
+_READABLE = ("builds", "source")
 _RECORD = (
     ", ".join(_COLUMNS)
     + ", (SELECT MAX(at) FROM canvas_docs WHERE canvas_docs.canvas_id = canvases.id) AS docs_at"
@@ -596,6 +614,7 @@ def _row(row: Any) -> Dict[str, Any]:
     record["vault"] = bool(record["vault"])
     record["builds"] = bool(record["builds"])
     record["foreign"] = bool(record.pop("foreign_page"))
+    record["source"] = json.loads(record["source"]) if record["source"] else None
     return record
 
 
@@ -627,20 +646,61 @@ def record(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
         conn.close()
 
 
-def building(path: Path, canvas_id: str) -> bool:
-    """Whether this canvas's requests are builds, read on its own and not with its record.
-
-    The record carries the tile's picture, up to 192 KB, and the dispatcher asks this of every
-    watched session every second — so the flag is a column read of its own rather than a copy of a
-    picture nobody asked for.
+def _row_of(path: Path, canvas_id: str, *names: str) -> Optional[Tuple[Any, ...]]:
+    """Those columns of a canvas's row, read on their own and not with its record — which carries
+    the tile's picture, up to 192 KB, and every caller here has no use for it. None where no canvas
+    is that one.
     """
+    for name in names:
+        if name not in _READABLE:
+            raise ValueError(f"{name} is not a column this reads")
+    if not canvas_id or not path.exists():
+        return None
+    conn = connect(path)
+    try:
+        return conn.execute(
+            f"SELECT {', '.join(names)} FROM canvases WHERE id = ?", (canvas_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+
+
+def source(path: Path, canvas_id: str) -> Optional[GallerySource]:
+    """Where a canvas's page came from in the Gallery, and nothing of its record.
+
+    The canvas's absence and its provenance are two different answers, so this raises 404 for one
+    and answers None for the other (a canvas its bot wrote, or a file brought in).
+    """
+    row = _row_of(path, canvas_id, "source")
+    if row is None:
+        raise CanvasError("There is no such canvas.", 404)
+    return json.loads(row[0]) if row[0] else None
+
+
+def open_build(path: Path, canvas_id: str) -> bool:
+    """Whether a build is working on this canvas, read outside the write lock.
+
+    ``_restorable`` and ``take_update`` ask it again inside the lock, where the answer has to hold;
+    this one is for a caller that would otherwise fetch bytes it cannot use (``gallery.update``).
+    """
+    from . import builds as _builds
+
     if not canvas_id or not path.exists():
         return False
     conn = connect(path)
     try:
-        row = conn.execute("SELECT builds FROM canvases WHERE id = ?", (canvas_id,)).fetchone()
+        return _builds.has_open(conn, canvas_id)
     finally:
         conn.close()
+
+
+def building(path: Path, canvas_id: str) -> bool:
+    """Whether this canvas's requests are builds, read on its own and not with its record.
+
+    The dispatcher asks this of every watched session every second, so the flag is a column read of
+    its own rather than a copy of a picture nobody asked for.
+    """
+    row = _row_of(path, canvas_id, "builds")
     return bool(row[0]) if row else False
 
 
@@ -757,8 +817,8 @@ def resolve(path: Path, name: Any) -> str:
 def _version(conn: sqlite3.Connection, canvas_id: str, number: int) -> Optional[Dict[str, Any]]:
     """One version's document and the tools it declared, over a connection the caller holds."""
     row = conn.execute(
-        "SELECT version, html, tools, at, requests, summary, flag, restored_from FROM canvas_versions"
-        " WHERE canvas_id = ? AND version = ?",
+        "SELECT version, html, tools, at, requests, summary, flag, restored_from, store_version"
+        " FROM canvas_versions WHERE canvas_id = ? AND version = ?",
         (canvas_id, number),
     ).fetchone()
     if row is None:
@@ -774,6 +834,9 @@ def _version(conn: sqlite3.Connection, canvas_id: str, number: int) -> Optional[
         **(_fields(row[4], row[5], row[6])),
         # The version a restore copied forward, where this one is a restore (``restore``).
         **({"restored_from": row[7]} if row[7] is not None else {}),
+        # The store version this page came from, where it came from the Gallery (ADR 0181): what an
+        # undo reads to put the record's `source` back with the page it restores.
+        **({"store_version": row[8]} if row[8] is not None else {}),
     }
 
 
@@ -1336,6 +1399,9 @@ def version_of(path: Path, canvas_id: str, number: Any) -> Dict[str, Any]:
         version = _version(conn, canvas_id, wanted)
     if version is None:
         raise CanvasError(f"Version {wanted} is no longer kept.", 404)
+    # The store version a page came from is the record's business, not a preview's: a version is
+    # drawn with its page and its build fields (``_version``).
+    version.pop("store_version", None)
     return {**version, "current": wanted == found["version"]}
 
 
@@ -1381,13 +1447,86 @@ def _restore(
         if source.get("flag"):
             carried["flag"] = source["flag"]
         stored = _store(conn, found, source["html"], carried, now)
+        # The record's `source` is the store version of the page at the pointer, so a restore moves
+        # it with the page it copies. Without that, an undo of a Gallery update leaves the canvas
+        # drawing the old page while claiming the store's newer one, and `gallery.check` never
+        # offers that update again (ADR 0181). A page a bot wrote has no `store_version`: the offer
+        # stands, as a build's edit does not clear it.
+        arrived = found["source"]
+        came_from = source.get("store_version")
+        if arrived and came_from:
+            arrived = {**arrived, "version": came_from}
+            conn.execute(
+                "UPDATE canvases SET source = ? WHERE id = ?", (json.dumps(arrived), canvas_id)
+            )
         if found["builds"]:
             _builds.record_restore(conn, canvas_id, number, stored, carried["summary"], now)
-        answer = _written(conn, found, stored, source["html"], carried, now)
+        answer = _written(
+            conn, {**found, "source": arrived}, stored, source["html"], carried, now
+        )
         if documents:
             # The whole-array read, bounded as the GET's is, from the snapshot the version was
             # written in: an app from before the paged route can only hold what the old cap was.
             answer["data"] = canvas_docs.upto(conn, canvas_id, LEGACY_DATA_BYTES)
+    events.note("canvas", found["session_id"], path, True)
+    return answer
+
+
+def take_update(
+    path: Path,
+    canvas_id: str,
+    *,
+    html: str,
+    tools: List[str],
+    source: GallerySource,
+    expected: GallerySource,
+) -> Dict[str, Any]:
+    """A newer Gallery page written as the canvas's next version, and the canvas as it now is.
+
+    The page is scanned inside this seam's own lock, as ``write`` scans one, so its promise doesn't
+    rest on the caller having read the package first. The canvas is foreign again, since the code it
+    now runs is code nobody here has read; its title, picture, data and memory stay the user's.
+    Refused while a build is open, as a restore is, and where the record's source moved since the
+    caller read it (``expected``), so two updates can't both land.
+    """
+    from . import builds as _builds
+
+    with _writing(path) as conn:
+        now = int(time.time() * 1000)
+        found = _record(conn, canvas_id)
+        if found is None:
+            raise CanvasError("There is no such canvas.", 404)
+        if not found["source"]:
+            raise CanvasError("This canvas didn't come from the Gallery.", 409)
+        if found["source"] != expected:
+            raise CanvasError(
+                "This canvas changed while it was being updated. Try again.",
+                409,
+                "canvas_update_stale",
+            )
+        if _builds.has_open(conn, canvas_id):
+            raise CanvasError(
+                "A build is working on this canvas. Update it once the build has finished.",
+                409,
+                "canvas_busy",
+            )
+        scan(html)
+        summary = f"Updated from the Gallery to version {source['version']}."
+        carried: Dict[str, Any] = {
+            "tools": json.dumps(tools),
+            "summary": summary,
+            "store_version": source["version"],
+        }
+        stored = _store(conn, found, html, carried, now)
+        conn.execute(
+            "UPDATE canvases SET source = ?, foreign_page = 1 WHERE id = ?",
+            (json.dumps(source), canvas_id),
+        )
+        if found["builds"]:
+            _builds.record_update(conn, canvas_id, stored, source["version"], summary, now)
+        # The answer is the record as the write left it, read here rather than patched by hand: the
+        # app suppresses its notice from `source.version`, so the answer and the record must be one.
+        answer = _written(conn, _record(conn, canvas_id) or found, stored, html, carried, now)
     events.note("canvas", found["session_id"], path, True)
     return answer
 
@@ -1458,12 +1597,13 @@ def update(path: Path, canvas_id: str, body: Any) -> Dict[str, Any]:
         )
     changes: Dict[str, Any] = {}
     if "foreign" in body:
-        # The user's "Trust this canvas": a mark only the page's arrival sets, and only the user
-        # takes away. Setting it from here would let any device fold a canvas back into the tighter
-        # policy, which is harmless, but it would also be a second way in that nothing needs.
+        # The user's "Trust this canvas": a mark only a page's arrival sets — an import
+        # (``canvas_transfer.import_``) or a Gallery update (``take_update``) — and only the user
+        # takes away.
         if body["foreign"] is not False:
             raise CanvasError(
-                "A canvas becomes foreign only when it is imported; trusting one is foreign false."
+                "A canvas becomes foreign only when a page arrives from outside, by an import or a "
+                "Gallery update; trusting one is foreign false."
             )
         changes["foreign_page"] = 0
     if "title" in body:
@@ -2280,8 +2420,8 @@ def _insert(path: Path, found: Dict[str, Any]) -> None:
     try:
         conn.execute(
             """INSERT INTO canvases (id, title, session_id, chat_id, version, pinned, archived, at,
-                                     created_at, builds, foreign_page, mark)
-               VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?)""",
+                                     created_at, builds, foreign_page, mark, source)
+               VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?, ?)""",
             (
                 found["id"],
                 found["title"],
@@ -2292,6 +2432,7 @@ def _insert(path: Path, found: Dict[str, Any]) -> None:
                 1 if found.get("builds") else 0,
                 1 if found.get("foreign") else 0,
                 found.get("mark"),
+                json.dumps(found["source"]) if found.get("source") else None,
             ),
         )
     finally:
@@ -2306,6 +2447,7 @@ def admit(
     builds: bool,
     foreign: bool = False,
     mark: Optional[str] = None,
+    source: Optional[GallerySource] = None,
     choice: Any = None,
     opener: Optional[str] = None,
     chat_id: Optional[str] = None,
@@ -2330,6 +2472,7 @@ def admit(
         "builds": bool(builds),
         "foreign": bool(foreign),
         "mark": mark,
+        "source": source,
     }
     try:
         _insert(path, found)

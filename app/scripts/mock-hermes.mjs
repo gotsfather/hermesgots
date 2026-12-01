@@ -4432,7 +4432,7 @@ http
           // The vault's switch rides with canvases: a mock whose record carries `vault` and whose
           // update takes it answers the row as the plugin does. (The paged data read is not
           // advertised, since this mock answers a canvas whole and would 404 the pages.)
-          ...(CANVAS ? ["canvas", "canvas_vault", "canvas_mark", "canvas_builds", "canvas_versions", "canvas_transfer", "canvas_gallery"] : []),
+          ...(CANVAS ? ["canvas", "canvas_vault", "canvas_mark", "canvas_builds", "canvas_versions", "canvas_transfer", "canvas_gallery", "canvas_gallery_updates"] : []),
           ...(MEETINGS ? ["meetings", "meetings_ask"] : []),
           ...(TAKE ? ["takes"] : []),
           ...(MCPS

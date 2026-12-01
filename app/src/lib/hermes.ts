@@ -2938,6 +2938,38 @@ export async function installGalleryCanvas(config: HermesConfig, profileId: stri
   return body?.canvas as Record<string, unknown> | undefined
 }
 
+/** Where the Gallery has moved on from an installed canvas: the version it would take and, where
+ * that one needs a newer plugin, which. Both are absent while the store is no further ahead.
+ * `listed` is false where the store no longer lists this canvas, which is a thing to say rather
+ * than nothing to offer. */
+export type CanvasUpdateCheck = {
+  latest?: string
+  needs?: string
+  listed?: boolean
+}
+
+export async function checkCanvasUpdate(config: HermesConfig, id: string, signal: AbortSignal) {
+  const response = await request(`${canvasRoot(config, id)}/update`, {
+    headers: headers(config),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(GALLERY_READ_TIMEOUT_MS)]),
+  })
+  const body = await response.json()
+  return {
+    ...(typeof body?.latest === "string" ? { latest: body.latest } : {}),
+    ...(typeof body?.needs === "string" ? { needs: body.needs } : {}),
+    ...(typeof body?.listed === "boolean" ? { listed: body.listed } : {}),
+  } satisfies CanvasUpdateCheck
+}
+
+export async function updateCanvasFromGallery(config: HermesConfig, id: string) {
+  const response = await request(`${canvasRoot(config, id)}/update`, {
+    method: "POST",
+    headers: headers(config),
+    signal: AbortSignal.timeout(GALLERY_INSTALL_TIMEOUT_MS),
+  })
+  return (await response.json())?.canvas as Record<string, unknown> | undefined
+}
+
 function meetingRoot(config: HermesConfig, id?: string) {
   const root = `${pluginRoot(config.baseUrl)}/meetings`
   return id ? `${root}/${encodeURIComponent(id)}` : root

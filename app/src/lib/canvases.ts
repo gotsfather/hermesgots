@@ -70,6 +70,9 @@ import {
   exportCanvas as exportCanvasOnHost,
   importCanvas as importCanvasOnHost,
   installGalleryCanvas,
+  checkCanvasUpdate,
+  updateCanvasFromGallery,
+  type CanvasUpdateCheck,
   listGallery,
   type GalleryEntry,
   deleteCanvas as deleteCanvasOnHost,
@@ -177,6 +180,8 @@ export interface Canvas {
    * until the reader trusts the canvas (`updateCanvas(id, { foreign: false })`).
    */
   foreign?: boolean
+  /** Where a canvas installed from the Gallery came from. Absent for every other canvas. */
+  source?: CanvasSource
   /**
    * The build this canvas has open, where it has one: its session, whose transcript is the work the
    * reader asked for, its phase and the requests it has taken. Absent for a canvas on the
@@ -261,8 +266,15 @@ export interface CanvasRestoreRow {
   at: number
 }
 
-/** A row of a canvas's lane: a build, or a restore. */
-export type CanvasLaneRow = CanvasBuildRow | CanvasRestoreRow
+export interface CanvasUpdateRow {
+  kind: "update"
+  id: string
+  version: number
+  updatedTo: string
+  at: number
+}
+
+export type CanvasLaneRow = CanvasBuildRow | CanvasRestoreRow | CanvasUpdateRow
 
 function stepsOf(raw: unknown): CanvasBuildStep[] | undefined {
   if (!Array.isArray(raw)) return undefined
@@ -286,10 +298,12 @@ function buildRowOf(raw: Record<string, unknown>): CanvasLaneRow | undefined {
   const id = typeof raw.id === "string" ? raw.id : ""
   if (!id) return undefined
   const at = typeof raw.at === "number" ? raw.at : 0
-  if (typeof raw.restored_from === "number") {
-    return typeof raw.version === "number"
-      ? { kind: "restore", id, version: raw.version, restoredFrom: raw.restored_from, at }
-      : undefined
+  const number = typeof raw.version === "number" ? raw.version : undefined
+  if (number !== undefined && typeof raw.restored_from === "number") {
+    return { kind: "restore", id, version: number, restoredFrom: raw.restored_from, at }
+  }
+  if (number !== undefined && typeof raw.updated_to === "string") {
+    return { kind: "update", id, version: number, updatedTo: raw.updated_to, at }
   }
   const session = typeof raw.session === "string" ? raw.session : ""
   if (!session) return undefined
@@ -305,7 +319,7 @@ function buildRowOf(raw: Record<string, unknown>): CanvasLaneRow | undefined {
       : [],
     ...(typeof raw.summary === "string" && raw.summary ? { summary: raw.summary } : {}),
     ...(typeof raw.flag === "string" ? { flag: raw.flag } : {}),
-    ...(typeof raw.version === "number" ? { version: raw.version } : {}),
+    ...(number !== undefined ? { version: number } : {}),
     ...(steps ? { steps } : {}),
     at,
   }
@@ -460,6 +474,7 @@ function grantsOf(raw: unknown): CanvasGrant[] | undefined {
 function toCanvas(raw: Record<string, unknown>, profileId: string): Canvas {
   const grants = grantsOf(raw.grants)
   const build = buildOf(raw.build)
+  const source = sourceOf(raw.source)
   return {
     id: String(raw.id ?? ""),
     profileId,
@@ -484,8 +499,28 @@ function toCanvas(raw: Record<string, unknown>, profileId: string): Canvas {
       : {}),
     ...(raw.builds ? { builds: true } : {}),
     foreign: Boolean(raw.foreign),
+    ...(source ? { source } : {}),
     ...(build ? { build } : {}),
   }
+}
+
+/** A Gallery canvas's provenance as the host keeps it: the store it came from, its entry's slug and
+ * version, and the commit those bytes were checked at. */
+export interface CanvasSource {
+  store: string
+  slug: string
+  version: string
+  /** The commit the package was checked at. Provenance, not a rule: a host that omits it still
+   * says where the canvas came from. */
+  commit?: string
+}
+
+function sourceOf(raw: unknown): CanvasSource | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const { store, slug, version, commit } = raw as Record<string, unknown>
+  if (typeof store !== "string" || typeof slug !== "string" || typeof version !== "string")
+    return undefined
+  return { store, slug, version, ...(typeof commit === "string" ? { commit } : {}) }
 }
 
 /** The open build a host's read answers, or nothing for a canvas with no build going. */
@@ -822,6 +857,47 @@ export async function undoCanvas(id: string) {
  */
 export async function restoreCanvas(id: string, version: number) {
   return readInto(id, (profile, canvasId) => restoreCanvasOnHost(profile, canvasId, version))
+}
+
+/**
+ * What the Gallery holds for an installed canvas, from the index the host keeps: refused quietly
+ * where the bot is away, since nothing on screen asked for it.
+ */
+export async function checkGalleryUpdate(
+  id: string,
+  signal: AbortSignal,
+): Promise<CanvasUpdateCheck> {
+  const { value } = await withHost(
+    id,
+    (bot) => checkCanvasUpdate(bot, id, signal),
+    CANVAS_UNREACHABLE,
+    {
+      quiet: true,
+    },
+  )
+  return value
+}
+
+/**
+ * Update an installed canvas from the Gallery: the host writes the store's newer page as the next
+ * version and answers the canvas as it now is, which replaces what the screen draws, as a restore
+ * does — so Undo takes the page back. Refused in the host's words while a build is working.
+ */
+export async function updateFromGallery(id: string) {
+  return readInto(id, (profile, canvasId) => updateCanvasFromGallery(profile, canvasId))
+}
+
+/**
+ * Whether a refused update says the store has nothing to offer any more — this canvas is already
+ * that version, or the store no longer lists it — rather than something that may clear: a build
+ * working, another device mid-press, a host that didn't answer. The plugin names both with a code,
+ * so the screen reads the word rather than the sentence.
+ */
+export function updateClosed(failure: unknown) {
+  return (
+    failure instanceof HermesError &&
+    (failure.code === "canvas_update_latest" || failure.code === "canvas_update_unlisted")
+  )
 }
 
 /** One kept version, for the read-only preview; the host's own words where it no longer keeps one. */

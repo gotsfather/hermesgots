@@ -80,7 +80,14 @@ export function stepsWords(count: number) {
   return count === 1 ? "1 step" : `${count} steps`
 }
 
-/** What a restore says in the lane: the version it made and the one it brought back (ADR 0177). */
-export function restoreWords(row: { version: number; restoredFrom: number }) {
-  return `Version ${row.version} · restored from version ${row.restoredFrom}`
+/** What a version the lane keeps a line for says: the version it made, and what it was (ADR 0177,
+ * 0181). A restore and a Gallery update are the same sentence with one clause swapped. */
+export function versionWords(
+  row:
+    | { version: number; kind: "restore"; restoredFrom: number }
+    | { version: number; kind: "update"; updatedTo: string },
+) {
+  return row.kind === "restore"
+    ? `Version ${row.version} · restored from version ${row.restoredFrom}`
+    : `Version ${row.version} · updated from the Gallery to ${row.updatedTo}`
 }

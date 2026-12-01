@@ -569,6 +569,16 @@ test(
           created_at: 4,
         },
         { ...BUILDS[1], id: "b3", version: 3, at: 3, created_at: 3 },
+        {
+          id: "u2",
+          phase: "published",
+          requests: [],
+          summary: "Updated from the Gallery to version 1.2.0.",
+          version: 2,
+          updated_to: "1.2.0",
+          at: 2,
+          created_at: 2,
+        },
         { ...BUILDS[1], id: "b0", version: 1, at: 1, created_at: 1 },
       ],
     }
@@ -586,6 +596,11 @@ test(
         wordsOf(find("[data-canvas-restore]")!),
         "Version 4 · restored from version 2",
         "a restore is said as the version it made and the one it brought back",
+      )
+      assert.equal(
+        wordsOf(find("[data-canvas-update-line]")!),
+        "Version 2 · updated from the Gallery to 1.2.0",
+        "a Gallery update is said as the version it made and the store's it took",
       )
       // The card of a kept version offers its Preview, and the preview's bar is where it is restored.
       await until(() => Boolean(find("[data-version-preview]")), "the card's Preview to draw")

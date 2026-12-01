@@ -310,6 +310,7 @@ export function createCanvasStore(host) {
     builds: Boolean(c.builds),
     // A page from outside this bot (canvases.py `foreign`): its reads of the bot's own ask first.
     foreign: Boolean(c.foreign),
+    ...(c.source ? { source: c.source } : {}),
     ...(c.build ? { build: c.build } : {}),
   })
 
@@ -524,6 +525,7 @@ const GALLERY = [
     size: 18_420,
     mark: null,
     image: null,
+    tools: [],
     requires: { plugin: "0.129.0" },
     html: GALLERY_PAGE("Habit tracker", "Tick off a day."),
   },
@@ -536,6 +538,7 @@ const GALLERY = [
     size: 9_100,
     mark: null,
     image: null,
+    tools: [],
     requires: { plugin: "0.129.0" },
     html: GALLERY_PAGE("Tip splitter", "Split the bill."),
   },
@@ -548,11 +551,46 @@ const GALLERY = [
     size: 31_800,
     mark: null,
     image: null,
+    tools: [],
     needs: "99.0.0",
     requires: { plugin: "99.0.0" },
     html: GALLERY_PAGE("Kanban board", "Drag a card."),
   },
 ]
+
+/** A newer version the store has published since the mock started, by slug (`POST /__mock/gallery`),
+ * laid over the seeded entry so a flow's publish never outlives it. */
+const PUBLISHED = new Map()
+/** The seeded entries by slug, so a read is one lookup rather than a walk per entry. */
+const BY_SLUG = new Map(GALLERY.map((entry) => [entry.slug, entry]))
+const listed = (slug) => {
+  const entry = BY_SLUG.get(slug)
+  return entry && { ...entry, ...(PUBLISHED.get(slug) ?? {}) }
+}
+/** The plugin the mock's host reports (`mock-hermes.mjs` reads the same variable). */
+const PLUGIN_VERSION = process.env.MOCK_PLUGIN_VERSION || "0.29.1"
+/** The store's rule for a version being past another (`gallery.is_newer`): by number where both
+ * read as one, else wherever they differ. */
+const versionTuple = (value) => {
+  const found = /^(\d+)\.(\d+)\.(\d+)/.exec(String(value).trim())
+  return found ? found.slice(1).map(Number) : null
+}
+const past = (ahead, held) => {
+  for (let at = 0; at < 3; at += 1) if (ahead[at] !== held[at]) return ahead[at] > held[at]
+  return false
+}
+const isNewer = (latest, current) => {
+  const ahead = versionTuple(latest)
+  const held = versionTuple(current)
+  return ahead && held ? past(ahead, held) : latest !== current
+}
+/** What an entry's `requires.plugin` means for this host (`canvas_transfer.needs_newer`): a
+ * requirement that doesn't read as a version is never newer, which is the opposite fallback. */
+const needsNewer = (requires, held) => {
+  const needed = versionTuple(requires)
+  const mine = versionTuple(held)
+  return Boolean(needed && mine && past(needed, mine))
+}
 
 export async function handleCanvas(
   req,
@@ -562,17 +600,20 @@ export async function handleCanvas(
   store,
 ) {
   const gallery =
-    path === "/api/plugins/gots/gallery" || path === "/api/plugins/gots/gallery/install"
+    path === "/api/plugins/gots/gallery" ||
+    path === "/api/plugins/gots/gallery/install" ||
+    path === "/__mock/gallery"
   if (!path.startsWith("/api/plugins/gots/canvases") && !gallery) return false
   const { canvases, bySession, summary, full, below } = store
   const fail = (status, message, code) =>
     json(res, status, { error: { message, ...(code ? { code } : {}) } })
   /** A foreign canvas at version 1 with its chat, as an import and a Gallery install both make one. */
-  const importAsForeign = ({ title, html, tools, mark, docs, summary, profileId }) => {
+  const importAsForeign = ({ title, html, tools, mark, docs, summary, profileId, source }) => {
     const canvas = newCanvas({ title, prompt: "", version: 1, versions: [], tools })
     canvas.versions = [{ version: 1, html, tools, at: canvas.at, summary }]
     canvas.builds = true
     canvas.foreign = true
+    if (source) canvas.source = source
     if (mark) canvas.mark = mark
     canvas.docs = docs.map((one) => ({
       collection: one.collection,
@@ -597,30 +638,113 @@ export async function handleCanvas(
   if (path === "/api/plugins/gots/gallery") {
     json(res, 200, {
       object: "gots.gallery",
-      canvases: GALLERY.map(({ html: _, ...entry }) => entry),
+      canvases: GALLERY.map(({ slug }) => {
+        const { html: _, ...entry } = listed(slug)
+        return entry
+      }),
     })
     return true
   }
   if (path === "/api/plugins/gots/gallery/install" && req.method === "POST") {
     const body = await readBody(req)
-    const entry = GALLERY.find((one) => one.slug === body?.slug)
+    const entry = listed(body?.slug)
     if (!entry) return (fail(404, "The Gallery has no canvas by that name."), true)
     json(res, 201, {
       object: "gots.canvas",
       canvas: importAsForeign({
         title: entry.title,
         html: entry.html,
-        tools: [],
+        tools: entry.tools ?? [],
         mark: entry.mark,
         docs: [],
         summary: "Installed from the Gallery.",
         profileId: body?.profile_id,
+        source: { store: "https://mock.gallery", slug: entry.slug, version: entry.version, commit: "mock" },
       }),
     })
     return true
   }
+  if (path === "/__mock/gallery" && req.method === "POST") {
+    const body = (await readBody(req)) ?? {}
+    const entry = GALLERY.find((one) => one.slug === body.slug)
+    if (!entry || (body.version !== null && typeof body.version !== "string"))
+      return (fail(400, "Name a slug and a version, or null to reset it."), true)
+    if (body.version === null) PUBLISHED.delete(entry.slug)
+    else
+      PUBLISHED.set(entry.slug, {
+        version: body.version,
+        html: GALLERY_PAGE(entry.title, `Version ${body.version}.`),
+        ...(Array.isArray(body.tools) ? { tools: body.tools } : {}),
+      })
+    json(res, 200, { ok: true })
+    return true
+  }
   const query = new URL(req.url ?? "/", "http://mock").searchParams
   const docsNone = query.get("docs") === "none"
+  /** The tail every version the lane keeps shares: the record moves onto a new number, the page is
+   * written, the lane gets its row, and the canvas answers as it now is (restoreTo and the Gallery
+   * update both end here, as `canvases._store` and `_written` do on the host). */
+  const publishNext = (canvas, { version, lane }) => {
+    canvas.version += 1
+    canvas.at = Date.now()
+    canvas.versions.push({ ...version, version: canvas.version })
+    if (canvas.versions.length > KEEP) canvas.versions.shift()
+    if (canvas.builds && lane) {
+      canvas.buildRows.unshift({
+        phase: "published",
+        activity: null,
+        requests: [],
+        flag: null,
+        ...lane,
+        id: `${lane.kind}-${canvas.version}`,
+        version: canvas.version,
+        at: canvas.at,
+        created_at: canvas.at,
+      })
+      canvas.buildRows = canvas.buildRows.filter(
+        (row) => !(row.restored_from || row.updated_to) || row.version > canvas.version - KEEP,
+      )
+    }
+    noteEvent("canvas", canvas.session_id)
+    const answer = full(canvas)
+    if (docsNone) delete answer.data
+    json(res, 200, { object: "gots.canvas", canvas: answer })
+  }
+  // A Gallery canvas's update (gallery.py `check`/`update`): the newer version the store lists, and
+  // its page written as the next version — refused while a build works, as the plugin refuses it.
+  const updating = /^\/api\/plugins\/gots\/canvases\/([^/]+)\/update$/.exec(path)
+  if (updating) {
+    const canvas = canvases.get(decodeURIComponent(updating[1]))
+    if (!canvas) return (fail(404, "There is no such canvas."), true)
+    if (!canvas.source) return (fail(409, "This canvas didn't come from the Gallery."), true)
+    const entry = listed(canvas.source.slug)
+    const moved = entry && isNewer(entry.version, canvas.source.version)
+    const needed = entry && needsNewer(entry.requires?.plugin, PLUGIN_VERSION)
+    if (req.method !== "POST") {
+      json(res, 200, {
+        object: "gots.canvas_update",
+        current: canvas.source.version,
+        listed: Boolean(entry),
+        ...(moved ? { latest: entry.version } : {}),
+        ...(moved && needed ? { needs: entry.requires.plugin } : {}),
+      })
+      return true
+    }
+    if (!entry) return (fail(404, "The Gallery no longer lists this canvas."), true)
+    if (!moved) return (fail(409, `This canvas is already version ${canvas.source.version}.`), true)
+    if (needed)
+      return (fail(409, `This version needs plugin ${entry.requires.plugin} or newer.`), true)
+    if (canvas.build)
+      return (fail(409, "A build is working on this canvas. Update it once the build has finished."), true)
+    const summary = `Updated from the Gallery to version ${entry.version}.`
+    canvas.source = { ...canvas.source, version: entry.version }
+    canvas.foreign = true
+    publishNext(canvas, {
+      version: { html: entry.html, tools: entry.tools ?? [], summary },
+      lane: { kind: "update", summary, updated_to: entry.version },
+    })
+    return true
+  }
   /** Whether the version the pointer names declared ``tool``. */
   const declared = (canvas, tool) => {
     const current = canvas.versions.find((v) => v.version === canvas.version)
@@ -986,33 +1110,10 @@ export async function handleCanvas(
       fail(409, "A build is working on this canvas. Restore a version once it has finished.")
       return
     }
-    canvas.version += 1
-    canvas.at = Date.now()
-    canvas.versions.push({ ...source, version: canvas.version, restored_from: number })
-    if (canvas.versions.length > KEEP) canvas.versions.shift()
-    if (canvas.builds) {
-      // The lane's restore row carries no session and no check flag, as `builds.record_restore`
-      // writes one, and lives as long as the version it made is kept.
-      canvas.buildRows.unshift({
-        id: `restore-${canvas.version}`,
-        phase: "published",
-        activity: null,
-        requests: [],
-        summary: `Restored version ${number}.`,
-        flag: null,
-        version: canvas.version,
-        restored_from: number,
-        at: canvas.at,
-        created_at: canvas.at,
-      })
-      canvas.buildRows = canvas.buildRows.filter(
-        (row) => !row.restored_from || row.version > canvas.version - KEEP,
-      )
-    }
-    noteEvent("canvas", canvas.session_id)
-    const answer = full(canvas)
-    if (docsNone) delete answer.data
-    json(res, 200, { object: "gots.canvas", canvas: answer })
+    publishNext(canvas, {
+      version: { ...source, restored_from: number },
+      lane: { kind: "restore", summary: `Restored version ${number}.`, restored_from: number },
+    })
   }
 
   const undo = /^\/api\/plugins\/gots\/canvases\/([^/]+)\/undo$/.exec(path)
