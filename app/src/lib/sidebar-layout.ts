@@ -11,24 +11,38 @@
  * `scripts/test-sidebar-layout.mjs` runs it as a pure rule.
  */
 
+/**
+ * The layouts a row can be a row of: the layout rule's own two names (`lib/chat-layout.ts`), restated
+ * here as data because this table imports nothing — a row names the one it belongs to, and the
+ * sidebar draws it only where the device is drawing that layout.
+ */
+export type SidebarLayoutOf = "sides" | "flat"
+
 /** The lab switches a row can need. `canvas` is also what a pin needs, since a pin is a canvas. */
 export type SidebarLab = "canvas" | "meetings"
 
 /**
- * How a row is gated: a lab switch this device holds, and whether a charm is linked. The charm is
- * not a switch and not the host's answer — it is a thing in the reader's hand, and the Charm is that
- * charm's timeline, so its row stands only where one is paired. The screen itself is where a bot
- * whose host cannot take takes is refused (`routes/charm.tsx`), since that is a refusal to say, not
- * a row to leave out.
+ * How a row is gated: a lab switch this device holds, whether a charm is linked, and the layout it is
+ * drawn under. The charm is not a switch and not the host's answer — it is a thing in the reader's
+ * hand, and the Charm is that charm's timeline, so its row stands only where one is paired. The
+ * screen itself is where a bot whose host cannot take takes is refused (`routes/charm.tsx`), since
+ * that is a refusal to say, not a row to leave out.
+ *
+ * `layout` is the layout the row is a row of, or `null` for one drawn under every layout: a row a
+ * layout takes away is still a row this build knows, so its id keeps its place in the account's
+ * record and turning that layout back on returns it where the reader put it — the same reason the
+ * lab switch is reported here rather than applied.
  */
 interface SidebarGate {
   lab: SidebarLab | null
   charm: boolean
+  layout: SidebarLayoutOf | null
 }
 
 /**
  * Today's sidebar, top to bottom: the one place the features, their labels and their order live.
- * `end` is the address being the whole screen, so an address under it is no row of this one.
+ * `end` is the address being the whole screen, so an address under it is no row of this one. Every
+ * row is drawn under both layouts, so every one of them asks for none.
  */
 export const SIDEBAR_FEATURES = [
   {
@@ -37,15 +51,25 @@ export const SIDEBAR_FEATURES = [
     address: "/projects",
     lab: null,
     charm: false,
+    layout: null,
     end: false,
   },
-  { id: "code", label: "Code", address: "/code", lab: null, charm: false, end: false },
+  {
+    id: "code",
+    label: "Code",
+    address: "/code",
+    lab: null,
+    charm: false,
+    layout: null,
+    end: false,
+  },
   {
     id: "canvas",
     label: "Canvas",
     address: "/canvas",
     lab: "canvas",
     charm: false,
+    layout: null,
     end: true,
   },
   {
@@ -54,6 +78,7 @@ export const SIDEBAR_FEATURES = [
     address: "/research",
     lab: null,
     charm: false,
+    layout: null,
     end: false,
   },
   {
@@ -62,11 +87,20 @@ export const SIDEBAR_FEATURES = [
     address: "/meetings",
     lab: "meetings",
     charm: false,
+    layout: null,
     end: false,
   },
   // The Charm is the charm's own timeline, so its row is drawn only on a phone that holds a charm —
   // the gate Meetings' row makes with its lab switch, answered by the pairing instead.
-  { id: "charm", label: "Charm", address: "/charm", lab: null, charm: true, end: true },
+  {
+    id: "charm",
+    label: "Charm",
+    address: "/charm",
+    lab: null,
+    charm: true,
+    layout: null,
+    end: true,
+  },
 ] as const satisfies readonly ({ id: string } & SidebarGate & {
     label: string
     address: string
@@ -146,6 +180,8 @@ export interface SidebarPinRow<Pin extends SidebarPin> {
   address: string
   /** A pin is a canvas, so the switch it needs is Canvas's — the one its rows are drawn under. */
   lab: "canvas"
+  /** A pin is a row under every layout, as its canvas is. */
+  layout: null
   pin: Pin
 }
 
@@ -162,6 +198,7 @@ export function sidebarRows<Pin extends SidebarPin>(
       label: pin.title,
       address: `/canvas/${pin.id}`,
       lab: "canvas",
+      layout: null,
       pin,
     })),
   ]

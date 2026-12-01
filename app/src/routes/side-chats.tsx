@@ -29,18 +29,19 @@
  */
 import { useCallback } from "react"
 import { HouseIcon } from "lucide-react"
-import { Navigate, useParams } from "react-router"
+import { Navigate, useNavigate, useParams } from "react-router"
 
 import { BackButton } from "@/components/back-button"
-import { BotChatRow } from "@/components/chat/bot-chat-row"
+import { BotChatRow, type ChatRowPress } from "@/components/chat/bot-chat-row"
+import { botListActions } from "@/components/chat/bot-list-actions"
 import { BotTitle } from "@/components/chat/bot-title"
 import { ChatList } from "@/components/chat/chat-list"
 import { RoutinesButton } from "@/components/chat/routines-button"
 import { labelOf } from "@/lib/bot-name"
 import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
 import { useBotRows } from "@/lib/chat-rows"
-import { CHAT_FILTERS, shownSideChats, sideChats, type ChatListRow } from "@/lib/chat-list"
-import { saveChatFilter, type Profile } from "@/lib/db"
+import { CHAT_FILTERS, shownSideChats, sideChats, type BotListRow } from "@/lib/chat-list"
+import { saveChatFilter } from "@/lib/db"
 import { useChatFilter } from "@/lib/use-chat-filter"
 import { useNav } from "@/lib/nav"
 import { useBotChatsPane, useSplit, type BotPane } from "@/lib/pane"
@@ -95,7 +96,8 @@ function SideChatsList({
 }) {
   const filter = useChatFilter(profileId, PILLS)
   const labels = useBotLabels()
-  const answer = useBotRows(profileId, filter)
+  const answer = useBotRows([profileId], filter)
+  const navigate = useNavigate()
   const split = useSplit()
   const now = useNow()
   const { up } = useNav()
@@ -109,8 +111,9 @@ function SideChatsList({
   if (!answer) return null
   // A bot that is gone — deleted here or on another device — lands home rather than on a list it
   // cannot fill.
-  if (!answer.bot) return <Navigate to="/" replace />
-  const bot = answer.bot
+  const bot = answer.bots[0]
+  if (!bot) return <Navigate to="/" replace />
+  const actions = botListActions(bot.id, navigate)
   const main = answer.rows.find((row) => row.main)
   const sides = sideChats(answer.rows)
   // The count speaks for the bot's side chats, not for the pill on screen: an archived one is a side
@@ -122,7 +125,6 @@ function SideChatsList({
   const mainBeside = split ? main : undefined
   return (
     <ChatList
-      bot={bot}
       leading={
         main && !mainBeside ? (
           <BackButton label="Back to Main" onClick={ontoMain} floating />
@@ -146,14 +148,16 @@ function SideChatsList({
       onFilter={(next) => void saveChatFilter(profileId, next).catch(quietly("Saving the filter"))}
       listPath={botChatsPath(bot.id)}
       onBack={!beside && main ? ontoMain : undefined}
+      press={actions.press}
+      onNewChat={actions.newChat}
+      onNewRoom={actions.newRoom}
       above={
         mainBeside ? (
           <MainRow
             row={mainBeside}
             now={now}
-            bot={bot}
-            replace={Boolean(beside)}
             selected={selected}
+            link={actions.press(mainBeside, Boolean(beside))}
           />
         ) : undefined
       }
@@ -176,22 +180,21 @@ function SideChatsList({
  * It is `BotChatRow`, the row the side chats under it are, with the glyph for its icon: a hand-built
  * row here lost the unread dot, the spinner and the `replace` its neighbours have, and read `Main`
  * where the record says `Bot Chat`. Its marks are its own reads — this device's read mark and the
- * host's live run — because it stands outside the list that draws the others.
+ * host's live run — because it stands outside the list that draws the others, and where it leads is
+ * the list's own press, handed in.
  */
 function MainRow({
   row,
   now,
-  bot,
-  replace,
   selected,
+  link,
 }: {
-  row: ChatListRow
+  row: BotListRow
   now: number
-  bot: Profile
-  /** Whether the press takes the place of the chat the pane holds, as every row beside a list does. */
-  replace?: boolean
   /** The chat the pane holds, so the row says when it is the one drawn beside this list. */
   selected?: string
+  /** The press the side chats under it make, which is this list's. */
+  link: ChatRowPress
 }) {
   const mark = useReadMarks()[row.id]
   const runs = useAllLiveRuns()
@@ -204,10 +207,9 @@ function MainRow({
             now={now}
             mark={mark}
             selected={selected === row.id}
-            profileId={bot.id}
-            replace={replace}
             live={row.session ? runs[row.session] : undefined}
             icon={<HouseIcon />}
+            link={link}
           />
         </li>
       </ul>

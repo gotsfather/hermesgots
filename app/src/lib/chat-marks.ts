@@ -173,11 +173,13 @@ async function listHasRoom(
   profileId: string,
   exceptId: string,
 ): Promise<boolean> {
+  const bot = await db.profiles.get(profileId)
   const chats = await readListedChats(profileId)
   // The record alone is enough: a row's marks are on it, and no tail is read for a count.
   const rows = [
     ...chats.map((chat) => chatRowOf(chat)),
-    ...seatedRoomRows(rooms, profileId),
+    // A list whose bot is gone draws its rooms no more: nothing names the list they would stand in.
+    ...(bot ? seatedRoomRows(rooms, [bot]) : []),
   ].filter((drawn) => drawn.id !== exceptId)
   return pinsOf(rows).length < PIN_LIMIT
 }
@@ -215,10 +217,15 @@ async function markRoom(
 export function usePinsInList(profileId: string): ChatListRow[] | undefined {
   const rooms = useRoomNeeds()
   const chats = useLiveQuery(async () => {
+    const bot = await db.profiles.get(profileId)
     const held = await readListedChats(profileId)
     // The record alone is enough: a row's marks are on it, and no tail is read for a count.
-    return held.map((chat) => chatRowOf(chat))
+    return { rows: held.map((chat) => chatRowOf(chat)), bot }
   }, [profileId])
   if (!chats || !rooms) return undefined
-  return pinsOf([...chats, ...seatedRoomRows(rooms, profileId)])
+  return pinsOf([
+    ...chats.rows,
+    // A list whose bot is gone draws its rooms no more: nothing names the list they would stand in.
+    ...(chats.bot ? seatedRoomRows(rooms, [chats.bot]) : []),
+  ])
 }

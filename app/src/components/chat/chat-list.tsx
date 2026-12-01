@@ -1,15 +1,18 @@
 /**
- * A bot's chats as a screen draws them: the bar the words are pinned under, the search where the
- * width puts it, the pill row, the rows themselves, the sentence a pill that keeps nothing says, and
- * the foot. A layout supplies what its bar says, which pills it holds — and the address it stands on,
- * since the flat list's is the bot's own — while everything a second list of the same chats must not
- * be able to word or place differently — the press a row makes, the search's one field, the order of
- * the pills under it — is drawn here.
+ * A list of chats, drawn as a body: the bar the words are pinned under, the search where the width
+ * puts it, the pill row, the rows themselves, the sentence a pill that keeps nothing says, and the
+ * foot's shape.
+ *
+ * What the bar says, where a row's press goes and what the foot starts are the **caller's**: a
+ * layout's own words and its own moves are not this body's to word or to place. What is drawn here,
+ * so that no second list of the same chats can disagree with the first, is everything a row is
+ * drawn by — the search's one field, the order of the pills under it, the order the rows stand in,
+ * the sentence an empty pill says, and whether a press replaces the item the list stands beside.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import { useLocation, useNavigate } from "react-router"
+import { useLocation } from "react-router"
 
-import { BotChatRow } from "@/components/chat/bot-chat-row"
+import { BotChatRow, type ChatRowPress } from "@/components/chat/bot-chat-row"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
 import { ItemGroup } from "@/components/item-list"
@@ -20,17 +23,16 @@ import {
   chatList,
   emptyOf,
   filterChatRows,
+  type BotListRow,
   type ChatClock,
   type ChatFilter,
-  type ChatListRow,
 } from "@/lib/chat-list"
-import type { Profile } from "@/lib/db"
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
 import { useReadMarks } from "@/lib/read-marks"
 import { useCanMakeRoom } from "@/lib/room"
-import { beginChat, useNow } from "@/lib/threads"
+import { useNow } from "@/lib/threads"
 import { useAllLiveRuns } from "@/lib/waiting"
 import { PAGE_BODY } from "@/lib/layout"
 import { cn } from "@/lib/utils"
@@ -39,7 +41,6 @@ import { cn } from "@/lib/utils"
 type ChatPill = (typeof CHAT_FILTERS)[number]
 
 export function ChatList({
-  bot,
   leading,
   title,
   subtitle,
@@ -52,11 +53,13 @@ export function ChatList({
   clock = "at",
   listPath,
   onBack,
+  press,
+  onNewChat,
+  onNewRoom,
   rows,
   selected,
   beside,
 }: {
-  bot: Profile
   /** The way back, where the screen leads with one: nothing here is the drawer's button. */
   leading?: ReactNode
   /** The bar's title, and the line under it, which are the screen's own words. */
@@ -91,12 +94,21 @@ export function ChatList({
    * hands its own move here, so the control and the press cannot disagree.
    */
   onBack?: () => boolean
-  rows: ChatListRow[]
+  /**
+   * Where a row's press goes, as the caller makes it: its address and the entry it carries. The
+   * list says whether the press replaces the item already beside it, since that is the one thing
+   * every list of a screen's rows decides the same way.
+   */
+  press: (row: BotListRow, replace: boolean) => ChatRowPress
+  /** The foot's New chat, which the caller starts for its own bot; `replace` as its press is given. */
+  onNewChat: (replace: boolean) => void
+  /** The foot's New room, which opens over the list rather than in the place of anything in it. */
+  onNewRoom: () => void
+  rows: readonly BotListRow[]
   selected?: string
   /** Whether the list stands beside a chat, which is what its rows' presses turn on. */
   beside?: boolean
 }) {
-  const navigate = useNavigate()
   const { back } = useNav()
   const { pathname } = useLocation()
   const marks = useReadMarks()
@@ -132,29 +144,19 @@ export function ChatList({
   // two rows of one list are siblings, not steps, so back from the second is still the list.
   const replace = Boolean(beside) && pathname !== listPath
 
-  // A chat is made first and the address moved after it, so the screen that draws it is the one this
-  // list opens. The entry says which bot it is for, so the shell keeps the list's lane while the new
-  // row loads.
-  const openChat = (to: string) => navigate(to, { replace, state: { bot: bot.id } })
-  const start = async () => {
-    const chat = await beginChat(bot.id)
-    openChat(`/c/${chat.id}`)
-  }
-
   /**
    * One row of the list. Every row here is a sibling of the list's: a chat, a room and a routine's
    * run alike open above it, and take the place of one already open beside it.
    */
-  const draw = (row: ChatListRow) => (
+  const draw = (row: BotListRow) => (
     <li key={row.id}>
       <BotChatRow
         row={row}
         now={now}
         mark={marks[row.id]}
         selected={row.id === selected}
-        profileId={bot.id}
-        replace={replace}
         live={row.session ? runs[row.session] : undefined}
+        link={press(row, replace)}
       />
     </li>
   )
@@ -220,8 +222,8 @@ export function ChatList({
         searchable={!wide}
         query={query}
         onQueryChange={setQuery}
-        onNewChat={() => void start()}
-        onNewRoom={() => navigate("/new-room", { state: { bot: bot.id } })}
+        onNewChat={() => void onNewChat(replace)}
+        onNewRoom={onNewRoom}
       />
     </div>
   )

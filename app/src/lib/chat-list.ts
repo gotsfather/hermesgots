@@ -25,15 +25,17 @@ import { isUnread } from "./session-work.ts"
 import { reasonText } from "./wait-text.ts"
 import { NO_MESSAGES, plainLine } from "./words.ts"
 import type { WaitingReason } from "./hermes.ts"
-import type { Conversation, Message } from "./db.ts"
+import type { Conversation, Message, Profile } from "./db.ts"
 
 /**
- * How many of a bot's newest chats one screen reads the tail of. Every chat the bot has is a row of
- * its list — a bound on the rows would put a chat out of reach — and a record is cheap; what a row
- * costs is the read of its newest message, which is what this bounds
- * (`components/chat/chat-list.tsx`, and the sidebar's one preview read here too). Two kinds have their
- * tail read wherever their clock puts them: a pinned chat, whose pin is the reader's own word that it
- * matters, and an archived one, whose line only the Archived pill draws.
+ * How many of the newest chats one screen reads the tail of. Every chat a list draws is a row of it —
+ * a bound on the rows would put a chat out of reach — and a record is cheap; what a row costs is the
+ * read of its newest message, which is what this bounds
+ * (`components/chat/chat-list.tsx`, and the sidebar's one preview read here too). It is spent once
+ * over every bot a list draws, not once per bot: a list of many bots reads the tails of the newest
+ * `BOT_CHATS` chats of all of them, so a bound per bot would multiply the reads by the bots. Two
+ * kinds have their tail read wherever their clock puts them: a pinned chat, whose pin is the
+ * reader's own word that it matters, and an archived one, whose line only the Archived pill draws.
  */
 export const BOT_CHATS = 50
 
@@ -202,6 +204,20 @@ export interface ChatListRow {
 }
 
 /**
+ * A row as a list's screen draws it: the row, and the bot whose chat or room it is.
+ *
+ * One screen draws rows of many bots — the app's one list holds every bot's chats — so the row
+ * carries its bot rather than the screen passing the one its address happens to name. The bot is
+ * the row's identity: it is what the row's disc wears once a state is not using it (G4), and the
+ * bot a press says the row is for. A room is nobody's chat and draws its members' faces instead;
+ * the bot it carries is the one whose list drew the room, which is the first of the bots asked that
+ * its roster seats.
+ */
+export interface BotListRow extends ChatListRow {
+  bot: Profile
+}
+
+/**
  * What a reply asks the reader for: its question's count, or the command it wants to run. `wait-text`
  * says the sentence, the same one Code's row says of the reason its bot's server reports, so the two
  * lists cannot word one wait differently — and every reader of a wait asks this one function, so a
@@ -360,10 +376,10 @@ export function compareChatOrder(
  * The list's one order, applied: one flat band — a second ordering rule would move rows under the
  * reader.
  */
-export function orderChatRows(
-  rows: readonly ChatListRow[],
+export function orderChatRows<T extends ChatListRow>(
+  rows: readonly T[],
   clock: ChatClock = "at",
-): ChatListRow[] {
+): T[] {
   return [...rows].sort((a, b) => compareChatOrder(a, b, clock))
 }
 
@@ -371,12 +387,15 @@ export function orderChatRows(
  * The rows the list draws for a search: the order above, narrowed to the chats whose title or last
  * line answers the query through the matcher Code's list uses. A search narrows the list, it never
  * re-orders it — which is why it is handed the same clock the list is drawn by.
+ *
+ * Generic over the row, so a list whose rows carry more than a row — their bot — draws those rows
+ * back rather than a row stripped of them.
  */
-export function chatList(
-  rows: readonly ChatListRow[],
+export function chatList<T extends ChatListRow>(
+  rows: readonly T[],
   query: string,
   clock: ChatClock = "at",
-): ChatListRow[] {
+): T[] {
   return filterByFuzzy(orderChatRows(rows, clock), query, (row) => [row.title, row.line])
 }
 
@@ -505,11 +524,11 @@ const KEEPS: Record<ChatFilter, (row: ChatListRow, marks: ReadMarks) => boolean>
 }
 
 /** The rows one pill keeps, in the order they were handed over. A filter never re-orders the list. */
-export function filterChatRows(
-  rows: readonly ChatListRow[],
+export function filterChatRows<T extends ChatListRow>(
+  rows: readonly T[],
   filter: ChatFilter,
   marks: ReadMarks,
-): ChatListRow[] {
+): T[] {
   return rows.filter((row) => keptBy(filter, row) && KEEPS[filter](row, marks))
 }
 

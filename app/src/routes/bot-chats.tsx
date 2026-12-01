@@ -1,7 +1,8 @@
 import { MessageCircleIcon } from "lucide-react"
-import { Navigate, useParams } from "react-router"
+import { Navigate, useNavigate, useParams } from "react-router"
 
 import { BotTitle } from "@/components/chat/bot-title"
+import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatList } from "@/components/chat/chat-list"
 import { RoutinesButton } from "@/components/chat/routines-button"
 import { EmptyPane } from "@/components/empty-pane"
@@ -53,9 +54,10 @@ function NoChatOpen() {
 }
 
 /**
- * A bot's chats, drawn by the shared list screen with this layout's own bar: the bot's face and its
+ * A bot's chats, drawn by the shared list body with this layout's own bar: the bot's face and its
  * name are the way to its settings, the routines control trails them, and the list holds every pill.
- * The rows — the bot's chats and the rooms its roster seats — are `useBotRows`'s one list.
+ * The rows — the bot's chats and the rooms its roster seats — are `useBotRows`'s one list, read for
+ * this one bot, and the press and the foot's picks are `botListActions`'s.
  */
 function BotChatsList({
   profileId,
@@ -70,21 +72,25 @@ function BotChatsList({
   const filter = useChatFilter(profileId, CHAT_FILTERS)
   // The bar names the bot as the sidebar's row does (ADR 0149).
   const labels = useBotLabels()
-  const answer = useBotRows(profileId, filter)
+  const answer = useBotRows([profileId], filter)
+  const navigate = useNavigate()
   if (!answer) return null
   // A bot that is gone — deleted here or on another device — lands home rather than on a list it
   // cannot fill.
-  if (!answer.bot) return <Navigate to="/" replace />
-  const bot = answer.bot
+  const bot = answer.bots[0]
+  if (!bot) return <Navigate to="/" replace />
+  const actions = botListActions(bot.id, navigate)
   return (
     <ChatList
-      bot={bot}
       title={<BotTitle botId={bot.id} face={bot.botId} label={labelOf(labels, bot)} />}
       actions={<RoutinesButton profileId={bot.id} />}
       pills={CHAT_FILTERS}
       filter={filter}
       onFilter={(next) => void saveChatFilter(profileId, next).catch(quietly("Saving the filter"))}
       listPath={botMainPath(bot.id)}
+      press={actions.press}
+      onNewChat={actions.newChat}
+      onNewRoom={actions.newRoom}
       rows={answer.rows}
       selected={selected}
       beside={beside}
