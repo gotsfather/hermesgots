@@ -38,7 +38,8 @@ const MAIN: Conversation = {
 }
 
 async function seed() {
-  await seedSettings({ developer: true, activeProfileId: bot.id })
+  // Main's own bar — no name, no Delete — is Bot Chat v1's; the new UX draws a Main as a chat.
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.messages.clear()

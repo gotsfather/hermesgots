@@ -254,7 +254,8 @@ async function fresh({
   posts = []
   // A room's row is a row of a bot's list: the Side Chat List draws it among the chats the bot's
   // roster seats it with.
-  await seedSettings({ onboarded: true })
+  // The bot's Side Chat List is Bot Chat v1's screen, and a room is a row of it (ADR 0182).
+  await seedSettings({ onboarded: true, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()

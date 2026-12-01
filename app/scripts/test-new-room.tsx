@@ -324,8 +324,9 @@ test("a room whose create seated a profile says so once, above its first message
 
 test("a blank room opened from a bot's list leads back to it", async () => {
   const bots = await freshSeats()
-  // A bot's list is where a room starts from, and this is the picker its foot opens.
-  await seedSettings({ onboarded: true })
+  // A bot's list is where a room starts from, and this is the picker its foot opens — Bot Chat v1's
+  // screen, since the new UX's foot starts a room from the app's one Chat list (ADR 0182).
+  await seedSettings({ onboarded: true, botChatV1: true })
   await mount(openedFrom(bots[0]), async () => {
     await until(async () => Boolean(find('[data-slot="seats-pill"]')), "the blank room")
     await until(

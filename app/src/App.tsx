@@ -5,6 +5,7 @@ import { Navigate, Route, Routes, useParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
 import { botMainPath } from "@/lib/bot-tabs"
+import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
 import { getActiveProfile } from "@/lib/db"
 import { RETURN_PATH } from "@/lib/mcp-access"
@@ -104,12 +105,13 @@ export function Home() {
  * A bot's entry. It is a doorway rather than a screen: it lands on the bot's **Main** chat, taking
  * that chat's address in this entry's place so that back from Main is the app rather than this
  * address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the list's
- * lane while the row loads.
+ * lane while the row loads. The bot's Main is the same screen under either layout (G9, ADR 0182).
  *
- * A bot whose Main this device does not hold — a host that publishes none yet — keeps its Side Chat
- * List where the address stands rather than drawing a blank, and the answer is still out on the first
- * read, so nothing is drawn until it lands. Nothing is ever made here: the plugin is Main's only
- * writer.
+ * A bot whose Main this device does not hold — a host that publishes none yet — lands on the bot's
+ * **Side Chat List** under Bot Chat v1, where a bot's own list is a screen, and on the app's one
+ * **Chat** list under the new UX, which has no such screen and would otherwise draw a blank. The
+ * answer is still out on the first read, so nothing is drawn until it lands. Nothing is ever made
+ * here: the plugin is Main's only writer.
  */
 function BotMain() {
   const { profileId } = useParams()
@@ -117,18 +119,26 @@ function BotMain() {
   return <BotMainOrList profileId={profileId} />
 }
 
-/** The bot's entry: Main, or the Side Chat List where this device holds no Main for the bot. */
+/** The bot's entry: Main, or the list this layout has where there is no Main yet. */
 function BotMainOrList({ profileId }: { profileId: string }) {
+  const layout = useChatLayout()
   const main = useBotMain(profileId)
-  if (main === undefined) return null
-  if (!main) return <SideChatsPage />
+  if (main === undefined || !layout) return null
+  if (!main) return layout === "v1" ? <SideChatsPage /> : <Navigate to={CHATS_PATH} replace />
   return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
 }
 
-/** A bot's side-chat address: the Side Chat List. */
+/**
+ * A bot's side-chat address: the **Side Chat List** under Bot Chat v1, and the app's one **Chat**
+ * list under the new UX, which draws no bot's list of its own (G9, ADR 0182). A page, not a
+ * doorway, so back from it is wherever the reader came from rather than another screen of ours.
+ */
 function SideChatsRoute() {
   const { profileId } = useParams()
+  const layout = useChatLayout()
   if (!profileId) return <Navigate to="/" replace />
+  if (!layout) return null
+  if (layout !== "v1") return <Navigate to={CHATS_PATH} replace />
   return <SideChatsPage />
 }
 

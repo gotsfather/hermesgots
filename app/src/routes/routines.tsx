@@ -29,7 +29,7 @@ import {
 } from "@/lib/cron"
 import { db, conversationsOf, getActiveProfile, type Conversation, type Profile } from "@/lib/db"
 import { UNNAMED, useChatLead } from "@/lib/chat-lead"
-import { listPathOf } from "@/lib/chat-layout"
+import { listPathOf, useChatLayout } from "@/lib/chat-layout"
 import { useChanges, useLive } from "@/lib/live"
 import { useNav } from "@/lib/nav"
 import { usePoll } from "@/lib/poll"
@@ -60,7 +60,8 @@ export function RoutinesPage() {
   // corner of the Side Chat List, so this page steps back onto that list.
   // A page, not a chat: it keeps its way back even with the list beside it.
   const lead = useChatLead({ bot: profileId, beside: false })
-  const list = listPathOf(profileId)
+  const layout = useChatLayout()
+  const list = listPathOf(layout, profileId)
   const { up } = useNav()
   const [tick, setTick] = useState(0)
   const [pollTick, setPollTick] = useState(0)

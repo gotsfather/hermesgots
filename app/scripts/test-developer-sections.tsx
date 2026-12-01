@@ -38,6 +38,7 @@ import {
   text,
   until,
   withToasts,
+  wordsOf,
 } from "./component-kit.tsx"
 
 const at = (entry: string) => (
@@ -49,7 +50,7 @@ const at = (entry: string) => (
   </MemoryRouter>
 )
 
-const LAYOUT = "Flat chat list"
+const LAYOUT = "Bot Chat v1"
 
 /** The row a title names, as the label Base UI wraps its switch in. */
 const rowOf = (title: string) =>
@@ -84,12 +85,12 @@ test("the Developer screen offers no AFK Workflows row", async () => {
   })
 })
 
-test("/settings/developer with the switch on draws it, and offers no layout switch", async () => {
+test("/settings/developer with the switch on draws it, and the layout's own switch", async () => {
   await seedSettings({ developer: true })
   await mount(at("/settings/developer"), async () => {
     await settle()
     assert.equal(path(), "/settings/developer", "the address is kept")
-    assert.equal(switchOf(LAYOUT), null, "the layout switch is gone with the layout")
+    assert.ok(switchOf(LAYOUT), "the Developer page draws the layout's switch")
     assert.doesNotMatch(text(), /Flat chat list/, "and nothing names the list the app has lost")
     assert.ok(switchOf("Show progress reminders"), "the page's own switches are still drawn")
     assert.ok(!findText("label", "Bot threads"), "the old switch is gone")
@@ -98,6 +99,23 @@ test("/settings/developer with the switch on draws it, and offers no layout swit
       "and the chat screen's, which every chat a bot can be called for opens on",
     )
   })
+})
+
+test("the switch names Bot Chat v1 and writes it, off until it is turned on", async () => {
+  await seedSettings({ developer: true })
+  await mount(at("/settings/developer"), async () => {
+    await settle()
+    const toggle = switchOf(LAYOUT)
+    assert.ok(toggle, "the Developer page offers the layout switch")
+    assert.equal(toggle?.getAttribute("aria-checked"), "false", "off until it is turned on")
+    // The row says what it is: the layout the app froze, and what turning it on restores.
+    assert.match(wordsOf(rowOf(LAYOUT)), /Bot Chat v1/, "the row names the layout by its own name")
+    await click(toggle)
+    assert.equal(switchOf(LAYOUT)?.getAttribute("aria-checked"), "true", "on once it is pressed")
+  })
+  const stored = await db.settings.get("settings")
+  assert.equal(stored?.botChatV1, true, "and the press wrote the layout's own key")
+  assert.equal("legacyChat" in (stored ?? {}), false, "where the retired key names no layout")
 })
 
 test("Hide developer settings writes developer and netLog alone", async () => {

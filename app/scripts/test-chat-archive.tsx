@@ -92,8 +92,9 @@ const screen = (id = CHAT) => (
     <Path />
     <Routes>
       <Route path="/c/:id" element={<ChatPage slot="route" />} />
-      {/* The step an archive takes: the bot's list, whose address is the bot's own. */}
-      <Route path="/b/:botId/sidechats" element={<p data-list />} />
+      {/* The step an archive takes: the app's one Chat list, which is a chat's way back under the
+          new UX (`chat-layout.ts`, ADR 0182). */}
+      <Route path="/chat" element={<p data-list />} />
     </Routes>
   </MemoryRouter>
 )
@@ -125,7 +126,7 @@ test("the sheet's Archive tells Hermes, and the row here lands at once", async (
     assert.equal(row?.archived, true, "and the row written here, without waiting for a merge")
     assert.equal(row?.pinned, undefined, "archiving takes the pin with it, as it always did")
     await until(async () => missing("[role=dialog]"), "the sheet closed with the press")
-    await until(async () => path() === `/b/${bot.id}/sidechats`, "the bot's list, the step back")
+    await until(async () => path() === "/chat", "the Chat list, the step back")
   })
 })
 
@@ -159,7 +160,7 @@ test("a plugin from before session_archive writes the mark on this device alone"
     await pressArchive()
     await until(async () => (await db.conversations.get(CHAT))?.archived === true, "archived here")
     assert.deepEqual(posts, [], "a host that can't take the flag is not asked for it")
-    await until(async () => path() === `/b/${bot.id}/sidechats`, "the bot's list, the step back")
+    await until(async () => path() === "/chat", "the Chat list, the step back")
   })
 })
 
@@ -173,7 +174,7 @@ test("a host whose store can't hold the flag still leaves the chat archived here
       async () => (await db.conversations.get(CHAT))?.archived === true,
       "the device keeps its own mark when the host answers that it took no flag",
     )
-    await until(async () => path() === `/b/${bot.id}/sidechats`, "the bot's list, the step back")
+    await until(async () => path() === "/chat", "the Chat list, the step back")
   })
 })
 

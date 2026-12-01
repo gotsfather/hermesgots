@@ -84,11 +84,19 @@ const sideRow = () => ({
 
 async function seed(
   rows: ReturnType<typeof mainRow>[] = [],
-  patch: { developer?: boolean; meetings?: boolean; canvas?: boolean } = {},
+  patch: {
+    developer?: boolean
+    meetings?: boolean
+    canvas?: boolean
+    /** The layout the device draws: Bot Chat v1 unless a case is about the new UX. */
+    layout?: "chats" | "v1"
+  } = {},
 ) {
+  const { layout = "v1", ...switches } = patch
   await seedSettings({
     activeProfileId: bot.id,
-    ...patch,
+    ...switches,
+    botChatV1: layout === "v1",
   })
   await db.profiles.clear()
   await db.profiles.put(bot)
@@ -187,10 +195,11 @@ test("the bot's list keeps an address of its own", async () => {
 })
 
 test("a chat leads back to its own layout's list", async () => {
+  const back = () => find('button[aria-label="Back to Mainly"]')
+  // Bot Chat v1: the bot's Side Chat List, at its own address.
   await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${SIDE}`), async () => {
-    const back = () => find('button[aria-label="Back to Mainly"]')
     await until(async () => Boolean(back()), "the chat's way back")
     await click(back())
     await until(async () => path() === `/b/${bot.id}/sidechats`, "the list the chat stands in")
@@ -199,6 +208,15 @@ test("a chat leads back to its own layout's list", async () => {
       `REPLACE:/b/${bot.id}/sidechats`,
       "stepped onto where nothing opened the chat, rather than leaving the app",
     )
+  })
+  // The new UX: the app's one Chat list, since a bot's own list is no screen of that layout.
+  await seed([mainRow(), sideRow()], { layout: "chats" })
+  globalThis.fetch = async () => json({})
+  await mount(app(`/c/${SIDE}`), async () => {
+    await until(async () => Boolean(back()), "the chat's way back")
+    await click(back())
+    await until(async () => path() === "/chat", "the Chat list the chat stands in")
+    assert.equal(nav(), "REPLACE:/chat", "stepped onto the app's own list")
   })
 })
 
@@ -219,11 +237,13 @@ test("Main is where a bot opens, so nothing leads back from it", async () => {
   })
 })
 
-test("with nothing stored the app draws the new UX", async () => {
-  await seed()
+test("with nothing stored the app lands the Chat list, and draws no bot row", async () => {
+  // Nothing stored is the new UX (ADR 0182): the bot has no Main to open and no bot's list of its own,
+  // so the app's one Chat list is where the reader lands — and nothing is made for them on the way.
+  await seed([], { layout: "chats" })
   globalThis.fetch = async () => json({})
   await mount(app("/"), async () => {
-    await until(async () => path() === `/b/${bot.id}`, "the bot's own address")
+    await until(async () => path() === "/chat", "the app's Chat list")
     assert.equal(
       await db.conversations.count(),
       0,
@@ -236,10 +256,15 @@ test("with nothing stored the app draws the new UX", async () => {
     </MemoryRouter>,
     async () => {
       await until(
-        async () => findAll("a").some((row) => row.getAttribute("href") === `/b/${bot.id}`),
-        "the bot row",
+        async () => Boolean(find('a[href="/chat"]')),
+        "the Chat row, which is the way to the list",
       )
-      assert.ok(!findText("button", "New chat"), "no New chat button beside the bots")
+      assert.equal(
+        findAll("a").some((row) => row.getAttribute("href") === `/b/${bot.id}`),
+        false,
+        "and no bot row: Settings is the only door to a bot",
+      )
+      assert.ok(!findText("button", "New chat"), "no New chat button beside the rows")
     },
   )
 })
@@ -258,34 +283,35 @@ test("a chat open writes no memory", async () => {
   })
 })
 
-test("a device that kept the flat flag lands on the bot's Main, and the Developer page offers no layout switch", async () => {
-  // The flat list is deleted, and with it the switch that drew it. A row an older build wrote keeps
-  // the key — nothing migrates it — and it decides nothing: the bot's address opens its Main exactly
-  // as it does on a device that never turned the switch on.
-  await seed([mainRow(), sideRow()])
+test("a device that kept the flat flag lands on the new UX, and the page offers Bot Chat v1", async () => {
+  // The flat list is gone, and its key with it: `legacyChat` decides nothing, and the layout the
+  // switch names is Bot Chat v1 under a key of its own (ADR 0182). A device that turned the old switch
+  // on lands on the new UX as every other does — its bot's Main, with the Chat list beside it.
+  await seed([mainRow(), sideRow()], { layout: "chats" })
   await db.table("settings").update("settings", { legacyChat: true })
   globalThis.fetch = async () => json({})
   await mount(app(`/b/${bot.id}`), async () => {
     await until(async () => path() === `/c/${MAIN}`, "the bot's Main")
     assert.equal(nav(), `REPLACE:/c/${MAIN}`, "the stored flag hands the address to no other screen")
     assert.ok(
-      find('[data-slot="side-chats-button"]'),
-      "Main's bar offers the Side Chat List, as on every device that never knew the flag",
+      missing('[data-slot="side-chats-button"]'),
+      "and Main is a chat with the Chat list beside it, not a bot's entry with a control onto a list",
     )
   })
-  // The Developer page offers the switches the app still has, and no layout among them.
+  // The Developer page offers the layout the app still has, and nothing of the list it lost.
   await mount(
     <MemoryRouter initialEntries={["/settings/developer"]}>
       <DeveloperSettings />
     </MemoryRouter>,
     async () => {
       await until(async () => Boolean(find('[role="switch"]')), "the Developer page's switches")
-      assert.ok(missing("#legacy-chat"), "no layout switch is drawn")
+      assert.ok(missing("#legacy-chat"), "no switch under the retired key")
       assert.equal(
         text().includes("Flat chat list"),
         false,
         "and nothing on the page names the list the app has lost",
       )
+      assert.ok(findText("label", "Bot Chat v1"), "while the layout the app keeps is offered")
     },
   )
 })
@@ -349,7 +375,7 @@ const pinnedRow = () => find('nav[aria-label="Main"] a[data-canvas-pinned]')
 const rowName = (row: Element) => (row.textContent ?? "").replace("Labs", "").trim()
 
 test("the sidebar draws today's rows, in today's order, with today's labels", async () => {
-  await seed([], { meetings: true })
+  await seed([], { meetings: true, layout: "chats" })
   servePinnedCanvases()
   await mount(
     <MemoryRouter initialEntries={["/"]}>
@@ -359,12 +385,12 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("href")),
-        ["/projects", "/code", "/canvas", "/research", "/meetings", "/canvas/p1"],
+        ["/projects", "/chat", "/code", "/canvas", "/research", "/meetings", "/canvas/p1"],
         "today's rows, in today's order: the features, then the pin the reader keeps at their foot",
       )
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("data-sidebar-row")),
-        ["projects", "code", "canvas", "research", "meetings", "canvas:p1"],
+        ["projects", "chat", "code", "canvas", "research", "meetings", "canvas:p1"],
         "each row named by the id the record files it under, resting as it is in the mode",
       )
       assert.deepEqual(
@@ -376,7 +402,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       )
       assert.deepEqual(
         mainRows().map(rowName),
-        ["Projects", "Code", "Canvas", "Research", "Meetings", "A pinned timetable"],
+        ["Projects", "Chat", "Code", "Canvas", "Research", "Meetings", "A pinned timetable"],
         "and today's labels, the pin wearing the canvas's own title",
       )
       assert.ok(
@@ -395,7 +421,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("aria-label")),
-        ["Projects", "Code", "Canvas", "Research", "Meetings", "A pinned timetable"],
+        ["Projects", "Chat", "Code", "Canvas", "Research", "Meetings", "A pinned timetable"],
         "the rail's labels, in the same order",
       )
       assert.ok(
@@ -454,7 +480,7 @@ test("Main's bar carries the list control in the ring's place, and no context re
 test("a Main on the current screen draws the same bar: the list in the ring's place", async () => {
   // A bot with an address but no key cannot be called, so its chats open on the current screen rather
   // than chat-next — and that bar must say the same thing about Main as the other one does.
-  await seedSettings({ activeProfileId: bot.id })
+  await seedSettings({ activeProfileId: bot.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.put({ ...bot, apiKey: undefined })
   await db.messages.clear()

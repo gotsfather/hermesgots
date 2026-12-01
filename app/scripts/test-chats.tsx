@@ -653,8 +653,8 @@ test("New chat picks a bot before it starts one", async () => {
     assert.match(nav(), /^PUSH:\/c\//, "a push: the Chat list stays the rung behind it")
     assert.deepEqual(
       landed(),
-      { bot: beta.id, chats: true },
-      "tagged with the bot picked and the list that started it, so the Chat lane holds",
+      { bot: beta.id },
+      "tagged with the bot picked, which is where the room screen reads it from",
     )
   })
 

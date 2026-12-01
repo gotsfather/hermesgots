@@ -3,32 +3,44 @@
  * draws them, and then the canvases the reader pinned to their foot.
  *
  * Each entry names its own id, label and address, and **reports** what it needs — the lab switch it
- * is drawn under, and whether a charm must be linked — rather than applying either. A row a switch
- * has taken away is still a row this build knows, which is what keeps an edit made with a lab off
- * from dropping that row out of the account's record.
+ * is drawn under, the layout it belongs to, and whether a charm must be linked — rather than applying
+ * any of them. A row a switch or a layout has taken away is still a row this build knows, which is
+ * what keeps an edit made with a lab off, or under the other layout, from dropping that row out of
+ * the account's record.
  *
  * The icons are the drawing component's, so this holds no JSX and imports nothing:
  * `scripts/test-sidebar-layout.mjs` runs it as a pure rule.
  */
+/** The two layouts a row can be a screen of, by the names `chat-layout.ts` gives them. Restated here
+ * because this table imports nothing at all (`scripts/test-sidebar-layout.mjs` loads it through
+ * Node's type stripping, which resolves no path alias): a third layout is a `pnpm typecheck` failure
+ * wherever the two are compared, which is the same guard the named union gives every other reader. */
+export type SidebarLayoutName = "chats" | "v1"
 
 /** The lab switches a row can need. `canvas` is also what a pin needs, since a pin is a canvas. */
 export type SidebarLab = "canvas" | "meetings"
 
 /**
- * How a row is gated: a lab switch this device holds, and whether a charm is linked. The charm is not
- * a switch and not the host's answer — it is a thing in the reader's hand, and the Charm is that
- * charm's timeline, so its row stands only where one is paired. The screen itself is where a bot
- * whose host cannot take takes is refused (`routes/charm.tsx`), since that is a refusal to say, not a
- * row to leave out.
+ * How a row is gated: a lab switch this device holds, the layout the row is a screen of — `null`
+ * being both layouts' — and whether a charm is linked. The charm is not a switch and not the host's
+ * answer — it is a thing in the reader's hand, and the Charm is that charm's timeline, so its row
+ * stands only where one is paired. The screen itself is where a bot whose host cannot take takes is
+ * refused (`routes/charm.tsx`), since that is a refusal to say, not a row to leave out.
  */
 interface SidebarGate {
   lab: SidebarLab | null
+  layout: SidebarLayoutName | null
   charm: boolean
 }
 
 /**
  * Today's sidebar, top to bottom: the one place the features, their labels and their order live.
  * `end` is the address being the whole screen, so an address under it is no row of this one.
+ *
+ * The Chat row sits between Projects and Code (G3): it opens the app's one list of every bot's chats
+ * and rooms, has no counterpart under Bot Chat v1 (whose sidebar carries the bots instead), and so is
+ * the one row gated to a layout. It keeps its id and its place in the account's record whatever
+ * layout a device draws, since the record is the account's rather than a layout's.
  */
 export const SIDEBAR_FEATURES = [
   {
@@ -36,6 +48,16 @@ export const SIDEBAR_FEATURES = [
     label: "Projects",
     address: "/projects",
     lab: null,
+    layout: null,
+    charm: false,
+    end: false,
+  },
+  {
+    id: "chat",
+    label: "Chat",
+    address: "/chat",
+    lab: null,
+    layout: "chats",
     charm: false,
     end: false,
   },
@@ -44,6 +66,7 @@ export const SIDEBAR_FEATURES = [
     label: "Code",
     address: "/code",
     lab: null,
+    layout: null,
     charm: false,
     end: false,
   },
@@ -52,6 +75,7 @@ export const SIDEBAR_FEATURES = [
     label: "Canvas",
     address: "/canvas",
     lab: "canvas",
+    layout: null,
     charm: false,
     end: true,
   },
@@ -60,6 +84,7 @@ export const SIDEBAR_FEATURES = [
     label: "Research",
     address: "/research",
     lab: null,
+    layout: null,
     charm: false,
     end: false,
   },
@@ -68,6 +93,7 @@ export const SIDEBAR_FEATURES = [
     label: "Meetings",
     address: "/meetings",
     lab: "meetings",
+    layout: null,
     charm: false,
     end: false,
   },
@@ -78,6 +104,7 @@ export const SIDEBAR_FEATURES = [
     label: "Charm",
     address: "/charm",
     lab: null,
+    layout: null,
     charm: true,
     end: true,
   },
@@ -160,6 +187,8 @@ export interface SidebarPinRow<Pin extends SidebarPin> {
   address: string
   /** A pin is a canvas, so the switch it needs is Canvas's — the one its rows are drawn under. */
   lab: "canvas"
+  /** A pin is a screen of both layouts: the reader's own canvas stands wherever the app draws one. */
+  layout: null
   pin: Pin
 }
 
@@ -176,6 +205,7 @@ export function sidebarRows<Pin extends SidebarPin>(
       label: pin.title,
       address: `/canvas/${pin.id}`,
       lab: "canvas",
+      layout: null,
       pin,
     })),
   ]

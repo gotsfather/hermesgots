@@ -243,11 +243,11 @@ _Avoid_: thread, bot chat, "the bot's screen"
 The one permanent conversation a bot has, and what its address opens on. The bot's host keeps it as its
 own **Bot Chat**, and the plugin publishes that session as the bot's one record flagged Main, minting
 one through the bot's gateway where the host has none and following the host's again if it names
-another. It is never renamable, archivable or deletable, and on the new UX's layout it reads no context
-usage and its title is a press onto the bot's settings page. Every other chat of the bot's is a **Side
-chat**; the app draws "Main" over whatever title the host gave it. A **flat chat list** draws it as one
-of its rows, under the host's title and with the bar a chat of that list wears, because that layout is
-the list the app shipped before a bot opened on a Main (ADR 0161, ADR 0162).
+another. It is never renamable, archivable or deletable, and under Bot Chat v1 it reads no context usage and
+its title is a press onto the bot's settings page. Every other chat of the bot's is a **Side chat**;
+the app draws "Main" over whatever title the host gave it. It is no row of **Chat**, the app's one list
+of every bot's chats and rooms (ADR 0182): a Main is reached at the bot's own address, and under the
+new UX it is drawn as a chat with Chat standing beside it.
 _Avoid_: bot chat, home chat, default chat, root conversation
 
 **Side chat**:
@@ -257,12 +257,13 @@ Code's and never a side chat, and a run is the routines page's row.
 _Avoid_: thread, conversation, sub-chat, secondary chat
 
 **Side chat list**:
-The screen of a bot's side chats, one press from Main at `/b/<bot>/sidechats`: the way back to Main
-leading it, the bot and how many side chats it has under the title "Sidechats", the routines control
-trailing, and five pills — All, Unread, Archived, Chats and Rooms. It orders by when each chat last
-moved at all, so the one the reader has just written in is the one they are in. At the two-pane width it
-stands in the lane with Main beside it, Main's row above the rest under a Home glyph; at one pane it is
-the whole screen.
+The screen of a bot's side chats under **Bot Chat v1**, one press from Main at `/b/<bot>/sidechats`:
+the way back to Main leading it, the bot and how many side chats it has under the title "Sidechats",
+the routines control trailing, and five pills — All, Unread, Archived, Chats and Rooms. It orders by
+when each chat last moved at all, so the one the reader has just written in is the one they are in. At
+the two-pane width it stands in the lane with Main beside it, Main's row above the rest under a Home
+glyph; at one pane it is the whole screen. Under the new UX the address lands **Chat**, which is the
+list that holds those chats (ADR 0182).
 _Avoid_: chat list, index, sidebar list, bot chats
 
 **Blank chat**:
@@ -714,12 +715,24 @@ _Avoid_: heard on the host, local mode, offline mode, on-device
 A setting that is Gots's own — the app, the device or the Gots plugin's own host values — rather than a knob on the bot's Hermes. Settings are grouped by this split.
 _Avoid_: app setting, local setting, device setting
 
-**Flat chat list**:
-The Developer setting that draws every chat a bot has as one list at its own address, its routines'
-runs among the rows and the six pills — All, Unread, Archived, Chats, Rooms and Routines — and no
-**Main** (ADR 0162). Off on every device, where a bot opens on its Main and its chats are a screen
-away; on, the bot's address is that list, and the side-chat address lands it.
-_Avoid_: legacy chat UX, old layout, classic mode, bot threads
+**Chat**:
+The app's one list of every bot's chats and rooms, at `/chat` and the screen the sidebar's **Chat** row
+opens: one flat band, the pins on top and the rest by when each chat last moved at all, each row
+wearing its bot's face, the routine runs among the rows behind a switch on its bar, and five pills —
+All, Unread, Archived, Chats and Rooms. It is the app's front door while it draws, so the sidebar has
+no Bots section then, and a bot's **Main** is no row of it: a Main is reached at the bot's own address.
+A room appears once however many bots its roster seats, and the list's search finds a chat by its bot's
+name, which no row draws. At the split width the list keeps the lane and the item lane asks for a chat
+until one is picked.
+_Avoid_: chats list, all chats, merged list, inbox, global chat list
+
+**Bot Chat v1**:
+Developer Settings' switch, off by default, that draws the app as it stood before **Chat**: the
+sidebar's Bots section, a bot's address opening on its **Main**, and its other chats on the **Side chat
+list** one press away. It is the layout a device draws, local like every other Developer switch, and
+`chat-layout.ts` names the two — `v1` and `chats` — so a third is a compile error rather than a silent
+inversion. Off, `/b/<bot>/sidechats` lands `/chat`.
+_Avoid_: old UX, legacy layout, classic mode, sides layout, flat chat list
 
 **Hermes setting**:
 A setting of the bot's Hermes itself: the same knob the Hermes Dashboard shows, named as Hermes names it. The General page is the Dashboard's own Config > General tab mirrored, so its rows are whatever that host's schema holds and its cards are the sections the host files them under — a key Hermes adds later is a row without an app release.

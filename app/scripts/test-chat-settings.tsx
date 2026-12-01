@@ -51,7 +51,9 @@ const chatRow = (patch: Partial<Conversation> = {}): Conversation =>
 
 async function seed(patch: Partial<Conversation> = {}) {
   localStorage.clear()
-  await seedSettings({ developer: true, activeProfileId: bot.id })
+  // A bot's chat, its sheet and Main's own bar are Bot Chat v1's screens, so the file draws that
+  // layout: under the new UX a Main is a chat like any other and its way back is the Chat list.
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.messages.clear()
@@ -383,7 +385,9 @@ test("the cap is five across every bot", async () => {
   /** Three bots this device holds, and the rows they draw. */
   const seedBots = async (rows: Conversation[]) => {
     localStorage.clear()
-    await seedSettings({ developer: true, activeProfileId: bot.id })
+    // A bot's chat, its sheet and Main's own bar are Bot Chat v1's screens, so the file draws that
+  // layout: under the new UX a Main is a chat like any other and its way back is the Chat list.
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
     await db.profiles.clear()
     await db.profiles.bulkPut([bot, other, third])
     await db.messages.clear()

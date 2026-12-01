@@ -39,9 +39,11 @@ const CHATS = [
  * its time are read from.
  */
 async function seed({ collapsed = false, main = true } = {}) {
+  // The bot's own list and its pane are Bot Chat v1's, so every case here turns the layout on.
   await seedSettings({
     activeProfileId: bot.id,
     sidebarCollapsed: collapsed,
+    botChatV1: true,
   })
   await db.profiles.clear()
   await db.profiles.put(bot)

@@ -1,6 +1,7 @@
 /**
  * Mark as read, pressed in the Android tray, as the app's own unread dot answers it: the Side Chat
- * List's row and the sidebar's bot row both lose their dot once the press is taken, even where the
+ * List's row and the sidebar's bot row — Bot Chat v1's sidebar, the only one that carries bot rows
+ * (ADR 0182) — both lose their dot once the press is taken, even where the
  * reply it covered synced after the press with clocks newer than it, and a reply the host wrote after
  * the notice keeps its dot.
  */
@@ -39,7 +40,7 @@ async function seed(rows = true) {
   // Marks and holds live in the page's memory as well as its storage: each case starts from neither.
   forgetRead(CHAT)
   releaseHeld(CHAT)
-  await seedSettings({ developer: true, activeProfileId: bot.id })
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.conversations.clear()
@@ -190,5 +191,5 @@ test("with no rows on the device, a newer turn keeps its dot", async () => {
 
 /** The sidebar's bot rows, over the same device: the mark a list's row reads, read again there. */
 async function seedSidebar() {
-  await seedSettings({ developer: true, activeProfileId: bot.id })
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
 }

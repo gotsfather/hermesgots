@@ -33,7 +33,7 @@ const msg = (
  */
 async function seedSidebar() {
   const now = Date.now()
-  await seedSettings({ developer: true, activeProfileId: bot.id })
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.bulkPut([bot, other])
   await db.messages.clear()

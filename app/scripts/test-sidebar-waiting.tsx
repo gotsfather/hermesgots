@@ -42,7 +42,8 @@ function serveLive(answer: () => Record<string, unknown>) {
 }
 
 async function seed() {
-  await seedSettings({ activeProfileId: bot.id })
+  // The rows these cases watch are a bot's, which is Bot Chat v1's section (ADR 0182).
+  await seedSettings({ activeProfileId: bot.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.conversations.clear()

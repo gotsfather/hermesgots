@@ -13,6 +13,7 @@ import {
   CodeXmlIcon,
   FolderKanbanIcon,
   FrameIcon,
+  MessagesSquareIcon,
   TelescopeIcon,
 } from "lucide-react"
 
@@ -27,6 +28,7 @@ import { cn } from "@/lib/utils"
  */
 const FEATURE_ICONS: Record<SidebarFeatureId, typeof FolderKanbanIcon> = {
   projects: FolderKanbanIcon,
+  chat: MessagesSquareIcon,
   code: CodeXmlIcon,
   canvas: FrameIcon,
   research: TelescopeIcon,

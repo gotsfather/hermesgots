@@ -18,10 +18,10 @@
 import { useCallback, useEffect, useRef } from "react"
 
 import { BackButton } from "@/components/back-button"
-import { drawsMain, listPathOf } from "@/lib/chat-layout"
+import { drawsMain, listPathOf, useChatLayout } from "@/lib/chat-layout"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
-import { useBotChatsPane } from "@/lib/pane"
+import { useBotChatsPane, useChatsPane } from "@/lib/pane"
 import { useBotLabels } from "@/lib/use-bot-labels"
 
 /** What the control says where this device cannot name the bot whose list it lands. */
@@ -49,6 +49,10 @@ export function useChatLead({
   leave?: () => void
 }) {
   const pane = useBotChatsPane()
+  // The other list a chat can stand beside: under the new UX the app's one Chat list holds every
+  // bot's chats, and a bot's own list is no screen of that layout — so exactly one of the two answers.
+  const chats = useChatsPane()
+  const layout = useChatLayout()
   const { up, root } = useNav()
   // The label this device's lists give that bot, so a bot whose namesake answers elsewhere is told
   // apart in this control too (ADR 0149). Read off the one map every list draws from rather than from
@@ -56,18 +60,22 @@ export function useChatLead({
   // leave the row's first slot empty until it landed.
   const named = useBotLabels().get(bot ?? "")
   // Main is no rung of a list: it is the bot's entry, so the control leads back like any other chat's
-  // only where the screen is not a Main (`drawsMain`).
-  const onMain = drawsMain(main)
+  // only where the screen is not a Main (`drawsMain`) — and it is a Main under Bot Chat v1 alone.
+  const onMain = drawsMain(layout, main)
   // The list this screen's row stands in: Main's row does not stand in it, so Main itself names no
-  // list and `list` — the way back — stays nothing on it.
-  const listPath = bot ? listPathOf(bot) : undefined
+  // list and `list` — the way back — stays nothing on it. The layout decides where that list is: a
+  // bot's Side Chat List under `v1`, the app's one Chat list under `chats` (ADR 0182).
+  const listPath = bot ? listPathOf(layout, bot) : undefined
   const list = onMain ? undefined : listPath
-  // Which list stands beside this screen is the pane's to say: it names the list in its lane by that
-  // list's own address, so a chat asks whether its list is the one held rather than whether the lane
-  // belongs to the same bot.
-  const besideList =
-    (beside ?? Boolean(pane?.open && listPath && pane.screen === listPath)) &&
-    (Boolean(list) || onMain)
+  // Which list stands beside this screen is the pane's to say: under Bot Chat v1 the bot's list names
+  // its own address, so a chat asks whether its list is the one held rather than whether the lane
+  // belongs to the same bot; under the new UX the Chat list's lane is the one, and it holds every
+  // bot's chats.
+  const besideHeld =
+    layout === "v1"
+      ? Boolean(pane?.open && listPath && pane.screen === listPath)
+      : Boolean(chats?.open)
+  const besideList = (beside ?? besideHeld) && (Boolean(list) || onMain)
   const ontoList = useCallback(() => {
     if (list) up(list)
   }, [list, up])

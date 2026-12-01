@@ -124,7 +124,8 @@ async function seed({
   bots = [BOT_A, BOT_B],
 }: { published?: boolean; bots?: (typeof BOT_A)[] } = {}) {
   // The active bot is the one the page is *not* opened for, so the root address has to read it.
-  await seedSettings({ developer: true, activeProfileId: BOT_B.id })
+  // A page of a bot's, whose way back is its Side Chat List: Bot Chat v1's screen (ADR 0182).
+  await seedSettings({ developer: true, activeProfileId: BOT_B.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()

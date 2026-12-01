@@ -141,7 +141,7 @@ import { isUnsent } from "@/chat-next/unsent"
 import { useSessionLeave } from "@/components/chat/session-leave"
 import { chatFlow } from "@/lib/chat-flow"
 import { hasStarted } from "@/lib/chat-list"
-import { drawsMain } from "@/lib/chat-layout"
+import { drawsMain, useChatLayout } from "@/lib/chat-layout"
 import { useChatLead } from "@/lib/chat-lead"
 
 export { SETUP_COPY } from "@/components/chat/empty-states"
@@ -388,8 +388,9 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     unsent: isUnsent,
   })
   // One reading of the record's flag, which the lead and the bar both take, so the two cannot
-  // disagree.
-  const main = drawsMain(chat?.main)
+  // disagree — and one reading of the layout, which decides whether that flag is a Main at all.
+  const layout = useChatLayout()
+  const main = drawsMain(layout, chat?.main)
   const lead = useChatLead({
     bot: chat && listsAsChat(chat) ? chat.profileId : undefined,
     // A bot's Main is what its own entry opens onto, so it names no list and leads nowhere. A bot's
@@ -1021,8 +1022,9 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     beside,
     unsent: hasNoMessages,
   })
-  // One reading of the flag, which the lead shares.
-  const main = drawsMain(conversation?.main)
+  // One reading of the flag, which the lead shares, and of the layout that makes it a Main.
+  const layout = useChatLayout()
+  const main = drawsMain(layout, conversation?.main)
   const lead = useChatLead({
     bot: conversation && listsAsChat(conversation) ? conversation.profileId : undefined,
     // The same guard as the leading control's: a bot's conversation is answered by its list — except

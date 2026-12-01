@@ -1,32 +1,66 @@
 /**
- * A bot's chat screens, as the app draws them now that there is one layout: the bot's **Main** — the
- * chat its entry opens — and its **Side Chat List**, the one list of its other chats (ADR 0162).
+ * The layout the app draws, by name: `chats` is the app's front door — the sidebar's **Chat** row over
+ * one list of every bot's chats and rooms (`routes/chats.tsx`) — and `v1` is today's UX frozen as
+ * **Bot Chat v1**: Bots in the sidebar, a bot opens on its **Main**, and its other chats stand on a
+ * **Side Chat List** one press away (ADR 0182).
  *
- * There is no layout switch and no second layout to name: the two rules below answer which screen may
- * lead nowhere and where the list stands, and every reader asks them rather than deciding for itself.
+ * Developer's switch chooses between them, off being `chats`. The two are named rather than read as a
+ * stored boolean so that the day the switch changes which layout it turns on is a compile error at
+ * every reader still comparing it, instead of a silent inversion of the switch.
+ *
+ * `chatLayout` is the rule, over the settings row alone and no React, so anything that has to decide
+ * a layout without a screen can ask it too; `useChatLayout` is the same rule kept live from the row.
  */
+import { useLiveQuery } from "dexie-react-hooks"
+
 import { botChatsPath } from "@/lib/bot-tabs"
+import { getSettings, type Settings } from "@/lib/db"
+
+export type ChatLayout = "chats" | "v1"
 
 /**
- * Whether a screen is a bot's **Main**.
- *
- * Main is the screen a bot opens on, with no list behind it, so everything only Main does (the list
- * control in the ring's place, a title that leads to the bot's settings page, no Edit sheet and no
- * usage sheet, no way back) belongs to it alone. One rule, asked by the bar and by the lead
- * (`chat-lead.tsx`), so the two cannot disagree about whether the screen in front of the reader is a
- * Main.
+ * The app's one list of every bot's chats and rooms: the address the Chat row opens, the screen a
+ * chat's way back lands on under `chats`, and the one place the layout names it.
  */
-export function drawsMain(main: boolean | undefined): boolean {
-  return Boolean(main)
+export const CHATS_PATH = "/chat"
+
+/** The stored switch's layout: on is `v1`, off — or no settings row — is `chats`. */
+export function chatLayout(settings: Pick<Settings, "botChatV1"> | undefined): ChatLayout {
+  return settings?.botChatV1 ? "v1" : "chats"
 }
 
 /**
- * The address a bot's **Side Chat List** stands on.
+ * Whether a screen is a bot's **Main** as a layout draws it.
  *
- * One rule for every reader of the list's address — the pane that names the list standing in a lane,
- * the lead that steps back onto it, and the routines page that offers it — so the list cannot have one
- * address in one place and another somewhere else.
+ * Main is Bot Chat v1's screen — the one a bot opens on, with no list behind it — so everything only
+ * Main does (the list control in the ring's place, a title that leads to the bot's settings page, no
+ * Edit sheet and no usage sheet, no way back) belongs to `v1` alone. Under `chats` the same record is
+ * a chat with the app's Chat list beside it like any other, with the ring, the sheet and the way back
+ * every chat keeps, since that list draws every bot's chats and a Main it could not open would be a
+ * conversation the app hides.
+ *
+ * One rule, asked by the bar and by the lead (`chat-lead.tsx`), so the two cannot disagree about
+ * whether the screen in front of the reader is a Main.
  */
-export function listPathOf(bot: string): string {
-  return botChatsPath(bot)
+export function drawsMain(layout: ChatLayout | undefined, main: boolean | undefined): boolean {
+  return layout === "v1" && Boolean(main)
+}
+
+/** `chatLayout`, kept live from the settings row. `undefined` until settings answer. */
+export function useChatLayout(): ChatLayout | undefined {
+  return useLiveQuery(async () => chatLayout(await getSettings()), [])
+}
+
+/**
+ * The address a layout draws a bot's list of chats on: Bot Chat v1's Side Chat List has one of its own
+ * under the bot, and under `chats` a chat's way back is the app's one Chat list, since the bot's own
+ * list is no screen of that layout (`/b/<bot>/sidechats` lands `/chat`).
+ *
+ * One rule for every reader of a list's address — the pane that names the list standing in a lane,
+ * the lead that steps back onto it, and the routines page that offers it — so a list cannot have one
+ * address in one place and another somewhere else. A layout not yet answered reads as `chats`: the
+ * switch is a device's own, and nothing stored is that layout.
+ */
+export function listPathOf(layout: ChatLayout | undefined, bot: string): string {
+  return layout === "v1" ? botChatsPath(bot) : CHATS_PATH
 }

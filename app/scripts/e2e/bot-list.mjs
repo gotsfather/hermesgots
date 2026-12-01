@@ -11,9 +11,9 @@ import { app, assert, flow, markOffsetIn, pass, rung, settled } from "./lib.mjs"
  * the chat the reader wrote in last is the list's top row, and the chat the bot answered two minutes
  * ago sits below it. A run is written with them to prove it is no row of this list.
  *
- * The Developer switch that once turned on a second, flat list is gone with that list, so this flow
- * drives the one layout the app draws: a bot opens on its Main, and this list is where its other chats
- * stand.
+ * These are Bot Chat v1's screens (ADR 0182): its Developer switch is on for this flow, because the
+ * app's default draws one Chat list and no bot's list at all. Under v1 a bot opens on its Main, and
+ * this list is where its other chats stand.
  */
 const LANE = '[data-slot="list-lane"]'
 const ITEM = '[data-slot="item-lane"]'
@@ -145,6 +145,11 @@ await flow(
       { profileId, MAIN, ANSWERED, SPOKEN, RUN, ROOM },
     )
 
+    // Bot Chat v1 is the layout whose screens these are.
+    await page.evaluate(async () => {
+      const { saveSettings } = await import("/src/lib/db.ts")
+      await saveSettings({ botChatV1: true })
+    })
     // The list at its own address, at the app's only entry: the lane holds it and Main stands beside
     // it in the item lane.
     await page.goto(`${app}${list}`)

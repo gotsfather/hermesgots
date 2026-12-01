@@ -43,6 +43,7 @@ import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
 import { botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
+import { chatLayout } from "@/lib/chat-layout"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import type { BotSub } from "@/lib/bot-subs"
 import { botPageOf, botPath, botTabOf, botTabPath, type BotPage, type BotTab } from "@/lib/bot-tabs"
@@ -783,6 +784,19 @@ export function DeveloperSettings() {
   return (
     <>
       <Group>
+        {/*
+          The layout this device draws: off is the app's own front door (the Chat list), and on is
+          today's UX frozen as Bot Chat v1 (`chat-layout.ts`, ADR 0182). Local, so one device can be
+          read the old way while another is not, and it never rides the account's appearance record.
+        */}
+        <SwitchRow
+          id="bot-chat-v1"
+          icon={MessagesSquareIcon}
+          title="Bot Chat v1"
+          subtitle="Bots in the sidebar, each opening on its Main, instead of the Chat list"
+          checked={chatLayout(settings) === "v1"}
+          onCheckedChange={(checked) => saveSettings({ botChatV1: checked })}
+        />
         <SwitchRow
           id="show-progress-reminders"
           icon={MessageSquareTextIcon}

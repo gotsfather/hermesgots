@@ -54,7 +54,7 @@ function held(name: string, id: string, seenAt?: number): Profile {
 
 /** Puts that one bot on this device, and nothing of another test's. */
 async function device(profile: Profile) {
-  await seedSettings({ developer: true, activeProfileId: profile.id })
+  await seedSettings({ developer: true, activeProfileId: profile.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.put(profile)
   await db.conversations.clear()
