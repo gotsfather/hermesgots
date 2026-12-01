@@ -1,12 +1,11 @@
 name: Android release
 
-# The signed release APK for a release: a dated tag on main (`v2026.09.17`, cut by `release.yml`), or
-# by hand on such a tag. The tag names the release; the APK's version name comes from
-# `app/package.json` and its version code from that version, because the tag is a date and the app
-# carries its own version (`docs/adr/0004-a-release-is-a-dated-tag-on-main.md`).
+# The signed APK for a dated tag on main (`v2026.09.17`, cut by `release.yml`), or for that tag run by
+# hand. A tag that didn't move `app/**` builds no APK.
 #
-# A release that didn't move the app builds no APK: its version code would be the one the previous
-# release's APK already carried, and a build that repeats it can't install over that one.
+# docs/adr/0182-a-builds-version-code-is-when-it-was-built.md
+# docs/adr/0004-a-release-is-a-dated-tag-on-main.md
+
 on:
   push:
     tags: ["v*"]
@@ -27,6 +26,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       app: ${{ steps.describe.outputs.app }}
+      app_version: ${{ steps.describe.outputs.app_version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -68,7 +68,9 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           # The release's own decision, so what publishes the app and what is built here agree.
-          node .github/scripts/release.mjs describe --tag "$TAG"
+          # `--experimental-strip-types` is what the app's `test:unit` passes: release.mjs imports the
+          # app's own `.ts` version grammar, and a runner older than Node 22.18 refuses that import.
+          node --experimental-strip-types .github/scripts/release.mjs describe --tag "$TAG"
 
   release:
     name: Build the release APK
@@ -79,6 +81,9 @@ jobs:
     env:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       FIREBASE_GOOGLE_SERVICES: ${{ secrets.FIREBASE_GOOGLE_SERVICES }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+      FIREBASE_RELEASE_TESTER_GROUPS: ${{ vars.FIREBASE_RELEASE_TESTER_GROUPS }}
     defaults:
       run:
         working-directory: app
@@ -87,37 +92,6 @@ jobs:
         with:
           # The tag's own commit, not a branch head that may have moved past it.
           ref: ${{ needs.changes.outputs.tag }}
-
-      - name: Version from the app
-        id: version
-        env:
-          TAG: ${{ needs.changes.outputs.tag }}
-        run: |
-          name=$(node -p "require('./package.json').version")
-          if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' <<< "$name"; then
-            echo "::error::app/package.json's version ($name) isn't a version like 0.1.0 or 0.1.0-beta.1"
-            exit 1
-          fi
-          core="${name%%-*}"
-          IFS=. read -r major minor patch <<< "$core"
-          if [ "$minor" -gt 99 ] || [ "$patch" -gt 99 ]; then
-            echo "::error::minor and patch must be 99 or less to fit the version code"
-            exit 1
-          fi
-          # Each release must have a higher version code than the last. A prerelease takes its
-          # trailing number (beta.3 is 3, up to 98) and the release itself 99, so 1.2.3-beta.1 <
-          # 1.2.3-beta.2 < 1.2.3 < 1.2.4-beta.1.
-          if [ "$name" = "$core" ]; then
-            stage=99
-          else
-            stage=$(grep -Eo '[0-9]+$' <<< "${name#*-}" || echo 0)
-            stage=$((10#$stage > 98 ? 98 : 10#$stage))
-          fi
-          code=$((10#$major * 1000000 + 10#$minor * 10000 + 10#$patch * 100 + stage))
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "ANDROID_VERSION_NAME=$name" >> "$GITHUB_ENV"
-          echo "ANDROID_VERSION_CODE=$code" >> "$GITHUB_ENV"
-          echo "Building $name (version code $code) from $TAG"
 
       - name: Signing key
         env:
@@ -167,19 +141,19 @@ jobs:
       - name: Firebase config
         if: env.FIREBASE_GOOGLE_SERVICES != ''
         run: |
-          # The secret is the file's JSON, either as is or base64-encoded.
-          out=android/app/google-services.json
-          printf '%s' "$FIREBASE_GOOGLE_SERVICES" | tr -d '\r' > "$RUNNER_TEMP/firebase.raw"
-          if jq -e . "$RUNNER_TEMP/firebase.raw" > /dev/null 2>&1; then
-            cp "$RUNNER_TEMP/firebase.raw" "$out"
-          elif tr -d ' \n' < "$RUNNER_TEMP/firebase.raw" | base64 --decode > "$out" 2> /dev/null && jq -e . "$out" > /dev/null 2>&1; then
-            :
-          else
-            rm -f "$out"
-            echo "::error::FIREBASE_GOOGLE_SERVICES is neither the JSON of google-services.json nor its base64 ($(wc -c < "$RUNNER_TEMP/firebase.raw") bytes, first byte $(head -c1 "$RUNNER_TEMP/firebase.raw" | od -An -tx1 | tr -d ' '))"
-            exit 1
-          fi
-          rm -f "$RUNNER_TEMP/firebase.raw"
+          bash "$GITHUB_WORKSPACE/.github/scripts/firebase-secret.sh" \
+            FIREBASE_GOOGLE_SERVICES android/app/google-services.json "google-services.json's JSON"
+
+      - name: Version and code
+        id: version
+        env:
+          TAG: ${{ needs.changes.outputs.tag }}
+          NAME: ${{ needs.changes.outputs.app_version }}
+        run: |
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "ANDROID_VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+          node "$GITHUB_WORKSPACE/.github/scripts/build-code.mjs"
+          echo "Building $NAME from $TAG"
 
       - name: Build signed release APK
         working-directory: app/android
@@ -222,3 +196,18 @@ jobs:
           else
             gh release create "$TAG" "$APK" --title "$TAG" --generate-notes --verify-tag
           fi
+
+      # Last step on purpose: a wrong group fails the run only after the APK is kept and the release
+      # page exists.
+      - name: Distribute to the release testers
+        env:
+          TAG: ${{ needs.changes.outputs.tag }}
+        run: |
+          notes="$RUNNER_TEMP/release-notes.txt"
+          # Two lines: App Distribution refuses an over-long notes file after the APK has already been
+          # uploaded, which failed a job once. The detail is on the release page the step above wrote.
+          { echo "$ANDROID_VERSION_NAME ($TAG)"; echo "The APK and its notes are on the tag's release page."; } > "$notes"
+          bash "$GITHUB_WORKSPACE/.github/scripts/distribute.sh" \
+            --apk "${{ steps.apk.outputs.path }}" \
+            --groups "$FIREBASE_RELEASE_TESTER_GROUPS" \
+            --notes "$notes"

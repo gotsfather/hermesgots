@@ -39,7 +39,7 @@ import { onChanges } from "@/lib/live"
 import { usePoll } from "@/lib/poll"
 import { quietly } from "@/lib/report"
 import { randomId } from "@/lib/utils"
-import { MIN_PLUGIN_VERSION } from "@/lib/version"
+import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 
 const infos = new Map<string, { at: number; info?: DictationInfo }>()
 const { subscribe, notify } = createSignal()
