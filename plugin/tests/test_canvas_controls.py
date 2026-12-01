@@ -175,6 +175,21 @@ class TheSheetTest(unittest.TestCase):
         self.assertIn("background: var(--card)", self.css)
         self.assertNotIn("var(--popover)", self.css, "a canvas is given no --popover")
 
+    def test_where_the_panel_sits_is_never_an_open_state(self) -> None:
+        """A closing dialog keeps `display: flex` for the length of its exit, and every other
+        property on `[open]` falls back at once. Alignment declared there drops on the exit's first
+        frame: the sheet stretches to its `max-height` as it leaves and the drawer jumps across the
+        screen. It belongs on the dialog, where it holds for the whole way out."""
+        for selector, body in re.findall(r"(\.gots-sheet(?:\[open\])?)\s*\{([^}]*)\}", self.css):
+            if not selector.endswith("[open]"):
+                continue
+            for alignment in ("align-items", "justify-content"):
+                self.assertNotIn(
+                    alignment,
+                    body,
+                    f"{selector} carries {alignment}: the exit keeps the display and loses the alignment",
+                )
+
 
 class TheTabBarTest(unittest.TestCase):
     """The bar holds three to five destinations, one of them current, in memory only."""
