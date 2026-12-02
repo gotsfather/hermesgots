@@ -144,9 +144,10 @@ _Avoid_: tool row (which is a work row holding calls), step, item, log line
 A list's order, said as the fact it ranks by — created, last activity, title, name — and a direction
 arrow. The control reads one sign and one name: the arrow at its start, then the key's name. The
 chosen key carries the same arrow in the menu, and picking it again flips it; every list that sorts
-itself sorts this way (ADR 0091, ADR 0095). The one exception is a title bar that holds another control
-beside it — Code's search — where the sort is the arrow alone, its key named in the menu and to a
-screen reader (ADR 0097).
+itself sorts this way (ADR 0091, ADR 0095). A strip that holds another control beside it — the model
+picker's header — wears the arrow alone, its key named in the menu and to a screen reader (ADR 0097).
+The Library, the bots' lists and the model picker are the lists that sort themselves; Code is not one of
+them, since it ranks by last activity and offers no control for it (ADR 0190).
 _Avoid_: sort mode, order by, asc/desc toggle
 
 **Refused call**:
@@ -339,7 +340,7 @@ The model a chat keeps, fixed at its first send: the model in effect then — th
 _Avoid_: lock, freeze, sticky model
 
 **Pinned**:
-A session held above the Code list's status groups, in a band of its own: positional and personal, it changes nothing about the session — not its state, not the model it runs, not whether anything sweeps it — and it leaves the group its claim would put it in rather than being drawn twice. It outlives the session changing state, it is ordered by the list's own sort, and a search or a project chip drops the band with the other headers. A project carries the same word in the project list, where it means the same thing — a place above the list rather than a claim about the item — though that list orders its pins by when they were pinned and the Code list orders them by the sort the reader picked. A chat carries the word on its own record, so a pin travels to every device and lifts that chat above the newer ones in its bot's list — and in the app's one list — where the pinned group reads the order the pins were made, and the five it holds is one book for the app rather than five per list; a room and a routine's run carry it too, a room's through a record of its own in the bot's chat store (ADR 0157).
+A session held above the Code list's status groups, in a band of its own: positional and personal, it changes nothing about the session — not its state, not the model it runs, not whether anything sweeps it — and it leaves the group its claim would put it in rather than being drawn twice. It outlives the session changing state, it is ordered by the list's own sort, and a search or a project chip drops the band with the other headers. A project carries the same word in the project list, where it means the same thing — a place above the list rather than a claim about the item — though that list orders its pins by when they were pinned and the Code list orders them by last activity. A chat carries the word on its own record, so a pin travels to every device and lifts that chat above the newer ones in its bot's list — and in the app's one list — where the pinned group reads the order the pins were made, and the five it holds is one book for the app rather than five per list; a room and a routine's run carry it too, a room's through a record of its own in the bot's chat store (ADR 0157).
 _Avoid_: favourite, star, bookmark, sticky
 
 **Marks**:
@@ -491,7 +492,7 @@ The mark Gots leaves on a task it has claimed.
 _Avoid_: claimed, in-progress, assigned, taken
 
 **Bar**:
-A child screen's top bar: the leading control, the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow. Its leading control is the app's menu only on a bot's **Main**, which is where the app is; every screen opened off it — a **Side chat list**, and a chat, a room, a routine's run, the routines page and a new room's picker one rung further down — leads with its way back to the list that holds its row, which is the bot's Side chat list, and a project session with "Back to Code". Main is no rung of a list, so nothing leads back from it — in the new UX's layout. The flat chat list holds Main's row as one more chat, so there Main is drawn as that chat is, with the ring, the Edit sheet its title opens and the same way back the rest of its rows keep (ADR 0162). One slot, one of the two, never both. Every icon control on it is a frosted outline circle. Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187).
+A child screen's top bar: the leading control, the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow. Its leading control is the app's menu only on a bot's **Main**, which is where the app is; every screen opened off it — a **Side chat list**, and a chat, a room, a routine's run, the routines page and a new room's picker one rung further down — leads with its way back to the list that holds its row, which is the bot's Side chat list, and a project session with "Back to Code". Main is no rung of a list, so nothing leads back from it — in the new UX's layout. The flat chat list holds Main's row as one more chat, so there Main is drawn as that chat is, with the ring, the Edit sheet its title opens and the same way back the rest of its rows keep (ADR 0162). One slot, one of the two, never both. Every icon control on it is a borderless frosted disc (ADR 0189). Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187).
 _Avoid_: topbar, navbar, toolbar, app bar, header
 
 **Foot**:
