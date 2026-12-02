@@ -54,10 +54,6 @@ export function useChatLead({
   const chats = useChatsPane()
   const layout = useChatLayout()
   const { up, root } = useNav()
-  // The label this device's lists give that bot, so a bot whose namesake answers elsewhere is told
-  // apart in this control too (ADR 0149). The same label a list's rows wear, read for the one bot
-  // this control names rather than from the bot's own row: the screens this leads already hold that
-  // row, and a second read of it would leave the row's first slot empty until it landed.
   const named = useBotLabel(bot)
   // Main is no rung of a list: it is the bot's entry, so the control leads back like any other chat's
   // only where the screen is not a Main (`drawsMain`) — and it is a Main under Bot Chat v1 alone.

@@ -99,8 +99,6 @@ await flow(
   "openui",
   async ({ page, send, lastReply, until, shot }) => {
     await mockJson("/api/plugins/gots/openui", { enabled: true })
-    // The chat is the one the first send makes, so the flow starts on New chat rather than the app's
-    // front door, which opens a list rather than a chat.
     await page.goto(`${app}/new-chat`)
     await send("draw the interface")
     await page.waitForURL("**/c/**", { timeout: 15_000 })

@@ -705,10 +705,6 @@ export const wordsOf = (element: Element | null) =>
   (element?.textContent ?? "").replace(/\s+/g, " ").trim()
 export const find = (selector: string) => document.querySelector(selector)
 export const findAll = (selector: string) => [...document.querySelectorAll(selector)]
-/**
- * The thread's own requests, as the app's rows draw them: the messages the reader sent, in the order
- * the chat draws them, and nothing of the calls or the replies around them.
- */
 export const requests = () =>
   findAll('[data-chat-next] [data-message-id$="-u"] [data-slot="bubble-content"]').map(
     (one) => one.textContent ?? "",

@@ -132,9 +132,6 @@ test("a bot's address is its Main chat, in place of the entry it opened", async 
 })
 
 test("the app opens on the Chat list, not in a bot's chat", async () => {
-  // The new UX's front door is the app's one Chat list (ADR 0182). A device that holds a Main is what
-  // tells this apart from `/b/<bot>`, which already lands `/chat` where no Main is held: here there is
-  // a chat to land on, and the landing must not take it.
   await seed([mainRow(), sideRow()], { layout: "chats" })
   globalThis.fetch = async () => json({})
   await mount(app("/"), async () => {

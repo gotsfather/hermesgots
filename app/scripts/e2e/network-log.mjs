@@ -47,9 +47,6 @@ const run = async ({ page, send, lastReply, seed, until, shot }) => {
   // to it belongs to both and every row carries both.
   await addBot(page, { name: "Ada", messages: [] })
 
-  // A chat the mock knows, so the transcript reads below are answered rather than refused. The flow
-  // seeds it with a session the mock already holds, rather than sending from the app's front door and
-  // reading a session the host has not heard of yet.
   const session = `e2e-network-log-${runId()}`
   const chatId = `e2e-network-log-${runId()}`
   await seed([{ id: chatId, title: "Hello there", hermesSessionId: session }])

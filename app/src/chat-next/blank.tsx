@@ -1,9 +1,6 @@
 /**
  * A chat with no record yet, as chat-next draws it (ADR 0110): the bot's face, an empty thread and
- * the app's own composer — nothing more, and nothing written. Its first send makes the chat of the
- * bot's, sends the message as its opening turn and moves the address to it, so the chat screen that
- * opens there reads the turn as any other device's send. A screen that draws it may name itself and
- * stand a picker above the composer, and a bot it cannot call is given no composer to type into.
+ * the app's own composer — nothing more, and nothing written.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
@@ -27,11 +24,6 @@ import { beginChat } from "@/lib/threads"
  * The bot a new chat would go to, drawn before the chat exists — the bot's own, since a chat is
  * started from its list, and the model pill's pick has no row to be written to yet, so it rides into
  * the record the first send makes.
- *
- * A screen may name itself and add what it needs above the composer: New chat draws its bot picker
- * there (`new-chat-screen.tsx`), which is the room screen's own arrangement. A bot that cannot be
- * called is drawn with the setup copy and no composer at all — the record could not be made for it —
- * while its picker stays, since that is how a reader reaches a bot that answers.
  */
 export function ChatNextBlank({
   botId,
@@ -102,7 +94,6 @@ export function ChatNextBlank({
             canSteer={false}
             subagents={0}
             onSend={send}
-            // Nothing runs in a chat that has not been made: every press is a send.
             onQueue={send}
             onSteer={send}
             onStop={() => false}

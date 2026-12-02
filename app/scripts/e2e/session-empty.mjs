@@ -1,7 +1,3 @@
-// A chat or project session nothing was sent in yet: the big bot, a greeting on a line of its own
-// (the first one in an hour only) and one of the bot's five lines, the next each time, with no bot
-// or title in the header. A project session names the repos it will work in; neither offers anything
-// to press — the reader types the first message.
 import { app, assert, flow, pass } from "./lib.mjs"
 
 await flow(
@@ -70,7 +66,6 @@ await flow(
     await shot("session")
     pass("a session not started shows the bot, a greeting and its first line")
 
-    // A new chat, straight after: no greeting, the next line, and nothing to press.
     const next = await newChat()
     assert.deepEqual(next, [bot.lines[1]], "a chat in the same hour says the next line only")
     assert.match(new URL(page.url()).pathname, /^\/c\/[^/]+$/, "on the chat's own address")

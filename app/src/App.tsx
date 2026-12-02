@@ -91,12 +91,6 @@ function ThemeColor() {
   return null
 }
 
-/**
- * Home is the app's front door, and what it opens belongs to the layout this device draws (G1): under
- * the new UX it is the app's one **Chat** list, and under Bot Chat v1 it is the selected bot's screen
- * (`BotHome`). The layout is asked before anything else, so no bot is read for a reader the list is
- * what opens to.
- */
 export function Home() {
   const layout = useChatLayout()
   if (!layout) return null
@@ -104,10 +98,6 @@ export function Home() {
   return <BotHome />
 }
 
-/**
- * Bot Chat v1's front door, where the app has always opened: the selected bot's entry — its **Main**,
- * or its list where this device holds no Main yet.
- */
 function BotHome() {
   const active = useLiveQuery(async () => (await getActiveProfile()) ?? null, [])
   if (active === undefined) return null
@@ -186,7 +176,6 @@ export function AppRoutes() {
         <Route path="chat" element={<ChatsPage />} />
         <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
-        {/* New chat: a screen of its own, with the bot picked above its composer (G2). */}
         <Route path="new-chat" element={<NewChatScreen slot="route" />} />
         {/* A room that does not exist yet: its first send makes it (ADR 0125). */}
         <Route path="new-room" element={<NewRoomScreen slot="route" />} />

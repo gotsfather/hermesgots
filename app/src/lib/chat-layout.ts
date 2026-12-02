@@ -24,11 +24,6 @@ export type ChatLayout = "chats" | "v1"
  */
 export const CHATS_PATH = "/chat"
 
-/**
- * New chat: the address the Chat list's foot opens, where the bot is picked above the composer and
- * the first send makes the chat (`components/chat/new-chat-screen.tsx`). A screen of its own rather
- * than a sheet over the list, so a reader can reload it and back is the list it came from.
- */
 export const NEW_CHAT_PATH = "/new-chat"
 
 /**

@@ -114,12 +114,6 @@ export function ChatList({
    * every list of a screen's rows decides the same way.
    */
   press: (row: BotListRow, replace: boolean) => ChatRowPress
-  /**
-   * The foot's New chat, which the caller answers: the app's Chat list moves to the New chat screen,
-   * where the bot is picked above the composer and the first send makes the chat, while a bot's own
-   * list mints a chat of that bot there and then. `replace` as its press is given. A list that
-   * starts nothing passes none, and its foot draws the search alone.
-   */
   onNewChat?: (replace: boolean) => void
   /** The foot's New room, which opens over the list rather than in the place of anything in it. */
   onNewRoom?: () => void

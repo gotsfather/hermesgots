@@ -16,11 +16,6 @@ import { setActiveProfile, type Profile } from "@/lib/db"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBotOptions } from "@/lib/use-bot-options"
 
-/**
- * What the sheet a room starts from calls itself, and what each of its rows says the press will do:
- * one word for the title and for the row's own name, since the title is the only other word on the
- * sheet, so the two cannot word one act two ways.
- */
 const NEW_ROOM = "New room"
 
 /**
@@ -37,11 +32,6 @@ export function BotPicker({
   onPick,
 }: {
   profile: Profile
-  /**
-   * The bots this picker offers, where the screen already holds them — New chat reads them for its
-   * own default. Without it the pill reads the list itself. The read stands either way, a hook not
-   * being askable on a condition; what the prop replaces is the list the rows are drawn from.
-   */
   options?: Profile[]
   onPick?: (bot: Profile) => void
 }) {
@@ -92,17 +82,6 @@ export function BotPicker({
   )
 }
 
-/**
- * Which bot a room starts on, asked **before** anything is made. The app's one list draws every bot's
- * chats and has no bot to start a room of; the foot's New room opens this, the reader picks, and only
- * then does the caller open the room screen with the bot in its state. New chat asks nothing here: it
- * is a screen of its own, where the bot is picked above the composer (ADR 0185). It is the app's own
- * pick surface (`PickSurface`/`PickList`) holding the picker's own list, so the sheet reads like every
- * other "choose one" pop-up and the row a reader presses says what the press will do.
- *
- * Dismissing the sheet picks nothing: `onOpenChange(false)` is the caller's to answer, and nothing
- * has been written by the time it lands.
- */
 export function BotChooser({
   open,
   onOpenChange,

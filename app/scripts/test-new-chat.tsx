@@ -1,12 +1,3 @@
-/**
- * New chat is a screen of its own, at `/new-chat`: the bot picked above the composer the way New
- * room has one (G2), its face and line following the pick (G4), and the bot it opens on the last one
- * picked — or, on a first run, the first bot the picker lists (G5). Nothing is written until the
- * first send, which makes one chat of the bot on screen and hands the message to its thread.
- *
- * The cases draw the app's own route table, so the address is what is under test: a build with no
- * `/new-chat` lands on the chat screen's fallback and the picker is nowhere.
- */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter } from "react-router"
@@ -37,7 +28,6 @@ import {
   wordsOf,
 } from "./component-kit.tsx"
 
-/** Two bots of one picker: `Alpha` is linked second, so the oldest record on the device is `Zeta`. */
 const alpha = botProfile("alpha", {
   id: "bot-alpha",
   botId: "crumb",
@@ -45,46 +35,31 @@ const alpha = botProfile("alpha", {
   createdAt: 2,
 })
 const zeta = botProfile("zeta", { id: "bot-zeta", botId: "pixel", name: "Zeta", createdAt: 1 })
-/** A bot with no server at all: nothing can be sent to it, so its new chat is the setup copy. */
 const kiwi = {
   ...botProfile("kiwi", { id: "bot-kiwi", botId: "bubble", name: "Kiwi", createdAt: 3 }),
   baseUrl: "",
   apiKey: "",
 }
 
-/**
- * The device `bots` is read over, with `active` as the bot it last picked — `null` for a device that
- * has never picked one. The drafts go too: the words a case types are its own.
- */
 async function seed(bots: Profile[], active: string | null = null) {
   await seedChats([], { bots, active: active ?? "" })
   await db.drafts.clear()
 }
 
-/** The screen's picker: the pill above the composer, named for the bot it shows. */
 const picker = () => find('[data-slot="composer-slot"] button[aria-label^="Bot: "]')
 const pickerSays = () => picker()?.getAttribute("aria-label") ?? ""
-/** The bots the picker offers, in its own order. */
 const offered = () => findAll('[role="menuitemradio"]').map((row) => wordsOf(row))
-/**
- * The empty chat's pane — the block the bot's face and its line stand in, above the composer
- * (`EmptyChatState`). The face announces the character the bot is drawn as; the last line is what
- * it says, the greeting being the line above it when one is said at all.
- */
 const pane = () => find("[data-blank] .pt-24")
 const face = () => pane()?.querySelector('[role="img"]')?.getAttribute("aria-label") ?? null
 const line = () => wordsOf(pane()?.querySelector("p:last-of-type") ?? null)
-/** The lines a bot says on an empty chat, as the app ships them. */
 const linesOf = (bot: Profile) => linesFor(bot.botId)
 
-/** A pick from the picker: the pill opens the bots, and the row pressed is the one named. */
 async function pickBot(name: string) {
   await click(picker())
   await until(async () => offered().length > 0, "the picker's bots")
   await click(findAll('[role="menuitemradio"]').find((row) => wordsOf(row) === name) ?? null)
 }
 
-/** The app's own routing at New chat's address: both the screen and the chat a send opens are real. */
 const screen = () => (
   <MemoryRouter initialEntries={[NEW_CHAT_PATH]}>
     <Path />
@@ -109,8 +84,6 @@ test("New chat opens on the last bot picked, its face over its composer", async 
 })
 
 test("a first run opens on the first bot the picker lists, not the oldest record", async () => {
-  // `Zeta` was linked first, so the oldest enabled bot — what the app's active-bot fallback answers
-  // — is the one this case must not draw: the first bot in the picker's order is `Alpha`.
   await seed([alpha, zeta], null)
   await mount(screen(), async () => {
     await until(async () => Boolean(picker()), "the picker above the composer")
@@ -124,8 +97,6 @@ test("a first run opens on the first bot the picker lists, not the oldest record
 })
 
 test("a device that has never picked a bot still draws New chat", async () => {
-  // A settings row with no `activeProfileId` key at all: a device that has bots and has never picked
-  // one. Its read must not be mistaken for a read that has not answered, or the screen waits forever.
   await seed([alpha, zeta], null)
   const row = await db.settings.get("settings")
   if (row) {
@@ -183,8 +154,6 @@ test("nothing is written before the first send, and one send makes one chat of t
   await mount(screen(), async () => {
     await until(async () => pickerSays() === "Bot: Zeta", "Zeta's new chat")
     assert.equal(await db.conversations.count(), 0, "opening New chat makes nothing")
-    // The pick is held on the screen, so a send that follows at once is the new bot's chat — the
-    // device's own write of it is not what the send reads.
     await pickBot("Alpha")
     await until(async () => pickerSays() === "Bot: Alpha", "the pick")
     assert.equal(await db.conversations.count(), 0, "and a pick makes nothing either")
@@ -219,7 +188,6 @@ test("a bot with no server keeps the picker above the setup copy, and no compose
     assert.ok(missing('textarea[aria-label="Message"]'), "with no field to type in")
     assert.ok(missing('button[aria-label="Send"]'), "and nothing to send")
 
-    // A bot that answers is one pick away, and brings its own face, line and composer with it.
     await pickBot("Zeta")
     await until(async () => Boolean(composerField()), "the composer of a bot that answers")
     assert.equal(face(), "Pixel", "the face the pick draws")

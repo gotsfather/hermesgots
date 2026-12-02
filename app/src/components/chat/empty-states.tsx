@@ -26,11 +26,6 @@ export const THREAD_MISSING = "The thread didn't load."
 
 const PANE = "flex flex-1 flex-col items-center justify-center px-4 pt-24 pb-8 text-center"
 
-/**
- * What a chat with nothing said shows: the bot's face, the greeting and one of its lines, and nothing
- * to press — the reader types the first message. A project session not started yet says the repos it
- * will work in instead, and a bot with no server to call is told where to point one.
- */
 export function EmptyChatState({
   botId,
   configured,

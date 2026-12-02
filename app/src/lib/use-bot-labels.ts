@@ -27,8 +27,6 @@ export function useBotLabels() {
  * asked about.
  */
 export function useBotLabel(id: string | undefined): string | undefined {
-  // The condition is in the query rather than in the hook call: a hook cannot be asked for on one,
-  // but a read can, so a screen naming no bot never opens the table.
   const labels = useLiveQuery(async () => (id ? botLabels(await listProfiles()) : undefined), [id])
   return id ? labels?.get(id) : undefined
 }

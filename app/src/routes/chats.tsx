@@ -2,11 +2,9 @@
  * The Chat list: every enabled bot's chats and rooms, as one list, at `/chat` (ADR 0182).
  *
  * It is the shared list body (`components/chat/chat-list.tsx`) with the app's own words: a bar that
- * names the list and leads to no bot, the app's five pills — All, Unread, Archived, Chats, Rooms — and
- * a foot whose New chat opens the New chat screen, where the bot is picked above the composer and the
- * first send makes the chat (ADR 0185), and whose New room asks which bot first, since this list has no
- * bot to start the room of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins on
- * top in the order they were made, then by when each chat last moved at all (ADR 0182).
+ * names the list and leads to no bot, and the app's five pills — All, Unread, Archived, Chats, Rooms.
+ * A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins on top in the order they
+ * were made, then by when each chat last moved at all (ADR 0182).
  *
  * Routine runs are rows here, shown by default and hidden by the bar's one three-dot switch; that
  * choice is the account's, so every device draws the same list (ADR 0182). At the split width the shell
@@ -91,9 +89,6 @@ function NoChatOpen() {
 function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }) {
   const filter = useChatFilter(FILTER_KEY, PILLS)
   const navigate = useNavigate()
-  // Whether the foot's New room is asking which bot: nothing is written until a bot answers it. New
-  // chat asks nothing here — the list moves to a screen of its own, where the bot is picked above the
-  // composer.
   const [asking, setAsking] = useState(false)
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
   // the app, not deleted — and the set is read live, so turning one on or off redraws the list.
@@ -141,8 +136,6 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         onOpenChange={(open) => {
           if (!open) setAsking(false)
         }}
-        // The bot picked is the answer the sheet asked for: it shuts first, and the room screen opens
-        // with the bot in its state. Nothing is written here — that screen makes the room.
         onPick={(bot) => {
           setAsking(false)
           navigate(NEW_ROOM_PATH, { state: { bot: bot.id } })

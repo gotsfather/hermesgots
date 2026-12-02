@@ -259,8 +259,6 @@ test("an empty chat draws the bot's face and its line, and nothing to press", as
     const face = find('[data-testid="holder"] [role="img"]')?.getAttribute("aria-label")
     assert.ok(face && names.includes(face), "the bot's own face")
     await until(() => lines.some((line) => text().includes(line)), "one of the bots' lines")
-    // The composer's own controls are the only thing an empty chat offers to press: no pill stands
-    // above them to send a first message for the reader.
     const pressing = findAll('[data-testid="holder"] button').filter(
       (one) => !one.closest('[data-slot="composer-slot"]'),
     )

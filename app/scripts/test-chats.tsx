@@ -21,12 +21,6 @@
  * The bar's three-dot holds the list's one switch: whether a routine's run is a row. The last case
  * turns it off and on, and reads the choice off the account's record rather than this device's row.
  *
- * The foot starts New chat on a screen of its own and asks for the rest: New chat lands `/new-chat`,
- * where the bot is picked above the composer and the first send makes the chat (ADR 0185), with the
- * Chat list still behind it and nothing written by the press. New room still asks which bot first over
- * the list, so a case of its own presses it, reads the enabled bots on the room's sheet by their faces
- * and names, and reads the device's own records to prove nothing is made until a bot is picked — and
- * nothing at all by a picker that is dismissed.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -781,11 +775,6 @@ const choiceFaces = () =>
 /** The state a landing screen was handed, read back as the object the app wrote. */
 const landed = () => JSON.parse(find("[data-landed]")?.textContent ?? "null")
 
-/**
- * The foot's New room, pressed: the menu rises over the foot, and the sheet that asks which bot opens
- * over the list. The two presses are one move — a pick that starts a room is always this, then a row —
- * so a case that opens it twice says the move once.
- */
 async function askForRoom() {
   await until(async () => Boolean(pick("New room")), "the foot's New room")
   await click(newMenu())
@@ -798,11 +787,8 @@ test("New chat opens the new chat screen", async () => {
   const before = await db.conversations.count()
   await mount(startScreen(), async () => {
     await until(async () => rowIds().length === 4, "every bot's chats and rooms")
-    // Drawing the list is not starting anything.
     assert.equal(await db.conversations.count(), before, "nothing is made by drawing the list")
 
-    // The foot's New chat opens a screen of its own, with no bot asked for on the way: the address is
-    // a push off this list, so the list stays the rung behind it, and nothing is written by the press.
     await click(newMenu())
     await click(pick("New chat"))
     await until(async () => path() === NEW_CHAT_PATH, "the New chat screen")
@@ -847,8 +833,6 @@ test("New room asks which bot before it starts one", async () => {
     assert.equal(path(), "/chat", "the list stays where it was")
     assert.equal(await db.conversations.count(), held, "and nothing is started")
 
-    // A pick opens the room screen with that bot — not the one the device was on — and no row is made
-    // here, since a room is made by that screen.
     await askForRoom()
     await click(choiceNamed("Beta"))
     await until(async () => path() === NEW_ROOM_PATH, "the room screen the pick opens")

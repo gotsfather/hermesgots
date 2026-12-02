@@ -1,12 +1,8 @@
-// A new chat, from Chat: the list's New chat opens New chat's own screen at /new-chat, where a bare
-// Enter in its composer inserts a line and starts no run and nothing is written, the chord sends and
-// makes the chat, and the reply lands with the chat a row of Chat (ADR 0185). The browser's own
-// default action on Enter is the claim, so the flow runs in a browser (ADR 0019).
+// A bare Enter in a composer is the browser's own default action, which this flow proves,
+// so it runs in a browser (ADR 0019).
 import { assert, app, flow, pass } from "./lib.mjs"
 
 await flow("chat-message", async ({ page, profileId, until, shot }) => {
-  // Chat is the app's one list, and its New chat is a screen of its own: the bot is picked above the
-  // composer there, and the press itself writes nothing.
   await page.goto(`${app}/chat`)
   const chats = () =>
     page.evaluate(async () => {
@@ -47,7 +43,6 @@ await flow("chat-message", async ({ page, profileId, until, shot }) => {
   assert.ok(reply.length > 0, "the reply has text")
   await shot("reply")
 
-  // The chat the first send made is a row of the list New chat was opened from.
   await page.goto(`${app}/chat`)
   await page.locator(`main ul a[href="${started}"]`).first().waitFor({ timeout: 15_000 })
   pass(`a new chat sent its message and got a ${reply.length}-character reply`)

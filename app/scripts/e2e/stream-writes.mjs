@@ -3,15 +3,10 @@
 import { app, assert, flow, pass } from "./lib.mjs"
 
 await flow("stream-writes", async ({ page, send, lastReply, until }) => {
-  // The chat is the one the first send makes, so the flow starts on New chat rather than the app's
-  // front door, which opens a list rather than a chat.
   await page.goto(`${app}/new-chat`)
   await page.evaluate(async () => {
     const { db } = await import("/src/lib/db.ts")
     window.__writes = []
-    // chat-next writes a stream into its session store (ADR 0110), not the older messages table, and
-    // a reply still streaming is the row with no finish reason: each batch that touches it is a
-    // write every live query over the chat re-runs.
     const count = (row) => {
       if (row.row?.role === "assistant" && !row.row.finish_reason)
         window.__writes.push(Date.now())
