@@ -46,6 +46,7 @@ import { ItemGroup } from "@/components/item-list"
 import { setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { failed, type RefusalHold } from "@/lib/refusal"
 import { GalleryUpdateBanner } from "@/components/canvas-update"
 import { useRefusal, useSaidRefusal } from "@/lib/use-refusal"
@@ -274,7 +275,7 @@ export function CanvasPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div data-canvas-list className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader
         pinned
         heading
@@ -379,8 +380,18 @@ export function CanvasPage() {
         </section>
 
         <section className="flex flex-col gap-4">
-          {loaded && visible.length === 0 && archived.length === 0 && !blocked && (
-            <p className="py-8 text-center text-sm text-muted-foreground">No canvases yet.</p>
+          {/* A list with nothing to draw is either a bot that hasn't answered yet or one that holds
+              none: the copy painted at once may be empty, and only a sweep may say there is nothing. */}
+          {visible.length === 0 && archived.length === 0 && !blocked && (
+            <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+              {loaded ? (
+                "No canvases yet."
+              ) : (
+                <>
+                  <Spinner className="size-4" /> {LOADING}
+                </>
+              )}
+            </p>
           )}
           {visible.length > 0 && (
             <ul className={TILES} aria-label="Canvases">
@@ -423,11 +434,32 @@ const scrollOf = (id: string) => (leftAt.id === id ? leftAt.at : 0)
 /** The words both screens use for a canvas no bot holds any more. */
 const GONE = "This canvas is gone. Its bot doesn't hold one by that name."
 
+/**
+ * What the reader is told when the canvas they were on was named by no one: another device deleted
+ * it. It names no canvas, since the record it is about has just left the store.
+ */
+const ELSEWHERE = "This canvas was deleted on another device."
+
 /** What both screens say of a canvas whose page isn't here and whose bot can't be asked for it. */
 const APART = "This canvas isn't on this device, and its bot isn't answering."
 
-/** The line both screens draw while the record they read has not landed. */
-const READING = "Reading the canvas…"
+/** The line both screens draw while nothing of the canvas can be drawn yet. */
+const LOADING = "Loading…"
+
+/**
+ * The head's small mark of a read that has been out long enough to mean it. The store keeps the
+ * delay and whether it is owed, so mounting this is the whole of the news: a read that answers at
+ * once never gets it mounted, and one that is slow has already been said to be marked before this
+ * draws.
+ */
+function ReadingMark() {
+  return (
+    <span data-canvas-reading role="status" className="flex shrink-0 items-center">
+      <Spinner aria-hidden className="size-3.5" />
+      <span className="sr-only">{LOADING}</span>
+    </span>
+  )
+}
 
 /**
  * What both a canvas's screens say of a host this device can't reach, read one way for both: a device
@@ -438,6 +470,31 @@ function useAway(away: boolean) {
   const online = useOnline()
   const awayNow = away || !online
   return { awayNow, words: awayLine(awayNow, online) }
+}
+
+/**
+ * Leaves a canvas another device deleted, from either screen (G5): a sweep answered without it, the
+ * store called it gone and said why, and the screen that had it drawn lands on the Canvas list with
+ * one toast. Once per canvas — the sweeps that follow say nothing more — and only for a canvas this
+ * screen really drew, so a stale address that never had anything here says its GONE line instead,
+ * and a canvas the reader deleted from its own options leaves by that path's own words.
+ */
+function useLeftElsewhere(id: string, canvas: Canvas | undefined, elsewhere: boolean) {
+  const navigate = useNavigate()
+  // The canvas this screen was drawing, and the one it has already left: ids rather than flags, so
+  // the same screens opening another canvas don't carry this one's departure with them.
+  const drawing = useRef("")
+  const left = useRef("")
+  useEffect(() => {
+    if (canvas) drawing.current = id
+  }, [canvas, id])
+  useEffect(() => {
+    if (!elsewhere || drawing.current !== id || left.current === id) return
+    left.current = id
+    tell.info(ELSEWHERE)
+    // A replacement, never a step: back would return to a canvas no bot holds.
+    void navigate("/canvas", { replace: true })
+  }, [id, elsewhere, navigate])
 }
 
 /**
@@ -505,6 +562,8 @@ function CanvasHead({
   canvas,
   profile,
   awayWords,
+  reading,
+  missing,
   optionsOpen,
   onOpenOptions,
   actions,
@@ -513,6 +572,10 @@ function CanvasHead({
   profile: Profile | undefined
   /** What a host this device can't reach is said in, from `useAway`. */
   awayWords: string | undefined
+  /** Whether a read for this canvas is out, from `useCanvas` or `useCanvasRecord`. */
+  reading: boolean
+  /** Whether the canvas is one no bot holds, where there is nothing left to read. */
+  missing: boolean
   /** Whether the canvas's options are on screen, which the title's control says it opens. */
   optionsOpen: boolean
   /** The title's press: the options' only door, on either screen (ADR 0130). */
@@ -521,6 +584,9 @@ function CanvasHead({
 }) {
   const { up } = useNav()
   const leadsBack = depth() > 0
+  // A mark for a read that is genuinely slow: a canvas that is gone has nothing to read, and a bot
+  // that is away already says so in its own words.
+  const marked = reading && !missing && !awayWords
   return (
     <ChatHeader
       className="relative pb-2"
@@ -558,6 +624,10 @@ function CanvasHead({
               <span className="shrink-0">v{canvas?.version}</span>
             </>
           ) : null}
+          {/* A read over a page this device's copy already drew is no reason to say the canvas is
+              loading: it is a quiet mark in the line, shown only once the read has been out long
+              enough to mean it. */}
+          {marked ? <ReadingMark /> : null}
           {awayWords ? (
             <>
               <span aria-hidden>·</span>
@@ -646,7 +716,7 @@ function CanvasPagePane({
   // version — the only state in which a canvas has no page at all — this screen is still reading the
   // document of one that has, or the bot holding it isn't answering (ADR 0130).
   const line =
-    awayNow && !html ? APART : loaded && canvas && !hasVersion(canvas) ? BUILDING_ACTIVITY : READING
+    awayNow && !html ? APART : loaded && canvas && !hasVersion(canvas) ? BUILDING_ACTIVITY : LOADING
   return (
     <div
       data-canvas-page
@@ -727,7 +797,8 @@ export function CanvasView() {
   const { back } = useNav()
   const navigate = useNavigate()
   useEffect(() => setBackGuard(back()), [back])
-  const { canvas, profile, missing, loaded, away } = useCanvas(id)
+  const { canvas, profile, missing, elsewhere, loaded, away, reading } = useCanvas(id)
+  useLeftElsewhere(id, canvas, elsewhere)
   const { awayNow, words: awayWords } = useAway(away)
   // Whether this bot's host keeps a vault, which is what its options sheet offers the backup switch
   // on: a host from before it writes no notes, and a switch that writes nothing is a promise broken.
@@ -1045,6 +1116,8 @@ export function CanvasView() {
           canvas={canvas}
           profile={profile}
           awayWords={awayWords}
+          reading={reading}
+          missing={missing}
           optionsOpen={optionsOpen}
           onOpenOptions={() => setOptionsOpen(true)}
           actions={
@@ -1173,7 +1246,8 @@ export function CanvasEdit() {
   const { back } = useNav()
   const navigate = useNavigate()
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
-  const { canvas, profile, missing, away, loaded } = useCanvasRecord(id)
+  const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
+  useLeftElsewhere(id, canvas, elsewhere)
   const { awayNow, words: awayWords } = useAway(away)
   // The same read the preview makes: a canvas's options are the same sheet on both screens.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
@@ -1202,21 +1276,21 @@ export function CanvasEdit() {
     }),
     [id, navigate],
   )
-  // A record that hasn't landed yet: nothing of the canvas is known, so the body says it is reading —
+  // A record that hasn't landed yet: nothing of the canvas is known, so the body says Loading… —
   // and it keeps saying so until the store has a record or a verdict, since one sweep that missed the
   // canvas is not yet a bot without it.
-  const reading = !canvas && !missing && !awayNow
+  const waiting = !canvas && !missing && !awayNow
   /**
    * The one line this screen says above its chat, if any: a canvas no bot holds is gone, a record that
-   * hasn't landed is being read, and a canvas with no version whose bot isn't answering says so rather
+   * hasn't landed says Loading…, and a canvas with no version whose bot isn't answering says so rather
    * than leaving the chat bare. The build itself is not said here — this screen is the chat, and on a
    * phone it is the only screen a canvas with no version has, so the line about the build sat over the
    * only thing it draws (ADR 0130, amended 2026-11-16).
    */
   const line = missing
     ? GONE
-    : reading
-      ? READING
+    : waiting
+      ? LOADING
       : loaded && !versioned && awayNow
         ? APART
         : undefined
@@ -1232,6 +1306,8 @@ export function CanvasEdit() {
         canvas={canvas}
         profile={profile}
         awayWords={awayWords}
+        reading={reading}
+        missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
         actions={

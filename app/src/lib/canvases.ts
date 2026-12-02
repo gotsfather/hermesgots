@@ -338,12 +338,27 @@ export const hasVersion = (canvas: Canvas | undefined) => (canvas?.version ?? 0)
 /** What a canvas's own record may change, as the host's route takes it (`hermes.ts`). */
 export type { CanvasChanges }
 
+/**
+ * Why a canvas is gone. `elsewhere` is another device's deletion — what a sweep says when its answer
+ * leaves out a canvas this device was drawing — so a screen drawing it can tell the reader. A read
+ * that came back 404 names no cause, so it drops the canvas with nothing said; a canvas this device
+ * deleted itself, or one no bot ever held, has no reason either.
+ */
+type Gone = { elsewhere?: true }
+
 interface CanvasState {
   lists: Record<string, Canvas[]>
   /** The canvas on screen, with its document. */
   details: Record<string, Canvas>
   /** Ids no bot holds: a canvas deleted since, or a link to one that never existed. */
-  missing: Record<string, true>
+  missing: Record<string, Gone>
+  /**
+   * Ids this device has looked at once since they went: the retry policy itself, so `mayRead` reads
+   * whether a look has been made rather than why the canvas went. A canvas another device deleted is
+   * owed one look — the chat it was made in names its bot, so that is one read — and a look that
+   * finds nothing settles it (`gone`).
+   */
+  rechecked: Record<string, true>
   loaded: boolean
   /** By bot: why it can't be read — a plugin from before canvases, or one that didn't answer. */
   unsupported: Record<string, string>
@@ -352,15 +367,23 @@ interface CanvasState {
    * `CANVAS_MISS_CAP`. It is what `missesAway` says the header from, and how soon to ask again.
    */
   misses: Record<string, number>
+  /**
+   * By canvas: whether the head is drawing a mark for a read that has been out long enough to mean
+   * it. The reads themselves are counted beside this module (`markReading`), so what is written here
+   * is the drawn state and nothing else — a read that answers inside the delay writes none of it.
+   */
+  reading: Record<string, true>
 }
 
 const store = createStore<CanvasState>({
   lists: {},
   details: {},
   missing: {},
+  rechecked: {},
   loaded: false,
   unsupported: {},
   misses: {},
+  reading: {},
 })
 
 /**
@@ -393,15 +416,143 @@ function withoutAway(state: CanvasState, id: string) {
   return misses
 }
 
+/**
+ * How many times the store's mark record has been written this run — the one way a test can say a
+ * read cost the store nothing, since a screen that never drew a mark looks the same either way.
+ */
+let markWrites = 0
+export const canvasMarkWrites = () => markWrites
+
+/**
+ * How long a read must be out before the head marks it: a read that answers at once is no news, and
+ * a mark that flashed on every poll would say the canvas was busy when it never was.
+ */
+const READ_MARK_MS = 400
+
+/**
+ * How many reads of a canvas are out, counted rather than named, since a screen's poll and an Undo
+ * can be out together: the mark is owed until the last of them settles, and each read settles the
+ * one it made and no other. This count and the timers are this module's own, so what the store holds
+ * is only whether the reader is shown a mark — a read that answers inside the delay writes nothing.
+ */
+const reads = new Map<string, number>()
+const marksDue = new Map<string, number>()
+
+/**
+ * Says a read for a canvas has gone out, or that one has settled. The first read out arms the delay;
+ * it marks the canvas only if a read is still out when the delay passes, so a wait shorter than that
+ * is never drawn, and the mark goes when the last read of the canvas is in.
+ */
+function markReading(id: string, out: boolean) {
+  const held = (reads.get(id) ?? 0) + (out ? 1 : -1)
+  if (held > 0) reads.set(id, held)
+  else reads.delete(id)
+  if (held > 0) {
+    if (held === 1) armMark(id)
+    return
+  }
+  const due = marksDue.get(id)
+  if (due !== undefined) window.clearTimeout(due)
+  marksDue.delete(id)
+  showMark(id, false)
+}
+
+/** The delay the first read of a canvas is owed: when it passes, the mark is owed if one is out. */
+function armMark(id: string) {
+  const fire = () => fireMark(id)
+  marksDue.set(id, window.setTimeout(fire, READ_MARK_MS))
+}
+
+/** The delay passing with a read still out: the mark is owed, and is said once. */
+function fireMark(id: string) {
+  marksDue.delete(id)
+  if ((reads.get(id) ?? 0) > 0) showMark(id, true)
+}
+
+/** Whether the head marks this canvas, written only when that is news to the screen. */
+function showMark(id: string, marked: boolean) {
+  const state = store.get()
+  if (Boolean(state.reading[id]) === marked) return
+  const reading = { ...state.reading }
+  if (marked) reading[id] = true
+  else delete reading[id]
+  markWrites += 1
+  store.set({ ...state, reading })
+}
+
 function clearAway(id: string) {
   const state = store.get()
   if (!state.misses[id]) return
   store.set({ ...state, misses: withoutAway(state, id) })
 }
 
-// One rule for every way a canvas is found gone — a delete the host answered, a read that came back
-// 404 — so the two can't disagree about what "gone" leaves behind.
-async function dropCanvas(profile: Profile, id: string) {
+/**
+ * The one rule for a canvas being gone, and the one for its coming back. Every writer of `missing`
+ * goes through this pair — a delete, a read's 404, a sweep's answer, a bot that never named it, a
+ * listing that names it again — so a new one has a single place to read what each way leaves behind:
+ *
+ * - `deleted`: this device deleted it. Final, and no look is owed it again.
+ * - `elsewhere`: a bot's answer left it out, which is the reason a screen says. The one look this
+ *   device is still owed at the address it left.
+ * - `unfound`: a look that found nothing — a read's 404, a link no bot ever held. Final, and it
+ *   settles an `elsewhere` mark to plain gone, since the reader who opens the address again is owed
+ *   the plain sentence rather than another device's.
+ *
+ * A reason that arrived first is the one kept, so an answer landing after a departure never renames
+ * it. `rechecked` is what `mayRead` reads and is set by a final mark and by the look itself, so no
+ * reason a canvas went can widen the retry policy.
+ */
+type GoneBy = "deleted" | "elsewhere" | "unfound"
+
+/** The two records the rule owns: what the store says of a gone canvas, and the look it is owed. */
+type GoneMarks = Pick<CanvasState, "missing" | "rechecked">
+
+function gone(held: GoneMarks, id: string, why: GoneBy): GoneMarks {
+  const missing = { ...held.missing }
+  const rechecked = { ...held.rechecked }
+  if (why === "elsewhere") {
+    if (!held.missing[id]) missing[id] = { elsewhere: true }
+  } else {
+    missing[id] = {}
+    rechecked[id] = true
+  }
+  return { missing, rechecked }
+}
+
+/** A listing, a read or a delete's failure named it alive again: the mark and the look go together. */
+function revived(held: GoneMarks, id: string): GoneMarks {
+  const missing = { ...held.missing }
+  const rechecked = { ...held.rechecked }
+  delete missing[id]
+  delete rechecked[id]
+  return { missing, rechecked }
+}
+
+/** A canvas a look found nothing of: the link no bot ever held, and the sweep that named nothing. */
+function markGone(id: string) {
+  const state = store.get()
+  if (state.missing[id]) return
+  store.set({ ...state, ...gone(state, id, "unfound") })
+}
+
+/** A delete this device made, said before the host is asked: final, so nothing looks for it again —
+ * and a reason already kept is not renamed, as anywhere else. */
+function markDeleted(id: string) {
+  const state = store.get()
+  if (state.missing[id]) return
+  store.set({ ...state, ...gone(state, id, "deleted") })
+}
+
+/** Takes a gone mark back: the canvas a delete marked before it asked is still the host's. */
+function unmarkGone(id: string) {
+  const state = store.get()
+  if (!state.missing[id]) return
+  store.set({ ...state, ...revived(state, id) })
+}
+
+// One rule for every way a canvas is found gone (`gone` above), so they can't disagree about what
+// "gone" leaves behind.
+async function dropCanvas(profile: Profile, id: string, why: GoneBy = "unfound") {
   const state = store.get()
   const details = { ...state.details }
   delete details[id]
@@ -410,7 +561,7 @@ async function dropCanvas(profile: Profile, id: string) {
     ...state,
     lists: { ...state.lists, [profile.id]: rows.filter((canvas) => canvas.id !== id) },
     details,
-    missing: { ...state.missing, [id]: true },
+    ...gone(state, id, why),
     misses: withoutAway(state, id),
   })
   await forgetCanvas(profile, id)
@@ -565,8 +716,9 @@ function put(profile: Profile, canvas: Canvas) {
   const current: Canvas = stale && held ? held : { ...canvas, grants }
   const record = recordOf(current)
   const next = upsert(state.lists[canvas.profileId] ?? [], record)
-  const missing = { ...state.missing }
-  delete missing[canvas.id]
+  // A bot naming it is the newer evidence than any mark it went by, and it takes the look owed it
+  // with the mark (`revived`).
+  const alive = revived(state, canvas.id)
   // A record with no document is no page: a canvas the bot has written no version of yet answers an
   // empty one, and holding that as the canvas's drawn copy is what goes stale — the first version
   // lands on the list, and the copy read before it still says there is nothing to draw. The record
@@ -576,7 +728,7 @@ function put(profile: Profile, canvas: Canvas) {
     ...state,
     lists: { ...state.lists, [canvas.profileId]: next },
     details: drawn ? { [canvas.id]: drawn } : state.details,
-    missing,
+    ...alive,
     misses: withoutAway(state, canvas.id),
   })
   keepRecord(profile, current)
@@ -642,6 +794,46 @@ interface Sweep {
 }
 
 /**
+ * Paints every bot's list from the copy this device kept, before any bot is asked: the sidebar's pins
+ * and the Canvas list's tiles draw at once, with a host that is away, slow or never answering.
+ *
+ * Records and no pages, since a list draws records. `loaded` is left alone — it says a sweep answered,
+ * and a painted row is a copy rather than an answer. Only a bot whose list the store has never held is
+ * painted, so an answer that already landed stands and a sweep's answer still replaces a bot's rows
+ * whole; a bot that doesn't answer keeps the rows painted for it. A device that already holds every
+ * list reads none of them, which is what keeps this one IndexedDB read in front of a sweep.
+ */
+async function paintKeptLists() {
+  // The rule the sweep resolves bots by, so a bot on one server and profile is read once.
+  const profiles = await hostTargets(await listEnabledProfiles())
+  const unpainted = profiles.filter((profile) => !Object.hasOwn(store.get().lists, profile.id))
+  if (!unpainted.length) return
+  const kept = await Promise.all(unpainted.map((profile) => cachedList(profile)))
+  const state = store.get()
+  const lists = { ...state.lists }
+  unpainted.forEach((profile, at) => {
+    // A sweep that answered while the copy was read is the newer of the two, and an empty copy is
+    // nothing to paint: a bot's list the store does not hold yet is what says it has no rows.
+    if (Object.hasOwn(lists, profile.id) || !kept[at].length) return
+    lists[profile.id] = kept[at]
+  })
+  if (!equal(lists, state.lists)) store.set({ ...state, lists })
+}
+
+/**
+ * The canvases this device is drawing for a bot: the rows it lists and the canvas on screen. What a
+ * sweep's answer is checked against, since a canvas no answer names can only be called gone where
+ * something of it was here to be named. Read when the sweep asks rather than when an answer lands:
+ * a canvas opened while an answer is out is no part of what that answer failed to name.
+ */
+function drawnBy(profileId: string) {
+  const state = store.get()
+  return [...(state.lists[profileId] ?? []), ...Object.values(state.details)].filter(
+    (canvas) => canvas.profileId === profileId,
+  )
+}
+
+/**
  * Reads every bot's list. A sweep one bot couldn't answer is no evidence about a canvas it didn't
  * name, which is what `botHolding` needs before it calls one gone, and what an edit screen needs
  * before it says its bot is away.
@@ -649,9 +841,20 @@ interface Sweep {
 async function readAll(): Promise<Sweep> {
   // Bots on one server and profile share one list, and the first of them keeps it.
   const profiles = await hostTargets(await listEnabledProfiles())
+  // What this device draws for each bot, read before a single list is asked for: an answer is
+  // judged against the ask that made it, so a canvas that lands while it is out — a canvas just
+  // made, opened at once — is no part of what an older answer failed to name.
+  const drawing = new Map(profiles.map((profile) => [profile.id, drawnBy(profile.id)]))
   const lists: Record<string, Canvas[]> = {}
   const unsupported = { ...store.get().unsupported }
   const answered = new Set<string>()
+  // A canvas this device was drawing that a bot's answer leaves out: it went somewhere else, which
+  // is dropped through the same rule a 404 runs once this sweep's lists are in the store. One entry
+  // per canvas, since a canvas is one row even where it is both listed and on screen.
+  const vanished = new Map<string, { profile: Profile; id: string }>()
+  // The canvases a bot named: an id called gone before that a bot still lists is one it holds, so
+  // the answer is newer evidence than the sweep that called it gone.
+  const namedIds = new Set<string>()
   let complete = true
   await Promise.all(
     profiles.map(async (profile) => {
@@ -666,11 +869,20 @@ async function readAll(): Promise<Sweep> {
           return
         }
         delete unsupported[profile.id]
-        lists[profile.id] = (await listCanvases(profile)).map((raw) => toCanvas(raw, profile.id))
-        keepList(profile, lists[profile.id])
+        const rows = (await listCanvases(profile)).map((raw) => toCanvas(raw, profile.id))
+        // A bot that answered with canvases is the whole of what it holds, so a canvas this device
+        // was drawing that it doesn't name was deleted somewhere else. A plugin from before canvases
+        // never gets here: its empty list is a bot that can't hold them, not one that has none.
+        const named = new Set(rows.map((row) => row.id))
+        for (const canvas of drawing.get(profile.id) ?? [])
+          if (!named.has(canvas.id) && !vanished.has(canvas.id))
+            vanished.set(canvas.id, { profile, id: canvas.id })
+        for (const id of named) namedIds.add(id)
+        lists[profile.id] = rows
+        keepList(profile, rows)
         // A canvas whose documents moved since this device swept it is swept again. The rows are the
         // device's own, so this is the one thing a listing does about them.
-        void sweepMoved(profile, lists[profile.id]).catch(quietly("Reading a canvas's documents"))
+        void sweepMoved(profile, rows).catch(quietly("Reading a canvas's documents"))
       } catch (failure) {
         // A bot that couldn't answer keeps the list it last gave rather than looking empty, and says
         // so: an empty list is a bot with no canvases, which is a different thing to tell a reader.
@@ -681,9 +893,29 @@ async function readAll(): Promise<Sweep> {
     }),
   )
   const state = store.get()
-  if (!state.loaded || !equal(state.lists, lists) || !equal(state.unsupported, unsupported)) {
-    store.set({ ...state, lists, unsupported, loaded: true })
+  // The two records the gone rule owns, and nothing else: `revived` is folded over them, so the
+  // spread below can't carry an older copy of any field back over this answer.
+  let live: GoneMarks = { missing: state.missing, rechecked: state.rechecked }
+  // The canvases a bot named: an id called gone before that a bot still lists is one it holds, so
+  // the answer is newer evidence than the sweep that called it gone.
+  for (const id of namedIds) live = revived(live, id)
+  if (
+    !state.loaded ||
+    !equal(state.lists, lists) ||
+    !equal(state.unsupported, unsupported) ||
+    !equal(state.missing, live.missing) ||
+    !equal(state.rechecked, live.rechecked)
+  ) {
+    store.set({ ...state, lists, unsupported, ...live, loaded: true })
   }
+  // Said after the lists land, so a screen drawing the canvas reads the same answer that called it
+  // gone: the row, the kept copy and the queued writes go together, as they do for a 404. The store
+  // is told before `dropCanvas` awaits anything, so the sweep's own answer is already in when it
+  // returns and only the copy's removal lands after it.
+  for (const gone of vanished.values())
+    void dropCanvas(gone.profile, gone.id, "elsewhere").catch(
+      quietly("Forgetting a canvas another device deleted"),
+    )
   return { complete, answered }
 }
 
@@ -720,11 +952,16 @@ function sweep() {
 }
 
 /**
- * Reads every bot's canvases, and answers whether every one of them answered. The list's poll is also
- * the queue's: a bot that has just answered is the one the writes kept for it are waiting on, so the
- * kept writes go once the list has been read (`canvas-outbox.ts`).
+ * Reads every bot's canvases, and answers whether every one of them answered. This is the one entry
+ * point for the lists: it paints the copy this device kept first, so a screen's first read draws rows
+ * at once with no bot asked, and sweeps after it. The list's poll is also the queue's: a bot that has
+ * just answered is the one the writes kept for it are waiting on, so the kept writes go once the list
+ * has been read (`canvas-outbox.ts`).
  */
 export async function refreshCanvases() {
+  // Painted before the sweep and never in its way: a copy that can't be read is no answer about any
+  // bot, so the sweep goes out either way.
+  await paintKeptLists().catch(quietly("Painting the canvases this device kept"))
   const complete = (await sweep()).complete
   await drainOutbox().catch(quietly("Sending a canvas's saved writes"))
   return complete
@@ -760,16 +997,32 @@ async function botHolding(id: string): Promise<string | null> {
   if (found) return found
   // Only a sweep every bot answered can say no bot holds it. One that didn't is no evidence about a
   // canvas nobody has read: saying its bot isn't answering would put a list's failure in a page's
-  // mouth, and the screen reads "Reading the canvas…" until a read of the canvas itself settles it.
-  if (complete) store.set({ ...store.get(), missing: { ...store.get().missing, [id]: true } })
+  // mouth, and the screen says "Loading…" until a read of the canvas itself settles it.
+  if (complete) markGone(id)
   return null
+}
+
+/**
+ * Whether a canvas may be read, and what a look at one already called gone begins. A canvas another
+ * device deleted is remembered as the reason its row left, not as a lock on its address: the next
+ * look at it asks once — the chat it was made in names its bot, so that is one read — and the look is
+ * recorded as it begins, so a look that answers nothing (a bot that can't be reached) is still the
+ * look. A canvas the reader deleted from its own options was never owed one, and `rechecked` says so
+ * the same way. No reason a canvas went is read here, so no reason can widen the policy.
+ */
+function mayRead(id: string) {
+  const state = store.get()
+  if (!state.missing[id]) return true
+  if (state.rechecked[id]) return false
+  store.set({ ...state, rechecked: { ...state.rechecked, [id]: true } })
+  return true
 }
 
 async function readInto(
   id: string,
   read: (profile: Profile, id: string) => Promise<Record<string, unknown> | null | undefined>,
 ) {
-  if (store.get().missing[id]) return
+  if (!mayRead(id)) return
   const profileId = await botHolding(id)
   if (!profileId) return
   const profile = await configOf(profileId)
@@ -777,45 +1030,52 @@ async function readInto(
   // once and reads its own rows with the host away — and the request is not held behind a
   // read of this device's own database. The answer is taken as a value either way, so a request that
   // fails while the copy is being read is no unhandled rejection.
-  const answer = read(profile, id).then(
-    (raw) => ({ raw, failure: undefined }),
-    (failure: unknown) => ({ raw: undefined, failure }),
-  )
-  await drawCopy(profile, id)
-  const { raw, failure } = await answer
-  if (failure) {
-    if (failure instanceof HermesError && failure.status === 404) {
-      await dropCanvas(profile, id)
+  markReading(id, true)
+  try {
+    const answer = read(profile, id).then(
+      (raw) => ({ raw, failure: undefined }),
+      (failure: unknown) => ({ raw: undefined, failure }),
+    )
+    await drawCopy(profile, id)
+    const { raw, failure } = await answer
+    if (failure) {
+      if (failure instanceof HermesError && failure.status === 404) {
+        // A 404 says the canvas is not this host's and nothing about how it left: it drops the
+        // canvas with no cause, so a stale link reads as gone rather than as another device's doing.
+        await dropCanvas(profile, id)
+        throw failure
+      }
+      // A host that answered and refused — an undo past the first version, a key it won't take — said
+      // what it thinks of this request; only one that never landed leaves the canvas read-only.
+      if (hostVerdict(failure) === "away") markAway(id)
       throw failure
     }
-    // A host that answered and refused — an undo past the first version, a key it won't take — said
-    // what it thinks of this request; only one that never landed leaves the canvas read-only.
-    if (hostVerdict(failure) === "away") markAway(id)
-    throw failure
+    // A host that answered and named no canvas still answered, so the away words go either way.
+    if (raw) put(profile, toCanvas(raw, profileId))
+    else clearAway(id)
+  } finally {
+    markReading(id, false)
   }
-  // A host that answered and named no canvas still answered, so the away words go either way.
-  if (raw) put(profile, toCanvas(raw, profileId))
-  else clearAway(id)
 }
 
 // One read in flight per canvas, and one more owed to whatever asked while it ran: a screen's poll,
 // a turn's end and a change heard together cost one GET, and a change that lands mid-read still ends
 // with a read that saw it — the same rule the list's sweep keeps below.
-const reading = new Map<string, Promise<void>>()
+const inFlight = new Map<string, Promise<void>>()
 const owed = new Set<string>()
 
 /** Reads one canvas with the document its record points at, which is what its screen draws. */
 export function refreshCanvas(id: string) {
-  const running = reading.get(id)
+  const running = inFlight.get(id)
   if (running) {
     owed.add(id)
     return running
   }
   const read = readInto(id, (profile, canvasId) => getCanvas(profile, canvasId)).finally(() => {
-    reading.delete(id)
+    inFlight.delete(id)
     if (owed.delete(id)) void refreshCanvas(id).catch(() => undefined)
   })
-  reading.set(id, read)
+  inFlight.set(id, read)
   return read
 }
 
@@ -826,19 +1086,27 @@ export function refreshCanvas(id: string) {
  * what the header's away words are.
  */
 async function readRecord(id: string) {
-  if (store.get().missing[id]) return
-  const { complete, answered } = await sweep()
-  const state = store.get()
-  const profileId = profileOf(id)
-  if (!profileId) {
-    // A canvas no list names is gone only when every bot answered: a bot that was away is no
-    // evidence about a canvas it didn't name.
-    if (complete) store.set({ ...state, missing: { ...state.missing, [id]: true } })
+  if (!mayRead(id)) return
+  // A sweep is this canvas's own read only while nothing here names its bot: one whose bot is known
+  // is read by its own GET, which marks that read itself. A sweep of every list is no read of one
+  // canvas, so a bot whose list is slow must not put a mark in this screen's head for it.
+  const mine = !profileOf(id)
+  if (mine) markReading(id, true)
+  try {
+    const { complete, answered } = await sweep()
+    const profileId = profileOf(id)
+    if (!profileId) {
+      // A canvas no list names is gone only when every bot answered: a bot that was away is no
+      // evidence about a canvas it didn't name.
+      if (complete) markGone(id)
+      else markAway(id)
+      return
+    }
+    if (answered.has(profileId)) clearAway(id)
     else markAway(id)
-    return
+  } finally {
+    if (mine) markReading(id, false)
   }
-  if (answered.has(profileId)) clearAway(id)
-  else markAway(id)
 }
 
 /**
@@ -995,11 +1263,22 @@ export async function updateCanvas(
  * for, so the row and the copy go the same way and nothing is said about it.
  */
 export async function deleteCanvas(id: string) {
+  // The plugin notes a canvas change inside its own delete, so the read that change sends can come
+  // back 404 while this delete is still out. The canvas is called gone here, before the host is
+  // asked and with nothing said about why, so that read is no first word on it: the reason that
+  // arrives first is the one kept, and the reader's own delete says its own words.
+  const before = store.get().missing[id]
+  if (!before) markDeleted(id)
   let profile: Profile | undefined
   try {
     profile = (await withHost(id, (bot) => deleteCanvasOnHost(bot, id), CANVAS_UNREACHABLE)).profile
   } catch (failure) {
-    if (!(failure instanceof HermesError && failure.status === 404)) throw failure
+    if (!(failure instanceof HermesError && failure.status === 404)) {
+      // The canvas is still the host's, so the mark this delete made goes with the failure, and its
+      // next read keeps the copy again.
+      if (!before) unmarkGone(id)
+      throw failure
+    }
   }
   if (!profile) {
     const profileId = await botHolding(id).catch(() => null)
@@ -1150,6 +1429,11 @@ export function useCanvasEnabled() {
 export function useCanvases() {
   const held = useCanvasStore()
   const profiles = useLiveQuery(listEnabledProfiles, [])
+  // The one read of the lists paints this device's copy first and sweeps after it. It is asked here
+  // rather than left to the poll, since a phone opened with no network still has rows to draw.
+  useEffect(() => {
+    void refreshCanvases().catch(quietly("Reading canvases"))
+  }, [])
   // The plugin notes a `canvas` change on every write, so a connected stream is what keeps the list
   // fresh; the poll is the fallback for a host whose stream isn't up.
   const live = useAllLive(profiles)
@@ -1164,16 +1448,19 @@ export function useCanvases() {
 
 /**
  * The pinned canvases, for a screen that isn't Canvas — the sidebar, on every route. It reads the
- * store, asks for a sweep when it opens and when a canvas changes while `enabled`, and keeps no timer
- * of its own: a nav mounted beside `/canvas` must not double that screen's poll, and the rows it
- * draws are a convenience that a change keeps right. With the Canvas switch off there is no pin to
- * draw, so it asks for nothing; which rows are drawn is the caller's gate.
+ * store, asks for a read of the lists when it opens and when a canvas changes while `enabled` — the
+ * same read the list screen makes, which paints before it sweeps — and keeps no timer of its own: a
+ * nav mounted beside `/canvas` must not double that screen's poll, and the rows it draws are a
+ * convenience that a change keeps right. With the Canvas switch off there is no pin to draw, so it
+ * asks for nothing; which rows are drawn is the caller's gate.
  */
 export function usePinnedCanvases(enabled: boolean) {
   const { pinned } = useCanvasStore()
   const changes = useAnyChange("canvas")
   useEffect(() => {
-    if (enabled) void refreshCanvases().catch(quietly("Reading canvases"))
+    if (!enabled) return
+    // The pins paint from the copy this device kept before the bot is asked for them.
+    void refreshCanvases().catch(quietly("Reading canvases"))
   }, [enabled])
   useEffect(() => {
     if (enabled && changes) void refreshCanvases().catch(quietly("Reading canvases"))
@@ -1201,6 +1488,21 @@ function useMissesAway(misses: number, live: boolean, read: () => Promise<void>)
     return () => window.clearTimeout(timer)
   }, [misses, live])
   return missesAway(misses, live)
+}
+
+/**
+ * What both of a canvas's screens read of it from the store — whether no bot holds it, whether it
+ * went because another device deleted it, and whether a read of it is out — so the two screens can
+ * never disagree about any of them.
+ */
+function goneAndReading(state: CanvasState, id: string) {
+  return {
+    missing: Boolean(state.missing[id]),
+    /** Whether it is gone because another device deleted it, which is what takes the reader out. */
+    elsewhere: state.missing[id]?.elsewhere === true,
+    /** A read for this canvas is out, which the head marks once it has been out a moment. */
+    reading: state.reading[id] === true,
+  }
 }
 
 /** One canvas, the document its record points at read and kept fresh while it is on screen. */
@@ -1248,7 +1550,7 @@ export function useCanvas(id: string) {
     canvas,
     /** The bot holding it, read here so neither screen reads the same profile a second time. */
     profile,
-    missing: Boolean(state.missing[id]),
+    ...goneAndReading(state, id),
     /** What is drawn is this device's copy and nothing can be saved (`missesAway` says when). */
     away,
     loaded: state.loaded || Boolean(canvas),
@@ -1293,7 +1595,7 @@ export function useCanvasRecord(id: string) {
     canvas,
     /** The bot holding it, read here so neither screen reads the same profile a second time. */
     profile,
-    missing: Boolean(state.missing[id]),
+    ...goneAndReading(state, id),
     /** What is drawn is this device's record and nothing can be saved (`missesAway` says when). */
     away,
     loaded: state.loaded || Boolean(canvas),
