@@ -1865,30 +1865,40 @@ export function ChatNextThread({
       ? doing.clarifyForm.run
       : undefined
   const promptNow = doing.waiting?.promptId ?? doing.between?.promptId
+  // One read of the plugin's account, whichever asks for it: what it says was given goes onto the
+  // call, and the reducer takes only the answers it has not written yet.
   const givenSeen = useRef<{ run: string; count: number }>(undefined)
+  const readGiven = useCallback(
+    async (run: string, signal: AbortSignal) => {
+      if (!server || !key) return undefined
+      const account = await readHeldAnswers({ server, key }, run, signal)
+      if (account?.given.length && !signal.aborted) {
+        const seen = givenSeen.current?.run === run ? givenSeen.current.count : 0
+        givenSeen.current = { run, count: Math.max(seen, account.given.length) }
+        dispatch({ type: "handed-given", run, given: account.given })
+      }
+      return account
+    },
+    [server, key, dispatch],
+  )
   useEffect(() => {
-    if (!handedRun || !server || !key) return
+    if (!handedRun) return
     const abort = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
+    // The burst ends on the first read that shows an answer more than the last one did.
     const seen = givenSeen.current?.run === handedRun ? givenSeen.current.count : 0
     const read = async (tries: number) => {
-      const account = await readHeldAnswers({ server, key }, handedRun, abort.signal)
-      if (abort.signal.aborted) return
-      const given = account?.given ?? []
-      if (given.length > seen) {
-        givenSeen.current = { run: handedRun, count: given.length }
-        dispatch({ type: "handed-given", run: handedRun, given })
-        return
-      }
-      if (account?.state === "sending" && tries > 0)
-        timer = setTimeout(() => void read(tries - 1), GIVEN_RETRY_MS)
+      const account = await readGiven(handedRun, abort.signal)
+      if (abort.signal.aborted || (account?.given.length ?? 0) > seen) return
+      if (account?.state !== "sending" || tries <= 0) return
+      timer = setTimeout(() => void read(tries - 1), GIVEN_RETRY_MS)
     }
     void read(GIVEN_TRIES)
     return () => {
       abort.abort()
       clearTimeout(timer)
     }
-  }, [handedRun, promptNow, server, key, dispatch])
+  }, [handedRun, promptNow, readGiven])
   const hostStopsAll = usePluginFeatureOn(
     { baseUrl: server ?? "", apiKey: key ?? "" },
     "subagents_stop_all",
@@ -2037,8 +2047,7 @@ export function ChatNextThread({
           ? {
               handOver: (answers: HeldAnswer[]) =>
                 holdAnswers({ server, key }, asking.run, answers),
-              readHanded: (signal: AbortSignal) =>
-                readHeldAnswers({ server, key }, asking.run, signal),
+              readHanded: (signal: AbortSignal) => readGiven(asking.run, signal),
             }
           : {})}
       />

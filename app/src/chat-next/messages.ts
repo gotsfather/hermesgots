@@ -45,7 +45,7 @@ export function messagesOf(
     // What a turn cost: as it was just measured, else as the device kept it with the row that opened it.
     const stats = turn.stats ?? (turn.row !== undefined ? options.stats?.[turn.row] : undefined)
     // The page hands back the very turn it drew where nothing in it moved, so its rows are too.
-    const key = `${turnId(chat, index)}-${live}-${running}`
+    const key = `${turnId(chat, index)}-${live}-${running}-${tail}`
     const held = drawn.get(turn)
     if (held?.key === key && held.stats === stats) return held.rows
     const rows = rowsOf(chat, turnId(chat, index), turn, { live, running, tail }, stats)
@@ -151,7 +151,7 @@ function rowsOf(
     } else if (part.kind === "tools")
       for (const call of part.calls) {
         think(call.thought)
-        tools.push(toolOf(call, content.length, createdAt, running, tail))
+        tools.push(toolOf(call, content.length, createdAt, { running, tail }))
       }
     else if (part.kind === "steer")
       steers.push({
@@ -217,8 +217,7 @@ function toolOf(
   call: ToolCall,
   offset: number,
   turnAt: number,
-  running: boolean,
-  tail = false,
+  { running, tail }: { running: boolean; tail: boolean },
 ): ToolEvent {
   const args = call.arguments === undefined ? undefined : parseArgs(call.arguments)
   // A streamed call has only the host's preview, which already names what the call is about.
@@ -239,10 +238,10 @@ function toolOf(
     status: call.result === undefined && running ? "running" : "completed",
     startedAt,
     ...(call.result !== undefined || !running ? { endedAt: call.endedAt ?? startedAt } : {}),
-    // Not yet known how it ended: the stream completed it with an empty preview and the result is
-    // still to come — whether or not the turn still runs — or the thread's unfinished last turn holds
-    // no result row for it.
-    ...(call.result === "" || (!running && tail && call.result === undefined)
+    // Not yet known how it ended, in the thread's unfinished last turn: the stream completed it with
+    // an empty preview and the result is still to come — whether or not the host still lists the run
+    // — or the rows hold no result for it. A turn that has ended says how every call of it ended.
+    ...(tail && (call.result === "" || (!running && call.result === undefined))
       ? { unsettled: true as const }
       : {}),
     contentOffset: offset,

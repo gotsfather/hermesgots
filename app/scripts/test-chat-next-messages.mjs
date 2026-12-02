@@ -88,7 +88,7 @@ test("a call without its result runs while the host still works the turn", () =>
   assert.equal(atRest.tools[0].status, "completed")
 })
 
-test("a call nothing has said the ending of yet is unsettled, whether or not its run is listed", () => {
+test("an unfinished turn's call with no ending yet is unsettled, whether or not its run is listed", () => {
   // The stream completes a clarify with an empty preview and the answer reaches it a moment later:
   // a page that came back while the host still lists the run draws it so, and claims no outcome.
   const turn = {
@@ -107,6 +107,8 @@ test("a call nothing has said the ending of yet is unsettled, whether or not its
     row(2, "assistant", "", { tool_calls: [call("a", "clarify", { question: "Tea?" })] }),
   ]
   assert.equal(messagesOf("chat", foldTurns(rows))[1].tools[0].unsettled, true)
+  // A turn that has ended says how its calls ended, so an empty one there is not waited on.
+  assert.equal(messagesOf("chat", [{ ...turn, done: true }])[1].tools[0].unsettled, undefined)
   // A call the host answered is settled.
   const answered = {
     ...turn,
@@ -289,11 +291,7 @@ test("a tool row whose result is one structured dict draws as a completed call",
   ]
   const [, reply] = messagesOf("chat", foldTurns(rows))
   const [tool] = reply.tools
-  assert.equal(
-    tool.result,
-    '{"output": "hi", "exit_code": 0}',
-    "the row holds the dict's own words",
-  )
+  assert.equal(tool.result, '{"output": "hi", "exit_code": 0}', "the row holds the dict's own words")
   assert.equal(tool.status, "completed")
   assert.equal(tool.error, undefined)
 })

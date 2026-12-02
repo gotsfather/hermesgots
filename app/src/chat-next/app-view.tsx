@@ -559,7 +559,7 @@ export function AppPrompt({
         setStopped({ reason: account.reason ?? HANDED_LOST })
     },
     HOST_WORK_MS,
-    [readHanded],
+    [],
     { active: Boolean(taken?.handed && readHanded), immediate: false },
   )
   const message = useMemo((): Message => {
