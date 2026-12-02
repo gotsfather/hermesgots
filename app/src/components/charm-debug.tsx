@@ -3,6 +3,7 @@ import { CopyIcon, Trash2Icon } from "lucide-react"
 
 import { Group, useHeaderAction } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
+import { HEADER_BUTTON } from "@/lib/layout"
 import {
   charmLog,
   charmLogSince,
@@ -146,7 +147,7 @@ export function CharmDebugScreen({
       <Button
         variant="outline"
         size="icon-lg"
-        className="size-11 rounded-full"
+        className={HEADER_BUTTON}
         aria-label="Copy the charm's log"
         disabled={!drawn.length}
         onClick={() => {
@@ -159,7 +160,7 @@ export function CharmDebugScreen({
         <Button
           variant="outline"
           size="icon-lg"
-          className="ml-2 size-11 rounded-full"
+          className={HEADER_BUTTON}
           aria-label="Clear the charm's log"
           disabled={!drawn.length}
           onClick={() => {
