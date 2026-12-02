@@ -422,6 +422,11 @@ test("a chat's disc keeps its icon and its bot stands on the corner", async () =
       "a quiet chat wears the chat's bubble in the disc",
     )
     assert.equal(cornerLabel("calm"), "Alpha", "with its bot's face on the corner")
+    assert.match(
+      markOf("calm")?.getAttribute("class") ?? "",
+      /\bbg-muted\b/,
+      "and the app's grey disc, since a quiet row wants nothing of the reader",
+    )
 
     // The three states take the disc, and the face never leaves the corner.
     assert.ok(markOf("asking")?.querySelector("svg.lucide-circle-alert"), "a wait takes the disc")

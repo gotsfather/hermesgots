@@ -216,10 +216,10 @@ export interface ChatListRow {
  *
  * One screen draws rows of many bots — the app's one list holds every bot's chats — so the row
  * carries its bot rather than the screen passing the one its address happens to name. The bot is
- * the row's identity: it is what the row's disc wears once a state is not using it (ADR 0182), and the
- * bot a press says the row is for. A room is nobody's chat and draws its members' faces instead;
- * the bot it carries is the one whose list drew the room, which is the first of the bots asked that
- * its roster seats.
+ * the row's identity: it is whose face stands on the row's corner (ADR 0192), whatever the disc is
+ * showing, and the bot a press says the row is for. A room is nobody's chat and draws its members'
+ * faces instead; the bot it carries is the one whose list drew the room, which is the first of the
+ * bots asked that its roster seats.
  */
 export interface BotListRow extends ChatWithBot {
   /**

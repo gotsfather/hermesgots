@@ -136,6 +136,11 @@ export function ItemRow({
   tone?: RowTone
   /** New activity since this device last rendered the thread: the blue dot on the icon's corner. */
   unread?: boolean
+  /**
+   * The bot whose face stands on the corner, whatever the disc is showing: the corner is what says
+   * whose a row is, so a list that draws rows of many bots hands it one, and a row with none — a
+   * room, whose mark is already its members — has no corner face.
+   */
   botId?: string
   /**
    * The name the corner's face announces, where the row knows the bot it stands for: the bot's own
