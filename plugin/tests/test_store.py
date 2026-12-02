@@ -536,3 +536,36 @@ class ADeclaredNameNothingCanCall(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AV92StoreCountsFromZero(unittest.TestCase):
+    """A mission from before the reading's counts reads them as nothing counted yet."""
+
+    def test_a_v92_store_gains_the_research_counts_at_zero_keeping_its_missions(self) -> None:
+        path = db_path(temp_hermes_home(self))
+        connect(path).close()
+        conn = sqlite3.connect(path)
+        try:
+            for column in ("searched", "refused", "unreadable"):
+                conn.execute(f"ALTER TABLE research_missions DROP COLUMN {column}")
+            conn.execute(
+                "INSERT INTO research_missions (id, type, input, title, goal, format, audience, depth, outline, "
+                "source_kinds, stage, formats, created_at, updated_at) "
+                "VALUES ('m1', 'visit', 'Hurghada', 'Hurghada', '', 'visit', '', '', '[]', '[]', 'delivered', '[]', 1, 1)"
+            )
+            conn.execute("PRAGMA user_version = 92")
+            conn.commit()
+        finally:
+            conn.close()
+
+        connect(path).close()
+
+        conn = sqlite3.connect(path)
+        try:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            self.assertEqual(
+                conn.execute("SELECT searched, refused, unreadable FROM research_missions WHERE id = 'm1'").fetchone(),
+                (0, 0, 0),
+            )
+        finally:
+            conn.close()

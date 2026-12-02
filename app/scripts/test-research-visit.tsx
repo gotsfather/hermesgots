@@ -10,10 +10,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { ReadingStats, hasReadingStats } from "@/components/reading-stats"
 import { VisitBriefForm, VisitCanvas, VisitScopeForm } from "@/components/visit"
 import { db } from "@/lib/db"
 import {
   createMission,
+  toDiagnostics,
   toMarkdown,
   typeOf,
   type Claim,
@@ -482,4 +484,43 @@ test("a visit's Markdown carries where to stay", () => {
   assert.match(md, /## Where to stay\n\n### Areas\n\n\*\*Sakkala\*\* \(First visits, divers\)/)
   assert.match(md, /\[Search homes in Sakkala\]\(https:\/\/www\.airbnb\.com\/s\//)
   assert.match(md, /\*\*Dar El Dahar\*\* \(Guesthouse · El Dahar · \$\) · Unconfirmed/)
+})
+
+test("a visit's reading stats draw the plugin's counts by section and kind, and the venues hidden", async () => {
+  const stats = toDiagnostics({
+    searches: 31,
+    claims: 47,
+    cap: 240,
+    checked: 29,
+    unchecked: 18,
+    refused: 9,
+    unreadable: 18,
+    sections: { centre: 6, places: 19, food: 22, stay: 0 },
+    things: { place: 8, venue: 11, dish: 4, area: 0, hotel: 0 },
+    hidden: 7,
+  })
+  assert.ok(stats)
+  const reading = mission({ stage: "delivered", diagnostics: stats })
+  assert.ok(hasReadingStats(reading))
+  assert.ok(!hasReadingStats(mission({ stage: "scope", diagnostics: stats })), "nothing read yet")
+  await mount(<ReadingStats mission={reading} stats={stats} />, async () => {
+    const text = document.body.textContent ?? ""
+    assert.match(text, /Claims47 of 240/)
+    assert.match(text, /Passages refused9/)
+    assert.match(text, /Pages that couldn't be read18/)
+    assert.match(text, /Food22/)
+    // Where to stay isn't covered, so neither its section nor its kinds are drawn.
+    assert.doesNotMatch(text, /Where to stay|Hotels|Areas/)
+    assert.match(text, /Places to eat11/)
+    assert.match(text, /Places to eat hidden by the diet rule7/)
+  })
+})
+
+test("reading stats a plugin sends in another shape read as zero rather than as its words", () => {
+  const stats = toDiagnostics({ searches: "many", claims: -2, cap: 120, sections: "x" })
+  assert.deepEqual(
+    { searches: stats?.searches, claims: stats?.claims, sections: stats?.sections, hidden: stats?.hidden },
+    { searches: 0, claims: 0, sections: undefined, hidden: undefined },
+  )
+  assert.equal(toDiagnostics(null), undefined)
 })

@@ -7,6 +7,7 @@ import {
   BookAIcon,
   BookMarkedIcon,
   BookOpenTextIcon,
+  ChartColumnIcon,
   CheckIcon,
   ClipboardCopyIcon,
   FileTextIcon,
@@ -40,6 +41,7 @@ import { itemGroups } from "@/lib/item-groups"
 import { useRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { ReadingStats, hasReadingStats } from "@/components/reading-stats"
 import {
   Evidence,
   GlossaryCanvas,
@@ -622,6 +624,7 @@ function MissionMenu({
   const [confirming, setConfirming] = useState(false)
   const [asking, setAsking] = useState(false)
   const [rewriting, setRewriting] = useState(false)
+  const [stats, setStats] = useState(false)
   const made = format && mission.formats.includes(format)
   const { reworks } = typeOf(mission.type)
   const canAsk =
@@ -669,6 +672,15 @@ function MissionMenu({
             <DropdownMenuSeparator />
           </>
         )}
+        {hasReadingStats(mission) && (
+          <>
+            <DropdownMenuItem className="min-h-11" onClick={() => setStats(true)}>
+              <ChartColumnIcon />
+              Reading stats
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {onRevisions && (
           <>
             <DropdownMenuItem className="min-h-11" onClick={onRevisions}>
@@ -708,6 +720,16 @@ function MissionMenu({
           <MissedQuestions mission={mission} onSent={() => setAsking(false)} />
         </PopupContent>
       </Popup>
+      {hasReadingStats(mission) && (
+        <Popup open={stats} onOpenChange={setStats}>
+          <PopupContent>
+            <PopupHeader>
+              <PopupTitle>Reading stats</PopupTitle>
+            </PopupHeader>
+            <ReadingStats mission={mission} stats={mission.diagnostics} />
+          </PopupContent>
+        </Popup>
+      )}
       <Popup open={rewriting && canRewrite} onOpenChange={setRewriting}>
         <PopupContent initialFocus={false} fixedHeight={PICKER_HEIGHT}>
           <RewritePicker mission={mission} onDone={() => setRewriting(false)} />

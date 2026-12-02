@@ -463,6 +463,35 @@ export const VISIT_SECTIONS: { id: VisitSection; name: string }[] = [
   { id: "stay", name: "Where to stay" },
 ]
 
+/** The kinds of named thing a visit's claims are about, as the reading stats count them. */
+export type ThingKind = "place" | "venue" | "dish" | "area" | "hotel"
+export const THING_KINDS: { id: ThingKind; name: string }[] = [
+  { id: "place", name: "Places to visit" },
+  { id: "venue", name: "Places to eat" },
+  { id: "dish", name: "Dishes" },
+  { id: "area", name: "Areas" },
+  { id: "hotel", name: "Hotels" },
+]
+
+/**
+ * What a mission's reading did, as the plugin counts it, so a thin result can be traced: the
+ * searches, the claims against the ledger's cap and how many were checked against their page, the
+ * passages refused, the pages that couldn't be read again, and for a visit the claims per section,
+ * the named things and the venues the diet rule hides.
+ */
+export interface Diagnostics {
+  searches: number
+  claims: number
+  cap: number
+  checked: number
+  unchecked: number
+  refused: number
+  unreadable: number
+  sections?: Partial<Record<VisitSection, number>>
+  things?: Partial<Record<ThingKind, number>>
+  hidden?: number
+}
+
 /** Where a place to visit is: in the town, or within reach of it. */
 export type VisitGroup = "city" | "reach"
 export const VISIT_GROUPS: { id: VisitGroup; name: string }[] = [
@@ -761,6 +790,7 @@ export interface Mission {
   visit?: VisitBrief
   /** Only once the mission itself has been read, not from the list. */
   ledger?: Ledger
+  diagnostics?: Diagnostics
   outputs?: Outputs
 }
 
@@ -843,6 +873,32 @@ function toVerdictOutput(raw: Record<string, unknown>): VerdictOutput | undefine
       checkedAt: Number(raw.checked_at) || 0,
     }
   )
+}
+
+const count = (value: unknown) => (typeof value === "number" && value >= 0 ? value : 0)
+
+function counts<K extends string>(raw: unknown, keys: readonly K[]) {
+  if (!raw || typeof raw !== "object") return undefined
+  const out: Partial<Record<K, number>> = {}
+  for (const key of keys) if (key in raw) out[key] = count((raw as Record<string, unknown>)[key])
+  return out
+}
+
+export function toDiagnostics(raw: unknown): Diagnostics | undefined {
+  const d = raw as Record<string, unknown> | null | undefined
+  if (!d || typeof d !== "object") return undefined
+  return {
+    searches: count(d.searches),
+    claims: count(d.claims),
+    cap: count(d.cap),
+    checked: count(d.checked),
+    unchecked: count(d.unchecked),
+    refused: count(d.refused),
+    unreadable: count(d.unreadable),
+    sections: counts(d.sections, VISIT_SECTIONS.map((s) => s.id)),
+    things: counts(d.things, THING_KINDS.map((k) => k.id)),
+    hidden: typeof d.hidden === "number" ? count(d.hidden) : undefined,
+  }
 }
 
 function toSearches(raw: unknown): Mission["searches"] {
@@ -1211,6 +1267,7 @@ function toMission(raw: Record<string, unknown>, profileId: string): Mission {
       sources: (list(ledger.sources) as Record<string, unknown>[]).map(toSource),
       claims: list(ledger.claims) as Claim[],
     },
+    diagnostics: toDiagnostics(raw.diagnostics),
     outputs: toOutputs(raw.outputs),
   }
 }

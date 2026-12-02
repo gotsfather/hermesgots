@@ -859,8 +859,34 @@ function summary(m) {
   return { ...rest, found, claims: ledger.claims.length }
 }
 
+// What the plugin counts of a reading (`research.diagnostics`): the mock has no real searches or
+// refusals, so it states numbers shaped like a run's, and counts the rest from its own ledger.
+const THING_PREFIX = { v: "place", w: "venue", d: "dish", a: "area", h: "hotel" }
+function diagnostics(m) {
+  const claims = m.ledger.claims
+  const checked = claims.filter((c) => c.confidence === "supported").length
+  const out = {
+    searches: Math.ceil(claims.length * 1.5),
+    claims: claims.length,
+    cap: m.type === "visit" ? 240 : 120,
+    checked,
+    unchecked: claims.length - checked,
+    refused: Math.floor(claims.length / 6),
+    unreadable: claims.length - checked,
+  }
+  if (m.type !== "visit" || !m.visit) return out
+  const covers = m.visit.covers ?? []
+  out.sections = Object.fromEntries(covers.map((s) => [s, claims.filter((c) => c.section === s).length]))
+  const places = new Set(claims.map((c) => c.place).filter(Boolean))
+  out.things = Object.fromEntries(
+    Object.values(THING_PREFIX).map((kind) => [kind, [...places].filter((id) => THING_PREFIX[id[0]] === kind).length]),
+  )
+  out.hidden = m.visit.diets?.length ? (m.outputs.visit?.hidden ?? 0) : 0
+  return out
+}
+
 function full(m) {
-  const found = { ...summary(m), ledger: m.ledger, outputs: m.outputs, revisions: m.revisions }
+  const found = { ...summary(m), ledger: m.ledger, outputs: m.outputs, revisions: m.revisions, diagnostics: diagnostics(m) }
   if (m.type === "compare") return { ...found, decision: decide(m) }
   if (m.type === "verify") return { ...found, verdict: m.outputs.verdict?.verdict ?? null }
   return found

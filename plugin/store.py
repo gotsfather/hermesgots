@@ -119,8 +119,10 @@ logger = logging.getLogger(__name__)
 # undo puts the record's source back with the page it restores. 92 keeps a Visit a place mission's
 # own brief and plan (`research_missions.visit`, JSON) and what each of its claims is about
 # (`research_claims.section`, `place_id`, `place_name`, `diets`): empty for every row an older store
-# holds.
-SCHEMA_VERSION = 92
+# holds. 93 counts what a mission's researcher did that no claim shows (`research_missions.searched`,
+# `refused`, `unreadable`): its searches, the passages `claim_add` refused and the pages it couldn't
+# read again, all 0 for a mission an older store holds.
+SCHEMA_VERSION = 93
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -697,6 +699,11 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         for column in ("section", "place_id", "place_name", "diets"):
             if column not in claim_columns:
                 conn.execute(f"ALTER TABLE research_claims ADD COLUMN {column} TEXT")
+        # v93: what a researcher did that no claim shows — its searches, the passages claim_add
+        # refused and the pages it couldn't read again — counted for the mission's diagnostics.
+        for column in ("searched", "refused", "unreadable"):
+            if column not in mission_columns:
+                conn.execute(f"ALTER TABLE research_missions ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
         # v32: the messages triage sent out of a Main thread, for its Moved markers (moves.py).
         # v33: a v32 store also had a thread_session column nothing read; it is rebuilt without it.
         move_columns = {row[1] for row in conn.execute("PRAGMA table_info(main_moves)")}
