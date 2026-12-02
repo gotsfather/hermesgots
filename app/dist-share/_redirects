@@ -1,0 +1,3 @@
+/api/share  https://app.hermesgots.dev/.netlify/functions/share  200
+/r/*  /share.html  200
+/  https://hermesgots.dev  302

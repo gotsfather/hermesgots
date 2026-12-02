@@ -4,7 +4,7 @@ import { Refusal } from "@/components/banner"
 import { Bot } from "@/components/bot"
 import { CheckChips } from "@/components/chip"
 import { Segmented } from "@/components/segmented"
-import { Section } from "@/components/research-view/common"
+import { Section } from "@/components/section"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {

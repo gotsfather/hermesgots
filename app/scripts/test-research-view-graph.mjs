@@ -1,128 +1,172 @@
-// A delivered mission is drawn by the modules under src/components/research-view and the model in
-// src/lib/research-model.ts. A page that draws one for a stranger (the share page) imports them and
-// nothing else, so nothing they reach may read the device or call a host: a bug there could
-// otherwise reach the app's stored bots and keys. This walks their static imports, as the bundler
-// would, and fails on any path into the database, the vault, the account or a host client.
+// The share page imports the delivered research views and their model to draw a mission for a
+// stranger, so nothing they reach may read the device or call a host: a bug there could otherwise
+// reach the app's stored bots and keys. The boundary is an allow-list, so a module or package the
+// views newly reach fails here until someone decides it is safe to add.
 import assert from "node:assert/strict"
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
 import test from "node:test"
-import { fileURLToPath } from "node:url"
+import ts from "typescript"
 
-const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+import { parseSource, sourceFiles } from "./source-tree.mjs"
+
+const APP = resolve(import.meta.dirname, "..")
 const SRC = join(APP, "src")
-const VIEWS = join(SRC, "components/research-view")
 
-/** Modules and packages that hold the user's data or reach a host. */
-const FORBIDDEN_MODULES = [
-  "lib/db.ts",
-  "lib/hermes.ts",
-  "lib/research.ts",
-  "lib/vault.ts",
-  "lib/account.ts",
-  "lib/native-account.ts",
-  "lib/sync.ts",
-  "lib/live.ts",
-  "lib/registry.ts",
-]
-const FORBIDDEN_PACKAGES = ["dexie", "dexie-react-hooks", "@netlify/identity"]
+/** What a delivered mission may reach: none of it reads the device or calls a host. */
+const ALLOWED_MODULES = new Set([
+  "components/banner.tsx",
+  "components/popup.tsx",
+  "components/research-view/common.tsx",
+  "components/research-view/memo.tsx",
+  "components/research-view/review.tsx",
+  "components/research-view/verdict.tsx",
+  "components/research-view/visit.tsx",
+  "components/ui/alert.tsx",
+  "components/ui/badge.tsx",
+  "components/ui/button.tsx",
+  "components/ui/card.tsx",
+  "components/ui/hover-card.tsx",
+  "components/ui/sheet.tsx",
+  "components/ui/skeleton.tsx",
+  "components/ui/spinner.tsx",
+  "lib/format.ts",
+  "lib/image.ts",
+  "lib/json-envelope.ts",
+  "lib/media.ts",
+  "lib/popup-form.ts",
+  "lib/relative.ts",
+  "lib/research-model.ts",
+  "lib/spawn.ts",
+  "lib/tool-calls.ts",
+  "lib/tool-preview.ts",
+  "lib/tools.ts",
+  "lib/utils.ts",
+  "lib/words.ts",
+])
+const ALLOWED_PACKAGES = new Set([
+  "@base-ui/react",
+  "class-variance-authority",
+  "clsx",
+  "lucide-react",
+  "react",
+  "tailwind-merge",
+])
 
-/** Every module a file imports at run time: `import type` and type-only specifiers are erased. */
-export function runtimeImports(source) {
+function runtimeImports(source, name = "source.tsx") {
   const out = []
-  const pattern =
-    /^\s*(import|export)\s+([\s\S]*?)\s+from\s+["']([^"']+)["']|^\s*import\s+["']([^"']+)["']/gm
-  for (const match of source.matchAll(pattern)) {
-    if (match[4]) {
-      out.push(match[4])
-      continue
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node)) {
+      const clause = node.importClause
+      const names = clause?.namedBindings
+      const onlyTypes =
+        clause?.isTypeOnly ||
+        (!clause?.name &&
+          names &&
+          ts.isNamedImports(names) &&
+          names.elements.length > 0 &&
+          names.elements.every((one) => one.isTypeOnly))
+      if (!onlyTypes) out.push(node.moduleSpecifier.text)
+    } else if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier) {
+      out.push(node.moduleSpecifier.text)
+    } else if (ts.isCallExpression(node)) {
+      const callee = node.expression
+      const loads =
+        callee.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(callee) && callee.text === "require")
+      if (loads) {
+        const [argument] = node.arguments
+        assert.ok(
+          argument && ts.isStringLiteralLike(argument),
+          `${name} loads a module this test can't name`,
+        )
+        out.push(argument.text)
+      }
     }
-    const clause = match[2]
-    if (/^type\s/.test(clause)) continue
-    const braces = clause.match(/\{([\s\S]*)\}/)
-    const rest = clause
-      .replace(/\{[\s\S]*\}/, "")
-      .replace(/,/g, "")
-      .trim()
-    if (braces && !rest) {
-      const names = braces[1]
-        .split(",")
-        .map((name) => name.trim())
-        .filter(Boolean)
-      if (names.length && names.every((name) => name.startsWith("type "))) continue
-    }
-    out.push(match[3])
+    ts.forEachChild(node, visit)
   }
+  visit(parseSource(source, name))
   return out
 }
 
-function resolveLocal(from, spec) {
+/** The file a specifier means, as `component-loader.mjs`'s `locate` reads it. */
+function locate(from, spec) {
   const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(from), spec)
-  const candidates = [
-    base,
-    `${base}.ts`,
-    `${base}.tsx`,
-    join(base, "index.ts"),
-    join(base, "index.tsx"),
-  ]
-  return candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile())
+  const found = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find(
+    (candidate) => existsSync(candidate) && statSync(candidate).isFile(),
+  )
+  assert.ok(found, `${relative(APP, from)} imports ${spec}, which resolves to no file`)
+  return found
 }
 
-/** Each module the entries reach, with the chain that reached it. */
-export function walk(entries) {
-  const seen = new Map(entries.map((entry) => [entry, [entry]]))
+const packageOf = (spec) =>
+  spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0]
+
+function walk(entries) {
+  const modules = new Map(entries.map((entry) => [entry, [entry]]))
   const packages = new Map()
   const queue = [...entries]
   while (queue.length) {
     const file = queue.shift()
-    const chain = seen.get(file)
-    for (const spec of runtimeImports(readFileSync(file, "utf8"))) {
+    const chain = modules.get(file)
+    for (const spec of runtimeImports(readFileSync(file, "utf8"), file)) {
       if (spec.startsWith("@/") || spec.startsWith(".")) {
-        const target = resolveLocal(file, spec)
-        if (!target || seen.has(target)) continue
-        seen.set(target, [...chain, target])
+        const target = locate(file, spec)
+        if (modules.has(target)) continue
+        modules.set(target, [...chain, target])
         queue.push(target)
-      } else {
-        const name = spec.startsWith("@")
-          ? spec.split("/").slice(0, 2).join("/")
-          : spec.split("/")[0]
-        if (!packages.has(name)) packages.set(name, [...chain, spec])
+      } else if (!packages.has(packageOf(spec))) {
+        packages.set(packageOf(spec), [...chain, spec])
       }
     }
   }
-  return { modules: seen, packages }
+  return { modules, packages }
 }
 
 const show = (chain) => chain.map((file) => relative(APP, file)).join(" → ")
 
-test("a type-only import is no run-time edge, and a value import is", () => {
+const under = (dir) => sourceFiles(join(SRC, dir)).map((path) => join(SRC, dir, path))
+
+test("a type-only import is no run-time edge, and every other load is", () => {
   assert.deepEqual(runtimeImports('import type { A } from "@/lib/db"\n'), [])
   assert.deepEqual(runtimeImports('import { type A, type B } from "@/lib/db"\n'), [])
   assert.deepEqual(runtimeImports('import { type A, b } from "@/lib/db"\n'), ["@/lib/db"])
-  assert.deepEqual(runtimeImports('import x from "dexie"\nimport "./side.css"\n'), [
-    "dexie",
-    "./side.css",
+  assert.deepEqual(runtimeImports('import "@/lib/db"\nimport { useState } from "react"\n'), [
+    "@/lib/db",
+    "react",
   ])
   assert.deepEqual(runtimeImports('export * from "@/lib/research-model"\n'), [
     "@/lib/research-model",
   ])
+  assert.deepEqual(runtimeImports('const db = await import("@/lib/db")\n'), ["@/lib/db"])
+  assert.deepEqual(runtimeImports('const x = require("dexie")\n'), ["dexie"])
+  assert.throws(() => runtimeImports("const db = await import(where)\n"), /can't name/)
 })
 
-test("the delivered research views reach no database, vault, account or host client", () => {
-  const entries = [
-    join(SRC, "lib/research-model.ts"),
-    ...readdirSync(VIEWS)
-      .filter((name) => name.endsWith(".tsx") || name.endsWith(".ts"))
-      .map((name) => join(VIEWS, name)),
-  ]
-  assert.ok(entries.length >= 6, "the views and the model are where this test looks")
-  const { modules, packages } = walk(entries)
-  for (const forbidden of FORBIDDEN_MODULES) {
-    const chain = modules.get(join(SRC, forbidden))
-    assert.equal(chain, undefined, chain && `reaches ${forbidden}: ${show(chain)}`)
-  }
-  for (const forbidden of FORBIDDEN_PACKAGES) {
-    const chain = packages.get(forbidden)
-    assert.equal(chain, undefined, chain && `reaches ${forbidden}: ${show(chain.slice(0, -1))}`)
-  }
+test("an import that resolves to no file fails rather than reading as no edge", () => {
+  assert.throws(
+    () => locate(join(SRC, "lib/research-model.ts"), "@/lib/no-such-module"),
+    /resolves to no file/,
+  )
 })
+
+test("the delivered research views reach only what the allow-list names", () => {
+  const entries = [join(SRC, "lib/research-model.ts"), ...under("components/research-view")]
+  assert.ok(entries.length >= 6, "the views and the model are where this test looks")
+  assertAllowed(walk(entries))
+})
+
+function assertAllowed({ modules, packages }) {
+  for (const [file, chain] of modules) {
+    const path = relative(SRC, file)
+    assert.ok(
+      ALLOWED_MODULES.has(path),
+      `reaches ${path}, which the allow-list doesn't name: ${show(chain)}`,
+    )
+  }
+  for (const [name, chain] of packages)
+    assert.ok(
+      ALLOWED_PACKAGES.has(name),
+      `reaches the package ${name}, which the allow-list doesn't name: ${show(chain.slice(0, -1))}`,
+    )
+}

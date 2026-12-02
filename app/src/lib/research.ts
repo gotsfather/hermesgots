@@ -28,8 +28,7 @@ import {
   type VisitBrief,
 } from "@/lib/research-model"
 
-// The missions every bot's plugin holds, read and written through the Host. What a mission is, and
-// the words its screens say about it, are `research-model.ts`, re-exported here.
+// The missions every bot's plugin holds, read and written through the Host.
 export * from "@/lib/research-model"
 
 interface State {

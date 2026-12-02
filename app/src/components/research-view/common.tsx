@@ -465,12 +465,3 @@ export function StageStrip({ mission }: { mission: Mission }) {
   )
 }
 
-/** A labelled block of a mission's brief, scope or delivered page. */
-export function Section({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium">{label}</span>
-      {children}
-    </div>
-  )
-}
