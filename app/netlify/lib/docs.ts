@@ -16,7 +16,18 @@ export interface DocStore {
   delete(key: string): Promise<void>
 }
 
-const DOC = /^(vault|bots|prompts|settings|reads)$/
+/**
+ * The names the store serves, one entry each: a document added here is one the request check already
+ * knows, and the one sync function serves it like every other. A name absent from the table is the
+ * legacy `chats/<profileId>` document and every other invented name — refused, never read.
+ */
+export const DOCUMENTS = ["vault", "bots", "prompts", "settings", "reads"] as const
+
+export type DocumentName = (typeof DOCUMENTS)[number]
+
+const isDocument = (name: string): name is DocumentName =>
+  (DOCUMENTS as readonly string[]).includes(name)
+
 const USER = /^[A-Za-z0-9_-]{1,128}$/
 const MAX_BYTES = 1024 * 1024
 
@@ -30,7 +41,7 @@ function error(message: string, status: number) {
 
 export async function handleDocs(req: Request, userId: string, store: DocStore) {
   const doc = new URL(req.url).searchParams.get("doc") ?? ""
-  if (!DOC.test(doc)) return error("Unknown document", 400)
+  if (!isDocument(doc)) return error("Unknown document", 400)
   if (!USER.test(userId)) return error("Unsupported user id", 400)
   const key = `${userId}/${doc}`
 

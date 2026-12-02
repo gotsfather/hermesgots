@@ -21,7 +21,7 @@
  */
 import { formatDate } from "./format.ts"
 import { filterByFuzzy } from "./fuzzy.ts"
-import { isUnread } from "./session-work.ts"
+import { hasNews } from "./session-work.ts"
 import { reasonText } from "./wait-text.ts"
 import { NO_MESSAGES, plainLine } from "./words.ts"
 import type { WaitingReason } from "./hermes.ts"
@@ -544,14 +544,14 @@ export function keptBy(pill: ChatFilter, row: Pick<ChatListRow, "archived">): bo
 
 /**
  * What each pill keeps, once the archive mark has answered for the row: Unread is the row's own dot
- * (`isUnread`, with the same status), Chats is a row that is neither a room nor a routine's run, and a
+ * (`hasNews`, with the same status), Chats is a row that is neither a room nor a routine's run, and a
  * room's and a run's are the row's own markers — so the three kinds partition the rows nobody
  * archived, and the pill, its dot and its sentence cannot disagree. `all` and `archived` select by
  * nothing else, which is what leaves the archive rule in `keptBy` alone.
  */
 const KEEPS: Record<ChatFilter, (row: ChatListRow, read: ReadStatus) => boolean> = {
   all: () => true,
-  unread: (row, read) => isUnread(row.at, read[row.id]),
+  unread: (row, read) => hasNews(row.at, read[row.id]),
   archived: () => true,
   chats: (row) => !row.room && !row.routine,
   rooms: (row) => Boolean(row.room),

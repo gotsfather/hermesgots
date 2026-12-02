@@ -12,7 +12,7 @@ import test from "node:test"
 import {
   closedSession,
   endedSessions,
-  isUnread,
+  hasNews,
   lastActivityAt,
   rowTone,
   runInFlight,
@@ -287,14 +287,14 @@ test("a resolve or discard carries the time when it is the newest", () => {
 
 test("a session this device has never opened shows no dot", () => {
   const activity = lastActivityAt(session({ updatedAt: 10 }))
-  assert.equal(isUnread(activity, undefined), false, "no mark, so nothing to compare")
+  assert.equal(hasNews(activity, undefined), false, "no mark, so nothing to compare")
 })
 
 test("the dot shows only while activity is newer than the mark", () => {
   const activity = lastActivityAt(session({ updatedAt: 40, prs: [pr("open", "success", 35)] }))
-  assert.equal(isUnread(activity, 50), false, "the thread rendered after everything")
-  assert.equal(isUnread(activity, 40), false, "the moment the last activity landed counts as read")
-  assert.equal(isUnread(activity, 30), true, "something landed since")
+  assert.equal(hasNews(activity, 50), false, "the thread rendered after everything")
+  assert.equal(hasNews(activity, 40), false, "the moment the last activity landed counts as read")
+  assert.equal(hasNews(activity, 30), true, "something landed since")
 })
 
 

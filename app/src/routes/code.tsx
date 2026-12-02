@@ -53,7 +53,7 @@ import {
   type WaitingReason,
 } from "@/lib/waiting"
 import {
-  isUnread,
+  hasNews,
   lastActivityAt,
   rowTone,
   sessionGroup,
@@ -538,7 +538,7 @@ export function SessionItem({
         )
       }
       tone={rowTone(session, row)}
-      unread={!closedAs(session) && isUnread(activity, mark)}
+      unread={!closedAs(session) && hasNews(activity, mark)}
       botId={botId}
       title={session.title}
       badge={

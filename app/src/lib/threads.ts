@@ -14,7 +14,7 @@ import { byName } from "@/lib/compare"
 import { useRoomNeeds } from "@/lib/room"
 import { withDir, type Sort, type SortKey } from "@/lib/sort"
 import { useStoredSort } from "@/lib/use-sort"
-import { isUnread } from "@/lib/session-work"
+import { hasNews } from "@/lib/session-work"
 import { useReadState } from "@/lib/read-state"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useWaiting } from "@/lib/waiting"
@@ -135,12 +135,12 @@ export function useBotSummaries(): BotSummary[] | undefined {
     // its row draws too (ADR 0115) — and one the reader archived counts for nothing, since no list
     // this row leads to draws it.
     unread:
-      chats.filter((chat) => isUnread(chat.updatedAt, read[chat.id])).length +
+      chats.filter((chat) => hasNews(chat.updatedAt, read[chat.id])).length +
       (rooms ?? []).filter(
         (room) =>
           room.seated.includes(bot.id) &&
           !room.chat.archived &&
-          isUnread(room.chat.updatedAt, read[room.chat.id]),
+          hasNews(room.chat.updatedAt, read[room.chat.id]),
       ).length,
   }))
 }

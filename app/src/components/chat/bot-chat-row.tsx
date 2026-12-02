@@ -39,7 +39,7 @@ import { RoomFaces } from "@/components/room/room-faces"
 import { Spinner } from "@/components/ui/spinner"
 import { chatAge, type BotListRow } from "@/lib/chat-list"
 import type { LiveRunStatus } from "@/lib/hermes"
-import { isUnread, runInFlight } from "@/lib/session-work"
+import { hasNews, runInFlight } from "@/lib/session-work"
 
 export interface ChatRowPress {
   to: string
@@ -102,7 +102,7 @@ export function BotChatRow({
       botId={!row.room && state ? row.bot.botId : undefined}
       botName={row.botLabel}
       tone={row.room ? undefined : row.needs ? "warning" : "muted"}
-      unread={isUnread(row.at, mark)}
+      unread={hasNews(row.at, mark)}
       selected={selected}
       title={row.title}
       badge={badge}

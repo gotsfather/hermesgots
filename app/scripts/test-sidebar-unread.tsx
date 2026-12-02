@@ -7,7 +7,7 @@
  * seat for Chat; the started, unclosed project sessions for Code; every mission and meeting the bots
  * list for Research and Meetings. It is the same rule and the same clock the rest of the app reads a
  * dot by — the item's own activity (a chat's `updatedAt`, a session's last activity, a mission's or
- * meeting's `updated_at`) against the account's read status (`isUnread`) — so an item read up to its
+ * meeting's `updated_at`) against the account's read status (`hasNews`) — so an item read up to its
  * newest write is no news at all, and one read nowhere holds no status to be past. The device's read
  * marks are derived from those statuses and are never carried themselves (ADR 0185).
  *

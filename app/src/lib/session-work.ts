@@ -230,12 +230,13 @@ export function lastActivityAt(session: SessionActivity): number {
 }
 
 /**
- * Whether a row shows its unread dot: this moment is later than the item's read status, and an item
- * whose status is absent — never read on any of the account's devices — has nothing to be against
- * and draws no dot at all (ADR 0056, ADR 0185).
+ * Whether an item holds news: its last activity is later than the point it has been read to. This is
+ * the one home of the read-point rule every dot site asks, so a read point built from more than one
+ * fact is still one answer — today it is the read status this device holds (`read-state.ts`, ADR
+ * 0185). An item read nowhere answers no read point at all, so nothing is ever behind it.
  */
-export function isUnread(activity: number, read: number | undefined): boolean {
-  return read != null && activity > read
+export function hasNews(activity: number, readPoint: number | undefined): boolean {
+  return readPoint != null && activity > readPoint
 }
 
 /**

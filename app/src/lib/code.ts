@@ -25,7 +25,8 @@ import { awaitsStream, useAllLive, useAnyChange } from "@/lib/live"
 import { useAllLiveRuns, useWaiting } from "@/lib/waiting"
 import { usePoll } from "@/lib/poll"
 import { useReadState } from "@/lib/read-state"
-import { closedSession, isUnread, lastActivityAt } from "@/lib/session-work"
+import { closedSession, lastActivityAt } from "@/lib/session-work"
+import { newsOf } from "@/lib/sidebar-news"
 import { quietly } from "@/lib/report"
 import { prChecksPending, refreshPrsOf, refreshWorkspaces } from "@/lib/workspace"
 import { cachedTail, needsTailRead, rememberTail } from "@/lib/session-tail"
@@ -297,11 +298,11 @@ export function useCloseReports() {
  *
  * It counts what the list leads to and nothing else: the enabled bots' project sessions that have
  * started (`draftAt`, or a turn past their creation — the list's own rule), less the closed ones,
- * which draw no dot of their own either. The clock is the session's last activity, as its row reads
- * it — the newest of its turn's end, a pull request's move and its resolve or discard — against the
- * read mark, which the session's own screen writes on any device and the account carries between
- * them. No tail is read and no poller runs: a badge is a comparison over the records this device
- * already holds, which is what makes it cheap enough to stand on every screen.
+ * which draw no dot of their own either. `newsOf` is the one rule over those items, the session's
+ * last activity as its row reads it — the newest of its turn's end, a pull request's move and its
+ * resolve or discard — against the read status the session's own screen writes and the account
+ * carries between devices. No tail is read and no poller runs: a badge is a comparison over the
+ * records this device already holds, which is what makes it cheap enough to stand on every screen.
  */
 export function useCodeUnread(): boolean {
   const read = useReadState()
@@ -312,13 +313,15 @@ export function useCodeUnread(): boolean {
         db.conversations.where("projectId").above("").toArray(),
       ])
       const enabled = new Set(profiles.map((bot) => bot.id))
-      return sessions.some(
-        (session) =>
-          enabled.has(session.profileId) &&
-          !closedSession(session) &&
-          (Boolean(session.draftAt) || session.updatedAt > session.createdAt) &&
-          isUnread(lastActivityAt(session), read[session.id]),
-      )
+      const items = sessions
+        .filter(
+          (session) =>
+            enabled.has(session.profileId) &&
+            !closedSession(session) &&
+            (Boolean(session.draftAt) || session.updatedAt > session.createdAt),
+        )
+        .map((session) => ({ id: session.id, at: lastActivityAt(session) }))
+      return newsOf(items, read)
     }, [read]) ?? false
   )
 }

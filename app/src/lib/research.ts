@@ -26,7 +26,7 @@ import {
 import { useAllLive, useAnyChange, useChanges, useLive } from "@/lib/live"
 import { usePoll } from "@/lib/poll"
 import { useReadState } from "@/lib/read-state"
-import { isUnread } from "@/lib/session-work"
+import { hasNews } from "@/lib/session-work"
 import { createStore } from "@/lib/store"
 
 // Missions live on each bot's Gots plugin (`research.py`), which runs them with the app closed.
@@ -1332,7 +1332,7 @@ export function useResearchUnread(active = true): boolean {
   return Object.entries(state.lists).some(
     ([profileId, missions]) =>
       enabled.has(profileId) &&
-      missions.some((mission) => isUnread(mission.updatedAt, read[mission.id])),
+      missions.some((mission) => hasNews(mission.updatedAt, read[mission.id])),
   )
 }
 

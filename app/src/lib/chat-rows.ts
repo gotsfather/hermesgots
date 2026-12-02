@@ -42,7 +42,7 @@ import { listsAsChat } from "@/lib/lists-as-chat"
 import { useReadState } from "@/lib/read-state"
 import { readRoomNeeds, useRoomNeeds, type RoomNeedsRow } from "@/lib/room"
 import { roomRowOf } from "@/lib/rooms"
-import { isUnread } from "@/lib/session-work"
+import { hasNews } from "@/lib/session-work"
 import { useBotLabels } from "@/lib/use-bot-labels"
 
 /**
@@ -281,7 +281,7 @@ export function useSideChatsUnread(profileId: string): boolean {
       if (!profileId) return false
       const chats = await readBotChats(profileId)
       return shownSideChats(chats.map(badgeMarkOf)).some((chat) =>
-        isUnread(chat.at, read[chat.id]),
+        hasNews(chat.at, read[chat.id]),
       )
     }, [profileId, read]) ?? false
   )
@@ -298,7 +298,7 @@ export function useSideChatsUnread(profileId: string): boolean {
  * the list is hiding.
  *
  * The clock is the one every dot is read by: the record's own `updatedAt`, which is the clock an
- * arrival moves, against the item's read status (`isUnread`) — so a chat read up to its newest turn
+ * arrival moves, against the item's read status (`hasNews`) — so a chat read up to its newest turn
  * clears the row, here and on every device the account has carried the status to, and one read
  * nowhere holds nothing to be past. No tail is read and no poller is started: a badge is a comparison
  * of clocks over the records the device already holds, which is what makes it cheap enough to stand
@@ -324,7 +324,7 @@ export function useChatsUnread(): boolean {
       )
       return drawn
         .filter((row) => !row.main && !row.archived)
-        .some((row) => isUnread(row.at, read[row.id]))
+        .some((row) => hasNews(row.at, read[row.id]))
     }, [read]) ?? false
   )
 }
