@@ -3,7 +3,9 @@
  * opens; cloning, saying how far it has got with the cancel that drops it; and failed, with the
  * host's own reason in the warning tone. Its own module because a row outlives the list that holds
  * it — the band, the Archive group and anything that lists projects draw the same three shapes, and
- * a change to one of them belongs in a file about rows rather than in a screen about lists.
+ * a change to one of them belongs in a file about rows rather than in a screen about lists. An
+ * at-rest row and a cloning one both wear the app's grey disc, as a chat's and a session's do: a
+ * clone's spinner is what says it is in flight, so only a failure changes the tone.
  */
 import { useState } from "react"
 import { FolderGit2Icon, FolderIcon, XIcon } from "lucide-react"
@@ -64,7 +66,7 @@ function CloneItem({
       <div className="min-w-0 flex-1">
         <ItemRow
           icon={<Spinner />}
-          tone="success"
+          tone="muted"
           botId={profile.botId}
           title={project.name}
           line={<span className="truncate">{cloneLine(project)}</span>}
@@ -103,6 +105,7 @@ export function ProjectRowItem({
   return (
     <ItemRow
       icon={repos.git ? <FolderGit2Icon /> : <FolderIcon />}
+      tone="muted"
       botId={profile.botId}
       title={project.name}
       when={at > 0 ? projectWhen(at, now) : undefined}

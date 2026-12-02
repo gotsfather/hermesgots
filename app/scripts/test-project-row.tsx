@@ -197,3 +197,31 @@ test("a failed clone the host gave no reason for says the app's own words", asyn
     )
   })
 })
+
+test("a project's row wears the muted disc at rest", async () => {
+  await seedBot()
+  host()
+
+  /** The disc behind the row's mark, read by its classes rather than its look. */
+  const disc = () =>
+    find('[data-slot="row-mark"] span.relative > span:first-child')?.getAttribute("class") ?? ""
+
+  await mount(rowScreen(row()), async () => {
+    assert.ok(disc().includes("bg-muted"), "a ready project's disc is the app's grey")
+    assert.ok(disc().includes("text-muted-foreground"), "and its glyph takes the muted ink")
+    assert.ok(!disc().includes("bg-primary"), "not the green a row falls back to")
+  })
+
+  const cloning = row({
+    status: "cloning",
+    folders: project().folders.map((folder) => ({ ...folder, status: "queued" })),
+  })
+  await mount(rowScreen(cloning), async () => {
+    assert.ok(disc().includes("bg-muted"), "a cloning project's disc is the same grey")
+    assert.ok(!disc().includes("bg-primary"), "its spinner, not the colour, says it is in flight")
+  })
+
+  await mount(rowScreen(row({ status: "failed" })), async () => {
+    assert.ok(disc().includes("bg-warning/15"), "a failed clone keeps the warning tone")
+  })
+})
