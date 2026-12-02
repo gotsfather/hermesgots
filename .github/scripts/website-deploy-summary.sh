@@ -89,11 +89,6 @@ body="<!-- website-deploy-preview -->"
 body+="
 "
 body+="Preview for this PR, from \`${HEAD_SHA:0:7}\`: ${alias_url}"
-body+="
-"
-body+="
-"
-body+="Every push to this PR replaces it, and it costs no deploy credits; the live site did not move. A merge deploys a candidate, which is published by hand from the site's deploys page."
 
 existing=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY:?}/issues/${PR_NUMBER}/comments" 2>/dev/null | python3 -c '
 import json, sys
