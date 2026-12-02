@@ -11,14 +11,12 @@ import { ItemRow, pinnedLine } from "@/components/item-list"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import type { Profile } from "@/lib/db"
-import { formatDate, formatRelative } from "@/lib/format"
+import { formatWhen } from "@/lib/format"
 import { deleteProject, type HermesProject } from "@/lib/hermes"
 import type { FeaturePane } from "@/lib/pane"
 import { CLONE_FAILED, cloneLine } from "@/lib/projects"
 import { tell } from "@/lib/tell"
 import { folderName } from "@/lib/workspace"
-
-const DAY_MS = 86_400_000
 
 /** One project, as the list draws it: whose bot it is, the project, and when it was last worked on. */
 export interface ProjectRow {
@@ -26,6 +24,16 @@ export interface ProjectRow {
   profile: Profile
   project: HermesProject
   at: number
+}
+
+/**
+ * The Projects list's order, wherever projects are listed: pinned first, the most recently pinned on
+ * top, then the most recently worked on.
+ */
+export function orderProjects(rows: ProjectRow[]): ProjectRow[] {
+  return [...rows].sort(
+    (a, b) => (b.project.pinnedAt ?? 0) - (a.project.pinnedAt ?? 0) || b.at - a.at,
+  )
 }
 
 /** The project's git repos (its folders when none is a repo). */
@@ -37,20 +45,18 @@ function repoLine(project: HermesProject) {
   }
 }
 
-function formatWhen(at: number, now: number) {
-  if (now - at < DAY_MS) return formatRelative(at, now)
-  return formatDate(at)
-}
-
 function CloneItem({
   row,
   pane,
+  picked,
   onChanged,
   onOpen,
   locked,
 }: {
   row: ProjectRow
   pane?: FeaturePane
+  /** The caller's own say that this row is the picked one, which wins over the pane's selection. */
+  picked?: boolean
   onChanged: () => void
   onOpen?: () => void
   /** A list that only picks: the row takes no press, and offers no way to a project's page. */
@@ -81,7 +87,7 @@ function CloneItem({
         title={project.name}
         warn
         line={<span className="truncate">{project.error ?? CLONE_FAILED}</span>}
-        selected={pane?.selected === key}
+        selected={picked ?? pane?.selected === key}
         disabled={locked}
         link={onOpen || locked ? undefined : link}
       />
@@ -117,6 +123,7 @@ export function ProjectItem({
   row,
   now,
   pane,
+  picked,
   onChanged,
   onOpen,
   blocked,
@@ -125,6 +132,11 @@ export function ProjectItem({
   row: ProjectRow
   now: number
   pane?: FeaturePane
+  /**
+   * The caller's own say that this row is the picked one — a sheet holding a project key, which is
+   * not the route key the pane selects by — and it wins over `pane.selected`.
+   */
+  picked?: boolean
   onChanged: () => void
   /** The press a picking list makes, in place of the walk to the project's page. */
   onOpen?: () => void
@@ -136,7 +148,14 @@ export function ProjectItem({
   const { profile, project, at } = row
   if (project.status !== "ready")
     return (
-      <CloneItem row={row} pane={pane} onChanged={onChanged} onOpen={onOpen} locked={picking} />
+      <CloneItem
+        row={row}
+        pane={pane}
+        picked={picked}
+        onChanged={onChanged}
+        onOpen={onOpen}
+        locked={picking}
+      />
     )
   const repos = repoLine(project)
   const key = `${profile.id}/${project.id}`
@@ -155,7 +174,7 @@ export function ProjectItem({
         )
       }
       warn={Boolean(blocked)}
-      selected={pane?.selected === key}
+      selected={picked ?? pane?.selected === key}
       disabled={Boolean(blocked)}
       link={onOpen || blocked ? undefined : link}
       onOpen={blocked ? undefined : onOpen}

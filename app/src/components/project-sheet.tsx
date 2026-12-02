@@ -5,10 +5,10 @@
  * and takes no press, and a ready one that can't start a session says why. Archived projects are
  * absent: there is nothing to start in one.
  */
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { PlusIcon } from "lucide-react"
 
-import { ProjectItem, type ProjectRow } from "@/components/project-row"
+import { ProjectItem, orderProjects, type ProjectRow } from "@/components/project-row"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { SearchField } from "@/components/search-field"
 import { Button } from "@/components/ui/button"
@@ -18,7 +18,7 @@ import { projectKey, startBlocked } from "@/lib/code"
 import { serverConfig } from "@/lib/connection"
 import type { Profile } from "@/lib/db"
 import { filterByFuzzy } from "@/lib/fuzzy"
-import { useAnyChange } from "@/lib/live"
+import { useChanges } from "@/lib/live"
 import { quietly } from "@/lib/report"
 import { readProjects, useProjects } from "@/lib/projects"
 import { useBotLabels } from "@/lib/use-bot-labels"
@@ -71,7 +71,9 @@ function Picks({
   const { baseUrl, apiKey } = serverConfig(bot)
   const server = { baseUrl, apiKey }
   const projects = useProjects(server)
-  const changes = useAnyChange("projects")
+  // Only this host's changes: the sheet lists one bot's projects, so another server's news is no
+  // reason to read this one again.
+  const changes = useChanges("projects", server)
   const labels = useBotLabels()
   const [query, setQuery] = useState("")
   // The rows' "when" is read once per visit, as the sheet's own clock: nothing here waits on a timer.
@@ -86,18 +88,22 @@ function Picks({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a fresh read per open, host and change
   }, [baseUrl, apiKey, changes])
 
-  // The Projects list's own order (`toRows` in `routes/projects.tsx`): pinned first, the most
-  // recently pinned on top, then the most recently worked on. One bot's list has nothing to fold, so
-  // the rule is restated here rather than a route's private helper being reached into.
-  const listed: ProjectRow[] = (projects ?? [])
-    .filter((project) => !project.archived)
-    .map((project) => ({
-      key: projectKey(server, project.id),
-      profile: bot,
-      project,
-      at: project.lastActiveAt ?? project.createdAt,
-    }))
-    .sort((a, b) => (b.project.pinnedAt ?? 0) - (a.project.pinnedAt ?? 0) || b.at - a.at)
+  // The Projects list's own order. One bot's list has nothing to fold, and the rows are rebuilt only
+  // when the list or the bot moves — not on every keystroke in the search above.
+  const listed = useMemo<ProjectRow[]>(
+    () =>
+      orderProjects(
+        (projects ?? [])
+          .filter((project) => !project.archived)
+          .map((project) => ({
+            key: projectKey({ baseUrl, apiKey }, project.id),
+            profile: bot,
+            project,
+            at: project.lastActiveAt ?? project.createdAt,
+          })),
+      ),
+    [projects, bot, baseUrl, apiKey],
+  )
   const shown = filterByFuzzy(listed, query, (row) => [
     row.project.name,
     row.project.description ?? undefined,
@@ -135,7 +141,9 @@ function Picks({
                   picking
                   blocked={blocked}
                   onOpen={blocked ? undefined : () => onPick(row.key)}
-                  pane={row.key === chosen ? { open: false, selected: row.key } : undefined}
+                  // The key the pill holds is a connection key, not the route key the pane selects
+                  // by, so the pick is said here rather than through `pane`.
+                  picked={row.key === chosen}
                 />
               </li>
             )

@@ -110,6 +110,7 @@ export function Composer({
   busy,
   subagentsRunning = 0,
   disabled,
+  sendBlocked,
   onSend,
   onQueue,
   onStop,
@@ -179,11 +180,16 @@ export function Composer({
    */
   notice?: ReactNode
   /**
-   * Whether this surface can send: Send is shut and the menus go with it, while the field still takes
-   * the words — a start screen with no repository chosen, or a chat with no record yet. The surface
-   * that shuts it says why; the field is the reader's draft until then.
+   * Whether the field itself is shut: the textarea takes no text and says to connect first — a chat
+   * whose bot this device has no key or profile for yet.
    */
   disabled?: boolean
+  /**
+   * Whether this surface can send yet, while its field still takes the words: Send, the menus and
+   * steering are shut as `disabled` shuts them, and the surface says why — a start screen with no
+   * project, or no repository chosen.
+   */
+  sendBlocked?: boolean
   onSend: (text: string, attachments: Attachment[]) => Promise<void> | void
   /** Called instead of `onSend` while a reply is streaming: a send queues the message. */
   onQueue: (text: string, attachments: Attachment[]) => Promise<void> | void
@@ -226,6 +232,9 @@ export function Composer({
   /** What the submit button is called: `Send` where a message goes, `Make it` where a canvas starts. */
   sendLabel?: string
 }) {
+  // Send's own state, for the two ways a surface shuts it: `disabled` shuts the field too, while
+  // `sendBlocked` leaves the field the reader's draft. Everything Send's press does follows both.
+  const blocked = Boolean(disabled || sendBlocked)
   const [value, setValue] = useState("")
   const [attachments, setAttachments] = useState<Attachment[]>([])
   /**
@@ -355,21 +364,21 @@ export function Composer({
       running: busy,
     })
   const steersNow = (raw: string, carrying: Attachment[]) =>
-    Boolean(onSteer) && midRoute(raw, carrying) === "steer"
+    !blocked && Boolean(onSteer) && midRoute(raw, carrying) === "steer"
 
   // A press arms the page, and the tap that answers it is the chip it lands as: the page is let go
   // then, or when the reader presses again or leaves the composer.
   useEffect(() => {
-    if (!pointAt || !pointing || disabled) return
+    if (!pointAt || !pointing || blocked) return
     return pointAt.listen((picked) => {
       setPoints((held) => [...held, picked])
       setPointing(false)
     })
-  }, [pointAt, pointing, disabled])
+  }, [pointAt, pointing, blocked])
 
   const canSend =
     (value.trim().length > 0 || attachments.length > 0 || points.length > 0) &&
-    !disabled &&
+    !blocked &&
     preparing.length === 0
   const steering = steersNow(value, attachments)
   // One press stops everything the session has going, so Send's place is Stop while either works.
@@ -414,11 +423,11 @@ export function Composer({
   // it is. A caret sits in one token or none, so exactly one list can stand at a time.
   const token = slashToken(value, caret)
   const tag = plain || !mentionable ? null : mentionToken(value, caret)
-  const skills = useSkills(connection, !plain && Boolean(token) && !disabled)
+  const skills = useSkills(connection, !plain && Boolean(token) && !blocked)
   const offered = useMentionRows(
     mentionable?.bot,
     mentionable?.here,
-    !plain && Boolean(tag) && !disabled,
+    !plain && Boolean(tag) && !blocked,
   )
   const tagRows = tag ? rankMentions(offered, tag.query, MENU_ROWS) : []
   const skillItems: SlashItem[] =
@@ -434,11 +443,11 @@ export function Composer({
     !plain &&
     token !== null &&
     !dismissed &&
-    !disabled &&
+    !blocked &&
     (slashItems.length > 0 || skills.status !== "ok")
   // The `/` menu opens while its host read is out; a mention's rows are this device's own, so a
   // query that matches none of them has nothing to stand over and no menu opens.
-  const mentionOpen = !plain && Boolean(tag) && !dismissed && !disabled && tagRows.length > 0
+  const mentionOpen = !plain && Boolean(tag) && !dismissed && !blocked && tagRows.length > 0
   const menu: "slash" | "mention" | null = slashOpen ? "slash" : mentionOpen ? "mention" : null
   const shown = menu === "mention" ? tagRows : slashItems
   const openId = menu === "mention" ? tagListId : listId
@@ -667,7 +676,7 @@ export function Composer({
   // `onArm` is a screen whose page is somewhere else — the phone's edit screen — so the press sends
   // the reader there and leaves this composer's own press alone: nothing here is armed to wait for.
   const point =
-    pointAt && !disabled
+    pointAt && !blocked
       ? {
           armed: pointing,
           onArm: () => (pointAt.onArm ? pointAt.onArm() : setPointing((was) => !was)),
@@ -676,7 +685,7 @@ export function Composer({
 
   const attach = files ? (
     <AttachMenu
-      disabled={disabled}
+      disabled={blocked}
       filesFeature={filesFeature}
       imagesAvailable={imagesAvailable}
       onAdd={(picked) => void addFiles(picked, true)}
@@ -697,7 +706,7 @@ export function Composer({
   const placeDictation = (landed: string, takeId: TakeId) => {
     if (dictationSends.current) {
       const text = joinText(value, landed)
-      if (disabled) setValue(text)
+      if (blocked) setValue(text)
       else submitText(text)
       return
     }
@@ -970,8 +979,15 @@ export function Composer({
           aria-activedescendant={menu && shown.length ? optionId(openId, activeIndex) : undefined}
           placeholder={
             placeholder ??
-            (busy ? (steering ? "Steer the response…" : "Queue a message…") : `Message ${botName}…`)
+            (disabled
+              ? "Connect to Hermes in Settings first"
+              : busy
+                ? steering
+                  ? "Steer the response…"
+                  : "Queue a message…"
+                : `Message ${botName}…`)
           }
+          disabled={disabled}
           rows={1}
           className={cn("max-h-48 min-h-12 px-5 pt-4 pb-2 text-base md:text-[15px]", face)}
           aria-label={fieldLabel}

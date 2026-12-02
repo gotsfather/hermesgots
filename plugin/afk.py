@@ -1112,7 +1112,9 @@ async def start(
             db_path(hermes_home),
             hermes_home,
             session_id,
-            {"project_id": project_id, "task": task.get("title") or "", "mode": "auto"},
+            project_id,
+            task.get("title") or "",
+            "auto",
         )
     except Exception:
         logger.warning("gots: AFK couldn't make a session for %s", issue, exc_info=True)

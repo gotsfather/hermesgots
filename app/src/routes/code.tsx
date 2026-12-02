@@ -22,7 +22,7 @@ import { projectKey, useCloseReports, useProjectSessions, useSessionFollowUps } 
 import { connectionKey } from "@/lib/connection"
 import { type Conversation, type Profile } from "@/lib/db"
 import { useDraft } from "@/lib/drafts"
-import { formatDate, formatRelative } from "@/lib/format"
+import { formatWhen } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
 import { useXLarge } from "@/lib/media"
 import { useAnyChange } from "@/lib/live"
@@ -54,8 +54,6 @@ import { closedAs, emptyLine, keeps, type CodeFilter } from "@/lib/code-filter"
 import { filterByFuzzy } from "@/lib/fuzzy"
 import { PAGE_BODY } from "@/lib/layout"
 import { cn } from "@/lib/utils"
-
-const DAY_MS = 86_400_000
 
 /**
  * Code: every coding session across projects and bots. Beside the list (see `useCodePane`) this
@@ -383,11 +381,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
 }
 
 const names = new Intl.ListFormat(undefined, { type: "conjunction" })
-
-function formatWhen(at: number, now: number) {
-  if (now - at < DAY_MS) return formatRelative(at, now)
-  return formatDate(at)
-}
 
 function StateIcon({ state }: { state: SessionState }) {
   if (state === "working") return <Spinner />

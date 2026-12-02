@@ -7,7 +7,6 @@ import { useLiveQuery } from "dexie-react-hooks"
 
 import { projectRecordKey, reposRecordKey, type CodeChoiceRow } from "@/lib/code-choice"
 import { db } from "@/lib/db"
-import { syncNow } from "@/lib/sync"
 
 /** The rows as this device holds them: what the start screen reads as it opens. */
 export function readChoices(): Promise<CodeChoiceRow[]> {
@@ -25,8 +24,9 @@ export function useChoices(): CodeChoiceRow[] | undefined {
  *
  * The clock is moved past the row it replaces, as a prompt edit's is, since two starts inside one
  * millisecond would otherwise wear the same `at` and the merge would keep whichever arrived first.
- * A pass is asked for as a prompt write asks for one; a deployment that doesn't know the `code`
- * document notes the refusal and the choice stands on this device either way.
+ * No pass is asked for here: the start writes the session's conversation row, which moves the
+ * fingerprint the watcher debounces, and the `code` document goes up with that pass. A deployment
+ * that doesn't know the document notes the refusal and the choice stands on this device either way.
  */
 export async function rememberStart(botId: string, projectId: string, paths: string[]) {
   const keys = [projectRecordKey(botId), reposRecordKey(botId, projectId)] as const
@@ -36,5 +36,4 @@ export async function rememberStart(botId: string, projectId: string, paths: str
     await db.codeChoices.put({ id: keys[0], at, projectId })
     await db.codeChoices.put({ id: keys[1], at, paths })
   })
-  void syncNow()
 }

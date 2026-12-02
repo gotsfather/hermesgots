@@ -49,7 +49,6 @@ import {
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
 import { localChoices, type CodeChoiceValue } from "@/lib/code-choice"
-import { documentPass } from "@/lib/document-pass"
 import { adoptReadState, readStateSnapshot } from "@/lib/read-state"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
@@ -664,18 +663,16 @@ async function syncShares(key: CryptoKey) {
  * the device that made it, and the documents beside it in the pass still land.
  */
 async function syncCode(key: CryptoKey) {
-  await documentPass("Syncing the coding choices", () =>
-    syncDoc<CodeChoiceValue>(
-      key,
-      "code",
-      async () => localChoices(await db.codeChoices.toArray()),
-      async (pull) => {
-        for (const [id, entry] of pull) {
-          if (entry.value) await db.codeChoices.put({ id, at: entry.at, ...entry.value })
-        }
-      },
-    ),
-  )
+  await syncDoc<CodeChoiceValue>(
+    key,
+    "code",
+    async () => localChoices(await db.codeChoices.toArray()),
+    async (pull) => {
+      for (const [id, entry] of pull) {
+        if (entry.value) await db.codeChoices.put({ id, at: entry.at, ...entry.value })
+      }
+    },
+  ).catch(quietly("Syncing the coding choices"))
 }
 
 /**

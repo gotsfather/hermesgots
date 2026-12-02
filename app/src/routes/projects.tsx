@@ -8,7 +8,7 @@ import { Banner, Dismiss } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { ItemGroup } from "@/components/item-list"
 import { NewProjectPopup } from "@/components/new-project"
-import { ProjectItem, type ProjectRow } from "@/components/project-row"
+import { ProjectItem, orderProjects, type ProjectRow } from "@/components/project-row"
 import { Button } from "@/components/ui/button"
 import { HEADER_BUTTON } from "@/lib/layout"
 import { Spinner } from "@/components/ui/spinner"
@@ -44,10 +44,8 @@ function toRows(results: BotResult[], profiles: Map<string, Profile>) {
       rows.set(key, { key, profile, project, at: project.lastActiveAt ?? project.createdAt })
     }
   }
-  // Pinned first, the most recently pinned on top.
-  return [...rows.values()].sort(
-    (a, b) => (b.project.pinnedAt ?? 0) - (a.project.pinnedAt ?? 0) || b.at - a.at,
-  )
+  // Pinned first, the most recently pinned on top, then the most recently worked on.
+  return orderProjects([...rows.values()])
 }
 
 function describeError(error: unknown) {

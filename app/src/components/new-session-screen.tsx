@@ -7,6 +7,7 @@ import { callable } from "@/chat-next/route"
 import { BackButton } from "@/components/back-button"
 import { Refusal } from "@/components/banner"
 import { BotPicker } from "@/components/chat/bot-picker"
+import { PILL } from "@/components/chat/pill"
 import { ChatComposer } from "@/components/chat/chat-composer"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { EmptyChatState } from "@/components/chat/empty-states"
@@ -220,7 +221,7 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
             session={{ mode, onMode: setMode, autoAvailable: tracked }}
             // With no project, or no repository still chosen, there is no session to start: Send is
             // shut and the field keeps the words until there is.
-            disabled={!chosen || selected.length === 0}
+            sendBlocked={!chosen || selected.length === 0}
             notice={chosen && selected.length === 0 ? "Pick at least one repository." : undefined}
             busy={false}
             canSteer={false}
@@ -251,17 +252,16 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
 }
 
 /**
- * The project a session would start in, as a pill beside the bot's: the bot pill's own button, worn
- * with the project's name — or the word Project, until one is picked — and opening the sheet the
- * picks come from. The name truncates before the row could wrap, since the two pills have one line
- * at a phone's width.
+ * The project a session would start in, as a pill beside the bot's: the app's pill, narrowed the way
+ * the bot's is so the two stand on one row — the name truncating before it could wrap — and opening
+ * the sheet the picks come from.
  */
 function ProjectPill({ name, onOpen }: { name?: string; onOpen: () => void }) {
   return (
     <Button
       type="button"
       variant="secondary"
-      className="h-11 min-w-0 gap-2 rounded-full pr-2.5 pl-2"
+      className={cn(PILL, "min-w-0 shrink pr-2.5 pl-2")}
       aria-label={name ? `Project: ${name}` : "Project"}
       onClick={onOpen}
     >

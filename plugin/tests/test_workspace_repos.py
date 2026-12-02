@@ -56,9 +56,9 @@ class WorkspaceReposTest(unittest.TestCase):
         self.made.append(root)
         return {"path": str(tree), "branch": f"hermes/{name}"}
 
-    def ensure(self, session_id: str, **options: object) -> dict:
+    def ensure(self, session_id: str, repos: list[str] | None = None) -> dict:
         return sessions.ensure(
-            self.db, self.home, session_id, {"project_id": "p1", **options}
+            self.db, self.home, session_id, "p1", None, None, repos=repos
         )
 
     def repository_roots(self, session_id: str) -> list[str]:

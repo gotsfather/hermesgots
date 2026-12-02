@@ -17,8 +17,8 @@ import {
   reposFor,
   reposRecordKey,
 } from "../src/lib/code-choice.ts"
-import { documentPass } from "../src/lib/document-pass.ts"
 import { mergeDocs } from "../src/lib/merge.ts"
+import { quietly } from "../src/lib/report.ts"
 
 /** One row of the device's store: the project record, or a project's repositories record. */
 const project = (botId, projectId, at) => ({ id: projectRecordKey(botId), at, projectId })
@@ -144,10 +144,8 @@ test("a deployment that refuses the code document leaves the other documents' pa
   try {
     let carried = false
     await Promise.all([
-      documentPass("Syncing the coding choices", async () => {
-        throw new Error("Unknown document")
-      }),
-      documentPass("Syncing the prompt library", async () => {
+      Promise.reject(new Error("Unknown document")).catch(quietly("Syncing the coding choices")),
+      Promise.resolve().then(() => {
         carried = true
       }),
     ])
@@ -160,7 +158,7 @@ test("a deployment that refuses the code document leaves the other documents' pa
     assert.equal(carried, true, "and the pass beside it still runs, its answer standing")
 
     noted.length = 0
-    await documentPass("Syncing the coding choices", async () => {})
+    await Promise.resolve().catch(quietly("Syncing the coding choices"))
     assert.equal(noted.length, 0, "a deployment that knows the document notes nothing")
   } finally {
     console.debug = debug

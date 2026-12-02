@@ -446,31 +446,29 @@ def ensure(
     path: Path,
     hermes_home: Path,
     session_id: str,
-    options: Any,
+    project_id: Any,
+    task: Any,
+    mode: Any,
+    repos: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """The session's workspace: a worktree in each repository it works in, made the first time (a
-    missing one is made on a later call, so a half-made workspace heals on retry). ``options`` names
-    the project, the task, the mode and, optionally, the project's folder paths to work in — every git
-    folder when it names none. Once the session has a record, its own repositories are the set, so a
-    later call never adds one the session did not start with. Doesn't register the cwd."""
-    if not isinstance(options, dict):
-        raise ValueError("options must be an object.")
-    project_id = options.get("project_id")
-    task = options.get("task")
-    mode = options.get("mode")
-    chosen = options.get("repos")
+    missing one is made on a later call, so a half-made workspace heals on retry). ``repos`` names
+    the project's folder paths to work in, every git folder when it names none. Once the session has
+    a record, its own repositories are the set, so a later call never adds one the session did not
+    start with. Doesn't register the cwd."""
     if not isinstance(project_id, (str, int)) or isinstance(project_id, bool) or not str(project_id).strip():
         raise ValueError("project_id is required.")
     if mode is not None and LEGACY_MODES.get(mode, mode) not in MODES:
         raise ValueError("mode must be accept_edits, auto or plan.")
     if task is not None and not isinstance(task, str):
         raise ValueError("task must be a string.")
-    if chosen is not None:
-        if not isinstance(chosen, list) or not all(
-            isinstance(folder, str) and folder.strip() for folder in chosen
+    chosen: Optional[List[str]] = None
+    if repos is not None:
+        if not isinstance(repos, list) or not all(
+            isinstance(folder, str) and folder.strip() for folder in repos
         ):
             raise ValueError("repos must be a list of folder paths.")
-        chosen = [os.path.abspath(os.path.expanduser(folder)) for folder in chosen]
+        chosen = [os.path.abspath(os.path.expanduser(folder)) for folder in repos]
     project_id = str(project_id).strip()
     project = _project(hermes_home / "projects.db", project_id)
     record = read(path, session_id)

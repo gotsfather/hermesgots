@@ -178,6 +178,15 @@ test("the sheet lists the bot's projects, the search narrows them, and a pick na
     await until(async () => pill()?.getAttribute("aria-label") === "Project: Maze", "the pick")
     assert.ok(wordsOf(pill()).includes("Maze"), "the pill reads the project's name")
     assert.ok(!sheet(), "the sheet shuts on the pick")
+
+    // Opened again, the row the pill holds is drawn as the picked one.
+    await openSheet()
+    await until(async () => rows().length === 5, "the sheet's rows again")
+    assert.equal(
+      rowButton("Maze")?.getAttribute("aria-current"),
+      "true",
+      "the project the pill holds is the row drawn as picked",
+    )
   })
 })
 
