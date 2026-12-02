@@ -145,11 +145,12 @@ test("the sheet lists the bot's projects, the search narrows them, and a pick na
   await mount(screen(), async () => {
     await until(async () => Boolean(pill()), "the project pill")
     assert.equal(pill()?.getAttribute("aria-label"), "Project", "no project picked yet")
-    assert.deepEqual(asked, [], "no list is read until the sheet is opened")
+    // The screen opens on the bot's remembered project, so it reads the list as it opens.
+    assert.deepEqual(asked, [host], "the screen reads the bot's projects as it opens")
 
     await openSheet()
     await until(async () => rows().length === 5, "the bot's projects")
-    assert.deepEqual(asked, [host], "the sheet's open reads the bot's projects, once")
+    assert.deepEqual(asked, [host, host], "the sheet's open reads the bot's projects again")
     assert.ok(rows()[0].includes("Maze"), "pinned first, as the Projects list orders them")
     const text = sheet()?.textContent ?? ""
     assert.ok(!text.includes("Old work"), "an archived project is not listed at all")
@@ -176,7 +177,7 @@ test("the sheet lists the bot's projects, the search narrows them, and a pick na
     await click(rowButton("Maze"))
     await until(async () => pill()?.getAttribute("aria-label") === "Project: Maze", "the pick")
     assert.ok(wordsOf(pill()).includes("Maze"), "the pill reads the project's name")
-    assert.equal(sheet(), null, "the sheet shuts on the pick")
+    assert.ok(!sheet(), "the sheet shuts on the pick")
   })
 })
 

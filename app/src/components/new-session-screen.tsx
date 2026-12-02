@@ -5,6 +5,7 @@ import { Navigate, useLocation, useNavigate } from "react-router"
 
 import { callable } from "@/chat-next/route"
 import { BackButton } from "@/components/back-button"
+import { Refusal } from "@/components/banner"
 import { BotPicker } from "@/components/chat/bot-picker"
 import { ChatComposer } from "@/components/chat/chat-composer"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -30,10 +31,11 @@ import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
 import { chosenOf, storedPick } from "@/lib/model-pick"
 import { useCodePane } from "@/lib/pane"
 import { readProjects, useProjects } from "@/lib/projects"
+import { attempt } from "@/lib/attempt"
 import { quietly } from "@/lib/report"
-import { tell } from "@/lib/tell"
 import { beginSession } from "@/lib/threads"
 import { useBotOptions } from "@/lib/use-bot-options"
+import { useRefusal } from "@/lib/use-refusal"
 import { cn, randomId } from "@/lib/utils"
 import { projectRepos, repoKey } from "@/lib/workspace"
 
@@ -118,6 +120,10 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
     if (!server) return
     void readProjects(server).catch(quietly("Reading projects"))
   }, [server])
+  // The session's start is a write, and a refused one says the host's own words above the composer,
+  // where the control that made it stands. Its subject is the bot, so a switch carries none of what
+  // was said about the one before it.
+  const refusal = useRefusal(bot?.id)
   if (!bots || !opening) return null
   // No enabled bot is a device with no session to start: Code's list is the screen that still has
   // something to show, and where a reader makes a bot.
@@ -154,7 +160,7 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
     if (starting.current || !chosen || !selected.length) return
     starting.current = true
     const startRepos = selected
-    try {
+    const started = await attempt("start the session", async () => {
       const session = await beginSession(bot.id, {
         projectId: chosen.id,
         startRepos,
@@ -170,11 +176,10 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
           ? { quiet: true, handover: { id: randomId(), text, attachments } }
           : { quiet: true }
       navigate(`/c/${session.id}`, { replace: true, state: handover })
-    } catch (error) {
-      starting.current = false
-      tell.error(error instanceof Error ? error.message : "Couldn't start the session.")
-      throw error
-    }
+    })
+    refusal.refuse(started)
+    // A start that failed wrote nothing, so the press can be made again.
+    if (!started.ok) starting.current = false
   }
   return (
     <div
@@ -197,6 +202,7 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
         hint={chosen ? undefined : "Pick a project to start."}
       />
       <div data-slot="composer-slot" data-toast-above className={COMPOSER_SLOT}>
+        <Refusal hold={refusal} className={cn(COLUMN, "mb-2")} />
         <div className={cn(COLUMN, "flex flex-nowrap items-center gap-2 pb-2")}>
           <BotPicker profile={bot} options={bots} onPick={pick} />
           <ProjectPill name={chosen?.name} onOpen={() => setSheet(true)} />
