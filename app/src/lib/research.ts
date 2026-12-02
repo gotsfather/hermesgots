@@ -484,7 +484,6 @@ export interface Diagnostics {
   claims: number
   cap: number
   checked: number
-  unchecked: number
   refused: number
   unreadable: number
   sections?: Partial<Record<VisitSection, number>>
@@ -800,6 +799,9 @@ const text = (value: unknown) => (typeof value === "string" ? value : "")
 const list = (value: unknown) => (Array.isArray(value) ? value : [])
 const spans = (value: unknown) => list(value) as Span[][]
 const STAGES = ["brief", "scope", "reading", "drafting", "reviewing", "delivered"] as const
+
+/** Whether a mission is past its Scope Gate, so a researcher has read (or is reading) for it. */
+export const pastScope = (mission: Mission) => STAGES.indexOf(mission.stage) > STAGES.indexOf("scope")
 const FORMAT_IDS = ["guide", "quiz", "glossary", "memo", "verdict", "review", "visit"] as const
 const KIND_IDS: string[] = [...SOURCE_KINDS, ...VISIT_SOURCE_KINDS].map((kind) => kind.id)
 
@@ -875,12 +877,13 @@ function toVerdictOutput(raw: Record<string, unknown>): VerdictOutput | undefine
   )
 }
 
-const count = (value: unknown) => (typeof value === "number" && value >= 0 ? value : 0)
+/** A count the plugin sent, or 0 for anything that isn't one: never a word, never below zero. */
+const nonNegative = (value: unknown) => (typeof value === "number" && value >= 0 ? value : 0)
 
 function counts<K extends string>(raw: unknown, keys: readonly K[]) {
   if (!raw || typeof raw !== "object") return undefined
   const out: Partial<Record<K, number>> = {}
-  for (const key of keys) if (key in raw) out[key] = count((raw as Record<string, unknown>)[key])
+  for (const key of keys) if (key in raw) out[key] = nonNegative((raw as Record<string, unknown>)[key])
   return out
 }
 
@@ -888,16 +891,15 @@ export function toDiagnostics(raw: unknown): Diagnostics | undefined {
   const d = raw as Record<string, unknown> | null | undefined
   if (!d || typeof d !== "object") return undefined
   return {
-    searches: count(d.searches),
-    claims: count(d.claims),
-    cap: count(d.cap),
-    checked: count(d.checked),
-    unchecked: count(d.unchecked),
-    refused: count(d.refused),
-    unreadable: count(d.unreadable),
+    searches: nonNegative(d.searches),
+    claims: nonNegative(d.claims),
+    cap: nonNegative(d.cap),
+    checked: nonNegative(d.checked),
+    refused: nonNegative(d.refused),
+    unreadable: nonNegative(d.unreadable),
     sections: counts(d.sections, VISIT_SECTIONS.map((s) => s.id)),
     things: counts(d.things, THING_KINDS.map((k) => k.id)),
-    hidden: typeof d.hidden === "number" ? count(d.hidden) : undefined,
+    hidden: d.hidden === undefined ? undefined : nonNegative(d.hidden),
   }
 }
 

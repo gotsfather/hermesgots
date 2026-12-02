@@ -101,6 +101,7 @@ import {
   type MissionType,
   type OutputFormat,
   type Revision,
+  pastScope,
 } from "@/lib/research"
 import { tell } from "@/lib/tell"
 import { useNow } from "@/lib/threads"
@@ -545,7 +546,7 @@ export function MissionPage() {
       </div>
     )
 
-  const researching = !["brief", "scope"].includes(mission.stage)
+  const researching = pastScope(mission)
   return researching ? (
     <WorkView mission={mission} onBack={beside ? undefined : leave} />
   ) : (
@@ -726,7 +727,7 @@ function MissionMenu({
             <PopupHeader>
               <PopupTitle>Reading stats</PopupTitle>
             </PopupHeader>
-            <ReadingStats mission={mission} stats={mission.diagnostics} />
+            <ReadingStats mission={mission} />
           </PopupContent>
         </Popup>
       )}

@@ -18,6 +18,10 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional
 
+# What a mission counts of its reading that no claim shows (v93): its searches, the passages
+# claim_add refused and the pages it couldn't read again. research.py writes them.
+READING_COUNTS = ("searched", "refused", "unreadable")
+
 logger = logging.getLogger(__name__)
 
 # 43 is not a change of its own: it is v42's block, reached again. That block shipped as v42 on this
@@ -701,7 +705,7 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                 conn.execute(f"ALTER TABLE research_claims ADD COLUMN {column} TEXT")
         # v93: what a researcher did that no claim shows — its searches, the passages claim_add
         # refused and the pages it couldn't read again — counted for the mission's diagnostics.
-        for column in ("searched", "refused", "unreadable"):
+        for column in READING_COUNTS:
             if column not in mission_columns:
                 conn.execute(f"ALTER TABLE research_missions ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
         # v32: the messages triage sent out of a Main thread, for its Moved markers (moves.py).

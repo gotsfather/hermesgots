@@ -492,7 +492,6 @@ test("a visit's reading stats draw the plugin's counts by section and kind, and 
     claims: 47,
     cap: 240,
     checked: 29,
-    unchecked: 18,
     refused: 9,
     unreadable: 18,
     sections: { centre: 6, places: 19, food: 22, stay: 0 },
@@ -503,7 +502,7 @@ test("a visit's reading stats draw the plugin's counts by section and kind, and 
   const reading = mission({ stage: "delivered", diagnostics: stats })
   assert.ok(hasReadingStats(reading))
   assert.ok(!hasReadingStats(mission({ stage: "scope", diagnostics: stats })), "nothing read yet")
-  await mount(<ReadingStats mission={reading} stats={stats} />, async () => {
+  await mount(<ReadingStats mission={reading} />, async () => {
     const text = document.body.textContent ?? ""
     assert.match(text, /Claims47 of 240/)
     assert.match(text, /Passages refused9/)

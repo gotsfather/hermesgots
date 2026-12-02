@@ -317,6 +317,7 @@ class MissionTest(unittest.TestCase):
         self.claim("Multi-head attention allows the model to jointly attend to information")
         third = self.claim("A passage from a PDF that can't be read.", "https://example.com/a.pdf", lambda _u: None)
         self.assertEqual((third["source"], third["confidence"]), ("s2", "uncertain"))
+        self.assertNotIn("note", third, "only a visit has a diet an unchecked claim could fail to confirm")
 
         self.assertTrue(research.finished_reading(self.path, self.mission["id"], "completed"))
         research._job(self.path, self.mission["id"])

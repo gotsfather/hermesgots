@@ -55,7 +55,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import events, model_timeout, push, scholar, tools_common
-from .store import connect, home_of
+from .store import READING_COUNTS, connect, home_of
 
 logger = logging.getLogger(__name__)
 
@@ -349,7 +349,9 @@ def mission(path: Path, mission_id: str) -> Optional[Dict[str, Any]]:
             )
         }
         found.update(type_of(found).derived_fields(found))
-        found["diagnostics"] = diagnostics(found, row)
+        counted = diagnostics(found, row)
+        if counted is not None:
+            found["diagnostics"] = counted
         if type_of(found).keeps_searches:
             found["searches"] = _searches(conn, found)
         found["revisions"] = [
@@ -371,32 +373,32 @@ def mission(path: Path, mission_id: str) -> Optional[Dict[str, Any]]:
         conn.close()
 
 
-def diagnostics(found: Dict[str, Any], row: Any) -> Dict[str, Any]:
+def diagnostics(found: Dict[str, Any], row: Any) -> Optional[Dict[str, Any]]:
     """What the reading did, counted, so a thin result can be traced to its cause: the searches it
     made, the claims it kept and how many of them were checked against their page, the passages
     refused, the pages it couldn't read again, and for a visit the claims per section and the venues
-    the diet rule leaves out."""
+    the diet rule leaves out. None for a type the plugin reads itself, where no researcher ran."""
+    if type_of(found).read is not None:
+        return None
     claims = found["ledger"]["claims"]
-    checked = sum(1 for claim in claims if claim["confidence"] == "supported")
     out: Dict[str, Any] = {
-        "searches": row["searched"] or 0,
-        "claims": len(claims),
+        "searches": row["searched"],
+        "claims": found["claims"],
         "cap": type_of(found).max_claims,
-        "checked": checked,
-        "unchecked": len(claims) - checked,
-        "refused": row["refused"] or 0,
-        "unreadable": row["unreadable"] or 0,
+        "checked": sum(1 for claim in claims if claim["confidence"] == "supported"),
+        **{column: row[column] for column in READING_COUNTS if column != "searched"},
     }
     if found["type"] == "visit":
         visit = found.get("visit") or {}
-        out["sections"] = {
-            section: sum(1 for claim in claims if claim.get("section") == section)
-            for section in visit.get("covers") or []
-        }
+        covers = visit.get("covers") or []
+        out["sections"] = dict.fromkeys(covers, 0)
+        for claim in claims:
+            if claim.get("section") in out["sections"]:
+                out["sections"][claim["section"]] += 1
         things = visit_things(found)
-        out["things"] = {
-            kind: sum(1 for thing in things.values() if thing["kind"] == kind) for kind in PLACE_KINDS
-        }
+        out["things"] = dict.fromkeys(PLACE_KINDS, 0)
+        for thing in things.values():
+            out["things"][thing["kind"]] += 1
         out["hidden"] = visit_venues(found, things)[1] if visit.get("diets") else 0
     return out
 
@@ -410,12 +412,16 @@ def _searches(conn: Any, found: Dict[str, Any]) -> Dict[str, List[str]]:
 
 
 def note_search(path: Path, mission_id: str, lane: str, query: Any) -> None:
-    """Keeps a query a lane searched, once, while the lane has room for it, in a type that keeps them."""
-    if not isinstance(query, str) or not query.strip() or not path.exists():
+    """Counts a search a researcher made and, in a type that keeps them, keeps its query once, while
+    the lane has room for it."""
+    if not path.exists():
         return
-    query = query.strip()[:MAX_QUERY]
     conn = _open(path)
     try:
+        _count(conn, mission_id, "searched")
+        if not isinstance(query, str) or not query.strip():
+            return
+        query = query.strip()[:MAX_QUERY]
         row = _row(conn, mission_id)
         if row is None or not MISSION_TYPES[row["type"]].keeps_searches:
             return
@@ -782,8 +788,8 @@ def _clear(path: Path, mission_id: str) -> None:
     finally:
         conn.close()
     _update(
-        path, mission_id, formats=[], making=None, written=0, pending=None, funnel=None, searched=0,
-        refused=0, unreadable=0,
+        path, mission_id, formats=[], making=None, written=0, pending=None, funnel=None,
+        **dict.fromkeys(READING_COUNTS, 0),
     )
 
 
@@ -1550,6 +1556,9 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
     conn = _open(path)
     try:
         row = _row(conn, mission_id)
+        held_claims = conn.execute(
+            "SELECT COUNT(*) FROM research_claims WHERE mission_id = ?", (mission_id,)
+        ).fetchone()[0]
     finally:
         conn.close()
     if row is None or row["stage"] != "reading":
@@ -1574,17 +1583,19 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
     }
     bearing.update(type_of(row).bearing(row, args))
     cap = type_of(row).max_claims
-    if _claim_count(path, mission_id) >= cap:
+    if held_claims >= cap:
         # Before the page is fetched, so a full ledger costs no download.
         raise ResearchError(f"The ledger is full ({cap} claims). Finish with what you have.")
     held = check_passage((fetch or _fetch_words)(url), snippet)
     if held is False:
-        _count(path, mission_id, "refused")
+        conn = _open(path)
+        try:
+            _count(conn, mission_id, "refused")
+        finally:
+            conn.close()
         raise ResearchError(
             "That passage isn't on the page. Copy it word for word from the page, or pick another one."
         )
-    if held is None:
-        _count(path, mission_id, "unreadable")
     # A page that couldn't be fetched again (a PDF, a blocked site) can't be checked.
     confidence = "uncertain" if held is None or args.get("confidence") == "uncertain" else "supported"
     now = _now()
@@ -1597,6 +1608,8 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
         if count >= cap:
             conn.execute("COMMIT")
             raise ResearchError(f"The ledger is full ({cap} claims). Finish with what you have.")
+        if held is None:
+            _count(conn, mission_id, "unreadable")
         source = conn.execute(
             "SELECT id FROM research_sources WHERE mission_id = ? AND url = ?", (mission_id, url)
         ).fetchone()
@@ -1632,7 +1645,8 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
     answer = {"id": claim_id, "source": source_id, "checked": held is True, "confidence": confidence}
     if place_id:
         answer["place"] = place_id
-    if held is None:
+    if held is None and row["type"] == "visit":
+        # The instructions say what an unchecked claim can't do; this is the moment it happens.
         answer["note"] = UNREADABLE_NOTE
     return answer
 
@@ -1646,25 +1660,13 @@ UNREADABLE_NOTE = (
 )
 
 
-def _count(path: Path, mission_id: str, column: str) -> None:
-    """One more of what a mission's diagnostics count (``searched``, ``refused``, ``unreadable``)."""
-    if column not in ("searched", "refused", "unreadable"):
+def _count(conn: Any, mission_id: str, column: str) -> None:
+    """One more of what a mission's diagnostics count, on a connection the caller holds. It moves no
+    change clock: a search or a refusal changes nothing the app draws until a claim lands, and that
+    claim's own event carries the count with it."""
+    if column not in READING_COUNTS:
         raise ValueError(column)
-    conn = _open(path)
-    try:
-        conn.execute(f"UPDATE research_missions SET {column} = {column} + 1 WHERE id = ?", (mission_id,))
-    finally:
-        conn.close()
-
-
-def _claim_count(path: Path, mission_id: str) -> int:
-    conn = _open(path)
-    try:
-        return conn.execute(
-            "SELECT COUNT(*) FROM research_claims WHERE mission_id = ?", (mission_id,)
-        ).fetchone()[0]
-    finally:
-        conn.close()
+    conn.execute(f"UPDATE research_missions SET {column} = {column} + 1 WHERE id = ?", (mission_id,))
 
 
 def _place_id(conn: Any, mission_id: str, kind: Optional[str], name: Optional[str]) -> Optional[str]:
@@ -1795,9 +1797,7 @@ def before_tool(**kwargs: Any) -> Optional[Dict[str, str]]:
             from . import sessions
 
             args = kwargs.get("args")
-            path = sessions._paths()[0]
-            _count(path, found[0], "searched")
-            note_search(path, *found, args.get("query") if isinstance(args, dict) else None)
+            note_search(sessions._paths()[0], *found, args.get("query") if isinstance(args, dict) else None)
         except Exception:
             # A trail that can't be kept must never cost the researcher its search.
             logger.debug("gots: couldn't keep a research search", exc_info=True)

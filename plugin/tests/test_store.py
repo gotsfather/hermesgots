@@ -13,7 +13,7 @@ from pathlib import Path
 
 import plugin
 from plugin import builds, canvases, takes
-from plugin.store import SCHEMA_VERSION, connect, db_path
+from plugin.store import READING_COUNTS, SCHEMA_VERSION, connect, db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
 
@@ -534,10 +534,6 @@ class ADeclaredNameNothingCanCall(unittest.TestCase):
         self.assertEqual(canvases.page(path, "c1")["tools"], ["files.search"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class AV92StoreCountsFromZero(unittest.TestCase):
     """A mission from before the reading's counts reads them as nothing counted yet."""
 
@@ -546,7 +542,7 @@ class AV92StoreCountsFromZero(unittest.TestCase):
         connect(path).close()
         conn = sqlite3.connect(path)
         try:
-            for column in ("searched", "refused", "unreadable"):
+            for column in READING_COUNTS:
                 conn.execute(f"ALTER TABLE research_missions DROP COLUMN {column}")
             conn.execute(
                 "INSERT INTO research_missions (id, type, input, title, goal, format, audience, depth, outline, "
@@ -569,3 +565,7 @@ class AV92StoreCountsFromZero(unittest.TestCase):
             )
         finally:
             conn.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

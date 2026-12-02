@@ -316,7 +316,7 @@ class VisitTest(unittest.TestCase):
         self.assertEqual(
             found["diagnostics"],
             {
-                "searches": 0, "claims": 4, "cap": research.VISIT_MAX_CLAIMS, "checked": 3, "unchecked": 1,
+                "searches": 0, "claims": 4, "cap": research.VISIT_MAX_CLAIMS, "checked": 3,
                 "refused": 1, "unreadable": 1,
                 "sections": {"centre": 1, "places": 0, "food": 3, "stay": 0},
                 "things": {"place": 0, "venue": 2, "dish": 1, "area": 0, "hotel": 0},

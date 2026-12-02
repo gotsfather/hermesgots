@@ -6,6 +6,7 @@ import {
   type Mission,
   type ThingKind,
   type VisitSection,
+  pastScope,
 } from "@/lib/research"
 
 /** The section a kind of named thing is read for, so a visit lists only the kinds it covers. */
@@ -17,15 +18,14 @@ const THING_SECTION: Record<ThingKind, VisitSection> = {
   hotel: "stay",
 }
 
-/** Whether a mission has stats worth opening: a researcher has read for it. */
+/**
+ * Whether a mission has stats worth opening: a researcher has read for it. The plugin sends none for
+ * a type it reads itself, so the type needs no test of its own here.
+ */
 export function hasReadingStats(
   mission: Mission,
 ): mission is Mission & { diagnostics: Diagnostics } {
-  return (
-    Boolean(mission.diagnostics) &&
-    mission.type !== "literature" &&
-    !["brief", "scope"].includes(mission.stage)
-  )
+  return Boolean(mission.diagnostics) && pastScope(mission)
 }
 
 function Stat({ title, value }: { title: string; value: string | number }) {
@@ -41,14 +41,17 @@ function Stat({ title, value }: { title: string; value: string | number }) {
  * ledger's cap, how many were checked and what was refused or couldn't be read, and for a visit the
  * claims per section, what was found and how many places to eat the diet rule hid.
  */
-export function ReadingStats({ mission, stats }: { mission: Mission; stats: Diagnostics }) {
+export function ReadingStats({ mission }: { mission: Mission & { diagnostics: Diagnostics } }) {
+  const stats = mission.diagnostics
   const covers = mission.visit?.covers ?? []
-  const kinds = THING_KINDS.filter(
-    (kind) =>
+  const kinds = THING_KINDS.flatMap((kind) => {
+    const found = stats.things?.[kind.id]
+    const shown =
+      found !== undefined &&
       covers.includes(THING_SECTION[kind.id]) &&
-      stats.things?.[kind.id] !== undefined &&
-      (kind.id !== "hotel" || mission.visit?.stay.kinds.includes("hotel")),
-  )
+      (kind.id !== "hotel" || mission.visit?.stay.kinds.includes("hotel"))
+    return shown ? [{ ...kind, found }] : []
+  })
   return (
     <div className="flex flex-col gap-2 px-4 pb-6">
       <Caption>Reading</Caption>
@@ -56,7 +59,7 @@ export function ReadingStats({ mission, stats }: { mission: Mission; stats: Diag
         <Stat title="Searches" value={stats.searches} />
         <Stat title="Claims" value={`${stats.claims} of ${stats.cap}`} />
         <Stat title="Checked against their page" value={stats.checked} />
-        <Stat title="Kept unchecked" value={stats.unchecked} />
+        <Stat title="Kept unchecked" value={stats.claims - stats.checked} />
         <Stat title="Passages refused" value={stats.refused} />
         <Stat title="Pages that couldn't be read" value={stats.unreadable} />
       </Group>
@@ -79,7 +82,7 @@ export function ReadingStats({ mission, stats }: { mission: Mission; stats: Diag
           <Caption>Found</Caption>
           <Group>
             {kinds.map((kind) => (
-              <Stat key={kind.id} title={kind.name} value={stats.things?.[kind.id] ?? 0} />
+              <Stat key={kind.id} title={kind.name} value={kind.found} />
             ))}
             {Boolean(mission.visit?.diets.length) && stats.hidden !== undefined && (
               <Stat title="Places to eat hidden by the diet rule" value={stats.hidden} />

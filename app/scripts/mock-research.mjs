@@ -870,7 +870,6 @@ function diagnostics(m) {
     claims: claims.length,
     cap: m.type === "visit" ? 240 : 120,
     checked,
-    unchecked: claims.length - checked,
     refused: Math.floor(claims.length / 6),
     unreadable: claims.length - checked,
   }
@@ -886,7 +885,7 @@ function diagnostics(m) {
 }
 
 function full(m) {
-  const found = { ...summary(m), ledger: m.ledger, outputs: m.outputs, revisions: m.revisions, diagnostics: diagnostics(m) }
+  const found = { ...summary(m), ledger: m.ledger, outputs: m.outputs, revisions: m.revisions, ...(m.type === "literature" ? {} : { diagnostics: diagnostics(m) }) }
   if (m.type === "compare") return { ...found, decision: decide(m) }
   if (m.type === "verify") return { ...found, verdict: m.outputs.verdict?.verdict ?? null }
   return found
