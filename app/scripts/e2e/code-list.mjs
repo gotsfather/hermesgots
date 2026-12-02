@@ -1,11 +1,11 @@
-// The Code list drawn as a bot's chat list is: one flat band of rows with no state headings, what the
-// reader pinned first, the sort menu choosing Title A–Z and remembering it over a reload, the project
-// chips in the bar's pill slot reading as their names' words at 44px, a search that stands in the
-// foot below a laptop's width, and the round `+` that starts a session. Then the unread dot — the
-// geometry no DOM without layout can prove: its corner on the round icon, absent until this device
-// has read the row, written by the thread rendering when it is opened, and back when activity lands
-// while the list sits open. The whole of it then runs again at a phone's width in the dark and at a
-// tablet's in the light.
+// The Code list drawn as a bot's chat list is: one flat band of rows ranking by last activity with no
+// state headings, what the reader pinned first, and no control on the bar to change the order (ADR
+// 0190) — the project chips in the bar's pill slot reading as their names' words at 44px, a search that
+// stands in the foot below a laptop's width, and the round `+` that starts a session. Then the unread
+// dot — the geometry no DOM without layout can prove: its corner on the round icon, absent until this
+// device has read the row, written by the thread rendering when it is opened, and back when activity
+// lands while the list sits open. The whole of it then runs again at a phone's width in the dark and at
+// a tablet's in the light.
 import { app, assert, flow, pass } from "./lib.mjs"
 
 const PROJECT = "p_1a2b3c4d"
@@ -44,21 +44,32 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
   assert.ok((await titles(page))[0].includes("Held at the top"), "what the reader pinned leads the band")
   pass("one flat band, no state headings, the pinned session first")
 
-  const sortButton = () => page.getByRole("button", { name: /^Sort sessions by/ })
-  await sortButton().click()
-  await page.getByText("Sort by").waitFor()
-  await page.getByRole("menuitem", { name: "Title" }).click()
+  // The band ranks by last activity, newest first, and the bar offers nothing that would change it:
+  // Code's sort control is gone (ADR 0190).
   await until(async () => {
     const all = await titles(page)
-    return all[0]?.includes("Held at the top") && all[1]?.includes("Another idle") && all[2]?.includes("At rest")
-  }, 5_000, "the rows in title order under the pin")
-  assert.match(await sortButton().getAttribute("aria-label") ?? "", /Title, ascending/)
-  await shot("sorted")
-  await sortButton().click()
-  await page.getByRole("menuitem", { name: /Title/ }).click()
-  await until(async () => (await sortButton().getAttribute("aria-label") ?? "").includes("descending"), 5_000,
-    "the arrow turned round")
-  pass("the sort menu orders the flat band, pins first, and flips its arrow when chosen again")
+    return (
+      all[0]?.includes("Held at the top") &&
+      all[1]?.includes("Checks in flight") &&
+      all[2]?.includes("At rest") &&
+      all[3]?.includes("Another idle")
+    )
+  }, 5_000, "the rows in last-activity order under the pin")
+  const listBar = page.locator("header").first()
+  assert.equal(
+    await listBar.getByRole("button", { name: /^Sort sessions by/ }).count(),
+    0,
+    "no sort control on the bar",
+  )
+  assert.equal(
+    await listBar
+      .locator('[data-slot="header-actions"] a, [data-slot="header-actions"] button')
+      .count(),
+    0,
+    "and nothing standing in its place",
+  )
+  await shot("code-list")
+  pass("the band ranks by last activity, pins first, and the bar offers no order control")
 
   // The chips come from `readProjects`, a read that lands after the screen draws.
   const chips = page.locator('[aria-label="Filter sessions"] button')
@@ -118,9 +129,15 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
 
   await page.reload()
   await until(async () => (await rows(page).count()) === 4, 20_000, "the list after a reload")
-  assert.match(await sortButton().getAttribute("aria-label") ?? "", /Title, descending/,
-    "this device remembers the sort, arrow and all")
-  pass("the sort choice is kept on this device over a reload")
+  const after = await titles(page)
+  assert.ok(
+    after[0]?.includes("Held at the top") &&
+      after[1]?.includes("Another idle") &&
+      after[2]?.includes("Checks in flight") &&
+      after[3]?.includes("At rest"),
+    "the order is the list's own — ranked by activity, the row this run touched above the one it did not",
+  )
+  pass("nothing about the order is kept, because nothing chooses it")
 })
 
 const VARIANTS = [

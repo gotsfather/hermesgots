@@ -46,7 +46,7 @@ export function SidebarButton({ className }: { className?: string }) {
  * its own rows, so its bar cannot float over them: it stands sticky and opaque in that flow, its title
  * is the screen's `<h1>` at the list's step, and `below` holds what the screen pins under the row (the
  * routines page's state chips). The row is the same row either way — the leading control, the title and
- * its line, the actions, every icon control a frosted outline circle.
+ * its line, the actions, every icon control a borderless frosted disc (ADR 0189).
  * `title` takes a node as well as a string, for a screen whose heading is also its way somewhere: the
  * chat list's name is the link to the bot's settings.
  * `onTitlePress` makes the whole block — the title and the line under it — one press, for a screen

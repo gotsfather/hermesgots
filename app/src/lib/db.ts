@@ -37,9 +37,6 @@ export type BotSort = "recent" | "waiting" | "name" | "added"
 
 export type LibrarySort = "date" | "name"
 
-/** How the Code list orders each of its groups. */
-export type CodeSort = "created" | "activity" | "title"
-
 export interface Settings {
   id: "settings"
   /** A message sent while a reply runs steers it, instead of waiting in the queue. */
@@ -128,9 +125,6 @@ export interface Settings {
   /** How the Library tab orders folders and files; unset is newest first. Local. */
   librarySort?: LibrarySort
   librarySortDir?: SortDir
-  /** How the Code list orders each group; unset is `created`, newest first. Local. */
-  codeSort?: CodeSort
-  codeSortDir?: SortDir
   /**
    * The pill each bot's list narrows its rows by, as `chat-list.ts`'s own key, keyed by `Profile.id`;
    * a bot with no entry is All. Local, like the sorts beside it: a filter is how this device is being
@@ -2109,6 +2103,22 @@ db.version(57).upgrade((tx) =>
     .filter((row: Record<string, unknown>) => "legacyChat" in row)
     .modify((row: Record<string, unknown>) => {
       delete row.legacyChat
+    }),
+)
+
+/**
+ * v58: the Code list holds no sort. `codeSort` and `codeSortDir` went with the control that wrote
+ * them — the list ranks by last activity and offers nothing else (ADR 0190) — so a device that had
+ * picked Title or Created carries two strings nothing reads: a save re-puts the whole row, so leaving
+ * them there would take them to every device the account holds. No store moves.
+ */
+db.version(58).upgrade((tx) =>
+  tx
+    .table("settings")
+    .filter((row: Record<string, unknown>) => "codeSort" in row || "codeSortDir" in row)
+    .modify((row: Record<string, unknown>) => {
+      delete row.codeSort
+      delete row.codeSortDir
     }),
 )
 

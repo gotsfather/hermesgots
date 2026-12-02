@@ -16,6 +16,7 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { ItemGroup, ItemRow, pinnedLine } from "@/components/item-list"
 import { NewProjectPopup } from "@/components/new-project"
 import { Button } from "@/components/ui/button"
+import { HEADER_BUTTON } from "@/lib/layout"
 import { Spinner } from "@/components/ui/spinner"
 import { projectKey } from "@/lib/code"
 import { listEnabledProfiles, type Profile } from "@/lib/db"
@@ -205,7 +206,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           <Button
             variant="outline"
             size="icon-lg"
-            className="size-11 rounded-full"
+            className={HEADER_BUTTON}
             onClick={refresh}
             disabled={loading}
             aria-label="Refresh"

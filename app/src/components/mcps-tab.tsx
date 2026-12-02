@@ -22,6 +22,7 @@ import {
   useScreenRefusal,
 } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
+import { HEADER_BUTTON } from "@/lib/layout"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
@@ -140,7 +141,7 @@ export function McpsTab({ profile, sub }: { profile: Profile; sub?: BotSub }) {
       <Button
         variant="outline"
         size="icon-lg"
-        className="size-11 rounded-full"
+        className={HEADER_BUTTON}
         aria-label="Add a server"
         title="Add a server"
         data-mcp-add

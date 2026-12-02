@@ -13,6 +13,10 @@ import { cn } from "@/lib/utils"
  * own `up()` names. `floating` is a header's, for one that covers what it scrolls over. `icon` is
  * what the control leads with, for a slot whose move is a different one: a thread put away leads
  * with a cross, in the place a phone's Back sits.
+ *
+ * It is borderless either way, as every icon control on a bar is (ADR 0189): where the header floats
+ * the disc is the bar's own frosted ground (`HEADER_BUTTON`), and where it sits in the flow the ground
+ * is the bar itself, so the control draws its glyph alone.
  */
 export function BackButton({
   label,
@@ -27,7 +31,9 @@ export function BackButton({
   floating?: boolean
   icon?: ReactNode
 }) {
-  const look = floating ? cn(HEADER_BUTTON, "shrink-0") : "size-11 shrink-0 rounded-full"
+  // One look in both places, read off the bar's own token (ADR 0189): a 44px round control with no
+  // edge, and the frosted ground only where the header floats over what it scrolls.
+  const look = cn(HEADER_BUTTON, "shrink-0", !floating && "bg-transparent backdrop-blur-none")
   return (
     <Button
       variant="outline"

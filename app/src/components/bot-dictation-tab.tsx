@@ -21,6 +21,7 @@ import {
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Button } from "@/components/ui/button"
+import { HEADER_BUTTON } from "@/lib/layout"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
@@ -1001,7 +1002,7 @@ function VocabularyPage({ profile, words }: { profile: Profile; words: string[] 
     <Button
       variant="outline"
       size="icon-lg"
-      className="size-11 rounded-full"
+      className={HEADER_BUTTON}
       aria-label="Add a word"
       title="Add a word"
       data-vocabulary-add

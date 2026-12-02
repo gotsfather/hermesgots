@@ -5,6 +5,7 @@ import { CopyIcon, Trash2Icon } from "lucide-react"
 import { Chip, ChipRow } from "@/components/chip"
 import { Group, useHeaderAction } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
+import { HEADER_BUTTON } from "@/lib/layout"
 import { copyText } from "@/lib/copied"
 import { botsByLabel, labelOf } from "@/lib/bot-name"
 import { db, listProfiles, type NetRequest } from "@/lib/db"
@@ -43,7 +44,7 @@ export function NetworkLogScreen() {
       <Button
         variant="outline"
         size="icon-lg"
-        className="size-11 rounded-full"
+        className={HEADER_BUTTON}
         aria-label="Copy the network log"
         disabled={!all.length}
         onClick={() => void copyText(formatNetLog(all), () => tell.note("Network log copied"))}
@@ -53,7 +54,7 @@ export function NetworkLogScreen() {
       <Button
         variant="outline"
         size="icon-lg"
-        className="ml-2 size-11 rounded-full"
+        className={HEADER_BUTTON}
         aria-label="Clear the network log"
         disabled={!all.length}
         onClick={() =>
