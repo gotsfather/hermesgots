@@ -10,6 +10,10 @@
  *
  * A code session is a chat's address too, which is why the last case opens one: the pane is Code's,
  * asked before the Chat lane, and the list beside the session is Code's rather than every bot's chats.
+ *
+ * The foot's New chat is a screen of its own (ADR 0185): pressed while a chat stands beside the list it
+ * replaces that chat, since two moves off one list are siblings, and the screen it opens takes the
+ * whole width the way New room does, so no lane stands beside it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -123,6 +127,7 @@ const screen = (entry: string) => (
       <Route element={<AppShell />}>
         <Route path="chat" element={<ChatsPage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
+        <Route path="new-chat" element={<p data-new-chat />} />
       </Route>
     </Routes>
   </MemoryRouter>
@@ -207,6 +212,15 @@ test(
       assert.match(laneClass(), /\bw-103\b/, "the lane stays through the switch")
       assert.equal(laneTitle(), "Chat", "the other bot's chat opens beside this list, not its own")
       assert.equal(openRow()?.getAttribute("href"), `/c/${CHATS[1].id}`, "the row now marked open")
+
+      // The foot's New chat is a screen of its own, and its press takes the place of the chat beside
+      // the list rather than stacking above it: two moves off the same list are siblings (ADR 0185).
+      // Like New room, the screen takes the whole width, so no lane stands beside it.
+      await click(find("[data-new-menu]"))
+      await click(find('[data-picks] [aria-label="New chat"]'))
+      await until(async () => path() === "/new-chat", "New chat's own screen")
+      assert.equal(nav(), "REPLACE:/new-chat", "the press replaces the chat beside the list")
+      assert.equal(missing(LANE), true, "and the list is not beside a screen that is not a chat")
     })
 
     // Code is asked first, since a session's address is a chat's too: the lane is Code's.

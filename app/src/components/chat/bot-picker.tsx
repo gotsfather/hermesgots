@@ -78,10 +78,11 @@ export function BotPicker({
 }
 
 /**
- * Which bot a chat or a room starts on, asked **before** anything is made. The app's one list draws
- * every bot's chats, so it has no bot to start one of; the foot's picks open this, the reader picks,
- * and only then does the caller mint the chat or open the room screen. It is the app's own pick
- * surface (`PickSurface`/`PickList`) holding the picker's own list, so the sheet reads like every
+ * Which bot a room starts on, asked **before** anything is made. The app's one list draws every bot's
+ * chats and has no bot to start a room of; the foot's New room opens this, the reader picks, and only
+ * then does the caller open the room screen with the bot in its state. New chat asks nothing here: it
+ * is a screen of its own, where the bot is picked above the composer (ADR 0185). It is the app's own
+ * pick surface (`PickSurface`/`PickList`) holding the picker's own list, so the sheet reads like every
  * other "choose one" pop-up and the row a reader presses says what the press will do.
  *
  * Dismissing the sheet picks nothing: `onOpenChange(false)` is the caller's to answer, and nothing
@@ -90,14 +91,11 @@ export function BotPicker({
 export function BotChooser({
   open,
   onOpenChange,
-  title,
   onPick,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** What a pick starts, in the app's words: `New chat` or `New room`. */
-  title: string
-  /** The bot picked, handed whole to the caller that starts the thing. */
+  /** The bot picked, handed whole to the caller that opens the room screen. */
   onPick: (bot: Profile) => void
 }) {
   const profiles = useBotOptions()
@@ -107,7 +105,7 @@ export function BotChooser({
     <PickSurface
       open={open}
       onOpenChange={onOpenChange}
-      title={title}
+      title="New room"
       data={{ "data-bot-chooser": "" }}
     >
       {profiles === undefined ? (
@@ -127,7 +125,7 @@ export function BotChooser({
             label: labelOf(labels, option),
             // The row shows the bot's name; the button says what pressing it starts, since the
             // sheet's title is the only other word on it.
-            name: `${title} with ${labelOf(labels, option)}`,
+            name: `New room with ${labelOf(labels, option)}`,
             leading: <Bot id={option.botId} className="size-6" />,
             data: { "data-bot": option.id },
           }))}

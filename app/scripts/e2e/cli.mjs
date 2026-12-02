@@ -58,7 +58,8 @@ export const FLOWS = {
   },
   "chat-message": {
     script: "e2e/chat-message.mjs",
-    about: "Start a new chat, send a message, get the whole reply and find it in Recents",
+    about:
+      "From Chat, New chat opens the New chat screen at /new-chat — the Chat list behind it and no chat written — where the bot is picked above the composer, a bare Enter inserts a line and starts no run, the chord sends, the reply lands, and the chat becomes a row of Chat",
   },
   rooms: {
     script: "e2e/rooms.mjs",

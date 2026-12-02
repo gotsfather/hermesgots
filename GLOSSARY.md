@@ -267,11 +267,11 @@ list that holds those chats (ADR 0182).
 _Avoid_: chat list, index, sidebar list, bot chats
 
 **Blank chat**:
-A chat-next chat with no record yet: the bot's face, an empty thread and the composer, whose first send makes the chat and hands the message to the thread that draws it (ADR 0111). A list's New chat opens one, and its first send makes the chat.
-_Avoid_: new chat screen, draft chat, empty chat
+A chat-next chat with no record yet: the bot's face, an empty thread and the composer, whose first send makes the chat and hands the message to the thread that draws it (ADR 0111). A New chat press opens one on its own screen, with the bot picked above the composer, and its first send makes the chat (ADR 0185).
+_Avoid_: draft chat, empty chat
 
 **Unstarted chat**:
-A chat's record nothing has been said in: its clock never moved past the one it was made at, and it holds no saved draft, no unsent text and no message. A New chat press mints one, because the screen it opens needs an address. It is no row of any list until it starts — not a bot's list's, not the sidebar's count — and it starts with the first word sent, or with the first draft or half-typed line kept in it. Nothing is deleted and no screen closes while it waits (ADR 0158).
+A chat's record nothing has been said in: its clock never moved past the one it was made at, and it holds no saved draft, no unsent text and no message. The first send mints one; a New chat press does not, since it opens a screen with no chat's address to fill (ADR 0185). It is no row of any list until it starts — not a bot's list's, not the sidebar's count — and it starts with the first word sent, or with the first draft or half-typed line kept in it. Nothing is deleted and no screen closes while it waits (ADR 0158).
 _Avoid_: empty chat, new chat, phantom chat
 
 **Steer**:
