@@ -10,6 +10,7 @@ import type { Mention } from "../lib/mention-marker.ts"
 import { progressReminderNotes } from "../lib/progress-reminder.ts"
 import type { CanvasPoint } from "../lib/point-marker.ts"
 import { isRoutineRow } from "../lib/routine-message.ts"
+import { appendThinking, watchedSpan, type ReasoningRun, type Watched } from "../lib/thinking.ts"
 import { readRequest } from "../lib/request-text.ts"
 import { checkReportOf, type CheckReport } from "../lib/check-report.ts"
 import { rowText, rowWords, type RowContent } from "../lib/row-text.ts"
@@ -45,11 +46,13 @@ export interface ToolCall {
   endedAt?: number
   /** The thinking that came before this call, where it opens a stretch of its own. */
   thought?: string
+  /** How long this device watched that stretch think, where it watched all of it (ADR 0038). */
+  thoughtSpanMs?: number
 }
 
 /** A reply in the order the host wrote it: its words, then the run of calls it made, then more words. */
 export type Part =
-  | { kind: "text"; text: string; thought?: string }
+  | { kind: "text"; text: string; thought?: string; thoughtSpanMs?: number }
   | { kind: "tools"; calls: ToolCall[] }
   /** The host compacted the conversation here; the rows above are summarised in what follows. */
   | { kind: "compaction"; row?: number; at?: number }
@@ -101,8 +104,20 @@ export interface Turn {
   timing?: Timing
   /** What the turn cost, measured as its run ended; only a turn measured so has any. */
   stats?: MessageStats
+  /**
+   * The model this device sent the turn with, where the chat had one picked: the thread names the
+   * running turn by it until the host's own record reaches this device (ADR 0010). A transcript's
+   * copy has none — the host keeps no model on a row.
+   */
+  model?: string
   /** Thinking a live turn has heard that no word or call has followed yet. */
   pendingThought?: string
+  /**
+   * When this device heard the first and the last delta of that stretch, by its own clock: what the
+   * stretch's span is worked out from once it ends (ADR 0038). Only a stretch this device watched
+   * has them.
+   */
+  thoughtAt?: Watched
   /** The host has written the reply's last row: an assistant row that makes no more calls and says why it stopped. */
   done: boolean
   /** The host gave up on the turn (`failed_turn`) and says so in its own words; it is over. */
@@ -492,6 +507,38 @@ function carriedOf(copy: Turn, live: Turn): Anchor[] {
     else if (part.kind === "text") text += part.text.length
   }
   return anchors
+}
+
+/**
+ * The thinking a turn holds, in the runs the thread draws: each stretch rides the part it introduced,
+ * with the span this device watched it take. A stretch no word or call has followed yet is the turn's
+ * `pendingThought`, and it is measured only once the turn stops working — while `working`, it is still
+ * thinking, and a span would say it was over (ADR 0038, ADR 0070).
+ */
+export function thinkingOf(
+  turn: Turn,
+  { working = false }: { working?: boolean } = {},
+): ReasoningRun[] {
+  let runs: ReasoningRun[] | undefined
+  let after: string | undefined
+  for (const part of turn.parts) {
+    if (part.kind === "text" && part.thought) {
+      runs = appendThinking(runs, after, part.thought, true, part.thoughtSpanMs)
+      continue
+    }
+    if (part.kind !== "tools") continue
+    for (const call of part.calls) {
+      if (call.thought) runs = appendThinking(runs, after, call.thought, true, call.thoughtSpanMs)
+      after = call.id
+    }
+  }
+  return appendThinking(
+    runs,
+    after,
+    turn.pendingThought ?? "",
+    true,
+    working ? undefined : watchedSpan(turn.thoughtAt),
+  )
 }
 
 /**

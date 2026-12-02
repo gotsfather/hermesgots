@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import {
+  anchoredKept,
   appendThinking,
   carrySpans,
   closeRun,
@@ -13,10 +14,12 @@ import {
   placeThinking,
   replyFacts,
   runsOf,
+  runsWithSpans,
   statusLineOf,
   threadLineOf,
   thinkingLabel,
   thinkingRows,
+  watchedSpan,
 } from "../src/lib/thinking.ts"
 
 const source = (path) =>
@@ -63,6 +66,86 @@ test("the same anchor keeps growing its run, so a steer or an approval breaks no
     undefined,
     "drawn where it began, not at the top of a second row",
   )
+})
+
+test("a stretch this device watched keeps the span it took on its own run", () => {
+  const once = appendThinking(undefined, undefined, "Weighing it.", true, 12_000)
+  assert.deepEqual(
+    once,
+    [{ text: "Weighing it.", spanMs: 12_000 }],
+    "the run the block opened carries the span it was watched for",
+  )
+  const after = appendThinking(once, "call-1", "Then listing it.", true, 3_000)
+  assert.equal(after.length, 2, "a stretch after a call is a run of its own")
+  assert.equal(after[1].spanMs, 3_000, "with the span that stretch took")
+  assert.equal(after[0].spanMs, 12_000, "and the run above keeps its own")
+  const open = appendThinking(after, "call-2", "Still working.", true)
+  assert.equal(open[2].spanMs, undefined, "a stretch nobody watched carries no span")
+})
+
+test("a stretch that continues a run adds its time, and an unwatched one takes the run's away", () => {
+  const once = appendThinking(undefined, undefined, "Weighing it.", true, 12_000)
+  const twice = appendThinking(once, undefined, "Then listing it.", true, 3_000)
+  assert.equal(twice.length, 1, "no call between them, so one run")
+  assert.equal(twice[0].spanMs, 15_000, "and the run claims both stretches it holds")
+  const unmeasured = appendThinking(twice, undefined, "And more.", true)
+  assert.equal(
+    unmeasured[0].spanMs,
+    undefined,
+    "a stretch nobody watched takes the whole run's span: a sum over it would claim less",
+  )
+})
+
+test("the runs a reply draws are the transcript's with this device's spans, else the ones it kept", () => {
+  const kept = [
+    { text: "Weighing it.", spanMs: 12_000 },
+    { text: "Then listing it.", afterToolId: "call-1", spanMs: 3_000 },
+  ]
+  assert.deepEqual(
+    runsWithSpans([{ text: "Weighing it." }], kept),
+    [{ text: "Weighing it.", spanMs: 12_000 }],
+    "a transcript run with the same words takes the span this device measured",
+  )
+  assert.deepEqual(
+    runsWithSpans(
+      [{ text: "Then listing it.", afterToolId: "call_host" }],
+      [{ text: "Then listing it.", afterToolId: "call_stream", spanMs: 3_000 }],
+    ),
+    [{ text: "Then listing it.", afterToolId: "call_host", spanMs: 3_000 }],
+    "an anchor a stream named and a transcript did not is still the same stretch by its words",
+  )
+  assert.deepEqual(
+    runsWithSpans([], kept),
+    kept,
+    "a transcript with no runs of its own draws the kept ones",
+  )
+  assert.equal(runsWithSpans(undefined, undefined), undefined, "nothing either way")
+})
+
+test("a kept run anchored to a call the reply does not draw loses that anchor", () => {
+  const kept = [
+    { text: "Weighing it.", afterToolId: "live-0-2", spanMs: 12_000 },
+    { text: "Then listing it.", afterToolId: "call_9f", spanMs: 3_000 },
+  ]
+  assert.deepEqual(
+    anchoredKept(kept, new Set(["live-0-2"])),
+    [
+      { text: "Weighing it.", afterToolId: "live-0-2", spanMs: 12_000 },
+      { text: "Then listing it.", spanMs: 3_000 },
+    ],
+    "the call this reply draws keeps its stretch; the one it never drew leaves it unanchored",
+  )
+})
+
+test("a span is a stretch's first delta to its last, never less than nothing", () => {
+  assert.equal(watchedSpan({ firstAt: 1_000, lastAt: 13_000 }), 12_000, "first delta to last")
+  assert.equal(watchedSpan({ firstAt: 5_000, lastAt: 5_000 }), 0, "one delta is no time at all")
+  assert.equal(
+    watchedSpan({ firstAt: 5_000, lastAt: 4_000 }),
+    0,
+    "a clock that went backwards claims none of it",
+  )
+  assert.equal(watchedSpan(undefined), undefined, "nothing watched, nothing measured")
 })
 
 test("nothing empty is ever a run", () => {

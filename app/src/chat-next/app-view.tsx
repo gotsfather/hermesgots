@@ -134,12 +134,13 @@ export function AppThreadView({
   inFlight,
   composer,
   stats,
+  thinking,
   send,
 }: ThreadViewProps) {
   const { chatId, blank, code } = useContext(ChatOf)
   const messages = useMemo(
-    () => messagesOf(chatId, turns, { streaming, inFlight, stats, origin }),
-    [chatId, turns, streaming, inFlight, stats, origin],
+    () => messagesOf(chatId, turns, { streaming, inFlight, stats, thinking, origin }),
+    [chatId, turns, streaming, inFlight, stats, thinking, origin],
   )
   const held = useMemo(
     () => (unsent?.items ?? []).map((row) => heldMessage(chatId, row)),

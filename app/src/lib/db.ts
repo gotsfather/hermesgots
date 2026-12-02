@@ -1125,6 +1125,14 @@ export interface SessionState {
   /** What the turns this device watched cost, by the id of the row that opened each. */
   stats?: Record<string, MessageStats>
   /**
+   * The thinking the turns this device watched thought, by the id of the row that opened each: the
+   * runs as they arrived, each with the span this device measured. A transcript carries no timings,
+   * and a host may keep none of the words either, so this is what a thread reopened on this device
+   * draws its thought rows from (ADR 0038). Never synced, and only the newest turns are held: the
+   * record is written whole on every flush.
+   */
+  thinking?: Record<string, ReasoningRun[]>
+  /**
    * What a run this device followed failed with, by the id of the row that opened the turn: the
    * host's own account of it — a provider refusing the key, a usage limit reached — which its
    * transcript notice does not carry. Kept on the device so a thread reopened on this one still

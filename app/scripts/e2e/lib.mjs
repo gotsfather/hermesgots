@@ -734,39 +734,37 @@ function helpers(page) {
       return page.evaluate(async (id) => {
         const { db, getMessages } = await import("/src/lib/db.ts")
         const { readRows } = await import("/src/chat-next/store.ts")
-        const { foldTurns } = await import("/src/chat-next/fold.ts")
+        const { foldTurns, thinkingOf } = await import("/src/chat-next/fold.ts")
+        const { anchoredKept, runsWithSpans } = await import("/src/lib/thinking.ts")
+        /** Runs as a flow compares them: a field the app left absent is `null` here. */
+        const readRuns = (runs) =>
+          (runs ?? []).map((run) => ({
+            text: run.text,
+            afterToolId: run.afterToolId ?? null,
+            spanMs: run.spanMs ?? null,
+          }))
         const session = (await db.conversations.get(id))?.hermesSessionId
         // The turn this device is following, while it is still being written: its words and its
         // thinking in the order they arrived, a stretch of thinking riding the part it introduced.
         const writing = session ? (await db.sessionStates.get(session))?.live?.turn : undefined
         if (writing && !writing.done && !writing.failed) {
           const words = []
-          const thoughts = []
-          // The call a stretch of thinking followed: a run's id is the call it came after, so two
-          // stretches either side of a call are two runs and the thread can tell them apart.
-          let after
           let tools = 0
-          const thought = (text) => thoughts.push({ text, afterToolId: after ?? null })
           for (const part of writing.parts) {
             if (part.kind === "text") {
-              if (part.thought) thought(part.thought)
               if (part.text) words.push(part.text)
-            } else if (part.kind === "tools") {
-              for (const call of part.calls) {
-                if (call.thought) thought(call.thought)
-                tools += 1
-                after = call.id
-              }
-            }
+            } else if (part.kind === "tools") tools += part.calls.length
           }
-          if (writing.pendingThought) thought(writing.pendingThought)
+          // The app's own rule, read here rather than restated: a stretch a call or the answer has
+          // closed carries the span this device watched it take, and the one still arriving none.
+          const runs = thinkingOf(writing, { working: true })
           const content = words.join("\n\n")
           return {
             status: "streaming",
             length: content.length,
             content,
-            reasoning: thoughts.map((one) => one.text).join("\n\n"),
-            runs: thoughts.map((one) => ({ ...one, spanMs: null })),
+            reasoning: runs.map((one) => one.text).join("\n\n"),
+            runs: readRuns(runs),
             tools,
           }
         }
@@ -775,18 +773,25 @@ function helpers(page) {
           const turn = foldTurns(rows).at(-1)
           if (!turn) return null
           const words = turn.parts.flatMap((part) => (part.kind === "text" ? [part.text] : []))
-          const thoughts = turn.parts.flatMap((part) =>
-            part.kind === "text" && part.thought ? [part.thought] : [],
+          const record = await db.sessionStates.get(session)
+          // The thinking this device watched, kept beside the row that opened the turn: the flows'
+          // own reload leg reads the number the live runs wrote from here (ADR 0038).
+          const kept = turn.row === undefined ? undefined : record?.thinking?.[turn.row]
+          // The app's own rules, as the thread draws them: a live stretch names the call the stream
+          // broke it on, which a transcript's own calls may not answer.
+          const held = thinkingOf(turn)
+          const calls = new Set(
+            turn.parts.flatMap((part) => (part.kind === "tools" ? part.calls.map((call) => call.id) : [])),
           )
-          const live = (await db.sessionStates.get(session))?.live
+          const runs = held.length
+            ? runsWithSpans(held, kept)
+            : (anchoredKept(kept, calls) ?? [])
           return {
-            status: turn.failed ? "error" : live || !turn.done ? "streaming" : "done",
+            status: turn.failed ? "error" : record?.live || !turn.done ? "streaming" : "done",
             length: words.join("\n\n").length,
             content: words.join("\n\n"),
-            reasoning: [...thoughts, ...(turn.pendingThought ? [turn.pendingThought] : [])].join(
-              "\n\n",
-            ),
-            runs: thoughts.map((thought) => ({ text: thought, afterToolId: null, spanMs: null })),
+            reasoning: runs.map((one) => one.text).join("\n\n"),
+            runs: readRuns(runs),
             tools: turn.parts.reduce(
               (count, part) => count + (part.kind === "tools" ? part.calls.length : 0),
               0,
