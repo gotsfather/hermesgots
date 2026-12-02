@@ -116,7 +116,7 @@ They are listed so the next person knows the surface exists before writing anoth
 `bot-coding-tab` (290), `bot-dictation-tab` (1052), `bot-llm-providers-tab` (974), `skills-tab` (322),
 `mcps-tab` (1524) — a bot's settings pages. `project-settings` (518), `new-project` (355),
 `project-usage` (265), `new-session` (151), `conversation-list` (770), `library` (299),
-`list-foot` (219), `compare` (586), `research` (435), `network-log` (162), `feedback` (112),
+`list-foot` (219), `compare` (586), `research-view/common` (467), `network-log` (162), `feedback` (112),
 `canvas-consent` (403), `device-state` (133), `app-shell` (273), `pane-transition` (100),
 `break-reminder-provider` (244), `keyboard-shortcuts` (36), `skill-detail-sheet` (241),
 `prompt-library-sheet` (211), `link-bots` (196), `account-settings` (490), `community-settings` (107),
