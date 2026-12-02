@@ -1807,9 +1807,10 @@ def _batch_members(raw: Any) -> List[str]:
 def remember_agent(path: Path, subagent_id: str, agent_id: str) -> None:
     """Keeps the id core knows a running subagent by, against the session id the app has.
 
-    Hermes fires ``subagent_start`` with both (``tools/delegate_tool.py:332-338``): the child's
-    session id, which is what ``GET sessions/{id}/agents`` lists and what a card's Stop is given, and
-    core's own ``sa-…`` id, which is what its registry — and so its stop — is keyed by.
+    Hermes fires ``subagent_start`` with both (``agent/subagents/spawn.py`` on Hermes main,
+    ``tools/delegate_tool.py`` on the latest release): the child's session id, which is what
+    ``GET sessions/{id}/agents`` lists and what a card's Stop is given, and core's own ``sa-…`` id,
+    which is what its registry — and so its stop — is keyed by.
     """
     conn = connect(path)
     try:

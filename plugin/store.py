@@ -116,8 +116,11 @@ logger = logging.getLogger(__name__)
 # 90 keeps where a Gallery canvas came from (`gallery.py`'s `source`) and the version an update
 # wrote in the lane (`canvas_builds.updated_to`): two columns, empty for every row an older store
 # holds. 91 keeps the store version each page came from (`canvas_versions.store_version`), so an
-# undo puts the record's source back with the page it restores.
-SCHEMA_VERSION = 91
+# undo puts the record's source back with the page it restores. 92 keeps a Visit a place mission's
+# own brief and plan (`research_missions.visit`, JSON) and what each of its claims is about
+# (`research_claims.section`, `place_id`, `place_name`, `diets`): empty for every row an older store
+# holds.
+SCHEMA_VERSION = 92
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -683,6 +686,15 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                 conn.execute(f"ALTER TABLE research_sources ADD COLUMN {column} INTEGER")
         claim_columns = {row[1] for row in conn.execute("PRAGMA table_info(research_claims)")}
         for column in ("field", "theme"):
+            if column not in claim_columns:
+                conn.execute(f"ALTER TABLE research_claims ADD COLUMN {column} TEXT")
+        # v92: a visit mission (research.py). `visit` is its confirmed brief and plan as JSON; a
+        # claim carries the section it was read for, the place, venue, dish, area or hotel it is
+        # about (`place_id`, numbered by kind, with the name the researcher gave it) and the diets
+        # its passage was recorded as confirming, as JSON.
+        if "visit" not in mission_columns:
+            conn.execute("ALTER TABLE research_missions ADD COLUMN visit TEXT")
+        for column in ("section", "place_id", "place_name", "diets"):
             if column not in claim_columns:
                 conn.execute(f"ALTER TABLE research_claims ADD COLUMN {column} TEXT")
         # v32: the messages triage sent out of a Main thread, for its Moved markers (moves.py).

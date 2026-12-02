@@ -81,6 +81,7 @@ from . import (
     repos,
     research,
     rooms,
+    routines,
     speech,
     speech_probe,
     sessions,
@@ -678,6 +679,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "version": VERSION,
                 "features": [
                     "cron_runs",
+                    # A routine's name, prompt, schedule, delivery and skills written back through
+                    # this host's cron store (`routines.py`). Advertised apart from `cron_runs`: an
+                    # app on an older plugin hides Edit rather than offering a control that can
+                    # only fail, while its list and its runs still read.
+                    routines.FEATURE,
                     "chats",
                     *rooms_features,
                     *general_features,
@@ -812,6 +818,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "research_compare",
                     "research_verify",
                     "research_literature",
+                    "research_visit",
                     "meetings",
                     "meetings_ask",
                     # A take spoken into the charm is filed on this host (takes.py), which must
@@ -905,6 +912,36 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except ImportError:
             return _error(web, "This Hermes version has no cron execution ledger.", 501)
         return web.json_response({"object": "cron_runs", "jobs": jobs})
+
+    async def edit_routine(request: "web.Request") -> "web.Response":
+        """POST ``cron/jobs/{job_id}``: a routine's settings, the door a browser can take.
+
+        Hermes's API server refuses ``PATCH /api/jobs/{id}`` from a browser (its CORS preflight
+        offers GET, POST, DELETE and OPTIONS), so the app changes a routine here; the module writes
+        the same five fields through Hermes's own cron store, which is what the PATCH would have
+        done. A body it doesn't understand is a 400 naming the rule, a job the store doesn't hold is
+        a 404, and a host with no cron store to import is a 501.
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            body = await request.json()
+        except ValueError:
+            return _error(web, "Body must be JSON", 400)
+        if not isinstance(body, dict):
+            return _error(web, "Body must be an object", 400)
+        try:
+            job = await asyncio.to_thread(
+                routines.update, request.match_info["job_id"], body
+            )
+        except ImportError:
+            return _error(web, "This Hermes version has no cron job store.", 501)
+        except ValueError as error:
+            return _error(web, str(error), 400)
+        if job is None:
+            return _error(web, "No such routine.", 404)
+        return web.json_response({"job": job})
 
     async def label_session(request: "web.Request") -> "web.Response":
         """Answers with the API server's own source, and touches nothing.
@@ -3157,6 +3194,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/rooms/{{room_id}}/attachment/url", sign_room_attachment)
     app.router.add_get(f"{PREFIX}/rooms/{{room_id}}/attachment/{{attachment_id}}", serve_room_attachment)
     app.router.add_get(f"{PREFIX}/cron/runs", cron_runs)
+    # A routine's settings, written the way the app can: a browser can't send Hermes's PATCH.
+    app.router.add_post(f"{PREFIX}/cron/jobs/{{job_id}}", edit_routine)
     app.router.add_get(f"{PREFIX}/projects", list_projects)
     app.router.add_post(f"{PREFIX}/projects", create_project)
     app.router.add_post(f"{PREFIX}/projects/{{project_id}}", edit_project)

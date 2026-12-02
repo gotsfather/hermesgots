@@ -14,6 +14,7 @@ import { connectionKey } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { onWake } from "@/lib/wake"
 import { syncsAccount, type SyncTrigger } from "@/lib/sync-scope"
+import { heldBack, pullWindow } from "@/lib/sync-window"
 import { within } from "@/lib/within"
 import {
   getDoc,
@@ -167,6 +168,11 @@ export interface SyncState {
   syncedAt?: number
   /** By profile id; missing until the bot's server has answered. */
   chatStores: Record<string, ChatStore>
+  /**
+   * By profile id: how many of a bot's code sessions the merge left on its host until the reader asks
+   * for them, so a screen can offer the press without asking the host.
+   */
+  heldChats: Record<string, number>
   /** Why the last registry read failed, if it did. */
   registryError?: string
 }
@@ -178,6 +184,7 @@ let state: SyncState = {
   syncingChats: false,
   syncingAccount: false,
   chatStores: {},
+  heldChats: {},
 }
 const stateSignal = createSignal()
 
@@ -394,11 +401,15 @@ export async function signOut() {
   sessionKey = undefined
   remoteVault = null
   await db.vault.clear()
+  // What the last account's merges held is not the next account's: the counts and the windows this
+  // launch opened go with the session they were read for.
+  openedWindows.clear()
   setState({
     account: { status: "signed-out" },
     vault: "unknown",
     passkeys: false,
     error: undefined,
+    heldChats: {},
   })
 }
 
@@ -827,6 +838,12 @@ let syncedFingerprint = ""
 /** The merges still out, so a pass that takes over for one more doesn't ask a bot twice. */
 const merging = new Map<string, Promise<Awaited<ReturnType<typeof mergePluginChats>>>>()
 
+/**
+ * The bots whose window the reader has opened: their merges apply every code session, however old.
+ * Remembered for this launch only, because what the press brought in is on the device from then on.
+ */
+const openedWindows = new Set<string>()
+
 /** What a request covers: the chat lists, and the account documents too. */
 interface SyncAsk {
   chats: boolean
@@ -1036,14 +1053,36 @@ async function markHeard(profiles: Profile[]) {
     .modify({ seenAt: now })
 }
 
-/** Applies one bot's answer: its rows and tombstones. */
+/**
+ * Applies one bot's answer: the rows the window keeps, then its tombstones. A device that has just
+ * signed in to a long account must not fill with its oldest sessions first.
+ */
 async function applyChatList(
   profile: Profile,
   result: Awaited<ReturnType<typeof mergePluginChats>>,
 ) {
   if (!result) return
-  await applyChats(profile.id, mergeDocs(result.merged, result.local).pull)
+  const pull = mergeDocs(result.merged, result.local).pull
+  const now = Date.now()
+  const open = openedWindows.has(profile.id)
+  // Asked only about the records the rule would otherwise hold: a primary-key read over the bot's
+  // whole store on every merge would be the cost this change exists to remove, on the read side.
+  const candidates = pull.filter(([id, entry]) => heldBack(id, entry, { now, open }))
+  const known = candidates.length
+    ? new Set(
+        await db.conversations
+          .where("id")
+          .anyOf(candidates.map(([id]) => id))
+          .primaryKeys(),
+      )
+    : undefined
+  const { apply, held } = pullWindow(pull, { now, open, known })
+  await applyChats(profile.id, apply)
   await settleChatTombstones(profile.id, result.merged)
+  // What waits is the screen's to offer: written only when it moved, so a pass that held the same
+  // count wakes no list.
+  if ((state.heldChats[profile.id] ?? 0) !== held)
+    setState({ heldChats: { ...state.heldChats, [profile.id]: held } })
 }
 
 /** The account documents: what every device shares, and the registry that names its bots. */
@@ -1100,6 +1139,17 @@ export async function refreshBots() {
  */
 export function syncChatsOf(botIds: string[]): Promise<void> {
   return requestSync({ chats: true, account: false }, undefined, new Set(botIds))
+}
+
+/**
+ * Opens the window for these bots and merges them again: the sessions the merge held are still on
+ * their hosts, and the merge is what writes them. Answers whether every one of them did — a host that
+ * is away answers nothing, and its rows stay where they were.
+ */
+export async function loadOlderChats(botIds: string[]): Promise<boolean> {
+  for (const id of botIds) openedWindows.add(id)
+  await requestSync({ chats: true, account: false }, undefined, new Set(botIds))
+  return botIds.every((id) => state.chatStores[id] === "plugin")
 }
 
 /** A whole sync: the account documents and the chat lists, for a change made here, a sign-in, or

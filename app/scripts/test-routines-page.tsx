@@ -33,19 +33,29 @@ import {
   mount,
   path,
   seedSettings,
+  settle,
   text,
   until,
   wordsOf,
 } from "./component-kit.tsx"
+import { spyToaster } from "./toaster-spy.ts"
 
 const BOT_A = botProfile("routine-a", { id: "bot-a", name: "Mainly", hermesProfile: "default" })
 const BOT_B = botProfile("routine-b", { id: "bot-b", name: "Otherly", hermesProfile: "other" })
 /** A bot whose jobs cover the four states the pills filter by. */
 const BOT_C = botProfile("routine-c", { id: "bot-c", name: "Stately", hermesProfile: "states" })
+/** A bot whose one job the host stores with no name of its own. */
+const BOT_D = botProfile("routine-d", { id: "bot-d", name: "Nameless", hermesProfile: "nameless" })
+/** A bot whose host has no cron at all: it refuses every read of `/api/jobs`. */
+const BOT_E = botProfile("routine-e", { id: "bot-e", name: "Cronless", hermesProfile: "cronless" })
+/** A bot whose host has cron and no routines: the empty list is the one that offers to fill it. */
+const BOT_F = botProfile("routine-f", { id: "bot-f", name: "Emptily", hermesProfile: "empty" })
 
 interface Host {
   jobs: unknown[]
   runs: Record<string, unknown[]>
+  /** The status a host that cannot serve cron answers `/api/jobs` with. */
+  refuses?: number
 }
 
 /** What each bot's Host answers: one job, and one run of it. */
@@ -117,12 +127,27 @@ const HOSTS: Record<string, Host> = {
     ],
     runs: {},
   },
+  // A job the host stores with no name of its own: its card is named by the id it is stored under.
+  "routine-d.test": {
+    jobs: [{ id: "job-nameless", schedule_display: "Every day at 8:00", enabled: true }],
+    runs: {},
+  },
+  // A host whose cron the reader's server does not have: `/api/jobs` is refused with a 501.
+  "routine-e.test": { jobs: [], runs: {}, refuses: 501 },
+  // A host with cron and nothing scheduled in it: an empty list is a list to fill, not a refusal.
+  "routine-f.test": { jobs: [], runs: {} },
 }
 
 async function seed({
   published = false,
   bots = [BOT_A, BOT_B],
-}: { published?: boolean; bots?: (typeof BOT_A)[] } = {}) {
+  deleteRefuses = "",
+}: {
+  published?: boolean
+  bots?: (typeof BOT_A)[]
+  /** The sentence a host refuses a delete with, where it refuses one. */
+  deleteRefuses?: string
+} = {}) {
   // The active bot is the one the page is *not* opened for, so the root address has to read it.
   // A page of a bot's, whose way back is its Side Chat List: Bot Chat v1's screen (ADR 0182).
   await seedSettings({ developer: true, activeProfileId: BOT_B.id, botChatV1: true })
@@ -131,16 +156,35 @@ async function seed({
   await db.conversations.clear()
   await db.messages.clear()
   if (published) await db.conversations.put(RUN_ROW)
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  /** The writes the page made, and the jobs a delete took, so the read after one sees them gone. */
+  const writes: { method: string; path: string }[] = []
+  const removed = new Set<string>()
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     const host = HOSTS[url.host]
-    if (url.pathname.endsWith("/api/jobs")) return json({ jobs: host?.jobs ?? [] })
+    const method = init?.method ?? "GET"
+    const deleted = url.pathname.match(/\/api\/jobs\/([^/]+)$/)
+    if (deleted && method === "DELETE") {
+      writes.push({ method, path: url.pathname })
+      if (deleteRefuses) return json({ error: deleteRefuses }, 400)
+      removed.add(deleted[1])
+      return json({ ok: true })
+    }
+    if (url.pathname.endsWith("/api/jobs"))
+      return host?.refuses
+        ? json({ error: { message: "Cron scheduler is not available." } }, host.refuses)
+        : json({
+            jobs: (host?.jobs ?? []).filter(
+              (job) => !removed.has(String((job as { id?: string }).id)),
+            ),
+          })
     if (url.pathname.endsWith("/plugins/gots/cron/runs"))
       return json({ object: "cron_runs", jobs: host?.runs ?? {} })
     if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features: [] })
     if (url.pathname.endsWith("/capabilities")) return json({ features: {} })
     return json({})
   }) as typeof fetch
+  return writes
 }
 
 /**
@@ -167,6 +211,7 @@ const routinesScreen = (profileId: string) => (
     <Path />
     <Routes>
       <Route path="b/:profileId/routines" element={<RoutinesPage />} />
+      <Route path="b/:profileId/routines/:jobId" element={<p data-routine />} />
       <Route path="b/:profileId/sidechats" element={<p data-list />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
@@ -201,6 +246,37 @@ test("a bot's routines draw its jobs and their runs, and no other bot's", async 
     assert.ok(bar, "its run, as the bar the page draws")
     assert.ok(!text().includes("Night audit"), "another bot's routine is not on this page")
     assert.ok(!find('button[aria-label^="Failed, "]'), "and neither is another bot's run")
+  })
+})
+
+test("a job the host stores with no name is drawn by the id it is stored under", async () => {
+  await seed({ bots: [BOT_D] })
+  await mount(routinesScreen(BOT_D.id), async () => {
+    await until(async () => Boolean(find('[aria-label="job-nameless"]')), "the nameless job's card")
+    assert.deepEqual(jobNames(), ["job-nameless"], "the heading is the id the host stores it under")
+    assert.ok(
+      find('[aria-label="job-nameless options"]'),
+      "and the card's options are named by the same word",
+    )
+    // A control that acts on the job names it by the same word, in the words it says.
+    const said: string[] = []
+    const toaster = spyToaster(said)
+    try {
+      await click(find('[aria-label="job-nameless options"]'))
+      const run = () =>
+        findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Run now") ?? null
+      await until(async () => Boolean(run()), "the card's options")
+      await click(run())
+      await until(async () => said.length > 0, "the words the control said")
+      assert.deepEqual(
+        said,
+        ["Started “job-nameless”"],
+        "and nothing is invented in a name's place",
+      )
+    } finally {
+      toaster.restore()
+    }
+    await settle()
   })
 })
 
@@ -258,6 +334,25 @@ test("a filter with no jobs says so in the page's own words", async () => {
     await click(pill("Healthy"))
     assert.deepEqual(jobNames(), ["Morning watch"], "the healthy pill keeps the one job")
     absentText("p", "No healthy routines.")
+  })
+})
+
+test("a host with no cron says so in the page's own words", async () => {
+  await seed({ bots: [BOT_E] })
+  await mount(routinesScreen(BOT_E.id), async () => {
+    await until(
+      async () => text().includes("Cron isn't available on this Hermes server."),
+      "the page's sentence",
+    )
+    assert.ok(
+      findText("p", "Cron isn't available on this Hermes server."),
+      "the refusal is drawn where the jobs would be",
+    )
+    assert.ok(
+      !text().includes("Cron scheduler is not available."),
+      "and the page says it, not the host's own words",
+    )
+    assert.deepEqual(jobNames(), [], "with no routine drawn under it")
   })
 })
 
@@ -425,3 +520,89 @@ test(
     )
   }),
 )
+
+/**
+ * The list can make a routine: the bar's New control opens the screen the card's Edit opens, with
+ * nothing in it, and a bot with no routines at all offers the same move where its empty list is.
+ */
+test("the list's New control opens the create screen", async () => {
+  await seed()
+  await mount(routinesScreen(BOT_A.id), async () => {
+    await until(async () => Boolean(find('[aria-label="New routine"]')), "the bar's New control")
+    await click(find('[aria-label="New routine"]'))
+    await until(async () => path() === `/b/${BOT_A.id}/routines/new`, "the create address")
+    assert.ok(find("[data-routine]"), "the screen a routine's own address draws")
+  })
+})
+
+test("an empty list offers the one action that fills it", async () => {
+  await seed({ bots: [BOT_F] })
+  await mount(routinesScreen(BOT_F.id), async () => {
+    await until(async () => text().includes("No routines yet."), "the empty list's sentence")
+    const offer = findAll("button").find((one) => wordsOf(one) === "New routine")
+    assert.ok(offer, "the action that fills it")
+    await click(offer)
+    await until(async () => path() === `/b/${BOT_F.id}/routines/new`, "the create address")
+  })
+})
+
+/**
+ * Delete: the card's options ask first, in the app's one destructive confirmation, and the write is
+ * the official `DELETE /api/jobs/<id>` — a verb a browser may send. The card goes with the answer,
+ * and a refusal stays where the reader is looking rather than disappearing into a toast.
+ */
+test("deleting a routine asks first and takes its card away", async () => {
+  const writes = await seed()
+  await mount(routinesScreen(BOT_A.id), async () => {
+    const said: string[] = []
+    spyToaster(said)
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the routine's card")
+    await click(find('[aria-label="Morning watch options"]'))
+    const remove = () =>
+      findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Delete") ?? null
+    await until(async () => Boolean(remove()), "the card's Delete")
+    await click(remove())
+
+    await until(async () => text().includes("Delete this routine?"), "the confirmation")
+    assert.ok(text().includes("Morning watch"), "naming the routine it takes")
+    // Cancel writes nothing at all.
+    const cancel = findAll("button").find((one) => wordsOf(one) === "Cancel") ?? null
+    await click(cancel)
+    await settle()
+    assert.equal(writes.length, 0, "a cancelled delete writes nothing")
+
+    await click(find('[aria-label="Morning watch options"]'))
+    await until(async () => Boolean(remove()), "the card's Delete again")
+    await click(remove())
+    await until(async () => text().includes("Delete this routine?"), "the confirmation again")
+    const confirm = findAll("button").find((one) => wordsOf(one) === "Delete routine") ?? null
+    await click(confirm)
+
+    await until(async () => writes.length > 0, "the delete's request")
+    assert.deepEqual(writes[0], { method: "DELETE", path: "/api/jobs/job-morning" })
+    await until(async () => !findText("h3", "Morning watch"), "the card gone")
+    assert.ok(said.includes("Deleted “Morning watch”"), "said once, where the card was")
+  })
+})
+
+test("a delete the host refuses stays in the dialog", async () => {
+  const writes = await seed({ deleteRefuses: "The routine is running right now." })
+  await mount(routinesScreen(BOT_A.id), async () => {
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the routine's card")
+    await click(find('[aria-label="Morning watch options"]'))
+    const remove = () =>
+      findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Delete") ?? null
+    await until(async () => Boolean(remove()), "the card's Delete")
+    await click(remove())
+    await until(async () => text().includes("Delete this routine?"), "the confirmation")
+    const confirm = findAll("button").find((one) => wordsOf(one) === "Delete routine") ?? null
+    await click(confirm)
+
+    await until(async () => writes.length > 0, "the delete's request")
+    await until(
+      async () => text().includes("The routine is running right now."),
+      "the host's own sentence, in the dialog",
+    )
+    assert.ok(findText("h3", "Morning watch"), "the card stays, because the routine did")
+  })
+})

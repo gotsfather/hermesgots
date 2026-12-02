@@ -214,10 +214,10 @@ website() {
 }
 
 ci() {
-  # The release decision's own logic — the one part of the release flow with something to test. It is
-  # reached from any pull request that touches the CI, so a release check can't break unnoticed
-  # between releases.
-  gate node --test .github/scripts/release.test.mjs
+  # Every `*.test.mjs` beside these scripts, found by name, so a new one is gated the day it lands.
+  # `--experimental-strip-types` is the app's own convention (its `test:unit` passes it): these tests
+  # import the app's `.ts` version grammar, which a runner older than Node 22.18 refuses without it.
+  gate node --experimental-strip-types --test '.github/scripts/**/*.test.mjs'
 }
 
 # An area's durations are recorded in the subshell that ran it, so its report is printed there on the

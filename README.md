@@ -127,6 +127,40 @@ pnpm dev       # Vite dev server on :5173
 
 ---
 
+## FAQ
+
+<details>
+<summary><b>How does sync keep my data private?</b></summary>
+<br>
+
+https://github.com/user-attachments/assets/3afac989-dc10-421e-9e1b-0092dd8d5d91
+
+Your device makes the encryption key, and only your passkey or recovery code can unlock it. Your bot list, settings and saved prompts are sealed with that key before they leave the device, so the sync server stores data it cannot read. When you link a bot, its host seals the bot's address and API key to a public key from your account, so only your devices can open them.
+
+Your chats never pass through the sync server. The chat list lives on your own Hermes host, and the messages come straight from Hermes.
+
+The server can still see some things: your GitHub identity, when you sync and how big the sealed data is, and which hosts are linked to your account. On Android, a notification's title and preview pass through the server and Firebase unencrypted so the phone can show them.
+
+</details>
+
+<details>
+<summary><b>Do I need the sync server?</b></summary>
+<br>
+
+No. Gots works without it on the device you set it up on. You only need it to carry your bot list and settings to a second device.
+
+</details>
+
+<details>
+<summary><b>What happens if I lose my recovery code?</b></summary>
+<br>
+
+A passkey can unlock sync instead, if you added one (the Android app unlocks with the recovery code only). If you have neither, nobody can open your synced data, us included. Your chats are safe, though, because they live on your Hermes host and not on the sync server.
+
+</details>
+
+---
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

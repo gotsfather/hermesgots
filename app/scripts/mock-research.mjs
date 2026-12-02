@@ -523,9 +523,10 @@ const VISIT_CLAIMS = [
   vclaim("c14", "s5", "food", "Its meat is certified halal by the regional board.", "All our meat is certified halal by the Red Sea Halal Board.", { place: "w1", diet: ["halal"] }),
   vclaim("c15", "s6", "food", "Koshary El Corniche is a cheap, busy koshari shop.", "Koshary El Corniche is the busiest koshari counter on the seafront, and cheap.", { place: "w2" }),
   vclaim("c16", "s6", "food", "Its owner says everything served is halal.", "The owner told us everything they serve is halal; there is no alcohol on the menu.", { place: "w2", diet: ["halal"] }),
+  vclaim("c31", "s6", "food", "Its koshari is vegan, cooked without butter or ghee.", "The koshari here is vegan: no butter, no ghee, just oil.", { place: "w2", diet: ["vegan", "vegetarian"] }),
   vclaim("c17", "s7", "food", "Sakkala Grill House is a family grill locals recommend.", "Sakkala Grill House is where we take family, proper kofta and grilled chicken.", { place: "w3" }),
   vclaim("c18", "s7", "food", "Forum posters say its meat is halal.", "It's halal, like most places in town that aren't in the hotels.", { place: "w3", diet: ["halal"] }),
-  vclaim("c19", "s8", "food", "Reviewers name The Lighthouse as good for seafood by the marina.", "The Lighthouse has great seafood right by the marina.", { place: "w4", diet: ["halal"], confidence: "uncertain" }),
+  vclaim("c19", "s8", "food", "Reviewers name The Lighthouse as good for seafood by the marina.", "The Lighthouse has great seafood right by the marina.", { place: "w4", confidence: "uncertain" }),
   vclaim("c20", "s2", "food", "Koshari, of rice, lentils and pasta under tomato sauce, is Egypt's everyday dish.", "Koshari, a mixture of rice, lentils and macaroni topped with tomato sauce, is a national dish."),
   vclaim("c21", "s2", "food", "Sayadeya is the coast's fish and rice dish.", "Sayadeya, fish served on spiced rice, is a speciality of the coastal towns."),
   vclaim("c22", "s9", "stay", "Sakkala puts you a walk from the marina, the shops and the boats out to the islands.", "Stay in Sakkala to be within walking distance of the marina, the shops and the dive boats.", { place: "a1" }),
@@ -547,7 +548,7 @@ const img = (name, alt) => ({
   page: "",
 })
 
-const VISIT_OUTPUT = {
+export const VISIT_OUTPUT = {
   cover: img("cover", "The Red Sea coast at sunset"),
   glance: [[
     { text: "Hurghada is a resort town on Egypt's Red Sea coast that grew from a small fishing village.", cites: ["c1"] },
@@ -583,7 +584,7 @@ const VISIT_OUTPUT = {
       why: [[{ text: "A protected group of islands with reefs and beaches, reached on a day's boat trip.", cites: ["c8", "c9"] }]],
       history: [],
       practical: [],
-      unconfirmed: true, checked_at: VISIT_DAY,
+      unconfirmed: true, checked_at: 0,
     },
     {
       image: img("quarry", "Ruined columns below desert mountains"), id: "v4", name: "Mons Porphyrites", kind: "Roman quarry", area: "Eastern Desert", group: "reach", travel: "About 2 hours by road",
@@ -616,7 +617,10 @@ const VISIT_OUTPUT = {
     {
       image: img("koshari", "A bowl of koshari"), id: "w2", name: "Koshary El Corniche", area: "Corniche", cuisine: "Egyptian", price: "$",
       why: [[{ text: "The busiest koshari counter on the seafront, and cheap.", cites: ["c15"] }]],
-      diets: [{ diet: "halal", level: "stated", claim: "c16" }],
+      diets: [
+        { diet: "halal", level: "stated", claim: "c16" },
+        { diet: "vegan", level: "reported", claim: "c31" },
+      ],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
@@ -628,14 +632,14 @@ const VISIT_OUTPUT = {
     {
       image: img("seafood", "A plate of prawns and mussels"), id: "w4", name: "The Lighthouse", area: "Marina", cuisine: "Seafood", price: "$$$",
       why: [[{ text: "Seafood by the marina, as reviewers tell it.", cites: ["c19"] }]],
-      diets: [{ diet: "halal", level: "reported", claim: "c19" }],
-      unconfirmed: true, checked_at: VISIT_DAY,
+      diets: [],
+      unconfirmed: true, checked_at: 0,
     },
     {
       image: img("koshari", "A café counter with bread and jam"), id: "w5", name: "Corniche Café", area: "Corniche", cuisine: "Café", price: "$",
       why: [[{ text: "A café locals mention for breakfast, with no page left to check it against.", flagged: true }]],
       diets: [],
-      unconfirmed: true, checked_at: VISIT_DAY,
+      unconfirmed: true, checked_at: 0,
     },
   ],
   areas: [
@@ -672,7 +676,7 @@ const VISIT_OUTPUT = {
       image: img("guesthouse", "A small white house with a blue door"), id: "h3", name: "Dar El Dahar", kind: "Guesthouse", area: "El Dahar", price: "$",
       why: [[{ text: "A family-run guesthouse in the old town that reviewers call good value.", cites: ["c30"] }]],
       practical: [],
-      unconfirmed: true, checked_at: VISIT_DAY,
+      unconfirmed: true, checked_at: 0,
     },
   ],
   checked_at: VISIT_DAY,
@@ -1128,19 +1132,24 @@ function visitRead(m, note) {
   })
 }
 
+/** research.py's rule: listed only where every diet asked for is confirmed, showing those diets alone. */
+export function listedVenues(venues, diets) {
+  const meets = (venue) => diets.every((diet) => venue.diets.some((d) => d.diet === diet))
+  const asked = (venue) => ({ ...venue, diets: venue.diets.filter((d) => diets.includes(d.diet)) })
+  return venues.filter(meets).map(asked)
+}
+
 function writeVisit(m, note) {
   const covers = m.visit.covers
   const full = VISIT_OUTPUT
-  const diets = m.visit.diets
   const day = (rows) => (m.visit.day_trips ? rows : rows.filter((p) => p.group === "city"))
-  const meets = (venue) => diets.every((diet) => venue.diets.some((d) => d.diet === diet))
-  const venues = diets.length ? full.venues.filter(meets) : full.venues
+  const venues = listedVenues(full.venues, m.visit.diets)
   const parts = [
     { cover: full.cover, glance: full.glance, centre: [], history: [], places: [], dishes: [], venues: [], hidden: 0, areas: [], stays: [] },
     ...(covers.includes("centre") ? [{ centre: full.centre }] : []),
     ...(covers.includes("places") ? [{ history: full.history, places: day(full.places) }] : []),
     ...(covers.includes("food")
-      ? [{ dishes: full.dishes, venues, hidden: diets.length ? full.venues.length - venues.length : 0 }]
+      ? [{ dishes: full.dishes, venues, hidden: full.venues.length - venues.length }]
       : []),
     ...(covers.includes("stay")
       ? [{ areas: full.areas, stays: m.visit.stay_kinds.includes("hotel") ? full.stays : [] }]

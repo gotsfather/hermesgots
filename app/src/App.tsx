@@ -54,6 +54,7 @@ const MissionPage = lazy(() =>
 const RoutinesPage = lazy(() =>
   import("@/routes/routines").then((m) => ({ default: m.RoutinesPage })),
 )
+const RoutinePage = lazy(() => import("@/routes/routine").then((m) => ({ default: m.RoutinePage })))
 /** The address the sidebar's row used to open: the active bot's routines, in its place. */
 const RoutinesHome = lazy(() =>
   import("@/routes/routines").then((m) => ({ default: m.RoutinesHome })),
@@ -169,6 +170,7 @@ export function AppRoutes() {
         <Route path="b/:profileId/routines" element={<RoutinesPage />} />
         {/* The app's one list of every enabled bot's chats and rooms. */}
         <Route path="chat" element={<ChatsPage />} />
+        <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
         {/* A room that does not exist yet: its first send makes it (ADR 0125). */}
         <Route path="new-room" element={<NewRoomScreen slot="route" />} />

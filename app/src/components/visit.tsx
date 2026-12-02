@@ -370,7 +370,12 @@ function CardFoot({
         {item.checkedAt > 0 && <span>Checked {checkedOn(item.checkedAt)}</span>}
         {credit &&
           (photo?.page ? (
-            <a href={photo.page} target="_blank" rel="noreferrer" className="hover:underline">
+            <a
+              href={photo.page}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 items-center rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
               Photo: {credit}
             </a>
           ) : (

@@ -62,8 +62,15 @@ One sheet per id. Two on a page work the same way, each with its own id.
   /* `allow-discrete` is what lets a closed dialog finish its 250ms exit instead of vanishing: the
      `display` flip waits for the transition, and `overlay` holds it above the page while it goes. */
   transition: display 250ms allow-discrete, overlay 250ms allow-discrete;
+  /* Where the panel sits is not an `[open]` state. A dialog that is closing keeps `display: flex`
+     for the length of that transition, so an alignment declared only while open falls back to the
+     dialog's start on the exit's first frame — the panel stretches to its `max-height` as it
+     leaves, and the drawer jumps from one edge to the other. It lives here, where it holds for the
+     whole way out. */
+  align-items: flex-end;
+  justify-content: center;
 }
-.gots-sheet[open] { display: flex; align-items: flex-end; justify-content: center; }
+.gots-sheet[open] { display: flex; }
 .gots-sheet::backdrop {
   /* Black at 32% is the one colour this control writes as a literal: a scrim mixed from
      --foreground turns white in the dark, and there is no token for "between the page and me". */
@@ -212,8 +219,9 @@ One sheet per id. Two on a page work the same way, each with its own id.
 
 @media (min-width: 1024px) {
   /* The same sheet, from 1024px, is the app's side drawer: full height against the window's right
-     edge, a third of the viewport wide, rounded where it faces the page. */
-  .gots-sheet[open] { align-items: stretch; justify-content: flex-end; }
+     edge, a third of the viewport wide, rounded where it faces the page. Alignment sits on the
+     dialog, not on `[open]`, so the drawer leaves from the edge it rests against. */
+  .gots-sheet { align-items: stretch; justify-content: flex-end; }
   .gots-sheet__panel {
     --gots-sheet-enter: translateX(100%);
     width: clamp(412px, 33.33vw, 549px);

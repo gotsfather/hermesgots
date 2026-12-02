@@ -1,6 +1,3 @@
-// The release decision's behaviour, driven through the function the workflow calls: what a date
-// needs to be cut, what each refusal says, and what the release notes carry.
-//
 //   node --test .github/scripts/release.test.mjs      (from the repository root)
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
@@ -9,13 +6,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
-import {
-  decideRelease,
-  previousRelease,
-  releaseTags,
-  shippedPaths,
-  versionOrder,
-} from "./release.mjs"
+import { compareVersions, versionParts } from "../../app/src/lib/version-compare.ts"
+import { decideRelease, previousRelease, releaseTags, shippedPaths } from "./release.mjs"
 
 const SCRIPT = fileURLToPath(new URL("./release.mjs", import.meta.url))
 
@@ -92,6 +84,34 @@ describe("the release decision", () => {
     )
     assert.equal(decision.ok, false)
     assert.match(decision.reason, /backwards/)
+    assert.match(decision.reason, /older than the one before it/)
+  })
+
+  it("reads a word prerelease the way the app does, not by its trailing number", () => {
+    const forward = decideRelease(
+      state({
+        appVersion: "1.2.3-rc.1",
+        previous: { ...state().previous, appVersion: "1.2.3-beta.5" },
+      }),
+    )
+    assert.equal(forward.ok, true, forward.reason)
+
+    const backward = decideRelease(
+      state({
+        appVersion: "1.2.3-beta.5",
+        previous: { ...state().previous, appVersion: "1.2.3-rc.1" },
+      }),
+    )
+    assert.equal(backward.ok, false)
+    assert.match(backward.reason, /backwards/)
+  })
+
+  it("refuses a release whose previous version it cannot read", () => {
+    const decision = decideRelease(
+      state({ previous: { ...state().previous, appVersion: "unknown" } }),
+    )
+    assert.equal(decision.ok, false)
+    assert.match(decision.reason, /can't read/)
   })
 
   it("refuses a version nothing can read, rather than passing the check silently", () => {
@@ -164,10 +184,12 @@ describe("the release decision", () => {
     assert.match(decision.notes, /hermesgots\.dev/)
   })
 
-  it("says the APK version code, so a release page shows what installs over what", () => {
+  it("says the APK installs over any older build, and names no code", () => {
     const decision = decideRelease(state())
     assert.equal(decision.ok, true)
-    assert.match(decision.notes, /version code 20000|version code 20[0-9]{3}/)
+    const row = decision.notes.split("\n").find((line) => line.startsWith("| Android |"))
+    assert.match(row, /installs over any older build/)
+    assert.doesNotMatch(decision.notes, /version code/i)
   })
 })
 
@@ -214,15 +236,32 @@ describe("the tags a release is measured from", () => {
   })
 })
 
-describe("the order versions install in", () => {
-  it("is the order the Android build needs", () => {
-    assert.ok(versionOrder("1.2.4-beta.1") > versionOrder("1.2.3"))
-    assert.ok(versionOrder("1.2.3") > versionOrder("1.2.3-beta.2"))
-    assert.ok(versionOrder("1.2.3-beta.2") > versionOrder("1.2.3-beta.1"))
-    assert.ok(versionOrder("1.2.3-beta.1") > versionOrder("1.2.3-beta"))
-    assert.ok(versionOrder("0.1.0") > versionOrder("0.1.0-beta"))
-    assert.equal(versionOrder("0.1.0-beta"), 10000)
-    assert.equal(versionOrder("nonsense"), null)
+describe("the order versions compare in", () => {
+  const order = (one, other) => compareVersions(one, other)
+
+  it("orders the versions the app's own test orders", () => {
+    assert.ok(order("1.2.4-beta.1", "1.2.3") > 0)
+    assert.equal(order("1.2.3-beta.2", "1.2.3"), -1, "1.2.3-beta.2 < 1.2.3")
+    assert.equal(order("1.2.3", "1.2.4-beta.1"), -1, "1.2.3 < 1.2.4-beta.1")
+    assert.ok(order("1.2.3-beta.2", "1.2.3-beta.1") > 0)
+    assert.ok(order("1.2.3-beta.1", "1.2.3-beta") > 0)
+    assert.ok(order("0.1.0", "0.1.0-beta") > 0)
+    assert.ok(order("1.0.100", "1.0.99") > 0, "compared as numbers, not text")
+    assert.equal(order("0.2.0", "0.2.0"), 0)
+  })
+
+  it("orders word prereleases by the word, not by the number after it", () => {
+    assert.ok(order("1.2.3-rc.1", "1.2.3-beta.5") > 0)
+    assert.equal(order("1.0.0-beta", "1.0.0-beta.2"), -1, "a shorter set is lower")
+    assert.equal(order("1.0.0-alpha", "1.0.0-beta"), -1, "two words are not equal")
+  })
+
+  it("reads a version's parts, and nothing from one that isn't a version", () => {
+    assert.deepEqual(versionParts("0.1.0-beta"), [0, 1, 0])
+    assert.deepEqual(versionParts("v1.2.3"), [1, 2, 3])
+    assert.equal(versionParts("1.2.3.4"), null)
+    assert.equal(versionParts("nonsense"), null)
+    assert.equal(order("nonsense", "1.2.3"), null)
   })
 })
 
@@ -230,7 +269,7 @@ describe("the order versions install in", () => {
  * A throwaway repository: a release at v2026.09.16, a plugin-only release at v2026.09.17, and a plugin
  * bump after it that no date has been cut for yet.
  */
-function repository() {
+function repository({ appVersion = "0.2.0", floor = "0.42.0" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "release-"))
   const run = (...args) => execFileSync(args[0], args.slice(1), { cwd: dir, encoding: "utf8" })
   run("git", "init", "-q")
@@ -238,8 +277,9 @@ function repository() {
   run("git", "config", "user.email", "release@example.com")
   mkdirSync(join(dir, "app/src/lib"), { recursive: true })
   mkdirSync(join(dir, "plugin"), { recursive: true })
-  writeFileSync(join(dir, "app/package.json"), JSON.stringify({ version: "0.2.0" }))
-  writeFileSync(join(dir, "app/src/lib/version.ts"), 'export const MIN_PLUGIN_VERSION = "0.42.0"\n')
+  writeFileSync(join(dir, "app/package.json"), JSON.stringify({ version: appVersion }))
+  if (floor)
+    writeFileSync(join(dir, "app/src/lib/plugin-version.ts"), `export const MIN_PLUGIN_VERSION = "${floor}"\n`)
   const plugin = (version) =>
     writeFileSync(join(dir, "plugin/plugin.yaml"), `version: "${version}"\n`)
   const commit = (pluginVersion) => {
@@ -257,7 +297,7 @@ function repository() {
 
 describe("the CLI", () => {
   it("describes what a release tag moved, and the release before it", () => {
-    const out = execFileSync("node", [SCRIPT, "describe", "--tag", "v2026.09.17"], {
+    const out = execFileSync(process.execPath, ["--experimental-strip-types", SCRIPT, "describe", "--tag", "v2026.09.17"], {
       cwd: repository(),
       encoding: "utf8",
     })
@@ -265,12 +305,53 @@ describe("the CLI", () => {
     assert.match(out, /^previous=v2026\.09\.16$/m)
     assert.match(out, /^app=false$/m)
     assert.match(out, /^plugin=true$/m)
+    assert.match(out, /^app_version=0\.2\.0$/m)
+  })
+
+  it("refuses a tag that moved the app whose version is not a version", () => {
+    let failure
+    try {
+      execFileSync(
+        process.execPath,
+        ["--experimental-strip-types", SCRIPT, "describe", "--tag", "v2026.09.16"],
+        { cwd: repository({ appVersion: "0.2" }), encoding: "utf8" },
+      )
+    } catch (error) {
+      failure = error
+    }
+    assert.equal(failure?.status, 1)
+    assert.match(String(failure?.stderr), /is not a version/)
+  })
+
+  it("still describes a plugin-only tag whose app version is not a version", () => {
+    // No APK is built for a tag that didn't move the app, so its package.json names nothing a release
+    // needs: refusing here would block a plugin release over a file nothing publishes.
+    const out = execFileSync(
+      process.execPath,
+      ["--experimental-strip-types", SCRIPT, "describe", "--tag", "v2026.09.17"],
+      { cwd: repository({ appVersion: "0.2" }), encoding: "utf8" },
+    )
+    assert.match(out, /^app=false$/m)
+    assert.match(out, /^app_version=0\.2$/m)
+  })
+
+  it("refuses to decide when the app's plugin floor cannot be read", () => {
+    let failure
+    try {
+      execFileSync(process.execPath, ["--experimental-strip-types", SCRIPT, "decide", "--date", "2026.09.18"], {
+        cwd: repository({ floor: null }),
+      })
+    } catch (error) {
+      failure = error
+    }
+    assert.equal(failure?.status, 1)
+    assert.match(String(failure?.stderr), /plugin-version\.ts cannot be read/)
   })
 
   it("cuts a date and writes the outputs the workflow reads", () => {
     const dir = repository()
     const outputs = join(dir, "github-output.txt")
-    execFileSync("node", [SCRIPT, "decide", "--date", "2026.09.18"], {
+    execFileSync(process.execPath, ["--experimental-strip-types", SCRIPT, "decide", "--date", "2026.09.18"], {
       cwd: dir,
       encoding: "utf8",
       env: { ...process.env, GITHUB_OUTPUT: outputs },
@@ -285,7 +366,7 @@ describe("the CLI", () => {
   it("fails a date that is already a release, saying so", () => {
     let failure
     try {
-      execFileSync("node", [SCRIPT, "decide", "--date", "2026.09.17"], { cwd: repository() })
+      execFileSync(process.execPath, ["--experimental-strip-types", SCRIPT, "decide", "--date", "2026.09.17"], { cwd: repository() })
     } catch (error) {
       failure = error
     }

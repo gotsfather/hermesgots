@@ -49,6 +49,50 @@ def take_layer_away() -> patch:
     return patch.dict(sys.modules, {"tools": None, "tools.browser_use_cli": None})
 
 
+# Where core keeps its live-subagent registry, in the order the plugin reads them: Hermes main's
+# home first, then the latest release's. A case plants one and halts the other, so a real install on
+# the machine running the suite cannot answer for the home the case did not plant.
+REGISTRY_HOMES = ("agent.subagents.registry", "tools.delegate_tool_registry")
+
+
+def plant_subagent_registry(
+    registry: ModuleType,
+    *,
+    at: str = REGISTRY_HOMES[0],
+    also: Optional[Dict[str, Any]] = None,
+) -> patch:
+    """Core's live-subagent registry planted at one home, with the other home out of reach.
+
+    ``at`` names the home the module stands at — ``agent.subagents.registry`` on Hermes main,
+    ``tools.delegate_tool_registry`` on the latest release — and every package on the way to it is
+    built with it (``agent`` and ``agent.subagents`` for the moved home), so the dotted import the
+    plugin makes lands on this module rather than on whatever the machine has installed. The home
+    not planted is held as ``None`` in ``sys.modules``, which halts an import of it: a developer's
+    real Hermes install must not shadow the fixture. ``also`` plants any further modules the case
+    needs under their dotted names, built into the same tree (the release's
+    ``tools.async_delegation``, say). The returned patch restores every name it touched when it
+    stops, whether the case overwrote one or planted a new one.
+    """
+    planted: Dict[str, Any] = dict(also or {})
+    planted[at] = registry
+    for name in list(planted):
+        parts = name.split(".")
+        for depth in range(1, len(parts)):
+            package = ".".join(parts[:depth])
+            if package not in planted:
+                built = ModuleType(package)
+                built.__path__ = []
+                planted[package] = built
+                if depth > 1:
+                    setattr(planted[".".join(parts[:depth - 1])], parts[depth - 1], built)
+        if len(parts) > 1:
+            setattr(planted[".".join(parts[:-1])], parts[-1], planted[name])
+    for other in REGISTRY_HOMES:
+        if other != at:
+            planted[other] = None
+    return patch.dict(sys.modules, planted)
+
+
 def plant_layer_without_wrapper(engine: bool = True) -> patch:
     """Hermes's browser layer as the generation with no availability wrapper stands: the entry
     point and the engine's own import check (``_harness_site_dir``), which the wrapper only calls.

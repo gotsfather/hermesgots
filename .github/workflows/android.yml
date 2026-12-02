@@ -98,19 +98,8 @@ jobs:
       - name: Firebase config
         if: env.FIREBASE_GOOGLE_SERVICES != ''
         run: |
-          # The secret is the file's JSON, either as is or base64-encoded.
-          out=android/app/google-services.json
-          printf '%s' "$FIREBASE_GOOGLE_SERVICES" | tr -d '\r' > "$RUNNER_TEMP/firebase.raw"
-          if jq -e . "$RUNNER_TEMP/firebase.raw" > /dev/null 2>&1; then
-            cp "$RUNNER_TEMP/firebase.raw" "$out"
-          elif tr -d ' \n' < "$RUNNER_TEMP/firebase.raw" | base64 --decode > "$out" 2> /dev/null && jq -e . "$out" > /dev/null 2>&1; then
-            :
-          else
-            rm -f "$out"
-            echo "::error::FIREBASE_GOOGLE_SERVICES is neither the JSON of google-services.json nor its base64 ($(wc -c < "$RUNNER_TEMP/firebase.raw") bytes, first byte $(head -c1 "$RUNNER_TEMP/firebase.raw" | od -An -tx1 | tr -d ' '))"
-            exit 1
-          fi
-          rm -f "$RUNNER_TEMP/firebase.raw"
+          bash "$GITHUB_WORKSPACE/.github/scripts/firebase-secret.sh" \
+            FIREBASE_GOOGLE_SERVICES android/app/google-services.json "google-services.json's JSON"
 
       - name: Build web assets and sync them into the Android project
         run: |
@@ -132,7 +121,7 @@ jobs:
       - name: Version
         run: |
           sha="${COMMIT_REF::7}"
-          echo "ANDROID_VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
+          node "$GITHUB_WORKSPACE/.github/scripts/build-code.mjs"
           echo "ANDROID_VERSION_NAME=$(node -p 'require("./package.json").version')-$sha" >> "$GITHUB_ENV"
 
       # One Gradle invocation for all of it: a daemon-less run pays its startup and configuration cost
@@ -182,33 +171,18 @@ jobs:
           FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS || 'testers' }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          # Without an explicit id, take the app's id from google-services.json.
-          app_id="$FIREBASE_APP_ID"
-          if [ -z "$app_id" ] && [ -f android/app/google-services.json ]; then
-            app_id=$(jq -r '[.client[] | select(.client_info.android_client_info.package_name == "dev.hermesgots") | .client_info.mobilesdk_app_id][0] // empty' android/app/google-services.json)
-          fi
-          if [ -z "$app_id" ]; then
-            echo "::error::Set the FIREBASE_APP_ID variable, or the FIREBASE_GOOGLE_SERVICES secret with a dev.hermesgots client"
-            exit 1
-          fi
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-distribution.json"
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
-          if ! jq -e . "$GOOGLE_APPLICATION_CREDENTIALS" > /dev/null 2>&1; then
-            base64 --decode <<< "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS" 2> /dev/null || true
-          fi
-          if ! jq -e .client_email "$GOOGLE_APPLICATION_CREDENTIALS" > /dev/null 2>&1; then
-            rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
-            echo "::error::FIREBASE_SERVICE_ACCOUNT is not a service account key's JSON or its base64"
-            exit 1
-          fi
           notes="$RUNNER_TEMP/release-notes.txt"
           # The notes name the change by its subject, which a squash merge sets to the PR's title. The
           # body is every commit's message, and App Distribution refuses notes past an undocumented
           # length after the APK is already uploaded, which failed the job once.
           { echo "$ANDROID_VERSION_NAME ($REF_NAME)"; echo; git log -1 --format=%s "$GITHUB_SHA"; } > "$notes"
-          apk=$(ls android/app/build/outputs/apk/debug/*.apk | head -n1)
-          status=0
-          npx --yes firebase-tools@15.31.0 appdistribution:distribute "$apk" \
-            --app "$app_id" --groups "$FIREBASE_TESTER_GROUPS" --release-notes-file "$notes" || status=$?
-          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
-          exit $status
+          shopt -s nullglob
+          apks=(android/app/build/outputs/apk/debug/*.apk)
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "::error::no debug APK was built, so there is nothing to distribute"
+            exit 1
+          fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/distribute.sh" \
+            --apk "${apks[0]}" \
+            --groups "$FIREBASE_TESTER_GROUPS" \
+            --notes "$notes"
