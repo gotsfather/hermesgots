@@ -182,6 +182,7 @@ export function ChatList({
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader
         pinned
+        heading
         // The screen's title names the bot itself — its face in a link, its name in the line under it
         // — so a second face here would say it twice.
         showBot={false}

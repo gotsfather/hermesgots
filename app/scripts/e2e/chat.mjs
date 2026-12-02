@@ -169,5 +169,27 @@ await flow("chat", async ({ page, until, shot }) => {
   await page.goBack()
   await until(async () => new URL(page.url()).pathname === "/chat", 20_000, "the list again")
 
+  // Every feature's list stands its title at one step, and that step is Code's own: the two bars are
+  // measured against each other, so neither can drift from the other (ADR 0186).
+  const titleStep = async (path) => {
+    await page.goto(`${app}${path}`)
+    await until(
+      async () => (await page.locator('[data-slot="header-title"]').count()) > 0,
+      20_000,
+      `the ${path} bar`,
+    )
+    return page
+      .locator('[data-slot="header-title"]')
+      .first()
+      .evaluate((title) => parseFloat(getComputedStyle(title).fontSize))
+  }
+  const chatStep = await titleStep("/chat")
+  const codeStep = await titleStep("/code")
+  assert.equal(
+    chatStep,
+    codeStep,
+    `a feature list's title stands at Code's step (${chatStep}px against ${codeStep}px)`,
+  )
+
   pass("Chat draws every bot's chats at once, pins on top, and keeps its lane")
 })
