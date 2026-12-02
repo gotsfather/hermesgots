@@ -725,8 +725,10 @@ function helpers(page) {
     /**
      * The chat's reply as the screen draws it. A chat reads its host's transcript, and this device
      * keeps those rows rather than its own messages, so the reply is the last turn folded from them
-     * (ADR 0111). A chat the device holds messages for — one a flow seeded, or a send the host
-     * never took — answers from those instead.
+     * (ADR 0111). A turn still being written has no row yet — chat-next holds it as the session's own
+     * `live` record until the transcript answers for it (ADR 0110) — so a reply mid-stream is read from
+     * that turn. A chat the device holds messages for — one a flow seeded, or a send the host never
+     * took — answers from those instead.
      */
     lastReply(chatId) {
       return page.evaluate(async (id) => {
@@ -734,6 +736,40 @@ function helpers(page) {
         const { readRows } = await import("/src/chat-next/store.ts")
         const { foldTurns } = await import("/src/chat-next/fold.ts")
         const session = (await db.conversations.get(id))?.hermesSessionId
+        // The turn this device is following, while it is still being written: its words and its
+        // thinking in the order they arrived, a stretch of thinking riding the part it introduced.
+        const writing = session ? (await db.sessionStates.get(session))?.live?.turn : undefined
+        if (writing && !writing.done && !writing.failed) {
+          const words = []
+          const thoughts = []
+          // The call a stretch of thinking followed: a run's id is the call it came after, so two
+          // stretches either side of a call are two runs and the thread can tell them apart.
+          let after
+          let tools = 0
+          const thought = (text) => thoughts.push({ text, afterToolId: after ?? null })
+          for (const part of writing.parts) {
+            if (part.kind === "text") {
+              if (part.thought) thought(part.thought)
+              if (part.text) words.push(part.text)
+            } else if (part.kind === "tools") {
+              for (const call of part.calls) {
+                if (call.thought) thought(call.thought)
+                tools += 1
+                after = call.id
+              }
+            }
+          }
+          if (writing.pendingThought) thought(writing.pendingThought)
+          const content = words.join("\n\n")
+          return {
+            status: "streaming",
+            length: content.length,
+            content,
+            reasoning: thoughts.map((one) => one.text).join("\n\n"),
+            runs: thoughts.map((one) => ({ ...one, spanMs: null })),
+            tools,
+          }
+        }
         const rows = session ? await readRows(db, session, "live") : []
         if (rows.length) {
           const turn = foldTurns(rows).at(-1)
@@ -1008,6 +1044,15 @@ export async function readHeader(row) {
     }
     const title = element.querySelector('[data-slot="header-title"]')
     const line = element.querySelector('[data-slot="header-line"]')
+    // The words' own width, not the box's `scrollWidth`: a title cut with an ellipsis reports its box
+    // rather than what it holds, so the text is measured by a range over it — what a reader would see
+    // if the box let it out.
+    const textWidth = (node) => {
+      if (!node) return 0
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return range.getBoundingClientRect().width
+    }
     const buttons =
       element.querySelector('[data-slot="header-actions"]')?.querySelectorAll("button") ?? []
     const rowBox = box(element)
@@ -1018,9 +1063,9 @@ export async function readHeader(row) {
       line: box(line),
       middle: box(element.querySelector('[data-slot="header-middle"]')),
       actions: box(buttons[buttons.length - 1]),
-      scroll: title?.scrollWidth ?? 0,
+      scroll: textWidth(title),
       client: title?.clientWidth ?? 0,
-      lineScroll: line?.scrollWidth ?? 0,
+      lineScroll: textWidth(line),
       lineClient: line?.clientWidth ?? 0,
       marginLeft: shell ? rowBox.x - shell.x : 0,
       marginRight: shell ? shell.right - rowBox.right : 0,

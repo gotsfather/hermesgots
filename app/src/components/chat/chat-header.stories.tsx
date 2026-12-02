@@ -2,7 +2,7 @@
  * The **Bar** — the app's one header (GLOSSARY "Bar"): a conversation's floating form and the pinned
  * form a list's scroll flow holds, in two arrangements — a chat's, read left, and a place's, centred.
  * Every feature's list draws this one, at the list's own step (`heading`), and a lab feature's bar
- * wears the Labs mark the Bar itself draws (`lab`), so no screen hand-wraps its heading (ADR 0186).
+ * wears the Labs mark the Bar itself draws (`lab`), so no screen hand-wraps its heading (ADR 0187).
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 

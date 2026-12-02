@@ -16,3 +16,17 @@ export function useBotLabels() {
   // every row with it — on every render of the screen drawing the list.
   return useMemo(() => botLabels(profiles ?? []), [profiles])
 }
+
+/**
+ * One bot's label, for a screen that names a single bot rather than drawing a list: the same label
+ * `useBotLabels` puts in its map, read the same way, so a control over a bot and a row of it cannot
+ * name it two ways.
+ *
+ * A screen with no bot of its own — a room opened from the merged list — asks with `undefined` and
+ * reads no profile at all: there is no id to answer for, and the table is left alone until one is
+ * asked about.
+ */
+export function useBotLabel(id: string | undefined): string | undefined {
+  const labels = useLiveQuery(async () => (id ? botLabels(await listProfiles()) : undefined), [id])
+  return id ? labels?.get(id) : undefined
+}

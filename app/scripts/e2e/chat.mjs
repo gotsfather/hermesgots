@@ -8,7 +8,7 @@
 // each bot's must be in the one list, and each must wear its own bot's face. What only a browser can
 // say is the geometry of the lane and the drawer, and that a real press walks the address it says.
 //
-// The last leg is the Bar's own claim (ADR 0186): every feature's list — Chat, Projects, Canvas,
+// The last leg is the Bar's own claim (ADR 0187): every feature's list — Chat, Projects, Canvas,
 // Research and Meetings — stands its title at one step, and that step is Code's, measured against
 // Code's own bar; the two lab features' bars wear the Labs mark the Bar draws rather than the screen.
 import { app, assert, flow, pass, rung } from "./lib.mjs"
@@ -175,7 +175,7 @@ await flow("chat", async ({ page, until, shot }) => {
 
   // Every feature's list stands its title at one step, and that step is Code's own: each bar is
   // measured against Code's, so no two can drift apart. The two lab features also wear the Labs mark
-  // the Bar draws itself, so the mark is the component's rather than a screen's (ADR 0186).
+  // the Bar draws itself, so the mark is the component's rather than a screen's (ADR 0187).
   await page.evaluate(async () => {
     const { db } = await import("/src/lib/db.ts")
     await db.settings.update("settings", { labs: true, canvas: true, meetings: true })

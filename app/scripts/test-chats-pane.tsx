@@ -123,6 +123,7 @@ const screen = (entry: string) => (
       <Route element={<AppShell />}>
         <Route path="chat" element={<ChatsPage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
+        <Route path="new-chat" element={<p data-new-chat />} />
       </Route>
     </Routes>
   </MemoryRouter>
@@ -207,6 +208,12 @@ test(
       assert.match(laneClass(), /\bw-103\b/, "the lane stays through the switch")
       assert.equal(laneTitle(), "Chat", "the other bot's chat opens beside this list, not its own")
       assert.equal(openRow()?.getAttribute("href"), `/c/${CHATS[1].id}`, "the row now marked open")
+
+      await click(find("[data-new-menu]"))
+      await click(find('[data-picks] [aria-label="New chat"]'))
+      await until(async () => path() === "/new-chat", "New chat's own screen")
+      assert.equal(nav(), "PUSH:/new-chat", "a push: back returns to the rung it was pressed from")
+      assert.equal(missing(LANE), true, "and the list is not beside a screen that is not a chat")
     })
 
     // Code is asked first, since a session's address is a chat's too: the lane is Code's.

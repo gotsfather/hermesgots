@@ -14,7 +14,8 @@ await flow("model-switch", async ({ page, seed, send, lastReply, until, shot }) 
   const pick = async (model) => {
     await page.getByRole("button", { name: /^Model:/ }).click()
     const picker = page.getByRole("dialog")
-    await picker.getByRole("textbox", { name: "Search models" }).fill(model)
+    // The sheet's field is an `input type=search`: a searchbox, not a textbox.
+    await picker.getByRole("searchbox", { name: "Search models" }).fill(model)
     const row = new RegExp(`^${model.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `)
     await picker.getByRole("radio", { name: row }).click()
     // The composer's own input is the last one on the page: wait for the picker's to go.
@@ -38,7 +39,7 @@ await flow("model-switch", async ({ page, seed, send, lastReply, until, shot }) 
     }, id)) ?? []
 
   // A bot's chat: one model in, then a switch. The host records both, and the thread stays silent.
-  await page.goto(app)
+  await page.goto(`${app}/new-chat`)
   await page.getByRole("button", { name: /^Model:/ }).waitFor({ timeout: 15_000 })
   await pick(sonnet)
   await send("hello there")

@@ -2,18 +2,13 @@
 // the chat's details only now and then. Counts the requests over 65s on the polling mock.
 import { app, assert, flow, pass } from "./lib.mjs"
 
-await flow("idle-requests", async ({ page, send, until }) => {
-  await page.goto(app)
+await flow("idle-requests", async ({ page, send, lastReply, until }) => {
+  await page.goto(`${app}/new-chat`)
   await send("hello there")
   await page.waitForURL("**/c/**", { timeout: 15_000 })
   const chatId = new URL(page.url()).pathname.split("/").at(-1)
   await until(
-    () =>
-      page.evaluate(async (id) => {
-        const { db } = await import("/src/lib/db.ts")
-        const messages = await db.messages.where("conversationId").equals(id).toArray()
-        return messages.some((m) => m.role === "assistant" && m.status === "done")
-      }, chatId),
+    async () => (await lastReply(chatId))?.status === "done",
     30_000,
     "the reply to finish",
   )
