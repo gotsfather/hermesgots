@@ -64,7 +64,7 @@ export function ChatNextBlank({ botId, slot }: { botId: string; slot: HoldSlot }
       className="relative flex min-h-0 flex-1 flex-col"
     >
       <ChatHeader title="" showBot={false} />
-      <EmptyChatState botId={bot.botId} configured onSend={(text) => send(text, [])} />
+      <EmptyChatState botId={bot.botId} configured />
       <div data-slot="composer-slot" data-toast-above className={COMPOSER_SLOT}>
         <ChatComposer
           bot={bot}

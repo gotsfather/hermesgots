@@ -1,7 +1,7 @@
 // A chat or project session nothing was sent in yet: the big bot, a greeting on a line of its own
 // (the first one in an hour only) and one of the bot's five lines, the next each time, with no bot
-// or title in the header. A project session names the repos it will work in and offers nothing to
-// press; a chat made from the bot's list offers the openers (ADR 0130).
+// or title in the header. A project session names the repos it will work in; neither offers anything
+// to press — the reader types the first message.
 import { app, assert, flow, pass } from "./lib.mjs"
 
 await flow(
@@ -11,14 +11,12 @@ await flow(
     const bot = await page.evaluate(async () => {
       const { db } = await import("/src/lib/db.ts")
       const { BOTS } = await import("/src/components/bots.tsx")
-      const { SUGGESTIONS } = await import("/src/lib/suggestions.ts")
       const profile = (await db.profiles.toArray())[0]
       return {
         id: profile.botId,
         profile: profile.id,
         all: BOTS.map((b) => b.lines.length),
         lines: BOTS.find((b) => b.id === profile.botId).lines,
-        openers: SUGGESTIONS,
       }
     })
     assert.deepEqual(bot.all, Array(bot.all.length).fill(5), "every bot has five lines")
@@ -55,11 +53,6 @@ await flow(
       0,
       "no title before it starts",
     )
-    assert.equal(
-      await page.getByRole("button", { name: bot.openers[0] }).count(),
-      0,
-      "a session not started offers nothing to press",
-    )
     assert.equal(await page.locator("header img").count(), 0, "no bot in the header")
     const chip = page.locator("li").filter({ hasText: "mock-user/gots" })
     assert.equal(await chip.count(), 1, "the session names the repository it will work in")
@@ -77,19 +70,14 @@ await flow(
     await shot("session")
     pass("a session not started shows the bot, a greeting and its first line")
 
-    // A new chat, straight after: no greeting, the next line, and the openers.
+    // A new chat, straight after: no greeting, the next line, and nothing to press.
     const next = await newChat()
     assert.deepEqual(next, [bot.lines[1]], "a chat in the same hour says the next line only")
     assert.match(new URL(page.url()).pathname, /^\/c\/[^/]+$/, "on the chat's own address")
     assert.equal(await page.getByText("Hey, I'm").count(), 0, "no introduction")
-    assert.equal(
-      await page.getByRole("button", { name: bot.openers[0] }).count(),
-      1,
-      "an empty chat offers the openers",
-    )
     assert.equal(await page.locator("header img").count(), 0, "no bot in the header")
     await shot("chat")
-    pass("a new chat says the next line, with no greeting inside the hour, and offers the openers")
+    pass("a new chat says the next line, with no greeting inside the hour, and offers nothing to press")
 
     // The lines turn over and come round again after five. The turn is the bot's, so each new chat
     // takes the next line.

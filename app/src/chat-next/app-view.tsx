@@ -283,7 +283,6 @@ export function AppThreadView({
             botId={profile?.botId}
             configured={Boolean(profile?.baseUrl.trim())}
             id={chatId}
-            onSend={(text) => send(text, [])}
           />
         ) : loadingFresh ? (
           <div className="flex min-h-0 flex-1 items-center justify-center" data-loading-fresh>
