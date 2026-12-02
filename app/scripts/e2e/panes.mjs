@@ -2,7 +2,8 @@
 // on a phone and on a tablet in portrait, two on a tablet in landscape with the sidebar as a rail, one
 // again with the sidebar open, and the list beside the item (the sidebar a third pane) from 1280px.
 // The item pane opens the one opened last, New research asks in it, and New session opens the
-// composer at its own address. With no console errors.
+// composer at its own address, on the project the chip beside the list was filtering to. With no
+// console errors.
 import { app, assert, environmentNoise, flow, pass, rung } from "./lib.mjs"
 
 const errors = []
@@ -162,13 +163,22 @@ for (const [width, collapsed, panes] of CASES) {
           1,
           "the bot pill stands over the composer",
         )
+        // The chip's project rides across: the screen opens on the one the reader filtered to.
+        await page
+          .getByRole("button", { name: "Project: Maze" })
+          .waitFor({ timeout: 5_000 })
+        assert.equal(
+          await page.getByRole("button", { name: "Project: Maze" }).count(),
+          1,
+          "the project pill names the chip's project",
+        )
         assert.equal(
           await page.getByRole("radiogroup").count(),
           0,
           "and the project picker's sheet is nowhere on screen",
         )
         await shot("code-new")
-        pass(`${look}: code is one pane, New session opens the composer`)
+        pass(`${look}: code is one pane, New session opens on the chip's project`)
       }
 
       // A bot's own chats.

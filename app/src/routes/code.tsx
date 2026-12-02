@@ -238,6 +238,9 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
 
   const showChips = rows.length > 0
   const inProject = typeof filter === "object"
+  // The project a chip narrows the list to, carried to the start screen by New session: the reader
+  // was already looking at it, and the screen should open on it.
+  const chipped = typeof filter === "object" ? filter.project : undefined
   const filtering = Boolean(query.trim() || filter !== "all")
   // One flat band in one order, what the reader pinned first: a session's state is on its row, as a
   // chat's is on the bot's list (ADR 0190).
@@ -370,7 +373,8 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         searchable={!wide}
         query={query}
         onQueryChange={setQuery}
-        onNew={() => navigate("/code/new")}
+        // A chip's project rides along, so the start screen opens on the one the reader filtered to.
+        onNew={() => navigate("/code/new", chipped ? { state: { project: chipped } } : undefined)}
         newLabel="New session"
         searchLabel="Search sessions"
       />

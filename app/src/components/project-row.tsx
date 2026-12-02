@@ -47,11 +47,14 @@ function CloneItem({
   pane,
   onChanged,
   onOpen,
+  locked,
 }: {
   row: ProjectRow
   pane?: FeaturePane
   onChanged: () => void
   onOpen?: () => void
+  /** A list that only picks: the row takes no press, and offers no way to a project's page. */
+  locked?: boolean
 }) {
   const { profile, project } = row
   const [busy, setBusy] = useState(false)
@@ -79,7 +82,8 @@ function CloneItem({
         warn
         line={<span className="truncate">{project.error ?? CLONE_FAILED}</span>}
         selected={pane?.selected === key}
-        link={onOpen ? undefined : link}
+        disabled={locked}
+        link={onOpen || locked ? undefined : link}
       />
     )
   }
@@ -92,6 +96,7 @@ function CloneItem({
           botId={profile.botId}
           title={project.name}
           line={<span className="truncate">{cloneLine(project)}</span>}
+          disabled={locked}
         />
       </div>
       <Button
@@ -114,6 +119,8 @@ export function ProjectItem({
   pane,
   onChanged,
   onOpen,
+  blocked,
+  picking,
 }: {
   row: ProjectRow
   now: number
@@ -121,10 +128,16 @@ export function ProjectItem({
   onChanged: () => void
   /** The press a picking list makes, in place of the walk to the project's page. */
   onOpen?: () => void
+  /** Why this project can't start a session here: its line says so, and it takes no press. */
+  blocked?: string
+  /** A list that only picks gives no way to a project's page, so a row it can't pick takes no press. */
+  picking?: boolean
 }) {
   const { profile, project, at } = row
   if (project.status !== "ready")
-    return <CloneItem row={row} pane={pane} onChanged={onChanged} onOpen={onOpen} />
+    return (
+      <CloneItem row={row} pane={pane} onChanged={onChanged} onOpen={onOpen} locked={picking} />
+    )
   const repos = repoLine(project)
   const key = `${profile.id}/${project.id}`
   const link = { to: `/projects/${key}`, replace: Boolean(pane?.open), state: { project } }
@@ -134,10 +147,18 @@ export function ProjectItem({
       botId={profile.botId}
       title={project.name}
       when={at > 0 ? formatWhen(at, now) : undefined}
-      line={pinnedLine(Boolean(project.pinnedAt), repos.names)}
+      line={
+        blocked ? (
+          <span className="truncate">{blocked}</span>
+        ) : (
+          pinnedLine(Boolean(project.pinnedAt), repos.names)
+        )
+      }
+      warn={Boolean(blocked)}
       selected={pane?.selected === key}
-      link={onOpen ? undefined : link}
-      onOpen={onOpen}
+      disabled={Boolean(blocked)}
+      link={onOpen || blocked ? undefined : link}
+      onOpen={blocked ? undefined : onOpen}
     >
       {project.description && (
         <span className="mt-1 truncate text-sm text-muted-foreground">{project.description}</span>
