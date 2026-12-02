@@ -139,7 +139,7 @@ export function ItemRow({
   botId?: string
   /**
    * The name the corner's face announces, where the row knows the bot it stands for: the bot's own
-   * name rather than its character's, so a row whose state has taken the disc still says whose it is.
+   * name rather than its character's, so a row whose corner carries the face says whose it is.
    */
   botName?: string
   title: string
