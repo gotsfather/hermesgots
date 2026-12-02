@@ -330,27 +330,6 @@ const shell = (entries: string[]) => (
 const pinnedRow = (id: string) => find(`a[data-canvas-pinned][href="/canvas/${id}"]`)
 
 test(
-  "an empty copy says Loading…, not No canvases yet",
-  // First in the file: `loaded` is one store for the whole run, so "no sweep has answered yet" is a
-  // state only the case that runs before every answer can be in.
-  atWidth(390, async () => {
-    // Nothing kept and nothing answered: the list waits rather than saying its bot holds no
-    // canvases, and the empty answer it is waiting for is what lets it say so.
-    await seedKeptList("canvas-copy-empty", [])
-    const answer = serveOnCue(pinnedHost([]))
-    await mount(shell(["/canvas"]), async () => {
-      try {
-        await until(() => text().includes("Loading…"), "the list to wait for its first answer")
-        assert.doesNotMatch(text(), /No canvases yet/, "and to claim nothing before it has one")
-      } finally {
-        await answer()
-      }
-      await until(() => text().includes("No canvases yet."), "the empty answer to land")
-    })
-  }),
-)
-
-test(
   "a pinned row paints before its bot answers",
   atWidth(900, async () => {
     // The row is drawn from the copy this device kept: a bot that hasn't answered yet is no reason

@@ -35,6 +35,14 @@ line about the build sat over the only thing that screen draws. A phone is sent 
 before it draws a page, so it sees the empty page only in the frame between a cold open and that
 replacement, which is what the two addresses already cost.
 
+**Amended 2026-12-02, on the line while a page is read**: that empty state now says "Loading…" where
+a canvas with a version and a page still on its way is drawn in it. "Reading the canvas…" claimed an
+act and named nothing of what was being read, and the pane it stands in is drawn only where there is
+nothing to draw yet — a record whose page has not arrived, or one no version has been written of —
+so the words are a statement about the wait rather than about the canvas. The rule above holds: a
+canvas with a version is never called a build while its page is on its way, and a bot this device
+cannot reach still says so in its own sentence. What changed is the one line the wait is said in.
+
 The edit screen is a phone's. A wide screen already has room for the session in a lane on the left of
 the page — the canvas's header above it in the same column, the page filling the pane to its right —
 so the edit address folds into the canvas's own address there, in place, and no flip is drawn: the
