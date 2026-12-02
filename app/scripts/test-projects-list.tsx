@@ -16,9 +16,9 @@ import test from "node:test"
 import { act } from "react"
 import { MemoryRouter } from "react-router"
 
-import { connectionKey } from "@/lib/connection"
 import { db, type Profile } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
+import { projectsCacheKey } from "@/lib/projects"
 import { ProjectsPage } from "@/routes/projects"
 
 import {
@@ -40,10 +40,6 @@ import {
 const AT = 1_790_000_000_000
 const HOUR = 3_600_000
 const KEPT = "/projects"
-
-/** Where a connection's projects are kept on the device: the connection, then the route. */
-const keptKey = (profile: { baseUrl: string; apiKey: string }) =>
-  `${connectionKey(profile)}\nprojects`
 
 /** One ready project as the plugin hands it over, with its one repo. */
 function project(id: string, name: string, patch: Partial<HermesProject> = {}): HermesProject {
@@ -73,7 +69,7 @@ async function seedDevice(bot: Profile, projects: HermesProject[], pill?: string
   await db.conversations.clear()
   await db.messages.clear()
   await db.hostCache.clear()
-  await db.hostCache.put({ key: keptKey(bot), value: projects })
+  await db.hostCache.put({ key: projectsCacheKey(bot), value: projects })
 }
 
 /** Every request refused: this device's copy is all the band has to draw from. */
@@ -100,6 +96,21 @@ const listScreen = () => (
   </MemoryRouter>
 )
 
+/** A host that answers the projects read, counting every one it takes. */
+function countingHost(projects: HermesProject[]) {
+  const asked = { reads: 0 }
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/projects")) {
+      asked.reads += 1
+      return json({ object: "gots.projects", projects })
+    }
+    if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features: [] })
+    return json({ error: { message: "The host is away." } }, 503)
+  }) as unknown as typeof fetch
+  return asked
+}
+
 /** The band's rows, in the order they stand. */
 const rows = () => findAll("[data-slot=project-rows] li").map((li) => wordsOf(li))
 
@@ -112,6 +123,29 @@ const press = (name: string) =>
   act(async () => {
     pill(name).click()
   })
+
+test("a host that never answers stops the loading line", async () => {
+  const bot = botProfile("projects-silent", { id: "bot-silent", name: "Silent" })
+  // First in this file: the store `projects.ts` keeps is module state, and only a file that has not
+  // read a host yet holds no list at all — which is the one state this case is about.
+  await seedDevice(bot, [])
+  await db.hostCache.clear()
+  refuseAll()
+
+  await mount(listScreen(), async () => {
+    await until(
+      async () => !text().includes("Loading projects…"),
+      "the loading line to clear",
+      5_000,
+    )
+
+    assert.ok(
+      !text().includes("No projects yet."),
+      "a screen that read nothing says nothing rather than that the reader has no projects",
+    )
+    assert.equal(rows().length, 0, "and no row stands under it")
+  })
+})
 
 test("Projects is one flat band, the oldest pin on top, under two pills", async () => {
   const bot = botProfile("projects-band", { id: "bot-band", name: "Bander" })
@@ -373,4 +407,27 @@ test("where no bot answers for projects, no circle stands and the search keeps i
       )
     })
   })()
+})
+
+test("a bot row's write does not read the hosts again", async () => {
+  const bot = botProfile("projects-one-read", { id: "bot-one-read", name: "Once" })
+  const projects = [project("web", "Web console", { lastActiveAt: AT })]
+  await seedDevice(bot, projects)
+  const asked = countingHost(projects)
+
+  await mount(listScreen(), async () => {
+    await until(async () => asked.reads > 0, "the screen's first read of the host")
+    // A read that a settling pass fired lands here, so the count compared is the steady one.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const before = asked.reads
+
+    // A bot's own row is rewritten by sync and by a rename, and neither is a project's move.
+    await act(async () => {
+      await db.profiles.put({ ...bot, name: "Renamed" })
+    })
+    await new Promise((resolve) => setTimeout(resolve, 200))
+
+    assert.equal(asked.reads, before, "a write to the bots table asks the hosts for nothing")
+    assert.ok(text().includes("Web console"), "and the band it already had stands where it was")
+  })
 })

@@ -32,7 +32,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { stopMessage } from "@/lib/chat"
-import { projectKey, useProjectSessions, useSessionFollowUps } from "@/lib/code"
+import { useProjectSessions, useSessionFollowUps } from "@/lib/code"
+import { projectKey } from "@/lib/project-list"
 import {
   byNewestPr,
   db,

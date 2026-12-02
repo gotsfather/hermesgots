@@ -1,10 +1,11 @@
 /**
  * The pill one list keeps on this device, read against the pills the screen drawing it holds.
  *
- * `key` is the list's own address (`/chat`, `/code`, `/projects`), not a bot's id: the filter map
- * holds one pill per list, and a list's address is a key no profile id can be. It is read as the key
- * itself rather than the settings row, since a live query answering a fresh object would re-render
- * the list on every sync write (the reason `useStoredSort` records).
+ * `key` is the list's own: an app list's address (`/chat`, `/code`, `/projects`), which no profile id
+ * can be, or a bot's id for that bot's own Side Chat List, which is that bot's and is keyed by it. The
+ * filter map holds one pill per list. It is read as the key itself rather than the settings row, since
+ * a live query answering a fresh object would re-render the list on every sync write (the reason
+ * `useStoredSort` records).
  *
  * The answer is the pill the screen actually holds: a kept key it offers is that pill, and a key it
  * has not got — a pill from a screen this one no longer draws, or one another list keeps there —

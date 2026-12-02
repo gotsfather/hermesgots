@@ -12,18 +12,14 @@ import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { connectionKey } from "@/lib/connection"
 import { db, deleteProfile, type Conversation, type Profile } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
+import { projectsCacheKey } from "@/lib/projects"
 import { CodePage } from "@/routes/code"
 import { ProjectPage } from "@/routes/project"
 import { ProjectsPage } from "@/routes/projects"
 
 import { botProfile, findAll, json, mount, seedSettings, text, until } from "./component-kit.tsx"
-
-/** Where the copy of a connection's projects is kept: the connection, then the route. */
-const keptKey = (profile: { baseUrl: string; apiKey: string }) =>
-  `${connectionKey(profile)}\nprojects`
 
 /** One ready project as the plugin hands it over, with its one repo. */
 function project(id: string, name: string): HermesProject {
@@ -58,7 +54,7 @@ async function seedDevice(bots: Profile[], chats: Conversation[] = []) {
 }
 
 const keep = (profile: Profile, projects: HermesProject[]) =>
-  db.hostCache.put({ key: keptKey(profile), value: projects })
+  db.hostCache.put({ key: projectsCacheKey(profile), value: projects })
 
 /** Every request refused: a host that never answers, which is the state the copy has to cover. */
 function refuseAll() {
@@ -105,7 +101,7 @@ test("a read that lands is kept, and drawn", async () => {
 
     // The answer is the device's copy now: the read that landed wrote it, so the next open needs no
     // host at all.
-    const kept = await db.hostCache.get(keptKey(bot))
+    const kept = await db.hostCache.get(projectsCacheKey(bot))
     assert.ok(kept, "the answer is kept under the connection")
     const projects = kept.value as HermesProject[]
     assert.equal(projects.length, 1, "the whole answer")
@@ -134,7 +130,7 @@ test("a bot that leaves takes its copy with it", async () => {
 
     assert.ok(text().includes("The project still here"), "the bot still here keeps its rows")
     assert.equal(
-      await db.hostCache.get(keptKey(gone)),
+      await db.hostCache.get(projectsCacheKey(gone)),
       undefined,
       "the departed connection's copy went with it",
     )

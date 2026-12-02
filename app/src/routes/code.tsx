@@ -19,13 +19,7 @@ import { NewSessionPopup, type SessionTarget } from "@/components/new-session"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  projectKey,
-  startBlocked,
-  useCloseReports,
-  useProjectSessions,
-  useSessionFollowUps,
-} from "@/lib/code"
+import { startBlocked, useCloseReports, useProjectSessions, useSessionFollowUps } from "@/lib/code"
 import { connectionKey } from "@/lib/connection"
 import { createConversation, saveChatFilter, type Conversation, type Profile } from "@/lib/db"
 import { useDraft } from "@/lib/drafts"
@@ -36,8 +30,8 @@ import { useAnyChange } from "@/lib/live"
 import { useNav } from "@/lib/nav"
 import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
-import { rowsOf } from "@/lib/project-list"
-import { readProjects, useProjectsCopy } from "@/lib/projects"
+import { projectKey, rowsOf } from "@/lib/project-list"
+import { syncProjects, useProjectsCopy } from "@/lib/projects"
 import { quietly } from "@/lib/report"
 import { createSignal } from "@/lib/store"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
@@ -212,10 +206,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   // Read as the screen opens, when a server says its projects changed, and as the page comes back to
   // the foreground: a server that isn't streaming has no other way to say a project moved.
   usePoll(
-    () => {
-      for (const server of JSON.parse(toRead) as { baseUrl: string; apiKey: string }[])
-        readProjects(server).catch(quietly("Reading projects"))
-    },
+    () => void syncProjects(JSON.parse(toRead) as { baseUrl: string; apiKey: string }[]),
     false,
     [toRead, changes],
   )

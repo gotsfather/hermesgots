@@ -7,17 +7,14 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { connectionKey } from "../src/lib/connection.ts"
-import { formatDate } from "../src/lib/format.ts"
 import {
   folderName,
   orderProjects,
   projectKey,
   projectList,
-  projectWhen,
   reposOf,
   rowsOf,
 } from "../src/lib/project-list.ts"
-import { formatRelative } from "../src/lib/relative.ts"
 
 const HOUR = 3_600_000
 const DAY = 86_400_000
@@ -49,6 +46,11 @@ test("a row is keyed by its server and id, and shares that key with a twin bot",
   assert.equal(rows[0].key, `${connectionKey(HERMES)}\na`)
   assert.equal(rows[0].profile.id, HERMES.id)
   assert.equal(rows[0].project, projects[0])
+  assert.equal(
+    projectKey(HERMES, "a"),
+    `${connectionKey(HERMES)}\na`,
+    "the key a session names it by",
+  )
 })
 
 test("the rows are one per project of every connection that answered", () => {
@@ -100,27 +102,23 @@ test("the band pins first, the oldest pin on top, then the most recently active"
   )
 })
 
-test("a row says how long ago within a day, else the date it was", () => {
-  assert.equal(projectWhen(NOW - HOUR, NOW), formatRelative(NOW - HOUR, NOW))
-  assert.equal(projectWhen(NOW - 2 * DAY, NOW), formatDate(NOW - 2 * DAY))
-  assert.equal(projectKey(HERMES, "a"), `${connectionKey(HERMES)}\na`)
-})
-
 test("the search finds a row by its name, its description, a repo or its bot", () => {
-  const rows = rowsOf(
-    [STUDIO],
-    new Map([
-      [
-        connectionKey(STUDIO),
+  const rows = orderProjects(
+    rowsOf(
+      [STUDIO],
+      new Map([
         [
-          project("apollo", {
-            name: "Apollo",
-            description: "The sign-in flow",
-            folders: [folder({ path: "/w/web", git: true, repo: "acme/web-console" })],
-          }),
+          connectionKey(STUDIO),
+          [
+            project("apollo", {
+              name: "Apollo",
+              description: "The sign-in flow",
+              folders: [folder({ path: "/w/web", git: true, repo: "acme/web-console" })],
+            }),
+          ],
         ],
-      ],
-    ]),
+      ]),
+    ),
   )
   const found = (query) => projectList(rows, query).map((row) => row.project.id)
 
@@ -132,33 +130,35 @@ test("the search finds a row by its name, its description, a repo or its bot", (
 })
 
 test("a search narrows the band without re-ordering it", () => {
-  const rows = rowsOf(
-    [HERMES, STUDIO],
-    new Map([
-      [
-        connectionKey(HERMES),
+  const band = orderProjects(
+    rowsOf(
+      [HERMES, STUDIO],
+      new Map([
         [
-          project("beta", {
-            name: "Beta band",
-            description: "A user took hold of it",
-            lastActiveAt: NOW - HOUR,
-          }),
+          connectionKey(HERMES),
+          [
+            project("beta", {
+              name: "Beta band",
+              description: "A user took hold of it",
+              lastActiveAt: NOW - HOUR,
+            }),
+          ],
         ],
-      ],
-      [
-        connectionKey(STUDIO),
-        [project("auth", { name: "Auth refactor", lastActiveAt: NOW - 2 * HOUR })],
-      ],
-    ]),
+        [
+          connectionKey(STUDIO),
+          [project("auth", { name: "Auth refactor", lastActiveAt: NOW - 2 * HOUR })],
+        ],
+      ]),
+    ),
   )
 
   assert.deepEqual(
-    orderProjects(rows).map((row) => row.project.id),
+    band.map((row) => row.project.id),
     ["beta", "auth"],
     "the band reads the project that moved most recently first",
   )
   assert.deepEqual(
-    projectList(rows, "auth").map((row) => row.project.id),
+    projectList(band, "auth").map((row) => row.project.id),
     ["beta", "auth"],
     "a scattered match keeps the place the band gave it, under a better match that the band put below",
   )

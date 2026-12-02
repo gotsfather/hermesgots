@@ -1,9 +1,9 @@
 /**
  * A project's row, and the band's order: the key bots on one server share a project by, the repos a
  * row names, the rows every connection that answered makes, what each pill keeps and says when it
- * keeps nothing, the words a search finds a row by, and when a row's project last moved. The Projects
- * screen draws exactly this, so an order or a row that went wrong is read here with a seeded project
- * and no DOM (AGENTS.md's unit tier).
+ * keeps nothing, and the words a search finds a row by. The Projects screen draws exactly this, so an
+ * order or a row that went wrong is read here with a seeded project and no DOM (AGENTS.md's unit
+ * tier).
  *
  * Only relative pure modules and type-only imports, so `node --experimental-strip-types` loads it
  * without the app's alias or a store behind it.
@@ -13,10 +13,7 @@ import type { HermesProject, HermesProjectFolder } from "./hermes.ts"
 import { botLabels, labelOf } from "./bot-name.ts"
 import { keptBy } from "./chat-list.ts"
 import { connectionKey } from "./connection.ts"
-import { formatDate, formatRelative } from "./format.ts"
 import { filterByFuzzy } from "./fuzzy.ts"
-
-const DAY_MS = 86_400_000
 
 /** A project by its server and id: bots on one server share its projects. */
 export const projectKey = (server: { baseUrl: string; apiKey: string }, projectId: string) =>
@@ -152,17 +149,11 @@ function wordsIn(row: ProjectRow) {
 /**
  * The band narrowed by the reader's words (G1), in the band's own order: `filterByFuzzy` over what each
  * row says — its name, its description, its repos and its bot — so a project is found by any of them.
- * The ranks `filterByFuzzy` answers with are folded back onto the order it was handed: a search narrows
- * a list, it never re-orders one (ADR 0097's matcher, this list's rule).
+ * It narrows the band it is handed and never re-orders it: the screen has already put it in order, and
+ * the ranks `filterByFuzzy` answers with are folded back onto that one (ADR 0097's matcher, this
+ * list's rule).
  */
 export function projectList(rows: readonly ProjectRow[], query: string) {
-  const band = orderProjects(rows)
-  const kept = new Set(filterByFuzzy(band, query, wordsIn))
-  return band.filter((row) => kept.has(row))
-}
-
-/** A row's when: how long ago within a day, else the date it was. */
-export function projectWhen(at: number, now: number) {
-  if (now - at < DAY_MS) return formatRelative(at, now)
-  return formatDate(at)
+  const kept = new Set(filterByFuzzy(rows, query, wordsIn))
+  return rows.filter((row) => kept.has(row))
 }

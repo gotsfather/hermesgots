@@ -20,19 +20,24 @@ const { subscribe, notify } = createSignal()
 /** The route a connection's projects are kept under, beside the connection they belong to. */
 const PROJECTS_ROUTE = "projects"
 
+/** The key this device keeps a connection's projects under: the connection, then the route. */
+export function projectsCacheKey(server: { baseUrl: string; apiKey: string }) {
+  return `${connectionKey(server)}\n${PROJECTS_ROUTE}`
+}
+
 /**
  * Keeps a host's whole answer for the next open — this device's copy, never synced (ADR 0132) — and
  * writes nothing when it is what is already held: the list reads on a beat, and a row rewritten
  * every time is a write no open needed.
  */
-export async function keepProjects(server: HermesConfig, projects: HermesProject[]) {
+async function keepProjects(server: HermesConfig, projects: HermesProject[]) {
   const held = await cachedHost<HermesProject[]>(server, PROJECTS_ROUTE)
   if (equal(held, projects)) return
   await keepHost(server, PROJECTS_ROUTE, projects)
 }
 
 /** The projects this device last kept for the connection, or nothing where it never read one. */
-export function cachedProjects(server: HermesConfig) {
+function cachedProjects(server: HermesConfig) {
   return cachedHost<HermesProject[]>(server, PROJECTS_ROUTE)
 }
 
@@ -69,33 +74,33 @@ export function syncProjects(servers: HermesConfig[]) {
 }
 
 /**
- * Fills the store from what this device kept, once per connection per page, and answers every
- * server's projects. A connection the host answered while its copy was being read is left as the
- * host said it, since an older copy must never stand over a live answer.
+ * Fills the store from what this device kept, once per connection, for the screens that draw it. A
+ * connection the host answered while its copy was being read is left as the host said it, since an
+ * older copy must never stand over a live answer: the connections asked, and the copies written, are
+ * each checked against the store once the read of them is over.
  */
+async function hydrate(servers: HermesConfig[]) {
+  const missing = servers.filter((server) => !lists.has(connectionKey(server)))
+  if (!missing.length) return
+  const answers = await Promise.all(
+    missing.map(async (server) => ({ server, held: await cachedProjects(server) })),
+  )
+  const found = answers.filter(
+    (one): one is { server: HermesConfig; held: HermesProject[] } =>
+      Boolean(one.held) && !lists.has(connectionKey(one.server)),
+  )
+  if (!found.length) return
+  const next = new Map(lists)
+  for (const { server, held } of found) next.set(connectionKey(server), held)
+  lists = next
+  notify()
+}
+
+/** Fills the store from what this device kept, once per connection, and answers every list. */
 export function useProjectsCopy(servers: HermesConfig[]) {
   const keys = servers.map((server) => connectionKey(server)).join("\n")
   useEffect(() => {
-    let live = true
-    void Promise.all(
-      servers
-        .filter((server) => !lists.has(connectionKey(server)))
-        .map(async (server) => ({ server, held: await cachedProjects(server) })),
-    ).then((answers) => {
-      if (!live) return
-      const missing = answers.filter(
-        (one): one is { server: HermesConfig; held: HermesProject[] } =>
-          Boolean(one.held) && !lists.has(connectionKey(one.server)),
-      )
-      if (!missing.length) return
-      const next = new Map(lists)
-      for (const { server, held } of missing) next.set(connectionKey(server), held)
-      lists = next
-      notify()
-    })
-    return () => {
-      live = false
-    }
+    void hydrate(servers)
     // The connections, not the array a screen happened to build them in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys])
@@ -107,16 +112,8 @@ export function useProjects(server: HermesConfig | undefined) {
   const key = server ? connectionKey(server) : ""
   // A project's page opened cold from a notification draws the kept project before its own read.
   useEffect(() => {
-    if (!server || lists.has(key)) return
-    let live = true
-    void cachedProjects(server).then((held) => {
-      if (!live || !held || lists.has(key)) return
-      lists = new Map(lists).set(key, held)
-      notify()
-    })
-    return () => {
-      live = false
-    }
+    if (!server) return
+    void hydrate([server])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   return useSyncExternalStore(subscribe, () => (key ? lists.get(key) : undefined))

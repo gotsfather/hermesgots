@@ -639,9 +639,6 @@ export interface RepoRef {
   base?: boolean
 }
 
-/** Where the rule lives, kept readable here so the workspace's callers keep one import. */
-export { folderName }
-
 /** The repos a session of the project works in, primary first; not ones being added or removed. */
 export function projectRepos(project: HermesProject): RepoRef[] {
   return project.folders

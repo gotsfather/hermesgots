@@ -7,9 +7,9 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter } from "react-router"
 
-import { connectionKey } from "@/lib/connection"
 import { db, type Conversation } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
+import { projectsCacheKey } from "@/lib/projects"
 import { CodePage } from "@/routes/code"
 import {
   botProfile,
@@ -145,7 +145,7 @@ test("Code opens on the pill this device kept, and a project chip is not remembe
   ])
   // The chip's project is the copy this device kept, so it stands with the host away: every read but
   // the projects' is an empty answer, and that one is refused rather than read as an empty list.
-  await db.hostCache.put({ key: `${connectionKey(keeper)}\nprojects`, value: [chipProject] })
+  await db.hostCache.put({ key: projectsCacheKey(keeper), value: [chipProject] })
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith("/plugins/gots/projects"))

@@ -33,9 +33,6 @@ import { cachedTail, needsTailRead, rememberTail } from "@/lib/session-tail"
 import { projectKey } from "@/lib/project-list"
 import type { LocalTurn } from "@/lib/session-work"
 
-/** Where the rule lives, kept readable here so Code's callers keep one import. */
-export { projectKey }
-
 /**
  * One read of every listed session's row, and the bots those rows belong to. The rows and their
  * tails are two queries rather than one: a streaming reply writes a message row every flush and

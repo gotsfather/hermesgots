@@ -1,11 +1,10 @@
 /**
  * One project's row, as the Projects list draws it: ready, with the repos it names and the page it
  * opens; cloning, saying how far it has got with the cancel that drops it; and failed, with the
- * host's own reason in the warning tone. Its own module because a row outlives the list that holds
- * it — the band, the Archive group and anything that lists projects draw the same three shapes, and
- * a change to one of them belongs in a file about rows rather than in a screen about lists. An
- * at-rest row and a cloning one both wear the app's grey disc, as a chat's and a session's do: a
- * clone's spinner is what says it is in flight, so only a failure changes the tone.
+ * host's own reason in the warning tone. Its own module because the row has three shapes the screen
+ * would otherwise hold in one file, and `scripts/test-project-row.tsx` is where those shapes are
+ * pinned. An at-rest row and a cloning one both wear the app's grey disc, as a chat's and a session's
+ * do: a clone's spinner is what says it is in flight, so only a failure changes the tone.
  */
 import { useState } from "react"
 import { FolderGit2Icon, FolderIcon, XIcon } from "lucide-react"
@@ -13,9 +12,10 @@ import { FolderGit2Icon, FolderIcon, XIcon } from "lucide-react"
 import { ItemRow, pinnedLine } from "@/components/item-list"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { chatAge } from "@/lib/chat-list"
 import { deleteProject } from "@/lib/hermes"
 import type { FeaturePane } from "@/lib/pane"
-import { projectWhen, reposOf, type ProjectRow } from "@/lib/project-list"
+import { reposOf, type ProjectRow } from "@/lib/project-list"
 import { CLONE_FAILED, cloneLine } from "@/lib/projects"
 import { tell } from "@/lib/tell"
 
@@ -108,7 +108,7 @@ export function ProjectRowItem({
       tone="muted"
       botId={profile.botId}
       title={project.name}
-      when={at > 0 ? projectWhen(at, now) : undefined}
+      when={at > 0 ? chatAge(at, now) : undefined}
       line={pinnedLine(Boolean(project.pinnedAt), repos.names)}
       selected={pane?.selected === key}
       link={{ to: `/projects/${key}`, replace: Boolean(pane?.open), state: { project } }}

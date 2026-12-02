@@ -83,6 +83,9 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const profiles = useLiveQuery(listEnabledProfiles, [])
   const [now, setNow] = useState(() => Date.now())
   const [tick, setTick] = useState(0)
+  // Whether the reads this screen asked for have come back, answered or not: a host that never
+  // answers ends the wait too, rather than leaving a line that says Loading forever.
+  const [settled, setSettled] = useState(false)
   // A read asked for now rather than at the poll's next beat: the one a row hands back after a
   // change, and the beat a clone is watched on. The bar holds no refresh of its own.
   const refresh = useCallback(() => setTick((n) => n + 1), [])
@@ -133,17 +136,25 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   // Read as the screen opens, when a server says its projects changed, and on the list's own beat.
   // The store draws the answer, so a host that doesn't answer leaves the rows where they were. The
   // rows' own words ("2h ago") are read from the moment the read settled.
+  //
+  // Keyed by the connections and not by the array above: a live query hands back a new array on every
+  // write to the bots table — sync rewrites profile rows often — and only a change to what is fetched
+  // should fetch again.
+  const serversKey = servers.map((server) => connectionKey(server)).join("\n")
   useEffect(() => {
     if (!servers.length) return
     let live = true
     void syncProjects(servers).then(() => {
       if (!live) return
       setNow(Date.now())
+      setSettled(true)
     })
     return () => {
       live = false
     }
-  }, [servers, tick, changes])
+    // `servers` is read here, but `serversKey` is what it is read for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serversKey, tick, changes])
 
   // A bot can make a project where its connection answered that its plugin has them — there are no
   // per-bot results left to read that from — which is what the foot's circle is offered on.
@@ -167,9 +178,10 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   }, [joined])
   useEffect(() => newProjectAsked.subscribe(() => setCreating(true)), [])
 
-  // "Loading" is only the truth while the screen has a server to read and no list at all; once one
-  // is held, an empty band is a fact the reader can act on.
-  const waiting = servers.length > 0 && lists.size === 0
+  // "Loading" is only the truth while the screen has a server to read, the read hasn't settled and no
+  // list is held at all; once it has settled, an empty band is a fact (or, with no list, nothing to
+  // say) rather than a spinner that never stops.
+  const waiting = servers.length > 0 && !settled && lists.size === 0
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

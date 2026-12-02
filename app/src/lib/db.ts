@@ -11,6 +11,7 @@ import type { CanvasDoc } from "@/lib/canvas-bridge"
 import type { CheckReport } from "@/lib/check-report"
 import type { ChatFilter } from "@/lib/chat-list"
 import type { HeldForm } from "@/lib/clarify-form"
+import type { CodePill } from "@/lib/code-filter"
 import { connectionKey, hasServer } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { mediaKeyPrefix } from "@/lib/media-key"
@@ -39,10 +40,10 @@ export type LibrarySort = "date" | "name"
 
 /**
  * A pill a list may keep on this device: a chat list's own keys, and the pills Code's list holds
- * beside them (`afk`, `resolved`, `discarded`). The map is one bag of words per list address, read
- * back only against the pills that list draws, so a key another list knows is no pill here.
+ * beside them. The map is one bag of words per list address, read back only against the pills that
+ * list draws, so a key another list knows is no pill here.
  */
-export type KeptPill = ChatFilter | "afk" | "resolved" | "discarded"
+export type KeptPill = ChatFilter | CodePill
 
 export interface Settings {
   id: "settings"
@@ -2240,10 +2241,14 @@ export async function chatFilterOf(key: string) {
  * list's own address — a bot's id, or `/chat`, `/code`, `/projects` — and what is stored there is only
  * ever read back against the pills that list draws. A filter is this device's reading of a list, never
  * a fact about the account, so nothing here is named in sync's `settings` document (ADR 0145).
+ *
+ * Pressing the pill already kept writes nothing: every screen reads settings live, and a value that
+ * cannot change is no reason to redraw them all.
  */
 export async function saveChatFilter(key: string, filter: KeptPill) {
   await db.transaction("rw", db.settings, async () => {
     const { chatFilters = {} } = await getSettings()
+    if (chatFilters[key] === filter) return
     await saveSettings({ chatFilters: { ...chatFilters, [key]: filter } })
   })
 }
