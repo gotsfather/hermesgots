@@ -233,7 +233,7 @@ export function lastActivityAt(session: SessionActivity): number {
  * Whether an item holds news: its last activity is later than the point it has been read to. This is
  * the one home of the read-point rule every dot site asks, so a read point built from more than one
  * fact is still one answer — the later of this device's mark and the account's status (`read-point.ts`,
- * ADR 0185). An item read nowhere answers no read point at all, so nothing is ever behind it.
+ * ADR 0188). An item read nowhere answers no read point at all, so nothing is ever behind it.
  */
 export function hasNews(activity: number, readPoint: number | undefined): boolean {
   return readPoint != null && activity > readPoint

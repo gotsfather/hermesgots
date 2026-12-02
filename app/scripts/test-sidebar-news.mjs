@@ -1,5 +1,5 @@
 /**
- * The news a feature's row reports (ADR 0185): an item is news while its last activity is later than
+ * The news a feature's row reports (ADR 0188): an item is news while its last activity is later than
  * its read point, and one read nowhere is never news — the one comparison the sidebar's four feature
  * rows share, so a feature's list can grow a row without every caller learning it again.
  *

@@ -1,5 +1,5 @@
 /**
- * The read status as it travels between the account's devices (ADR 0185): a read on one device
+ * The read status as it travels between the account's devices (ADR 0188): a read on one device
  * clears the marker on another, the device's own marks never ride the account's document, and the
  * point a dot measures is the later of the two facts.
  *

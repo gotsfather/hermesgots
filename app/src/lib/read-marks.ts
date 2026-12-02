@@ -2,7 +2,7 @@
  * The moments this device last rendered each item — a chat's or a session's thread, a mission, a
  * meeting: its **read mark** (GLOSSARY) — held here on this device and never synced. A mark is the
  * device's own record of what it had in front of it; the account's **read status** is what travels
- * (`read-state.ts`, ADR 0185), and a status that lands from another device is never written here. The
+ * (`read-state.ts`, ADR 0188), and a status that lands from another device is never written here. The
  * point a dot measures is the later of the two (`read-point.ts`), so a mark and a status stay two
  * different claims: this device rendered it, and it was read somewhere.
  *

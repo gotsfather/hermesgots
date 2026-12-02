@@ -593,7 +593,7 @@ async function syncPrompts(key: CryptoKey) {
  * clears its dot there too. It is a record per item, at the moment itself, so the document merges the
  * way every other one does: a status only ever moves forward, and two devices reading the same item
  * keep the later moment rather than fighting. This is one of the two facts a dot's read point is made
- * of; the device's read marks are never carried (`read-state.ts`, `read-point.ts`, ADR 0185).
+ * of; the device's read marks are never carried (`read-state.ts`, `read-point.ts`, ADR 0188).
  *
  * Exported for the test that reads the document without unsealing one, since the statuses are the
  * whole of it, and nothing of this device's own marks may appear.

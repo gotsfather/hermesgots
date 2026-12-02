@@ -10,7 +10,7 @@
  * meeting's `updated_at`) against the item's read point (`hasNews`): the later of this device's read
  * mark and the account's read status. An item read up to its newest write is no news at all, and one
  * read nowhere has no point to be past. The device's read marks are never carried themselves, and a
- * pulled status is never written into them (ADR 0185).
+ * pulled status is never written into them (ADR 0188).
  *
  * Every case draws the sidebar itself over a seeded device, so the rows are read where a reader
  * reads them: the table's own rows, with nothing else on screen to count.

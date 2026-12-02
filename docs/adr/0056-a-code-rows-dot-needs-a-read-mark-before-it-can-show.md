@@ -7,7 +7,7 @@ anywhere else does not clear it." The read mark, its being device-local and neve
 comparison against last activity, the dot's place and its liveness all stand; what goes is reading an
 absent mark as "older than everything".
 
-**Extended by [ADR 0185](./0185-the-read-status-travels-with-the-account.md)**: the store stays this
+**Extended by [ADR 0188](./0188-the-read-status-travels-with-the-account.md)**: the store stays this
 device's, and a mark is still written by the item alone; but what a dot reads is now the account's
 read status, and the device's mark is derived from it. A read on one device therefore clears the dot
 on the others. A missing status still draws nothing, as a missing mark did here.

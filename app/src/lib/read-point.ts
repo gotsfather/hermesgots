@@ -2,7 +2,7 @@
  * The **read point** of an item: the moment it has been read to, as the later of the two facts the
  * app keeps about a read — this device's **read mark** (the moment its own screen had the item
  * rendered here, `read-marks.ts`) and the account's **read status** (the moment it was read on any
- * device, `read-state.ts`, ADR 0185).
+ * device, `read-state.ts`, ADR 0188).
  *
  * A pulled status is never adopted into the marks, so the two stay different claims rather than one
  * store fed from the other, and a dot measures the later of them. That is what lets a marker clear on

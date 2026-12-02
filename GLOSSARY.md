@@ -81,7 +81,7 @@ The most recent event a session has seen — a turn ending, its pull request mov
 _Avoid_: updated at, updatedAt, last update
 
 **Read mark**:
-When a device last had a chat, a coding session, a research mission or a meeting in front of it. It stays on that device and is never synced, and a status pulled from the account is never written into it; it is one of the two facts an item's read point is made of (`read-marks.ts`, ADR 0185). A mark is monotonic, and the oldest drop once the store is full.
+When a device last had a chat, a coding session, a research mission or a meeting in front of it. It stays on that device and is never synced, and a status pulled from the account is never written into it; it is one of the two facts an item's read point is made of (`read-marks.ts`, ADR 0188). A mark is monotonic, and the oldest drop once the store is full.
 _Avoid_: last seen, read receipt, unread count
 
 **Read status**:
@@ -89,7 +89,7 @@ When an item was last read on any of the account's devices. It is carried to the
 _Avoid_: last read, seen at, read receipt
 
 **Read point**:
-The moment an item has been read to, as the later of this device's read mark and the account's read status (`read-point.ts`, ADR 0185). It is what every dot and the Unread pill measure, so a marker clears on a device that did not read the item while a device offline since its own read still knows the thread was rendered. An item read nowhere has no read point, so nothing is ever behind it.
+The moment an item has been read to, as the later of this device's read mark and the account's read status (`read-point.ts`, ADR 0188). It is what every dot and the Unread pill measure, so a marker clears on a device that did not read the item while a device offline since its own read still knows the thread was rendered. An item read nowhere has no read point, so nothing is ever behind it.
 _Avoid_: read marker, unread timestamp, seen marker
 
 **Question**:

@@ -717,7 +717,7 @@ export function latestDismisses(rows: unknown): string[] {
 /**
  * Dismisses on every other device the subjects this phone's tray was told with the app closed: a
  * Mark as read's chat, and a swipe's own. The mark a tray read writes stays on this device, while
- * the read status beside it travels with the account (`tray-marks.ts`, ADR 0185); the dismissal
+ * the read status beside it travels with the account (`tray-marks.ts`, ADR 0188); the dismissal
  * crosses too (ADR 0169).
  */
 async function dismissTrayPresses() {

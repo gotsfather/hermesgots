@@ -3,7 +3,7 @@
 **Superseded in its dot sentence by [ADR 0056](./0056-a-code-rows-dot-needs-a-read-mark-before-it-can-show.md)**:
 a session never opened here no longer shows the dot — the dot needs a read mark first. What this
 record decides about the mark — that it is this device's own, never synced — stands. What the dot
-reads is added by [ADR 0185](./0185-the-read-status-travels-with-the-account.md): the account's read
+reads is added by [ADR 0188](./0188-the-read-status-travels-with-the-account.md): the account's read
 status, which the device's mark is derived from, so a read on one device clears the dot on every one.
 
 **Superseded in its membership ordering by [ADR 0053](./0053-a-run-in-flight-is-the-code-lists-primary-claim.md)**:
