@@ -1,7 +1,7 @@
 /**
  * Sharing a delivered mission from its own menu: the sheet seals what the bot holds on this device,
  * the store is handed only the sealed bytes, and the link it copies is the one key that opens them.
- * A link this device made is copied again or taken down from the same sheet, and a refusal from the
+ * A link the account made is copied again with a tap, or taken down, from the same sheet, and a refusal from the
  * store is read where the reader asked.
  */
 import assert from "node:assert/strict"
@@ -21,6 +21,7 @@ import {
   findText,
   json,
   labelled,
+  missing,
   mount,
   seedSettings,
   until,
@@ -162,10 +163,12 @@ test(
         mission: Record<string, unknown>
       }
       assert.equal(opened.mission.title, MISSION.title)
-      assert.equal(opened.mission.input, undefined, "the question stays out by default")
+      assert.equal(opened.mission.input, undefined, "the question never travels")
       assert.equal(opened.mission.researcher, undefined, "who ran it never travels")
       const claims = (opened.mission.ledger as { claims: { snippet: string }[] }).claims
-      assert.equal(claims[0].snippet, MISSION.ledger.claims[0].snippet, "quotes go in by default")
+      assert.equal(claims[0].snippet, MISSION.ledger.claims[0].snippet, "quotes always travel")
+      assert.ok(missing("#share-quotes"), "and neither is a choice")
+      assert.ok(missing("#share-question"))
     })
   }),
 )
@@ -179,8 +182,10 @@ test(
       await openShareSheet()
       await click(findText("[data-share-mission] button", "Create link"))
       await until(async () => Boolean(find("[data-share-link]")), "the link listed")
-      await click(labelled("button", "Copy link"))
-      await until(async () => copied.length === 2, "copied again")
+      const row = find("[data-share-link]")
+      assert.match(wordsOf(row), /Expires in \d+ days/)
+      await click(row.querySelector("button"))
+      await until(async () => copied.length === 2, "copied again with a tap on the row")
       assert.equal(copied[1], copied[0])
 
       await click(labelled("button", "Delete link"))
@@ -190,7 +195,8 @@ test(
       assert.deepEqual(store.deletes, [
         { id: "share1".padEnd(22, "x"), deleteToken: "t".repeat(43) },
       ])
-      assert.equal(await db.missionShares.count(), 0)
+      const [kept] = await db.missionShares.toArray()
+      assert.ok(kept.deletedAt, "the row stays, marked, so the other devices learn it is gone")
     })
   }),
 )

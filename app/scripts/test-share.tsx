@@ -1,9 +1,9 @@
 /**
  * A shared mission, from the envelope the app seals to the page a stranger opens. Every type's frozen
  * v1 envelope (`scripts/fixtures/share-v1/`) reads and draws, so a share made today still opens after
- * the views move on. The envelope carries only what a reader needs, with the question, a visit's
- * preferences and a verification's searches left out unless the sharer keeps them and the quotes in
- * unless they drop them. What the page opens is a stranger's input: a link that isn't http(s) is no
+ * the views move on. The envelope carries only what a reader needs: never the question, always the
+ * quotes, and a visit's preferences and a verification's searches only where the sharer keeps them.
+ * What the page opens is a stranger's input: a link that isn't http(s) is no
  * link, a picture that isn't Commons's is no picture, a newer or damaged share says so, and a share
  * that reads but won't draw shows a sentence rather than a blank page.
  */
@@ -127,24 +127,18 @@ test("a share carries no bot, model, history or diagnostics, and none of the cho
   assert.ok((envelope.mission.outputs as any).visit.venues.every((v: any) => !v.diets.length))
   assert.ok((envelope.mission.ledger as any).claims.every((c: any) => !("diet" in c)))
   assert.equal((envelope.mission.outputs as any).visit.hidden, 0)
-  assert.ok((envelope.mission.ledger as any).claims[0].snippet, "quotes travel by default")
+  assert.ok((envelope.mission.ledger as any).claims[0].snippet, "quotes always travel")
   assert.deepEqual(Object.keys(envelope).sort(), ["mission", "sharedAt", "type", "v"])
 })
 
-test("what the sharer turns on travels, and quotes turned off don't", () => {
-  const envelope = shareEnvelope(
-    raw(),
-    { question: true, quotes: false, preferences: true, searches: true },
-    5,
-  )
+test("what the sharer turns on travels; the question never does and the quotes always do", () => {
+  const envelope = shareEnvelope(raw(), { preferences: true, searches: true }, 5)
   const words = JSON.stringify(envelope)
-  assert.ok(words.includes("my family"))
+  assert.ok(!words.includes("my family"), "the question never travels")
   assert.ok(words.includes("coffee heart"))
   assert.ok(words.includes("No pork"))
   assert.equal((envelope.mission.outputs as any).visit.venues[0].diets[0].level, "certified")
-  assert.ok(
-    (envelope.mission.ledger as any).claims.every((c: { snippet: string }) => c.snippet === ""),
-  )
+  assert.ok((envelope.mission.ledger as any).claims.every((c: { snippet: string }) => c.snippet))
 })
 
 test("only a delivered mission of a type the page draws is shared", () => {

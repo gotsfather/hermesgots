@@ -23,6 +23,17 @@ export function formatDate(at: number | string | Date) {
   return DATE.format(new Date(at))
 }
 
+const LONG_DATE = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+})
+
+/** A day with its month spelled out ("December 2, 2026"), for a row a date names on its own. */
+export function formatLongDate(at: number | string | Date) {
+  return LONG_DATE.format(new Date(at))
+}
+
 /** The twelve month names, in order, without asking a locale what it calls them. */
 export const MONTHS = [
   "January",

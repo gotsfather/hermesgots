@@ -33,7 +33,14 @@ export const STORES = [
  * proving that the table and the code agree.
  */
 export const SPACES = {
-  "gots-sync": ["<userId>/vault", "<userId>/bots", "<userId>/prompts", "<userId>/settings"],
+  "gots-sync": [
+    "<userId>/vault",
+    "<userId>/bots",
+    "<userId>/prompts",
+    "<userId>/settings",
+    "<userId>/reads",
+    "<userId>/shares",
+  ],
   "gots-registry": [
     "codes/<codeId>",
     "tokens/<sha256>",

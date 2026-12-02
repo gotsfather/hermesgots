@@ -1455,9 +1455,11 @@ export const db = new Dexie("gots") as Dexie & {
 }
 
 /**
- * A link this device made to a delivered mission (`mission-shares.ts`). The key after the `#` and the
- * token that deletes it exist nowhere else, so the row is this device's alone and never syncs: the
- * link can be copied again and taken down early from here, and lapses by itself either way.
+ * A link made to a delivered mission (`mission-shares.ts`). The key after the `#` and the token that
+ * deletes it exist nowhere but the account, so the rows travel in the sealed `shares` document: any of
+ * the account's devices can copy a link again or take it down early, and a link lapses by itself
+ * either way. A link taken down stays as a row with `deletedAt` until it lapses, so the deletion
+ * reaches the other devices rather than the link coming back from them.
  */
 export interface MissionShareRow {
   /** The share's id on the share store. */
@@ -1469,6 +1471,10 @@ export interface MissionShareRow {
   deleteToken: string
   createdAt: number
   expiresAt: number
+  /** The row's change clock: when it was made, or taken down. */
+  updatedAt: number
+  /** When the link was taken down, where it was. */
+  deletedAt?: number
 }
 
 /** The messages store as this device declares it, so a test can stand a database up at an old version. */
@@ -2148,8 +2154,12 @@ db.version(58).upgrade((tx) =>
     }),
 )
 
-/** v59: the links this device made to delivered missions, read by mission. */
+/** v59: the account's links to delivered missions, read by mission. */
 db.version(59).stores({ missionShares: "id, missionId" })
+
+/** A lapsed link's row has nothing left to do, a taken-down one's included. */
+export const pruneMissionShares = (now = Date.now()) =>
+  db.missionShares.filter((row) => row.expiresAt <= now).delete()
 
 /**
  * How many rows of one room's log this device keeps: the page a reader can scroll back through.

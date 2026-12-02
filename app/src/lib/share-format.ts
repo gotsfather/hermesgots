@@ -41,23 +41,16 @@ const SOLE: Partial<Record<MissionType, OutputFormat>> = {
 }
 
 /**
- * What the sharer chooses. The question as typed and a visit's diets, budget and notes are personal,
- * and a verification's searches say what the reader looked for, so all three start off; a claim's
- * quote is the evidence the reader can check, so it starts on.
+ * What the sharer chooses. A visit's diets, budget and notes are personal, and a verification's
+ * searches say what the reader looked for, so both start off. The question as typed never travels,
+ * and a claim's quote always does: it is the evidence the reader checks.
  */
 export interface ShareOptions {
-  question: boolean
-  quotes: boolean
   preferences: boolean
   searches: boolean
 }
 
-export const DEFAULT_SHARE_OPTIONS: ShareOptions = {
-  question: false,
-  quotes: true,
-  preferences: false,
-  searches: false,
-}
+export const DEFAULT_SHARE_OPTIONS: ShareOptions = { preferences: false, searches: false }
 
 export interface ShareEnvelope {
   v: typeof SHARE_VERSION
@@ -97,6 +90,7 @@ const CARRIED = [
   "ledger",
   "outputs",
 ] as const
+// `input` is no longer written, but a version 1 envelope made before that still carries it.
 const CHOSEN = ["input", "searches"] as const
 const READ = new Set<string>([...CARRIED, ...CHOSEN])
 
@@ -142,15 +136,6 @@ function privateVisit(raw: Raw, options: ShareOptions): Raw {
   return out
 }
 
-function withoutQuotes(raw: Raw, options: ShareOptions): Raw {
-  const ledger = raw.ledger
-  if (options.quotes || !isRaw(ledger)) return raw
-  return {
-    ...raw,
-    ledger: { ...ledger, claims: rows(ledger.claims).map((claim) => ({ ...claim, snippet: "" })) },
-  }
-}
-
 /**
  * The envelope a delivered mission is shared as, from the plugin's own answer for it. Only a
  * delivered mission of a type the page can draw is shared.
@@ -159,12 +144,10 @@ export function shareEnvelope(raw: Raw, options: ShareOptions, now = Date.now())
   const type = raw.type as MissionType
   if (!SHAREABLE.includes(type)) throw new Error("This kind of mission can't be shared yet.")
   if (raw.stage !== "delivered") throw new Error("Only a delivered mission can be shared.")
-  let mission: Raw = {}
+  const mission: Raw = {}
   for (const key of CARRIED) if (key in raw) mission[key] = structuredClone(raw[key])
-  if (options.question && typeof raw.input === "string") mission.input = raw.input
   if (options.searches && isRaw(raw.searches)) mission.searches = structuredClone(raw.searches)
-  mission = withoutQuotes(privateVisit(mission, options), options)
-  return { v: SHARE_VERSION, type, sharedAt: now, mission }
+  return { v: SHARE_VERSION, type, sharedAt: now, mission: privateVisit(mission, options) }
 }
 
 /** Why an opened envelope can't be drawn, in words the page shows. */

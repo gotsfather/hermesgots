@@ -1,7 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { callFunction, failure, functionUrl } from "@/lib/account"
-import { db, type MissionShareRow } from "@/lib/db"
+import { db, pruneMissionShares, type MissionShareRow } from "@/lib/db"
 import { getResearch } from "@/lib/hermes"
 import type { Mission } from "@/lib/research-model"
 import { sealShare, toBase64Url } from "@/lib/share-crypto"
@@ -15,6 +15,15 @@ const SHARE_SITE = (import.meta.env.VITE_SHARE_URL ?? "https://share.hermesgots.
   /\/+$/,
   "",
 )
+
+const DAY_MS = 86_400_000
+
+/** How long a link has left, in whole days, rounded up: a link with an hour left expires today. */
+export function expiresLine(expiresAt: number, now = Date.now()) {
+  const days = Math.ceil((expiresAt - now) / DAY_MS)
+  if (days <= 1) return "Expires within a day"
+  return `Expires in ${days} days`
+}
 
 /** Whether a mission can be shared: delivered, and of a type the share page draws. */
 export const canShare = (mission: Mission) =>
@@ -40,22 +49,26 @@ export async function shareMission(
   })
   if (!response.ok) throw await failure(response)
   const answer = (await response.json()) as { id: string; deleteToken: string; expiresAt: number }
+  const now = Date.now()
   const row: MissionShareRow = {
     id: answer.id,
     missionId: mission.id,
     profileId: mission.profileId,
     link: `${SHARE_SITE}/r/${answer.id}#${key}`,
     deleteToken: answer.deleteToken,
-    createdAt: Date.now(),
+    createdAt: now,
     expiresAt: answer.expiresAt,
+    updatedAt: now,
   }
   await db.missionShares.put(row)
-  // A lapsed link's row has nothing left to do, and making a new one is the moment to say so.
-  await db.missionShares.filter((kept) => kept.expiresAt <= row.createdAt).delete()
+  await pruneMissionShares(now)
   return row
 }
 
-/** Takes a link down before it lapses. One the store no longer holds is gone already. */
+/**
+ * Takes a link down before it lapses. One the store no longer holds is gone already. The row stays,
+ * marked, until the link would have lapsed, so the account's other devices learn it is gone.
+ */
 export async function deleteShare(row: MissionShareRow) {
   const response = await callFunction(
     "POST",
@@ -63,21 +76,30 @@ export async function deleteShare(row: MissionShareRow) {
     { deleteToken: row.deleteToken },
   )
   if (!response.ok && response.status !== 404) throw await failure(response)
-  await db.missionShares.delete(row.id)
+  const now = Date.now()
+  await db.missionShares.update(row.id, { deletedAt: now, updatedAt: now })
 }
 
-/** Takes down every link this device made to a mission, best effort, and forgets them all. */
+/**
+ * Takes down every link to a mission, best effort: one the store couldn't take down is let go of
+ * anyway, since nothing is left to show it beside, and lapses by itself.
+ */
 export async function takeDownShares(missionId: string) {
   const rows = await db.missionShares.where("missionId").equals(missionId).toArray()
-  await Promise.all(rows.map((row) => deleteShare(row).catch(() => undefined)))
-  await db.missionShares.where("missionId").equals(missionId).delete()
+  const forget = (row: MissionShareRow) =>
+    db.missionShares.update(row.id, { deletedAt: Date.now(), updatedAt: Date.now() })
+  await Promise.all(
+    rows.filter((row) => !row.deletedAt).map((row) => deleteShare(row).catch(() => forget(row))),
+  )
 }
 
-/** This device's live links to one mission, newest first. A lapsed one is left out. */
+/** The account's live links to one mission, newest first. A lapsed or deleted one is left out. */
 export function useMissionShares(missionId: string) {
   return useLiveQuery(async () => {
     const now = Date.now()
     const rows = await db.missionShares.where("missionId").equals(missionId).toArray()
-    return rows.filter((row) => row.expiresAt > now).sort((a, b) => b.createdAt - a.createdAt)
+    return rows
+      .filter((row) => !row.deletedAt && row.expiresAt > now)
+      .sort((a, b) => b.createdAt - a.createdAt)
   }, [missionId])
 }

@@ -1,23 +1,24 @@
 /**
  * Share, from a delivered mission's options: what goes in, how long the link lasts, and the links
- * this device already made to it — each copied again or taken down from here. The sheet seals the
+ * the account already made to it — each copied again with a tap, or taken down from here. The sheet seals the
  * mission on this device (`mission-shares.ts`), so the host that stores it never holds the key.
  */
 import { useState } from "react"
-import { CopyIcon, LinkIcon, Trash2Icon } from "lucide-react"
+import { LinkIcon, Trash2Icon } from "lucide-react"
 
 import { Refusal } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Segmented } from "@/components/segmented"
-import { Caption, Group, RowText, SwitchRow, rowClass } from "@/components/settings-chrome"
+import { Caption, Group, RowText, SwitchRow } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import type { MissionShareRow } from "@/lib/db"
-import { formatDate } from "@/lib/format"
+import { formatLongDate } from "@/lib/format"
 import {
   SHARE_DAYS,
   deleteShare,
+  expiresLine,
   shareMission,
   useMissionShares,
   type ShareDays,
@@ -92,21 +93,23 @@ export function ShareMission({ mission }: { mission: Mission }) {
           <Caption>Links</Caption>
           <Group>
             {links.map((row) => (
-              <div key={row.id} data-share-link={row.id} className={rowClass}>
-                <LinkIcon className="size-5 shrink-0 text-muted-foreground" />
-                <RowText
-                  title={`Until ${formatDate(row.expiresAt)}`}
-                  subtitle={`Made ${formatDate(row.createdAt)}`}
-                />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 shrink-0"
-                  aria-label="Copy link"
+              <div
+                key={row.id}
+                data-share-link={row.id}
+                className="flex min-h-14 items-center bg-card pr-2 text-card-foreground"
+              >
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 items-center gap-4 self-stretch py-3 pl-5 text-left transition-colors hover:bg-muted"
+                  aria-label={`Copy link from ${formatLongDate(row.createdAt)}`}
                   onClick={() => copy(row.link)}
                 >
-                  <CopyIcon />
-                </Button>
+                  <LinkIcon className="size-5 shrink-0 text-muted-foreground" />
+                  <RowText
+                    title={formatLongDate(row.createdAt)}
+                    subtitle={expiresLine(row.expiresAt)}
+                  />
+                </button>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -122,43 +125,31 @@ export function ShareMission({ mission }: { mission: Mission }) {
         </div>
       )}
 
-      <div className="flex flex-col gap-2">
-        <Caption>Include</Caption>
-        <Group>
-          <SwitchRow
-            id="share-quotes"
-            title="Quotes"
-            subtitle="The passage behind each source"
-            checked={options.quotes}
-            onCheckedChange={set("quotes")}
-          />
-          <SwitchRow
-            id="share-question"
-            title="Your question"
-            subtitle="As you typed it"
-            checked={options.question}
-            onCheckedChange={set("question")}
-          />
-          {mission.type === "visit" && (
-            <SwitchRow
-              id="share-preferences"
-              title="Your preferences"
-              subtitle="Diets, budget and notes"
-              checked={options.preferences}
-              onCheckedChange={set("preferences")}
-            />
-          )}
-          {mission.type === "verify" && (
-            <SwitchRow
-              id="share-searches"
-              title="Searches"
-              subtitle="What each side searched for"
-              checked={options.searches}
-              onCheckedChange={set("searches")}
-            />
-          )}
-        </Group>
-      </div>
+      {(mission.type === "visit" || mission.type === "verify") && (
+        <div className="flex flex-col gap-2">
+          <Caption>Include</Caption>
+          <Group>
+            {mission.type === "visit" && (
+              <SwitchRow
+                id="share-preferences"
+                title="Your preferences"
+                subtitle="Diets, budget and notes"
+                checked={options.preferences}
+                onCheckedChange={set("preferences")}
+              />
+            )}
+            {mission.type === "verify" && (
+              <SwitchRow
+                id="share-searches"
+                title="Searches"
+                subtitle="What each side searched for"
+                checked={options.searches}
+                onCheckedChange={set("searches")}
+              />
+            )}
+          </Group>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2">
         <Caption>Link lasts</Caption>
