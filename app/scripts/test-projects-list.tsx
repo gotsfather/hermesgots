@@ -2,12 +2,14 @@
  * The Projects list as the app's third list (G2, G3): one flat band of rows — the pins in the order
  * they were made, the oldest on top, then the most recently active — under two pills, All and
  * Archived, where Archived is the only pill that draws a project the reader put away. The pill a
- * device pressed is the pill it opens on, read against the pills the list actually offers.
+ * device pressed is the pill it opens on, read against the pills the list actually offers. The foot
+ * carries the list's one way to start a project, and the bar carries no refresh (G5).
  *
  * The device is seeded with its kept copy of the projects (`hostCache`, as `test-projects-cache`
- * writes one) and every host refused, so the band is read from what this device holds and the pills
- * are the screen's own. A pill writes through `saveChatFilter` to the settings row the app really
- * reads, so mounting the page again reads the pill it was left on.
+ * writes one) and every host's read refused — one answers `info` alone where a case needs a bot that
+ * advertises projects — so the band is read from what this device holds and the pills are the
+ * screen's own. A pill writes through `saveChatFilter` to the settings row the app really reads, so
+ * mounting the page again reads the pill it was left on.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -78,6 +80,18 @@ async function seedDevice(bot: Profile, projects: HermesProject[], pill?: string
 function refuseAll() {
   globalThis.fetch = (async () =>
     json({ error: { message: "The host is away." } }, 503)) as unknown as typeof fetch
+}
+
+/**
+ * A host that answers `info` with these features and refuses every other read: the band is still the
+ * copy this device kept, and what the screen offers to start is read off the answer it remembered.
+ */
+function featureHost(features: string[]) {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features })
+    return json({ error: { message: "The host is away." } }, 503)
+  }) as unknown as typeof fetch
 }
 
 const listScreen = () => (
@@ -279,6 +293,83 @@ test("the search is the foot's on a phone and the bar's on a laptop, and a miss 
       assert.ok(
         rows().some((row) => row.includes("Web console")),
         "every row the search hid",
+      )
+    })
+  })()
+})
+
+test("the bar holds no refresh, and New project is the foot's one circle", async () => {
+  const bot = botProfile("projects-foot", { id: "bot-foot", name: "Footer" })
+  await seedDevice(bot, [
+    project("web", "Web console", { lastActiveAt: AT }),
+    project("notes", "Field notes", { lastActiveAt: AT - HOUR }),
+  ])
+  // A bot whose connection advertises projects, so the list has something to start.
+  featureHost(["projects"])
+
+  await atWidth(390, async () => {
+    await mount(listScreen(), async () => {
+      await until(async () => rows().length === 2, "the band from this device's copy")
+
+      assert.deepEqual(
+        {
+          refresh: findAll('header [aria-label="Refresh"]').length,
+          pills: findAll("button").filter((one) => wordsOf(one) === "New project").length,
+        },
+        { refresh: 0, pills: 0 },
+        "the bar holds no refresh, and New project stands as no pill of its own",
+      )
+
+      await until(
+        async () => Boolean(find('[data-slot="list-foot"] button[aria-label="New project"]')),
+        "the foot's circle, where a bot advertises projects",
+      )
+      assert.equal(
+        findAll('button[aria-label="New project"]').length,
+        1,
+        "New project is the foot's one circle",
+      )
+
+      await click(find('[data-slot="list-foot"] button[aria-label="New project"]'))
+      await until(
+        async () => Boolean(find('[data-popup-form] [data-slot="sheet-title"]')),
+        "the New project sheet",
+      )
+      assert.equal(
+        wordsOf(find('[data-popup-form] [data-slot="sheet-title"]')),
+        "New project",
+        "the sheet the circle opens",
+      )
+      assert.ok(find("[data-popup-form] #project-name"), "with the form to name it in")
+    })
+  })()
+})
+
+test("where no bot answers for projects, no circle stands and the search keeps its way out", async () => {
+  const bot = botProfile("projects-no-foot", { id: "bot-no-foot", name: "Nobody" })
+  await seedDevice(bot, [project("web", "Web console", { lastActiveAt: AT })])
+  // No connection answers at all, so no bot's plugin advertises projects.
+  refuseAll()
+
+  await atWidth(390, async () => {
+    await mount(listScreen(), async () => {
+      await until(async () => rows().length === 1, "the band from this device's copy")
+      const toggle = find('[data-slot="list-foot"] [data-search-toggle]')
+      assert.ok(toggle, "the search is still the foot's")
+      await click(toggle)
+      await until(
+        async () => Boolean(find('[data-slot="list-foot"] #chats-search')),
+        "the foot's field",
+      )
+
+      assert.equal(
+        findAll('button[aria-label="New project"]').length,
+        0,
+        "no circle stands where no bot advertises projects",
+      )
+      assert.ok(
+        find('[data-slot="list-foot"] [data-search-close]'),
+        "and the field keeps a close control of its own",
       )
     })
   })()

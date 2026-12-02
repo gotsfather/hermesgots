@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { FolderKanbanIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
+import { FolderKanbanIcon, PlusIcon } from "lucide-react"
 import { Navigate } from "react-router"
 
 import { HOST_WORK_MS, LIST_MS, SAFETY_MS } from "@/lib/freshness"
@@ -16,7 +16,7 @@ import { connectionKey } from "@/lib/connection"
 import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
 import { usePluginFeatureByServer } from "@/lib/features"
 import type { HermesConfig } from "@/lib/hermes"
-import { COLUMN, HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
+import { PAGE_BODY } from "@/lib/layout"
 import { useAllLive, useAnyChange } from "@/lib/live"
 import { useXLarge } from "@/lib/media"
 import { itemToOpen, useProjectsPane, type FeaturePane } from "@/lib/pane"
@@ -83,11 +83,9 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const profiles = useLiveQuery(listEnabledProfiles, [])
   const [now, setNow] = useState(() => Date.now())
   const [tick, setTick] = useState(0)
-  const [loading, setLoading] = useState(false)
-  const refresh = useCallback(() => {
-    setLoading(true)
-    setTick((n) => n + 1)
-  }, [])
+  // A read asked for now rather than at the poll's next beat: the one a row hands back after a
+  // change, and the beat a clone is watched on. The bar holds no refresh of its own.
+  const refresh = useCallback(() => setTick((n) => n + 1), [])
 
   // One server per connection, from the first enabled bot on it: a twin bot reads the same list.
   const servers = useMemo(() => {
@@ -141,15 +139,14 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     void syncProjects(servers).then(() => {
       if (!live) return
       setNow(Date.now())
-      setLoading(false)
     })
     return () => {
       live = false
     }
   }, [servers, tick, changes])
 
-  // A bot can make a project where its connection answered that its plugin has them: there are no
-  // per-bot results left to read that from.
+  // A bot can make a project where its connection answered that its plugin has them — there are no
+  // per-bot results left to read that from — which is what the foot's circle is offered on.
   const withPlugin = (profiles ?? []).filter(
     (profile) => Boolean(profile.apiKey) && features[connectionKey(profile)] === "yes",
   )
@@ -181,18 +178,6 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
         heading
         showBot={false}
         title="Projects"
-        actions={
-          <Button
-            variant="outline"
-            size="icon-lg"
-            className={HEADER_BUTTON}
-            onClick={refresh}
-            disabled={loading}
-            aria-label="Refresh"
-          >
-            {loading ? <Spinner /> : <RefreshCwIcon />}
-          </Button>
-        }
         // The pills stand pinned under the bar, as Code's list draws them: All, and the one pill that
         // reaches what the reader put away — with the search above them from the laptop width up,
         // where the bar has the room for a field (ADR 0145).
@@ -255,27 +240,16 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
         )}
       </div>
 
-      {withPlugin.length > 0 && (
-        <div className="pointer-events-none sticky bottom-0 mt-auto flex justify-end px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className={cn(COLUMN, "flex justify-end")}>
-            <Button
-              data-toast-above
-              size="lg"
-              className="pointer-events-auto h-12 rounded-full px-5 shadow-lg"
-              onClick={() => setCreating(true)}
-            >
-              <PlusIcon /> New project
-            </Button>
-          </div>
-        </div>
-      )}
-      {/* The list's foot: the search below a laptop's width, and nothing to start yet (the foot's one
-          circle is the next step's), so a foot with a search and no button draws its own close. */}
+      {/* The list's foot: the search below a laptop's width, and the one circle that starts a project
+          where a bot's connection advertises projects — so a foot with a search and no circle draws
+          its own close. */}
       <ListFoot
         searchable={!wide}
         query={query}
         onQueryChange={setQuery}
         searchLabel="Search projects"
+        onNew={withPlugin.length > 0 ? () => setCreating(true) : undefined}
+        newLabel="New project"
       />
 
       <NewProjectPopup
