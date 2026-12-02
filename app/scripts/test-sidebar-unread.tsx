@@ -2,8 +2,8 @@
  * The sidebar's unread badges: the news each main feature's row carries — Chat, Code, Research and
  * Meetings (ADR 0182's one badge per feature).
  *
- * Each row wears the dot an unread chat's row wears — `data-unread`, in the info blue, on the row's
- * mark — when any item that row leads to is unread: every enabled bot's chats and the rooms they
+ * Each row wears the dot an unread chat's row wears — `data-unread`, in the info blue, at the row's
+ * end — when any item that row leads to is unread: every enabled bot's chats and the rooms they
  * seat for Chat; the started, unclosed project sessions for Code; every mission and meeting the bots
  * list for Research and Meetings. It is the same rule and the same clock the rest of the app reads a
  * dot by — the item's own activity (a chat's `updatedAt`, a session's last activity, a mission's or
@@ -168,8 +168,8 @@ test("a drawn chat newer than its read status dots the Chat row", async () => {
     const dot = chatRow()?.querySelector("[data-unread]")
     assert.ok(dot, "the row wears the mark")
     assert.ok(dot.classList.contains("bg-info"), "in the blue an unread chat's row wears")
-    assert.ok(dot.parentElement?.querySelector("svg"), "on the row's mark")
-    assert.equal(dot.getAttribute("aria-hidden"), "true", "the mark is the dot, so words carry it")
+    assert.equal(chatRow()?.lastElementChild, dot, "at the end of the row, past its name")
+    assert.equal(dot.getAttribute("aria-hidden"), "true", "the dot carries no words of its own")
     assert.ok(wordsOf(chatRow()).includes("New activity"), "and the words say it")
   })
 })

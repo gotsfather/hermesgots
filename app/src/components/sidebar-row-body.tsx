@@ -120,13 +120,12 @@ export function SidebarRowBody<Pin extends SidebarPin>({
       {row.lab && mode && <span className="sr-only">Labs</span>}
     </span>
   )
-  // The mark is the row's first element, as it always was: only the row that has news to report
-  // spends a box around it, so the dot an unread chat's row wears sits on the mark's corner without
-  // moving any other row by a pixel.
+  // The mark is the row's first element, as it always was.
   const mark = <Icon className="size-5 text-muted-foreground" />
   return (
     <>
-      {unread ? (
+      {/* The rail has no end to stand at, so there the dot keeps to the mark's corner. */}
+      {unread && collapsed ? (
         <span className="relative flex shrink-0">
           {mark}
           <span className="sr-only">New activity</span>
@@ -140,6 +139,18 @@ export function SidebarRowBody<Pin extends SidebarPin>({
         mark
       )}
       {!collapsed && (row.lab && !mode ? <LabLabel fill>{row.label}</LabLabel> : name)}
+      {/* At rest the dot stands at the row's end, past the name: a list's news belongs at its right
+          edge, where the reader scans for it, not on the feature's mark. */}
+      {unread && !collapsed && (
+        <>
+          <span className="sr-only">New activity</span>
+          <span
+            data-unread
+            aria-hidden
+            className="ml-auto size-2.5 shrink-0 rounded-full bg-info"
+          />
+        </>
+      )}
     </>
   )
 }
