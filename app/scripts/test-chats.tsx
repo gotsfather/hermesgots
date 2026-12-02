@@ -471,33 +471,34 @@ test("the switch hides the runs, and the account carries the choice", async () =
     // A routine's run is a row of this list, and it is shown by default.
     assert.ok(rowIds().includes("nightly"), "a run is a row, shown by default")
 
-    // The bar's trailing slot is the three-dot, and the menu it opens holds one thing.
+    // The bar's trailing slot is the three-dot, and the menu it opens holds one row — no heading over
+    // it, and the row named for the state its toggle turns on (ADR 0191).
     await click(menuTrigger())
     await until(async () => Boolean(menu()), "the list's menu")
     assert.equal(menuItems().length, 1, "one switch and no actions")
+    assert.ok(missing('[data-slot="dropdown-menu-label"]'), "with no heading over it")
     const item = menuItems()[0] ?? null
-    assert.equal(wordsOf(item), "Routine runs", "labelled in words")
-    assert.equal(
-      wordsOf(find('[data-slot="dropdown-menu-label"]')),
-      "Show in Chat",
-      "under its heading",
-    )
+    assert.equal(wordsOf(item), "Hide routine runs", "named for the state it turns on")
     // It reads as a switch rather than an action: a check item says whether a state is on, where a
-    // plain menu item would say "press me and something happens".
+    // plain menu item would say "press me and something happens". The toggle it wears is drawn at the
+    // row's end, for the eye alone — the row is the one control, so one press flips it.
     assert.equal(item?.getAttribute("role"), "menuitemcheckbox", "a switch, not an action")
-    assert.equal(checked(item), true, "checked while the runs are drawn")
+    assert.equal(checked(item), false, "off while the runs are drawn")
+    const toggle = item?.querySelector('[data-slot="switch"]') ?? null
+    assert.ok(toggle, "a toggle is drawn at the row's end")
+    assert.equal(toggle?.getAttribute("aria-hidden"), "true", "drawn, and no stop of its own")
 
-    // Turning it off takes every run out of the rows — before the pill and the search narrow them,
-    // so neither can find one — and the switch reads back what the list did.
+    // Turning it on takes every run out of the rows — before the pill and the search narrow them, so
+    // neither can find one — and the press shuts the menu behind it, as every other item's does.
     await click(item)
     await until(async () => rowIds().length === 4, "the runs gone")
+    await until(async () => !menu(), "the menu shut on the press")
     assert.ok(missing(`a[href="/c/nightly"]`), "no run among the rows")
     assert.deepEqual(
       [...rowIds()].sort(),
       ["asking", "calm", ROOM, "working"],
       "chats and rooms alone",
     )
-    await until(async () => !checked(menuItems()[0]), "the switch read back off the list")
 
     // At the one-pane width the field is the foot's, as it is on a bot's list.
     await click(find("[data-search-toggle]"))
@@ -524,12 +525,17 @@ test("the switch hides the runs, and the account carries the choice", async () =
     await until(async () => rowIds().length === 4, "the runs the account's record takes away")
     assert.equal((await getSettings()).appearanceAt, record.at, "at the clock the record named")
 
-    // Turning it on again brings them back, from the same menu.
-    await click(menuItems()[0])
+    // Turning it back off, from the same row: reopened, it reads back what the list is doing.
+    await click(menuTrigger())
+    await until(async () => Boolean(menu()), "the menu back")
+    assert.equal(checked(menuItems()[0] ?? null), true, "the row reads back on the list")
+    await click(menuItems()[0] ?? null)
     await until(async () => rowIds().length === 5, "the runs back")
     assert.equal((await getSettings()).routineRuns, true, "and the account holds that too")
 
     // Escape shuts the menu, as it shuts every menu in the app, and so does a press outside.
+    await click(menuTrigger())
+    await until(async () => Boolean(menu()), "the menu open for the Escape")
     await act(async () => {
       menu()?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
