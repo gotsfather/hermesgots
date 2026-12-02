@@ -49,7 +49,7 @@ beside `Screen`, which uses it too. Then a screen cannot pick its own measure.
 `ui/card.tsx` ships `rounded-2xl` (16px); `DESIGN.md` says a card is `rounded.3xl` (24px). Six
 callers pass `className="rounded-3xl"` to correct it (`routes/routines.tsx:185,256,379`,
 `routes/bots.tsx:21`, `routes/settings.tsx:879`, `components/account-settings.tsx:82`), and 18
-places skip `Card` entirely and write `rounded-3xl border bg-card` by hand (`components/research.tsx`
+places skip `Card` entirely and write `rounded-3xl border bg-card` by hand (`components/research-view/common.tsx`
 ×4, `components/compare.tsx` ×2, `routes/research.tsx` ×3, `routes/meetings.tsx` ×3, others).
 
 **Verdict: make it a rule, then fit it.** `ui/card`'s default radius becomes the app's 24px once, the

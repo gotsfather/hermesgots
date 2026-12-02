@@ -13,8 +13,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { LiteratureBriefForm, LiteratureScopeForm, ReviewCanvas } from "@/components/literature"
-import { Evidence, NowReading } from "@/components/research"
+import { LiteratureBriefForm, LiteratureScopeForm } from "@/components/literature"
+import { ReviewCanvas } from "@/components/research-view/review"
+import { Evidence, NowReading } from "@/components/research-view/common"
 import { db } from "@/lib/db"
 import {
   createMission,

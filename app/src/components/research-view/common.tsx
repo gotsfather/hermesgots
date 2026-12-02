@@ -26,7 +26,7 @@ import {
   type QuizQuestion,
   type Source,
   type Span,
-} from "@/lib/research"
+} from "@/lib/research-model"
 import { useHover } from "@/lib/media"
 import { cn } from "@/lib/utils"
 
@@ -461,6 +461,16 @@ export function StageStrip({ mission }: { mission: Mission }) {
           style={{ width: `${Math.round(progress * 100)}%` }}
         />
       </div>
+    </div>
+  )
+}
+
+/** A labelled block of a mission's brief, scope or delivered page. */
+export function Section({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium">{label}</span>
+      {children}
     </div>
   )
 }
