@@ -37,9 +37,6 @@ export type BotSort = "recent" | "waiting" | "name" | "added"
 
 export type LibrarySort = "date" | "name"
 
-/** How the Code list orders each of its groups. */
-export type CodeSort = "created" | "activity" | "title"
-
 export interface Settings {
   id: "settings"
   /** A message sent while a reply runs steers it, instead of waiting in the queue. */
@@ -128,9 +125,6 @@ export interface Settings {
   /** How the Library tab orders folders and files; unset is newest first. Local. */
   librarySort?: LibrarySort
   librarySortDir?: SortDir
-  /** How the Code list orders each group; unset is `created`, newest first. Local. */
-  codeSort?: CodeSort
-  codeSortDir?: SortDir
   /**
    * The pill each bot's list narrows its rows by, as `chat-list.ts`'s own key, keyed by `Profile.id`;
    * a bot with no entry is All. Local, like the sorts beside it: a filter is how this device is being
@@ -607,6 +601,12 @@ export interface ToolEvent {
   contentOffset?: number
   /** What the call returned (a preview while streaming). */
   result?: string
+  /**
+   * How the call ended is not known yet: the run's stream completed it with an empty preview and
+   * its result is still to come, or the thread's unfinished last turn holds no result row for it — a
+   * held thread opened again is drawn from rows read while it was still under way.
+   */
+  unsettled?: true
   /**
    * The action the call's arguments named, lower-cased ("list", "ship") — or `spawn` where they set
    * a subagent to work. The transcript parse stamps both, where the arguments are in hand; a live
@@ -1124,6 +1124,14 @@ export interface SessionState {
   live?: LiveTurn
   /** What the turns this device watched cost, by the id of the row that opened each. */
   stats?: Record<string, MessageStats>
+  /**
+   * The thinking the turns this device watched thought, by the id of the row that opened each: the
+   * runs as they arrived, each with the span this device measured. A transcript carries no timings,
+   * and a host may keep none of the words either, so this is what a thread reopened on this device
+   * draws its thought rows from (ADR 0038). Never synced, and only the newest turns are held: the
+   * record is written whole on every flush.
+   */
+  thinking?: Record<string, ReasoningRun[]>
   /**
    * What a run this device followed failed with, by the id of the row that opened the turn: the
    * host's own account of it — a provider refusing the key, a usage limit reached — which its
@@ -2103,6 +2111,22 @@ db.version(57).upgrade((tx) =>
     .filter((row: Record<string, unknown>) => "legacyChat" in row)
     .modify((row: Record<string, unknown>) => {
       delete row.legacyChat
+    }),
+)
+
+/**
+ * v58: the Code list holds no sort. `codeSort` and `codeSortDir` went with the control that wrote
+ * them — the list ranks by last activity and offers nothing else (ADR 0190) — so a device that had
+ * picked Title or Created carries two strings nothing reads: a save re-puts the whole row, so leaving
+ * them there would take them to every device the account holds. No store moves.
+ */
+db.version(58).upgrade((tx) =>
+  tx
+    .table("settings")
+    .filter((row: Record<string, unknown>) => "codeSort" in row || "codeSortDir" in row)
+    .modify((row: Record<string, unknown>) => {
+      delete row.codeSort
+      delete row.codeSortDir
     }),
 )
 

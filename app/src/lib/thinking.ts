@@ -20,7 +20,27 @@ export type ReasoningRun = {
 }
 
 /** A run being watched: its first delta and its last, so its span is the thinking and nothing else. */
-type Watching = { firstAt: number; lastAt: number; span?: number }
+type Watching = Watched & { span?: number }
+
+export type Watched = { firstAt: number; lastAt: number }
+
+/**
+ * The watch a delta at `at` leaves: the first one opens it, and each later one moves its last, so the
+ * span is the thinking and nothing after it counts. The one place both screens' watches are kept, so
+ * neither can count the waiting after a stretch as more of it.
+ */
+export function noteWatched(watched: Watched | undefined, at: number): Watched {
+  return { firstAt: watched?.firstAt ?? at, lastAt: at }
+}
+
+/**
+ * How long a stretch was watched thinking: its first delta to its last, and never less than nothing.
+ * Nothing after the last delta counts, so the wait for a call's result is not thinking, and a device
+ * whose clock went backwards claims no time rather than a negative span.
+ */
+export function watchedSpan(watched: Watched | undefined): number | undefined {
+  return watched ? Math.max(0, watched.lastAt - watched.firstAt) : undefined
+}
 
 /**
  * How many replies' spans are kept. A reply keeps a handful of runs, so counting replies rather than
@@ -111,14 +131,17 @@ function joined(
 /**
  * Adds a piece of thinking to a reply's runs: the piece grows the last run when it continues the
  * same stretch (`afterToolId` is the same call), and opens a new run after a tool call. A whole
- * block is a paragraph of its own; a delta joins on. Nothing empty ever becomes a run, and the array
- * given is never touched, so a row already flushed can't be rewritten under it.
+ * block is a paragraph of its own; a delta joins on. `spanMs` is how long this device watched the
+ * piece think, where it watched all of it, and it lands on the run the piece belongs to (ADR 0038).
+ * Nothing empty ever becomes a run, and the array given is never touched, so a row already flushed
+ * can't be rewritten under it.
  */
 export function appendThinking(
   runs: ReasoningRun[] | undefined,
   afterToolId: string | undefined,
   text: string,
   wholeBlock: boolean,
+  spanMs?: number,
 ): ReasoningRun[] {
   const kept = runs ?? []
   if (!text) return kept
@@ -126,10 +149,19 @@ export function appendThinking(
   if (last && last.afterToolId === afterToolId) {
     const grown = wholeBlock ? `${last.text}\n\n${text}` : last.text + text
     const next = kept.slice()
-    next[next.length - 1] = { ...last, text: grown }
+    // A stretch that continues the run adds its time to it, and a continuation nobody watched takes
+    // the run's span away: a sum over a stretch this device missed would claim less than it took.
+    const span = last.spanMs === undefined || spanMs === undefined ? undefined : last.spanMs + spanMs
+    const { spanMs: _watched, ...rest } = last
+    next[next.length - 1] = { ...rest, text: grown, ...(span !== undefined ? { spanMs: span } : {}) }
     return next
   }
-  return [...kept, afterToolId === undefined ? { text } : { text, afterToolId }]
+  const opened: ReasoningRun = {
+    text,
+    ...(afterToolId === undefined ? {} : { afterToolId }),
+    ...(spanMs !== undefined ? { spanMs } : {}),
+  }
+  return [...kept, opened]
 }
 
 /** Whether a run has no words to draw: a blank delta or a block of whitespace is not a run. */
@@ -402,11 +434,9 @@ export function noteRunThinking(id: string, index: number, at = Date.now()) {
     watching.set(id, runs)
   }
   const entry = runs.get(index)
-  if (entry) {
-    if (entry.span === undefined) entry.lastAt = at
-    return
-  }
-  runs.set(index, { firstAt: at, lastAt: at })
+  if (!entry) return void runs.set(index, noteWatched(undefined, at))
+  // A run already closed takes nothing more: the wait after its last delta is not thinking.
+  if (entry.span === undefined) Object.assign(entry, noteWatched(entry, at))
 }
 
 /**
@@ -416,13 +446,67 @@ export function noteRunThinking(id: string, index: number, at = Date.now()) {
 export function closeRun(id: string, index: number): number | undefined {
   const entry = watching.get(id)?.get(index)
   if (!entry || entry.span !== undefined) return undefined
-  entry.span = Math.max(0, entry.lastAt - entry.firstAt)
-  return entry.span
+  const span = watchedSpan(entry)
+  if (span === undefined) return undefined
+  entry.span = span
+  return span
 }
 
 /** Drops what was measured for a reply whose runs are replaced wholesale and start again. */
 export function forgetRuns(id: string) {
   watching.delete(id)
+}
+
+/**
+ * A replay of a reply's runs as the thread draws them: the transcript's own, with the spans this
+ * device measured carried onto the runs whose words sit unchanged in the same place; and, where the
+ * transcript holds no runs at all — a host that keeps none of the words — the runs this device
+ * watched, which are then the only record of them (ADR 0038).
+ */
+export function runsWithSpans(
+  runs: ReasoningRun[] | undefined,
+  kept: ReasoningRun[] | undefined,
+): ReasoningRun[] | undefined {
+  if (!runs?.length) return kept
+  const carried = carrySpans(runs, kept) ?? runs
+  // A stream names the call it broke a stretch on by an id of its own — a transcript draws the host's
+  // — so a stretch whose anchor answers nothing is matched by the words it alone holds, which is what
+  // says two runs are the same one when the call between them cannot.
+  return carried.some((run) => run.spanMs === undefined) ? byWords(carried, kept) : carried
+}
+
+/** The runs with a span this device kept, for the ones whose words match and whose own span it lacks. */
+function byWords(
+  runs: ReasoningRun[],
+  kept: ReasoningRun[] | undefined,
+): ReasoningRun[] {
+  if (!kept?.length) return runs
+  const taken = new Set<ReasoningRun>()
+  return runs.map((run) => {
+    if (run.spanMs !== undefined) return run
+    const match = kept.find((one) => !taken.has(one) && one.text === run.text)
+    const span = match?.spanMs
+    if (match) taken.add(match)
+    return span === undefined ? run : { ...run, spanMs: span }
+  })
+}
+
+/**
+ * The runs this device kept, with the anchor of a call the reply doesn't draw dropped: a live stretch
+ * is anchored to the call the stream broke it on, and a stream's call ids are its own — a transcript
+ * draws the host's — so an anchor no call of this reply answers leaves the stretch to be placed where
+ * an unbroken one goes, rather than after a call it never followed (ADR 0038).
+ */
+export function anchoredKept(
+  kept: ReasoningRun[] | undefined,
+  calls: ReadonlySet<string>,
+): ReasoningRun[] | undefined {
+  if (!kept) return undefined
+  return kept.map((run) =>
+    run.afterToolId && !calls.has(run.afterToolId)
+      ? { text: run.text, ...(run.spanMs !== undefined ? { spanMs: run.spanMs } : {}) }
+      : run,
+  )
 }
 
 /**

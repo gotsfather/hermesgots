@@ -453,9 +453,14 @@ test(
         assert.ok(actions, "the row's actions")
         const button = actions.querySelector('button[aria-label="Undo"]')
         assert.ok(button, "Undo is one of the row's actions")
-        for (const look of ["border-border", "bg-background/80", "backdrop-blur", "rounded-full"]) {
-          assert.ok(button.className.includes(look), `Undo wears the Project's ${look}`)
+        for (const look of ["bg-background/80", "backdrop-blur", "rounded-full"]) {
+          assert.ok(button.className.includes(look), `Undo wears the bar's ${look}`)
         }
+        // The bar's controls are borderless: no border-width class draws an edge on them (ADR 0189).
+        // The rule is the source's — whether an edge is really painted is the sweep's (ADR 0019).
+        const looks = button.className.split(/\s+/)
+        assert.ok(looks.includes("border-0"), "and no outline (border-0)")
+        assert.equal(looks.includes("border"), false, "so no border-width class draws its edge")
         assert.ok(
           missing('button[aria-label="Canvas options"]'),
           "no ellipsis offers the canvas's options",
@@ -501,6 +506,10 @@ test(
         await until(() => Boolean(find("iframe[data-canvas-frame]")), "the canvas to draw")
         const drawer = find('[aria-label="Open conversations"]')
         assert.ok(drawer, "the sidebar's button leads the header")
+        // The row's leading control wears the same borderless disc the trailing ones do (ADR 0189).
+        const leading = drawer!.className.split(/\s+/)
+        assert.ok(leading.includes("border-0"), "the leading control is borderless")
+        assert.equal(leading.includes("border"), false, "as every icon control on the bar is")
         await click(drawer)
         assert.deepEqual(opened, ["sidebar"], "and pressing it opens the sidebar")
       },

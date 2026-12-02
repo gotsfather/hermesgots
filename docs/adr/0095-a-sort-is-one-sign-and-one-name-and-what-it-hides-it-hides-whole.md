@@ -3,7 +3,9 @@
 **Amended by [ADR 0097](0097-code-searches-under-its-title-and-sorts-beside-its-search.md)**: a list's
 title bar holds two signs, so its sort is the arrow alone (`SortMenu` `compact`) and its key is named
 only in the menu and the accessible name. The dock this ADR decided is gone with the sort's move into
-that bar.
+that bar. **Amended by [ADR 0190](0190-code-ranks-by-last-activity-and-holds-no-sort-control.md)**:
+Code's list carries no sort control, so a strip holding another control beside the sort — the model
+picker's header — is the only place the arrow-alone form is drawn.
 
 **A sort control reads one sign and one name, and the sign comes first.** It had three marks in a row
 — the up/down pair meaning "this is a sort", the key's name, and the direction arrow at the end —

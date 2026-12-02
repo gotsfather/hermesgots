@@ -54,6 +54,11 @@ export interface TakenForm {
    * this device until the run ended (`SessionState.clarifyForm`).
    */
   answeredPrompt?: string
+  /**
+   * The answers went to the plugin, which gives each to the host as its prompt opens
+   * (`plugin/clarify_answers.py`): the card waits on it rather than sending them itself.
+   */
+  handed?: true
 }
 
 /**

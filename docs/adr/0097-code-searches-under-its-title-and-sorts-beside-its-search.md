@@ -1,5 +1,9 @@
 # Code searches under its title and sorts beside its search
 
+**Amended by [ADR 0190](0190-code-ranks-by-last-activity-and-holds-no-sort-control.md): Code's list
+carries no sort control at all, so what this record says about the sort it draws — the two signs in the
+bar, the arrow alone as one of them — describes a strip that no longer exists.**
+
 **Supersedes the record that turned the list's title into the search field and moved the sort onto the
 projects' row**, and **amends
 [ADR 0095](0095-a-sort-is-one-sign-and-one-name-and-what-it-hides-it-hides-whole.md)** where it says a

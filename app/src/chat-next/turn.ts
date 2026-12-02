@@ -3,7 +3,7 @@ import { serverConfig } from "@/lib/connection"
 import { db, updateConversation, type Attachment } from "@/lib/db"
 import { retireDraft } from "@/lib/drafts"
 import { addToQueue, hasPluginFeature, queueAction, runRequest } from "@/lib/hermes"
-import { modelOf, wantsPin } from "@/lib/model-pick"
+import { modelOf, pickOf, wantsPin } from "@/lib/model-pick"
 import { readRequest } from "@/lib/request-text"
 import { quietly } from "@/lib/report"
 import { openerFor, pinFromHost, pinModel, titleFrom, uploadAttachments } from "@/lib/send-turn"
@@ -17,6 +17,11 @@ export interface PreparedTurn {
   body: Record<string, unknown>
   /** The files as the host saved them, each with its path, or as they came where none was saved. */
   sent: Attachment[]
+  /**
+   * The model this device sends the turn with, where the chat has one picked — what the thread names
+   * the running turn by until the host's record reaches it (ADR 0010).
+   */
+  model?: string
   /** Called once with whether the host took the run: a pin belongs only to a turn that did. */
   settled: (reached: boolean) => void
 }
@@ -57,6 +62,9 @@ async function built(
   // (`queueTurn` names it), which is where the queue has to hold it for the build to take it.
   const session = on || chat.hermesSessionId
   const { conversation: pinned, release } = await pinModel(chat, bot)
+  // The model this turn answers with, as this device knows it: the chat's own pick, or the bot's
+  // default. Nothing where neither names one, and then the host's record is the only word on it.
+  const model = pickOf(pinned, bot)?.model
   try {
     const config = serverConfig(bot)
     const words = text.trim()
@@ -89,6 +97,7 @@ async function built(
     const turn: PreparedTurn = {
       body,
       sent,
+      ...(model ? { model } : {}),
       settled: (reached) => {
         if (!reached) return void release?.()
         // The chat moved: its list row, the Code screen and sync go by this clock.

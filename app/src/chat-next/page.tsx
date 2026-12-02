@@ -30,6 +30,9 @@ import { readPace, sendTimeoutMs } from "@/lib/away"
 import { clearCharm } from "@/lib/charm"
 import type { SummaryRows } from "@/lib/compaction-seam"
 import { connectionKey } from "@/lib/connection"
+import { refreshContext } from "@/lib/context"
+import { unknownLastTurn } from "@/lib/model-changes"
+import { quietly } from "@/lib/report"
 import { usePluginFeature, usePluginFeatureOn } from "@/lib/features"
 import { CHAT_IDLE_MS, CHAT_POLL_MS, READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
 import { onlineNow } from "@/lib/online"
@@ -72,6 +75,8 @@ import {
   readSessionFailure,
   readTranscript,
   respond,
+  holdAnswers,
+  readHeldAnswers,
   startRun,
   stopRun,
   HostAway,
@@ -79,14 +84,17 @@ import {
   RunGone,
   RunStalled,
   type Connection,
+  type HeldAnswer,
+  type HeldAnswers,
   type Queued,
 } from "./api"
 import { clarifyRead, clarifyUnwire, clarifyWire, questionAt } from "@/lib/clarify"
 import { WAITING_ON_ANSWER } from "@/lib/format"
 import { PROMPT_RETRY_MS } from "@/lib/freshness"
 import { onWake } from "@/lib/wake"
-import { heldParts, messageParts } from "./messages"
+import { heldParts, messageParts, messagesOf } from "./messages"
 import type { CanvasPoint } from "@/lib/point-marker"
+import type { ReasoningRun } from "@/lib/thinking"
 import {
   askedByUser,
   drawsRequest,
@@ -472,6 +480,8 @@ export interface ThreadViewProps {
   composer: ReactNode
   /** What the turns this device watched cost, by the id of the row that opened each. */
   stats?: Record<string, MessageStats>
+  /** The thinking this device watched for a turn, by the row that opened it (ADR 0038). */
+  thinking?: Record<string, ReasoningRun[]>
   /** Sends a turn as the composer does, for what the view offers to send itself. */
   send: (text: string, attachments: Attachment[], how?: SendHow) => Promise<void>
 }
@@ -677,6 +687,10 @@ const WAIT_READ_TRIES = 4
 const QUIET_RUN_MS = 1_500
 
 /** What a prompt drawn by the app is handed: the wait, and how to answer it. */
+/** How soon a read of the plugin's answers is made again while its count has yet to move, and how often. */
+const GIVEN_RETRY_MS = 300
+const GIVEN_TRIES = 6
+
 /** How long the answered question holds the card's place while the host asks its call's next one. */
 const BETWEEN_MS = 5_000
 
@@ -707,6 +721,13 @@ export interface PromptProps {
   taken?: TakenForm
   /** Where the card records the form it took — and that it took none, when a send was refused. */
   onTaken?: (taken: TakenForm | undefined) => void
+  /**
+   * Gives the plugin the call's answers, which it hands the host one prompt at a time whether or not
+   * any app is open (`plugin/clarify_answers.py`); absent where this screen can't reach the host.
+   */
+  handOver?: (answers: HeldAnswer[]) => Promise<void>
+  /** The plugin's account of the answers it was handed for this run. */
+  readHanded?: (signal: AbortSignal) => Promise<HeldAnswers | undefined>
 }
 
 /** What a composer drawn by the app is handed to drive the thread with. */
@@ -1645,6 +1666,9 @@ export function ChatNextThread({
   ) {
     const words = text.trim()
     if ((!words && !attachments.length) || !server || !key || !session) return
+    // The thread as it stood before this turn: a turn can only be divided from the one above it, so
+    // what that turn ran is the question the host's record answers (see `askForModel`).
+    const opening = turns
     // A canvas whose requests are builds queues every send: the queue is what hands a request to
     // the canvas's open build, or opens one, and the row is drawn from the queue's own read — as a
     // send made while a reply runs already is (ADR 0170). Nothing is posted to the canvas's own
@@ -1679,10 +1703,15 @@ export function ChatNextThread({
     let prepared: PreparedTurn | undefined
     let saved: SentFile[] = []
     let run: string
+    let model: string | undefined
     try {
       prepared = prepareTurn ? await prepareTurn(words, attachments, at) : undefined
+      model = prepared?.model
       saved = prepared?.sent.map(sentFileOf) ?? []
       if (!resend && saved.length) dispatch({ type: "saved", send: id, files: saved })
+      // Where the turn above this one is one nothing on this device names, the host's record for it is
+      // asked for as the turn opens, so a switch shows while it runs (ADR 0010).
+      void askForModel(opening).catch(quietly("Reading a chat's context"))
       const posting = {
         signal: alive.current.signal,
         timeoutMs: sendTimeoutMs(away, READ_TIMEOUT_MS),
@@ -1732,7 +1761,30 @@ export function ChatNextThread({
         replaces: resend.id,
       })
     prepared?.settled(true)
+    // The model this device sent the turn with, once its turn is the one the thread draws: a send that
+    // was made again keeps its row until the host takes it, so its turn is only drawn here (ADR 0010).
+    if (model) dispatch({ type: "model", send: id, model })
     void follow(run)
+  }
+
+  /**
+   * Asks the host for the chat's model record as a turn opens, where the thread's last turn is one
+   * this device can't name — `unknownLastTurn`, the rule the current screen sends by, and only a bot
+   * with a key has a session on the host to read. A divider names the turn above the one that opens,
+   * so the thread's last turn is the only one the rule reads (ADR 0010).
+   */
+  async function askForModel(thread: Turn[]) {
+    const last = thread.at(-1)
+    if (!chatId || !key || !last) return
+    const chat = await db.conversations.get(chatId)
+    if (!chat) return
+    const messages = messagesOf(chatId, [last], {
+      streaming: doing.running || following,
+      inFlight,
+      stats: held?.stats,
+      thinking: held?.thinking,
+    })
+    if (unknownLastTurn(messages, chat.modelChanges)) await refreshContext(chatId)
   }
 
   async function send() {
@@ -1835,6 +1887,55 @@ export function ChatNextThread({
     )
   }
 
+  // The plugin holds a call's answers and gives each to the host as its prompt opens, so the answers
+  // given ahead go in whether or not this page is open (`plugin/clarify_answers.py`).
+  const pluginHoldsAnswers = usePluginFeatureOn(
+    { baseUrl: server ?? "", apiKey: key ?? "" },
+    "clarify_answers",
+  )
+  // The answers the plugin gave go onto their call as they go in: the run's stream completes a
+  // clarify with no result, so without them the thread's card would read "No answer" until the
+  // transcript's row lands. Read whenever the prompt the page draws moves — the plugin answers each
+  // as it opens — and again a moment later where the plugin's count has yet to catch up.
+  const handedRun =
+    pluginHoldsAnswers && server && key && doing.clarifyForm?.taken.handed
+      ? doing.clarifyForm.run
+      : undefined
+  const promptNow = doing.waiting?.promptId ?? doing.between?.promptId
+  // One read of the plugin's account, whichever asks for it: what it says was given goes onto the
+  // call, and the reducer takes only the answers it has not written yet.
+  const givenSeen = useRef<{ run: string; count: number }>(undefined)
+  const readGiven = useCallback(
+    async (run: string, signal: AbortSignal) => {
+      if (!server || !key) return undefined
+      const account = await readHeldAnswers({ server, key }, run, signal)
+      if (account?.given.length && !signal.aborted) {
+        const seen = givenSeen.current?.run === run ? givenSeen.current.count : 0
+        givenSeen.current = { run, count: Math.max(seen, account.given.length) }
+        dispatch({ type: "handed-given", run, given: account.given })
+      }
+      return account
+    },
+    [server, key, dispatch],
+  )
+  useEffect(() => {
+    if (!handedRun) return
+    const abort = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // The burst ends on the first read that shows an answer more than the last one did.
+    const seen = givenSeen.current?.run === handedRun ? givenSeen.current.count : 0
+    const read = async (tries: number) => {
+      const account = await readGiven(handedRun, abort.signal)
+      if (abort.signal.aborted || (account?.given.length ?? 0) > seen) return
+      if (account?.state !== "sending" || tries <= 0) return
+      timer = setTimeout(() => void read(tries - 1), GIVEN_RETRY_MS)
+    }
+    void read(GIVEN_TRIES)
+    return () => {
+      abort.abort()
+      clearTimeout(timer)
+    }
+  }, [handedRun, promptNow, readGiven])
   const hostStopsAll = usePluginFeatureOn(
     { baseUrl: server ?? "", apiKey: key ?? "" },
     "subagents_stop_all",
@@ -1979,6 +2080,13 @@ export function ChatNextThread({
           if (!doing.waiting) return
           await answer(doing.waiting, value, { rethrow: true })
         }}
+        {...(pluginHoldsAnswers
+          ? {
+              handOver: (answers: HeldAnswer[]) =>
+                holdAnswers({ server, key }, asking.run, answers),
+              readHanded: (signal: AbortSignal) => readGiven(asking.run, signal),
+            }
+          : {})}
       />
     ) : doing.waiting?.kind === "question" ? (
       <QuestionCard
@@ -2081,6 +2189,7 @@ export function ChatNextThread({
         inFlight={inFlight}
         composer={composer}
         stats={held?.stats}
+        thinking={held?.thinking}
         send={sendTurn}
       />
     </ThreadRefusal.Provider>

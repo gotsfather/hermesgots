@@ -16,7 +16,6 @@ import { ItemRow, pinnedLine } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { NewSessionPopup, type SessionTarget } from "@/components/new-session"
-import { SortMenu } from "@/components/sort-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -28,11 +27,10 @@ import {
   useSessionFollowUps,
 } from "@/lib/code"
 import { connectionKey } from "@/lib/connection"
-import { createConversation, type CodeSort, type Conversation, type Profile } from "@/lib/db"
+import { createConversation, type Conversation, type Profile } from "@/lib/db"
 import { useDraft } from "@/lib/drafts"
 import { formatDate, formatRelative } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
-import { codeOrder } from "@/lib/item-groups"
 import { useXLarge } from "@/lib/media"
 import { useAnyChange } from "@/lib/live"
 import { useNav } from "@/lib/nav"
@@ -63,8 +61,6 @@ import {
 import { useReadPoint } from "@/lib/read-point"
 import { closedAs, emptyLine, keeps, type CodeFilter } from "@/lib/code-filter"
 import { filterByFuzzy } from "@/lib/fuzzy"
-import { type Sort, type SortKey } from "@/lib/sort"
-import { useStoredSort } from "@/lib/use-sort"
 import { PAGE_BODY } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 
@@ -128,13 +124,6 @@ interface Row extends SessionClaim {
   key: string
 }
 
-/** The keys the list ranks by, each with the way it reads best (ADR 0091). */
-const CODE_SORTS: readonly SortKey<CodeSort>[] = [
-  { key: "created", label: "Created", dir: "desc" },
-  { key: "activity", label: "Last activity", dir: "desc" },
-  { key: "title", label: "Title", dir: "asc" },
-]
-
 /** The pills before the projects', in the order the bar draws them. */
 const FILTERS: readonly { filter: "all" | "afk" | "resolved" | "discarded"; label: string }[] = [
   { filter: "all", label: "All" },
@@ -143,10 +132,11 @@ const FILTERS: readonly { filter: "all" | "afk" | "resolved" | "discarded"; labe
   { filter: "discarded", label: "Discarded" },
 ]
 
-/** The Code list's order over each group, kept on this device (unset: created, newest first). */
-function useCodeSort(): [Sort<CodeSort>, (sort: Sort<CodeSort>) => void] {
-  return useStoredSort(CODE_SORTS, ["codeSort", "codeSortDir"])
-}
+/**
+ * The Code list's one order: last activity, newest first, over every row (ADR 0190). Nothing chooses
+ * it — the bar offers no sort control — so it is the rule itself rather than a value a device holds.
+ */
+const byActivity = (a: Row, b: Row) => lastActivityAt(b.c) - lastActivityAt(a.c)
 
 function CodeList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
@@ -164,7 +154,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   const wide = useXLarge()
   const [filter, setFilter] = useState<CodeFilter>("all")
   const [starting, setStarting] = useState(false)
-  const [sort, setSort] = useCodeSort()
 
   const sessions = listed?.sessions
   const profiles = listed?.profiles
@@ -261,27 +250,18 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
     )
     .sort((a, b) => a[1].project.name.localeCompare(b[1].project.name))
 
-  const order = useMemo(
-    () =>
-      codeOrder<Row>(sort, {
-        created: (row) => row.c.createdAt,
-        activity: (row) => lastActivityAt(row.c),
-        title: (row) => row.c.title,
-      }),
-    [sort.key, sort.dir],
-  )
   const showChips = rows.length > 0
   const inProject = typeof filter === "object"
   const filtering = Boolean(query.trim() || filter !== "all")
-  // One flat band in the order the sort menu says, what the reader pinned first: a session's state
-  // is on its row, as a chat's is on the bot's list.
+  // One flat band in one order, what the reader pinned first: a session's state is on its row, as a
+  // chat's is on the bot's list (ADR 0190).
   const shown = useMemo(() => {
     const kept = rows.filter((r) => keeps(filter, r))
     const ordered = [...kept].sort(
-      (a, b) => Number(Boolean(b.c.pinned)) - Number(Boolean(a.c.pinned)) || order(a, b),
+      (a, b) => Number(Boolean(b.c.pinned)) - Number(Boolean(a.c.pinned)) || byActivity(a, b),
     )
     return filterByFuzzy(ordered, query, (r) => [r.c.title, r.project?.name, r.c.worktree?.branch])
-  }, [rows, filter, query, order])
+  }, [rows, filter, query])
 
   const targets: SessionTarget[] = [...projects.entries()]
     // A project with no repository has nowhere for a session to work, so it isn't offered.
@@ -336,9 +316,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         heading
         showBot={false}
         title="Code"
-        actions={
-          <SortMenu by="sessions" options={CODE_SORTS} value={sort} onSort={setSort} compact />
-        }
         // The project chips are pinned with the bar in the pill slot, and the search stands with them
         // from the laptop width up, as a bot's chat list has it (ADR 0145).
         below={

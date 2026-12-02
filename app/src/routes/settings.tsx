@@ -22,7 +22,6 @@ import {
   TerminalIcon,
   DatabaseIcon,
   EyeOffIcon,
-  MenuIcon,
   MessagesSquareIcon,
   MessageSquareTextIcon,
   PaletteIcon,
@@ -77,7 +76,7 @@ import {
   useLeaveGuard,
   useScreenRefusal,
 } from "@/components/settings-chrome"
-import { useOpenDrawer } from "@/components/drawer-context"
+import { SidebarButton } from "@/components/chat/chat-header"
 import { DeviceStateSheet } from "@/components/device-state"
 import { FeedbackSheet } from "@/components/feedback"
 import { Button } from "@/components/ui/button"
@@ -380,7 +379,6 @@ function MenuScreen({
   className?: string
   profiles: Profile[] | undefined
 }) {
-  const openDrawer = useOpenDrawer()
   const settings = useLiveQuery(
     async () => ({ ...DEFAULT_SETTINGS, ...(await db.settings.get("settings")) }),
     [],
@@ -397,17 +395,7 @@ function MenuScreen({
     <Screen
       title="Settings"
       className={className}
-      leading={
-        <Button
-          variant="outline"
-          size="icon-lg"
-          className="size-11 rounded-full md:hidden"
-          onClick={openDrawer}
-          aria-label="Open conversations"
-        >
-          <MenuIcon />
-        </Button>
-      }
+      leading={<SidebarButton className="md:hidden" />}
     >
       <AccountRow />
       {registryError && <Banner tone="error">Couldn't refresh bots. {registryError}</Banner>}

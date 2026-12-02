@@ -1,6 +1,6 @@
 import Dexie from "dexie"
 
-import type { SessionDb, SessionRow, SessionState } from "@/lib/db"
+import type { LiveTurn, SessionDb, SessionRow, SessionState } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { FLUSH_INTERVAL_MS } from "@/lib/freshness"
 import { rowText } from "@/lib/row-text"
@@ -64,6 +64,17 @@ const doingOf = ({
   clarifyForm,
   error,
 })
+
+/**
+ * A live turn read back from the device: the same turn, with the watch of the stretch it was thinking
+ * left behind. Nothing after the page closed was watched, so that stretch is not measured across the
+ * gap — it keeps its words, and reads as a stretch this device did not watch all of (ADR 0038).
+ */
+function resumedTurn(live: LiveTurn): LiveTurn {
+  if (!live.turn.thoughtAt) return live
+  const { thoughtAt: _cut, ...turn } = live.turn
+  return { ...live, turn }
+}
 
 /** The position the first of a session's rows is held at; older rows added above count down from it. */
 async function firstPos(database: SessionDb, session: string, set: SessionRow["set"]) {
@@ -156,6 +167,7 @@ const recordOf = (session: string, state: ThreadState): SessionState => ({
   live: state.live,
   queue: state.queue,
   stats: state.stats,
+  thinking: state.thinking,
   failures: state.failures,
   unsent: state.unsent,
   answers: state.answers,
@@ -163,7 +175,12 @@ const recordOf = (session: string, state: ThreadState): SessionState => ({
   // opened again has no way to know whether the host took an answer that was in flight (`TakenForm`).
   clarifyForm: state.clarifyForm && {
     ...state.clarifyForm,
-    taken: { form: state.clarifyForm.taken.form },
+    taken: {
+      form: state.clarifyForm.taken.form,
+      // Whether the plugin holds the answers is a fact about the host, which a page opened again
+      // asks it rather than guessing (`readHeldAnswers`).
+      ...(state.clarifyForm.taken.handed ? { handed: true as const } : {}),
+    },
   },
 })
 
@@ -175,6 +192,7 @@ const sameRecord = (a: SessionState | undefined, b: SessionState) =>
   a.live === b.live &&
   a.queue === b.queue &&
   a.stats === b.stats &&
+  a.thinking === b.thinking &&
   a.failures === b.failures &&
   a.unsent === b.unsent &&
   a.answers === b.answers &&
@@ -201,15 +219,17 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
     const record = await database.sessionStates.get(session)
     const rows = await readRows(database, session, "live")
     const archived = record?.archived ? await readRows(database, session, "archive") : undefined
+    const resumed = record?.live && resumedTurn(record.live)
     state = {
       ...initial,
       rows,
       archived,
       partial: record?.partial,
       agents: record?.agents,
-      live: record?.live,
+      live: resumed,
       queue: record?.queue,
       stats: record?.stats,
+      thinking: record?.thinking,
       failures: record?.failures,
       unsent: record?.unsent,
       answers: record?.answers,
@@ -219,6 +239,7 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
         ...record.clarifyForm,
         taken: {
           form: record.clarifyForm.taken.form,
+          ...(record.clarifyForm.taken.handed ? { handed: true as const } : {}),
           ...(record.clarifyForm.delivered
             ? { answeredPrompt: record.clarifyForm.delivered }
             : {}),
@@ -302,8 +323,11 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
           doing = doingOf(next)
           for (const listener of listeners) listener()
         }
-        // Streamed words come many to a second; everything else is written as it happens.
-        if (event.type !== "run" || event.event.event !== "message.delta") await flush()
+        // Streamed words and thinking come many to a second; everything else is written as it happens.
+        const streamed =
+          event.type === "run" &&
+          (event.event.event === "message.delta" || event.event.event === "reasoning.available")
+        if (!streamed) await flush()
         else if (timer === undefined)
           timer = setTimeout(() => void enqueue(flush), FLUSH_INTERVAL_MS)
       }),

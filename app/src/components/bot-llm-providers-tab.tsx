@@ -21,6 +21,7 @@ import {
   useHeaderTitle,
 } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
+import { HEADER_BUTTON } from "@/lib/layout"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -142,7 +143,7 @@ function ProvidersPage({ profile }: { profile: Profile }) {
     <Button
       variant="outline"
       size="icon-lg"
-      className="size-11 rounded-full"
+      className={HEADER_BUTTON}
       aria-label="Add a custom endpoint"
       title="Add a custom endpoint"
       data-llm-add-endpoint

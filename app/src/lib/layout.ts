@@ -27,11 +27,12 @@ export const PAGE = "mx-auto w-full max-w-[704px]"
 export const PAGE_BODY = `${PAGE} px-4`
 
 /**
- * The round outline button a header bar wears — a Project's menu, a chat's options, a canvas's Undo,
- * Edit and Preview — so every top bar reads as the same bar. A caller adds what its own place asks of
- * it (`shrink-0`, `pointer-events-auto`, `md:hidden`, a back control's own surface).
+ * The round button a header bar wears — a Project's menu, a chat's options, a canvas's Undo, Edit and
+ * Preview — so every top bar reads as the same bar. It is **borderless**: the frosted disc is the whole
+ * of what is drawn, so no icon control on a bar wears an edge (ADR 0189). A caller adds what its own
+ * place asks of it (`shrink-0`, `pointer-events-auto`, `md:hidden`, a back control's own surface).
  */
-export const HEADER_BUTTON = "size-11 rounded-full bg-background/80 backdrop-blur"
+export const HEADER_BUTTON = "size-11 rounded-full border-0 bg-background/80 backdrop-blur"
 
 /** The foot every chat screen gives its composer, so the app and a blank surface share one gutter. */
 export const COMPOSER_SLOT = "px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4"

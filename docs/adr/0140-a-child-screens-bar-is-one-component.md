@@ -1,5 +1,8 @@
 # A child screen's bar is one component in two forms
 
+**Amended by [ADR 0189](0189-the-bars-icon-controls-are-borderless.md): the icon controls are borderless
+frosted discs, not frosted outline circles.**
+
 A chat's top bar has been a component for a while — `ChatHeader`, drawn by the chat, a room, a
 routine's run, the new room, a blank pane, a project and a canvas — while the screens a bot opens
 kept their own: the chat list hand-wrote a `<header>` with a drawer control, the bot's picture, its

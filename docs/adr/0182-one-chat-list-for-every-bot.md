@@ -1,5 +1,9 @@
 # One Chat list for every bot, and today's UX kept as Bot Chat v1
 
+**Amended by
+[ADR 0191](0191-the-chat-lists-menu-names-the-state-its-switch-turns-on.md): the bar's three-dot holds one
+row, *Hide routine runs*, whose press shuts the menu.**
+
 **Supersedes the layout halves of [ADR 0161](0161-a-bot-opens-on-its-main-and-its-chats-are-one-screen-away.md)
 and [ADR 0162](0162-the-developer-switch-stands-for-the-flat-list.md).**
 

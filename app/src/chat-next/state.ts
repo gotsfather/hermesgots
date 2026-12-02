@@ -1,6 +1,6 @@
 import { sameSummaryRows, type SummaryRows } from "@/lib/compaction-seam"
 import { questionsAround } from "@/lib/clarify-questions"
-import { clarifyAnswered, questionAt, type ClarifyResponse } from "@/lib/clarify"
+import { clarifyAnswered, clarifyUnwire, questionAt, type ClarifyResponse } from "@/lib/clarify"
 import type { HeldForm, TakenForm } from "@/lib/clarify-form"
 import type { ClarifyQuestion, LiveTurn, MessageStats, Unsent } from "@/lib/db"
 import { equal } from "@/lib/equal"
@@ -8,6 +8,7 @@ import type { CanvasPoint } from "@/lib/point-marker"
 import { progressReminderNote } from "@/lib/progress-reminder"
 import { measureReply } from "@/lib/reply-stats"
 import { promptFrom, type RunPrompt } from "@/lib/run-prompt"
+import { noteWatched, watchedSpan, type ReasoningRun } from "@/lib/thinking"
 import { isCountedPreview } from "@/lib/tool-preview"
 
 import type { Agent } from "./agents"
@@ -15,6 +16,7 @@ import type { Queued, RunEvent } from "./api"
 import { overlay, prepend } from "./pages.ts"
 import {
   foldTurns,
+  thinkingOf,
   withArchive,
   withCarried,
   withSteer,
@@ -56,6 +58,12 @@ export interface ThreadState {
   lastRow?: number
   /** What the turns this device watched cost, by the id of the row that opened each. */
   stats?: Record<string, MessageStats>
+  /**
+   * The thinking the turns this device watched thought, by the id of the row that opened each: kept on
+   * the device, pruned to its newest turns, and drawn where a transcript holds none of the words — the
+   * persisted record's own doc says what it is (`SessionState.thinking`, ADR 0038).
+   */
+  thinking?: Record<string, ReasoningRun[]>
   /**
    * What a run this device followed failed with, by the id of the row that opened the turn. Hermes
    * writes one notice for every failed turn and keeps the provider's own words out of the
@@ -115,6 +123,8 @@ export interface ThreadState {
    * the call, so an answer stands wherever that call is drawn from.
    */
   answers?: Record<string, string>
+  /** How many of the plugin's answers for `run` have been written onto their call (`handed-given`). */
+  handedGiven?: { run: string; count: number }
   /**
    * The form a call's card took before the host asked its questions one at a time, with the run that
    * asked it and the card's key for the call. Kept past the card and past the page — it is written to
@@ -196,6 +206,12 @@ export type ThreadEvent =
   /** The files a send carried, as the host saved them, onto the message that send drew. */
   | { type: "saved"; send: string; files: SentFile[] }
   /**
+   * The model this device sent the turn with, once its send was built. A pick can name a turn the
+   * host's record hasn't reached yet, and the thread divides it from the turn above it by this until
+   * that row lands (ADR 0010).
+   */
+  | { type: "model"; send: string; model: string }
+  /**
    * The press that put a steer in the reply, before the host was asked: only a reply this page is
    * drawing can hold one, and with none the transcript's row for the steer is what draws it.
    */
@@ -223,6 +239,12 @@ export type ThreadEvent =
       promptId?: string
       answer?: Answer
     }
+  /**
+   * The answers the plugin has given Hermes so far for `run`, in order, from the form the card
+   * handed it (`plugin/clarify_answers.py`): each is written onto its call, which the run's stream
+   * completes with no result, so the thread reads the answer rather than "No answer".
+   */
+  | { type: "handed-given"; run: string; given: { question: string; answer: string }[] }
   | { type: "ended" }
   /** The question held between two prompts waited long enough: the composer comes back. */
   | { type: "between-lapsed" }
@@ -266,8 +288,10 @@ export const initial: ThreadState = {
 }
 
 /**
- * The turn with the last matching call of the first run holding one taken out, `replacement` standing
- * where it was: a run the call split is two runs again, so each group counts only what ran.
+ * The turn with the oldest matching call of the first run holding one taken out, `replacement`
+ * standing where it was: a run the call split is two runs again, so each group counts only what ran.
+ * A completion names no call id, so it is matched the way every one is — the oldest call of its tool
+ * that has no result yet — and this walks the same way `patchCall` does.
  */
 function spliceCall(
   turn: Turn,
@@ -282,7 +306,7 @@ function spliceCall(
       parts.push(part)
       continue
     }
-    const at = part.calls.findLastIndex(pick)
+    const at = part.calls.findIndex(pick)
     if (at === -1) {
       parts.push(part)
       continue
@@ -466,8 +490,10 @@ function anchored(live: LiveTurn | undefined, copy: Turn | undefined): LiveTurn 
       ...copy,
       parts: withCarried(live.turn, copy).parts,
       ...(live.turn.pendingThought ? { pendingThought: live.turn.pendingThought } : {}),
+      ...(live.turn.thoughtAt ? { thoughtAt: live.turn.thoughtAt } : {}),
       ...(live.turn.timing ? { timing: live.turn.timing } : {}),
       ...(live.turn.stats ? { stats: live.turn.stats } : {}),
+      ...(live.turn.model ? { model: live.turn.model } : {}),
     },
     replaces: true,
     replay: undefined,
@@ -575,6 +601,20 @@ function withAnswers(turns: Turn[], answers?: Record<string, string>): Turn[] {
 }
 
 /**
+ * The answer written onto the call it was given on, and onto the page's record of it. A join asks
+ * the wait before it replays the call, so the call on screen may be a copy this page's own turn
+ * does not hold yet; the answer goes onto that one then.
+ */
+function writeAnswer(state: ThreadState, answer: Answer): Pick<ThreadState, "live" | "answers"> {
+  const held = state.live
+  const wrote = held ? withClarifyAnswer(held.turn, answer, state.answers) : undefined
+  const live = held && wrote && wrote.turn !== held.turn ? { ...held, turn: wrote.turn } : held
+  const call = wrote?.call ?? answeredOnScreen(state, answer)
+  const answers = call?.result ? { ...state.answers, [call.id]: call.result } : state.answers
+  return { live, answers }
+}
+
+/**
  * The call a question is on where this page's own turn does not hold it yet: a join asks the wait
  * before it replays the call, and a wait draws the transcript's copy — the one on screen when the
  * answer is given.
@@ -593,6 +633,18 @@ function answeredOnScreen(state: ThreadState, answer: Answer): ToolCall | undefi
   )
 }
 
+/**
+ * A stretch of thinking landing on the part it introduced, with the span this device watched it
+ * take: its first delta to its last, once a call or the answer closes it (ADR 0038).
+ */
+function thoughtOf(turn: Turn): { thought?: string; thoughtSpanMs?: number } {
+  const span = watchedSpan(turn.thoughtAt)
+  return {
+    ...(turn.pendingThought ? { thought: turn.pendingThought } : {}),
+    ...(span !== undefined ? { thoughtSpanMs: span } : {}),
+  }
+}
+
 /** One live event's change to the turn it belongs to; only the part it touches is a new object. */
 function live(turn: Turn, event: RunEvent, now?: number, showReminders = false): Turn {
   const { parts } = turn
@@ -608,7 +660,12 @@ function live(turn: Turn, event: RunEvent, now?: number, showReminders = false):
     const pendingThought = turn.pendingThought
       ? `${turn.pendingThought}\n\n${event.text}`
       : event.text
-    return { ...turn, pendingThought }
+    // The span of a stretch is its first delta to its last, watched as they arrive (ADR 0038).
+    return {
+      ...turn,
+      pendingThought,
+      ...(now !== undefined ? { thoughtAt: noteWatched(turn.thoughtAt, now) } : {}),
+    }
   }
   // An interim line is words the agent said between calls, which the deltas did not carry when the
   // provider does not stream.
@@ -619,45 +676,47 @@ function live(turn: Turn, event: RunEvent, now?: number, showReminders = false):
         ? `${event.text}\n\n`
         : undefined
   if (words) {
-    const { pendingThought: thought, ...rest } = turn
-    if (last?.kind === "text" && !thought)
+    const { pendingThought: _thought, thoughtAt: _at, ...rest } = turn
+    if (last?.kind === "text" && !turn.pendingThought)
       return stamp(replaceLast({ ...last, text: last.text + words }))
     return stamp({
       ...rest,
-      parts: [...parts, { kind: "text", text: words.trimStart(), ...(thought ? { thought } : {}) }],
+      parts: [...parts, { kind: "text", text: words.trimStart(), ...thoughtOf(turn) }],
     })
   }
   if (event.event === "tool.started" && event.tool) {
     // The host names the call, and the transcript's row for it carries the same id.
-    const { pendingThought: thought, ...rest } = turn
+    const { pendingThought: _thought, thoughtAt: _at, ...rest } = turn
     const call = {
       id: event.tool_call_id ?? `live-${parts.length}-${event.seq}`,
       name: event.tool,
       label: event.preview,
       ...(at !== undefined ? { startedAt: at } : {}),
-      ...(thought ? { thought } : {}),
+      ...thoughtOf(turn),
     }
     if (last?.kind === "tools")
       return { ...rest, parts: [...parts.slice(0, -1), { ...last, calls: [...last.calls, call] }] }
     return { ...rest, parts: [...parts, { kind: "tools", calls: [call] }] }
   }
   if (event.event === "tool.completed" && (event.tool_call_id || event.tool)) {
-    // A call the progress reminder refused never ran: the note its result carries is the host
-    // talking to the model, so the card goes rather than spending the run showing machinery
-    // (`progress-reminder.ts`, ADR 0068). Matched by id, else the newest call of that tool. Behind
-    // the developer switch the note comes back as a row of its own, where the call was.
+    // A run's `tool.completed` carries no call id (`hermes.ts`), so a completion — a refusal's note
+    // too — is matched the way the current screen matches it: by id, else the oldest call of its tool
+    // that has no result yet. A call the progress reminder refused never ran: the note its result
+    // carries is the host talking to the model, so the card goes rather than spending the run showing
+    // machinery (`progress-reminder.ts`, ADR 0068); behind the developer switch the note comes back as
+    // a row of its own, where the call was. A preview that says nothing is the served turn's empty
+    // one, so the result an answer already wrote is kept rather than emptied, and a preview that says
+    // something is the host's own result and wins.
     const note = progressReminderNote(event.preview)
     const pick = (one: ToolCall) =>
-      event.tool_call_id ? one.id === event.tool_call_id : one.name === event.tool
+      event.tool_call_id
+        ? one.id === event.tool_call_id
+        : one.result === undefined && one.name === event.tool
     if (note !== undefined)
       return showReminders ? remindInstead(turn, pick, note) : dropCall(turn, pick)
-    if (!event.tool_call_id) return turn
-    // A completion says only that the call ended: its preview is empty on the served turn, so the
-    // result an answer already wrote is kept rather than emptied — what `chat.ts`'s `onTool` guards
-    // too. A preview that says something is the host's own result and wins.
     return patchCall(
       turn,
-      (one) => one.id === event.tool_call_id,
+      pick,
       (one) => ({
         result: event.preview || one.result || "",
         ...(at !== undefined ? { endedAt: at } : {}),
@@ -841,6 +900,28 @@ function withLiveTurn(state: ThreadState, patch: (turn: Turn) => Turn): ThreadSt
   return turn === state.live.turn ? state : { ...state, live: { ...state.live, turn } }
 }
 
+/**
+ * How many turns' thinking a session keeps on the device. Its record is written whole on every flush,
+ * so it holds the newest turns and lets the oldest go: a span matters to a turn the reader can still
+ * reach, and a chat's whole life of reasoning would be paid for on every write.
+ */
+const KEEP_THINKING = 24
+
+/** The thinking this device watched, filed under the row that opened the turn, the oldest let go. */
+function keptThinking(
+  held: Record<string, ReasoningRun[]> | undefined,
+  row: number,
+  runs: ReasoningRun[],
+): Record<string, ReasoningRun[]> | undefined {
+  if (!runs.length) return held
+  const next: Record<string, ReasoningRun[]> = { ...held, [row]: runs }
+  const rows = Object.keys(next)
+    .map(Number)
+    .sort((a, b) => a - b)
+  for (const old of rows.slice(0, Math.max(0, rows.length - KEEP_THINKING))) delete next[String(old)]
+  return next
+}
+
 /** The one place the thread changes: what is on screen is this state and nothing else. */
 export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
   switch (event.type) {
@@ -863,7 +944,8 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       const rows = event.joined ? overlay(state.rows, event.rows) : event.rows
       if (!rows) return state
       const partial = event.more ?? state.partial
-      const last = foldedOf(rows, { ...state, partial }).at(-1)
+      const folded = foldedOf(rows, { ...state, partial })
+      const last = folded.at(-1)
       // A failure heard before the transcript named the row of its turn goes under that row now.
       const pending = state.pending
       const row = landsOn(pending, last)
@@ -888,18 +970,28 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       )
         return state
       const done = last?.done
-      // What the turn this device watched cost goes with the row that opened it, which the
-      // transcript has now written. The turn is the one the streamed copy stands on, or a row this
-      // state has not seen — a repeated prompt read before the host wrote the new request would
-      // otherwise take the previous turn's row.
-      const measured = state.live?.turn.stats
+      // The row the turn this device watched goes with: the row it already stands on where the read
+      // holds it — a child's delivery or a routine's message landing below does not move it — and else
+      // the read's own last turn, where that turn is this one: the row the transcript has now written,
+      // or a row this state has not seen, which a repeated prompt read before the host wrote the new
+      // request would otherwise take for the previous turn's.
+      const watched = state.live?.turn
+      const landing = !watched
+        ? undefined
+        : watched.row !== undefined && folded.some((one) => one.row === watched.row)
+          ? watched.row
+          : last?.row !== undefined &&
+              last.user === watched.user &&
+              (last.row !== state.lastRow || last.row === watched.row)
+            ? last.row
+            : undefined
+      // What the turn cost, and the thinking it thought, go with that row (ADR 0038).
       const stats =
-        measured &&
-        last?.row !== undefined &&
-        last.user === state.live?.turn.user &&
-        (last.row !== state.lastRow || last.row === state.live?.turn.row)
-          ? { ...state.stats, [last.row]: measured }
+        watched?.stats && landing !== undefined
+          ? { ...state.stats, [landing]: watched.stats }
           : state.stats
+      const thinking =
+        watched && landing !== undefined ? keptThinking(state.thinking, landing, thinkingOf(watched)) : state.thinking
       return {
         ...state,
         status: "ready",
@@ -907,6 +999,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         lastRow: last?.row,
         partial: partial ? true : undefined,
         stats,
+        thinking,
         failures,
         pending: failures === state.failures ? state.pending : undefined,
         running: held && !ended,
@@ -980,6 +1073,12 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       if (equal(turn.files, event.files)) return state
       return withLiveTurn(state, (live) => ({ ...live, files: event.files }))
     }
+    case "model":
+      return withLiveTurn(state, (turn) =>
+        turn.sendId === event.send && turn.model !== event.model
+          ? { ...turn, model: event.model }
+          : turn,
+      )
     case "steer-drawn":
       return withLiveTurn(state, (turn) =>
         withSteer(turn, { send: event.send, text: event.text, files: event.files }),
@@ -1112,6 +1211,22 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         ...(waited ? { settled: settledWith(state) } : {}),
       }
     }
+    case "handed-given": {
+      let next = state
+      const from = state.handedGiven?.run === event.run ? state.handedGiven.count : 0
+      if (event.given.length <= from) return state
+      const set = state.questionSet ?? []
+      for (const one of event.given.slice(from)) {
+        const question = set[questionAt(set, one.question)]
+        const answer: Answer = {
+          question: one.question,
+          choicesOffered: question?.choices?.length ? question.choices : null,
+          value: clarifyUnwire(one.answer, Boolean(question?.multiSelect)),
+        }
+        next = { ...next, ...writeAnswer(next, answer) }
+      }
+      return { ...next, handedGiven: { run: event.run, count: event.given.length } }
+    }
     case "answered": {
       // The card goes at once; the host's `*.settled` event confirms it. A question's call reads
       // the answer from here until the transcript's own result reaches it — and the answer is kept
@@ -1119,12 +1234,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // it: a run joined again rebuilds the call from its replayed events (`answers`).
       const answer = event.answer
       const held = state.live
-      const wrote = held && answer ? withClarifyAnswer(held.turn, answer, state.answers) : undefined
-      const live = held && wrote && wrote.turn !== held.turn ? { ...held, turn: wrote.turn } : held
-      // A join asks the wait before it replays the call, so the call on screen may be a copy this
-      // page's own turn does not hold yet; the answer goes onto that one, and onto the record.
-      const call = wrote?.call ?? (answer ? answeredOnScreen(state, answer) : undefined)
-      const answers = call?.result ? { ...state.answers, [call.id]: call.result } : state.answers
+      const { live, answers } = answer ? writeAnswer(state, answer) : state
       // Hermes settles an answer and raises the call's next question before the answer's own
       // response lands, so the prompt on screen may already be the next one: only the prompt this
       // answer named leaves it.
@@ -1186,7 +1296,11 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
             }
           : state.settled
       const held = state.live
-      const turn = held && live(held.turn, event.event, event.at, state.showReminders)
+      // A run replayed from its start is not watched: its deltas arrive in one burst, so measuring them
+      // would report the catch-up as thinking. A turn picked up mid-thought measures nothing, as the
+      // current screen's own does (ADR 0038).
+      const turn =
+        held && live(held.turn, event.event, held.replay ? undefined : event.at, state.showReminders)
       let moved = held && turn && turn !== held.turn ? { ...held, turn } : held
       // A run that failed says why in its own ending, and the turn is over: the words go on the turn
       // now — the only place the host says them — and under its row as soon as the transcript names

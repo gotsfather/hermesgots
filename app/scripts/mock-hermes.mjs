@@ -206,6 +206,56 @@ const pushReplies = new Map()
 const pendingClarifies = new Map()
 /** Questions Hermes's own route is asked one at a time, by `prompt_id` (0.22.5 and newer). */
 const pendingPrompts = new Map()
+/** Answers the plugin holds for a run, by run id (`plugin/clarify_answers.py`). */
+const heldAnswers = new Map()
+
+/** The plugin's watcher, in miniature: reads the run each tick and answers its open prompt when
+ *  it asks the next held question, by its words or those words followed by Hermes's hint. */
+function holdAnswers(runId, answers) {
+  const held = { runId, answers, sent: 0, state: "sending", reason: undefined, timer: undefined }
+  const end = (state, reason) => {
+    held.state = state
+    held.reason = reason
+    clearInterval(held.timer)
+    const run = runs.get(runId)
+    if (run) noteEvent("runs", run.sessionId)
+  }
+  const tick = () => {
+    const run = runs.get(runId)
+    if (!run) return end("stopped", "The run is gone.")
+    if (run.status !== "running" && run.status !== "waiting_for_approval")
+      return end("stopped", "The run ended before every answer went in.")
+    const prompt = run.clarify
+    const resolve = prompt && pendingPrompts.get(prompt.prompt_id)
+    if (!resolve) return
+    const next = held.answers[held.sent]
+    const asked = String(prompt.question ?? "").trim()
+    const question = String(next.question ?? "").trim()
+    if (asked !== question && !asked.startsWith(`${question}\n`))
+      return end("stopped", "The agent asked a question the form didn't have.")
+    const said = String(next.answer ?? "")
+    resolve({ answer: said.trim() ? said : "\u0000skipped" })
+    pendingPrompts.delete(prompt.prompt_id)
+    held.sent += 1
+    if (held.sent >= held.answers.length) end("done")
+    else noteEvent("runs", run.sessionId)
+  }
+  held.timer = setInterval(tick, 200)
+  held.cancel = () => clearInterval(held.timer)
+  held.view = () => ({
+    object: "gots.clarify_answers",
+    run_id: runId,
+    state: held.state,
+    sent: held.sent,
+    total: held.answers.length,
+    given: held.answers.slice(0, held.sent).map((one) => ({
+      question: String(one.question ?? "").trim(),
+      answer: String(one.answer ?? "").trim() ? String(one.answer) : "",
+    })),
+    ...(held.reason ? { reason: held.reason } : {}),
+  })
+  return held
+}
 const chatTitles = new Map()
 /** How long after a chat's opener Hermes's background title lands (POST /__mock/title-delay). */
 const TITLE_DELAY_MS = 2000
@@ -4479,6 +4529,7 @@ http
           ...(CANVAS ? ["canvas", "canvas_vault", "canvas_mark", "canvas_builds", "canvas_versions", "canvas_transfer", "canvas_gallery", "canvas_gallery_updates"] : []),
           ...(MEETINGS ? ["meetings", "meetings_ask"] : []),
           ...(TAKE ? ["takes"] : []),
+          "clarify_answers",
           ...(MCPS
             ? [
                 "mcps",
@@ -6106,6 +6157,32 @@ http
         clarify_id: pending.clarify_id,
         resolved: true,
       })
+    }
+    // The plugin holds a call's answers and gives each to Hermes the moment its prompt opens
+    // (`plugin/clarify_answers.py`), whether or not any app is open: a prompt whose question isn't
+    // the next held one, a run that ended or an answer taken elsewhere stops the hold.
+    const answersRoute = /^\/api\/plugins\/gots\/runs\/([^/]+)\/answers$/.exec(url.pathname)
+    if (PLUGIN && !profile && answersRoute) {
+      const runId = answersRoute[1]
+      if (req.method === "GET")
+        return json(
+          res,
+          200,
+          heldAnswers.get(runId)?.view() ?? {
+            object: "gots.clarify_answers",
+            run_id: runId,
+            state: "none",
+          },
+        )
+      if (req.method === "POST") {
+        const { answers } = await readBody(req)
+        if (!Array.isArray(answers) || !answers.length)
+          return json(res, 400, { error: { message: "answers must be a non-empty list" } })
+        heldAnswers.get(runId)?.cancel()
+        const held = holdAnswers(runId, answers)
+        heldAnswers.set(runId, held)
+        return json(res, 202, held.view())
+      }
     }
     if (
       PLUGIN &&

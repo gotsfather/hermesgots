@@ -1,7 +1,3 @@
-import type { CodeSort } from "@/lib/db"
-import { byName } from "./compare.ts"
-import { withDir, type Sort } from "./sort.ts"
-
 /** What an item needs, which puts it ahead of the dated groups (or, closed, after them). */
 export type ItemNeed = "waiting" | "working" | "closed" | undefined
 
@@ -84,28 +80,4 @@ export interface ListGroup<T = unknown> {
   items: T[]
   /** Drawn closed until the reader asks: what a list is done with, or put out of the way. */
   folded?: boolean
-}
-
-/**
- * The sort-by dropdown's orders over a group's rows: created, last activity or title, each in the
- * arrow the reader picked (ADR 0091). Every group runs on the same one, and a filtered list runs it
- * flat.
- */
-export function codeOrder<T>(
-  sort: Sort<CodeSort>,
-  fields: {
-    created: (item: T) => number
-    activity: (item: T) => number
-    title: (item: T) => string
-  },
-): (a: T, b: T) => number {
-  const of: Record<Exclude<CodeSort, "title">, (item: T) => number> = {
-    created: fields.created,
-    activity: fields.activity,
-  }
-  const rank = (a: T, b: T) =>
-    sort.key === "title"
-      ? byName(fields.title(a), fields.title(b))
-      : of[sort.key](a) - of[sort.key](b)
-  return (a, b) => withDir(rank(a, b), sort.dir)
 }
