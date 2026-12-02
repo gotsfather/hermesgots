@@ -7,6 +7,10 @@
  * a mark says this device had the item rendered here, a status says it was read anywhere, and the
  * point a dot measures is the later of the two (`read-point.ts`). A pulled status is never adopted
  * into the marks, and the status is never written from the marks.
+ *
+ * The statuses are unpruned: every one is the account's, and a read of an item that is older than
+ * everything else must still reach the document, or its marker never clears on the other devices.
+ * The bound a device needs is its marks', which say only what this device had in front of it.
  */
 
 import { bumpClock } from "@/lib/db"
@@ -15,8 +19,6 @@ import { markRead } from "@/lib/read-marks"
 import { createStore } from "@/lib/store"
 
 const KEY = "gots:read-state"
-/** The store only ever grows: the oldest statuses drop past this many. */
-const KEEP = 500
 
 const isMoment = (at: unknown): at is number => typeof at === "number" && at > 0
 
@@ -50,18 +52,10 @@ const persist = (next: Record<string, number>) => {
   }
 }
 
-/** The store with its bound kept: the oldest statuses drop, as the marks' own bound drops them. */
-function bounded(next: Record<string, number>) {
-  const entries = Object.entries(next)
-  if (entries.length <= KEEP) return next
-  entries.sort((a, b) => b[1] - a[1])
-  return Object.fromEntries(entries.slice(0, KEEP))
-}
-
 /**
- * Stamps the settings row's read clock, which is what the sync fingerprint watches: a read asks for
- * a pass without one being forced for every thread opened. The stamp moves past the clock it finds,
- * so a read of an item whose activity is older than the last read still asks for one.
+ * Stamps the settings row's read clock, which is what schedules the documents-only pass that carries
+ * a status: a read asks for one without a chat list being merged for it. The stamp moves past the
+ * clock it finds, so a read of an item whose activity is older than the last read still asks for one.
  */
 function stampReads(at: number) {
   void (async () => {
@@ -86,7 +80,7 @@ export function acknowledgeRead(itemId: string, at = Date.now()) {
   markRead(itemId, at)
   const current = status.get()
   if ((current[itemId] ?? 0) >= at) return
-  const next = bounded({ ...current, [itemId]: at })
+  const next = { ...current, [itemId]: at }
   status.set(next)
   persist(next)
   stampReads(at)
@@ -111,9 +105,8 @@ export function adoptReadState(pulled: Readonly<Record<string, number | undefine
     next[id] = at
   }
   if (next === current) return
-  const kept = bounded(next)
-  status.set(kept)
-  persist(kept)
+  status.set(next)
+  persist(next)
 }
 
 /**

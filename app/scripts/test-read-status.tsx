@@ -68,7 +68,7 @@ async function reset() {
   globalThis.fetch = async () => json({})
 }
 
-test("a read on one device clears the other's marker", async () => {
+test("a read on one device clears the other's marker, and no device's marks are in the document", async () => {
   await reset()
   // This device read the chat up to its first turn, a while ago.
   acknowledgeRead(CHAT, 500)
@@ -158,4 +158,23 @@ test("a mark that raises no read point leaves the lookup the same", async () => 
     assert.equal(lookup, before, "and the lookup it was handed is the same function")
     assert.equal(lookup?.(CHAT), 600, "still answering the account's later moment")
   })
+})
+
+test("a read of an item older than five hundred newer statuses still reaches the document", async () => {
+  await reset()
+  // The account holds a status for five hundred items, every one of them newer than the read below.
+  // A bound over this store would drop the read the moment it was written, before any pass could
+  // carry it — so the marker would never clear on the device that read the item, and each pass would
+  // pull it again only to drop it again.
+  adoptReadState(
+    Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`item-${i}`, 1_000 + i])),
+  )
+  acknowledgeRead("an-older-item", 1)
+  assert.equal(readAt("an-older-item"), 1, "the read is a status this device holds")
+  const doc = await localReads()
+  assert.equal(doc["an-older-item"]?.at, 1, "and the document carries it, however old it is")
+  const held = ["an-older-item", ...Array.from({ length: 500 }, (_, i) => `item-${i}`)].filter(
+    (id) => id in doc,
+  ).length
+  assert.equal(held, 501, "the store drops none of the statuses it holds")
 })

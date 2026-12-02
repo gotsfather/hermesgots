@@ -59,8 +59,9 @@ it: the four sidebar rows, the Code rows, a bot's row, the Side Chat List, and t
   `readAt`/`useReadState`.
 - `read-point.ts` is the later of the two facts (`readPointOf` in `session-work.ts`), asked by every
   dot site and the Unread pill.
-- `sync.ts` adds the `reads` document to the account lane; a read reaches it on the fingerprint's own
-  pass, which the `readsAt` clock moves; the Netlify document allowlist learns the name.
+- `sync.ts` adds the `reads` document to the account lane; a read reaches it on a pass of its own,
+  which the `readsAt` clock schedules and which asks for the documents alone — a status belongs to no
+  chat list, so a read merges none; the Netlify document allowlist learns the name.
 - `read-marks.ts` is untouched in its storage and bound; it stops being the one thing a dot reads. A
   mark the bound evicts is not restored by a pull — the status stands on its own, and the read point
   is the later of whatever each store still holds.
@@ -76,4 +77,7 @@ it: the four sidebar rows, the Code rows, a bot's row, the Side Chat List, and t
   turned off draws no row and is not read; Meetings asks nothing at all while its switch is off.
 - A status is written from the item's own clock (`updatedAt`, last activity, `updated_at`), which is
   the host's clock on missions and meetings. A device whose clock is badly out of step with its Host
-  will misread its own news, exactly as chats already did.
+  will misread its own news, exactly as chats already did. The status it writes is shared and only
+  ever moves forward, so the step is every device's: a device whose clock runs ahead writes a status
+  past the real activity it read, and the other devices stay quiet for that item's news until the
+  item's real activity passes it.

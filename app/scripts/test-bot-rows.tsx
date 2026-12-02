@@ -288,7 +288,13 @@ test("the collapsed rail marks unread on the avatar, where no line says it", asy
       await until(async () => dotted(botRow()), "the rail's mark")
       assertHeadDot(botRow())
       assert.equal(stateOf(botRow()), null, "a rail draws no line under the name")
-      assert.ok(botRow()?.textContent?.includes("New activity"), "so the words say it instead")
+      // A link's label overrides the words inside it, so the name the row is spoken as carries the
+      // news itself, as the four feature rows' names do.
+      assert.equal(
+        botRow()?.getAttribute("aria-label"),
+        "Mainly, new activity",
+        "and the rail's own name says it",
+      )
     },
   )
 })

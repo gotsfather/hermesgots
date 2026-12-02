@@ -74,11 +74,11 @@ import {
  * and context use, not messages). Bots come from the registry and the sealed `bots` document; the
  * Appearance fields from the `settings` document, which every device merges on `appearanceAt`; the
  * read statuses from the `reads` document, so opening an item clears its dot on every device — a
- * read moves the settings row's `readsAt` clock, which the fingerprint below watches, so the pass
- * that carries it is scheduled the way the prompt library's already is; each bot's chat list lives
- * with the Gots plugin on its own Hermes server. Everything sent to Netlify is sealed with the
- * account's data key, and each document's associated data names its owner and slot, so the server
- * can't swap one document for another.
+ * read moves the settings row's `readsAt` clock, whose own debounced pass carries the statuses and
+ * nothing else, since no bot's chat list can hold one; each bot's chat list lives with the Gots
+ * plugin on its own Hermes server. Everything sent to Netlify is sealed with the account's data
+ * key, and each document's associated data names its owner and slot, so the server can't swap one
+ * document for another.
  */
 
 /**
@@ -857,7 +857,7 @@ async function fingerprint() {
   // The appearance clause is the record this device would write, not a list of fields read as bits:
   // one place says what crosses devices, so a member named there cannot be flattened to `1` here.
   const appearance = JSON.stringify(syncedAppearance(settings).appearance.value)
-  return `${bots}|${count}@${newest?.changedAt ?? 0}|${tombstones}|${settings.onboarded}|${appearance}@${settings.appearanceAt ?? 0}|prompts@${settings.promptsAt ?? 0}|reads@${settings.readsAt ?? 0}`
+  return `${bots}|${count}@${newest?.changedAt ?? 0}|${tombstones}|${settings.onboarded}|${appearance}@${settings.appearanceAt ?? 0}|prompts@${settings.promptsAt ?? 0}`
 }
 
 let chatLane: Promise<void> | undefined
@@ -1203,13 +1203,45 @@ export function wakeSync(): Promise<void> {
   return requestSync({ chats: true, account: true }, "wake")
 }
 
+/**
+ * How long after a read this device lets its clock settle before carrying the statuses. A thread
+ * reports each arrival in front of the reader, so the pass waits for the reading to settle rather
+ * than sending one request per reply.
+ */
+const READ_CARRY_MS = 1_500
+
+/**
+ * Carries this device's read statuses to the account: one debounced pass whenever the settings row's
+ * `readsAt` clock moves, asking for the documents alone. A read belongs to no chat list, so the pass
+ * that carries it merges none — the clock is out of `fingerprint` for that reason, since a whole sync
+ * per read would ask every bot's host for a list that could not have changed.
+ *
+ * It settles rather than loops: a pulled status writes no clock (`read-state.ts`), and the settings
+ * row's other writes re-emit the same number, which schedules nothing. `carried` starts at the clock
+ * this launch found, since the sign-in's own sync reads the documents anyway.
+ */
+function watchReadClock(carried: number) {
+  let timer: number | undefined
+  liveQuery(async () => (await getSettings()).readsAt ?? 0).subscribe((clock) => {
+    if (clock === carried) return
+    carried = clock
+    window.clearTimeout(timer)
+    timer = window.setTimeout(
+      () => void requestSync({ chats: false, account: true }, "full"),
+      READ_CARRY_MS,
+    )
+  })
+}
+
 let started = false
 
 /** Signs in from a GitHub redirect if there is one, then keeps this device in sync. */
 export async function startSync() {
   if (started) return
   started = true
-  setState({ syncedAt: (await getSettings()).syncedAt })
+  const settings = await getSettings()
+  setState({ syncedAt: settings.syncedAt })
+  watchReadClock(settings.readsAt ?? 0)
   const onAccount = async (account: Account) => {
     setState({ account })
     // Another account's documents are read at once, throttle or no throttle.

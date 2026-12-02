@@ -53,8 +53,9 @@ const persistHeld = (next: Holds) => {
 /**
  * A Mark as read pressed in the tray (`tray-reads.ts`): the chat is marked read at once, through the
  * later of the press and the activity its notice reported, and held read through that activity until
- * its rows catch up — a clock a later sync writes can be newer than the press. Device-local, like
- * every mark, and bounded: a hold lasts a day.
+ * its rows catch up — a clock a later sync writes can be newer than the press. The mark it writes
+ * stays on this device, and the read status `acknowledgeRead` writes beside it travels with the
+ * account, so the item's marker clears on the other devices too. Bounded: a hold lasts a day.
  */
 export function readThrough(read: TrayRead, now = Date.now()) {
   acknowledgeRead(read.chat, Math.max(read.at, read.through ?? 0))

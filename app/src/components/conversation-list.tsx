@@ -17,7 +17,7 @@ import { Bot } from "@/components/bot"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
-import { NEW_ACTIVITY, newsName } from "@/components/unread-dot"
+import { newsName } from "@/components/unread-dot"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -222,10 +222,12 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
               {/* A bot's row is the design's row for a title with a line under it, not the menu's
                   44px one: a 36px picture and two lines leave a 44px row no air, and draw the
                   picture against its top edge (ADR 0153, amended 2026-11-14). */}
+              {/* A rail shows no line, so the news the dot carries rides the row's own name, as the
+                  four feature rows' does (`newsName`): a label overrides the words inside a link. */}
               <RootLink
                 to={botMainPath(bot.id)}
                 onClick={onNavigate}
-                aria-label={collapsed ? label : undefined}
+                aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
                 className={({ isActive }) =>
                   collapsed
                     ? railClass({ isActive: isActive || owner === bot.id })
@@ -235,17 +237,14 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
                 <span className="relative flex shrink-0">
                   <Bot id={bot.botId} className="size-9" />
                   {/* News since this device last looked at one of the bot's conversations, as the
-                      dot an unread chat's row wears (ADR 0110, ADR 0151). The rail draws no line
-                      under the name, so there the words are this mark's too. */}
+                      dot an unread chat's row wears (ADR 0110, ADR 0151). A rail draws no line
+                      under the name, so there the row's own label is what says it (`newsName`). */}
                   {unread > 0 && (
-                    <>
-                      {collapsed && <span className="sr-only">{NEW_ACTIVITY}</span>}
-                      <span
-                        data-unread
-                        aria-hidden
-                        className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
-                      />
-                    </>
+                    <span
+                      data-unread
+                      aria-hidden
+                      className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
+                    />
                   )}
                 </span>
                 {!collapsed && (
