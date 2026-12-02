@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { useLayoutEffect, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { ChevronDownIcon, FolderKanbanIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate } from "react-router"
 
@@ -17,6 +17,7 @@ import { connectionKey, serverConfig } from "@/lib/connection"
 import {
   getOpeningBot,
   setActiveProfile,
+  type Attachment,
   type ModelChoice,
   type Profile,
   type SessionMode,
@@ -24,21 +25,25 @@ import {
 import { dictationHint } from "@/lib/dictation-hint"
 import { draftKey } from "@/lib/drafts"
 import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
-import { storedPick } from "@/lib/model-pick"
+import { chosenOf, storedPick } from "@/lib/model-pick"
 import { useCodePane } from "@/lib/pane"
 import { useProjects } from "@/lib/projects"
 import { quietly } from "@/lib/report"
+import { tell } from "@/lib/tell"
+import { beginSession } from "@/lib/threads"
 import { useBotOptions } from "@/lib/use-bot-options"
-import { cn } from "@/lib/utils"
+import { cn, randomId } from "@/lib/utils"
+import { projectRepos, repoKey } from "@/lib/workspace"
 
 /**
  * New session, as a screen of its own inside Code's lane: the bot picked above the composer, with
  * that bot's face and line over it, the project the session would start in beside the bot's pill,
+ * the project's repositories under the face — every one chosen until the reader switches one off —
  * and the mode its first turn will run in (ADR 0110, ADR 0186 applied to a session).
  *
- * Nothing is written on entry. The repositories are not picked here yet either, and the send is the
- * first turn's, so this screen holds what a reader chose and makes no record until then — no "Draft
- * session" left in Code's list, nor in sync, for a screen someone only looked at.
+ * Nothing is written on entry: the screen holds the project, the chosen folder paths and the mode,
+ * and the first press makes the session and hands its words to that session's own screen, as a new
+ * chat hands its first message over.
  */
 export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   const bots = useBotOptions()
@@ -56,6 +61,12 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   // The model pill's pick has no record to be written to yet: it is held here and rides into the
   // session the first send makes, as a new chat's does.
   const [modelChoice, setModelChoice] = useState<ModelChoice>()
+  // The repositories still chosen, by folder path, and the project they were chosen for: a record
+  // naming another project is a first visit to this one, so the list opens with every repository
+  // chosen without a render of the previous project's choice.
+  const [selection, setSelection] = useState<{ project?: string; paths: string[] }>()
+  // A press that lands while the session is being made must not make a second one.
+  const starting = useRef(false)
   // Beside Code's list there is no way back to draw — the list is already on screen.
   const beside = Boolean(useCodePane())
   const navigate = useNavigate()
@@ -84,16 +95,49 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   // Without a key nothing on the host answers for Auto, so a session runs as Accept edits.
   const tracked = Boolean(bot.apiKey && !bot.disabled)
   const chosen = project ? projects?.find((one) => one.id === projectIdOf(project)) : undefined
-  const pick = (choice: Profile) => {
-    setPicked(choice.id)
+  // The project's repositories, every one chosen until the reader says otherwise: the selection is
+  // seeded from the project it names, so switching projects opens afresh, and a switch between two
+  // bots on one server (the same project key) keeps what the reader chose.
+  const repos = chosen ? projectRepos(chosen) : []
+  const paths = repos.map(repoKey)
+  const selected = project && selection?.project === project ? selection.paths : paths
+  const pick = (next: Profile) => {
+    setPicked(next.id)
     // Two bots on one server share their projects, so the key stands across a switch between them;
     // another server is another list, and the pill empties.
-    setChosenKey((key) => (key && projectHost(key) === connectionKey(choice) ? key : null))
-    void setActiveProfile(choice.id).catch(quietly("Choosing a bot"))
+    setChosenKey((key) => (key && projectHost(key) === connectionKey(next) ? key : null))
+    void setActiveProfile(next.id).catch(quietly("Choosing a bot"))
   }
-  // The first send is not made here yet: a press keeps the text in the field and writes neither a
-  // conversation nor a message.
-  const sendsNothing = () => {}
+  const toggle = (path: string) => {
+    if (!project) return
+    setSelection({
+      project,
+      paths: selected.includes(path) ? selected.filter((one) => one !== path) : [...selected, path],
+    })
+  }
+  // The first send makes the session in the chosen folders and hands the words to its own screen,
+  // which sends the first turn — the call that asks the host for a tree in each chosen repository.
+  const send = async (text: string, attachments: Attachment[] = []) => {
+    if (starting.current || !chosen || !selected.length) return
+    starting.current = true
+    try {
+      const session = await beginSession(bot.id, {
+        projectId: chosen.id,
+        startRepos: selected,
+        mode,
+        modelChoice: chosenOf(modelChoice),
+      })
+      const handover =
+        text.trim() || attachments.length
+          ? { quiet: true, handover: { id: randomId(), text, attachments } }
+          : { quiet: true }
+      navigate(`/c/${session.id}`, { replace: true, state: handover })
+    } catch (error) {
+      starting.current = false
+      tell.error(error instanceof Error ? error.message : "Couldn't start the session.")
+      throw error
+    }
+  }
   return (
     <div
       data-slot="chat-pane"
@@ -108,7 +152,12 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
         // rather than stepping off a press that may never have happened.
         leading={beside ? undefined : <BackButton label="Back to Code" to="/code" floating />}
       />
-      <EmptyChatState botId={bot.botId} configured={reachable} />
+      <EmptyChatState
+        botId={bot.botId}
+        configured={reachable}
+        session={chosen ? { repos, selected, onToggle: toggle } : undefined}
+        hint={chosen ? undefined : "Pick a project to start."}
+      />
       <div data-slot="composer-slot" data-toast-above className={COMPOSER_SLOT}>
         <div className={cn(COLUMN, "flex flex-nowrap items-center gap-2 pb-2")}>
           <BotPicker profile={bot} options={bots} onPick={pick} />
@@ -125,12 +174,16 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
             onChooseModel={(choice) => setModelChoice(storedPick(choice))}
             dictationHint={dictationHint({})}
             session={{ mode, onMode: setMode, autoAvailable: tracked }}
+            // With no project, or no repository still chosen, there is no session to start: Send is
+            // shut and the field keeps the words until there is.
+            disabled={!chosen || selected.length === 0}
+            notice={chosen && selected.length === 0 ? "Pick at least one repository." : undefined}
             busy={false}
             canSteer={false}
             subagents={0}
-            onSend={sendsNothing}
-            onQueue={sendsNothing}
-            onSteer={sendsNothing}
+            onSend={send}
+            onQueue={send}
+            onSteer={send}
             onStop={() => false}
           />
         )}

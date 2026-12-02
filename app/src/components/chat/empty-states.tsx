@@ -7,7 +7,7 @@ import { DEFAULT_BOT_ID } from "@/components/bots"
 import { RepoChoice } from "@/components/repo-choice"
 import { Button } from "@/components/ui/button"
 import { useReadyLine } from "@/lib/greeting"
-import type { RepoRef } from "@/lib/workspace"
+import { repoKey, type RepoRef } from "@/lib/workspace"
 
 /** What a chat or session not started yet says: the greeting, then one of the bot's lines. */
 export function ReadyLine({ botId, id }: { botId?: string; id?: string }) {
@@ -30,26 +30,46 @@ export function EmptyChatState({
   botId,
   configured,
   session,
+  hint,
   id,
   line = true,
 }: {
   botId?: string
   configured: boolean
-  /** A project session not started yet: the repos it will work in. */
-  session?: { repos: RepoRef[] }
+  /**
+   * A project session not started yet: the repos it will work in. `selected` and `onToggle` make the
+   * list live — the start screen's choice — while a draft session leaves them out and every repo is
+   * drawn chosen.
+   */
+  session?: {
+    repos: RepoRef[]
+    /** The repositories still chosen, by `repoKey`; absent means every one. */
+    selected?: readonly string[]
+    /** Switches one repository on or off, where the choice is live. */
+    onToggle?: (key: string) => void
+  }
+  /** A muted line where the repositories would stand, for a screen with none to draw. */
+  hint?: string
   /** The chat or session on screen, none for a new chat. */
   id?: string
   line?: boolean
 }) {
+  const repos = session?.repos ?? []
   return (
     <div className={`${PANE} gap-6`}>
       <Bot id={botId} animate mood="wave" className="size-24" />
       {configured ? (
         <div className="flex max-w-md flex-col items-center gap-3">
           {line && <ReadyLine botId={botId} id={id} />}
-          {session && (
-            <RepoChoice repos={session.repos} selected={session.repos.map((repo) => repo.name)} />
-          )}
+          {repos.length ? (
+            <RepoChoice
+              repos={repos}
+              selected={session?.selected ?? repos.map(repoKey)}
+              onToggle={session?.onToggle}
+            />
+          ) : hint ? (
+            <p className="max-w-xs text-sm text-muted-foreground">{hint}</p>
+          ) : null}
         </div>
       ) : (
         <>

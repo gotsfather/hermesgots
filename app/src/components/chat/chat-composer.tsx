@@ -31,6 +31,7 @@ export function ChatComposer({
   dictationHint,
   session,
   notice,
+  disabled,
   busy,
   canSteer,
   subagents,
@@ -55,6 +56,11 @@ export function ChatComposer({
   session?: ModeSettings
   /** The account's warning, which the composer draws above its text while it holds. */
   notice?: ReactNode
+  /**
+   * Whether this surface can send yet — a start screen with no repository chosen. Send is shut while
+   * the field still takes the words the reader would send.
+   */
+  disabled?: boolean
   busy: boolean
   canSteer: boolean
   /** How many of the session's subagents are still at work, which keep Stop rather than Send. */
@@ -77,6 +83,7 @@ export function ChatComposer({
     <>
       <Composer
         busy={busy}
+        disabled={disabled}
         notice={notice}
         connection={serverConfig(bot)}
         botName={bot.name}

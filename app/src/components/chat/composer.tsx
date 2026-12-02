@@ -178,6 +178,11 @@ export function Composer({
    * top edge above the text. Absent where a card holds the composer's place.
    */
   notice?: ReactNode
+  /**
+   * Whether this surface can send: Send is shut and the menus go with it, while the field still takes
+   * the words — a start screen with no repository chosen, or a chat with no record yet. The surface
+   * that shuts it says why; the field is the reader's draft until then.
+   */
   disabled?: boolean
   onSend: (text: string, attachments: Attachment[]) => Promise<void> | void
   /** Called instead of `onSend` while a reply is streaming: a send queues the message. */
@@ -965,15 +970,8 @@ export function Composer({
           aria-activedescendant={menu && shown.length ? optionId(openId, activeIndex) : undefined}
           placeholder={
             placeholder ??
-            (disabled
-              ? "Connect to Hermes in Settings first"
-              : busy
-                ? steering
-                  ? "Steer the response…"
-                  : "Queue a message…"
-                : `Message ${botName}…`)
+            (busy ? (steering ? "Steer the response…" : "Queue a message…") : `Message ${botName}…`)
           }
-          disabled={disabled}
           rows={1}
           className={cn("max-h-48 min-h-12 px-5 pt-4 pb-2 text-base md:text-[15px]", face)}
           aria-label={fieldLabel}
