@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   createConversation,
@@ -125,22 +125,28 @@ export function useBotSummaries(): BotSummary[] | undefined {
     )
   }, [])
   const labels = useBotLabels()
-  return rows?.map(({ bot, chats, local }) => ({
-    bot,
-    label: labelOf(labels, bot),
-    latest: chats[0],
-    waiting: chats.filter((c) => local.has(c.id) || live[c.hermesSessionId]).length,
-    // A chat read nowhere holds no read point, so it counts for nothing, exactly as its row draws no
-    // dot (ADR 0110). A room counts off its own record's clock and its own read point, which is the
-    // rule its row draws too (ADR 0115) — and one the reader archived counts for nothing, since no
-    // list this row leads to draws it.
-    unread:
-      chats.filter((chat) => hasNews(chat.updatedAt, readPoint(chat.id))).length +
-      (rooms ?? []).filter(
-        (room) =>
-          room.seated.includes(bot.id) &&
-          !room.chat.archived &&
-          hasNews(room.chat.updatedAt, readPoint(room.chat.id)),
-      ).length,
-  }))
+  // One array per change to what it is drawn from: a fresh array every render would hand the
+  // sidebar's bot rows a new list to compare and draw them again for nothing.
+  return useMemo(
+    () =>
+      rows?.map(({ bot, chats, local }) => ({
+        bot,
+        label: labelOf(labels, bot),
+        latest: chats[0],
+        waiting: chats.filter((c) => local.has(c.id) || live[c.hermesSessionId]).length,
+        // A chat read nowhere holds no read point, so it counts for nothing, exactly as its row draws no
+        // dot (ADR 0110). A room counts off its own record's clock and its own read point, which is the
+        // rule its row draws too (ADR 0115) — and one the reader archived counts for nothing, since no
+        // list this row leads to draws it.
+        unread:
+          chats.filter((chat) => hasNews(chat.updatedAt, readPoint(chat.id))).length +
+          (rooms ?? []).filter(
+            (room) =>
+              room.seated.includes(bot.id) &&
+              !room.chat.archived &&
+              hasNews(room.chat.updatedAt, readPoint(room.chat.id)),
+          ).length,
+      })),
+    [rows, rooms, live, labels, readPoint],
+  )
 }

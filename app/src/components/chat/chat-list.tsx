@@ -170,7 +170,7 @@ export function ChatList({
       <BotChatRow
         row={row}
         now={now}
-        mark={readPoint(row.id)}
+        readPoint={readPoint(row.id)}
         selected={row.id === selected}
         live={row.session ? runs[row.session] : undefined}
         link={press(row, replace)}

@@ -197,7 +197,6 @@ function MainRow({
   link: ChatRowPress
 }) {
   const readPoint = useReadPoint()
-  const mark = readPoint(row.id)
   const runs = useAllLiveRuns()
   return (
     <div className="flex flex-col gap-2">
@@ -206,7 +205,7 @@ function MainRow({
           <BotChatRow
             row={row}
             now={now}
-            mark={mark}
+            readPoint={readPoint(row.id)}
             selected={selected === row.id}
             live={row.session ? runs[row.session] : undefined}
             icon={<HouseIcon />}

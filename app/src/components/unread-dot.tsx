@@ -10,6 +10,12 @@
  */
 import { cn } from "@/lib/utils"
 
+/** The words the marker is said in where it is not drawn: an sr-only span, a row's spoken name. */
+export const NEW_ACTIVITY = "New activity"
+
+/** A row's own label with the news it carries, for the spoken name a rail's link wears. */
+export const newsName = (label: string) => `${label}, ${NEW_ACTIVITY.toLowerCase()}`
+
 export function UnreadDot({
   glow = true,
   className,

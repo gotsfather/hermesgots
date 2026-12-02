@@ -2177,6 +2177,24 @@ export async function saveAppearance(patch: Partial<Appearance>) {
   await saveSettings({ ...patch, appearanceAt: Date.now() })
 }
 
+/** The settings row's clocks: fields whose whole job is to move so sync's fingerprint sees a change. */
+type SettingsClock = "appearanceAt" | "promptsAt" | "readsAt"
+
+/**
+ * Moves one of the settings row's clocks, and never back: the moment it is handed, or past the clock
+ * it finds — a read or an edit older than the clock already held still asks sync for a pass, since
+ * the fingerprint compares the clock and not what it stands for. The read and the put are one
+ * transaction, as `saveSettings`'s own patch is, so two writers cannot lose each other's move.
+ */
+export async function bumpClock(field: SettingsClock, at: number) {
+  await db.transaction("rw", db.settings, async () => {
+    const current = (await getSettings())[field]
+    const patch: Partial<Omit<Settings, "id">> = {}
+    patch[field] = Math.max(at, (current ?? 0) + 1)
+    await saveSettings(patch)
+  })
+}
+
 /** The pill this device keeps for one bot's list, or undefined where it has never pressed one. */
 export async function chatFilterOf(profileId: string) {
   const { chatFilters = {} } = await getSettings()

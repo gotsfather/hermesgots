@@ -526,12 +526,6 @@ export const CHAT_FILTERS: readonly { key: ChatFilter; label: string; empty: str
 ]
 
 /**
- * The read point a row's dot and the Unread pill both measure — the later of this device's read mark
- * and the account's read status (`read-point.ts`, ADR 0185). A list asks one lookup over the rows it
- * holds rather than reading either store itself.
- */
-
-/**
  * Whether a pill is a row's at all, before it is about kinds or marks: the archive mark's one rule.
  * Archived keeps an archived row and every other pill drops one — `all` included, which is what keeps
  * an archived row out of a search over any other pill, since the pill narrows first and the search

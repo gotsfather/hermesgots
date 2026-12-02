@@ -17,6 +17,7 @@ import { Bot } from "@/components/bot"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
+import { NEW_ACTIVITY, newsName } from "@/components/unread-dot"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -120,9 +121,8 @@ function SidebarRow({
       to={row.address}
       end={row.end}
       onClick={onNavigate}
-      // On the rail the label is the row's whole name, so a row's news rides it: an `aria-label`
-      // overrides the words an sr-only span inside the link would otherwise say.
-      aria-label={collapsed ? (unread ? `${row.label}, new activity` : row.label) : undefined}
+      // On the rail the label is the row's whole name, so a row's news rides it (`newsName`).
+      aria-label={collapsed ? (unread ? newsName(row.label) : row.label) : undefined}
       data-sidebar-row={row.id}
       className={collapsed ? railClass : rowClass}
     >
@@ -239,7 +239,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
                       under the name, so there the words are this mark's too. */}
                   {unread > 0 && (
                     <>
-                      {collapsed && <span className="sr-only">New activity</span>}
+                      {collapsed && <span className="sr-only">{NEW_ACTIVITY}</span>}
                       <span
                         data-unread
                         aria-hidden
@@ -432,7 +432,7 @@ export function ConversationList({
   const shown = editRows.map(({ row }) => row.id)
 
   // The news each main feature's row wears. One badge per feature, read from every item its screen
-  // leads to against the shared read marks — so a chat, session, mission or meeting opened on any
+  // leads to against the item's read point — so a chat, session, mission or meeting opened on any
   // device clears the dot on all of them — and asked where the sidebar is drawn rather than by the
   // row, so four cheap reads stand in for one per row the list might draw. Meetings asks nothing at
   // all while its switch is off: no row of this device's leads to a meeting then.

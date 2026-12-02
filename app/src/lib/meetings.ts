@@ -19,7 +19,7 @@ import { usePoll } from "@/lib/poll"
 import { readProjects, useAllProjects } from "@/lib/projects"
 import { useReadPoint } from "@/lib/read-point"
 import { quietly } from "@/lib/report"
-import { hasNews } from "@/lib/session-work"
+import { newsOf } from "@/lib/sidebar-news"
 import { createStore } from "@/lib/store"
 import { tell } from "@/lib/tell"
 
@@ -397,7 +397,11 @@ export function useMeetingsUnread(active = true): boolean {
   const enabled = new Set((profiles ?? []).map((bot) => bot.id))
   return Object.entries(state.lists).some(
     ([profileId, meetings]) =>
-      enabled.has(profileId) && meetings.some((one) => hasNews(one.updatedAt, readPoint(one.id))),
+      enabled.has(profileId) &&
+      newsOf(
+        meetings.map((one) => ({ id: one.id, at: one.updatedAt })),
+        readPoint,
+      ),
   )
 }
 

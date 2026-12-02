@@ -324,7 +324,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         pane={pane}
         now={listed?.now ?? 0}
         waiting={waits[row.c.hermesSessionId]}
-        mark={readPoint(row.c.id)}
+        readPoint={readPoint(row.c.id)}
       />
     </li>
   )
@@ -499,7 +499,7 @@ export function SessionItem({
   pane,
   now,
   waiting,
-  mark,
+  readPoint,
 }: {
   row: Row
   botId?: string
@@ -510,10 +510,10 @@ export function SessionItem({
   /** Why the server says the session waits on the user, if it does. */
   waiting?: WaitingReason
   /**
-   * The session's read status: newer activity dots the row, and one read nowhere
+   * The item's read point: newer activity dots the row, and one read nowhere
    * shows no dot.
    */
-  mark?: number
+  readPoint?: number
 }) {
   const { c: session, state, prTick, project } = row
   const activity = lastActivityAt(session)
@@ -538,7 +538,7 @@ export function SessionItem({
         )
       }
       tone={rowTone(session, row)}
-      unread={!closedAs(session) && hasNews(activity, mark)}
+      unread={!closedAs(session) && hasNews(activity, readPoint)}
       botId={botId}
       title={session.title}
       badge={

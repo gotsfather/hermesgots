@@ -28,7 +28,7 @@ by the item's own screen, in the moment the read happens: a chat's or session's 
 mission's screen, a meeting's screen or one of its topics, and the tray's Mark as read. No list writes
 either, and the lists' searches, pills and folds change nothing about a feature's news.
 
-`isUnread` keeps its shape — an activity clock against a read clock — but the clock it is handed is the
+`hasNews` keeps its shape — an activity clock against a read clock — but the clock it is handed is the
 item's read point, not the device's mark alone. Everything that draws a dot or the Unread pill reads
 it: the four sidebar rows, the Code rows, a bot's row, the Side Chat List, and the Unread pill.
 

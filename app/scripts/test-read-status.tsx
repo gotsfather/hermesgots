@@ -14,9 +14,10 @@ import { MemoryRouter } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
 import { db, getSettings, type Conversation } from "@/lib/db"
-import { readPoint } from "@/lib/read-point"
-import { forgetRead, markRead, readMarksSnapshot } from "@/lib/read-marks"
+import { useReadPoint } from "@/lib/read-point"
+import { forgetRead, markRead, readMark, readMarksSnapshot } from "@/lib/read-marks"
 import { acknowledgeRead, adoptReadState, forgetReadState, readAt } from "@/lib/read-state"
+import { readPointOf, type ReadPoint } from "@/lib/session-work"
 import { localReads } from "@/lib/sync"
 
 import { botProfile, json, mount, seedSettings, settle, until } from "./component-kit.tsx"
@@ -80,7 +81,11 @@ test("a read on one device clears the other's marker", async () => {
     await until(async () => !dotted(), "the dot to clear on the account's read")
     assert.equal(readAt(CHAT), 600, "the account's moment is the status this device holds")
     assert.equal(readMarksSnapshot()[CHAT], mine, "a pulled status is never adopted into the marks")
-    assert.equal(readPoint(CHAT), 600, "so the read point is the later of the two facts")
+    assert.equal(
+      readPointOf(readMark(CHAT), readAt(CHAT)),
+      600,
+      "so the read point is the later of the two facts",
+    )
     // The document is the statuses and nothing else: the pull wrote no mark into it, and a mark
     // only this device made rides nowhere.
     const doc = await localReads()
@@ -127,4 +132,30 @@ test("a read stamps the clock the settings fingerprint watches", async () => {
     async () => ((await getSettings()).readsAt ?? 0) > stamped,
     "the clock to move again on a second read",
   )
+})
+
+test("a mark that raises no read point leaves the lookup the same", async () => {
+  await reset()
+  // The account read the chat; this device's own mark is behind that status.
+  adoptReadState({ [CHAT]: 600 })
+  let drawn = 0
+  let lookup: ReadPoint | undefined
+  /** A screen that holds the lookup, as a list holding rows does. */
+  function Probe() {
+    drawn += 1
+    lookup = useReadPoint()
+    return <span>{lookup(CHAT) ?? "none"}</span>
+  }
+  await mount(<Probe />, async () => {
+    await settle()
+    const before = lookup
+    const renders = drawn
+    // This device's screen had the chat up to 550: the mark moves, and the read point does not.
+    await act(async () => markRead(CHAT, 550))
+    await settle()
+    assert.equal(readMarksSnapshot()[CHAT], 550, "the mark moved on this device")
+    assert.ok(drawn > renders, "the screen holding the lookup drew again")
+    assert.equal(lookup, before, "and the lookup it was handed is the same function")
+    assert.equal(lookup?.(CHAT), 600, "still answering the account's later moment")
+  })
 })

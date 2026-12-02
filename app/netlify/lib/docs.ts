@@ -17,13 +17,14 @@ export interface DocStore {
 }
 
 /**
- * The names the store serves, one entry each: a document added here is one the request check already
- * knows, and the one sync function serves it like every other. A name absent from the table is the
- * legacy `chats/<profileId>` document and every other invented name — refused, never read.
+ * The five names the store serves, and only those: `vault`, `bots`, `prompts`, `settings` and
+ * `reads`. A name absent from this allowlist — anything a client invents — is refused, never read. A
+ * name added here is one the request check already knows, and the sync function serves it like every
+ * other.
  */
-export const DOCUMENTS = ["vault", "bots", "prompts", "settings", "reads"] as const
+const DOCUMENTS = ["vault", "bots", "prompts", "settings", "reads"] as const
 
-export type DocumentName = (typeof DOCUMENTS)[number]
+type DocumentName = (typeof DOCUMENTS)[number]
 
 const isDocument = (name: string): name is DocumentName =>
   (DOCUMENTS as readonly string[]).includes(name)

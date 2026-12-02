@@ -239,7 +239,10 @@ export function hasNews(activity: number, readPoint: number | undefined): boolea
   return readPoint != null && activity > readPoint
 }
 
-/** One item's read point, as both facts about a read leave it — the rule `hasNews` is asked with. */
+/**
+ * One item's read point, as both facts about a read leave it — the rule `hasNews` is asked with. A
+ * list asks one lookup over the rows it holds rather than reading either store itself.
+ */
 export type ReadPoint = (itemId: string) => number | undefined
 
 /**

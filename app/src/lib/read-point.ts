@@ -5,31 +5,51 @@
  * device, `read-state.ts`, ADR 0185).
  *
  * A pulled status is never adopted into the marks, so the two stay different claims rather than one
- * store fed from the other, and a dot measures the later of them (`readPointOf` in `session-work.ts`
- * holds the rule). That is what lets a marker clear on a device that did not read the item, while a
- * device offline since its own read still knows the thread was rendered. An item read nowhere has no
- * point at all, so nothing is ever behind it.
+ * store fed from the other, and a dot measures the later of them. That is what lets a marker clear on
+ * a device that did not read the item, while a device offline since its own read still knows the
+ * thread was rendered. An item read nowhere has no point at all, so nothing is ever behind it.
+ *
+ * The later-of-the-two rule itself is `readPointOf` in `session-work.ts` and stays there, because
+ * that module is what a plain-node unit test imports: the rule has to be readable with no DOM, React
+ * or store behind it, and this file is only the subscription a screen holds.
  */
-import { useCallback } from "react"
+import { useCallback, useMemo, useRef } from "react"
 
-import { readMark, useReadMarks } from "@/lib/read-marks"
-import { readAt, useReadState } from "@/lib/read-state"
+import { useReadMarks } from "@/lib/read-marks"
+import { useReadState } from "@/lib/read-state"
 import { readPointOf, type ReadPoint } from "@/lib/session-work"
 
-/** One item's read point, as it stands now: nothing where it has been read nowhere. */
-export const readPoint = (itemId: string): number | undefined =>
-  readPointOf(readMark(itemId), readAt(itemId))
+/** Whether two merged point records answer every id alike — one id more, or one moment moved. */
+function samePoints(a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>) {
+  const ids = Object.keys(a)
+  if (ids.length !== Object.keys(b).length) return false
+  return ids.every((id) => a[id] === b[id])
+}
 
 /**
  * The read points of any item, re-rendering whatever draws a dot when either fact moves — a screen
  * holding rows asks this once and looks each row up, rather than subscribing to one store and
  * missing the other.
+ *
+ * The lookup keeps its identity while no item's later moment changes. Both stores answer a fresh
+ * record on a write, so a mark-only tick that raises no read point — a status already ahead of the
+ * mark written here — would otherwise hand every row a new function to compare, and draw the list
+ * again for nothing.
  */
 export function useReadPoint(): ReadPoint {
   const marks = useReadMarks()
   const status = useReadState()
-  return useCallback<ReadPoint>(
-    (itemId) => readPointOf(marks[itemId], status[itemId]),
-    [marks, status],
-  )
+  // The merged answer, held as the previous one while the two facts say the same thing.
+  const held = useRef<Record<string, number>>({})
+  const points = useMemo(() => {
+    const merged: Record<string, number> = {}
+    for (const id of new Set([...Object.keys(marks), ...Object.keys(status)])) {
+      const point = readPointOf(marks[id], status[id])
+      if (point !== undefined) merged[id] = point
+    }
+    if (samePoints(merged, held.current)) return held.current
+    held.current = merged
+    return merged
+  }, [marks, status])
+  return useCallback<ReadPoint>((itemId) => points[itemId], [points])
 }

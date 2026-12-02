@@ -86,10 +86,11 @@ _Avoid_: last seen, read receipt, unread count
 
 **Read status**:
 When an item was last read on any of the account's devices. It is carried to the account as a sealed document and merged per item with the later moment winning, so an item opened on one device is read on all of them. It is one of the two facts an item's read point is made of; a device's read marks never travel and the status is never written from them. The Unread pill and every dot read the read point, and each of the sidebar's four main-feature rows — Chat, Code, Research, Meetings — shows news from the items it leads to.
+_Avoid_: last read, seen at, read receipt
 
 **Read point**:
 The moment an item has been read to, as the later of this device's read mark and the account's read status (`read-point.ts`, ADR 0185). It is what every dot and the Unread pill measure, so a marker clears on a device that did not read the item while a device offline since its own read still knows the thread was rendered. An item read nowhere has no read point, so nothing is ever behind it.
-_Avoid_: last read, seen at, read receipt
+_Avoid_: read marker, unread timestamp, seen marker
 
 **Question**:
 A bot's ask its user must answer before its turn can go on, drawn in place of the composer, and never kept back by work the bot has running. One call may put several, and they are one card: a page per question with arrows between them, the page showing the one the host waits on, because a host asks them one at a time and moves on only as each is answered.

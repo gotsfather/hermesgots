@@ -9,7 +9,7 @@
  * into the marks, and the status is never written from the marks.
  */
 
-import { getSettings, saveSettings } from "@/lib/db"
+import { bumpClock } from "@/lib/db"
 import { quietly } from "@/lib/report"
 import { markRead } from "@/lib/read-marks"
 import { createStore } from "@/lib/store"
@@ -66,8 +66,7 @@ function bounded(next: Record<string, number>) {
 function stampReads(at: number) {
   void (async () => {
     try {
-      const { readsAt } = await getSettings()
-      await saveSettings({ readsAt: Math.max(at, (readsAt ?? 0) + 1) })
+      await bumpClock("readsAt", at)
     } catch (error) {
       quietly("stamping a read")(error)
     }

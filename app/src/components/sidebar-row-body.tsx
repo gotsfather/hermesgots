@@ -18,7 +18,7 @@ import {
 } from "lucide-react"
 
 import { CanvasMark } from "@/components/canvas-mark"
-import { UnreadDot } from "@/components/unread-dot"
+import { UnreadDot, NEW_ACTIVITY } from "@/components/unread-dot"
 import { LabLabel } from "@/components/lab-badge"
 import type {
   SidebarFeatureId,
@@ -98,13 +98,14 @@ function SidebarRowMark({
   unread: boolean
 }) {
   const Icon = FEATURE_ICONS[id]
-  // The mark is the row's first element, as it always was.
+  // The mark is the row's first element, as it always was. On the rail the link's own name says the
+  // news it carries (`newsName`), and an `aria-label` overrides what the inside words would say, so
+  // no span here is repeated: the dot is decoration beside a name already spoken.
   const mark = <Icon className="size-5 text-muted-foreground" />
   if (!(unread && collapsed)) return mark
   return (
     <span className="relative flex shrink-0">
       {mark}
-      <span className="sr-only">New activity</span>
       <UnreadDot className="absolute -top-0.5 -right-0.5 ring-2 ring-sidebar" />
     </span>
   )
@@ -143,7 +144,7 @@ function SidebarRowEnd({ unread, collapsed }: { unread: boolean; collapsed: bool
   if (!unread || collapsed) return null
   return (
     <>
-      <span className="sr-only">New activity</span>
+      <span className="sr-only">{NEW_ACTIVITY}</span>
       <UnreadDot className="ml-auto" />
     </>
   )
