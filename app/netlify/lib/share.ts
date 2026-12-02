@@ -7,28 +7,21 @@
  * daily limit is counted under a hash of the day and the account, so two days' counts can't be told
  * to be one person's. A share lives at most 30 days, and the daily sweep takes what has expired.
  */
+import { LEAST_SEALED_BYTES, MAX_SEALED_BYTES, SEAL_VERSION } from "../../src/lib/share-crypto.ts"
+import { sha256, type RegistryStore } from "./registry.ts"
 
-export interface ShareStore {
-  getWithMetadata(
-    key: string,
-    options: { type: "json" },
-  ): Promise<{ data: unknown; etag?: string } | null>
-  setJSON(
-    key: string,
-    data: unknown,
-    options?: { onlyIfMatch: string } | { onlyIfNew: boolean },
-  ): Promise<{ modified: boolean; etag?: string }>
-  delete(key: string): Promise<void>
-  list(options: { prefix: string }): Promise<{ blobs: { key: string }[] }>
-}
+/** The share store is a Blobs store of the registry's shape. */
+export type ShareStore = RegistryStore
 
 /** The lifetimes a sharer can pick, in days. */
 export const SHARE_DAYS = [1, 7, 14, 30] as const
-export const MAX_SHARE_BYTES = 512 * 1024
+/** The sealing's own cap, so the app and the store can't disagree about what fits. */
+export const MAX_SHARE_BYTES = MAX_SEALED_BYTES
 export const DAILY_SHARES = 10
 const DAY_MS = 86_400_000
-/** The sealing's own version byte and its IV and GCM tag: the least a sealed share can be. */
-const LEAST_BYTES = 1 + 12 + 16
+const TOO_MANY = `You can share ${DAILY_SHARES} missions a day. Try again tomorrow.`
+/** Deletes the sweep runs at once: a 30-day backlog at the cap is thousands of rows. */
+const SWEEP_BATCH = 20
 const ID = /^[A-Za-z0-9_-]{22}$/
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
 /** A sealed share at the cap, in base64url, with room for the JSON around it. */
@@ -40,18 +33,15 @@ interface ShareRecord {
   deleteHash: string
 }
 
-export type ShareCaller = { kind: "user"; userId: string } | null
-
 export interface ShareEnv {
   store: ShareStore
-  caller: ShareCaller
+  /** The signed-in account a write is made by, or null for a read. */
+  caller: string | null
   now: number
 }
 
 const b64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url")
 const random = (bytes: number) => b64url(crypto.getRandomValues(new Uint8Array(bytes)))
-const sha256 = async (text: string) =>
-  Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).toString("hex")
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 const bodyOf = (text: string): Record<string, unknown> => {
   try {
@@ -61,33 +51,47 @@ const bodyOf = (text: string): Record<string, unknown> => {
     return {}
   }
 }
-const fail = (status: number, error: string) => Response.json({ error }, { status })
+const fail = (status: number, error: string, headers?: Record<string, string>) =>
+  Response.json({ error }, { status, headers: { "Cache-Control": "no-store", ...headers } })
 
 async function read<T>(store: ShareStore, key: string) {
   const entry = await store.getWithMetadata(key, { type: "json" })
   return entry ? { data: entry.data as T, etag: entry.etag } : null
 }
 
-/** Counts one upload against today's limit, refusing it once the day's ten are spent. */
-async function spend(store: ShareStore, userId: string, now: number) {
+const limitKey = async (userId: string, now: number) => {
   const day = dayOf(now)
-  const key = `limits/${day}/${await sha256(`${day}:${userId}`)}`
-  for (let attempt = 0; attempt < 4; attempt++) {
+  return `limits/${day}/${await sha256(`${day}:${userId}`)}`
+}
+
+const spent = async (store: ShareStore, key: string) =>
+  ((await read<{ count: number }>(store, key))?.data.count ?? 0) >= DAILY_SHARES
+
+/**
+ * Counts one upload against today's limit: `spent` once the day's ten are gone, and `busy` where
+ * other uploads of the same account kept winning the write. Each round lets one writer through, so
+ * the bound is the limit itself twice over; a burst past it is answered rather than thrown.
+ */
+async function spend(store: ShareStore, key: string): Promise<"ok" | "spent" | "busy"> {
+  for (let attempt = 0; attempt < DAILY_SHARES * 2; attempt++) {
     const current = await read<{ count: number }>(store, key)
     const count = current?.data.count ?? 0
-    if (count >= DAILY_SHARES) return false
+    if (count >= DAILY_SHARES) return "spent"
     const result = await store.setJSON(
       key,
       { count: count + 1 },
       current?.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true },
     )
-    if (result.modified) return true
+    if (result.modified) return "ok"
   }
-  throw new Error("Changed too often")
+  return "busy"
 }
 
 async function upload(req: Request, env: ShareEnv) {
   if (!env.caller) return fail(401, "Sign in first")
+  const limit = await limitKey(env.caller, env.now)
+  // A spent account learns so before it sends half a megabyte; `spend` still decides, below.
+  if (await spent(env.store, limit)) return fail(429, TOO_MANY)
   const days = Number(new URL(req.url).searchParams.get("days"))
   if (!SHARE_DAYS.includes(days as (typeof SHARE_DAYS)[number]))
     return fail(400, "A share lasts 1, 7, 14 or 30 days.")
@@ -102,10 +106,12 @@ async function upload(req: Request, env: ShareEnv) {
     return fail(400, "That isn't a sealed share.")
   const bytes = new Uint8Array(Buffer.from(data, "base64url"))
   if (bytes.byteLength > MAX_SHARE_BYTES) return fail(413, "This mission is too large to share.")
-  if (bytes.byteLength < LEAST_BYTES || bytes[0] !== 1)
+  if (bytes.byteLength < LEAST_SEALED_BYTES || bytes[0] !== SEAL_VERSION)
     return fail(400, "That isn't a sealed share.")
-  if (!(await spend(env.store, env.caller.userId, env.now)))
-    return fail(429, `You can share ${DAILY_SHARES} missions a day. Try again tomorrow.`)
+  const spending = await spend(env.store, limit)
+  if (spending === "spent") return fail(429, TOO_MANY)
+  if (spending === "busy")
+    return fail(503, "Too many shares at once. Try again in a moment.", { "Retry-After": "2" })
   const id = random(16)
   const deleteToken = random(32)
   const expiresAt = env.now + days * DAY_MS
@@ -114,9 +120,10 @@ async function upload(req: Request, env: ShareEnv) {
     expiresAt,
     deleteHash: await sha256(deleteToken),
   }
-  await env.store.setJSON(`shares/${id}`, record)
-  // The sweep reads expiries by day, so it never opens a share to learn when it ends.
+  // The sweep reads expiries by day, so it never opens a share to learn when it ends. The marker
+  // goes first: a share written without one would never be swept.
   await env.store.setJSON(`expiry/${dayOf(expiresAt)}/${id}`, {})
+  await env.store.setJSON(`shares/${id}`, record)
   return Response.json({ id, deleteToken, expiresAt }, { status: 201 })
 }
 
@@ -129,7 +136,6 @@ async function fetchShare(id: string, env: ShareEnv) {
       "Content-Type": "application/octet-stream",
       "Cache-Control": "no-store",
       "X-Gots-Expires": String(entry.data.expiresAt),
-      "Access-Control-Expose-Headers": "X-Gots-Expires",
     },
   })
 }
@@ -163,25 +169,28 @@ export async function handleShare(req: Request, env: ShareEnv): Promise<Response
   return fail(405, "Method not allowed")
 }
 
+async function inBatches<T>(items: T[], each: (item: T) => Promise<void>) {
+  for (let at = 0; at < items.length; at += SWEEP_BATCH)
+    await Promise.all(items.slice(at, at + SWEEP_BATCH).map(each))
+}
+
 /** Deletes every share whose day has passed, and the daily counts from before yesterday. */
 export async function sweepShares(store: ShareStore, now: number) {
   const today = dayOf(now)
   const yesterday = dayOf(now - DAY_MS)
-  let shares = 0
-  for (const { key } of (await store.list({ prefix: "expiry/" })).blobs) {
-    const [, day, id] = key.split("/")
-    // A share expiring today may still have hours left; the next sweep takes it.
-    if (!day || day >= today) continue
+  // A share expiring today may still have hours left; the next sweep takes it.
+  const expired = (await store.list({ prefix: "expiry/" })).blobs
+    .map(({ key }) => ({ key, day: key.split("/")[1], id: key.split("/")[2] }))
+    .filter(({ day, id }) => day && id && day < today)
+  // The share before its marker, so a sweep cut short leaves a marker the next one finds again.
+  await inBatches(expired, async ({ key, id }) => {
     await store.delete(`shares/${id}`)
     await store.delete(key)
-    shares++
-  }
-  let limits = 0
-  for (const { key } of (await store.list({ prefix: "limits/" })).blobs) {
+  })
+  const stale = (await store.list({ prefix: "limits/" })).blobs.filter(({ key }) => {
     const day = key.split("/")[1]
-    if (!day || day >= yesterday) continue
-    await store.delete(key)
-    limits++
-  }
-  return { shares, limits }
+    return day && day < yesterday
+  })
+  await inBatches(stale, ({ key }) => store.delete(key))
+  return { shares: expired.length, limits: stale.length }
 }

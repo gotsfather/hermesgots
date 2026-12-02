@@ -18,7 +18,13 @@
 import { fileURLToPath } from "node:url"
 
 /** The stores the app writes, each one `getStore({ name, consistency: "strong" })` in a function. */
-export const STORES = ["gots-sync", "gots-registry", "gots-community", "gots-rankings"]
+export const STORES = [
+  "gots-sync",
+  "gots-registry",
+  "gots-community",
+  "gots-rankings",
+  "gots-shares",
+]
 
 /**
  * The key spaces that survive, per store, as a pattern over the key's segments: a `<name>` segment
@@ -40,6 +46,7 @@ export const SPACES = {
   ],
   "gots-community": ["users/<login>", "board"],
   "gots-rankings": [],
+  "gots-shares": ["shares/<id>", "expiry/<day>/<id>", "limits/<day>/<sha256>"],
 }
 
 /**

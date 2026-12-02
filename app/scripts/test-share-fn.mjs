@@ -9,7 +9,7 @@ import { memoryStore } from "./netlify-store.mjs"
 
 const DAY = 86_400_000
 const NOW = Date.UTC(2026, 11, 2, 12)
-const user = { kind: "user", userId: "account-7f3a" }
+const user = "account-7f3a"
 const sealed = (size = 64) => {
   const bytes = new Uint8Array(size)
   bytes[0] = 1
@@ -99,10 +99,7 @@ test("an account shares ten missions a day, and the next day it can share again"
   const refused = await upload(env)
   assert.equal(refused.status, 429)
   assert.match(refused.body.error, /10 missions a day/)
-  assert.equal(
-    (await upload(env, { caller: { kind: "user", userId: "someone-else" } })).status,
-    201,
-  )
+  assert.equal((await upload(env, { caller: "someone-else" })).status, 201)
   assert.equal((await upload({ ...env, now: NOW + DAY })).status, 201)
 })
 
@@ -111,7 +108,7 @@ test("nothing stored names the account, and the day's counts can't be joined acr
   await upload(env)
   await upload({ ...env, now: NOW + DAY })
   const stored = JSON.stringify([...env.store.data.entries()])
-  assert.ok(!stored.includes(user.userId))
+  assert.ok(!stored.includes(user))
   const limits = [...env.store.data.keys()].filter((key) => key.startsWith("limits/"))
   assert.equal(limits.length, 2)
   assert.notEqual(limits[0].split("/")[2], limits[1].split("/")[2])
@@ -127,4 +124,15 @@ test("the sweep takes the shares whose day has passed and the counts before yest
   assert.deepEqual(swept, { shares: 1, limits: 1 })
   assert.equal((await read(env, short, NOW)).status, 404)
   assert.equal((await read(env, long, NOW + 2 * DAY)).status, 200)
+})
+
+test("a burst of uploads from one account spends the day's limit once, and nothing throws", async () => {
+  const env = setup()
+  const answers = await Promise.all(Array.from({ length: DAILY_SHARES + 5 }, () => upload(env)))
+  const statuses = answers.map((answer) => answer.status)
+  assert.equal(statuses.filter((status) => status === 201).length, DAILY_SHARES)
+  assert.ok(
+    statuses.every((status) => [201, 429, 503].includes(status)),
+    statuses.join(","),
+  )
 })

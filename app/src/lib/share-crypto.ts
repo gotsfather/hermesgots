@@ -5,8 +5,12 @@
  *
  * The bytes are `[version][12-byte IV][ciphertext]`. The version is the sealing's, apart from the
  * envelope's own `v`, so the cipher can change without the format changing and the other way round.
- * Import-free, so `scripts/test-share-crypto.mjs` runs it as a pure rule.
+ * Import-free but for `base64url.ts`, so `scripts/test-share-crypto.mjs` runs it as a pure rule and
+ * the share store reads its sizes from here rather than restating them.
  */
+import { fromBase64Url as decode, toBase64Url } from "./base64url.ts"
+
+export { toBase64Url }
 
 export const SEAL_VERSION = 1
 const IV_BYTES = 12
@@ -17,42 +21,42 @@ const TAG_BYTES = 16
 export const MAX_PLAIN_BYTES = 2 * 1024 * 1024
 /** What the host will store, and so the most a link can point at. */
 export const MAX_SEALED_BYTES = 512 * 1024
+/** The least a sealed share can be: the version byte, the IV and the tag around an empty text. */
+export const LEAST_SEALED_BYTES = 1 + IV_BYTES + TAG_BYTES
 const AAD = new TextEncoder().encode("gots-share:v1")
 
 /** Why a share couldn't be opened, in words the page shows. */
 export class ShareOpenError extends Error {}
 
-export function toBase64Url(bytes: Uint8Array) {
-  let binary = ""
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
-}
-
+/** A link's key as bytes, or the page's own words for a key that isn't base64url. */
 export function fromBase64Url(text: string) {
   if (!/^[A-Za-z0-9_-]*$/.test(text)) throw new ShareOpenError("This link's key is damaged.")
-  const padded = text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4)
-  let binary: string
   try {
-    binary = atob(padded)
+    return decode(text)
   } catch {
     throw new ShareOpenError("This link's key is damaged.")
   }
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0))
 }
 
-async function pipe(
-  bytes: Uint8Array,
-  stream: CompressionStream | DecompressionStream,
-  cap: number,
-) {
-  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(stream).getReader()
+const deflate = async (bytes: Uint8Array) =>
+  new Uint8Array(
+    await new Response(
+      new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream("deflate-raw")),
+    ).arrayBuffer(),
+  )
+
+/** Inflates no further than `cap`, so a small file can't fill the page's memory. */
+async function inflate(bytes: Uint8Array, cap: number) {
+  const reader = new Blob([bytes as BlobPart])
+    .stream()
+    .pipeThrough(new DecompressionStream("deflate-raw"))
+    .getReader()
   const chunks: Uint8Array[] = []
   let size = 0
   for (;;) {
     const { done, value } = await reader.read()
     if (done) break
     size += value.byteLength
-    // Stop inflating the moment it passes the cap, so a small file can't fill the page's memory.
     if (size > cap) {
       await reader.cancel()
       throw new ShareOpenError("This share is larger than a share can be.")
@@ -75,7 +79,7 @@ const importKey = (raw: Uint8Array, use: KeyUsage) =>
 export async function sealShare(envelope: unknown) {
   const plain = new TextEncoder().encode(JSON.stringify(envelope))
   if (plain.byteLength > MAX_PLAIN_BYTES) throw new Error("This mission is too large to share.")
-  const deflated = await pipe(plain, new CompressionStream("deflate-raw"), MAX_PLAIN_BYTES)
+  const deflated = await deflate(plain)
   const raw = crypto.getRandomValues(new Uint8Array(KEY_BYTES))
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES))
   const sealed = new Uint8Array(
@@ -97,7 +101,7 @@ export async function sealShare(envelope: unknown) {
 export async function openShare(bytes: Uint8Array, key: string): Promise<unknown> {
   const raw = fromBase64Url(key)
   if (raw.byteLength !== KEY_BYTES) throw new ShareOpenError("This link's key is damaged.")
-  if (bytes.byteLength < 1 + IV_BYTES + TAG_BYTES || bytes.byteLength > MAX_SEALED_BYTES)
+  if (bytes.byteLength < LEAST_SEALED_BYTES || bytes.byteLength > MAX_SEALED_BYTES)
     throw new ShareOpenError("This share is damaged.")
   if (bytes[0] !== SEAL_VERSION)
     throw new ShareOpenError("This share was made by a newer Gots than this page.")
@@ -115,7 +119,7 @@ export async function openShare(bytes: Uint8Array, key: string): Promise<unknown
   }
   let plain: Uint8Array
   try {
-    plain = await pipe(deflated, new DecompressionStream("deflate-raw"), MAX_PLAIN_BYTES)
+    plain = await inflate(deflated, MAX_PLAIN_BYTES)
   } catch (error) {
     if (error instanceof ShareOpenError) throw error
     throw new ShareOpenError("This share is damaged.")
