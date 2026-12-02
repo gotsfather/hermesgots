@@ -76,11 +76,16 @@ jobs:
         # Run from website/, so the netlify.toml the CLI reads is this site's own and --dir is
         # relative to it. No --prod: that is the call Netlify meters, and this is deliberately not a
         # production deploy — publishing is by hand, from the site's deploys page.
+        # --no-build is what makes deploying a prebuilt folder possible at all: netlify deploy runs
+        # netlify.toml's build command first otherwise, and this job installs no pnpm to run it —
+        # which is what failed the first merge's candidate deploy. The dist downloaded above is the
+        # build, exactly as the gate made it.
         working-directory: website
         run: |
           npx --yes netlify-cli@27.12.0 deploy \
             --dir=dist \
             --alias candidate \
+            --no-build \
             --message "${{ github.sha }} $(git log -1 --format='%s')"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
@@ -131,6 +136,7 @@ jobs:
           npx --yes netlify-cli@27.12.0 deploy \
             --dir=dist \
             --alias deploy-preview-${{ github.event.number }} \
+            --no-build \
             --message "PR #${PR_NUMBER} at ${HEAD_SHA}: ${PR_TITLE}"
         env:
           ASTRO_TELEMETRY_DISABLED: "1"
