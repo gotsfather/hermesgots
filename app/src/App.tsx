@@ -4,7 +4,6 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, Route, Routes, useParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
-import { NewChatScreen } from "@/components/chat/new-chat-screen"
 import { botMainPath } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
@@ -66,6 +65,9 @@ const SettingsPage = lazy(() =>
 )
 const ChatNextPage = lazy(() =>
   import("@/chat-next/page").then((m) => ({ default: m.ChatNextPage })),
+)
+const NewChatScreen = lazy(() =>
+  import("@/components/chat/new-chat-screen").then((m) => ({ default: m.NewChatScreen })),
 )
 const MarkdownDemoPage = lazy(() =>
   import("@/routes/demos/markdown").then((m) => ({ default: m.MarkdownDemoPage })),
@@ -176,7 +178,14 @@ export function AppRoutes() {
         <Route path="chat" element={<ChatsPage />} />
         <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
-        <Route path="new-chat" element={<NewChatScreen slot="route" />} />
+        <Route
+          path="new-chat"
+          element={
+            <Suspense fallback={null}>
+              <NewChatScreen slot="route" />
+            </Suspense>
+          }
+        />
         {/* A room that does not exist yet: its first send makes it (ADR 0125). */}
         <Route path="new-room" element={<NewRoomScreen slot="route" />} />
         <Route path="s/:sessionId" element={<OpenSessionPage />} />
