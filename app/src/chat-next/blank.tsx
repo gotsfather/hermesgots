@@ -51,6 +51,8 @@ export function ChatNextBlank({
     hold(slot, undefined)
   }, [slot])
   if (!bot) return null
+  // A bot New chat's picker offers may have no server: its face and the setup copy, and no composer,
+  // since no record can be made for it. The picker above still reaches one that answers.
   const reachable = callable(bot)
   const send = async (text: string, attachments: Attachment[] = []) => {
     if (starting.current) return

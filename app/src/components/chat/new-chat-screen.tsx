@@ -11,6 +11,14 @@ import { quietly } from "@/lib/report"
 import { useBotOptions } from "@/lib/use-bot-options"
 import { cn } from "@/lib/utils"
 
+/**
+ * New chat, as a screen of its own: the bot picked above the composer, and that bot's face and line
+ * drawn by the blank surface whose first send makes the chat (ADR 0110, ADR 0185).
+ *
+ * The pick is held here as well as written: a store round-trip is slow enough for a reader to pick and
+ * send in one breath, and the write alone would start the chat of the bot they just left. The surface
+ * is keyed by the bot, so a pick moves the face, the line and the draft together.
+ */
 export function NewChatScreen({ slot }: { slot: HoldSlot }) {
   const bots = useBotOptions()
   // The bot the device last picked, as it is stored rather than as `getActiveProfile` resolves it:
