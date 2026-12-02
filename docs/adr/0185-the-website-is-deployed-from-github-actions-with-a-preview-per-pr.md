@@ -83,6 +83,13 @@ site's source.
 - The waitlist form still works: Netlify's form detection runs at deploy time over the static HTML,
   so a CLI deploy is processed like a Git build's. Submissions made from a preview URL land on the
   same form as production's.
+- `netlify deploy` builds the project first unless `--no-build` (its reference: "Builds your project
+  locally (unless –no-build or –remote is specified)"). This workflow's deploy jobs install no build
+  toolchain — the candidate's bytes are the gate's artifact and the preview's are its own build step —
+  so the flag is on both deploys. The first merge's candidate deploy ran without it, re-ran
+  `netlify.toml`'s `pnpm build` on a runner without pnpm, and failed `127` before uploading anything;
+  the preview deploys had carried the same latent double-build unnoticed, because their job installs
+  pnpm for its own build.
 - `PUBLIC_COMMUNITY_URL` is the leaderboard's only configuration: a repository variable of that name
   (the app deployment's base URL — `https://app.hermesgots.dev`, measured live in this session; the
   site itself is at `hermesgots.dev`, which serves no functions). A build without it — a fork's run,
