@@ -48,6 +48,8 @@ import {
   type Settings,
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
+import { localChoices, type CodeChoiceValue } from "@/lib/code-choice"
+import { documentPass } from "@/lib/document-pass"
 import { adoptReadState, readStateSnapshot } from "@/lib/read-state"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
@@ -652,6 +654,31 @@ async function syncShares(key: CryptoKey) {
 }
 
 /**
+ * The `code` document: the coding choice the account remembers — the project a session was last
+ * started in on a bot, and that project's last set of repositories — one record per choice, merged at
+ * its own clock like the prompts. A record this build doesn't know, a coding setting a later build
+ * wrote, is not in this device's copy of the document and so is never dropped by a write; a choice
+ * made on another device comes down and the start screen opens on it.
+ *
+ * A deployment that doesn't know the document yet is a refusal like any other: the choice stands on
+ * the device that made it, and the documents beside it in the pass still land.
+ */
+async function syncCode(key: CryptoKey) {
+  await documentPass("Syncing the coding choices", () =>
+    syncDoc<CodeChoiceValue>(
+      key,
+      "code",
+      async () => localChoices(await db.codeChoices.toArray()),
+      async (pull) => {
+        for (const [id, entry] of pull) {
+          if (entry.value) await db.codeChoices.put({ id, at: entry.at, ...entry.value })
+        }
+      },
+    ),
+  )
+}
+
+/**
  * The `reads` document: the read status of every item this device holds — the moment each chat,
  * session, mission or meeting was last read on any of the account's devices — so opening one here
  * clears its dot there too. It is a record per item, at the moment itself, so the document merges the
@@ -1188,15 +1215,16 @@ async function applyChatList(
 /** The account documents: what every device shares, and the registry that names its bots. */
 async function syncAccountDocs(key: CryptoKey) {
   await ensureInbox(key)
-  // Bots, the appearance switches, the prompt library, the read statuses and the share links are
-  // separate documents, so they go side by side; the registry read follows, since it wants the inbox
-  // key.
+  // Bots, the appearance switches, the prompt library, the read statuses, the share links and the
+  // coding choices are separate documents, so they go side by side; the registry read follows, since
+  // it wants the inbox key.
   await Promise.all([
     syncBots(key),
     syncAppearance(key),
     syncPrompts(key),
     syncReadState(key),
     syncShares(key),
+    syncCode(key),
   ])
   markResume("account-docs-end")
   const added = await pullRegistry()

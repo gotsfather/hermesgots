@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ChevronDownIcon, FolderKanbanIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate } from "react-router"
 
@@ -12,7 +12,9 @@ import { EmptyChatState } from "@/components/chat/empty-states"
 import { ProjectSheet } from "@/components/project-sheet"
 import { Button } from "@/components/ui/button"
 import { hold, type HoldSlot } from "@/lib/chat-hold"
-import { projectHost, projectIdOf } from "@/lib/code"
+import { projectHost, projectIdOf, projectKey, startBlocked } from "@/lib/code"
+import { rememberedProject, reposFor } from "@/lib/code-choice"
+import { rememberStart, useChoices } from "@/lib/code-choice-store"
 import { connectionKey, serverConfig } from "@/lib/connection"
 import {
   getOpeningBot,
@@ -27,7 +29,7 @@ import { draftKey } from "@/lib/drafts"
 import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
 import { chosenOf, storedPick } from "@/lib/model-pick"
 import { useCodePane } from "@/lib/pane"
-import { useProjects } from "@/lib/projects"
+import { readProjects, useProjects } from "@/lib/projects"
 import { quietly } from "@/lib/report"
 import { tell } from "@/lib/tell"
 import { beginSession } from "@/lib/threads"
@@ -43,7 +45,11 @@ import { projectRepos, repoKey } from "@/lib/workspace"
  *
  * Nothing is written on entry: the screen holds the project, the chosen folder paths and the mode,
  * and the first press makes the session and hands its words to that session's own screen, as a new
- * chat hands its first message over.
+ * chat hands its first message over. What it opens on is the choice the account remembers for this
+ * bot — its last started project, and that project's last set of repositories — where the bot still
+ * has the project and it can take a session; a project chip's filter, where the route carries one,
+ * is the reader's stated intent and wins. The memory is written at the start, never at a tap, so a
+ * pick the reader backed out of is not what the next visit opens on.
  */
 export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   const bots = useBotOptions()
@@ -77,16 +83,41 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   const carriedBot = carried
     ? bots?.find((one) => connectionKey(one) === projectHost(carried))
     : undefined
-  const project = chosenKey === undefined ? carriedBot && carried : (chosenKey ?? undefined)
   const bot =
     bots?.find((one) => one.id === (picked ?? carriedBot?.id ?? opening?.bot?.id)) ?? bots?.[0]
+  // The bot's server as one value, so the read below is made once per bot rather than once per
+  // render: `readProjects` tells every screen that reads the list, which renders this one again.
+  const server = useMemo(() => (bot ? serverConfig(bot) : undefined), [bot])
   // The pill's name, read from the list the pick came from. A subscription, not a read: the sheet
   // fills the list.
-  const projects = useProjects(bot ? serverConfig(bot) : undefined)
+  const projects = useProjects(server)
+  // The choice the account remembers, read live so one the `code` document brings in opens this
+  // screen too: the bot's last started project, and that project's last set of repositories.
+  const choices = useChoices()
+  // A new session opens on the project the bot last started a session in, where it still has it and
+  // it can take one. A project it has lost — deleted, archived, left without a repository — opens
+  // nothing, and neither does another bot's choice.
+  const lastProject = bot
+    ? rememberedProject(choices ?? [], bot.id, (id) => {
+        const one = projects?.find((project) => project.id === id)
+        return one ? startBlocked(one) === undefined : false
+      })
+    : undefined
+  // A project chip's filter wins over the remembered one: it is the reader's stated intent, and the
+  // memory is only where they left off.
+  const openingKey =
+    carriedBot && carried ? carried : bot && lastProject ? projectKey(bot, lastProject) : undefined
+  const project = chosenKey === undefined ? openingKey : (chosenKey ?? undefined)
   // A new session gives its id without a fade: there is no session it left behind.
   useLayoutEffect(() => {
     hold(slot, undefined)
   }, [slot])
+  // The bot's list as the screen opens, since a phone opening straight here has no Code list beside
+  // it to have read them: the remembered project is one of these, and nothing opens until they land.
+  useEffect(() => {
+    if (!server) return
+    void readProjects(server).catch(quietly("Reading projects"))
+  }, [server])
   if (!bots || !opening) return null
   // No enabled bot is a device with no session to start: Code's list is the screen that still has
   // something to show, and where a reader makes a bot.
@@ -95,12 +126,14 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   // Without a key nothing on the host answers for Auto, so a session runs as Accept edits.
   const tracked = Boolean(bot.apiKey && !bot.disabled)
   const chosen = project ? projects?.find((one) => one.id === projectIdOf(project)) : undefined
-  // The project's repositories, every one chosen until the reader says otherwise: the selection is
-  // seeded from the project it names, so switching projects opens afresh, and a switch between two
-  // bots on one server (the same project key) keeps what the reader chose.
+  // The project's repositories, and the ones this visit opens on: the remembered set narrowed to what
+  // the project has now, every one where nothing usable is remembered, and the reader's own taps once
+  // they have made one for this project. A switch between two bots on one server (the same project
+  // key) keeps what the reader chose.
   const repos = chosen ? projectRepos(chosen) : []
   const paths = repos.map(repoKey)
-  const selected = project && selection?.project === project ? selection.paths : paths
+  const wanted = project ? reposFor(choices ?? [], bot.id, projectIdOf(project), paths) : paths
+  const selected = project && selection?.project === project ? selection.paths : wanted
   const pick = (next: Profile) => {
     setPicked(next.id)
     // Two bots on one server share their projects, so the key stands across a switch between them;
@@ -120,13 +153,18 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   const send = async (text: string, attachments: Attachment[] = []) => {
     if (starting.current || !chosen || !selected.length) return
     starting.current = true
+    const startRepos = selected
     try {
       const session = await beginSession(bot.id, {
         projectId: chosen.id,
-        startRepos: selected,
+        startRepos,
         mode,
         modelChoice: chosenOf(modelChoice),
       })
+      // What a start remembers, not what a tap picked: the next visit opens here, in these. Nothing
+      // waits on it — a deployment that doesn't know the `code` document yet notes the refusal, and
+      // the send goes on.
+      void rememberStart(bot.id, chosen.id, startRepos).catch(quietly("Remembering the start"))
       const handover =
         text.trim() || attachments.length
           ? { quiet: true, handover: { id: randomId(), text, attachments } }

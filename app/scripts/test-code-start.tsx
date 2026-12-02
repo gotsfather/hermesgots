@@ -10,6 +10,8 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { NewSessionScreen } from "@/components/new-session-screen"
+import { projectKey } from "@/lib/code"
+import { projectRecordKey, reposRecordKey } from "@/lib/code-choice"
 import { db, type Conversation } from "@/lib/db"
 import {
   Path,
@@ -53,12 +55,20 @@ const MAZE = {
   folders: [{ ...folder("app"), is_primary: true }, folder("site"), folder("docs")],
 }
 
+/** A second project of the same bot, for a route that names one the memory doesn't. */
+const ATLAS = {
+  ...MAZE,
+  id: "p_atlas",
+  name: "Atlas",
+  folders: [{ ...folder("atlas"), is_primary: true }],
+}
+
 /** The bot's host, answering its projects where the sheet reads them and nothing else. */
 function serve() {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith("/plugins/gots/projects"))
-      return json({ object: "gots.projects", projects: [MAZE] })
+      return json({ object: "gots.projects", projects: [MAZE, ATLAS] })
     return json({})
   }) as typeof fetch
 }
@@ -69,8 +79,8 @@ const Handed = () => {
   return <p data-handed>{state?.handover?.text ?? ""}</p>
 }
 
-const screen = () => (
-  <MemoryRouter initialEntries={["/code/new"]}>
+const screen = (state?: { project?: string }) => (
+  <MemoryRouter initialEntries={[{ pathname: "/code/new", state }]}>
     <Path />
     <Routes>
       <Route path="/code/new" element={<NewSessionScreen slot="route" />} />
@@ -92,6 +102,7 @@ async function seeded() {
   await db.messages.clear()
   await db.conversations.clear()
   await db.drafts.clear()
+  await db.codeChoices.clear()
   serve()
 }
 
@@ -229,6 +240,87 @@ test("the first send makes the session in the chosen repositories", async () => 
     await until(async () => path().startsWith("/c/"), "the session's own screen")
     assert.equal(path(), `/c/${row.id}`, "the address of the session just made")
     assert.equal(find("[data-handed]")?.textContent, "Fix the flaky test", "handed its first turn")
+  })
+})
+
+test("the screen opens on the remembered project, with its remembered repositories", async () => {
+  await seeded()
+  // A start made on another device, pulled with the account's `code` document: two of Maze's three
+  // repositories, the third left out.
+  await db.codeChoices.put({ id: projectRecordKey(bot.id), at: 1, projectId: "p_maze" })
+  await db.codeChoices.put({
+    id: reposRecordKey(bot.id, "p_maze"),
+    at: 2,
+    paths: ["/hermes/projects/app", "/hermes/projects/site"],
+  })
+  await mount(screen(), async () => {
+    await until(
+      async () => pill()?.getAttribute("aria-label") === "Project: Maze",
+      "the remembered project",
+    )
+    await until(async () => rows().length === 3, "the project's repositories")
+    assert.deepEqual(
+      toggles().map((button) => button.getAttribute("aria-pressed")),
+      ["true", "true", "false"],
+      "the remembered set open, the repository it left out still switched off",
+    )
+    await type(composerField(), "Carry on")
+    assert.ok(
+      sendButton() && !sendButton()?.hasAttribute("disabled"),
+      "so the next message starts the session without a pick",
+    )
+  })
+})
+
+test("a project carried on the route wins over the remembered one", async () => {
+  await seeded()
+  await db.codeChoices.put({ id: projectRecordKey(bot.id), at: 1, projectId: "p_maze" })
+  await mount(screen({ project: projectKey(bot, "p_atlas") }), async () => {
+    await until(
+      async () => pill()?.getAttribute("aria-label") === "Project: Atlas",
+      "the project the route names",
+    )
+    await until(async () => rows().length === 1, "its repositories")
+    assert.deepEqual(rows().map(wordsOf), ["mock-user/atlas"], "not the remembered project's")
+  })
+})
+
+test("a remembered project the bot no longer has opens on nothing", async () => {
+  await seeded()
+  await db.codeChoices.put({ id: projectRecordKey(bot.id), at: 1, projectId: "p_gone" })
+  await mount(screen(), async () => {
+    await until(() => Boolean(composerField()), "the composer")
+    await until(() => Boolean(pill()), "the project pill")
+    assert.equal(pill()?.getAttribute("aria-label"), "Project", "the pill names no project")
+    assert.ok(
+      (document.body.textContent ?? "").includes("Pick a project to start."),
+      "and the list's place says a project is what it needs",
+    )
+    assert.equal(rows().length, 0, "with no repositories under the face")
+  })
+})
+
+test("a send remembers the project and the repositories for the next visit", async () => {
+  await seeded()
+  await mount(screen(), async () => {
+    await pickMaze()
+    await click(toggles()[2])
+    await type(composerField(), "Fix the flaky test")
+    await sendPress()
+    await until(async () => (await db.codeChoices.count()) === 2, "the remembered choice")
+    const records = await db.codeChoices.toArray()
+    const project = records.find((row) => row.id === projectRecordKey(bot.id))
+    const repos = records.find((row) => row.id === reposRecordKey(bot.id, "p_maze"))
+    assert.equal(project?.projectId, "p_maze", "the bot's last started project")
+    assert.deepEqual(
+      repos?.paths,
+      ["/hermes/projects/app", "/hermes/projects/site"],
+      "and that project's repositories as they were when the session started",
+    )
+    assert.ok(
+      (project?.at ?? 0) > 0 && project?.at === repos?.at,
+      "both at the moment of the start",
+    )
   })
 })
 

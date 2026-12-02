@@ -11,6 +11,7 @@ import type { CanvasDoc } from "@/lib/canvas-bridge"
 import type { CheckReport } from "@/lib/check-report"
 import type { ChatFilter } from "@/lib/chat-list"
 import type { HeldForm } from "@/lib/clarify-form"
+import type { CodeChoiceRow } from "@/lib/code-choice"
 import { connectionKey, hasServer } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { mediaKeyPrefix } from "@/lib/media-key"
@@ -1443,6 +1444,7 @@ export const db = new Dexie("gots") as Dexie & {
   skills: EntityTable<CachedSkills, "id">
   meetingRecordings: EntityTable<SavedMeetingRecording, "id">
   prompts: EntityTable<PromptEntry, "id">
+  codeChoices: EntityTable<CodeChoiceRow, "id">
   sessionRows: SessionDb["sessionRows"]
   sessionStates: SessionDb["sessionStates"]
   sentFiles: SessionDb["sentFiles"]
@@ -2171,6 +2173,15 @@ db.version(60).stores({ missionShares: "id, missionId, expiresAt" })
 /** A lapsed link's row has nothing left to do, a taken-down one's included. */
 export const pruneMissionShares = (now = Date.now()) =>
   db.missionShares.where("expiresAt").belowOrEqual(now).delete()
+
+/**
+ * v59: the remembered coding choice — the last project a session was started in on a bot, and that
+ * project's last set of repositories — is a store of its own, the record's key its id. It is one
+ * store rather than a field on the settings row because it syncs as the `code` document, record by
+ * record, and a row a later build writes there is one this build cannot name and must leave alone.
+ * Nothing about the conversations row changes.
+ */
+db.version(59).stores({ codeChoices: "id" })
 
 /**
  * How many rows of one room's log this device keeps: the page a reader can scroll back through.
