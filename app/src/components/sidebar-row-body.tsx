@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 
 import { CanvasMark } from "@/components/canvas-mark"
+import { UnreadDot } from "@/components/unread-dot"
 import { LabLabel } from "@/components/lab-badge"
 import type { SidebarFeatureId, SidebarLayoutRow, SidebarPin } from "@/lib/sidebar-layout"
 import { cn } from "@/lib/utils"
@@ -129,11 +130,7 @@ export function SidebarRowBody<Pin extends SidebarPin>({
         <span className="relative flex shrink-0">
           {mark}
           <span className="sr-only">New activity</span>
-          <span
-            data-unread
-            aria-hidden
-            className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
-          />
+          <UnreadDot className="absolute -top-0.5 -right-0.5 ring-2 ring-sidebar" />
         </span>
       ) : (
         mark
@@ -144,11 +141,7 @@ export function SidebarRowBody<Pin extends SidebarPin>({
       {unread && !collapsed && (
         <>
           <span className="sr-only">New activity</span>
-          <span
-            data-unread
-            aria-hidden
-            className="ml-auto size-2.5 shrink-0 rounded-full bg-info"
-          />
+          <UnreadDot className="ml-auto" />
         </>
       )}
     </>

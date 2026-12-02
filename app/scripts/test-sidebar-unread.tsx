@@ -168,6 +168,7 @@ test("a drawn chat newer than its read status dots the Chat row", async () => {
     const dot = chatRow()?.querySelector("[data-unread]")
     assert.ok(dot, "the row wears the mark")
     assert.ok(dot.classList.contains("bg-info"), "in the blue an unread chat's row wears")
+    assert.ok(dot.classList.contains("size-2"), "a small dot")
     assert.equal(chatRow()?.lastElementChild, dot, "at the end of the row, past its name")
     assert.equal(dot.getAttribute("aria-hidden"), "true", "the dot carries no words of its own")
     assert.ok(wordsOf(chatRow()).includes("New activity"), "and the words say it")
