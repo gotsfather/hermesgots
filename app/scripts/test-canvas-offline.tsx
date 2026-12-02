@@ -29,10 +29,13 @@ import {
   holdWriteCooldown,
 } from "@/lib/canvas-outbox"
 import {
+  canvasMarkWrites,
+  deleteCanvas,
   refreshCanvas,
   refreshCanvases,
   undoCanvas,
   useCanvasRecord,
+  useCanvasStore,
   writeCanvasData,
   type Canvas,
   type CanvasRecord,
@@ -351,6 +354,38 @@ test(
 )
 
 test(
+  "the list read paints the copy this device kept before a bot answers",
+  async () => {
+    // One entry point: a read of the lists paints this device's copy first and asks the bots after,
+    // so a screen that only asks for the lists has its rows before any answer. The paint is not a
+    // second thing each screen has to remember to call.
+    const id = "c-painted-by-the-read"
+    await seedKeptList("canvas-painted-by-the-read", [{ ...PINNED_RECORD, id }])
+    const answer = serveOnCue(pinnedHost([]))
+    function Kept() {
+      const { canvases } = useCanvasStore()
+      return <p data-kept>{canvases.map((canvas) => canvas.id).join(",")}</p>
+    }
+    await mount(<Kept />, async () => {
+      const read = refreshCanvases()
+      try {
+        await act(async () => {
+          await new Promise((done) => setTimeout(done, 300))
+        })
+        assert.match(
+          find("[data-kept]")?.textContent ?? "",
+          new RegExp(id),
+          "the kept row, before a bot has answered",
+        )
+      } finally {
+        await answer()
+        await read
+      }
+    })
+  },
+)
+
+test(
   "a canvas with a page kept draws it while a read is out",
   atWidth(390, async () => {
     // The page this device holds is on screen before the bot answers, and nothing over it says it is
@@ -552,6 +587,25 @@ test(
       look(watch.takeRecords())
       watch.disconnect()
     }
+  }),
+)
+
+test(
+  "a read that answers inside the delay writes nothing to the store's mark",
+  atWidth(390, async () => {
+    // The delay that decides whether a reader ever sees a mark is the store's now, so a read that
+    // answers before it must not write the mark record at all. A screen that never drew a mark looks
+    // the same whether the store said so twice or never, so this is read off the record's own writes.
+    await seedCanvasChat("canvas-mark-writes")
+    serveCanvases({ docs: [DOC], calls: [] })
+    await mount(screen, async () => {
+      await until(() => drawn().includes("<h1>Tip</h1>"), "the answered page to draw")
+      await settle()
+      const before = canvasMarkWrites()
+      await act(() => refreshCanvas(KEPT.id).catch(() => undefined))
+      assert.equal(canvasMarkWrites(), before, "the read wrote nothing to the store's mark")
+      assert.ok(!find("[data-canvas-reading]"), "and no mark stands")
+    })
   }),
 )
 
@@ -1672,6 +1726,110 @@ test(
       assert.equal(find("[data-probe]")?.textContent, "true/true", "and the reason it went is kept")
     })
   }),
+)
+
+test(
+  "a canvas another device deleted is looked at once more, and no more",
+  async () => {
+    // The one look a canvas another device deleted is owed is recorded by the store, not inferred
+    // from the reason it went: a look that finds nothing — a bot that can't be reached — is still the
+    // look, so the next ask about that address is no look at all.
+    const id = "c-looked-at-once"
+    await seedKeptCopy("canvas-looked-at-once", id, { ...KEPT, id })
+    const asked: string[] = []
+    let holds = true
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+      if (/\/canvases\/[^/]+$/.test(url.pathname))
+        return json({ object: "gots.canvas", canvas: { ...hostAnswer(), id } })
+      if (url.pathname.endsWith("/canvases"))
+        return json({ object: "gots.canvases", canvases: holds ? [{ ...hostAnswer(), id }] : [] })
+      return json({ error: { message: "no route" } }, 404)
+    }) as unknown as typeof fetch
+    // The canvas as this device read it, and then a bot whose answer leaves it out.
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    holds = false
+    await act(() => refreshCanvases())
+    // The address is looked at once more, and the bot it names isn't answering.
+    serveNothing(asked)
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    const looked = asked.length
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    assert.equal(looked, 1, "the one look another device's delete is owed went out")
+    assert.equal(asked.length, 1, "and no look after it")
+  },
+)
+
+test(
+  "a canvas this device deleted is never looked at again",
+  async () => {
+    // The other end of the same rule: a delete from here is final, so an address it left is never
+    // asked about — the store says so rather than the read deciding it again.
+    const id = "c-deleted-and-never-looked"
+    await seedKeptCopy("canvas-deleted-never-looked", id, { ...KEPT, id })
+    const held = { on: true }
+    serveOne(id, held)
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    await act(() => deleteCanvas(id))
+    const asked: string[] = []
+    serveNothing(asked)
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    assert.deepEqual(asked, [], "nothing was asked about a canvas this device deleted")
+  },
+)
+
+test(
+  "a listing that names a canvas called gone brings it back",
+  async () => {
+    // The fourth way the rule runs: a bot's answer that names an id this device called gone is newer
+    // evidence than the look that called it gone, so the address is read again, and — the look it was
+    // owed going with the mark — a canvas that goes a second time is still owed its own one look.
+    const id = "c-revived-by-a-listing"
+    await seedKeptCopy("canvas-revived-by-a-listing", id, { ...KEPT, id })
+    // The chat that carried this canvas names it, which is how the app still finds its bot once the
+    // copy has gone; the seeded chat names the default canvas, so this case says its own.
+    const chat = await db.conversations.toCollection().first()
+    if (chat) await db.conversations.put({ ...chat, canvasId: id })
+    const state = { names: true }
+    const reads: string[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+      if (/\/canvases\/[^/]+$/.test(url.pathname)) {
+        reads.push(url.pathname)
+        return state.names
+          ? json({ object: "gots.canvas", canvas: { ...hostAnswer(), id } })
+          : json({ error: { message: "no such canvas" } }, 404)
+      }
+      if (url.pathname.endsWith("/canvases"))
+        return json({
+          object: "gots.canvases",
+          canvases: state.names ? [{ ...hostAnswer(), id }] : [],
+        })
+      return json({ error: { message: "no route" } }, 404)
+    }) as unknown as typeof fetch
+    // The host has forgotten it: the read drops it, and the look that found nothing settles it.
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    state.names = false
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    const looked = reads.length
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    assert.equal(reads.length, looked, "a canvas a look found nothing of is not read again")
+    // A bot's list names it, which is newer than the look.
+    state.names = true
+    await act(() => refreshCanvases())
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    assert.equal(reads.length, looked + 1, "the listing brought the address back")
+    // Gone again, by another device's answer this time: the look it is owed is its own, not the one
+    // the address was already spent on.
+    state.names = false
+    await act(() => refreshCanvases())
+    const left = reads.length
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    await act(() => refreshCanvas(id).catch(() => undefined))
+    assert.equal(reads.length, left + 1, "one look for the departure the revival put behind it")
+  },
 )
 
 test(

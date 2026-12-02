@@ -239,9 +239,13 @@ function serve(host: Host, id: string): { gate: Gate } {
       // The answer is built when the read is asked for, not when it is released: a held read is a
       // host that answered before the reader did, which is the whole point of holding it.
       const answer = json({ object: "gots.canvas", canvas: canvas(host, id) })
-      gate.reads += 1
+      // Counted are the canvas's own reads — the record, `?docs=none` — and no sweep's: the screen
+      // sweeps the documents as it opens, and a case that waited on any one-canvas GET would be
+      // waiting on whichever of the two the race made first.
+      const record = url.searchParams.get("docs") === "none"
+      if (record) gate.reads += 1
       if (gate.hold) await gate.hold
-      gate.answered += 1
+      if (record) gate.answered += 1
       return answer
     }
     if (/\/canvases$/.test(url.pathname))

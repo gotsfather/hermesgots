@@ -447,23 +447,12 @@ const APART = "This canvas isn't on this device, and its bot isn't answering."
 const LOADING = "Loading…"
 
 /**
- * How long a read must be out before the head marks it: a read that answers at once is no news, and
- * a mark that flashed on every poll would say the canvas was busy when it never was.
- */
-const READ_MARK_MS = 400
-
-/**
- * The head's small mark of a read that has been out long enough to mean it. It is mounted only while
- * a read really is out, so a read that answers at once takes it away before its delay ever passes —
- * the reader never sees a mark for a wait that wasn't one.
+ * The head's small mark of a read that has been out long enough to mean it. The store keeps the
+ * delay and whether it is owed, so mounting this is the whole of the news: a read that answers at
+ * once never gets it mounted, and one that is slow has already been said to be marked before this
+ * draws.
  */
 function ReadingMark() {
-  const [shown, setShown] = useState(false)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setShown(true), READ_MARK_MS)
-    return () => window.clearTimeout(timer)
-  }, [])
-  if (!shown) return null
   return (
     <span data-canvas-reading role="status" className="flex shrink-0 items-center">
       <Spinner aria-hidden className="size-3.5" />
