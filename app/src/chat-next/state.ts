@@ -8,7 +8,7 @@ import type { CanvasPoint } from "@/lib/point-marker"
 import { progressReminderNote } from "@/lib/progress-reminder"
 import { measureReply } from "@/lib/reply-stats"
 import { promptFrom, type RunPrompt } from "@/lib/run-prompt"
-import { watchedSpan, type ReasoningRun } from "@/lib/thinking"
+import { noteWatched, watchedSpan, type ReasoningRun } from "@/lib/thinking"
 import { isCountedPreview } from "@/lib/tool-preview"
 
 import type { Agent } from "./agents"
@@ -59,10 +59,9 @@ export interface ThreadState {
   /** What the turns this device watched cost, by the id of the row that opened each. */
   stats?: Record<string, MessageStats>
   /**
-   * The thinking the turns this device watched thought, by the id of the row that opened each: the
-   * runs as they arrived, each with the span this device measured for it. The host's transcript has
-   * no timings, and may keep none of the words at all, so this is what a thread reopened here draws
-   * its thought rows from (ADR 0038). Kept on this device, never synced.
+   * The thinking the turns this device watched thought, by the id of the row that opened each: kept on
+   * the device, pruned to its newest turns, and drawn where a transcript holds none of the words — the
+   * persisted record's own doc says what it is (`SessionState.thinking`, ADR 0038).
    */
   thinking?: Record<string, ReasoningRun[]>
   /**
@@ -281,8 +280,10 @@ export const initial: ThreadState = {
 }
 
 /**
- * The turn with the last matching call of the first run holding one taken out, `replacement` standing
- * where it was: a run the call split is two runs again, so each group counts only what ran.
+ * The turn with the oldest matching call of the first run holding one taken out, `replacement`
+ * standing where it was: a run the call split is two runs again, so each group counts only what ran.
+ * A completion names no call id, so it is matched the way every one is — the oldest call of its tool
+ * that has no result yet — and this walks the same way `patchCall` does.
  */
 function spliceCall(
   turn: Turn,
@@ -297,7 +298,7 @@ function spliceCall(
       parts.push(part)
       continue
     }
-    const at = part.calls.findLastIndex(pick)
+    const at = part.calls.findIndex(pick)
     if (at === -1) {
       parts.push(part)
       continue
@@ -481,6 +482,7 @@ function anchored(live: LiveTurn | undefined, copy: Turn | undefined): LiveTurn 
       ...copy,
       parts: withCarried(live.turn, copy).parts,
       ...(live.turn.pendingThought ? { pendingThought: live.turn.pendingThought } : {}),
+      ...(live.turn.thoughtAt ? { thoughtAt: live.turn.thoughtAt } : {}),
       ...(live.turn.timing ? { timing: live.turn.timing } : {}),
       ...(live.turn.stats ? { stats: live.turn.stats } : {}),
       ...(live.turn.model ? { model: live.turn.model } : {}),
@@ -640,9 +642,7 @@ function live(turn: Turn, event: RunEvent, now?: number, showReminders = false):
     return {
       ...turn,
       pendingThought,
-      ...(now !== undefined
-        ? { thoughtAt: { firstAt: turn.thoughtAt?.firstAt ?? now, lastAt: now } }
-        : {}),
+      ...(now !== undefined ? { thoughtAt: noteWatched(turn.thoughtAt, now) } : {}),
     }
   }
   // An interim line is words the agent said between calls, which the deltas did not carry when the
@@ -878,6 +878,28 @@ function withLiveTurn(state: ThreadState, patch: (turn: Turn) => Turn): ThreadSt
   return turn === state.live.turn ? state : { ...state, live: { ...state.live, turn } }
 }
 
+/**
+ * How many turns' thinking a session keeps on the device. Its record is written whole on every flush,
+ * so it holds the newest turns and lets the oldest go: a span matters to a turn the reader can still
+ * reach, and a chat's whole life of reasoning would be paid for on every write.
+ */
+const KEEP_THINKING = 24
+
+/** The thinking this device watched, filed under the row that opened the turn, the oldest let go. */
+function keptThinking(
+  held: Record<string, ReasoningRun[]> | undefined,
+  row: number,
+  runs: ReasoningRun[],
+): Record<string, ReasoningRun[]> | undefined {
+  if (!runs.length) return held
+  const next: Record<string, ReasoningRun[]> = { ...held, [row]: runs }
+  const rows = Object.keys(next)
+    .map(Number)
+    .sort((a, b) => a - b)
+  for (const old of rows.slice(0, Math.max(0, rows.length - KEEP_THINKING))) delete next[String(old)]
+  return next
+}
+
 /** The one place the thread changes: what is on screen is this state and nothing else. */
 export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
   switch (event.type) {
@@ -900,7 +922,8 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       const rows = event.joined ? overlay(state.rows, event.rows) : event.rows
       if (!rows) return state
       const partial = event.more ?? state.partial
-      const last = foldedOf(rows, { ...state, partial }).at(-1)
+      const folded = foldedOf(rows, { ...state, partial })
+      const last = folded.at(-1)
       // A failure heard before the transcript named the row of its turn goes under that row now.
       const pending = state.pending
       const row = landsOn(pending, last)
@@ -925,31 +948,28 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       )
         return state
       const done = last?.done
-      // What the turn this device watched cost goes with the row that opened it, which the
-      // transcript has now written. The turn is the one the streamed copy stands on, or a row this
-      // state has not seen — a repeated prompt read before the host wrote the new request would
-      // otherwise take the previous turn's row.
-      const measured = state.live?.turn.stats
-      const stats =
-        measured &&
-        last?.row !== undefined &&
-        last.user === state.live?.turn.user &&
-        (last.row !== state.lastRow || last.row === state.live?.turn.row)
-          ? { ...state.stats, [last.row]: measured }
-          : state.stats
-      // The thinking this device watched goes with that row too, as the runs it measured: a transcript
-      // carries no timings, and this host keeps none of the words either, so a thread reopened here
-      // would otherwise forget what the turn thought and how long for (ADR 0038).
+      // The row the turn this device watched goes with: the row it already stands on where the read
+      // holds it — a child's delivery or a routine's message landing below does not move it — and else
+      // the read's own last turn, where that turn is this one: the row the transcript has now written,
+      // or a row this state has not seen, which a repeated prompt read before the host wrote the new
+      // request would otherwise take for the previous turn's.
       const watched = state.live?.turn
-      const runs = watched ? thinkingOf(watched) : undefined
+      const landing = !watched
+        ? undefined
+        : watched.row !== undefined && folded.some((one) => one.row === watched.row)
+          ? watched.row
+          : last?.row !== undefined &&
+              last.user === watched.user &&
+              (last.row !== state.lastRow || last.row === watched.row)
+            ? last.row
+            : undefined
+      // What the turn cost, and the thinking it thought, go with that row (ADR 0038).
+      const stats =
+        watched?.stats && landing !== undefined
+          ? { ...state.stats, [landing]: watched.stats }
+          : state.stats
       const thinking =
-        runs?.length &&
-        watched &&
-        last?.row !== undefined &&
-        last.user === watched.user &&
-        (last.row !== state.lastRow || last.row === watched.row)
-          ? { ...state.thinking, [last.row]: runs }
-          : state.thinking
+        watched && landing !== undefined ? keptThinking(state.thinking, landing, thinkingOf(watched)) : state.thinking
       return {
         ...state,
         status: "ready",
@@ -1243,7 +1263,11 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
             }
           : state.settled
       const held = state.live
-      const turn = held && live(held.turn, event.event, event.at, state.showReminders)
+      // A run replayed from its start is not watched: its deltas arrive in one burst, so measuring them
+      // would report the catch-up as thinking. A turn picked up mid-thought measures nothing, as the
+      // current screen's own does (ADR 0038).
+      const turn =
+        held && live(held.turn, event.event, held.replay ? undefined : event.at, state.showReminders)
       let moved = held && turn && turn !== held.turn ? { ...held, turn } : held
       // A run that failed says why in its own ending, and the turn is over: the words go on the turn
       // now — the only place the host says them — and under its row as soon as the transcript names

@@ -518,7 +518,7 @@ function carriedOf(copy: Turn, live: Turn): Anchor[] {
 export function thinkingOf(
   turn: Turn,
   { working = false }: { working?: boolean } = {},
-): ReasoningRun[] | undefined {
+): ReasoningRun[] {
   let runs: ReasoningRun[] | undefined
   let after: string | undefined
   for (const part of turn.parts) {

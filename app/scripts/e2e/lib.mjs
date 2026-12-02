@@ -735,8 +735,8 @@ function helpers(page) {
         const { db, getMessages } = await import("/src/lib/db.ts")
         const { readRows } = await import("/src/chat-next/store.ts")
         const { foldTurns, thinkingOf } = await import("/src/chat-next/fold.ts")
-        const { carrySpans } = await import("/src/lib/thinking.ts")
-        /** A reply's runs as a flow reads them: the words, the call each follows, and its span. */
+        const { anchoredKept, runsWithSpans } = await import("/src/lib/thinking.ts")
+        /** Runs as a flow compares them: a field the app left absent is `null` here. */
         const readRuns = (runs) =>
           (runs ?? []).map((run) => ({
             text: run.text,
@@ -757,7 +757,7 @@ function helpers(page) {
           }
           // The app's own rule, read here rather than restated: a stretch a call or the answer has
           // closed carries the span this device watched it take, and the one still arriving none.
-          const runs = thinkingOf(writing, { working: true }) ?? []
+          const runs = thinkingOf(writing, { working: true })
           const content = words.join("\n\n")
           return {
             status: "streaming",
@@ -777,8 +777,15 @@ function helpers(page) {
           // The thinking this device watched, kept beside the row that opened the turn: the flows'
           // own reload leg reads the number the live runs wrote from here (ADR 0038).
           const kept = turn.row === undefined ? undefined : record?.thinking?.[turn.row]
+          // The app's own rules, as the thread draws them: a live stretch names the call the stream
+          // broke it on, which a transcript's own calls may not answer.
           const held = thinkingOf(turn)
-          const runs = held?.length ? (carrySpans(held, kept) ?? held) : (kept ?? [])
+          const calls = new Set(
+            turn.parts.flatMap((part) => (part.kind === "tools" ? part.calls.map((call) => call.id) : [])),
+          )
+          const runs = held.length
+            ? runsWithSpans(held, kept)
+            : (anchoredKept(kept, calls) ?? [])
           return {
             status: turn.failed ? "error" : record?.live || !turn.done ? "streaming" : "done",
             length: words.join("\n\n").length,
