@@ -37,12 +37,13 @@ already how `storybook.yml`'s builds on the app's site work. A merge deploys the
 is the one a human can publish — for the preview, nothing ever needs to be "what passed", because
 nothing moves production until someone publishes a merge's candidate.
 
-The Netlify side keeps what it cannot keep from the repo side, and it is all manual, as it was for the
-app (ADR 0003): the website site's Git builds have to be stopped, so this repo is its only builder;
-the site id is its own site's, so a new secret `NETLIFY_WEBSITE_SITE_ID` exists beside the
-`NETLIFY_AUTH_TOKEN` the deploy reuses; and the site's build environment no longer reaches the build —
-`PUBLIC_COMMUNITY_URL`, what the leaderboard reads at build time, becomes a repository variable of
-that name, falling back to the board's marked sample data while it is unset.
+The Netlify side keeps what it cannot keep from the repo side, and little of it is even wanted: the
+website site's Git builds have to be stopped, so this repo is its only builder (as for the app,
+ADR 0003), and the site id is its own site's, so a new secret `NETLIFY_WEBSITE_SITE_ID` exists beside
+the `NETLIFY_AUTH_TOKEN` the deploy reuses. The site's build environment goes unused: the
+leaderboard's `PUBLIC_COMMUNITY_URL` was set to the app deployment's own URL all along, so the page
+reads it there by default (`Board.astro` carries the URL, and the function answers any origin) and
+needs no configuration to build — the variable stays for pointing the page at a different app site.
 
 ## Considered options
 
@@ -82,9 +83,11 @@ that name, falling back to the board's marked sample data while it is unset.
 - The waitlist form still works: Netlify's form detection runs at deploy time over the static HTML,
   so a CLI deploy is processed like a Git build's. Submissions made from a preview URL land on the
   same form as production's.
-- `PUBLIC_COMMUNITY_URL` unset — before the repository variable is added, or on a fork's run, where
-  `vars.` carries nothing sensitive and this one is absent — builds a board of sample data marked as
-  such, rather than a broken page: that fallback is the site's own behaviour (`website/src/lib/board.ts`).
+- A build that sets nothing reads the board from the app deployment's own URL, the one `Board.astro`
+  carries; `PUBLIC_COMMUNITY_URL` is the one way to point the page elsewhere (a self-hosted app, a
+  locally running sync function). A board that cannot be read still falls back to the sample, marked
+  as such — that fallback is the site's own client — and `astro dev` starts there too, so an offline
+  session builds quietly instead of waiting on production.
 - A fork's pull request fails its preview deploy visibly, where secrets are absent from the event —
   the same shape `storybook.yml`'s pull-request deploys already have. No deployment leaks.
 - Rollback keeps both paths the app has: re-run a failed run from the Actions UI, or Netlify's own
