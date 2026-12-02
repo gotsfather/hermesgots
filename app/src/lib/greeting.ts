@@ -45,10 +45,18 @@ interface Told {
 /** What each session was told, so a screen drawn again keeps its line. */
 const told = new Map<string, Told>()
 
+/**
+ * The lines a bot says on an empty chat, as the app ships them: its own, or the default bot's where
+ * the id names no bot this build draws. One lookup for the line a screen says and for anything that
+ * reads the same list beside it, so a test cannot check the copy against a list of its own.
+ */
+export function linesFor(botId: string): string[] {
+  return (BOTS.find((b) => b.id === botIdOf(botId)) ?? BOTS.find((b) => b.id === DEFAULT_BOT_ID)!)
+    .lines
+}
+
 function choose(botId: string): Told {
-  const lines = (
-    BOTS.find((b) => b.id === botIdOf(botId)) ?? BOTS.find((b) => b.id === DEFAULT_BOT_ID)!
-  ).lines
+  const lines = linesFor(botId)
   const now = Date.now()
   const turn = read(TURN + botId) % lines.length
   const greet = now - read(SEEN) >= ABSENCE_MS

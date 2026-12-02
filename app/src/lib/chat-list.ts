@@ -21,7 +21,7 @@
  */
 import { formatDate } from "./format.ts"
 import { filterByFuzzy } from "./fuzzy.ts"
-import { isUnread } from "./session-work.ts"
+import { hasNews, type ReadPoint } from "./session-work.ts"
 import { reasonText } from "./wait-text.ts"
 import { NO_MESSAGES, plainLine } from "./words.ts"
 import type { WaitingReason } from "./hermes.ts"
@@ -525,9 +525,6 @@ export const CHAT_FILTERS: readonly { key: ChatFilter; label: string; empty: str
   { key: "routines", label: "Routines", empty: "No routines." },
 ]
 
-/** This device's read marks, as the rows' dots and the Unread pill both read them. */
-export type ReadMarks = Record<string, number>
-
 /**
  * Whether a pill is a row's at all, before it is about kinds or marks: the archive mark's one rule.
  * Archived keeps an archived row and every other pill drops one — `all` included, which is what keeps
@@ -540,14 +537,14 @@ export function keptBy(pill: ChatFilter, row: Pick<ChatListRow, "archived">): bo
 
 /**
  * What each pill keeps, once the archive mark has answered for the row: Unread is the row's own dot
- * (`isUnread`, with the same mark), Chats is a row that is neither a room nor a routine's run, and a
- * room's and a run's are the row's own markers — so the three kinds partition the rows nobody
+ * (`hasNews`, with the same read point), Chats is a row that is neither a room nor a routine's run,
+ * and a room's and a run's are the row's own markers — so the three kinds partition the rows nobody
  * archived, and the pill, its dot and its sentence cannot disagree. `all` and `archived` select by
  * nothing else, which is what leaves the archive rule in `keptBy` alone.
  */
-const KEEPS: Record<ChatFilter, (row: ChatListRow, marks: ReadMarks) => boolean> = {
+const KEEPS: Record<ChatFilter, (row: ChatListRow, readPoint: ReadPoint) => boolean> = {
   all: () => true,
-  unread: (row, marks) => isUnread(row.at, marks[row.id]),
+  unread: (row, readPoint) => hasNews(row.at, readPoint(row.id)),
   archived: () => true,
   chats: (row) => !row.room && !row.routine,
   rooms: (row) => Boolean(row.room),
@@ -558,9 +555,9 @@ const KEEPS: Record<ChatFilter, (row: ChatListRow, marks: ReadMarks) => boolean>
 export function filterChatRows<T extends ChatListRow>(
   rows: readonly T[],
   filter: ChatFilter,
-  marks: ReadMarks,
+  readPoint: ReadPoint,
 ): T[] {
-  return rows.filter((row) => keptBy(filter, row) && KEEPS[filter](row, marks))
+  return rows.filter((row) => keptBy(filter, row) && KEEPS[filter](row, readPoint))
 }
 
 /**

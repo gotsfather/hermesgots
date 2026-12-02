@@ -27,7 +27,7 @@ import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
 import { backPathOf } from "@/lib/chat-layout"
 import { db } from "@/lib/db"
-import { markRead } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 import { DeveloperSettings } from "@/routes/settings"
 
 import {
@@ -127,6 +127,21 @@ test("a bot's address is its Main chat, in place of the entry it opened", async 
       nav(),
       `REPLACE:/c/${MAIN}`,
       "the chat's own address taken in the bot's place, so back from Main is the app",
+    )
+  })
+})
+
+test("the app opens on the Chat list, not in a bot's chat", async () => {
+  await seed([mainRow(), sideRow()], { layout: "chats" })
+  globalThis.fetch = async () => json({})
+  await mount(app("/"), async () => {
+    await until(async () => path() !== "/", "the app to leave its front door")
+    assert.equal(path(), "/chat", "the app's Chat list, not the active bot's Main")
+    assert.equal(nav(), "REPLACE:/chat", "`/` replaced by it rather than left behind")
+    assert.equal(
+      await db.conversations.count(),
+      2,
+      "and no chat made on the way: the two the device already held",
     )
   })
 })
@@ -550,7 +565,7 @@ test("Main's control is badged for an unread side chat, and not for a word in Ma
   // The side chat said something at `at`, and this device had read it before that: one unread side
   // chat, which is what the Side Chat List's own Unread pill would keep.
   await saidIn(SIDE, at)
-  markRead(SIDE, at - 1_000)
+  acknowledgeRead(SIDE, at - 1_000)
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${MAIN}`), async () => {
     await until(async () => Boolean(badge()), "the dot for the side chat's word")

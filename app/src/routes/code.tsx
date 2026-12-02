@@ -53,14 +53,14 @@ import {
   type WaitingReason,
 } from "@/lib/waiting"
 import {
-  isUnread,
+  hasNews,
   lastActivityAt,
   rowTone,
   sessionGroup,
   type SessionClaim,
   type SessionState,
 } from "@/lib/session-work"
-import { useReadMarks } from "@/lib/read-marks"
+import { useReadPoint } from "@/lib/read-point"
 import { closedAs, emptyLine, keeps, type CodeFilter } from "@/lib/code-filter"
 import { filterByFuzzy } from "@/lib/fuzzy"
 import { type Sort, type SortKey } from "@/lib/sort"
@@ -158,7 +158,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   const waits = useWaiting()
   const lists = useAllProjects()
   const changes = useAnyChange("projects")
-  const marks = useReadMarks()
+  const readPoint = useReadPoint()
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
   const wide = useXLarge()
@@ -324,7 +324,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         pane={pane}
         now={listed?.now ?? 0}
         waiting={waits[row.c.hermesSessionId]}
-        mark={marks[row.c.id]}
+        readPoint={readPoint(row.c.id)}
       />
     </li>
   )
@@ -499,7 +499,7 @@ export function SessionItem({
   pane,
   now,
   waiting,
-  mark,
+  readPoint,
 }: {
   row: Row
   botId?: string
@@ -510,10 +510,10 @@ export function SessionItem({
   /** Why the server says the session waits on the user, if it does. */
   waiting?: WaitingReason
   /**
-   * This device's read mark for the session: newer activity dots the row, and one with no mark
+   * The item's read point: newer activity dots the row, and one read nowhere
    * shows no dot.
    */
-  mark?: number
+  readPoint?: number
 }) {
   const { c: session, state, prTick, project } = row
   const activity = lastActivityAt(session)
@@ -538,7 +538,7 @@ export function SessionItem({
         )
       }
       tone={rowTone(session, row)}
-      unread={!closedAs(session) && isUnread(activity, mark)}
+      unread={!closedAs(session) && hasNews(activity, readPoint)}
       botId={botId}
       title={session.title}
       badge={

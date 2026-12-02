@@ -2593,7 +2593,11 @@ function canvasRoot(config: HermesConfig, id?: string) {
   return id ? `${root}/${encodeURIComponent(id)}` : root
 }
 
-/** The bot's canvases on the plugin (`canvases.py`), newest first, without their documents. */
+/**
+ * The bot's canvases on the plugin (`canvases.py`), newest first, without their documents. An answer
+ * that isn't a list of them is refused rather than read as none — a bot that holds no canvases is a
+ * bot that said so, and an empty list is what a sweep takes a canvas it drew to be missing from.
+ */
 export async function listCanvases(config: HermesConfig, signal?: AbortSignal) {
   const response = await request(canvasRoot(config), {
     headers: headers(config),
@@ -2604,7 +2608,9 @@ export async function listCanvases(config: HermesConfig, signal?: AbortSignal) {
       : AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   const body = await response.json()
-  return Array.isArray(body?.canvases) ? (body.canvases as Record<string, unknown>[]) : []
+  if (!Array.isArray(body?.canvases))
+    throw new HermesError("This bot's plugin answered without its canvases.")
+  return body.canvases as Record<string, unknown>[]
 }
 
 /**

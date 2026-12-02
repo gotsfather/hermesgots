@@ -11,7 +11,8 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
 import { db, type Message } from "@/lib/db"
-import { forgetRead, markRead } from "@/lib/read-marks"
+import { forgetRead } from "@/lib/read-marks"
+import { acknowledgeRead, forgetReadState } from "@/lib/read-state"
 import { followHeldReads, releaseHeld, takeTrayReads } from "@/lib/tray-marks"
 import { SideChatsPage } from "@/routes/side-chats"
 import { botProfile, find, json, mount, seedSettings, until } from "./component-kit.tsx"
@@ -39,6 +40,7 @@ function reply(at: number, hermesAt: number, words = "Booked."): Message {
 async function seed(rows = true) {
   // Marks and holds live in the page's memory as well as its storage: each case starts from neither.
   forgetRead(CHAT)
+  forgetReadState(CHAT)
   releaseHeld(CHAT)
   await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
   await db.profiles.clear()
@@ -57,7 +59,7 @@ async function seed(rows = true) {
   // chat-next keeps a thread's rows in its own tables and writes no `db.messages`, so a list on it
   // reads the record's clock alone.
   if (rows) await db.messages.put(reply(500, 400, "Earlier."))
-  markRead(CHAT, 100)
+  acknowledgeRead(CHAT, 100)
   globalThis.fetch = async () => json({})
 }
 

@@ -24,6 +24,20 @@ export type ChatLayout = "chats" | "v1"
  */
 export const CHATS_PATH = "/chat"
 
+/**
+ * New chat: the address the Chat list's foot opens, where the bot is picked above the composer and the
+ * first send makes the chat (`components/chat/new-chat-screen.tsx`). A screen of its own rather than a
+ * sheet over the list, so a reader can reload it and back is the list it came from.
+ */
+export const NEW_CHAT_PATH = "/new-chat"
+
+/**
+ * New room: the address the room screen is opened at, with the bot it starts in its state — the
+ * screen a pick on a list's New room lands on (`components/room/new-room-screen.tsx`). A pick asks
+ * which bot first, so the bot travels in the state rather than in the address.
+ */
+export const NEW_ROOM_PATH = "/new-room"
+
 export function chatLayout(settings: Pick<Settings, "botChatV1"> | undefined): ChatLayout {
   return settings?.botChatV1 ? "v1" : "chats"
 }

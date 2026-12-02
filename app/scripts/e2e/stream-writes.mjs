@@ -2,26 +2,23 @@
 // every live query over the chat. Counts the reply's writes per second while it streams.
 import { app, assert, flow, pass } from "./lib.mjs"
 
-await flow("stream-writes", async ({ page, send, until }) => {
-  await page.goto(app)
+await flow("stream-writes", async ({ page, send, lastReply, until }) => {
+  await page.goto(`${app}/new-chat`)
   await page.evaluate(async () => {
     const { db } = await import("/src/lib/db.ts")
     window.__writes = []
-    db.messages.hook("updating", (changes, id, message) => {
-      if (message.role === "assistant" && message.status === "streaming")
+    const count = (row) => {
+      if (row.row?.role === "assistant" && !row.row.finish_reason)
         window.__writes.push(Date.now())
-    })
+    }
+    db.sessionRows.hook("creating", (_key, row) => count(row))
+    db.sessionRows.hook("updating", (_changes, _key, row) => count(row))
   })
   await send("hello there")
   await page.waitForURL("**/c/**", { timeout: 15_000 })
   const chatId = new URL(page.url()).pathname.split("/").at(-1)
   await until(
-    () =>
-      page.evaluate(async (id) => {
-        const { db } = await import("/src/lib/db.ts")
-        const messages = await db.messages.where("conversationId").equals(id).toArray()
-        return messages.some((m) => m.role === "assistant" && m.status === "done")
-      }, chatId),
+    async () => (await lastReply(chatId))?.status === "done",
     30_000,
     "the reply to finish",
   )

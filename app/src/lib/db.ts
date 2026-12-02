@@ -5,6 +5,7 @@ import type { Queued } from "@/chat-next/api"
 import type { Row, Turn } from "@/chat-next/fold"
 import { BOTS, LEGACY_BOT_IDS, botIdOf } from "@/components/bots"
 import { carriesPart } from "@/lib/attachment-caps"
+import { botLabels, botsByLabel } from "@/lib/bot-name"
 import type { Canvas, CanvasRecord } from "@/lib/canvases"
 import type { CanvasDoc } from "@/lib/canvas-bridge"
 import type { CheckReport } from "@/lib/check-report"
@@ -14,6 +15,7 @@ import { connectionKey, hasServer } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { mediaKeyPrefix } from "@/lib/media-key"
 import { forgetRead } from "@/lib/read-marks"
+import { forgetReadState } from "@/lib/read-state"
 import type { Compaction, ModelChange, ProviderUsage, Skill, Tidied } from "@/lib/hermes"
 import type { PromptEntry } from "@/lib/prompt-library"
 import {
@@ -72,6 +74,12 @@ export interface Settings {
    * every body being read and cloned on each one.
    */
   promptsAt?: number
+  /**
+   * The clock on this device's reads of items — a chat's or session's thread, a mission, a meeting.
+   * Sync's fingerprint reads this rather than the statuses, so a read asks for a pass without the
+   * whole status store being read and compared on each one.
+   */
+  readsAt?: number
   /** Shows the Developer section in Settings (tapping the version five times). */
   developer?: boolean
   /**
@@ -2176,6 +2184,24 @@ export async function saveAppearance(patch: Partial<Appearance>) {
   await saveSettings({ ...patch, appearanceAt: Date.now() })
 }
 
+/** The settings row's clocks: fields whose whole job is to move so sync's fingerprint sees a change. */
+type SettingsClock = "appearanceAt" | "promptsAt" | "readsAt"
+
+/**
+ * Moves one of the settings row's clocks, and never back: the moment it is handed, or past the clock
+ * it finds — a read or an edit older than the clock already held still asks sync for a pass, since
+ * the fingerprint compares the clock and not what it stands for. The read and the put are one
+ * transaction, as `saveSettings`'s own patch is, so two writers cannot lose each other's move.
+ */
+export async function bumpClock(field: SettingsClock, at: number) {
+  await db.transaction("rw", db.settings, async () => {
+    const current = (await getSettings())[field]
+    const patch: Partial<Omit<Settings, "id">> = {}
+    patch[field] = Math.max(at, (current ?? 0) + 1)
+    await saveSettings(patch)
+  })
+}
+
 /** The pill this device keeps for one bot's list, or undefined where it has never pressed one. */
 export async function chatFilterOf(profileId: string) {
   const { chatFilters = {} } = await getSettings()
@@ -2289,6 +2315,25 @@ export async function getActiveProfile(): Promise<Profile | undefined> {
   if (active && !active.disabled) return active
   const profiles = await listProfiles()
   return profiles.find((profile) => !profile.disabled) ?? active ?? profiles[0]
+}
+
+/**
+ * The bot a new chat opens on: the stored active bot while this device still offers it, else the
+ * first enabled bot in the picker's order — by label, with namesakes told apart the way every list
+ * tells them (ADR 0149). `getActiveProfile` is left as it is: its oldest-record fallback is what the
+ * screens that ask it want, while a new chat opens on the first one a reader would see.
+ */
+export async function getOpeningBot(): Promise<Profile | undefined> {
+  const { activeProfileId } = await getSettings()
+  const profiles = await listProfiles()
+  const active = activeProfileId ? profiles.find((one) => one.id === activeProfileId) : undefined
+  if (active && !active.disabled) return active
+  // Labelled against every bot on the device, as `useBotOptions` labels them, so a bot whose
+  // namesake is turned off still reads — and orders — the way the picker draws it.
+  return botsByLabel(
+    profiles.filter((profile) => !profile.disabled),
+    botLabels(profiles),
+  )[0]
 }
 
 /** The Bubble's own bot; the selected bot answers until one is pinned or when the pinned one is gone. */
@@ -2529,7 +2574,10 @@ export async function deleteConversation(id: string, { remote = false } = {}) {
     }
     return true
   })
-  if (dropped) forgetRead(id)
+  if (dropped) {
+    forgetRead(id)
+    forgetReadState(id)
+  }
 }
 
 /** The record a room's merge or write answers, as the chat list carries it (ADR 0123). */

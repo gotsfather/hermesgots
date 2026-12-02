@@ -16,6 +16,8 @@ import { setActiveProfile, type Profile } from "@/lib/db"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBotOptions } from "@/lib/use-bot-options"
 
+const NEW_ROOM = "New room"
+
 /**
  * Which bot a new chat goes to, as a pill above the composer. The bots are listed by their own names,
  * a picker being read for one someone is looking for rather than for the order they were linked in.
@@ -26,12 +28,15 @@ import { useBotOptions } from "@/lib/use-bot-options"
  */
 export function BotPicker({
   profile,
+  options,
   onPick,
 }: {
   profile: Profile
+  options?: Profile[]
   onPick?: (bot: Profile) => void
 }) {
-  const profiles = useBotOptions()
+  const read = useBotOptions()
+  const profiles = options ?? read
   const labels = useBotLabels()
 
   return (
@@ -78,26 +83,17 @@ export function BotPicker({
 }
 
 /**
- * Which bot a chat or a room starts on, asked **before** anything is made. The app's one list draws
- * every bot's chats, so it has no bot to start one of; the foot's picks open this, the reader picks,
- * and only then does the caller mint the chat or open the room screen. It is the app's own pick
- * surface (`PickSurface`/`PickList`) holding the picker's own list, so the sheet reads like every
- * other "choose one" pop-up and the row a reader presses says what the press will do.
- *
- * Dismissing the sheet picks nothing: `onOpenChange(false)` is the caller's to answer, and nothing
- * has been written by the time it lands.
+ * The sheet New room is started from; the pick carries the bot to the room screen, which begins the
+ * room on its own first send. Asking is not starting: dismissing it writes nothing.
  */
 export function BotChooser({
   open,
   onOpenChange,
-  title,
   onPick,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** What a pick starts, in the app's words: `New chat` or `New room`. */
-  title: string
-  /** The bot picked, handed whole to the caller that starts the thing. */
+  /** The bot picked, handed whole to the caller that opens the room screen. */
   onPick: (bot: Profile) => void
 }) {
   const profiles = useBotOptions()
@@ -107,7 +103,7 @@ export function BotChooser({
     <PickSurface
       open={open}
       onOpenChange={onOpenChange}
-      title={title}
+      title={NEW_ROOM}
       data={{ "data-bot-chooser": "" }}
     >
       {profiles === undefined ? (
@@ -127,7 +123,7 @@ export function BotChooser({
             label: labelOf(labels, option),
             // The row shows the bot's name; the button says what pressing it starts, since the
             // sheet's title is the only other word on it.
-            name: `${title} with ${labelOf(labels, option)}`,
+            name: `${NEW_ROOM} with ${labelOf(labels, option)}`,
             leading: <Bot id={option.botId} className="size-6" />,
             data: { "data-bot": option.id },
           }))}

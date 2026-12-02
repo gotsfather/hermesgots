@@ -9,34 +9,38 @@ on GitHub. So a merge could silently stop shipping the site, and only someone re
 dashboard would know. Two builders for one site would race anyway, which is why the app's site gave
 its Git builds up first (ADR 0003).
 
-**The website deploys the way the app does.** `.github/workflows/deploy-website.yml` starts on a merge
-touching `website/**`, calls the Tests workflow as its gate — narrowed to the website area
-(`areas: website` in the call, so a website merge never carries the app's gates) — and deploys the
-`website/dist` that run built (uploaded as an artifact `website-dist`, downloaded again rather than
-rebuilt) as an unpublished Netlify alias deploy (`--alias candidate`) at
-`candidate--<site>.netlify.app`. Nothing publishes from a merge.
+**A merge publishes the site.** `.github/workflows/deploy-website.yml` starts on a merge touching
+`website/**`, calls the Tests workflow as its gate — narrowed to the website area (`areas: website` in
+the call, so a website merge never carries the app's gates) — and publishes the `website/dist` that
+run built (uploaded as an artifact `website-dist`, downloaded again rather than rebuilt) as a
+**production deploy** (`--prod`, `--no-build`) on the site's own site. The live URL serves the merge
+when the run ends. There is no candidate and no hand-run publish: the website has no releases, so
+**the merge is the release**.
 
-**Publication is by hand, in Netlify's UI, and this is where the website differs from the app.**
-ADR 0003 rejected promoting a candidate by hand because of how Netlify Identity signs a user in: the
-identity service mints its OAuth `state` with a `site_url` that follows the deploy it serves, so a
-promoted branch deploy returns sign-in to its own URL and production stays signed out. That finding
-is about sites that sign in through Netlify Identity, and the app does — the website never touches
-it: its only Netlify-side machinery is the waitlist form and the leaderboard's reads of the app
-site's function, and its source calls no Identity at all. So publishing the candidate from the site's
-deploys page is valid here in a way it never was for the app: it publishes an existing deploy, which
-creates no new deploy and costs no credits, and the published deploy serves the site's primary URL.
-No `promote` input and no publish job exist in the workflow — one promotion path, not two.
+**Why direct publication, where the app publishes by hand.** ADR 0003 rejected promoting a candidate
+by hand for the app because of how Netlify Identity signs a user in: the identity service mints its
+OAuth `state` with a `site_url` that follows the deploy it serves, so a promoted branch deploy
+returns sign-in to its own URL and production stays signed out — which is why the app publishes
+through a production deploy run by hand, and why hand-promotion is not an option there. The website
+never touches Identity: its only Netlify-side machinery is the waitlist form and the leaderboard's
+reads of the app site's function. There is nothing to protect from a published URL, and nothing that
+needs a person's decision between merges — so the app's candidate/promote shape is deliberately not
+copied, and the workflow has no `promote` input or publish job.
+
+**The credits are the same as before.** A production deploy is the call Netlify's credits are spent
+on (15), and Netlify's own Git build of each `website/**` merge was already a production deploy that
+spent them — with the difference that a refusal (the team out of credits) landed in Netlify's build
+log where no gate could see it. Here it fails the workflow, visibly, on the merge that needed it.
 
 **A pull request gets a preview.** The workflow also runs on `pull_request` events touching
 `website/**`, builds its own copy and deploys it aliased `deploy-preview-<PR number>` — the same
 subdomain shape Netlify's own deploy previews use — and posts the URL on the PR, updating that one
 comment in place on every push. Alias deploys are free, and the CLI's own docs record that `--alias`
 "doesn't create a branch deploy", so a preview per pull request spends nothing and carries no
-branch-deploy plan limit. The preview is not gated: its gate is the PR's standard Tests run, which
-runs beside it — an artifact cannot cross workflow runs, so the preview builds its own copy, which is
-already how `storybook.yml`'s builds on the app's site work. A merge deploys the gated build, which
-is the one a human can publish — for the preview, nothing ever needs to be "what passed", because
-nothing moves production until someone publishes a merge's candidate.
+branch-deploy plan limit. The preview waits for the gate: the preview job needs the Tests call, so
+the URL lands on the PR only after the website build passed. It is a second build of the same commit —
+an artifact cannot cross workflow runs, and running beside the gate is cheaper than merging the two —
+which is already how `storybook.yml`'s builds on the app's site work.
 
 The Netlify side keeps what it cannot keep from the repo side, and little of it is manual: the website
 site's Git builds have to be stopped, so this repo is its only builder (as for the app, ADR 0003), and
@@ -48,16 +52,17 @@ site's source.
 
 ## Considered options
 
-- **Deploy with `--prod` on every merge.** Rejected: the shape ADR 0003 rejected for the app is more,
-  not less, wrong for the website — a metered production deploy per content merge, and the call an
-  account out of credits refuses.
+- **Deploy a candidate and publish it by hand, as the app does.** Rejected: the website has no
+  releases and no sign-in — a merge is its release, and a hand step would only hold the site behind a
+  gate that already passed. `--prod` on the merge is what the site wants; the app's hand-publish
+  exists for its Identity, not as a template.
 - **Keep Netlify's Git builds and only add previews.** Rejected: it is the two-builder race this repo
   already refused for the app, a production deploy each merge, and a refusal that lands where no gate
   can see it. Stopping the builds is also what makes the preview comment the repo's to write, in place
   of Netlify's own.
-- **A `promote` input and publish job, as the app's workflow has.** Rejected: the UI publish is free
-  and instant here, and a second promotion path would leave two ways to publish with nothing to
-  choose between them. The app's publish job exists because hand-promotion is unusable over there.
+- **A `promote` input and publish job, as the app's workflow has.** Rejected: nothing is published
+  by hand on this site, so a promote path would exist for nothing. The app's publish job exists
+  because hand-promotion is unusable over there and its merges must not move production.
 - **Deploy from the Tests workflow's website job.** Rejected on ADR 0003's own ground: the gate and
   the deploy stay separate, so a deploy remains a workflow whose changes are reasoned about as deploys.
 - **Preview the gated artifact.** Rejected as impossible, not as a choice: an artifact uploaded in a
@@ -88,8 +93,8 @@ site's source.
   same form as production's.
 - `netlify deploy` builds the project first unless `--no-build` (its reference: "Builds your project
   locally (unless –no-build or –remote is specified)"). This workflow's deploy jobs install no build
-  toolchain — the candidate's bytes are the gate's artifact and the preview's are its own build step —
-  so the flag is on both deploys. The first merge's candidate deploy ran without it, re-ran
+  toolchain — the deploy's bytes are the gate's artifact and the preview's are its own build step —
+  so the flag is on both deploys. The first merge's deploy ran without it, re-ran
   `netlify.toml`'s `pnpm build` on a runner without pnpm, and failed `127` before uploading anything;
   the preview deploys had carried the same latent double-build unnoticed, because their job installs
   pnpm for its own build.
@@ -101,9 +106,9 @@ site's source.
   quietly.
 - A fork's pull request fails its preview deploy visibly, where secrets are absent from the event —
   the same shape `storybook.yml`'s pull-request deploys already have. No deployment leaks.
-- Rollback keeps both paths the app has: re-run a failed run from the Actions UI, or Netlify's own
-  publish of an older deploy; a published deploy that turned out wrong is repaired by publishing the
-  previous one. The candidate alias holds the newest merge's deploy.
-- The one metered call left for the website is none: a merge deploys an alias (free), a publish
-  publishes an existing deploy (free). Netlify's credits are spent only by what the app deliberately
-  still spends them on.
+- Rollback: re-run a failed run from the Actions UI, or publish an older deploy from the site's
+  deploys page (or Netlify's own rollback) — a published deploy that turned out wrong is repaired by
+  publishing the previous one, which production deploys retain.
+- A website merge spends 15 credits — a production deploy — which is exactly what Netlify's own Git
+  build of the same merge spent before. The difference is where a refusal lands: here it fails the
+  workflow visibly, on the merge that needed the deploy.

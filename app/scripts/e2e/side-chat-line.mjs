@@ -45,6 +45,11 @@ await flow(
       })
     }, MAIN)
 
+    await page.evaluate(async () => {
+      const { saveSettings } = await import("/src/lib/db.ts")
+      await saveSettings({ botChatV1: true })
+    })
+
     // A launch lands on the bot's Main, and Main's control opens the Side Chat List above it. A
     // fresh device has said nothing in any chat of the bot's, so the chat the flow starts below is
     // the list's own.

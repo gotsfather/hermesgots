@@ -17,6 +17,7 @@ import { Bot } from "@/components/bot"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
+import { newsName } from "@/components/unread-dot"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -27,10 +28,12 @@ import { chatOwner } from "@/lib/chat-owner"
 import { useChatsUnread } from "@/lib/chat-rows"
 import { useCharmEnabled, usePairedCharm } from "@/lib/charm"
 import { useChatLayout } from "@/lib/chat-layout"
+import { useCodeUnread } from "@/lib/code"
 import { db } from "@/lib/db"
 import { formatRelative } from "@/lib/format"
-import { useMeetingsEnabled } from "@/lib/meetings"
+import { useMeetingsEnabled, useMeetingsUnread } from "@/lib/meetings"
 import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
+import { useResearchUnread } from "@/lib/research"
 import {
   DEFAULT_SIDEBAR_LAYOUT,
   move,
@@ -108,7 +111,7 @@ function SidebarRow({
   row: SidebarLayoutRow<Canvas>
   collapsed: boolean
   onNavigate?: () => void
-  /** News the row reports, worn on its mark: the Chat row is the one row above the boundary with any. */
+  /** News the row reports, worn on its mark: Chat, Code, Research and Meetings are the rows with any. */
   unread?: boolean
 }) {
   if (row.kind === "pin")
@@ -118,26 +121,14 @@ function SidebarRow({
       to={row.address}
       end={row.end}
       onClick={onNavigate}
-      aria-label={collapsed ? row.label : undefined}
+      // On the rail the label is the row's whole name, so a row's news rides it (`newsName`).
+      aria-label={collapsed ? (unread ? newsName(row.label) : row.label) : undefined}
       data-sidebar-row={row.id}
       className={collapsed ? railClass : rowClass}
     >
       <SidebarRowBody row={row} collapsed={collapsed} unread={unread} />
     </RootLink>
   )
-}
-
-/**
- * The Chat row, drawn where its news is read: it is the one row of the table that carries a dot, so
- * the query behind that dot runs where the row is mounted rather than for every row of the sidebar.
- */
-function ChatSidebarRow(props: {
-  row: SidebarLayoutRow<Canvas>
-  collapsed: boolean
-  onNavigate?: () => void
-}) {
-  const unread = useChatsUnread()
-  return <SidebarRow {...props} unread={unread} />
 }
 
 /**
@@ -231,10 +222,12 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
               {/* A bot's row is the design's row for a title with a line under it, not the menu's
                   44px one: a 36px picture and two lines leave a 44px row no air, and draw the
                   picture against its top edge (ADR 0153, amended 2026-11-14). */}
+              {/* A rail shows no line, so the news the dot carries rides the row's own name, as the
+                  four feature rows' does (`newsName`): a label overrides the words inside a link. */}
               <RootLink
                 to={botMainPath(bot.id)}
                 onClick={onNavigate}
-                aria-label={collapsed ? label : undefined}
+                aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
                 className={({ isActive }) =>
                   collapsed
                     ? railClass({ isActive: isActive || owner === bot.id })
@@ -244,17 +237,14 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
                 <span className="relative flex shrink-0">
                   <Bot id={bot.botId} className="size-9" />
                   {/* News since this device last looked at one of the bot's conversations, as the
-                      dot an unread chat's row wears (ADR 0110, ADR 0151). The rail draws no line
-                      under the name, so there the words are this mark's too. */}
+                      dot an unread chat's row wears (ADR 0110, ADR 0151). A rail draws no line
+                      under the name, so there the row's own label is what says it (`newsName`). */}
                   {unread > 0 && (
-                    <>
-                      {collapsed && <span className="sr-only">New activity</span>}
-                      <span
-                        data-unread
-                        aria-hidden
-                        className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
-                      />
-                    </>
+                    <span
+                      data-unread
+                      aria-hidden
+                      className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
+                    />
                   )}
                 </span>
                 {!collapsed && (
@@ -440,6 +430,18 @@ export function ConversationList({
   // lab switch has taken away is no place on screen for the row to be moved past.
   const shown = editRows.map(({ row }) => row.id)
 
+  // The news each main feature's row wears. One badge per feature, read from every item its screen
+  // leads to against the item's read point — so a chat, session, mission or meeting opened on any
+  // device clears the dot on all of them — and asked where the sidebar is drawn rather than by the
+  // row, so four cheap reads stand in for one per row the list might draw. Meetings asks nothing at
+  // all while its switch is off: no row of this device's leads to a meeting then.
+  const news: Partial<Record<string, boolean>> = {
+    chat: useChatsUnread(),
+    code: useCodeUnread(),
+    research: useResearchUnread(),
+    meetings: useMeetingsUnread(gates.meetings),
+  }
+
   // The mode is this component's own state and never a stored setting: a reload must not land a
   // reader in a mode where a row press navigates nowhere. The switch's ref is what the mode gives the
   // focus back to.
@@ -549,19 +551,15 @@ export function ConversationList({
               onReset={() => saveLayout({ ...DEFAULT_SIDEBAR_LAYOUT })}
             />
           ) : (
-            rows.map((row) =>
-              // The Chat row is the one that carries news, so it is drawn by the row that reads it.
-              row.id === "chat" ? (
-                <ChatSidebarRow
-                  key={row.id}
-                  row={row}
-                  collapsed={collapsed}
-                  onNavigate={onNavigate}
-                />
-              ) : (
-                <SidebarRow key={row.id} row={row} collapsed={collapsed} onNavigate={onNavigate} />
-              ),
-            )
+            rows.map((row) => (
+              <SidebarRow
+                key={row.id}
+                row={row}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+                unread={news[row.id]}
+              />
+            ))
           )}
         </nav>
         <Separator className="mx-1 my-3 data-horizontal:w-auto" />

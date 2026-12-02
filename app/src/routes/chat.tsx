@@ -21,7 +21,6 @@ import {
   SEND_CAUGHT_UP_MS,
 } from "@/lib/freshness"
 import { attempt } from "@/lib/attempt"
-import { failed } from "@/lib/refusal"
 import { equal } from "@/lib/equal"
 import { listsAsChat } from "@/lib/lists-as-chat"
 import { pausedQueue, type PendingQueue } from "@/lib/pending"
@@ -112,7 +111,7 @@ import { useLiveRun, useLiveSubagents } from "@/lib/waiting"
 import { runFinished } from "@/lib/session-work"
 import { usePoll } from "@/lib/poll"
 import { useCodePane, useRememberOpened } from "@/lib/pane"
-import { markRead } from "@/lib/read-marks"
+import { useAcknowledgeActivity } from "@/lib/read-state"
 import { useDismissChatPushes } from "@/lib/push"
 import { isBackgroundSafeRunActive } from "@/lib/break-reminders"
 import { cn } from "@/lib/utils"
@@ -1034,19 +1033,9 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     underCode,
     leave,
   })
-  // This device has the chat's thread on screen as of now — its read mark, written when the thread
-  // renders and again while new activity lands in front of the reader, which is what clears a row's
-  // dot (never synced: a mark is about where the reader was sitting). Every chat writes one, not
-  // only a coding session: the sidebar's bot row reads the marks of the bot's own threads (ADR
-  // 0110). A session's moment is its last activity, which a pull request or a close moves too; a
-  // thread's is its last turn.
   const seenId = conversation?.id
   const seenAt = session ? lastActivityAt(session) : (conversation?.updatedAt ?? 0)
-  // The mark rides the activity it has seen, not the wall clock: a re-render with nothing new
-  // writes nothing, and the list's dot still clears.
-  useEffect(() => {
-    if (seenId && seenAt > 0) markRead(seenId, seenAt)
-  }, [seenId, seenAt])
+  useAcknowledgeActivity(seenId, seenAt)
 
   const send = async (text: string, attachments: Attachment[] = [], at?: number) => {
     if (!id) return
@@ -1056,15 +1045,6 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
       await Promise.race([reconcileHistory(id).catch(() => undefined), wait(1500)])
     await sendMessage(id, text, { attachments, at })
   }
-
-  /**
-   * A suggestion sent from an empty thread has no composer to hold the words, so the thread's own
-   * notice says them: the pane the suggestion was tapped on is where the failure is read.
-   */
-  const suggest = (text: string) =>
-    send(text).catch((error: unknown) =>
-      refusal.refuse(failed(error, "Couldn't send your message.")),
-    )
 
   // A session is a place in a project, so it is centred; a chat's own face reads from the left.
   const centered = Boolean(session)
@@ -1207,8 +1187,6 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
           session={session && { repos: sessionRepos }}
           id={conversation?.id}
           line={!gone}
-          // A bot's chat nothing has been said in yet offers the message that starts it.
-          onSend={session ? undefined : suggest}
         />
       )}
 

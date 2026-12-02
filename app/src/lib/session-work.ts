@@ -230,12 +230,34 @@ export function lastActivityAt(session: SessionActivity): number {
 }
 
 /**
- * Whether the Code row shows its unread dot: this moment is later than this device's read mark, and
- * a session with no mark — never opened here, or evicted from a full store — has none to be against
- * and draws no dot at all (ADR 0056).
+ * Whether an item holds news: its last activity is later than the point it has been read to. This is
+ * the one home of the read-point rule every dot site asks, so a read point built from more than one
+ * fact is still one answer — the later of this device's mark and the account's status (`read-point.ts`,
+ * ADR 0188). An item read nowhere answers no read point at all, so nothing is ever behind it.
  */
-export function isUnread(activity: number, mark: number | undefined): boolean {
-  return mark != null && activity > mark
+export function hasNews(activity: number, readPoint: number | undefined): boolean {
+  return readPoint != null && activity > readPoint
+}
+
+/**
+ * One item's read point, as both facts about a read leave it — the rule `hasNews` is asked with. A
+ * list asks one lookup over the rows it holds rather than reading either store itself.
+ */
+export type ReadPoint = (itemId: string) => number | undefined
+
+/**
+ * The read point the two facts make: the later of this device's **read mark** — the moment its own
+ * screen had the item rendered here — and the account's **read status** — the moment it was read on
+ * any device. A pulled status is never adopted into the marks, so the two stay different claims and
+ * the later one is what a dot measures; an item read nowhere has no point at all, which is what
+ * keeps a row that has never been read from drawing news.
+ */
+export function readPointOf(
+  mark: number | undefined,
+  status: number | undefined,
+): number | undefined {
+  if (mark === undefined && status === undefined) return undefined
+  return Math.max(mark ?? 0, status ?? 0)
 }
 
 /**

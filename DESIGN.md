@@ -430,7 +430,12 @@ at 2.55:1.
 
 **Dots, code and charts.** A state is an 8px dot in `{colors.success}`, `{colors.info}` or
 `{colors.merged}`. Something this device hasn't read is one `{colors.info}` dot on the corner of the
-row's icon or avatar — a chat's row and a bot's sidebar row alike — and it glows nothing. A project's token use is four dots, `{colors.usage-input}` through
+row's icon or avatar — a chat's row and a bot's sidebar row alike — at 10px, and it glows nothing.
+The unread marker is the second kind: 8px in `{colors.info}`, with a soft halo a step wider than the
+dot, worn at the end of each of the sidebar's four feature rows and on the leading icon's corner in
+the rail. The flat variant drops the halo, and that is the variant a reader who asked for reduced
+motion gets; Storybook draws both states under `Components/UnreadDot`, **Glowing** and
+**NotGlowing**. A project's token use is four dots, `{colors.usage-input}` through
 `{colors.usage-cache-read}`. Code is `{typography.code}` on the muted block a tool card draws, in
 the six syntax colours. A chart draws its series from `chart-series-1` upward, never reordering
 them, and an interface's tables and lists reuse the row and card above rather than inventing a

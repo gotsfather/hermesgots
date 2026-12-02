@@ -36,7 +36,7 @@ import {
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
-import { useReadMarks } from "@/lib/read-marks"
+import { useReadPoint } from "@/lib/read-point"
 import { useCanMakeRoom } from "@/lib/room"
 import { useNow } from "@/lib/threads"
 import { useAllLiveRuns } from "@/lib/waiting"
@@ -114,9 +114,10 @@ export function ChatList({
    * every list of a screen's rows decides the same way.
    */
   press: (row: BotListRow, replace: boolean) => ChatRowPress
-  /** The foot's New chat, which the caller starts — for a bot of its own, or for the one this list
-   * asks which bot it is; `replace` as its press is given. A list that starts nothing passes none, and
-   * its foot draws the search alone. */
+  /**
+   * The foot's New chat. The app's Chat list opens `/new-chat`, where the bot is picked above the
+   * composer and the first send makes the chat; a bot's own list mints a chat itself.
+   */
   onNewChat?: (replace: boolean) => void
   /** The foot's New room, which opens over the list rather than in the place of anything in it. */
   onNewRoom?: () => void
@@ -127,7 +128,7 @@ export function ChatList({
 }) {
   const { back } = useNav()
   const { pathname } = useLocation()
-  const marks = useReadMarks()
+  const readPoint = useReadPoint()
   // The press is the app's at its first entry — where this list stands when nothing opened it — and a
   // step back wherever something did, which `back()` answers itself; a list with a screen above it
   // names that screen's move instead.
@@ -150,8 +151,8 @@ export function ChatList({
   // list without them at all: a hidden run is no row of All and no match of a search (ADR 0182).
   const runsOn = routineRuns?.on
   const kept = useMemo(
-    () => filterChatRows(runsOn === undefined ? rows : shownRuns(rows, runsOn), filter, marks),
-    [rows, filter, marks, runsOn],
+    () => filterChatRows(runsOn === undefined ? rows : shownRuns(rows, runsOn), filter, readPoint),
+    [rows, filter, readPoint, runsOn],
   )
   const shown = useMemo(() => chatList(kept, query, clock), [kept, query, clock])
   const empty = kept.length === 0 ? emptyOf(filter) : shown.length === 0 ? "No chats match." : null
@@ -170,7 +171,7 @@ export function ChatList({
       <BotChatRow
         row={row}
         now={now}
-        mark={marks[row.id]}
+        readPoint={readPoint(row.id)}
         selected={row.id === selected}
         live={row.session ? runs[row.session] : undefined}
         link={press(row, replace)}
@@ -182,6 +183,7 @@ export function ChatList({
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader
         pinned
+        heading
         // The screen's title names the bot itself — its face in a link, its name in the line under it
         // — so a second face here would say it twice.
         showBot={false}
