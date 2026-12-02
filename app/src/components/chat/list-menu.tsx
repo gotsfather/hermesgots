@@ -54,7 +54,12 @@ export function ListMenu({
         className="min-h-11 pr-3 [&>[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden"
       >
         Hide routine runs
-        <Switch checked={hidden} aria-hidden tabIndex={-1} className="pointer-events-none ml-auto" />
+        <Switch
+          checked={hidden}
+          aria-hidden
+          tabIndex={-1}
+          className="pointer-events-none ml-auto"
+        />
       </DropdownMenuCheckboxItem>
     </HeaderMenu>
   )

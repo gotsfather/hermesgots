@@ -32,7 +32,10 @@ export function BackButton({
 }) {
   // One look in both places: a 44px round control with no edge, its frosted ground only where the
   // header floats over what it scrolls (ADR 0189).
-  const look = cn("size-11 shrink-0 rounded-full border-0", floating && "bg-background/80 backdrop-blur")
+  const look = cn(
+    "size-11 shrink-0 rounded-full border-0",
+    floating && "bg-background/80 backdrop-blur",
+  )
   return (
     <Button
       variant="outline"

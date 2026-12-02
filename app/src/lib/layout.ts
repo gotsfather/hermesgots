@@ -29,8 +29,8 @@ export const PAGE_BODY = `${PAGE} px-4`
 /**
  * The round button a header bar wears — a Project's menu, a chat's options, a canvas's Undo, Edit and
  * Preview — so every top bar reads as the same bar. It is **borderless**: the frosted disc is the whole
- * of what is drawn, so no control on a bar wears an edge (ADR 0189). A caller adds what its own place
- * asks of it (`shrink-0`, `pointer-events-auto`, `md:hidden`, a back control's own surface).
+ * of what is drawn, so no icon control on a bar wears an edge (ADR 0189). A caller adds what its own
+ * place asks of it (`shrink-0`, `pointer-events-auto`, `md:hidden`, a back control's own surface).
  */
 export const HEADER_BUTTON = "size-11 rounded-full border-0 bg-background/80 backdrop-blur"
 
