@@ -4,7 +4,7 @@ import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
 import { DEFAULT_BOT_ID } from "@/components/bots"
-import { RepoChips } from "@/components/repos"
+import { RepoChoice } from "@/components/repo-choice"
 import { Button } from "@/components/ui/button"
 import { useReadyLine } from "@/lib/greeting"
 import type { RepoRef } from "@/lib/workspace"
@@ -47,7 +47,9 @@ export function EmptyChatState({
       {configured ? (
         <div className="flex max-w-md flex-col items-center gap-3">
           {line && <ReadyLine botId={botId} id={id} />}
-          {session && <RepoChips repos={session.repos} />}
+          {session && (
+            <RepoChoice repos={session.repos} selected={session.repos.map((repo) => repo.name)} />
+          )}
         </div>
       ) : (
         <>
@@ -104,4 +106,3 @@ export function MissingThread({
     </div>
   )
 }
-
