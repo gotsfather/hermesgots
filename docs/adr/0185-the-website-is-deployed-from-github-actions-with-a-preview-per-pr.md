@@ -10,10 +10,11 @@ dashboard would know. Two builders for one site would race anyway, which is why 
 its Git builds up first (ADR 0003).
 
 **The website deploys the way the app does.** `.github/workflows/deploy-website.yml` starts on a merge
-touching `website/**`, calls the Tests workflow as its gate — the diff-gated website build job a pull
-request already runs — and deploys the `website/dist` that run built (uploaded as an artifact
-`website-dist`, downloaded again rather than rebuilt) as an unpublished Netlify alias deploy
-(`--alias candidate`) at `candidate--<site>.netlify.app`. Nothing publishes from a merge.
+touching `website/**`, calls the Tests workflow as its gate — narrowed to the website area
+(`areas: website` in the call, so a website merge never carries the app's gates) — and deploys the
+`website/dist` that run built (uploaded as an artifact `website-dist`, downloaded again rather than
+rebuilt) as an unpublished Netlify alias deploy (`--alias candidate`) at
+`candidate--<site>.netlify.app`. Nothing publishes from a merge.
 
 **Publication is by hand, in Netlify's UI, and this is where the website differs from the app.**
 ADR 0003 rejected promoting a candidate by hand because of how Netlify Identity signs a user in: the
@@ -72,14 +73,16 @@ site's source.
   website site's builds are stopped, a merge has two builders racing for it — this is the one manual
   step with teeth, and it has to land with or before the workflow merge.
 - A merge touching `website/**` is gated by the same suite a pull request runs: `tests.yml`'s website
-  job answers both triggers now (its own `pull_request` run, and the call from the deploy workflow),
-  and the deploy workflow uploads the build for anything but a pull request, the way the app's
-  `app-dist` handoff does. A CI change still answers every area, so the website job runs there too and
-  uploads an artifact nothing downloads, as the app's gates already do.
+  job answers both triggers now (its own `pull_request` run, and the call from the deploy workflow,
+  which names the website area with `areas: website` so the run carries the website build and nothing
+  else), and the deploy workflow uploads the build for anything but a pull request, the way the app's
+  `app-dist` handoff does. `deploy.yml`'s call names the app area the same way, so neither deploy
+  re-runs the gates of an area it doesn't ship; a CI change is still exercised by every area on the
+  pull request that makes it.
 - `tests.yml`'s own push trigger gives `website/**` up — it is the deploy workflow's trigger that owns
   it now, with its file beside `deploy.yml` in the exclusions — so one push is tested once, and a push
-  touching both sites runs both Deploy workflows, each calling the suite, which is the same
-  double-gate an `app/**`-and-`plugin/**` push already runs.
+  touching both sites runs both Deploy workflows, each gating its own area: the same gates an
+  `app/**`-and-`plugin/**` push runs, split across two runs rather than doubled in each.
 - The waitlist form still works: Netlify's form detection runs at deploy time over the static HTML,
   so a CLI deploy is processed like a Git build's. Submissions made from a preview URL land on the
   same form as production's.
