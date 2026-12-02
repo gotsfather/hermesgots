@@ -24,7 +24,7 @@ import {
 import { awaitsStream, useAllLive, useAnyChange } from "@/lib/live"
 import { useAllLiveRuns, useWaiting } from "@/lib/waiting"
 import { usePoll } from "@/lib/poll"
-import { useReadMarks } from "@/lib/read-marks"
+import { useReadState } from "@/lib/read-state"
 import { closedSession, isUnread, lastActivityAt } from "@/lib/session-work"
 import { quietly } from "@/lib/report"
 import { prChecksPending, refreshPrsOf, refreshWorkspaces } from "@/lib/workspace"
@@ -304,7 +304,7 @@ export function useCloseReports() {
  * already holds, which is what makes it cheap enough to stand on every screen.
  */
 export function useCodeUnread(): boolean {
-  const marks = useReadMarks()
+  const read = useReadState()
   return (
     useLiveQuery(async () => {
       const [profiles, sessions] = await Promise.all([
@@ -317,8 +317,8 @@ export function useCodeUnread(): boolean {
           enabled.has(session.profileId) &&
           !closedSession(session) &&
           (Boolean(session.draftAt) || session.updatedAt > session.createdAt) &&
-          isUnread(lastActivityAt(session), marks[session.id]),
+          isUnread(lastActivityAt(session), read[session.id]),
       )
-    }, [marks]) ?? false
+    }, [read]) ?? false
   )
 }

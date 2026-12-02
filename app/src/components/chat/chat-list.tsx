@@ -36,7 +36,7 @@ import {
 import { useXLarge } from "@/lib/media"
 import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
-import { useReadMarks } from "@/lib/read-marks"
+import { useReadState } from "@/lib/read-state"
 import { useCanMakeRoom } from "@/lib/room"
 import { useNow } from "@/lib/threads"
 import { useAllLiveRuns } from "@/lib/waiting"
@@ -127,7 +127,7 @@ export function ChatList({
 }) {
   const { back } = useNav()
   const { pathname } = useLocation()
-  const marks = useReadMarks()
+  const read = useReadState()
   // The press is the app's at its first entry — where this list stands when nothing opened it — and a
   // step back wherever something did, which `back()` answers itself; a list with a screen above it
   // names that screen's move instead.
@@ -150,8 +150,8 @@ export function ChatList({
   // list without them at all: a hidden run is no row of All and no match of a search (ADR 0182).
   const runsOn = routineRuns?.on
   const kept = useMemo(
-    () => filterChatRows(runsOn === undefined ? rows : shownRuns(rows, runsOn), filter, marks),
-    [rows, filter, marks, runsOn],
+    () => filterChatRows(runsOn === undefined ? rows : shownRuns(rows, runsOn), filter, read),
+    [rows, filter, read, runsOn],
   )
   const shown = useMemo(() => chatList(kept, query, clock), [kept, query, clock])
   const empty = kept.length === 0 ? emptyOf(filter) : shown.length === 0 ? "No chats match." : null
@@ -170,7 +170,7 @@ export function ChatList({
       <BotChatRow
         row={row}
         now={now}
-        mark={marks[row.id]}
+        mark={read[row.id]}
         selected={row.id === selected}
         live={row.session ? runs[row.session] : undefined}
         link={press(row, replace)}

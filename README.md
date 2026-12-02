@@ -87,7 +87,7 @@ There are three pieces, and only the first two really matter day to day.
 
 **The Host** is your own computer or server, running [Hermes Agent](https://github.com/NousResearch/hermes-agent) with the [Gots plugin](plugin/README.md) installed. This is where your bots actually live and do their work, and where your files, sessions and history stay. The app is just the window onto it — nothing is copied anywhere else. The plugin is what lets the app see your bot's routines, projects and media.
 
-**The sync server** is optional and only useful if you use more than one device (say a phone and a tablet). It's a small web service, and it does two things: it signs you in with GitHub, and it keeps a copy of your bot list, settings, saved prompts and read marks so a new device can pick them up — the read marks being what clears an item's unread dot on the other devices once you open it. Everything it stores is encrypted on your device before it leaves, and the key never goes with it — so the server holds scrambled data it cannot read. Your messages and your bots' work never touch it at all; those stay on your Host.
+**The sync server** is optional and only useful if you use more than one device (say a phone and a tablet). It's a small web service, and it does two things: it signs you in with GitHub, and it keeps a copy of your bot list, settings, saved prompts and read statuses so a new device can pick them up — a read status being what clears an item's unread dot on the other devices once you open it. Everything it stores is encrypted on your device before it leaves, and the key never goes with it — so the server holds scrambled data it cannot read. Your messages and your bots' work never touch it at all; those stay on your Host.
 
 Skip the sync server entirely and Gots still works on the device you set it up on; the server is what carries your bot list to the next device.
 
@@ -135,7 +135,7 @@ pnpm dev       # Vite dev server on :5173
 
 https://github.com/user-attachments/assets/3afac989-dc10-421e-9e1b-0092dd8d5d91
 
-Your device makes the encryption key, and only your passkey or recovery code can unlock it. Your bot list, settings, saved prompts and read marks are sealed with that key before they leave the device, so the sync server stores data it cannot read. When you link a bot, its host seals the bot's address and API key to a public key from your account, so only your devices can open them.
+Your device makes the encryption key, and only your passkey or recovery code can unlock it. Your bot list, settings, saved prompts and read statuses are sealed with that key before they leave the device, so the sync server stores data it cannot read. When you link a bot, its host seals the bot's address and API key to a public key from your account, so only your devices can open them.
 
 Your chats never pass through the sync server. The chat list lives on your own Hermes host, and the messages come straight from Hermes.
 

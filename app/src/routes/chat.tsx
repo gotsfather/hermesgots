@@ -112,7 +112,7 @@ import { useLiveRun, useLiveSubagents } from "@/lib/waiting"
 import { runFinished } from "@/lib/session-work"
 import { usePoll } from "@/lib/poll"
 import { useCodePane, useRememberOpened } from "@/lib/pane"
-import { markRead } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 import { useDismissChatPushes } from "@/lib/push"
 import { isBackgroundSafeRunActive } from "@/lib/break-reminders"
 import { cn } from "@/lib/utils"
@@ -1036,7 +1036,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   })
   // This device has the chat's thread on screen as of now — its read mark, written when the thread
   // renders and again while new activity lands in front of the reader, which is what clears a row's
-  // dot here and, since the account carries the marks, on the other devices too. Every chat writes
+  // dot here and, since the account carries the read status, on the other devices too. Every chat writes
   // one, not only a coding session: the sidebar's bot row reads the marks of the bot's own threads (ADR
   // 0110). A session's moment is its last activity, which a pull request or a close moves too; a
   // thread's is its last turn.
@@ -1045,7 +1045,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   // The mark rides the activity it has seen, not the wall clock: a re-render with nothing new
   // writes nothing, and the list's dot still clears.
   useEffect(() => {
-    if (seenId && seenAt > 0) markRead(seenId, seenAt)
+    if (seenId && seenAt > 0) acknowledgeRead(seenId, seenAt)
   }, [seenId, seenAt])
 
   const send = async (text: string, attachments: Attachment[] = [], at?: number) => {

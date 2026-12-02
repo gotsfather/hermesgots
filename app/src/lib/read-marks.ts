@@ -1,14 +1,16 @@
 /**
  * The moments this device last rendered each item — a chat's or a session's thread, a mission, a
- * meeting: its **read mark** (GLOSSARY) — held
- * here on this device, and carried to the account so a read on one device clears the dot on the
- * others. Until the account answers (signed out, no key, no sync) they live in this device's storage
- * alone, which is exactly what a mark was before. What a mark means to a row's dot is `isUnread`
- * (session-work.ts, ADR 0056). One subscribe-able snapshot, so a list holding rows re-draws the
- * moment a mark moves.
+ * meeting: its **read mark** (GLOSSARY) — held here on this device and never synced. A mark is the
+ * device's own record of what it had in front of it; the account's **read status** is what travels
+ * (`read-state.ts`, ADR 0185), and a status that lands from another device is written here as a mark
+ * — so a mark is derived from the read status and never the other way round.
+ *
+ * Until an item is read anywhere, this device holds no mark for it, and a screen reads that as
+ * nothing rather than as unread (ADR 0056). One subscribe-able snapshot, so a screen holding rows
+ * re-draws the moment a mark moves.
  */
 
-import { createSignal, createStore } from "@/lib/store"
+import { createStore } from "@/lib/store"
 
 const KEY = "gots:read-marks"
 /** The store only ever grows: the oldest marks drop past this many. */
@@ -32,8 +34,6 @@ const load = (): Record<string, number> => {
 }
 
 const marks = createStore<Record<string, number>>(load())
-/** A mark this device wrote, as against one it took from the account: only the first is news a pass carries. */
-const localWrites = createSignal()
 
 const persist = (next: Record<string, number>) => {
   try {
@@ -44,11 +44,13 @@ const persist = (next: Record<string, number>) => {
 }
 
 /**
- * The item has been rendered on this device as of `at`: what its row's dot measures against, and
- * what has to exist before that dot can show at all. Monotonic — a mark never moves back — and the
- * oldest marks drop once the store is full, so a device that reads everything cannot grow it
- * without bound. An evicted mark reads as never opened: its row loses its dot until the item is
- * opened once more.
+ * This device's mark for one item, as of the moment it was read here — or read anywhere, carried
+ * back by the account's read status. Monotonic — a mark never moves back — and the oldest marks drop
+ * once the store is full, so a device that reads everything cannot grow it without bound. An evicted
+ * mark reads as never opened (ADR 0056).
+ *
+ * The one reporter of a read is `read-state.ts`'s `acknowledgeRead`, which writes this mark as it
+ * writes the account's status. Writing here directly keeps the moment on this device alone.
  */
 export function markRead(itemId: string, at = Date.now()) {
   const current = marks.get()
@@ -61,7 +63,6 @@ export function markRead(itemId: string, at = Date.now()) {
   }
   marks.set(next)
   persist(next)
-  localWrites.notify()
 }
 
 /** A deleted session takes its mark: `deleteConversation` drops it with the row. */
@@ -72,47 +73,17 @@ export function forgetRead(itemId: string) {
   delete next[itemId]
   marks.set(next)
   persist(next)
-  localWrites.notify()
 }
 
 /** This device's mark for one item, for a caller that wants the moment itself. */
 export const readMark = (itemId: string): number | undefined => marks.get()[itemId]
 
-/** Every mark this device holds, as one snapshot: what a sync pass carries to the account. */
+/**
+ * Every mark this device holds, as one snapshot — read once by `read-state.ts` to seed a device's
+ * status from the marks it made before the status existed. It is a read of this device's store and
+ * never a carry of it: no mark leaves the device.
+ */
 export const readMarksSnapshot = (): Record<string, number> => marks.get()
 
-/**
- * Takes the marks the account has and this device has not, as a sync pass's pull: a mark only ever
- * moves forward, so the later of the two is kept for each id — one device reading a chat can never
- * unread it on another. Nothing is written when the account had no news, so a pass that pulled
- * nothing wakes no list. The store keeps its bound here too, since a pull is the other way marks
- * arrive; a mark the bound drops is one this device reads as never opened, exactly as `markRead`'s
- * eviction leaves it.
- */
-export function adoptReadMarks(pulled: Readonly<Record<string, number | undefined>>) {
-  const current = marks.get()
-  let next = current
-  for (const [id, at] of Object.entries(pulled)) {
-    if (!isMark(at) || (current[id] ?? 0) >= at) continue
-    if (next === current) next = { ...current }
-    next[id] = at
-  }
-  if (next === current) return
-  const entries = Object.entries(next)
-  if (entries.length > KEEP) {
-    entries.sort((a, b) => b[1] - a[1])
-    next = Object.fromEntries(entries.slice(0, KEEP))
-  }
-  marks.set(next)
-  persist(next)
-}
-
-/** Re-renders whatever draws the dots when a mark moves. */
+/** Re-renders whatever draws a mark when one moves. */
 export const useReadMarks = marks.use
-
-/**
- * Calls back when this device writes a mark — never when the account's own answer arrives — so the
- * sync pass can carry a read to the other devices. In `sync.ts` and not here, because a mark is a
- * store and the pass is its consumer: this module takes no part in reaching Netlify.
- */
-export const onLocalReadMarks = localWrites.subscribe

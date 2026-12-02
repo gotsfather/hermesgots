@@ -230,12 +230,12 @@ export function lastActivityAt(session: SessionActivity): number {
 }
 
 /**
- * Whether the Code row shows its unread dot: this moment is later than the read mark this device
- * holds, and a session with no mark — never opened on a device whose marks this one has synced, or
- * evicted from a full store — has none to be against and draws no dot at all (ADR 0056).
+ * Whether a row shows its unread dot: this moment is later than the item's read status, and an item
+ * whose status is absent — never read on any of the account's devices — has nothing to be against
+ * and draws no dot at all (ADR 0056, ADR 0185).
  */
-export function isUnread(activity: number, mark: number | undefined): boolean {
-  return mark != null && activity > mark
+export function isUnread(activity: number, read: number | undefined): boolean {
+  return read != null && activity > read
 }
 
 /**

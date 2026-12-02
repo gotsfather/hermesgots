@@ -14,6 +14,7 @@ import { connectionKey, hasServer } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { mediaKeyPrefix } from "@/lib/media-key"
 import { forgetRead } from "@/lib/read-marks"
+import { forgetReadState } from "@/lib/read-state"
 import type { Compaction, ModelChange, ProviderUsage, Skill, Tidied } from "@/lib/hermes"
 import type { PromptEntry } from "@/lib/prompt-library"
 import {
@@ -2523,7 +2524,10 @@ export async function deleteConversation(id: string, { remote = false } = {}) {
     }
     return true
   })
-  if (dropped) forgetRead(id)
+  if (dropped) {
+    forgetRead(id)
+    forgetReadState(id)
+  }
 }
 
 /** The record a room's merge or write answers, as the chat list carries it (ADR 0123). */

@@ -25,7 +25,7 @@ import {
 } from "@/lib/hermes"
 import { useAllLive, useAnyChange, useChanges, useLive } from "@/lib/live"
 import { usePoll } from "@/lib/poll"
-import { useReadMarks } from "@/lib/read-marks"
+import { useReadState } from "@/lib/read-state"
 import { isUnread } from "@/lib/session-work"
 import { createStore } from "@/lib/store"
 
@@ -1316,7 +1316,7 @@ const profileOf = (id: string) =>
  * word when it streams, and a slow timer as the net.
  */
 export function useResearchUnread(active = true): boolean {
-  const marks = useReadMarks()
+  const read = useReadState()
   const state = store.use()
   const profiles = useLiveQuery(listEnabledProfiles, [])
   const live = useAllLive(profiles)
@@ -1332,7 +1332,7 @@ export function useResearchUnread(active = true): boolean {
   return Object.entries(state.lists).some(
     ([profileId, missions]) =>
       enabled.has(profileId) &&
-      missions.some((mission) => isUnread(mission.updatedAt, marks[mission.id])),
+      missions.some((mission) => isUnread(mission.updatedAt, read[mission.id])),
   )
 }
 

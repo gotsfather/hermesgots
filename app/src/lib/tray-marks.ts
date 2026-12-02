@@ -8,7 +8,7 @@ import { liveQuery, type Subscription } from "dexie"
 
 import { db, isReply, newestMessage } from "@/lib/db"
 import { quietly } from "@/lib/report"
-import { markRead } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 import { createStore } from "@/lib/store"
 import {
   drainTrayReads,
@@ -57,7 +57,7 @@ const persistHeld = (next: Holds) => {
  * every mark, and bounded: a hold lasts a day.
  */
 export function readThrough(read: TrayRead, now = Date.now()) {
-  markRead(read.chat, Math.max(read.at, read.through ?? 0))
+  acknowledgeRead(read.chat, Math.max(read.at, read.through ?? 0))
   if (read.through) persistHeld(holdsWith(held.get(), read, now))
 }
 
@@ -121,7 +121,7 @@ export function followHeldReads(): () => void {
           if (!hold) continue
           const answer = heldMark(hold, now, clocks[chat] ?? {})
           if (answer === "release") releaseHeld(chat)
-          else if (answer.mark) markRead(chat, answer.mark)
+          else if (answer.mark) acknowledgeRead(chat, answer.mark)
         }
       },
       error: quietly("following a tray's held reads"),

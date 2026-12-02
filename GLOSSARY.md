@@ -81,8 +81,12 @@ The most recent event a session has seen — a turn ending, its pull request mov
 _Avoid_: updated at, updatedAt, last update
 
 **Read mark**:
-When a device last had a chat, a coding session, a research mission or a meeting rendered on it. It is written on that device and carried to the account, so a read made on one device clears the dot on the others; until the account answers it stays on the device alone. A chat with anything newer than its mark has not been read there — one that has no mark at all is not called unread, so a device that has never opened it draws no dot for it. It is what a Code row's dot measures a session's last activity against, what the Research and Meetings rows measure a mission's or meeting's `updated_at` against, and what the sidebar's bot row measures the bot's own chats against — every chat of its list, never a coding session of that bot's, since that row leads to the bot's list.
+When a device last had a chat, a coding session, a research mission or a meeting in front of it. It stays on that device and is never synced; it is derived from the item's read status, which is what travels (`read-state.ts`, ADR 0185). A mark is monotonic, and the oldest drop once the store is full. No dot reads a mark directly.
 _Avoid_: last seen, read receipt, unread count
+
+**Read status**:
+When an item was last read on any of the account's devices. It is the one fact a dot measures, carried to the account as a sealed document and merged per item with the later moment winning, so an item opened on one device is read on all of them. A device's read marks are derived from it and never travel. An item with no status anywhere is not called unread, so a device that has never opened it draws no dot for it. The Unread pill reads the same status, and each of the sidebar's four main-feature rows — Chat, Code, Research, Meetings — shows news from the items it leads to.
+_Avoid_: last read, seen at, read receipt
 
 **Question**:
 A bot's ask its user must answer before its turn can go on, drawn in place of the composer, and never kept back by work the bot has running. One call may put several, and they are one card: a page per question with arrows between them, the page showing the one the host waits on, because a host asks them one at a time and moves on only as each is answered.

@@ -14,7 +14,7 @@ import { ChatPage } from "@/routes/chat"
 import { chatOnScreen, connectionKey, noteChange } from "@/lib/live"
 import { db } from "@/lib/db"
 import { readLiveRuns } from "@/lib/waiting"
-import { markRead } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 
 import {
   Path,
@@ -167,7 +167,7 @@ test("a session that starts waiting as another stops is listed, with no notifica
 test("a run that ends while the app is open dots the bot's row", async () => {
   await seed()
   // This device has read the chat as of its last turn, so its row starts clear.
-  markRead("chat-run", 4)
+  acknowledgeRead("chat-run", 4)
   let live: Record<string, unknown> = {
     sessions: { "gots-run-1": "running" },
     run_ids: { "gots-run-1": "run-1" },
@@ -189,7 +189,7 @@ test("a run that ends while the app is open dots the bot's row", async () => {
 
 test("a project session's run that ends leaves the bot's row to Code's list (ADR 0110)", async () => {
   await seed()
-  markRead("session-run", 4)
+  acknowledgeRead("session-run", 4)
   let live: Record<string, unknown> = {
     sessions: { "gots-run-2": "running" },
     run_ids: { "gots-run-2": "run-2" },
@@ -221,7 +221,7 @@ test("a project session's run that ends leaves the bot's row to Code's list (ADR
 
 test("a late answer from an older read is not read as a run that ended", async () => {
   await seed()
-  markRead("chat-order", 4)
+  acknowledgeRead("chat-order", 4)
   // The host holds each read until the test lets it go, so the two can land in either order. The
   // shared poll's read is asked first and left before the run began, so it answers "nothing runs";
   // the fresh read asked while it is out sees the run in flight.
@@ -264,7 +264,7 @@ test("a late answer from an older read is not read as a run that ended", async (
 
 test("the chat the reader has open keeps its own clock", async () => {
   await seed()
-  markRead("chat-open", 4)
+  acknowledgeRead("chat-open", 4)
   let live: Record<string, unknown> = {
     sessions: { "gots-open-1": "running" },
     run_ids: { "gots-open-1": "run-1" },

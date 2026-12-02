@@ -17,7 +17,7 @@ import { useAllLive, useAnyChange, useChanges, useLive } from "@/lib/live"
 import { audioType, CHUNK_BYTES, chunkCount, clock, length, stampSeconds } from "@/lib/meeting-text"
 import { usePoll } from "@/lib/poll"
 import { readProjects, useAllProjects } from "@/lib/projects"
-import { useReadMarks } from "@/lib/read-marks"
+import { useReadState } from "@/lib/read-state"
 import { quietly } from "@/lib/report"
 import { isUnread } from "@/lib/session-work"
 import { createStore } from "@/lib/store"
@@ -382,7 +382,7 @@ export function useMeetings() {
  * asks nothing at all, since no row of theirs draws the meeting.
  */
 export function useMeetingsUnread(active = true): boolean {
-  const marks = useReadMarks()
+  const read = useReadState()
   const state = store.use()
   const profiles = useLiveQuery(listEnabledProfiles, [])
   const live = useAllLive(profiles)
@@ -397,7 +397,7 @@ export function useMeetingsUnread(active = true): boolean {
   const enabled = new Set((profiles ?? []).map((bot) => bot.id))
   return Object.entries(state.lists).some(
     ([profileId, meetings]) =>
-      enabled.has(profileId) && meetings.some((one) => isUnread(one.updatedAt, marks[one.id])),
+      enabled.has(profileId) && meetings.some((one) => isUnread(one.updatedAt, read[one.id])),
   )
 }
 

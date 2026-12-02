@@ -4,7 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
 import { db, type Profile } from "@/lib/db"
-import { markRead, readMark } from "@/lib/read-marks"
+import { readMark } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 import { formatRelative } from "@/lib/relative"
 import { ChatPage } from "@/routes/chat"
 import {
@@ -157,8 +158,8 @@ test("a bot with something newer than this device's mark says how many, and dots
     updatedAt: 600,
     changedAt: 4,
   })
-  markRead("dot-thread", 100)
-  markRead("other-thread", 100)
+  acknowledgeRead("dot-thread", 100)
+  acknowledgeRead("other-thread", 100)
   await mount(screen("/"), async () => {
     await until(async () => stateOf(botRow()) === "2 unread", "the row to count both of them")
     assert.equal(dotted(botRow()), true, "a thread read before its last turn is news")
@@ -189,8 +190,8 @@ test("the sidebar's preview and count skip an unstarted chat", async () => {
     updatedAt: minted,
     changedAt: minted,
   })
-  markRead("said-thread", at - 1)
-  markRead("unstarted", 1)
+  acknowledgeRead("said-thread", at - 1)
+  acknowledgeRead("unstarted", 1)
   await mount(screen("/"), async () => {
     await until(
       async () => stateOf(botRow()) === "1 unread",
@@ -220,8 +221,8 @@ test("an archived chat is neither the sidebar's preview of its bot nor part of i
     changedAt: at + 1,
     archived: true,
   })
-  markRead("kept-thread", at - 1)
-  markRead("set-aside", 1)
+  acknowledgeRead("kept-thread", at - 1)
+  acknowledgeRead("set-aside", 1)
   await mount(screen("/"), async () => {
     await until(
       async () => stateOf(botRow()) === "1 unread",
@@ -278,7 +279,7 @@ test("the collapsed rail marks unread on the avatar, where no line says it", asy
   // The rail draws no subtitle, so the avatar's corner is the row's only way to say it has news —
   // and it says it to a reader by the words that carry it (ADR 0151).
   await seed({ id: "rail-thread", at: 500 })
-  markRead("rail-thread", 100)
+  acknowledgeRead("rail-thread", 100)
   await mount(
     <MemoryRouter initialEntries={["/"]}>
       <ConversationList collapsed />
@@ -317,7 +318,7 @@ test("a room its roster seats counts toward the bot's unread", async () => {
     updatedAt: 600,
     changedAt: 600,
   })
-  markRead("room-1", 100)
+  acknowledgeRead("room-1", 100)
   await mount(screen("/"), async () => {
     await until(
       async () => stateOf(botRow()) === "1 unread",
@@ -351,7 +352,7 @@ test("an archived room is counted toward no bot's unread", async () => {
     updatedAt: 600,
     changedAt: 600,
   })
-  markRead("room-set-aside", 100)
+  acknowledgeRead("room-set-aside", 100)
   await mount(screen("/"), async () => {
     await until(async () => stateOf(botRow()) === "Online", "a row with nothing unread on it")
     assert.equal(dotted(botRow()), false, "and no mark")
@@ -360,8 +361,8 @@ test("an archived room is counted toward no bot's unread", async () => {
 
 test("a coding session's news never dots its bot's row", async () => {
   await seed({ id: "session-quiet-thread", at: 2, sessionAt: 500 })
-  markRead("session-quiet-thread", 900)
-  markRead("row-session", 100)
+  acknowledgeRead("session-quiet-thread", 900)
+  acknowledgeRead("row-session", 100)
   await mount(screen("/"), async () => {
     await until(async () => Boolean(botRow()), "the bot's row")
     assert.equal(
@@ -386,7 +387,7 @@ test("a bot never opened on this device draws no dot, as Code's rows don't", asy
 
 test("a bot read up to its newest turn draws no dot", async () => {
   await seed({ id: "read-thread", at: 500 })
-  markRead("read-thread", 900)
+  acknowledgeRead("read-thread", 900)
   await mount(screen("/"), async () => {
     await until(async () => Boolean(botRow()), "the bot's row")
     assert.equal(dotted(botRow()), false, "activity at or behind the mark is read")
@@ -395,7 +396,7 @@ test("a bot read up to its newest turn draws no dot", async () => {
 
 test("opening the thread writes its mark, and the row's dot clears", async () => {
   await seed({ id: "clear-thread", at: 500 })
-  markRead("clear-thread", 100)
+  acknowledgeRead("clear-thread", 100)
   await mount(screen("/", { to: "/c/clear-thread" }), async () => {
     await until(async () => dotted(botRow()), "the dot before the thread is read")
     await click(find("[data-switch]"))

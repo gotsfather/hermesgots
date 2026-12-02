@@ -20,7 +20,7 @@ import { AppShell } from "@/components/app-shell"
 import { foldTurns } from "@/chat-next/fold"
 import { attachmentParts } from "@/lib/attachment-text"
 import { db, saveChatFilter } from "@/lib/db"
-import { markRead } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 import { SideChatsPage } from "@/routes/side-chats"
 import { rowText } from "@/lib/row-text"
 import { NO_MESSAGES, plainLine } from "@/lib/words"
@@ -354,8 +354,8 @@ test(
     ])
     // This device read Main before that word arrived, and has read the side chat since: one dot, on
     // Main's row alone.
-    markRead(MAIN, at - 1)
-    markRead("trip", at)
+    acknowledgeRead(MAIN, at - 1)
+    acknowledgeRead("trip", at)
     await mount(
       <MemoryRouter initialEntries={["/c/trip"]}>
         <Path />

@@ -109,7 +109,7 @@ import { setBackGuard } from "@/lib/native"
 import { useAllProjects } from "@/lib/projects"
 import { useNav } from "@/lib/nav"
 import { useDismissPushes } from "@/lib/push"
-import { markRead } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 import { prefersReducedMotion } from "@/lib/media"
 import { failed } from "@/lib/refusal"
 import {
@@ -989,14 +989,14 @@ export function MeetingPage() {
 
 /**
  * The meeting's read mark: this device has it on screen as of its last write, which is what clears
- * the Meetings row's dot — here and, through the account's marks, on every other device. A meeting
+ * the Meetings row's dot — here and, through the account's read status, on every other device. A meeting
  * the Host is still working on marks itself read again as each step lands, and a topic screen marks
  * the meeting read the same way its own screen does.
  */
 function useMeetingRead(id: string, meeting?: Meeting) {
   const seenAt = meeting?.updatedAt
   useEffect(() => {
-    if (id && seenAt) markRead(id, seenAt)
+    if (id && seenAt) acknowledgeRead(id, seenAt)
   }, [id, seenAt])
 }
 

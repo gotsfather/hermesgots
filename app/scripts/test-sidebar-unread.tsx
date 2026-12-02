@@ -7,8 +7,9 @@
  * seat for Chat; the started, unclosed project sessions for Code; every mission and meeting the bots
  * list for Research and Meetings. It is the same rule and the same clock the rest of the app reads a
  * dot by — the item's own activity (a chat's `updatedAt`, a session's last activity, a mission's or
- * meeting's `updated_at`) against this device's read mark (`isUnread`) — so an item read up to its
- * newest write is no news at all, and one this device has never opened holds no mark to be past.
+ * meeting's `updated_at`) against the account's read status (`isUnread`) — so an item read up to its
+ * newest write is no news at all, and one read nowhere holds no status to be past. The device's read
+ * marks are derived from those statuses and are never carried themselves (ADR 0185).
  *
  * Every case draws the sidebar itself over a seeded device, so the rows are read where a reader
  * reads them: the table's own rows, with nothing else on screen to count.
@@ -22,7 +23,8 @@ import { ConversationList } from "@/components/conversation-list"
 import { MeetingPage } from "@/routes/meetings"
 import { MissionPage } from "@/routes/research"
 import { db, saveAppearance, type Conversation, type Profile } from "@/lib/db"
-import { adoptReadMarks, markRead, readMark } from "@/lib/read-marks"
+import { readMark } from "@/lib/read-marks"
+import { acknowledgeRead, adoptReadState, readAt } from "@/lib/read-state"
 
 import { botProfile, json, missing, mount, seedSettings, until, wordsOf } from "./component-kit.tsx"
 
@@ -156,10 +158,10 @@ const meetingOf = (id: string, updatedAt: number) => ({
   updated_at: updatedAt,
 })
 
-test("a drawn chat newer than this device's mark dots the Chat row", async () => {
+test("a drawn chat newer than its read status dots the Chat row", async () => {
   await reset()
   await db.conversations.put(chatOf({ id: "chat-1", profileId: bot.id }))
-  markRead("chat-1", 100)
+  acknowledgeRead("chat-1", 100)
   await mount(screen(), async () => {
     await until(async () => Boolean(chatRow()), "the Chat row")
     await until(dotted, "the row's mark")
@@ -172,17 +174,17 @@ test("a drawn chat newer than this device's mark dots the Chat row", async () =>
   })
 })
 
-test("a chat read up to its newest turn, never opened here, or never spoken in, draws no dot", async () => {
+test("a chat read up to its newest turn, never read anywhere, or never spoken in, draws no dot", async () => {
   await reset()
   await db.conversations.bulkPut([
     chatOf({ id: "read", profileId: bot.id, updatedAt: 500 }),
-    // A chat this device has never opened holds no mark, so nothing is behind one.
+    // A chat read on no device holds no status, so nothing is behind one.
     chatOf({ id: "unmarked", profileId: bot.id, updatedAt: 600 }),
     // A chat nothing has been said in is no row of the list at all (ADR 0158), so it is no news.
     chatOf({ id: "unstarted", profileId: bot.id, createdAt: 700, updatedAt: 700 }),
   ])
-  markRead("read", 500)
-  markRead("unstarted", 100)
+  acknowledgeRead("read", 500)
+  acknowledgeRead("unstarted", 100)
   await mount(screen(), async () => {
     await until(async () => Boolean(chatRow()), "the Chat row")
     assert.equal(dotted(), false, "activity at or behind the mark is read")
@@ -192,10 +194,10 @@ test("a chat read up to its newest turn, never opened here, or never spoken in, 
 test("reading the chat clears the row's dot", async () => {
   await reset()
   await db.conversations.put(chatOf({ id: "clear", profileId: bot.id }))
-  markRead("clear", 100)
+  acknowledgeRead("clear", 100)
   await mount(screen(), async () => {
     await until(dotted, "the dot before the chat is read")
-    await act(async () => markRead("clear", 500))
+    await act(async () => acknowledgeRead("clear", 500))
     await until(async () => !dotted(), "the dot to clear once the thread is read")
   })
 })
@@ -205,7 +207,7 @@ test("a disabled bot's chat, and a Main, are no news the Chat row carries", asyn
   // leads to; and a Main is no row of the list at all (ADR 0182), whatever arrived in it.
   await reset([{ ...bot, disabled: true }])
   await db.conversations.put(chatOf({ id: "off-bot", profileId: bot.id }))
-  markRead("off-bot", 100)
+  acknowledgeRead("off-bot", 100)
   await mount(screen(), async () => {
     await until(async () => Boolean(chatRow()), "the Chat row")
     assert.equal(dotted(), false, "a disabled bot's chat is drawn nowhere")
@@ -213,7 +215,7 @@ test("a disabled bot's chat, and a Main, are no news the Chat row carries", asyn
 
   await reset()
   await db.conversations.put(chatOf({ id: "main", profileId: bot.id, main: true }))
-  markRead("main", 100)
+  acknowledgeRead("main", 100)
   await mount(screen(), async () => {
     await until(async () => Boolean(chatRow()), "the Chat row")
     assert.equal(dotted(), false, "a Main spends no row of the list")
@@ -225,7 +227,7 @@ test("a run is news while the bar's switch shows runs, and none while it is hidd
   await db.conversations.put(
     chatOf({ id: "run-1", profileId: bot.id, routine: true, line: "A routine ran" }),
   )
-  markRead("run-1", 100)
+  acknowledgeRead("run-1", 100)
   await mount(screen(), async () => {
     await until(dotted, "the dot the run draws while runs are shown")
     await act(async () => saveAppearance({ routineRuns: false }))
@@ -245,13 +247,13 @@ test("a room the list draws is news like a chat", async () => {
     },
     roomNeeds: { at: 500 },
   })
-  markRead("room-1", 100)
+  acknowledgeRead("room-1", 100)
   await mount(screen(), async () => {
     await until(dotted, "the dot a room's news draws")
   })
 })
 
-test("a started session newer than its mark dots the Code row, and reading it clears it", async () => {
+test("a started session newer than its read status dots the Code row, and reading it clears it", async () => {
   await reset()
   await db.conversations.bulkPut([
     chatOf({ id: "sess-1", profileId: bot.id, projectId: "p1", title: "A session" }),
@@ -260,36 +262,36 @@ test("a started session newer than its mark dots the Code row, and reading it cl
     // A session with nothing sent in it is no row of the list at all.
     chatOf({ id: "sess-empty", profileId: bot.id, projectId: "p1", createdAt: 700, updatedAt: 700 }),
   ])
-  markRead("sess-1", 100)
-  markRead("sess-closed", 100)
-  markRead("sess-empty", 100)
+  acknowledgeRead("sess-1", 100)
+  acknowledgeRead("sess-closed", 100)
+  acknowledgeRead("sess-empty", 100)
   await mount(screen(), async () => {
     await until(async () => Boolean(rowOf("/code")), "the Code row")
     await until(async () => dotted("/code"), "the Code row's mark")
-    await act(async () => markRead("sess-1", 500))
+    await act(async () => acknowledgeRead("sess-1", 500))
     await until(async () => !dotted("/code"), "the mark to clear once the session is read")
   })
 })
 
-test("a mission newer than its mark dots the Research row, and a mark clears it", async () => {
+test("a mission newer than its read status dots the Research row, and a read clears it", async () => {
   await reset([researchBot])
-  // The second mission was never opened on this device, so it holds no mark to be past.
+  // The second mission was never opened anywhere, so it holds no status to be past.
   host({ missions: [missionOf("m-1", 500), missionOf("m-unmarked", 600)] })
-  markRead("m-1", 100)
+  acknowledgeRead("m-1", 100)
   await mount(screen(), async () => {
     await until(async () => Boolean(rowOf("/research")), "the Research row")
     await until(async () => dotted("/research"), "the Research row's mark")
-    // A mark written by opening the mission — here or on another device, since the account carries
-    // them — is what clears the row.
-    await act(async () => markRead("m-1", 500))
+    // A status written by opening the mission — here or on another device, since the account
+    // carries it — is what clears the row.
+    await act(async () => acknowledgeRead("m-1", 500))
     await until(async () => !dotted("/research"), "the mark to clear once the mission is read")
   })
 })
 
-test("a meeting newer than its mark dots the Meetings row, and the switch gates the row", async () => {
+test("a meeting newer than its read status dots the Meetings row, and the switch gates the row", async () => {
   await reset([meetingsBot], true)
   host({ meetings: [meetingOf("mt-1", 500)] })
-  markRead("mt-1", 100)
+  acknowledgeRead("mt-1", 100)
   await mount(screen(), async () => {
     await until(async () => Boolean(rowOf("/meetings")), "the Meetings row")
     await until(async () => dotted("/meetings"), "the Meetings row's mark")
@@ -304,7 +306,7 @@ test("a meeting newer than its mark dots the Meetings row, and the switch gates 
   })
 })
 
-test("opening a mission writes its read mark, which is the news the row stops carrying", async () => {
+test("opening a mission reports its read status, which the news the row stops carrying", async () => {
   await reset([researchBot])
   host({ missions: [missionOf("m-1", 500)] })
   await mount(
@@ -314,27 +316,29 @@ test("opening a mission writes its read mark, which is the news the row stops ca
       </Routes>
     </MemoryRouter>,
     async () => {
-      await until(async () => readMark("m-1") === 500, "the mission's read mark")
+      await until(async () => readAt("m-1") === 500, "the mission's read status")
+      assert.equal(readMark("m-1"), 500, "and this device's mark derived from it")
     },
   )
 })
 
-test("a mark the account carries clears the row here, and an older one never moves it back", async () => {
+test("a status the account carries clears the row here, and an older one never moves it back", async () => {
   await reset()
   await db.conversations.put(chatOf({ id: "chat-2", profileId: bot.id }))
-  markRead("chat-2", 100)
+  acknowledgeRead("chat-2", 100)
   await mount(screen(), async () => {
-    await until(async () => dotted(), "the dot before the account's mark")
-    // Another device read the chat: the account's mark is what this row measures, so the dot goes.
-    await act(async () => adoptReadMarks({ "chat-2": 500 }))
-    await until(async () => !dotted(), "the dot to clear on the account's mark")
-    // A mark only moves forward, so a pass that pulled an older one changes nothing.
-    await act(async () => adoptReadMarks({ "chat-2": 200 }))
-    assert.equal(readMark("chat-2"), 500, "the later mark stands")
+    await until(async () => dotted(), "the dot before the account's status")
+    // Another device read the chat: the account's status is what this row measures, so the dot goes.
+    await act(async () => adoptReadState({ "chat-2": 500 }))
+    await until(async () => !dotted(), "the dot to clear on the account's status")
+    assert.equal(readMark("chat-2"), 500, "this device's mark is derived from the status")
+    // A status only moves forward, so a pass that pulled an older one changes nothing.
+    await act(async () => adoptReadState({ "chat-2": 200 }))
+    assert.equal(readAt("chat-2"), 500, "the later status stands")
   })
 })
 
-test("opening a meeting writes its read mark, which is the news the row stops carrying", async () => {
+test("opening a meeting reports its read status, which the news the row stops carrying", async () => {
   await reset([meetingsBot], true)
   host({ meetings: [meetingOf("mt-2", 500)] })
   await mount(
@@ -344,7 +348,8 @@ test("opening a meeting writes its read mark, which is the news the row stops ca
       </Routes>
     </MemoryRouter>,
     async () => {
-      await until(async () => readMark("mt-2") === 500, "the meeting's read mark")
+      await until(async () => readAt("mt-2") === 500, "the meeting's read status")
+      assert.equal(readMark("mt-2"), 500, "and this device's mark derived from it")
     },
   )
 })

@@ -158,6 +158,8 @@ test(
     await seed()
     await mount(screen("/c/c-a"), async () => {
       await until(async () => titles().includes("Alpha"), "the chat's own header")
+      // The lane's own bar is a render of its own: wait for it before reading the lane's chrome.
+      await until(async () => titles().includes("Mainly"), "the lane's bar")
       assert.equal(missing(LANE), false, "the shell keeps the bot's list on screen")
       assert.match(laneClass(), /\bw-103\b/, "at the 412px lane every list of the app's keeps")
       assert.ok(titles().includes("Mainly"), "the lane wears the bot's bar")

@@ -46,7 +46,7 @@ import {
   type Settings,
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
-import { adoptReadMarks, onLocalReadMarks, readMarksSnapshot } from "@/lib/read-marks"
+import { adoptReadState, onLocalReadState, readStateSnapshot } from "@/lib/read-state"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
 import { markResume } from "@/lib/resume-trace"
@@ -70,10 +70,10 @@ import {
 } from "@/lib/vault"
 
 /**
- * Syncs bots, the appearance record, the read marks and the chat list (titles, Hermes session ids and
- * context use, not messages). Bots come from the registry and the sealed `bots` document; the
+ * Syncs bots, the appearance record, the read statuses and the chat list (titles, Hermes session ids
+ * and context use, not messages). Bots come from the registry and the sealed `bots` document; the
  * Appearance fields from the `settings` document, which every device merges on `appearanceAt`; the
- * read marks from the `reads` document, so opening an item clears its dot on every device; each
+ * read statuses from the `reads` document, so opening an item clears its dot on every device; each
  * bot's chat list lives with the Gots plugin on its own Hermes server. Everything sent to Netlify is
  * sealed with the account's data key, and each document's associated data names its owner and slot,
  * so the server can't swap one document for another.
@@ -586,32 +586,30 @@ async function syncPrompts(key: CryptoKey) {
 }
 
 /**
- * The `reads` document: every read mark this device holds, carried to the account so a chat, session,
- * mission or meeting opened here clears its dot on the other devices too. It is a record per item, at
- * the mark itself, so the document merges the way every other one does: a mark only ever moves
- * forward, and two devices reading the same item keep the later moment rather than fighting. Marks
- * are each device's own writes and nothing the Host sees, which is why they are this account document
- * rather than a field on the record a bot carries (`read-marks.ts`).
+ * The `reads` document: the read status of every item this device holds — the moment each chat,
+ * session, mission or meeting was last read on any of the account's devices — so opening one here
+ * clears its dot there too. It is a record per item, at the moment itself, so the document merges the
+ * way every other one does: a status only ever moves forward, and two devices reading the same item
+ * keep the later moment rather than fighting. This is the status the dots read; the device's read
+ * marks are not carried at all (`read-state.ts`, ADR 0185).
  */
-async function localReads(): Promise<Doc<number>> {
+async function localReadState(): Promise<Doc<number>> {
   const doc: Doc<number> = {}
-  for (const [id, at] of Object.entries(readMarksSnapshot())) {
+  for (const [id, at] of Object.entries(readStateSnapshot())) {
     if (at > 0) doc[id] = { at, value: at }
   }
   return doc
 }
 
-async function syncReads(key: CryptoKey) {
+async function syncReadState(key: CryptoKey) {
   try {
-    await syncDoc<number>(key, "reads", localReads, async (pull) => {
-      adoptReadMarks(
-        Object.fromEntries(pull.map(([id, entry]) => [id, entry.value ?? entry.at])),
-      )
+    await syncDoc<number>(key, "reads", localReadState, async (pull) => {
+      adoptReadState(Object.fromEntries(pull.map(([id, entry]) => [id, entry.value ?? entry.at])))
     })
   } catch (error) {
     // A deployment that doesn't know this document yet mustn't take the bots and the chat lists down
-    // with it; the marks this device holds are still the ones its own screens read.
-    noteFailure("Syncing read marks", error)
+    // with it; the statuses this device holds are still what its own dots read.
+    noteFailure("Syncing read statuses", error)
   }
 }
 
@@ -1120,9 +1118,9 @@ async function applyChatList(
 /** The account documents: what every device shares, and the registry that names its bots. */
 async function syncAccountDocs(key: CryptoKey) {
   await ensureInbox(key)
-  // Bots, the appearance switches, the prompt library and the read marks are separate documents, so
-  // they go side by side; the registry read follows, since it wants the inbox key.
-  await Promise.all([syncBots(key), syncAppearance(key), syncPrompts(key), syncReads(key)])
+  // Bots, the appearance switches, the prompt library and the read statuses are separate documents,
+  // so they go side by side; the registry read follows, since it wants the inbox key.
+  await Promise.all([syncBots(key), syncAppearance(key), syncPrompts(key), syncReadState(key)])
   markResume("account-docs-end")
   const added = await pullRegistry()
   markResume("registry-end")
@@ -1208,14 +1206,14 @@ export function wakeSync(): Promise<void> {
 const READ_CARRY_MS = 1_500
 
 /**
- * Carries this device's read marks to the account: one debounced pass whenever a mark is written
+ * Carries this device's read statuses to the account: one debounced pass whenever a read is reported
  * here, so a chat, session, mission or meeting opened on this device clears its dot on the others.
- * A mark the account already holds writes nothing, and a pass that pulled the account's marks
- * schedules nothing, so two devices reading each other's marks settle rather than loop.
+ * A status the account already holds writes nothing, and a pass that pulled the account's statuses
+ * schedules nothing (the pull is not a local write), so two devices settle rather than loop.
  */
-function watchReadMarks() {
+function watchReadState() {
   let timer: number | undefined
-  onLocalReadMarks(() => {
+  onLocalReadState(() => {
     window.clearTimeout(timer)
     timer = window.setTimeout(
       () => void requestSync({ chats: false, account: true }, "full"),
@@ -1230,7 +1228,7 @@ let started = false
 export async function startSync() {
   if (started) return
   started = true
-  watchReadMarks()
+  watchReadState()
   setState({ syncedAt: (await getSettings()).syncedAt })
   const onAccount = async (account: Account) => {
     setState({ account })

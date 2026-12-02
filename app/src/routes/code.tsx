@@ -60,7 +60,7 @@ import {
   type SessionClaim,
   type SessionState,
 } from "@/lib/session-work"
-import { useReadMarks } from "@/lib/read-marks"
+import { useReadState } from "@/lib/read-state"
 import { closedAs, emptyLine, keeps, type CodeFilter } from "@/lib/code-filter"
 import { filterByFuzzy } from "@/lib/fuzzy"
 import { type Sort, type SortKey } from "@/lib/sort"
@@ -158,7 +158,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   const waits = useWaiting()
   const lists = useAllProjects()
   const changes = useAnyChange("projects")
-  const marks = useReadMarks()
+  const read = useReadState()
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
   const wide = useXLarge()
@@ -324,7 +324,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         pane={pane}
         now={listed?.now ?? 0}
         waiting={waits[row.c.hermesSessionId]}
-        mark={marks[row.c.id]}
+        mark={read[row.c.id]}
       />
     </li>
   )
@@ -510,7 +510,7 @@ export function SessionItem({
   /** Why the server says the session waits on the user, if it does. */
   waiting?: WaitingReason
   /**
-   * This device's read mark for the session: newer activity dots the row, and one with no mark
+   * The session's read status: newer activity dots the row, and one read nowhere
    * shows no dot.
    */
   mark?: number

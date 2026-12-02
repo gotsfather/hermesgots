@@ -48,7 +48,7 @@ import { mayHoldArchive } from "@/lib/history-window"
 import { chosenOf, samePick, storedPick } from "@/lib/model-pick"
 import { quietly } from "@/lib/report"
 import { useProjects } from "@/lib/projects"
-import { markRead } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 import { lastActivityAt, runFinished } from "@/lib/session-work"
 import { tell } from "@/lib/tell"
 import { useLiveSubagents } from "@/lib/waiting"
@@ -256,7 +256,7 @@ function NextPills({ chatId, botId, busy }: { chatId: string; botId: string; bus
   const threadId = chat?.id
   const activity = chat ? (session ? lastActivityAt(chat) : chat.updatedAt) : 0
   useEffect(() => {
-    if (threadId && activity > 0) markRead(threadId, activity)
+    if (threadId && activity > 0) acknowledgeRead(threadId, activity)
   }, [threadId, activity])
   if (!chat || !bot) return null
   const todos = (tracked && chat.todos?.items) || []
