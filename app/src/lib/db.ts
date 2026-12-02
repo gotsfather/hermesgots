@@ -600,6 +600,12 @@ export interface ToolEvent {
   /** What the call returned (a preview while streaming). */
   result?: string
   /**
+   * How the call ended is not known yet: the run's stream completed it with an empty preview and
+   * its result is still to come, or the thread's unfinished last turn holds no result row for it — a
+   * held thread opened again is drawn from rows read while it was still under way.
+   */
+  unsettled?: true
+  /**
    * The action the call's arguments named, lower-cased ("list", "ship") — or `spawn` where they set
    * a subagent to work. The transcript parse stamps both, where the arguments are in hand; a live
    * stream stamps only the control words the host's preview names, so a spawn's arrives with the

@@ -48,7 +48,7 @@ export function messagesOf(
     const key = `${turnId(chat, index)}-${live}-${running}`
     const held = drawn.get(turn)
     if (held?.key === key && held.stats === stats) return held.rows
-    const rows = rowsOf(chat, turnId(chat, index), turn, { live, running }, stats)
+    const rows = rowsOf(chat, turnId(chat, index), turn, { live, running, tail }, stats)
     drawn.set(turn, { key, stats, rows })
     return rows
   })
@@ -101,7 +101,7 @@ function rowsOf(
   chat: string,
   id: string,
   turn: Turn,
-  { live, running }: { live: boolean; running: boolean },
+  { live, running, tail }: { live: boolean; running: boolean; tail: boolean },
   stats?: MessageStats,
 ): Message[] {
   const createdAt = turn.at ?? 0
@@ -151,7 +151,7 @@ function rowsOf(
     } else if (part.kind === "tools")
       for (const call of part.calls) {
         think(call.thought)
-        tools.push(toolOf(call, content.length, createdAt, running))
+        tools.push(toolOf(call, content.length, createdAt, running, tail))
       }
     else if (part.kind === "steer")
       steers.push({
@@ -213,7 +213,13 @@ function rowsOf(
 }
 
 /** A call as a tool row: named and worded as the transcript's parse words it, timed where it can be. */
-function toolOf(call: ToolCall, offset: number, turnAt: number, running: boolean): ToolEvent {
+function toolOf(
+  call: ToolCall,
+  offset: number,
+  turnAt: number,
+  running: boolean,
+  tail = false,
+): ToolEvent {
   const args = call.arguments === undefined ? undefined : parseArgs(call.arguments)
   // A streamed call has only the host's preview, which already names what the call is about.
   const described =
@@ -233,6 +239,12 @@ function toolOf(call: ToolCall, offset: number, turnAt: number, running: boolean
     status: call.result === undefined && running ? "running" : "completed",
     startedAt,
     ...(call.result !== undefined || !running ? { endedAt: call.endedAt ?? startedAt } : {}),
+    // Not yet known how it ended: the stream completed it with an empty preview and the result is
+    // still to come — whether or not the turn still runs — or the thread's unfinished last turn holds
+    // no result row for it.
+    ...(call.result === "" || (!running && tail && call.result === undefined)
+      ? { unsettled: true as const }
+      : {}),
     contentOffset: offset,
     ...(action ? { action } : {}),
     ...stats,
