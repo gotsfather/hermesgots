@@ -2101,6 +2101,22 @@ db.version(57).upgrade((tx) =>
 )
 
 /**
+ * v58: the Code list holds no sort. `codeSort` and `codeSortDir` went with the control that wrote
+ * them — the list ranks by last activity and offers nothing else (ADR 0190) — so a device that had
+ * picked Title or Created carries two strings nothing reads: a save re-puts the whole row, so leaving
+ * them there would take them to every device the account holds. No store moves.
+ */
+db.version(58).upgrade((tx) =>
+  tx
+    .table("settings")
+    .filter((row: Record<string, unknown>) => "codeSort" in row || "codeSortDir" in row)
+    .modify((row: Record<string, unknown>) => {
+      delete row.codeSort
+      delete row.codeSortDir
+    }),
+)
+
+/**
  * How many rows of one room's log this device keeps: the page a reader can scroll back through.
  * A room's log lives on its Host and is read by sequence, so a page is what a screen needs and no
  * more — without a bound, every fold and every read mark would pay for the room's whole history.

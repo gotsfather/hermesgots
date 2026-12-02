@@ -647,7 +647,7 @@ function MissionMenu({
 
   return (
     <>
-      <HeaderMenu label="Mission options" className="size-11 rounded-full">
+      <HeaderMenu label="Mission options">
         {made && (
           <>
             <DropdownMenuItem

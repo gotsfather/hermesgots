@@ -98,7 +98,9 @@ export function Screen({
         <div className={cn(COLUMN, "flex min-h-11 items-center gap-3")}>
           {leading}
           <h1 className="text-xl font-semibold tracking-tight">{named ?? title}</h1>
-          {shown && <div className="ml-auto flex min-h-11 shrink-0 items-center">{shown}</div>}
+          {shown && (
+            <div className="ml-auto flex min-h-11 shrink-0 items-center gap-2">{shown}</div>
+          )}
         </div>
         {/* The page's refusal is pinned with the header: a write made at the foot of a long page is
             answered where the reader is looking, not a screenful above them. */}

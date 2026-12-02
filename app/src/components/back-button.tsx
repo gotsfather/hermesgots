@@ -3,6 +3,7 @@ import { Link } from "react-router"
 import type { ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
+import { HEADER_BUTTON } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 
 /**
@@ -30,12 +31,9 @@ export function BackButton({
   floating?: boolean
   icon?: ReactNode
 }) {
-  // One look in both places: a 44px round control with no edge, its frosted ground only where the
-  // header floats over what it scrolls (ADR 0189).
-  const look = cn(
-    "size-11 shrink-0 rounded-full border-0",
-    floating && "bg-background/80 backdrop-blur",
-  )
+  // One look in both places, read off the bar's own token (ADR 0189): a 44px round control with no
+  // edge, and the frosted ground only where the header floats over what it scrolls.
+  const look = cn(HEADER_BUTTON, "shrink-0", !floating && "bg-transparent backdrop-blur-none")
   return (
     <Button
       variant="outline"
