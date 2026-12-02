@@ -5,9 +5,19 @@
 // The join no lower tier reaches: a request through the app's own transport, the buffered write behind
 // it, and the screen's live query drawing it. The component test seeds its rows, so it would pass with
 // the recorder wired to nothing.
-import { addBot, app, assert, environmentNoise, flow, pass } from "./lib.mjs"
+import {
+  addBot,
+  app,
+  assert,
+  environmentNoise,
+  flow,
+  mock,
+  pass,
+  runId,
+  writeTranscript,
+} from "./lib.mjs"
 
-const run = async ({ page, send, lastReply, until, shot }) => {
+const run = async ({ page, send, lastReply, seed, until, shot }) => {
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
   page.on("console", (message) => {
@@ -37,10 +47,15 @@ const run = async ({ page, send, lastReply, until, shot }) => {
   // to it belongs to both and every row carries both.
   await addBot(page, { name: "Ada", messages: [] })
 
-  // A chat the mock knows, so the transcript reads below are answered rather than refused.
+  // A chat the mock knows, so the transcript reads below are answered rather than refused. The flow
+  // seeds it with a session the mock already holds, rather than sending from the app's front door and
+  // reading a session the host has not heard of yet.
+  const session = `e2e-network-log-${runId()}`
+  const chatId = `e2e-network-log-${runId()}`
+  await seed([{ id: chatId, title: "Hello there", hermesSessionId: session }])
+  await writeTranscript(mock, session, [])
+  await page.goto(`${app}/c/${chatId}`)
   await send("hello there")
-  await page.waitForURL("**/c/**", { timeout: 15_000 })
-  const chatId = new URL(page.url()).pathname.split("/").at(-1)
   await until(
     async () => (await lastReply(chatId))?.status === "done",
     20_000,

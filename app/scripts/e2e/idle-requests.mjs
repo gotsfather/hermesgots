@@ -2,18 +2,17 @@
 // the chat's details only now and then. Counts the requests over 65s on the polling mock.
 import { app, assert, flow, pass } from "./lib.mjs"
 
-await flow("idle-requests", async ({ page, send, until }) => {
-  await page.goto(app)
+await flow("idle-requests", async ({ page, send, lastReply, until }) => {
+  // The chat this flow watches is the one its first send makes: New chat's composer, never the app's
+  // front door, which opens a list rather than a chat.
+  await page.goto(`${app}/new-chat`)
   await send("hello there")
   await page.waitForURL("**/c/**", { timeout: 15_000 })
   const chatId = new URL(page.url()).pathname.split("/").at(-1)
+  // chat-next keeps a chat's turns in its own session store (ADR 0110), so the reply is read the way
+  // the thread reads it rather than from the older messages table.
   await until(
-    () =>
-      page.evaluate(async (id) => {
-        const { db } = await import("/src/lib/db.ts")
-        const messages = await db.messages.where("conversationId").equals(id).toArray()
-        return messages.some((m) => m.role === "assistant" && m.status === "done")
-      }, chatId),
+    async () => (await lastReply(chatId))?.status === "done",
     30_000,
     "the reply to finish",
   )

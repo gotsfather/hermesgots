@@ -8,6 +8,10 @@
 // The expectation is derived rather than restated: the reply's words as the thread draws them,
 // through the same rule the row's line is drawn by (`plainLine`, `lib/words.ts`), so the claim is
 // that the row says what the thread says, whatever the host answered.
+//
+// The Side Chat List is **Bot Chat v1**'s screen alone (ADR 0182), so this flow states that layout
+// before it launches rather than leaning on the app's front door: under the new UX a bot's own list
+// is no screen at all, and the app's one Chat list stands in its place.
 import { app, assert, flow, pass } from "./lib.mjs"
 
 const CONTROL = '[data-slot="side-chats-button"]'
@@ -44,6 +48,13 @@ await flow(
         createdAt: Date.now() - 1_000,
       })
     }, MAIN)
+
+    // The list this flow drives is Bot Chat v1's screen alone, so the device is put in v1 before
+    // the launch below; the front door is then the bot's Main, as that layout draws it.
+    await page.evaluate(async () => {
+      const { saveSettings } = await import("/src/lib/db.ts")
+      await saveSettings({ botChatV1: true })
+    })
 
     // A launch lands on the bot's Main, and Main's control opens the Side Chat List above it. A
     // fresh device has said nothing in any chat of the bot's, so the chat the flow starts below is
