@@ -12,11 +12,11 @@ import test from "node:test"
 import { MemoryRouter } from "react-router"
 
 import { AppRoutes } from "@/App"
-import { BOTS, DEFAULT_BOT_ID, botIdOf } from "@/components/bots"
 import { SETUP_COPY } from "@/components/chat/empty-states"
 import { NEW_CHAT_PATH } from "@/lib/chat-layout"
 import { db, getSettings, type Profile } from "@/lib/db"
-import { fakeHost } from "./chat-next-host.ts"
+import { linesFor } from "@/lib/greeting"
+import { anySession } from "./chat-next-host.ts"
 import {
   Nav,
   Path,
@@ -29,6 +29,7 @@ import {
   mount,
   nav,
   path,
+  requests,
   seedChats,
   text,
   type,
@@ -74,10 +75,7 @@ const pane = () => find("[data-blank] .pt-24")
 const face = () => pane()?.querySelector('[role="img"]')?.getAttribute("aria-label") ?? null
 const line = () => wordsOf(pane()?.querySelector("p:last-of-type") ?? null)
 /** The lines a bot says on an empty chat, as the app ships them. */
-const linesOf = (bot: Profile) =>
-  (
-    BOTS.find((one) => one.id === botIdOf(bot.botId)) ?? BOTS.find((one) => one.id === DEFAULT_BOT_ID)!
-  ).lines
+const linesOf = (bot: Profile) => linesFor(bot.botId)
 
 /** A pick from the picker: the pill opens the bots, and the row pressed is the one named. */
 async function pickBot(name: string) {
@@ -94,40 +92,6 @@ const screen = () => (
     <AppRoutes />
   </MemoryRouter>
 )
-
-/**
- * A Hermes that answers for any session: the chat New chat's first send makes takes the session id
- * the app mints, so no case can seed it ahead of time.
- */
-function anySession() {
-  const hosts = new Map<string, ReturnType<typeof fakeHost>>()
-  const hostFor = (session: string) => {
-    let found = hosts.get(session)
-    if (!found) hosts.set(session, (found = fakeHost(session)))
-    return found
-  }
-  const named = (pathname: string) => /\/sessions\/([^/]+)\/?/.exec(pathname)?.[1] ?? undefined
-  const dispatch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const pathname = decodeURIComponent(new URL(String(input)).pathname)
-    // A run names the session it starts in its body, and its own routes name the run alone.
-    const started =
-      pathname === "/v1/runs" && init?.method === "POST"
-        ? (JSON.parse(String(init.body ?? "{}")).session_id as string | undefined)
-        : undefined
-    const host = hostFor(named(pathname) ?? started ?? "")
-    // A host installs itself as the process's fetch when it is made, so the dispatcher goes back.
-    globalThis.fetch = dispatch as typeof fetch
-    return host.handle(input, init)
-  }
-  globalThis.fetch = dispatch as typeof fetch
-  return { hostFor }
-}
-
-/** The thread's own requests, as the chat screen draws them. */
-const requests = () =>
-  findAll('[data-chat-next] [data-message-id$="-u"] [data-slot="bubble-content"]').map(
-    (one) => one.textContent ?? "",
-  )
 
 test("New chat opens on the last bot picked, its face over its composer", async () => {
   await seed([alpha, zeta], zeta.id)

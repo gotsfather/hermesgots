@@ -24,9 +24,9 @@
  * The foot starts New chat on a screen of its own and asks for the rest: New chat lands `/new-chat`,
  * where the bot is picked above the composer and the first send makes the chat (ADR 0185), with the
  * Chat list still behind it and nothing written by the press. New room still asks which bot first over
- * the list. The case that reads that presses each, reads the enabled bots on the room's sheet by their
- * faces and names, and reads the device's own records to prove nothing is made until a bot is picked —
- * and nothing at all by a picker that is dismissed.
+ * the list, so a case of its own presses it, reads the enabled bots on the room's sheet by their faces
+ * and names, and reads the device's own records to prove nothing is made until a bot is picked — and
+ * nothing at all by a picker that is dismissed.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -34,7 +34,7 @@ import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { AppRoutes } from "@/App"
-import { NEW_CHAT_PATH } from "@/lib/chat-layout"
+import { NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
 import { readBotChats, readBotsChats } from "@/lib/chat-rows"
 import { adoptAppearance, db, getSettings, saveSettings, type Conversation } from "@/lib/db"
 import { syncedAppearance } from "@/lib/sync"
@@ -781,17 +781,20 @@ const choiceFaces = () =>
 /** The state a landing screen was handed, read back as the object the app wrote. */
 const landed = () => JSON.parse(find("[data-landed]")?.textContent ?? "null")
 
+/**
+ * The foot's New room, pressed: the menu rises over the foot, and the sheet that asks which bot opens
+ * over the list. The two presses are one move — a pick that starts a room is always this, then a row —
+ * so a case that opens it twice says the move once.
+ */
+async function askForRoom() {
+  await until(async () => Boolean(pick("New room")), "the foot's New room")
+  await click(newMenu())
+  await click(pick("New room"))
+  await until(async () => Boolean(chooser()), "the bots a room can start in")
+}
+
 test("New chat opens the new chat screen", async () => {
   await seed(device())
-  // The two bots on a host of this case's own: a plugin's answer is remembered per connection for the
-  // page, and the device the other cases seed answers without rooms — so this host is what lets the
-  // foot offer New room at all. The bot turned off is neither a row nor a pick.
-  await db.profiles.bulkPut([
-    { ...alpha, ...connection("starting") },
-    { ...beta, ...connection("starting") },
-    gamma,
-  ])
-  globalThis.fetch = roomsHost
   const before = await db.conversations.count()
   await mount(startScreen(), async () => {
     await until(async () => rowIds().length === 4, "every bot's chats and rooms")
@@ -807,15 +810,24 @@ test("New chat opens the new chat screen", async () => {
     assert.ok(missing("[data-bot-chooser]"), "and no bot is asked for before it opens")
     assert.equal(await db.conversations.count(), before, "the press writes nothing")
   })
+})
 
-  // New room still asks which bot first, and opens the room screen with the bot that was picked.
-  const held = await db.conversations.count()
+test("New room asks which bot before it starts one", async () => {
+  await seed(device())
+  // The two bots on a host of this case's own: a plugin's answer is remembered per connection for the
+  // page, and the device the other cases seed answers without rooms — so this host is what lets the
+  // foot offer New room at all. The bot turned off is neither a row nor a pick.
+  await db.profiles.bulkPut([
+    { ...alpha, ...connection("starting") },
+    { ...beta, ...connection("starting") },
+    gamma,
+  ])
+  globalThis.fetch = roomsHost
   await mount(startScreen(), async () => {
-    await until(async () => rowIds().length >= 4, "the list again")
-    await until(async () => Boolean(pick("New room")), "the foot's New room")
-    await click(newMenu())
-    await click(pick("New room"))
-    await until(async () => Boolean(chooser()), "the bots a room can start in")
+    await until(async () => rowIds().length >= 4, "the list")
+    const held = await db.conversations.count()
+
+    await askForRoom()
     assert.deepEqual(
       choices().map((row) => wordsOf(row)),
       ["Alpha", "Beta"],
@@ -837,11 +849,9 @@ test("New chat opens the new chat screen", async () => {
 
     // A pick opens the room screen with that bot — not the one the device was on — and no row is made
     // here, since a room is made by that screen.
-    await click(newMenu())
-    await click(pick("New room"))
-    await until(async () => Boolean(chooser()), "the bots a room can start in")
+    await askForRoom()
     await click(choiceNamed("Beta"))
-    await until(async () => path() === "/new-room", "the room screen the pick opens")
+    await until(async () => path() === NEW_ROOM_PATH, "the room screen the pick opens")
     assert.equal(await db.conversations.count(), held, "a room is made by that screen, not here")
     assert.deepEqual(landed(), { bot: beta.id }, "with the bot picked carried to it")
   })

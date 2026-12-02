@@ -23,7 +23,7 @@ import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
 import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
-import { CHATS_PATH, NEW_CHAT_PATH } from "@/lib/chat-layout"
+import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
 import { CHAT_FILTERS, type BotListRow } from "@/lib/chat-list"
 import {
   DEFAULT_SETTINGS,
@@ -31,7 +31,6 @@ import {
   listEnabledProfiles,
   saveAppearance,
   saveChatFilter,
-  type Profile,
 } from "@/lib/db"
 import { useChatsPane, type FeaturePane } from "@/lib/pane"
 import { quietly } from "@/lib/report"
@@ -93,7 +92,8 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   const filter = useChatFilter(FILTER_KEY, PILLS)
   const navigate = useNavigate()
   // Whether the foot's New room is asking which bot: nothing is written until a bot answers it. New
-  // chat asks nothing here — it is a screen of its own, where the bot is picked above the composer.
+  // chat asks nothing here — the list moves to a screen of its own, where the bot is picked above the
+  // composer.
   const [asking, setAsking] = useState(false)
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
   // the app, not deleted — and the set is read live, so turning one on or off redraws the list.
@@ -109,16 +109,6 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   // of the tails it reads — so the rows arrive with none in them, rather than the screen sifting
   // rows the read had already paid for.
   const answer = useBotRows(bots ?? [], filter, { dropMain: true })
-
-  /**
-   * The bot picked opens the room screen with itself in its state. The sheet is shut first, since the
-   * pick was the answer it wanted; nothing is written here, the room screen makes the room.
-   */
-  const start = (bot: Profile) => {
-    if (!asking) return
-    setAsking(false)
-    navigate("/new-room", { state: { bot: bot.id } })
-  }
 
   // Nothing is drawn until every read has answered: an empty set would say "No chats yet." over a
   // device with chats in it, and the bar's switch would stand before the list it belongs to.
@@ -151,7 +141,12 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         onOpenChange={(open) => {
           if (!open) setAsking(false)
         }}
-        onPick={start}
+        // The bot picked is the answer the sheet asked for: it shuts first, and the room screen opens
+        // with the bot in its state. Nothing is written here — that screen makes the room.
+        onPick={(bot) => {
+          setAsking(false)
+          navigate(NEW_ROOM_PATH, { state: { bot: bot.id } })
+        }}
       />
     </>
   )

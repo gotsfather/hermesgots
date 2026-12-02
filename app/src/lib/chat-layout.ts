@@ -31,6 +31,13 @@ export const CHATS_PATH = "/chat"
  */
 export const NEW_CHAT_PATH = "/new-chat"
 
+/**
+ * New room: the address the room screen is opened at, with the bot it starts in its state — the
+ * screen a pick on a list's New room lands on (`components/room/new-room-screen.tsx`). A pick asks
+ * which bot first, so the bot travels in the state rather than in the address.
+ */
+export const NEW_ROOM_PATH = "/new-room"
+
 export function chatLayout(settings: Pick<Settings, "botChatV1"> | undefined): ChatLayout {
   return settings?.botChatV1 ? "v1" : "chats"
 }

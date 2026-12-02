@@ -52,7 +52,7 @@ export function NewChatScreen({ slot }: { slot: HoldSlot }) {
       leading={lead.leading}
       picker={
         <div className={cn(COLUMN, "pb-2")}>
-          <BotPicker profile={bot} onPick={pick} />
+          <BotPicker profile={bot} options={bots} onPick={pick} />
         </div>
       }
     />

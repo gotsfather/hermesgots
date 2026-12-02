@@ -1280,3 +1280,33 @@ export function fakeHost(
     retireLatest,
   }
 }
+
+/**
+ * A Hermes that answers for any session, made the first time a request names one: a chat the app
+ * makes from a blank surface takes the session id it mints, so no test can seed that session ahead
+ * of time. A run's own route names the run rather than the session, so the id is read from the body
+ * a `POST /v1/runs` carries. `hostFor` is how a case reads the host a chat's session landed on.
+ */
+export function anySession(options: Parameters<typeof fakeHost>[1] = {}) {
+  const hosts = new Map<string, ReturnType<typeof fakeHost>>()
+  const hostFor = (session: string) => {
+    let found = hosts.get(session)
+    if (!found) hosts.set(session, (found = fakeHost(session, options)))
+    return found
+  }
+  const named = (pathname: string) => /\/sessions\/([^/]+)\/?/.exec(pathname)?.[1] ?? undefined
+  const dispatch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const pathname = decodeURIComponent(new URL(String(input)).pathname)
+    // A run names the session it starts in its body, and its own routes name the run alone.
+    const started =
+      pathname === "/v1/runs" && init?.method === "POST"
+        ? (JSON.parse(String(init.body ?? "{}")).session_id as string | undefined)
+        : undefined
+    const host = hostFor(named(pathname) ?? started ?? "")
+    // A host installs itself as the process's fetch when it is made, so the dispatcher goes back.
+    globalThis.fetch = dispatch as typeof fetch
+    return host.handle(input, init)
+  }
+  globalThis.fetch = dispatch as typeof fetch
+  return { hostFor }
+}

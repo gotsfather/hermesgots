@@ -17,6 +17,13 @@ import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBotOptions } from "@/lib/use-bot-options"
 
 /**
+ * What the sheet a room starts from calls itself, and what each of its rows says the press will do:
+ * one word for the title and for the row's own name, since the title is the only other word on the
+ * sheet, so the two cannot word one act two ways.
+ */
+const NEW_ROOM = "New room"
+
+/**
  * Which bot a new chat goes to, as a pill above the composer. The bots are listed by their own names,
  * a picker being read for one someone is looking for rather than for the order they were linked in.
  *
@@ -26,12 +33,20 @@ import { useBotOptions } from "@/lib/use-bot-options"
  */
 export function BotPicker({
   profile,
+  options,
   onPick,
 }: {
   profile: Profile
+  /**
+   * The bots this picker offers, where the screen already holds them — New chat reads them for its
+   * own default. Without it the pill reads the list itself. The read stands either way, a hook not
+   * being askable on a condition; what the prop replaces is the list the rows are drawn from.
+   */
+  options?: Profile[]
   onPick?: (bot: Profile) => void
 }) {
-  const profiles = useBotOptions()
+  const read = useBotOptions()
+  const profiles = options ?? read
   const labels = useBotLabels()
 
   return (
@@ -105,7 +120,7 @@ export function BotChooser({
     <PickSurface
       open={open}
       onOpenChange={onOpenChange}
-      title="New room"
+      title={NEW_ROOM}
       data={{ "data-bot-chooser": "" }}
     >
       {profiles === undefined ? (
@@ -125,7 +140,7 @@ export function BotChooser({
             label: labelOf(labels, option),
             // The row shows the bot's name; the button says what pressing it starts, since the
             // sheet's title is the only other word on it.
-            name: `New room with ${labelOf(labels, option)}`,
+            name: `${NEW_ROOM} with ${labelOf(labels, option)}`,
             leading: <Bot id={option.botId} className="size-6" />,
             data: { "data-bot": option.id },
           }))}
