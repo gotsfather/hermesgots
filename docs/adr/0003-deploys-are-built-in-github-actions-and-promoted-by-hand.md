@@ -89,13 +89,16 @@ nothing on Netlify's side.
   live URL for a publish — read from the Netlify API (`getSite`) rather than assembled from a URL
   variable, since the admin URL is only in the API and the site's primary URL is a custom domain. A
   site the API won't answer for costs the run its links, never the deploy.
-- The website build is not part of a deploy's gate, and was not before this: since ADR 0030 it belongs
-  to pull requests alone, because Netlify builds that site on a merge.
-- The suite is split across two triggers rather than removed. `tests.yml`'s own push trigger covers
+- The website build was not part of a deploy's gate when this was written, and was not before: since
+  ADR 0030 it belonged to pull requests alone, because Netlify built that site on a merge. It is since
+  built and deployed from GitHub Actions itself, gated the same way the app is (ADR 0185).
+- The suite is split across two triggers rather than removed. `tests.yml`'s own push trigger covered
   `plugin/**`, `website/**` and any `.github/**` change except `deploy.yml` — a CI change answers
   every area, so leaving it on this side is what still runs the app gates for one on `main` — and the
   Deploy workflow calls the same suite for `app/**` and `netlify.toml`. A push touching both sides
   runs each gate twice, each run in its own concurrency group (`concurrency_suffix` in `tests.yml`).
+  The website's paths are since owned by its own Deploy workflow's trigger, the way the app's paths
+  are owned by this one (ADR 0185).
 - On an app-only merge the app gates are reported by the Deploy run's call rather than by a Tests run
   of their own, so a required check configured against the standalone run's name has to be checked
   when this first lands.

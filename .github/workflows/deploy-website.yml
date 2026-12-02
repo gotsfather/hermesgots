@@ -1,0 +1,149 @@
+name: Deploy Website
+
+# A merge to main gates and deploys a *candidate*: an unpublished Netlify alias deploy
+# (`--alias candidate`) on the website's own site, which costs none of the team's credits where a
+# production deploy costs 15. Merges publish nothing, so a merge can't move the live site on its
+# own; publishing a candidate is by hand, from the site's deploys page in Netlify's UI — that
+# publishes an existing deploy, so it creates no new one and costs no credits, and unlike the app's
+# (ADR 0003) the website has no sign-in that follows a deploy's URL, so no hand-run publish job
+# exists here.
+# A pull request touching website/** deploys a preview aliased `deploy-preview-<PR number>` and
+# comments the URL on the PR: the previews Netlify's own Git builds used to make, replaced here so
+# the repo stays the site's only builder. Alias deploys are not counted branch deploys, so a preview
+# per pull request carries no plan limit.
+# Netlify's own Git builds are off for this site, as they already are for the app's, which also takes
+# the site's build environment out of the picture: `PUBLIC_COMMUNITY_URL` — what the leaderboard
+# reads at build time — comes from the repository variable of that name, and unset it falls back to
+# the board's marked sample data.
+# `website/dist` is the exact build the Tests workflow's website job gated: uploaded as an artifact
+# there and downloaded again below, so a candidate carries the tested bytes. A preview builds its own
+# copy instead — an artifact cannot cross workflow runs, its gate is the PR's standard Tests run, and
+# storybook.yml already works this way on the app's site.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - ".github/workflows/deploy-website.yml"
+      # tests.yml is deliberately not here — the same reason deploy.yml gives: changing a test
+      # workflow doesn't change the site that ships, and its own push trigger already runs it.
+  pull_request:
+    paths:
+      - "website/**"
+      - ".github/workflows/deploy-website.yml"
+  workflow_dispatch:
+
+# One deploy at a time per kind of run, by ref or PR: a newer run supersedes an older one, which is
+# what keeps an alias current. A cancelled run leaves the previous alias deploy live.
+concurrency:
+  group: deploy-website-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    # The website gate — the same diff-gated job a pull request runs — gates the deploy. The suffix
+    # keeps this call in a concurrency group of its own, clear of the run tests.yml starts itself.
+    name: Tests
+    uses: ./.github/workflows/tests.yml
+    with:
+      concurrency_suffix: -deploy-website
+
+  deploy:
+    name: Deploy the candidate
+    if: github.event_name != 'pull_request'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Download the tested build
+        # Same major as the upload in tests.yml, and as the app-dist handoffs in deploy.yml.
+        uses: actions/download-artifact@v7
+        with:
+          name: website-dist
+          path: website/dist
+
+      - name: Deploy the candidate
+        # Run from website/, so the netlify.toml the CLI reads is this site's own and --dir is
+        # relative to it. No --prod: that is the call Netlify meters, and this is deliberately not a
+        # production deploy — publishing is by hand, from the site's deploys page.
+        working-directory: website
+        run: |
+          npx --yes netlify-cli@27.12.0 deploy \
+            --dir=dist \
+            --alias candidate \
+            --message "${{ github.sha }} $(git log -1 --format='%s')"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_WEBSITE_SITE_ID }}
+
+      - name: What the run made
+        run: .github/scripts/website-deploy-summary.sh candidate
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_WEBSITE_SITE_ID }}
+
+  preview:
+    name: Deploy the preview
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # The comment the run leaves on the pull request, updated in place on every push.
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: website/pnpm-lock.yaml
+
+      - name: Build
+        working-directory: website
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
+          PUBLIC_COMMUNITY_URL: ${{ vars.PUBLIC_COMMUNITY_URL }}
+
+      - name: Deploy the preview
+        working-directory: website
+        run: |
+          npx --yes netlify-cli@27.12.0 deploy \
+            --dir=dist \
+            --alias deploy-preview-${{ github.event.number }} \
+            --message "PR #${PR_NUMBER} at ${HEAD_SHA}: ${PR_TITLE}"
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_WEBSITE_SITE_ID }}
+          # The PR's own head commit and title, through the environment rather than an interpolation
+          # in the command: a title can carry anything, and it is a value, not code.
+          PR_NUMBER: ${{ github.event.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+
+      - name: What the run made, and the comment on the PR
+        run: .github/scripts/website-deploy-summary.sh preview
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_WEBSITE_SITE_ID }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
