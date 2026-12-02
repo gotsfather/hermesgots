@@ -434,23 +434,43 @@ def _fill_library_folder(path: Path, record: Dict[str, Any], project: Any) -> Di
     return record
 
 
+def _narrowed(roots: List[str], chosen: List[str]) -> List[str]:
+    """The project's git folders among ``chosen``, in the project's own order."""
+    kept = [root for root in roots if root in set(chosen)]
+    if not kept:
+        raise ValueError("None of the chosen folders is a repository of this project.")
+    return kept
+
+
 def ensure(
     path: Path,
     hermes_home: Path,
     session_id: str,
-    project_id: Any,
-    task: Any,
-    mode: Any,
+    options: Any,
 ) -> Dict[str, Any]:
-    """The session's workspace: a worktree in each of the project's repos, made the first time (a
-    missing one is made on a later call, so a half-made workspace heals on retry). Doesn't register
-    the cwd."""
+    """The session's workspace: a worktree in each repository it works in, made the first time (a
+    missing one is made on a later call, so a half-made workspace heals on retry). ``options`` names
+    the project, the task, the mode and, optionally, the project's folder paths to work in — every git
+    folder when it names none. Once the session has a record, its own repositories are the set, so a
+    later call never adds one the session did not start with. Doesn't register the cwd."""
+    if not isinstance(options, dict):
+        raise ValueError("options must be an object.")
+    project_id = options.get("project_id")
+    task = options.get("task")
+    mode = options.get("mode")
+    chosen = options.get("repos")
     if not isinstance(project_id, (str, int)) or isinstance(project_id, bool) or not str(project_id).strip():
         raise ValueError("project_id is required.")
     if mode is not None and LEGACY_MODES.get(mode, mode) not in MODES:
         raise ValueError("mode must be accept_edits, auto or plan.")
     if task is not None and not isinstance(task, str):
         raise ValueError("task must be a string.")
+    if chosen is not None:
+        if not isinstance(chosen, list) or not all(
+            isinstance(folder, str) and folder.strip() for folder in chosen
+        ):
+            raise ValueError("repos must be a list of folder paths.")
+        chosen = [os.path.abspath(os.path.expanduser(folder)) for folder in chosen]
     project_id = str(project_id).strip()
     project = _project(hermes_home / "projects.db", project_id)
     record = read(path, session_id)
@@ -462,9 +482,20 @@ def ensure(
 
         if repo_changes.cloning(hermes_home, project_id):
             raise WorkspaceError("A repository is still being added to this project.", 409)
-    roots = _git_folders(project)
-    if not roots:
+    project_roots = _git_folders(project)
+    if not project_roots:
         raise ValueError("This project has no git repository.")
+    # A list is checked against the project even on a later call, so a bad choice is refused the
+    # same way everywhere; only a first call is narrowed by it.
+    picked = _narrowed(project_roots, chosen) if chosen is not None else None
+    if record:
+        roots = [
+            repo["repo_root"]
+            for repo in record.get("repos", [])
+            if repo["repo_root"] in set(project_roots)
+        ]
+    else:
+        roots = picked if picked is not None else project_roots
     existing = {repo["repo_root"]: repo for repo in (record or {}).get("repos", [])}
     if record and all(root in existing and os.path.isdir(existing[root]["path"] or "") for root in roots):
         if mode and mode != record["mode"]:

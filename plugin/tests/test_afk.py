@@ -451,12 +451,24 @@ class StartHarness(AfkHome):
         self.writes.append((method, path, data))
         return {}
 
-    def ensure(self, path: Any, home: Any, session_id: str, project_id: Any, task: Any, mode: Any) -> dict:
-        self.ensured.append((session_id, project_id, task, mode))
-        sessions._upsert(
-            path, session_id, str(project_id), self.record["repos"], mode, self.record["files_dir"]
+    def ensure(self, path: Any, home: Any, session_id: str, options: dict) -> dict:
+        self.ensured.append(
+            (session_id, options.get("project_id"), options.get("task"), options.get("mode"))
         )
-        return {**self.record, "session_id": session_id, "project_id": project_id, "mode": mode}
+        sessions._upsert(
+            path,
+            session_id,
+            str(options.get("project_id")),
+            self.record["repos"],
+            options.get("mode"),
+            self.record["files_dir"],
+        )
+        return {
+            **self.record,
+            "session_id": session_id,
+            "project_id": options.get("project_id"),
+            "mode": options.get("mode"),
+        }
 
     async def post(self, adapter: Any, profile: Any, path: str, body: dict, **kwargs: Any) -> dict:
         self.posted.append({"profile": profile, "path": path, "body": body, **kwargs})
