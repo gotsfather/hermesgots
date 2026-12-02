@@ -127,7 +127,7 @@
       "reason": "not-yet-converted"
     },
     {
-      "file": "routes/projects.tsx",
+      "file": "components/project-row.tsx",
       "function": "cancel",
       "reason": "not-yet-converted"
     },
