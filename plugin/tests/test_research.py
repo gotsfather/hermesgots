@@ -317,6 +317,7 @@ class MissionTest(unittest.TestCase):
         self.claim("Multi-head attention allows the model to jointly attend to information")
         third = self.claim("A passage from a PDF that can't be read.", "https://example.com/a.pdf", lambda _u: None)
         self.assertEqual((third["source"], third["confidence"]), ("s2", "uncertain"))
+        self.assertNotIn("note", third, "only a visit has a diet an unchecked claim could fail to confirm")
 
         self.assertTrue(research.finished_reading(self.path, self.mission["id"], "completed"))
         research._job(self.path, self.mission["id"])
@@ -1285,6 +1286,18 @@ class ResearcherRunTest(unittest.TestCase):
 
     def search(self, session: str, query, tool: str = "web_search"):
         return research.before_tool(tool_name=tool, args={"query": query}, task_id=session, session_id=session)
+
+    def test_every_web_search_a_researcher_makes_is_counted_for_the_mission(self) -> None:
+        self.start()
+        session = f"research-{self.mission['id']}"
+        for query in ("attention is all you need", "attention is all you need", "multi-head attention"):
+            self.assertIsNone(self.search(session, query))
+        self.search(session, "attention", tool="web_extract")
+        self.search("research-someone-else", "attention")
+        found = research.mission(self.path, self.mission["id"])
+        self.assertEqual(found["diagnostics"]["searches"], 3)
+        self.assertEqual(found["diagnostics"]["cap"], research.MAX_CLAIMS)
+        self.assertNotIn("sections", found["diagnostics"])
 
     def test_each_lanes_web_search_queries_are_recorded_capped_and_read_back_with_the_mission(self) -> None:
         self.start_verify()

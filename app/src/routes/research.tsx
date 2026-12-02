@@ -7,6 +7,7 @@ import {
   BookAIcon,
   BookMarkedIcon,
   BookOpenTextIcon,
+  ChartColumnIcon,
   CheckIcon,
   ClipboardCopyIcon,
   FileTextIcon,
@@ -40,6 +41,7 @@ import { itemGroups } from "@/lib/item-groups"
 import { useRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { ReadingStats } from "@/components/reading-stats"
 import {
   Evidence,
   GlossaryCanvas,
@@ -99,6 +101,8 @@ import {
   type MissionType,
   type OutputFormat,
   type Revision,
+  hasReadingStats,
+  pastScope,
 } from "@/lib/research"
 import { tell } from "@/lib/tell"
 import { useNow } from "@/lib/threads"
@@ -543,7 +547,7 @@ export function MissionPage() {
       </div>
     )
 
-  const researching = !["brief", "scope"].includes(mission.stage)
+  const researching = pastScope(mission)
   return researching ? (
     <WorkView mission={mission} onBack={beside ? undefined : leave} />
   ) : (
@@ -622,6 +626,7 @@ function MissionMenu({
   const [confirming, setConfirming] = useState(false)
   const [asking, setAsking] = useState(false)
   const [rewriting, setRewriting] = useState(false)
+  const [statsOpen, setStatsOpen] = useState(false)
   const made = format && mission.formats.includes(format)
   const { reworks } = typeOf(mission.type)
   const canAsk =
@@ -669,6 +674,15 @@ function MissionMenu({
             <DropdownMenuSeparator />
           </>
         )}
+        {hasReadingStats(mission) && (
+          <>
+            <DropdownMenuItem className="min-h-11" onClick={() => setStatsOpen(true)}>
+              <ChartColumnIcon />
+              Reading stats
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {onRevisions && (
           <>
             <DropdownMenuItem className="min-h-11" onClick={onRevisions}>
@@ -708,6 +722,16 @@ function MissionMenu({
           <MissedQuestions mission={mission} onSent={() => setAsking(false)} />
         </PopupContent>
       </Popup>
+      {hasReadingStats(mission) && (
+        <Popup open={statsOpen} onOpenChange={setStatsOpen}>
+          <PopupContent>
+            <PopupHeader>
+              <PopupTitle>Reading stats</PopupTitle>
+            </PopupHeader>
+            <ReadingStats mission={mission} />
+          </PopupContent>
+        </Popup>
+      )}
       <Popup open={rewriting && canRewrite} onOpenChange={setRewriting}>
         <PopupContent initialFocus={false} fixedHeight={PICKER_HEIGHT}>
           <RewritePicker mission={mission} onDone={() => setRewriting(false)} />

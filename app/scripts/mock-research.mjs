@@ -859,8 +859,34 @@ function summary(m) {
   return { ...rest, found, claims: ledger.claims.length }
 }
 
+// The mock runs no searches and refuses no passages, so those counts are made up per claim held.
+const SYNTHETIC_SEARCHES_PER_CLAIM = 1.5
+const SYNTHETIC_CLAIMS_PER_REFUSAL = 6
+const THING_PREFIX = { v: "place", w: "venue", d: "dish", a: "area", h: "hotel" }
+function diagnostics(m) {
+  const claims = m.ledger.claims
+  const supported = claims.filter((c) => c.confidence === "supported").length
+  const out = {
+    searches: Math.ceil(claims.length * SYNTHETIC_SEARCHES_PER_CLAIM),
+    claims: claims.length,
+    cap: m.type === "visit" ? 240 : 120,
+    supported,
+    refused: Math.floor(claims.length / SYNTHETIC_CLAIMS_PER_REFUSAL),
+    unreadable: claims.length - supported,
+  }
+  if (m.type !== "visit" || !m.visit) return out
+  const covers = m.visit.covers ?? []
+  out.sections = Object.fromEntries(covers.map((s) => [s, claims.filter((c) => c.section === s).length]))
+  const places = new Set(claims.map((c) => c.place).filter(Boolean))
+  out.things = Object.fromEntries(
+    Object.values(THING_PREFIX).map((kind) => [kind, [...places].filter((id) => THING_PREFIX[id[0]] === kind).length]),
+  )
+  out.hidden = m.visit.diets?.length ? (m.outputs.visit?.hidden ?? 0) : 0
+  return out
+}
+
 function full(m) {
-  const found = { ...summary(m), ledger: m.ledger, outputs: m.outputs, revisions: m.revisions }
+  const found = { ...summary(m), ledger: m.ledger, outputs: m.outputs, revisions: m.revisions, ...(m.type === "literature" ? {} : { diagnostics: diagnostics(m) }) }
   if (m.type === "compare") return { ...found, decision: decide(m) }
   if (m.type === "verify") return { ...found, verdict: m.outputs.verdict?.verdict ?? null }
   return found

@@ -264,6 +264,8 @@ class LiteratureTest(unittest.TestCase):
         research._job(self.path, mission_id)
         found = research.mission(self.path, mission_id)
         self.assertEqual((found["stage"], found["error"], found["formats"]), ("delivered", None, ["review"]))
+        # No researcher read it, so there is no researcher's reading to count.
+        self.assertNotIn("diagnostics", found)
         # Each query ran once, with the confirmed years and the Scope Gate's preprints.
         self.assertEqual(self.searches, [("sleep working memory", 2018, None, True, None), ("nap recall", 2018, None, True, None)])
 

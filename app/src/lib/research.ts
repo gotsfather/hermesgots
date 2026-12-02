@@ -463,6 +463,34 @@ export const VISIT_SECTIONS: { id: VisitSection; name: string }[] = [
   { id: "stay", name: "Where to stay" },
 ]
 
+/** The kinds of named thing a visit's claims are about, as the reading stats count them. */
+export type ThingKind = "place" | "venue" | "dish" | "area" | "hotel"
+export const THING_KINDS: { id: ThingKind; name: string }[] = [
+  { id: "place", name: "Places to visit" },
+  { id: "venue", name: "Places to eat" },
+  { id: "dish", name: "Dishes" },
+  { id: "area", name: "Areas" },
+  { id: "hotel", name: "Hotels" },
+]
+
+/**
+ * What a mission's reading did, as the plugin counts it, so a thin result can be traced: the
+ * searches, the claims against the ledger's cap and how many stand as supported, the passages
+ * refused, the claims kept on pages that couldn't be read again, and for a visit the claims per section,
+ * the named things and the venues the diet rule hides.
+ */
+export interface Diagnostics {
+  searches: number
+  claims: number
+  cap: number
+  supported: number
+  refused: number
+  unreadable: number
+  sections?: Partial<Record<VisitSection, number>>
+  things?: Partial<Record<ThingKind, number>>
+  hidden?: number
+}
+
 /** Where a place to visit is: in the town, or within reach of it. */
 export type VisitGroup = "city" | "reach"
 export const VISIT_GROUPS: { id: VisitGroup; name: string }[] = [
@@ -761,6 +789,7 @@ export interface Mission {
   visit?: VisitBrief
   /** Only once the mission itself has been read, not from the list. */
   ledger?: Ledger
+  diagnostics?: Diagnostics
   outputs?: Outputs
 }
 
@@ -770,6 +799,19 @@ const text = (value: unknown) => (typeof value === "string" ? value : "")
 const list = (value: unknown) => (Array.isArray(value) ? value : [])
 const spans = (value: unknown) => list(value) as Span[][]
 const STAGES = ["brief", "scope", "reading", "drafting", "reviewing", "delivered"] as const
+
+/** Whether a mission is past its Scope Gate, so a researcher has read (or is reading) for it. */
+export const pastScope = (mission: Mission) => STAGES.indexOf(mission.stage) > STAGES.indexOf("scope")
+
+/**
+ * Whether a mission has stats worth opening: a researcher has read for it. The plugin sends none for
+ * a type it reads itself, so the type needs no test of its own here.
+ */
+export function hasReadingStats(
+  mission: Mission,
+): mission is Mission & { diagnostics: Diagnostics } {
+  return Boolean(mission.diagnostics) && pastScope(mission)
+}
 const FORMAT_IDS = ["guide", "quiz", "glossary", "memo", "verdict", "review", "visit"] as const
 const KIND_IDS: string[] = [...SOURCE_KINDS, ...VISIT_SOURCE_KINDS].map((kind) => kind.id)
 
@@ -843,6 +885,32 @@ function toVerdictOutput(raw: Record<string, unknown>): VerdictOutput | undefine
       checkedAt: Number(raw.checked_at) || 0,
     }
   )
+}
+
+/** A count the plugin sent, or 0 for anything that isn't one: never a word, never below zero. */
+const nonNegative = (value: unknown) => (typeof value === "number" && value >= 0 ? value : 0)
+
+function counts<K extends string>(raw: unknown, keys: readonly K[]) {
+  if (!raw || typeof raw !== "object") return undefined
+  const out: Partial<Record<K, number>> = {}
+  for (const key of keys) if (key in raw) out[key] = nonNegative((raw as Record<string, unknown>)[key])
+  return out
+}
+
+export function toDiagnostics(raw: unknown): Diagnostics | undefined {
+  const d = raw as Record<string, unknown> | null | undefined
+  if (!d || typeof d !== "object") return undefined
+  return {
+    searches: nonNegative(d.searches),
+    claims: nonNegative(d.claims),
+    cap: nonNegative(d.cap),
+    supported: nonNegative(d.supported),
+    refused: nonNegative(d.refused),
+    unreadable: nonNegative(d.unreadable),
+    sections: counts(d.sections, VISIT_SECTIONS.map((s) => s.id)),
+    things: counts(d.things, THING_KINDS.map((k) => k.id)),
+    hidden: d.hidden === undefined ? undefined : nonNegative(d.hidden),
+  }
 }
 
 function toSearches(raw: unknown): Mission["searches"] {
@@ -1211,6 +1279,7 @@ function toMission(raw: Record<string, unknown>, profileId: string): Mission {
       sources: (list(ledger.sources) as Record<string, unknown>[]).map(toSource),
       claims: list(ledger.claims) as Claim[],
     },
+    diagnostics: toDiagnostics(raw.diagnostics),
     outputs: toOutputs(raw.outputs),
   }
 }

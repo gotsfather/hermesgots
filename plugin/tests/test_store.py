@@ -13,7 +13,7 @@ from pathlib import Path
 
 import plugin
 from plugin import builds, canvases, takes
-from plugin.store import SCHEMA_VERSION, connect, db_path
+from plugin.store import READING_COUNTS, SCHEMA_VERSION, connect, db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
 
@@ -532,6 +532,37 @@ class ADeclaredNameNothingCanCall(unittest.TestCase):
             conn.close()
         # And what is left is what the host can grant and the page can call.
         self.assertEqual(canvases.page(path, "c1")["tools"], ["files.search"])
+
+
+class AV92StoreCountsFromZero(unittest.TestCase):
+    def test_a_v92_store_gains_the_research_counts_at_zero_keeping_its_missions(self) -> None:
+        path = db_path(temp_hermes_home(self))
+        connect(path).close()
+        conn = sqlite3.connect(path)
+        try:
+            for column in READING_COUNTS:
+                conn.execute(f"ALTER TABLE research_missions DROP COLUMN {column}")
+            conn.execute(
+                "INSERT INTO research_missions (id, type, input, title, goal, format, audience, depth, outline, "
+                "source_kinds, stage, formats, created_at, updated_at) "
+                "VALUES ('m1', 'visit', 'Hurghada', 'Hurghada', '', 'visit', '', '', '[]', '[]', 'delivered', '[]', 1, 1)"
+            )
+            conn.execute("PRAGMA user_version = 92")
+            conn.commit()
+        finally:
+            conn.close()
+
+        connect(path).close()
+
+        conn = sqlite3.connect(path)
+        try:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            self.assertEqual(
+                conn.execute("SELECT searched, refused, unreadable FROM research_missions WHERE id = 'm1'").fetchone(),
+                (0, 0, 0),
+            )
+        finally:
+            conn.close()
 
 
 if __name__ == "__main__":

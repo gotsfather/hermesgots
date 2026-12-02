@@ -6,6 +6,7 @@ Run: python3 -m unittest plugin.tests.test_visit -v
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import tempfile
 import unittest
@@ -270,11 +271,60 @@ class VisitTest(unittest.TestCase):
         mission_id = self.reading()
         fetched: list = []
         args = claim("centre", "Old town.", "https://egypt.travel/hurghada", "El Dahar is the oldest part of the town.")
-        with mock.patch.object(research, "MAX_CLAIMS", 0):
+        full = dataclasses.replace(research.MISSION_TYPES["visit"], max_claims=0)
+        with mock.patch.dict(research.MISSION_TYPES, {"visit": full}):
             with self.assertRaises(research.ResearchError) as error:
                 research.record(self.path, mission_id, args, fetch=lambda url: fetched.append(url))
         self.assertIn("full", str(error.exception))
         self.assertEqual(fetched, [])
+
+    def test_a_visit_holds_a_bigger_ledger_than_a_guide(self) -> None:
+        self.assertEqual(research.MISSION_TYPES["visit"].max_claims, research.VISIT_MAX_CLAIMS)
+        self.assertGreater(research.VISIT_MAX_CLAIMS, research.MAX_CLAIMS)
+        self.assertEqual(research.MISSION_TYPES["learn"].max_claims, research.MAX_CLAIMS)
+
+    def test_the_researcher_is_told_where_to_start_how_wide_to_search_and_each_sections_target(self) -> None:
+        found = research.mission(self.path, self.reading())
+        prompt = research._visit_prompt(found)
+        self.assertIn("Wikivoyage", research.VISIT_RESEARCHER_INSTRUCTIONS)
+        self.assertIn("limit 10", research.VISIT_RESEARCHER_INSTRUCTIONS)
+        self.assertIn("at least 12 places to eat that meet every diet asked for", prompt)
+        self.assertIn("at least 8 hotels", prompt)
+        self.assertIn(f"The ledger holds {research.VISIT_MAX_CLAIMS} claims.", prompt)
+        other = research.mission(self.path, self.reading(stay_kinds=["rental"], diets=[]))
+        prompt = research._visit_prompt(other)
+        self.assertNotIn("hotels", prompt.split("Targets, by section:")[1].split("\n\n")[0])
+        self.assertNotIn("meet every diet", prompt)
+
+    def test_the_diagnostics_count_what_the_reading_missed(self) -> None:
+        mission_id = self.reading()
+        town, eat = "https://egypt.travel/hurghada", "https://forum.example/eat"
+        self.add(mission_id, claim("centre", "Old town.", town, PAGES[town].split(". ")[0] + ".", "official"))
+        self.add(mission_id, claim("food", "Not halal.", eat, "The Lighthouse is not halal but has great seafood.", "forums", "venue", "The Lighthouse", ["halal"]))
+        answer = research.record(
+            self.path, mission_id,
+            claim("food", "Halal.", "https://blocked.example", "Every dish on the menu here is halal, they told us.", "reviews", "venue", "Blocked Grill", ["halal"]),
+            fetch=lambda url: None,
+        )
+        self.assertEqual(answer["note"], research.UNREADABLE_NOTE)
+        self.assertNotIn("note", self.add(mission_id, claim("food", "Koshari.", "https://guide.example/food", PAGES["https://guide.example/food"], "guides", "dish", "Koshari")))
+        with self.assertRaises(research.ResearchError):
+            self.add(mission_id, claim("food", "Made up.", town, "A passage this page never said."))
+        found = research.mission(self.path, mission_id)
+        self.assertEqual(
+            found["diagnostics"],
+            {
+                "searches": 0, "claims": 4, "cap": research.VISIT_MAX_CLAIMS, "supported": 3,
+                "refused": 1, "unreadable": 1,
+                "sections": {"centre": 1, "places": 0, "food": 3, "stay": 0},
+                "things": {"place": 0, "venue": 2, "dish": 1, "area": 0, "hotel": 0},
+                # The Lighthouse says it isn't halal; Blocked Grill's page couldn't be checked.
+                "hidden": 2,
+            },
+        )
+        research._clear(self.path, mission_id)
+        row = research.mission(self.path, mission_id)
+        self.assertEqual((row["diagnostics"]["refused"], row["diagnostics"]["unreadable"]), (0, 0))
 
     def test_a_visit_needs_a_claim_for_every_point_of_its_plan(self) -> None:
         found = research.mission(self.path, self.reading())

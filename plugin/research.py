@@ -55,7 +55,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import events, model_timeout, push, scholar, tools_common
-from .store import connect, home_of
+from .store import READING_COUNTS, connect, home_of
 
 logger = logging.getLogger(__name__)
 
@@ -168,6 +168,9 @@ MAX_OUTLINE = 12
 MAX_SUGGESTIONS = 3
 MAX_MODEL = 200
 MAX_CLAIMS = 120
+# A visit covers up to four sections, each a list of named things that each take two to four claims
+# (where, what, price, a diet).
+VISIT_MAX_CLAIMS = 2 * MAX_CLAIMS
 MAX_CLAIM = 600
 MIN_SNIPPET = 20
 # What a lane searched is kept for the reader, up to this many queries a lane, each cut this short.
@@ -346,6 +349,9 @@ def mission(path: Path, mission_id: str) -> Optional[Dict[str, Any]]:
             )
         }
         found.update(type_of(found).derived_fields(found))
+        counted = diagnostics(found, row)
+        if counted is not None:
+            found["diagnostics"] = counted
         if type_of(found).keeps_searches:
             found["searches"] = _searches(conn, found)
         found["revisions"] = [
@@ -367,6 +373,38 @@ def mission(path: Path, mission_id: str) -> Optional[Dict[str, Any]]:
         conn.close()
 
 
+def diagnostics(found: Dict[str, Any], row: Any) -> Optional[Dict[str, Any]]:
+    """What the reading did, counted, so a thin result can be traced to its cause: the searches it
+    made, the claims it kept and how many of them stand as supported, the passages refused, the
+    claims kept on a page it couldn't read again, and for a visit the claims per section and the venues
+    the diet rule leaves out. None for a type the plugin reads itself, where no researcher ran."""
+    if type_of(found).read is not None:
+        return None
+    claims = found["ledger"]["claims"]
+    out: Dict[str, Any] = {
+        "searches": row["searched"],
+        "claims": found["claims"],
+        "cap": type_of(found).max_claims,
+        # The diet rule's own test: a claim the researcher marked uncertain was fetched and found,
+        # and still confirms nothing.
+        "supported": sum(1 for claim in claims if claim["confidence"] == "supported"),
+        **{column: row[column] for column in READING_COUNTS if column != "searched"},
+    }
+    if found["type"] == "visit":
+        visit = found.get("visit") or {}
+        covers = visit.get("covers") or []
+        out["sections"] = dict.fromkeys(covers, 0)
+        for claim in claims:
+            if claim.get("section") in out["sections"]:
+                out["sections"][claim["section"]] += 1
+        things = visit_things(found)
+        out["things"] = dict.fromkeys(PLACE_KINDS, 0)
+        for thing in things.values():
+            out["things"][thing["kind"]] += 1
+        out["hidden"] = visit_venues(found, things)[1] if visit.get("diets") else 0
+    return out
+
+
 def _searches(conn: Any, found: Dict[str, Any]) -> Dict[str, List[str]]:
     """Each lane's searches, in the order it made them."""
     rows = conn.execute(
@@ -376,12 +414,16 @@ def _searches(conn: Any, found: Dict[str, Any]) -> Dict[str, List[str]]:
 
 
 def note_search(path: Path, mission_id: str, lane: str, query: Any) -> None:
-    """Keeps a query a lane searched, once, while the lane has room for it, in a type that keeps them."""
-    if not isinstance(query, str) or not query.strip() or not path.exists():
+    """Counts a search a researcher made and, in a type that keeps them, keeps its query once, while
+    the lane has room for it."""
+    if not path.exists():
         return
-    query = query.strip()[:MAX_QUERY]
     conn = _open(path)
     try:
+        _count(conn, mission_id, "searched")
+        if not isinstance(query, str) or not query.strip():
+            return
+        query = query.strip()[:MAX_QUERY]
         row = _row(conn, mission_id)
         if row is None or not MISSION_TYPES[row["type"]].keeps_searches:
             return
@@ -747,7 +789,10 @@ def _clear(path: Path, mission_id: str) -> None:
             conn.execute(f"DELETE FROM {table} WHERE mission_id = ?", (mission_id,))
     finally:
         conn.close()
-    _update(path, mission_id, formats=[], making=None, written=0, pending=None, funnel=None)
+    _update(
+        path, mission_id, formats=[], making=None, written=0, pending=None, funnel=None,
+        **dict.fromkeys(READING_COUNTS, 0),
+    )
 
 
 def make_format(path: Path, mission_id: str, fmt: Any) -> Dict[str, Any]:
@@ -1513,6 +1558,9 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
     conn = _open(path)
     try:
         row = _row(conn, mission_id)
+        held_claims = conn.execute(
+            "SELECT COUNT(*) FROM research_claims WHERE mission_id = ?", (mission_id,)
+        ).fetchone()[0]
     finally:
         conn.close()
     if row is None or row["stage"] != "reading":
@@ -1536,11 +1584,17 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
         "place_kind": None, "place_name": None, "diets": None,
     }
     bearing.update(type_of(row).bearing(row, args))
-    if _claim_count(path, mission_id) >= MAX_CLAIMS:
+    cap = type_of(row).max_claims
+    if held_claims >= cap:
         # Before the page is fetched, so a full ledger costs no download.
-        raise ResearchError(f"The ledger is full ({MAX_CLAIMS} claims). Finish with what you have.")
+        raise ResearchError(f"The ledger is full ({cap} claims). Finish with what you have.")
     held = check_passage((fetch or _fetch_words)(url), snippet)
     if held is False:
+        conn = _open(path)
+        try:
+            _count(conn, mission_id, "refused")
+        finally:
+            conn.close()
         raise ResearchError(
             "That passage isn't on the page. Copy it word for word from the page, or pick another one."
         )
@@ -1553,9 +1607,11 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
         count = conn.execute(
             "SELECT COUNT(*) FROM research_claims WHERE mission_id = ?", (mission_id,)
         ).fetchone()[0]
-        if count >= MAX_CLAIMS:
+        if count >= cap:
             conn.execute("COMMIT")
-            raise ResearchError(f"The ledger is full ({MAX_CLAIMS} claims). Finish with what you have.")
+            raise ResearchError(f"The ledger is full ({cap} claims). Finish with what you have.")
+        if held is None:
+            _count(conn, mission_id, "unreadable")
         source = conn.execute(
             "SELECT id FROM research_sources WHERE mission_id = ? AND url = ?", (mission_id, url)
         ).fetchone()
@@ -1591,17 +1647,26 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
     answer = {"id": claim_id, "source": source_id, "checked": held is True, "confidence": confidence}
     if place_id:
         answer["place"] = place_id
+    if held is None and row["type"] == "visit":
+        # The instructions say what an unchecked claim can't do; this is the moment it happens.
+        answer["note"] = UNREADABLE_NOTE
     return answer
 
 
-def _claim_count(path: Path, mission_id: str) -> int:
-    conn = _open(path)
-    try:
-        return conn.execute(
-            "SELECT COUNT(*) FROM research_claims WHERE mission_id = ?", (mission_id,)
-        ).fetchone()[0]
-    finally:
-        conn.close()
+UNREADABLE_NOTE = (
+    "That page couldn't be read again here (it blocks automated reads or needs JavaScript), so the "
+    "claim is kept unchecked. An unchecked claim never confirms a venue's diet: for that, find the "
+    "same fact on a page that loads without a login, such as the venue's own site or a certifier's list."
+)
+
+
+def _count(conn: Any, mission_id: str, column: str) -> None:
+    """One more of what a mission's diagnostics count, on a connection the caller holds. It moves no
+    change clock: a search or a refusal changes nothing the app draws until a claim lands, and that
+    claim's own event carries the count with it."""
+    if column not in READING_COUNTS:
+        raise ValueError(column)
+    conn.execute(f"UPDATE research_missions SET {column} = {column} + 1 WHERE id = ?", (mission_id,))
 
 
 def _place_id(conn: Any, mission_id: str, kind: Optional[str], name: Optional[str]) -> Optional[str]:
@@ -3522,13 +3587,36 @@ def _written(path: Path, mission_id: str) -> Dict[str, Any]:
     return found
 
 
-VISIT_RESEARCHER_INSTRUCTIONS = """You are the researcher of a Gots visit: a guide to one place for someone about to go there. Your output is the evidence ledger, not the guide: someone else writes from the claims you record, and from nothing else.
-- For each point of the plan, find sources with web_search and read the best ones in full with web_extract.
+VISIT_RESEARCHER_INSTRUCTIONS = """You are the researcher of a Gots visit: a guide to one place for someone about to go there. Your output is the evidence ledger, not the guide: someone else writes from the claims you record, and from nothing else, so a place, venue or hotel you don't record is missing from the guide.
+- Start with the place's Wikivoyage page (its See, Eat and Sleep sections name many places) and its official tourism site; read both in full with web_extract.
+- For each point of the plan, search with web_search, passing limit 10, and read the best pages in full with web_extract. A list article is a good way to find names; then record each one from a page that names it, ideally its own.
 - Call claim_add once for every fact a writer would need: the claim in your own plain words, the page's URL and title, the kind of source, the section it was read for, and the passage that says so copied word for word from the page (one to three whole sentences, no ellipses, no paraphrase). The tool fetches the page and refuses a passage it can't find there; copy it again exactly, or pick another passage.
 - A claim about one named thing also gives place_kind (place, venue, dish, area or hotel) and place, its name, spelled the same way every time: a place to visit, where it is and how far from the town, what it is and its history; a venue, where it is, what it serves and its price; an area to stay in, who it suits; a hotel, its area, its kind and its prices.
-- For a venue, give diet only for the diets the passage itself says it meets. Never infer a diet from a cuisine or a country: a venue nothing confirms is left out of the guide, which is better than a wrong one. Use kind official only for a page the place, venue or hotel publishes itself, or a government, tourist board or certifying body.
+- For a venue, give diet only for the diets the passage itself says it meets. Never infer a diet from a cuisine or a country: a venue nothing confirms is left out of the guide, which is better than a wrong one. A claim_add answer with a note means the page couldn't be read again and the claim is unchecked; an unchecked claim never confirms a diet, so find the same fact on a page that can be read: the venue's own site, a certifying body's list or a local guide. Use kind official only for a page the place, venue or hotel publishes itself, or a government, tourist board or certifying body.
 - Never record a holiday rental listing: for rentals, find the areas to stay in. Mark a claim uncertain when sources disagree or the source is weak.
-- Never use the terminal, write files or ask the user anything. When the plan is covered, reply with one line saying how many claims you recorded."""
+- Never use the terminal, write files or ask the user anything. Stop only when every section has reached its target below, or the ledger is full; then reply with one line saying how many claims you recorded."""
+
+# How many named things each section aims for: a target the researcher works to, not a ceiling, so a
+# run doesn't stop at one venue a point and call the plan covered.
+VISIT_TARGETS = {
+    "centre": "every point of the plan covered by at least two claims",
+    "places": "at least 10 places to visit",
+    "food": "at least 6 dishes and at least 12 places to eat",
+    "stay": "at least 4 areas to stay in",
+}
+VISIT_HOTEL_TARGET = "and at least 8 hotels"
+
+
+def _visit_targets(visit: Dict[str, Any]) -> str:
+    lines = []
+    for section in visit.get("covers") or []:
+        target = VISIT_TARGETS[section]
+        if section == "stay" and "hotel" in (visit.get("stay_kinds") or []):
+            target = f"{target} {VISIT_HOTEL_TARGET}"
+        if section == "food" and visit.get("diets"):
+            target = target.replace("places to eat", "places to eat that meet every diet asked for")
+        lines.append(f"- {section}: {target}")
+    return "\n".join(lines)
 
 
 def _visit_prompt(found: Dict[str, Any]) -> str:
@@ -3539,11 +3627,12 @@ def _visit_prompt(found: Dict[str, Any]) -> str:
         for section in visit.get("covers") or []
     )
     kinds = ", ".join(VISIT_KIND_NAMES[kind] for kind in found["source_kinds"] if kind in VISIT_KIND_NAMES)
-    per_point = max(1, min(6, MAX_CLAIMS // max(1, _plan_points(visit))))
+    per_point = max(1, min(12, VISIT_MAX_CLAIMS // max(1, _plan_points(visit))))
     return (
         f"Mission: {found['title']}\n{visit_brief_text(found)}\nPlan, by section:\n{sections}\n"
-        f"Prefer: {kinds}\n\nRecord up to {per_point} claims per point, and for each place to eat, a "
-        f"claim for every diet it meets."
+        f"Targets, by section:\n{_visit_targets(visit)}\nPrefer: {kinds}\n\n"
+        f"Record up to {per_point} claims per point, and for each place to eat, a claim for every diet "
+        f"it meets. The ledger holds {VISIT_MAX_CLAIMS} claims."
     )
 
 
@@ -4105,6 +4194,8 @@ class MissionType:
     fallback_kind: str = "articles"
     # The Scope Gate's proposal, where it is the type's own rather than a guide's outline.
     plan: Optional[Callable[[Path, Dict[str, Any]], None]] = None
+    # How many claims its ledger holds.
+    max_claims: int = MAX_CLAIMS
 
 
 # What a delivered mission of a type other than Learn & understand is refused.
@@ -4203,6 +4294,7 @@ MISSION_TYPES: Dict[str, MissionType] = {
         kinds=VISIT_KINDS,
         fallback_kind="guides",
         plan=_visit_plan,
+        max_claims=VISIT_MAX_CLAIMS,
     ),
 }
 
