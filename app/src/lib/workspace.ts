@@ -37,6 +37,7 @@ import {
 import { tellClose } from "@/lib/close-reports"
 import { syncNow } from "@/lib/sync"
 import { sessionState, type SessionState } from "@/lib/session-work"
+import { startReposOf } from "@/lib/session-start"
 import { tell } from "@/lib/tell"
 
 /**
@@ -45,6 +46,9 @@ import { tell } from "@/lib/tell"
  * own turn (exact here, invisible elsewhere), and `subagents` how many the host still runs for it.
  */
 export { sessionState, type SessionState }
+
+/** What a session's first workspace call asks for, from the pure rule in `src/lib/session-start.ts`. */
+export { startReposOf }
 
 /**
  * A project session's workspace: the worktrees the Gots plugin made for it on the Hermes host
@@ -149,6 +153,7 @@ export async function ensureSessionWorkspace(
       projectId: conversation.projectId!,
       task,
       mode: sessionMode(conversation.mode),
+      repos: startReposOf(conversation),
     })
     await store(conversationId, workspace)
     return workspace

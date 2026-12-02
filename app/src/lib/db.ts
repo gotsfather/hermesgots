@@ -399,6 +399,12 @@ export interface Conversation {
   /** Permission mode. The plugin holds it live; the user's saved pick also travels in the chat record. */
   mode?: SessionMode
   /**
+   * The project folder paths chosen when the session was started: carried to its first workspace
+   * call and asked for until the host has made a worktree, since the trees it made are the
+   * session's set from then on. Local only; never synced.
+   */
+  startRepos?: string[]
+  /**
    * The session's worktrees (one per repo of the project, all on `branch`), from the plugin, and
    * the line that tells the agent where they are. Local only; no path reaches the UI.
    */
@@ -2567,7 +2573,9 @@ export const NEW_CHAT_TITLE = "New chat"
 
 export async function createConversation(
   profileId: string,
-  fields: Partial<Pick<Conversation, "title" | "projectId" | "mode" | "modelChoice">> = {},
+  fields: Partial<
+    Pick<Conversation, "title" | "projectId" | "mode" | "modelChoice" | "startRepos">
+  > = {},
 ): Promise<Conversation> {
   const now = Date.now()
   const conversation: Conversation = {
