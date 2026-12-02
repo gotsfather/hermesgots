@@ -45,12 +45,16 @@ permissions:
 
 jobs:
   tests:
-    # The website gate — the same diff-gated job a pull request runs — gates the deploy. The suffix
+    # The website gate — the same diff-gated website build job a pull request runs — gates the
+    # deploy, narrowed to the website area so this run never carries the app's gates. The suffix
     # keeps this call in a concurrency group of its own, clear of the run tests.yml starts itself.
     name: Tests
     uses: ./.github/workflows/tests.yml
     with:
       concurrency_suffix: -deploy-website
+      # This deploy ships the website, so this is the one area it gates — the app's gates belong to
+      # deploy.yml's call, and a pull request still runs every area a diff touches.
+      areas: website
 
   deploy:
     name: Deploy the candidate

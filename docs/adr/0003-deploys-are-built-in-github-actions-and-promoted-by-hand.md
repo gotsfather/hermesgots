@@ -95,8 +95,9 @@ nothing on Netlify's side.
 - The suite is split across two triggers rather than removed. `tests.yml`'s own push trigger covered
   `plugin/**`, `website/**` and any `.github/**` change except `deploy.yml` — a CI change answers
   every area, so leaving it on this side is what still runs the app gates for one on `main` — and the
-  Deploy workflow calls the same suite for `app/**` and `netlify.toml`. A push touching both sides
-  runs each gate twice, each run in its own concurrency group (`concurrency_suffix` in `tests.yml`).
+  Deploy workflow calls the same suite for `app/**` and `netlify.toml`, naming the app area
+  (`areas: app`) so a merge runs the app gates alone. A push touching both sides runs each gate twice,
+  each run in its own concurrency group (`concurrency_suffix` in `tests.yml`).
   The website's paths are since owned by its own Deploy workflow's trigger, the way the app's paths
   are owned by this one (ADR 0185).
 - On an app-only merge the app gates are reported by the Deploy run's call rather than by a Tests run

@@ -2,7 +2,7 @@ name: Deploy App
 
 # The app's deploy, one of the two a push to main can start: this one owns `app/**` and
 # `netlify.toml`, and Deploy Website (`deploy-website.yml`) owns `website/**` — neither runs for the
-# other's paths, and each calls the Tests workflow as its gate.
+# other's paths, and each calls the Tests workflow for only its own area (`areas:` in the call).
 # A merge to main gates and deploys a *candidate*: an unpublished Netlify branch deploy aliased
 # `candidate`, which costs none of the team's credits where a production deploy costs 15. Merges
 # publish nothing, so a merge can't reach users on its own.
@@ -49,6 +49,9 @@ jobs:
     uses: ./.github/workflows/tests.yml
     with:
       concurrency_suffix: -deploy
+      # This deploy ships the app, so this is the one area it gates; the website's own deploy gates
+      # the website (deploy-website.yml), and a pull request still runs every area a diff touches.
+      areas: app
 
   deploy:
     name: Deploy to Netlify
