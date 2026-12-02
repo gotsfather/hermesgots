@@ -143,6 +143,26 @@ export function servePinnedCanvases(canvases: readonly unknown[] = [PINNED_CANVA
     answer(new URL(String(input instanceof Request ? input.url : input)))) as unknown as typeof fetch
 }
 
+/**
+ * A host that answers nothing until the case lets it, then answers every read it is holding. A fetch
+ * that never settles is what a bot that hasn't answered looks like to the app; the cue is how a case
+ * puts the answer in after asserting nothing had landed — and how the sweep it started is finished
+ * rather than left standing in front of every read after it.
+ */
+export function serveOnCue(answer: (url: URL) => Response) {
+  const held: Array<() => void> = []
+  let open = false
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    await new Promise<void>((done) => (open ? done() : held.push(done)))
+    return answer(new URL(String(input)))
+  }) as unknown as typeof fetch
+  return async () => {
+    open = true
+    for (const done of held.splice(0)) done()
+    await settle()
+  }
+}
+
 /** The wake run's own input, as the plugin posts it: the pinned header, the result, core's footer. */
 export const wakePromptText = (body = "A finding") =>
   `${WAKE_PROMPT_HEADER}child-1]\n${body}\n\n${WAKE_PROMPT_FOOTER} to keep you going]`

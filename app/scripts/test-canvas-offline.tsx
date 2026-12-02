@@ -32,14 +32,15 @@ import {
   refreshCanvas,
   refreshCanvases,
   undoCanvas,
+  useCanvasRecord,
   writeCanvasData,
   type Canvas,
   type CanvasRecord,
 } from "@/lib/canvases"
 import { connectionKey } from "@/lib/connection"
-import { holdLive } from "@/lib/live"
+import { holdLive, noteChange } from "@/lib/live"
 import { db, deleteProfile, updateProfile } from "@/lib/db"
-import { CanvasPage, CanvasView } from "@/routes/canvas"
+import { CanvasEdit, CanvasPage, CanvasView } from "@/routes/canvas"
 
 import {
   atWidth,
@@ -51,11 +52,13 @@ import {
   mount,
   pinnedHost,
   seedSettings,
+  serveOnCue,
   settle,
   text,
   until,
   withNotes,
   withToasts,
+  wordsOf,
 } from "./component-kit.tsx"
 
 const PAGE = `<!doctype html>
@@ -88,7 +91,7 @@ const KEPT = {
 }
 
 /** The bot, its canvas's chat, and no copy left over from another case. */
-async function seedCanvasChat(name: string) {
+async function seedCanvasChat(name: string, id = KEPT.id) {
   await seedSettings()
   await db.profiles.clear()
   await db.profiles.put(botProfile(name))
@@ -107,7 +110,7 @@ async function seedCanvasChat(name: string) {
     createdAt: 1,
     updatedAt: 2,
     changedAt: 2,
-    canvasId: KEPT.id,
+    canvasId: id,
   })
   return (await db.profiles.get("bot-1"))!
 }
@@ -227,6 +230,15 @@ const screenFor = (id: string) => (
 
 const screen = screenFor(KEPT.id)
 
+/** The canvas's own page on its phone: the screen that says a record is still being read. */
+const editFor = (id: string) => (
+  <MemoryRouter initialEntries={[`/canvas/${id}/edit`]}>
+    <Routes>
+      <Route path="/canvas/:id/edit" element={<CanvasEdit />} />
+    </Routes>
+  </MemoryRouter>
+)
+
 const drawn = () => find("iframe[data-canvas-frame]")?.getAttribute("srcdoc") ?? ""
 
 /** The page's own half, stood in for: what the app posts back is what the page would have settled on. */
@@ -301,26 +313,6 @@ async function seedKeptList(id: string, rows: CanvasRecord[]) {
   return bot
 }
 
-/**
- * A host that answers nothing until the case lets it, then answers every read it is holding. A fetch
- * that never settles is what a bot that hasn't answered looks like to the app; the cue is how a case
- * puts the answer in after asserting nothing had landed — and how the sweep it started is finished
- * rather than left standing in front of every read after it.
- */
-function serveOnCue(answer: (url: URL) => Response) {
-  const held: Array<() => void> = []
-  let open = false
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    await new Promise<void>((done) => (open ? done() : held.push(done)))
-    return answer(new URL(String(input)))
-  }) as unknown as typeof fetch
-  return async () => {
-    open = true
-    for (const done of held.splice(0)) done()
-    await settle()
-  }
-}
-
 /** The app as a tablet draws it: the shell and its sidebar, which draws the pins, and Canvas's screens. */
 const shell = (entries: string[]) => (
   <MemoryRouter initialEntries={entries}>
@@ -346,15 +338,14 @@ test(
     // canvases, and the empty answer it is waiting for is what lets it say so.
     await seedKeptList("canvas-copy-empty", [])
     const answer = serveOnCue(pinnedHost([]))
-    const words = () => document.body.textContent ?? ""
     await mount(shell(["/canvas"]), async () => {
       try {
-        await until(() => words().includes("Loading…"), "the list to wait for its first answer")
-        assert.doesNotMatch(words(), /No canvases yet/, "and to claim nothing before it has one")
+        await until(() => text().includes("Loading…"), "the list to wait for its first answer")
+        assert.doesNotMatch(text(), /No canvases yet/, "and to claim nothing before it has one")
       } finally {
         await answer()
       }
-      await until(() => words().includes("No canvases yet."), "the empty answer to land")
+      await until(() => text().includes("No canvases yet."), "the empty answer to land")
     })
   }),
 )
@@ -385,8 +376,8 @@ test(
     // The page this device holds is on screen before the bot answers, and nothing over it says it is
     // being read: the read that is still out is marked in the head instead, once it is slow enough to
     // be worth saying.
-    const id = "c-kept-syncing"
-    await seedKeptCopy("canvas-syncing-kept", id, { ...KEPT, id })
+    const id = "c-kept-reading"
+    await seedKeptCopy("canvas-reading-kept", id, { ...KEPT, id })
     const answer = serveOnCue(pinnedHost([]))
     await mount(screenFor(id), async () => {
       try {
@@ -397,7 +388,7 @@ test(
           "the pane says no loading words over a page it draws",
         )
         await until(
-          () => Boolean(find("[data-canvas-syncing]")),
+          () => Boolean(find("[data-canvas-reading]")),
           "the head to mark the read that is still out",
         )
       } finally {
@@ -413,7 +404,7 @@ test(
     // A record this device kept names a canvas whose page it never held: the pane waits with
     // "Loading…" rather than saying it is reading words of its own.
     const id = "c-no-page"
-    await seedKeptCopy("canvas-syncing-empty", id, recordOf({ ...KEPT, id }))
+    await seedKeptCopy("canvas-reading-empty", id, recordOf({ ...KEPT, id }))
     const answer = serveOnCue(pinnedHost([]))
     await mount(screenFor(id), async () => {
       try {
@@ -421,7 +412,11 @@ test(
           () => (find("[data-canvas-page]")?.textContent ?? "").includes("Loading…"),
           "the pane to say Loading…",
         )
-        assert.doesNotMatch(text(), /Reading the canvas…/, "and never the words it used to")
+        assert.equal(
+          wordsOf(find("[data-canvas-page]")),
+          "Loading…",
+          "the pane's line is the loading words, and nothing else",
+        )
       } finally {
         await answer()
       }
@@ -430,18 +425,157 @@ test(
 )
 
 test(
+  "the edit screen marks only its own canvas's read, never another bot's list",
+  atWidth(390, async () => {
+    // A sweep is every bot's list, and a bot whose list is slow is no read of a canvas another bot
+    // answered at once: the record is drawn, its own GET has landed, and there is nothing to say.
+    const id = "c-mark-own-read"
+    await seedSettings()
+    await db.profiles.clear()
+    await db.conversations.clear()
+    await db.canvasCache.clear()
+    const here = botProfile("canvas-mark-own")
+    const away = botProfile("canvas-mark-other", { id: "bot-2", botId: "bot-2" })
+    await db.profiles.bulkPut([here, away])
+    await db.canvasCache.put({
+      key: canvasListKey(here),
+      connection: connectionKey(here),
+      canvases: [recordOf({ ...KEPT, id })],
+    })
+    await db.canvasCache.put({
+      key: canvasCacheKey(here, id),
+      connection: connectionKey(here),
+      canvasId: id,
+      canvas: { ...KEPT, id },
+    })
+    let slowLists = 0
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+      if (url.pathname.endsWith("/canvases")) {
+        if (!url.host.startsWith("canvas-mark-other"))
+          return json({ object: "gots.canvases", canvases: [{ ...hostAnswer(), id }] })
+        slowLists += 1
+        await new Promise((done) => setTimeout(done, 1_500))
+        return json({ object: "gots.canvases", canvases: [] })
+      }
+      if (/\/canvases\/[^/]+$/.test(url.pathname))
+        return json({ object: "gots.canvas", canvas: { ...hostAnswer(), id } })
+      return json({ error: { message: "no route" } }, 404)
+    }) as unknown as typeof fetch
+    await mount(editFor(id), async () => {
+      await until(() => Boolean(find("[data-canvas-options-open]")), "the record to draw")
+      // The open's own sweep is out, and it is this canvas's read: nothing here names its bot until
+      // it answers. It is marked, and settles when the other bot's slow list does — which is also
+      // when this device first knows the bot holding the canvas.
+      await until(() => Boolean(find("[data-canvas-reading]")), "the open's read to be marked")
+      await until(() => !find("[data-canvas-reading]"), "the open's sweep to settle", 8_000)
+      // A canvas change on this canvas's own bot: its list answers at once, and the other bot's is
+      // still out when the mark's delay passes.
+      await act(async () => noteChange(connectionKey(here), "canvas"))
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 700))
+      })
+      assert.equal(
+        find("[data-canvas-reading]"),
+        null,
+        "no mark: this canvas's own read answered at once",
+      )
+      // The sweep finishes before the screen is taken down, so no later case inherits its writes.
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 1_200))
+      })
+      await settle()
+      assert.ok(slowLists > 1, "a second sweep went out, and its other bot was what a mark would be")
+    })
+  }),
+)
+
+test(
+  "the mark stays while a second read of the canvas is out",
+  atWidth(390, async () => {
+    // A poll and an Undo can be out at once, and one of them settling says nothing about the other:
+    // the head owes a mark until the last read of the canvas is in, not until the first one is.
+    const id = "c-two-reads"
+    await seedKeptCopy("canvas-two-reads", id, { ...KEPT, id })
+    let holding = false
+    let undoAsked = false
+    let releaseGet: () => void = () => {}
+    let releaseUndo: () => void = () => {}
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+      if (url.pathname.endsWith("/undo")) {
+        undoAsked = true
+        // The Undo writes the version before the one drawn (ADR 0177): its own read of the canvas.
+        if (holding) await new Promise<void>((done) => (releaseUndo = done))
+        return json({ object: "gots.canvas", canvas: { ...hostAnswer([DOC], { version: 2, at: 9 }), id } })
+      }
+      if (/\/canvases\/[^/]+$/.test(url.pathname)) {
+        if (holding) await new Promise<void>((done) => (releaseGet = done))
+        return json({ object: "gots.canvas", canvas: { ...hostAnswer(), id } })
+      }
+      if (url.pathname.endsWith("/canvases"))
+        return json({ object: "gots.canvases", canvases: [{ ...hostAnswer(), id }] })
+      return json({ error: { message: "no route" } }, 404)
+    }) as unknown as typeof fetch
+    await mount(canvases(`/canvas/${id}`), async () => {
+      await until(() => Boolean(find("iframe[data-canvas-frame]")), "the kept page to draw")
+      await settle()
+      holding = true
+      const slow = refreshCanvas(id)
+      const undo = undoCanvas(id)
+      slow.catch(() => undefined)
+      undo.catch(() => undefined)
+      await until(() => Boolean(find("[data-canvas-reading]")), "the head to mark the reads")
+      await until(() => undoAsked, "the Undo's read to be out")
+      // The poll answers; the Undo is still waiting on its host.
+      await act(async () => {
+        releaseGet()
+        await slow
+      })
+      await settle()
+      assert.ok(find("[data-canvas-reading]"), "still marked: the Undo's own read is out")
+      await act(async () => {
+        releaseUndo()
+        await undo
+      })
+      await until(() => !find("[data-canvas-reading]"), "the mark to go with the last read")
+    })
+  }),
+)
+
+test(
   "a read that answers at once shows no mark",
   atWidth(390, async () => {
     // The head's mark is for a read that is genuinely slow: one that lands at once must not flash,
-    // and must not be left behind once the delay it would have taken has passed.
-    await seedCanvasChat("canvas-syncing-fast")
+    // not even for the moment before its delay would have shown it. Waiting out the delay only says
+    // none is standing at the end — a mark added and taken away again looks the same — so every node
+    // the head gains is watched from before the screen is mounted.
+    await seedCanvasChat("canvas-reading-fast")
     serveCanvases({ docs: [DOC], calls: [] })
-    await mount(screen, async () => {
-      await until(() => drawn().includes("<h1>Tip</h1>"), "the answered page to draw")
-      assert.ok(!find("[data-canvas-syncing]"), "no mark while the answer is landing")
-      await new Promise((done) => setTimeout(done, 600))
-      assert.ok(!find("[data-canvas-syncing]"), "and none left behind once the delay has passed")
-    })
+    const marks: string[] = []
+    const look = (records: MutationRecord[]) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node instanceof Element && node.closest("[data-canvas-reading]"))
+            marks.push(node.outerHTML)
+    }
+    const watch = new MutationObserver(look)
+    watch.observe(document.body, { childList: true, subtree: true })
+    try {
+      await mount(screen, async () => {
+        await until(() => drawn().includes("<h1>Tip</h1>"), "the answered page to draw")
+        await act(async () => {
+          await new Promise((done) => setTimeout(done, 600))
+        })
+        assert.deepEqual(marks, [], "no mark was ever added for a read that answered at once")
+        assert.ok(!find("[data-canvas-reading]"), "and none is left standing")
+      })
+    } finally {
+      look(watch.takeRecords())
+      watch.disconnect()
+    }
   }),
 )
 
@@ -928,6 +1062,55 @@ test(
   }),
 )
 
+test(
+  "a list answer this device can't read is no list at all",
+  atWidth(390, async () => {
+    // A plugin that answers `/canvases` with something that isn't a list of them has not said its bot
+    // holds none: read as an empty list it would call every canvas it draws deleted, and forget the
+    // copies of all of them. It is a bot that didn't answer, and the rows stay.
+    const id = "c-unreadable-list"
+    const bot = await seedKeptList("canvas-unreadable-list", [{ ...recordOf(KEPT), id }])
+    const host = { broken: false }
+    const raw = { ...hostAnswer(), id }
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+      if (url.pathname.endsWith("/canvases"))
+        return host.broken
+          ? // The route's rows under a name this build doesn't read: a shape, not a list.
+            json({ object: "gots.canvases", items: [raw] })
+          : json({ object: "gots.canvases", canvases: [raw] })
+      if (/\/canvases\/[^/]+$/.test(url.pathname))
+        return json({ object: "gots.canvas", canvas: raw })
+      return json({ error: { message: "no route" } }, 404)
+    }) as unknown as typeof fetch
+    await withToasts(async (said) => {
+      await mount(
+        <MemoryRouter initialEntries={["/canvas"]}>
+          <Routes>
+            <Route path="/canvas" element={<CanvasPage />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(() => text().includes(KEPT.title), "the canvas's tile")
+          host.broken = true
+          await act(() => refreshCanvases())
+          await settle()
+          assert.match(text(), new RegExp(KEPT.title), "the tile the answer didn't name is still drawn")
+          assert.match(text(), /didn't answer/, "and the bot is said to be away")
+          assert.doesNotMatch(text(), /No canvases yet\./, "not a bot that holds none")
+          assert.deepEqual(
+            (await cachedList(bot)).map((row) => row.id),
+            [id],
+            "and the copy it was drawn from is kept",
+          )
+          assert.deepEqual(said, [], "nothing is said of a bot whose answer couldn't be read")
+        },
+      )
+    })
+  }),
+)
+
 test("a copy is never replaced by an older one", async () => {
   // A read and a write's answer can land in either order: the row keeps the newer copy, so a device
   // reopened with the host away draws the page and the data the app last had, not an older pair.
@@ -1258,6 +1441,39 @@ test(
 )
 
 test(
+  "a canvas no bot holds says it is gone, not that another device deleted it",
+  atWidth(390, async () => {
+    // A read's 404 says the canvas is not the host's, and says nothing about how it left: a stale
+    // link to one no bot holds is the GONE sentence, with no cause named and nothing said out loud.
+    // Only a sweep whose answer leaves out a canvas this device was drawing has that other reason.
+    const id = "c-gone-with-no-cause"
+    await seedKeptCopy("canvas-gone-with-no-cause", id, { ...KEPT, id })
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+      if (url.pathname.endsWith("/canvases"))
+        return json({ object: "gots.canvases", canvases: [] })
+      return json({ error: { message: "no such canvas" } }, 404)
+    }) as unknown as typeof fetch
+    await withToasts(async (said) => {
+      await mount(canvases(`/canvas/${id}`), async () => {
+        // The read lands on a canvas that isn't the host's: the page it drew goes with it, and what
+        // the screen says is what the store called it.
+        await until(() => !find("iframe[data-canvas-frame]"), "the kept page to go")
+        await settle()
+        assert.match(
+          find("[data-canvas-page]")?.textContent ?? "",
+          /This canvas is gone\./,
+          "the GONE sentence, with no cause named",
+        )
+        assert.deepEqual(said, [], "nothing is said of a canvas that is simply gone")
+        assert.equal(find("[data-canvas-list]"), null, "and the reader is not sent anywhere")
+      })
+    })
+  }),
+)
+
+test(
   "a canvas the host no longer holds empties its queue and leaves the rest to be drained",
   atWidth(390, async () => {
     // A canvas deleted on another device answers 404 to a put as it does to a remove: the queue row
@@ -1419,6 +1635,70 @@ test(
 )
 
 test(
+  "a deletion another device made leaves the edit screen for the list, once",
+  atWidth(390, async () => {
+    // The same departure, on the canvas's other screen: the reader is on its chat, its bot's next
+    // answer names nothing, and the screen they are on is no more theirs than the page was — one
+    // toast, and the Canvas list in its place.
+    const id = "c-edit-deleted-elsewhere"
+    const bot = await seedKeptCopy("canvas-edit-deleted-elsewhere", id, { ...KEPT, id })
+    const held = { on: true }
+    serveOne(id, held)
+    await withToasts(async (said) => {
+      await mount(
+        <MemoryRouter initialEntries={[`/canvas/${id}/edit`]}>
+          <Routes>
+            <Route path="/canvas" element={<CanvasPage />} />
+            <Route path="/canvas/:id/edit" element={<CanvasEdit />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(() => Boolean(find("[data-canvas-options-open]")), "the record to draw")
+          // The canvas change the bot's delete notes, which is what this screen reads its record
+          // on, and a list that names nothing any more.
+          held.on = false
+          await act(async () => noteChange(connectionKey(bot), "canvas"))
+          await until(() => Boolean(find("[data-canvas-list]")), "the Canvas list to land on")
+          await settle()
+          assert.equal(find('[data-canvas-flip="preview"]'), null, "and the edit screen to be gone")
+          assert.deepEqual(said, [ELSEWHERE], "one toast, in the words it is said in")
+        },
+      )
+    })
+  }),
+)
+
+test(
+  "the reason a canvas was first called gone outlasts the read that called it",
+  atWidth(390, async () => {
+    // The edit screen's read is the sweep, and the sweep's answer is what calls the canvas gone
+    // elsewhere. That read must not then restate the same departure as a plain gone — the reason
+    // written first is the one kept — or the toast it owes is never said and its address is locked.
+    const id = "c-edit-mark-kept"
+    const bot = await seedKeptCopy("canvas-edit-mark-kept", id, { ...KEPT, id })
+    const held = { on: true }
+    serveOne(id, held)
+    // The hook both screens read, drawn as a word: what the store says of the canvas, not the
+    // screen it is said on.
+    function Probe() {
+      const { missing, elsewhere } = useCanvasRecord(id)
+      return <p data-probe>{`${missing}/${elsewhere}`}</p>
+    }
+    await mount(<Probe />, async () => {
+      await until(() => find("[data-probe]")?.textContent === "false/false", "the record's first word")
+      held.on = false
+      await act(async () => noteChange(connectionKey(bot), "canvas"))
+      await until(() => find("[data-probe]")?.textContent === "true/true", "the sweep's elsewhere")
+      // A moment later the read's own continuation has run: the mark is the one it found.
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 50))
+      })
+      assert.equal(find("[data-probe]")?.textContent, "true/true", "and the reason it went is kept")
+    })
+  }),
+)
+
+test(
   "a bot that did not answer leaves the canvas where it is",
   atWidth(390, async () => {
     // A bot that didn't answer proves nothing about a canvas it didn't name: the sweep changes
@@ -1434,6 +1714,101 @@ test(
         assert.ok(find("iframe[data-canvas-frame]"), "the canvas stays drawn")
         assert.equal(find("[data-canvas-list]"), null, "and the list never takes its place")
         assert.deepEqual(said, [], "nothing is said of a canvas no answer named")
+      })
+    })
+  }),
+)
+
+test(
+  "a canvas opened while a list answer is out is not called gone",
+  atWidth(390, async () => {
+    // The answer was read before the canvas was made, so it names nothing of it: what a sweep judges
+    // is what this device was drawing when it asked, and a record that landed after the ask is no
+    // evidence either way. Judged against what is drawn when the answer lands, the canvas would be
+    // called deleted elsewhere — and the reader taken off a canvas no one deleted.
+    const id = "c-made-during-a-sweep"
+    await seedCanvasChat("canvas-made-during-a-sweep", id)
+    let release: () => void = () => {}
+    let asked = false
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+      if (url.pathname.endsWith("/canvases")) {
+        asked = true
+        await new Promise<void>((done) => (release = done))
+        return json({ object: "gots.canvases", canvases: [] })
+      }
+      if (/\/canvases\/[^/]+$/.test(url.pathname))
+        return json({ object: "gots.canvas", canvas: { ...hostAnswer(), id } })
+      return json({ error: { message: "no route" } }, 404)
+    }) as unknown as typeof fetch
+    await withToasts(async (said) => {
+      // The sweep goes out before the canvas is opened, and its list answer is held until the
+      // canvas's own read has landed: an answer older than the row it leaves out.
+      const swept = refreshCanvases()
+      await until(() => asked, "the list read to be out")
+      await mount(canvases(`/canvas/${id}`), async () => {
+        await until(() => Boolean(find("iframe[data-canvas-frame]")), "the canvas to draw")
+        await act(async () => {
+          release()
+          await swept
+        })
+        await settle()
+        assert.deepEqual(said, [], "nothing is said: no answer named the canvas, and none had seen it")
+        assert.ok(find("iframe[data-canvas-frame]"), "and the reader stays where they are")
+        assert.equal(find("[data-canvas-list]"), null, "never on the list an answer would send them to")
+      })
+    })
+  }),
+)
+
+test(
+  "the reader's own delete is not renamed by the read its change sends",
+  atWidth(390, async () => {
+    // The plugin notes a canvas change inside its own delete, so the read that change sends can
+    // land while the delete is still out — and answer 404, since the host has already let the
+    // canvas go. That read is the reader's own delete seen a second time, not another device's,
+    // so the only words are the delete's.
+    const id = "c-deleted-with-a-slow-host"
+    const bot = await seedKeptCopy("canvas-deleted-slowly", id, { ...KEPT, id })
+    const held = { on: true, asked: false }
+    let release: () => void = () => {}
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+      if (/\/canvases\/[^/]+$/.test(url.pathname) && init?.method === "DELETE") {
+        held.on = false
+        held.asked = true
+        // The host has deleted it; its answer is slow to come back, as a phone's link can be.
+        await new Promise<void>((done) => (release = done))
+        return json({ object: "gots.canvas.deleted" })
+      }
+      if (/\/canvases\/[^/]+$/.test(url.pathname))
+        return held.on
+          ? json({ object: "gots.canvas", canvas: { ...hostAnswer(), id } })
+          : json({ error: { message: "no such canvas" } }, 404)
+      if (url.pathname.endsWith("/canvases"))
+        return json({ object: "gots.canvases", canvases: held.on ? [{ ...hostAnswer(), id }] : [] })
+      return json({ error: { message: "no route" } }, 404)
+    }) as unknown as typeof fetch
+    await withToasts(async (said) => {
+      await mount(canvases(`/canvas/${id}`), async () => {
+        await until(() => Boolean(find("[data-canvas-options-open]")), "the canvas's options")
+        await click(find("[data-canvas-options-open]"))
+        await until(() => Boolean(findText("button", "Delete canvas")), "the options to open")
+        await click(findText("button", "Delete canvas"))
+        await until(() => Boolean(document.querySelector('[role="alertdialog"]')), "the question")
+        const yes = [...document.querySelectorAll('[role="alertdialog"] button')].find(
+          (one) => one.textContent === "Delete",
+        )
+        await click(yes ?? null)
+        // The delete is out; the change it noted sends a read, which comes back 404.
+        await until(() => held.asked, "the delete to reach the host")
+        await act(async () => noteChange(connectionKey(bot), "canvas"))
+        await settle()
+        release()
+        await until(() => Boolean(find("[data-canvas-list]")), "the list the delete lands on")
+        assert.deepEqual(said, ["Canvas deleted."], "the delete's own words, and no other")
       })
     })
   }),

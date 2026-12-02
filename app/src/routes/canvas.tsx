@@ -450,22 +450,22 @@ const LOADING = "Loading…"
  * How long a read must be out before the head marks it: a read that answers at once is no news, and
  * a mark that flashed on every poll would say the canvas was busy when it never was.
  */
-const SYNC_MARK_MS = 400
+const READ_MARK_MS = 400
 
 /**
  * The head's small mark of a read that has been out long enough to mean it. It is mounted only while
  * a read really is out, so a read that answers at once takes it away before its delay ever passes —
  * the reader never sees a mark for a wait that wasn't one.
  */
-function SyncMark() {
+function ReadingMark() {
   const [shown, setShown] = useState(false)
   useEffect(() => {
-    const timer = window.setTimeout(() => setShown(true), SYNC_MARK_MS)
+    const timer = window.setTimeout(() => setShown(true), READ_MARK_MS)
     return () => window.clearTimeout(timer)
   }, [])
   if (!shown) return null
   return (
-    <span data-canvas-syncing role="status" className="flex shrink-0 items-center">
+    <span data-canvas-reading role="status" className="flex shrink-0 items-center">
       <Spinner aria-hidden className="size-3.5" />
       <span className="sr-only">{LOADING}</span>
     </span>
@@ -573,7 +573,7 @@ function CanvasHead({
   canvas,
   profile,
   awayWords,
-  syncing,
+  reading,
   missing,
   optionsOpen,
   onOpenOptions,
@@ -584,7 +584,7 @@ function CanvasHead({
   /** What a host this device can't reach is said in, from `useAway`. */
   awayWords: string | undefined
   /** Whether a read for this canvas is out, from `useCanvas` or `useCanvasRecord`. */
-  syncing: boolean
+  reading: boolean
   /** Whether the canvas is one no bot holds, where there is nothing left to read. */
   missing: boolean
   /** Whether the canvas's options are on screen, which the title's control says it opens. */
@@ -597,7 +597,7 @@ function CanvasHead({
   const leadsBack = depth() > 0
   // A mark for a read that is genuinely slow: a canvas that is gone has nothing to read, and a bot
   // that is away already says so in its own words.
-  const reading = syncing && !missing && !awayWords
+  const marked = reading && !missing && !awayWords
   return (
     <ChatHeader
       className="relative pb-2"
@@ -638,7 +638,7 @@ function CanvasHead({
           {/* A read over a page this device's copy already drew is no reason to say the canvas is
               loading: it is a quiet mark in the line, shown only once the read has been out long
               enough to mean it. */}
-          {reading ? <SyncMark /> : null}
+          {marked ? <ReadingMark /> : null}
           {awayWords ? (
             <>
               <span aria-hidden>·</span>
@@ -808,7 +808,7 @@ export function CanvasView() {
   const { back } = useNav()
   const navigate = useNavigate()
   useEffect(() => setBackGuard(back()), [back])
-  const { canvas, profile, missing, elsewhere, loaded, away, syncing } = useCanvas(id)
+  const { canvas, profile, missing, elsewhere, loaded, away, reading } = useCanvas(id)
   useLeftElsewhere(id, canvas, elsewhere)
   const { awayNow, words: awayWords } = useAway(away)
   // Whether this bot's host keeps a vault, which is what its options sheet offers the backup switch
@@ -1127,7 +1127,7 @@ export function CanvasView() {
           canvas={canvas}
           profile={profile}
           awayWords={awayWords}
-          syncing={syncing}
+          reading={reading}
           missing={missing}
           optionsOpen={optionsOpen}
           onOpenOptions={() => setOptionsOpen(true)}
@@ -1257,7 +1257,7 @@ export function CanvasEdit() {
   const { back } = useNav()
   const navigate = useNavigate()
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
-  const { canvas, profile, missing, elsewhere, away, loaded, syncing } = useCanvasRecord(id)
+  const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
   useLeftElsewhere(id, canvas, elsewhere)
   const { awayNow, words: awayWords } = useAway(away)
   // The same read the preview makes: a canvas's options are the same sheet on both screens.
@@ -1287,20 +1287,20 @@ export function CanvasEdit() {
     }),
     [id, navigate],
   )
-  // A record that hasn't landed yet: nothing of the canvas is known, so the body says it is reading —
+  // A record that hasn't landed yet: nothing of the canvas is known, so the body says Loading… —
   // and it keeps saying so until the store has a record or a verdict, since one sweep that missed the
   // canvas is not yet a bot without it.
-  const reading = !canvas && !missing && !awayNow
+  const waiting = !canvas && !missing && !awayNow
   /**
    * The one line this screen says above its chat, if any: a canvas no bot holds is gone, a record that
-   * hasn't landed is being read, and a canvas with no version whose bot isn't answering says so rather
+   * hasn't landed says Loading…, and a canvas with no version whose bot isn't answering says so rather
    * than leaving the chat bare. The build itself is not said here — this screen is the chat, and on a
    * phone it is the only screen a canvas with no version has, so the line about the build sat over the
    * only thing it draws (ADR 0130, amended 2026-11-16).
    */
   const line = missing
     ? GONE
-    : reading
+    : waiting
       ? LOADING
       : loaded && !versioned && awayNow
         ? APART
@@ -1317,7 +1317,7 @@ export function CanvasEdit() {
         canvas={canvas}
         profile={profile}
         awayWords={awayWords}
-        syncing={syncing}
+        reading={reading}
         missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
