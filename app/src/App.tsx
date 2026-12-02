@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, Route, Routes, useParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
+import { NewChatScreen } from "@/components/chat/new-chat-screen"
 import { botMainPath } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
@@ -172,6 +173,8 @@ export function AppRoutes() {
         <Route path="chat" element={<ChatsPage />} />
         <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
+        {/* New chat: a screen of its own, with the bot picked above its composer (G2). */}
+        <Route path="new-chat" element={<NewChatScreen slot="route" />} />
         {/* A room that does not exist yet: its first send makes it (ADR 0125). */}
         <Route path="new-room" element={<NewRoomScreen slot="route" />} />
         <Route path="s/:sessionId" element={<OpenSessionPage />} />
