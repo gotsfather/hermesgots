@@ -47,6 +47,7 @@ const ALLOWED_MODULES = new Set([
 /** What the share page adds around those views: its own modules, the envelope and the sealing. */
 const SHARE_MODULES = new Set([
   "index.css",
+  "lib/base64url.ts",
   "lib/layout.ts",
   "lib/share-crypto.ts",
   "lib/share-format.ts",

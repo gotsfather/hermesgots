@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { formatDate } from "@/lib/format"
 import { PAGE_BODY } from "@/lib/layout"
-import { MISSION_TYPES, type Mission } from "@/lib/research-model"
+import { MISSION_TYPES, sourcesOf, type Mission } from "@/lib/research-model"
 import { sharedFormat, type SharedMission } from "@/lib/share-format"
 import { cn } from "@/lib/utils"
 import { loadShare, type Loaded } from "./load"
@@ -89,7 +89,7 @@ export function SharedView({ shared, expiresAt }: { shared: SharedMission; expir
     setCited(id)
     setOpen(true)
   }
-  const sources = mission.found || mission.ledger?.sources.length || 0
+  const sources = sourcesOf(mission.ledger).length
 
   return (
     <LedgerProvider ledger={mission.ledger}>

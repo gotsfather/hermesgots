@@ -115,7 +115,15 @@ test("a share carries no bot, model, history or diagnostics, and none of the cho
   // The guide's own prose may name a diet; what stays behind is every field that records one.
   assert.ok(!/No pork|Kids/.test(words), "the notes stay behind")
   const visit = envelope.mission.visit as Record<string, unknown>
-  assert.deepEqual([visit.diets, visit.budget], [[], "any"])
+  // Only what the page draws travels; the preferences are not there to blank.
+  assert.deepEqual(
+    Object.keys(visit).sort(),
+    ["covers", "day_trips", "month", "place", "plan", "stay_kinds"]
+      .filter((key) => key in visit)
+      .sort(),
+  )
+  for (const key of ["diets", "diet_note", "interests", "budget", "stay_note"])
+    assert.ok(!(key in visit), `the visit's ${key} stays behind`)
   assert.ok((envelope.mission.outputs as any).visit.venues.every((v: any) => !v.diets.length))
   assert.ok((envelope.mission.ledger as any).claims.every((c: any) => !("diet" in c)))
   assert.equal((envelope.mission.outputs as any).visit.hidden, 0)

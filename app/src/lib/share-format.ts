@@ -12,7 +12,6 @@
  * is Wikimedia Commons's, and draws text only as text.
  */
 import {
-  MISSION_TYPES,
   toMission,
   type Mission,
   type MissionType,
@@ -106,14 +105,23 @@ const isRaw = (value: unknown): value is Raw =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 const rows = (value: unknown) => (Array.isArray(value) ? value.filter(isRaw) : [])
 
-/** A visit's brief without what the visitor eats, spends or noted, where the sharer kept those. */
+/** A visit's brief as the page draws it: where, what it covers, when, the kinds of stay and the plan. */
+const VISIT_KEPT = ["place", "covers", "month", "stay_kinds", "plan", "day_trips"] as const
+/** What the visitor eats, likes, spends and noted, which travel only where the sharer keeps them. */
+const VISIT_PREFERENCES = ["diets", "diet_note", "interests", "budget", "stay_note"] as const
+
+/**
+ * A visit's brief cut to what the page reads, by name, so a field the plugin adds later never
+ * travels until it is named here; without its preferences where the sharer kept them back.
+ */
 function privateVisit(raw: Raw, options: ShareOptions): Raw {
   const visit = raw.visit
-  if (options.preferences || !isRaw(visit)) return raw
-  const out: Raw = {
-    ...raw,
-    visit: { ...visit, diets: [], diet_note: "", budget: "any", stay_note: "" },
-  }
+  if (!isRaw(visit)) return raw
+  const brief: Raw = {}
+  const keys = options.preferences ? [...VISIT_KEPT, ...VISIT_PREFERENCES] : VISIT_KEPT
+  for (const key of keys) if (key in visit) brief[key] = visit[key]
+  const out: Raw = { ...raw, visit: brief }
+  if (options.preferences) return out
   // The venues and the claims say the diets too, and the hidden count is a count against them.
   const outputs = raw.outputs
   if (isRaw(outputs) && isRaw(outputs.visit))
@@ -235,7 +243,7 @@ export function readShare(value: unknown): SharedMission {
     throw new ShareReadError("This share was made by a newer Gots than this page.")
   if (value.v !== SHARE_VERSION) throw new ShareReadError("This share is damaged.")
   const type = value.type as MissionType
-  if (!SHAREABLE.includes(type) || !MISSION_TYPES.some((t) => t.id === type))
+  if (!SHAREABLE.includes(type))
     throw new ShareReadError("This share is a kind of mission this page can't show.")
   const raw = value.mission
   if (!isRaw(raw) || raw.type !== type) throw new ShareReadError("This share is damaged.")
@@ -243,13 +251,10 @@ export function readShare(value: unknown): SharedMission {
   const kept: Raw = {}
   for (const [key, field] of Object.entries(raw)) if (READ.has(key)) kept[key] = field
   const sharedAt = typeof value.sharedAt === "number" && value.sharedAt > 0 ? value.sharedAt : 0
-  const mission = safeMission({
-    ...toMission({ ...kept, id: "shared", stage: "delivered", created_at: sharedAt }, ""),
-    // Nothing on the page is at work, and nothing about the sharer's bot is known.
-    busy: undefined,
-    error: undefined,
-    making: undefined,
-  })
+  // `busy`, `making` and `error` are not read, so nothing on the page is ever at work.
+  const mission = safeMission(
+    toMission({ ...kept, id: "shared", stage: "delivered", created_at: sharedAt }, ""),
+  )
   if (!mission.outputs?.[sharedFormat(mission)])
     throw new ShareReadError("This share has nothing to show.")
   return { mission, sharedAt }
