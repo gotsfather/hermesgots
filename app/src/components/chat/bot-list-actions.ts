@@ -8,6 +8,7 @@
 import type { NavigateFunction } from "react-router"
 
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
+import { NEW_ROOM_PATH } from "@/lib/chat-layout"
 import type { BotListRow } from "@/lib/chat-list"
 import { beginChat } from "@/lib/threads"
 
@@ -34,6 +35,6 @@ export function botListActions(botId: string, navigate: NavigateFunction): BotLi
       const chat = await beginChat(botId)
       navigate(`/c/${chat.id}`, { replace, state: { bot: botId } })
     },
-    newRoom: () => navigate("/new-room", { state: { bot: botId } }),
+    newRoom: () => navigate(NEW_ROOM_PATH, { state: { bot: botId } }),
   }
 }

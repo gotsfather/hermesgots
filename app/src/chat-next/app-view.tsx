@@ -61,6 +61,7 @@ import { cn } from "@/lib/utils"
 import { delegated } from "./agents"
 import { messagesOf, heldMessage, messageParts, replyId } from "./messages"
 import { ChatNextThread, type PromptProps, type ThreadViewProps } from "./page"
+import { callable } from "./route"
 import type { Waiting } from "./state"
 
 /** The chat a view draws: a context, so the view is one component. */
@@ -279,12 +280,7 @@ export function AppThreadView({
             id={chatId}
           />
         ) : empty && !saysNothing ? (
-          <EmptyChatState
-            botId={profile?.botId}
-            configured={Boolean(profile?.baseUrl.trim())}
-            id={chatId}
-            onSend={(text) => send(text, [])}
-          />
+          <EmptyChatState botId={profile?.botId} configured={callable(profile)} id={chatId} />
         ) : loadingFresh ? (
           <div className="flex min-h-0 flex-1 items-center justify-center" data-loading-fresh>
             <Spinner className="size-6 text-primary" />

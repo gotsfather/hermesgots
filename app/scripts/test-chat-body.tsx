@@ -13,10 +13,10 @@ import { act } from "react"
 import { MemoryRouter } from "react-router"
 
 import { ChatBody, type ChatBodyProps } from "@/chat-next/chat-body"
+import { BOTS } from "@/components/bots"
 import { db, type Conversation, type Settings } from "@/lib/db"
 import { PreviewerProvider } from "@/components/chat/previewer"
 import { limitNotice } from "@/lib/provider-usage"
-import { SUGGESTIONS } from "@/lib/suggestions"
 
 import { fakeHost } from "./chat-next-host.ts"
 import {
@@ -25,13 +25,14 @@ import {
   composerField,
   find,
   findAll,
-  findText,
   missing,
   mount,
   seedChats,
   sendPress,
   settle,
+  text,
   type,
+  wordsOf,
 } from "./component-kit.tsx"
 
 const bot = botProfile("hermes")
@@ -251,18 +252,17 @@ test("what the plugin holds for the chat is the pills over the composer", async 
   )
 })
 
-test("a chat nothing has been said in offers the words that start it, and a tap sends one", async () => {
-  await withBody("c-empty", {}, async (host) => {
-    const chip = () => findText("button", SUGGESTIONS[0])
-    await until(() => Boolean(chip()), "the opener the empty chat offers")
-    await click(chip())
-    await until(() => host.asked.runs === 1, "the chip's message was sent")
-    assert.deepEqual(
-      host.latest.body?.input,
-      [{ role: "user", content: SUGGESTIONS[0] }],
-      "the words the chip carried, in this chat",
+test("an empty chat draws the bot's face and its line, and nothing to press", async () => {
+  const names = BOTS.map((one) => one.name)
+  const lines = BOTS.flatMap((one) => one.lines)
+  await withBody("c-empty", {}, async () => {
+    const face = find('[data-testid="holder"] [role="img"]')?.getAttribute("aria-label")
+    assert.ok(face && names.includes(face), "the bot's own face")
+    await until(() => lines.some((line) => text().includes(line)), "one of the bots' lines")
+    const pressing = findAll('[data-testid="holder"] button').filter(
+      (one) => !one.closest('[data-slot="composer-slot"]'),
     )
-    await until(() => host.latest.body?.session_id === "gots-c-empty", "on this chat's own session")
+    assert.deepEqual(pressing.map(wordsOf), [], "an empty chat offers nothing to press")
   })
 })
 

@@ -94,7 +94,7 @@ await flow(
   "openui-map",
   async ({ page, send, lastReply, until, shot }) => {
     await mockJson("/api/plugins/gots/openui", { enabled: true })
-    await page.goto(app)
+    await page.goto(`${app}/new-chat`)
     await send("draw the map")
     await page.waitForURL("**/c/**", { timeout: 15_000 })
     const chatId = new URL(page.url()).pathname.split("/").at(-1)

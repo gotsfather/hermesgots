@@ -732,6 +732,10 @@ export const wordsOf = (element: Element | null) =>
   (element?.textContent ?? "").replace(/\s+/g, " ").trim()
 export const find = (selector: string) => document.querySelector(selector)
 export const findAll = (selector: string) => [...document.querySelectorAll(selector)]
+export const requests = () =>
+  findAll('[data-chat-next] [data-message-id$="-u"] [data-slot="bubble-content"]').map(
+    (one) => one.textContent ?? "",
+  )
 /**
  * The row a question card's pages scroll in, given the width and the scroll landing a browser gives
  * it: jsdom lays nothing out, so a card whose pages are read from `scrollLeft / clientWidth` pages

@@ -22,7 +22,7 @@ import { backPathOf, drawsMain, listPathOf, useChatLayout } from "@/lib/chat-lay
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
 import { useBotChatsPane, useChatsPane } from "@/lib/pane"
-import { useBotLabels } from "@/lib/use-bot-labels"
+import { useBotLabel } from "@/lib/use-bot-labels"
 
 /** What the control says where this device cannot name the bot whose list it lands. */
 export const UNNAMED = "Back to chats"
@@ -54,11 +54,7 @@ export function useChatLead({
   const chats = useChatsPane()
   const layout = useChatLayout()
   const { up, root } = useNav()
-  // The label this device's lists give that bot, so a bot whose namesake answers elsewhere is told
-  // apart in this control too (ADR 0149). Read off the one map every list draws from rather than from
-  // the bot's own row: the screens this leads already hold that row, and a second read of it would
-  // leave the row's first slot empty until it landed.
-  const named = useBotLabels().get(bot ?? "")
+  const named = useBotLabel(bot)
   // Main is no rung of a list: it is the bot's entry, so the control leads back like any other chat's
   // only where the screen is not a Main (`drawsMain`) — and it is a Main under Bot Chat v1 alone.
   const onMain = drawsMain(layout, main)
