@@ -9,7 +9,7 @@
  */
 import { useLiveQuery } from "dexie-react-hooks"
 
-import { db, getSettings, saveSettings } from "@/lib/db"
+import { db, bumpClock } from "@/lib/db"
 import {
   libraryReady,
   promptTitle,
@@ -26,8 +26,7 @@ import { randomId } from "@/lib/utils"
  * appearance document.
  */
 async function stampPrompts(at: number) {
-  const { promptsAt } = await getSettings()
-  await saveSettings({ promptsAt: Math.max(at, (promptsAt ?? 0) + 1) })
+  await bumpClock("promptsAt", at)
 }
 
 /** A new entry's id, minted on this device: the document is keyed by it, so it exists before a push. */

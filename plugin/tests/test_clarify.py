@@ -50,7 +50,11 @@ class ToolsetTest(unittest.TestCase):
     def setUp(self) -> None:
         self.module = _tools_config({"file", "terminal"})
         patcher = mock.patch.dict(
-            sys.modules, {"hermes_cli": types.ModuleType("hermes_cli"), "hermes_cli.tools_config": self.module}
+            sys.modules, {
+                "hermes_cli": types.ModuleType("hermes_cli"),
+                "hermes_cli.tools_config": self.module,
+                "tools.toolsets": None,
+            }
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -82,6 +86,15 @@ class ToolsetTest(unittest.TestCase):
         self.enabled("api_server")
         self.assertEqual(self.module.calls, ["api_server"], "Hermes's own lookup ran once per ask")
 
+    def test_hermes_main_keeps_the_lookup_in_tools_toolsets(self) -> None:
+        # Hermes main moved the lookup to ``tools.toolsets`` (f76a32ed2c) and the API server imports
+        # it from there by name, so wrapping only the module it left offered no clarify at all.
+        home = _tools_config({"file"})
+        with mock.patch.dict(sys.modules, {"tools": types.ModuleType("tools"), "tools.toolsets": home}):
+            self.assertTrue(clarify.include_toolset())
+            self.assertEqual(home._get_platform_tools({}, "api_server"), {"file", "clarify"})
+        self.assertEqual(self.enabled("api_server"), {"file", "terminal", "clarify"})
+
     def test_a_hermes_without_the_module_has_nothing_to_wire(self) -> None:
         with mock.patch.dict(sys.modules, {"hermes_cli.tools_config": None}):
             self.assertFalse(clarify.include_toolset())
@@ -91,7 +104,11 @@ class WireTest(unittest.TestCase):
     def setUp(self) -> None:
         self.module = _tools_config({"file"})
         patcher = mock.patch.dict(
-            sys.modules, {"hermes_cli": types.ModuleType("hermes_cli"), "hermes_cli.tools_config": self.module}
+            sys.modules, {
+                "hermes_cli": types.ModuleType("hermes_cli"),
+                "hermes_cli.tools_config": self.module,
+                "tools.toolsets": None,
+            }
         )
         patcher.start()
         self.addCleanup(patcher.stop)

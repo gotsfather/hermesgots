@@ -49,10 +49,10 @@ export function messagesOf(
     // The thinking this device watched for it, which a transcript may not carry at all.
     const kept = turn.row !== undefined ? options.thinking?.[turn.row] : undefined
     // The page hands back the very turn it drew where nothing in it moved, so its rows are too.
-    const key = `${turnId(chat, index)}-${live}-${running}`
+    const key = `${turnId(chat, index)}-${live}-${running}-${tail}`
     const held = drawn.get(turn)
     if (held?.key === key && held.stats === stats && held.kept === kept) return held.rows
-    const rows = rowsOf(chat, turnId(chat, index), turn, { live, running }, stats, kept)
+    const rows = rowsOf(chat, turnId(chat, index), turn, { live, running, tail }, stats, kept)
     drawn.set(turn, { key, stats, kept, rows })
     return rows
   })
@@ -108,7 +108,7 @@ function rowsOf(
   chat: string,
   id: string,
   turn: Turn,
-  { live, running }: { live: boolean; running: boolean },
+  { live, running, tail }: { live: boolean; running: boolean; tail: boolean },
   stats?: MessageStats,
   kept?: ReasoningRun[],
 ): Message[] {
@@ -152,7 +152,7 @@ function rowsOf(
       if (part.text) content = content ? `${content}\n\n${part.text}` : part.text
     } else if (part.kind === "tools")
       for (const call of part.calls) {
-        tools.push(toolOf(call, content.length, createdAt, running))
+        tools.push(toolOf(call, content.length, createdAt, { running, tail }))
       }
     else if (part.kind === "steer")
       steers.push({
@@ -227,7 +227,12 @@ function callIds(parts: Part[]): Set<string> {
 }
 
 /** A call as a tool row: named and worded as the transcript's parse words it, timed where it can be. */
-function toolOf(call: ToolCall, offset: number, turnAt: number, running: boolean): ToolEvent {
+function toolOf(
+  call: ToolCall,
+  offset: number,
+  turnAt: number,
+  { running, tail }: { running: boolean; tail: boolean },
+): ToolEvent {
   const args = call.arguments === undefined ? undefined : parseArgs(call.arguments)
   // A streamed call has only the host's preview, which already names what the call is about.
   const described =
@@ -247,6 +252,12 @@ function toolOf(call: ToolCall, offset: number, turnAt: number, running: boolean
     status: call.result === undefined && running ? "running" : "completed",
     startedAt,
     ...(call.result !== undefined || !running ? { endedAt: call.endedAt ?? startedAt } : {}),
+    // Not yet known how it ended, in the thread's unfinished last turn: the stream completed it with
+    // an empty preview and the result is still to come — whether or not the host still lists the run
+    // — or the rows hold no result for it. A turn that has ended says how every call of it ended.
+    ...(tail && (call.result === "" || (!running && call.result === undefined))
+      ? { unsettled: true as const }
+      : {}),
     contentOffset: offset,
     ...(action ? { action } : {}),
     ...stats,

@@ -17,7 +17,9 @@ import { useAllLive, useAnyChange, useChanges, useLive } from "@/lib/live"
 import { audioType, CHUNK_BYTES, chunkCount, clock, length, stampSeconds } from "@/lib/meeting-text"
 import { usePoll } from "@/lib/poll"
 import { readProjects, useAllProjects } from "@/lib/projects"
+import { useReadPoint } from "@/lib/read-point"
 import { quietly } from "@/lib/report"
+import { newsOf } from "@/lib/sidebar-news"
 import { createStore } from "@/lib/store"
 import { tell } from "@/lib/tell"
 
@@ -96,6 +98,11 @@ export interface Meeting {
   bot: { name: string; botId: string }
   source: MeetingSource
   createdAt: number
+  /**
+   * When the Host last wrote anything into the meeting — the clock its row's unread dot measures
+   * against a read mark, as a chat's record does. `createdAt` when the Host names none.
+   */
+  updatedAt: number
   /** Seconds; the length of the transcript, 0 until the host has heard the recording. */
   duration: number
   stage: MeetingStage
@@ -200,6 +207,7 @@ export function toMeeting(raw: Record<string, unknown>, profile: Profile): Meeti
     bot: { name: profile.name, botId: profile.botId },
     source: raw.kind === "transcript" ? "transcript" : "upload",
     createdAt: Number(raw.created_at) || 0,
+    updatedAt: Number(raw.updated_at) || Number(raw.created_at) || 0,
     duration: Number(raw.duration) || 0,
     stage,
     progress: progress?.total ? progress : undefined,
@@ -361,6 +369,40 @@ export function useMeetings() {
     [changes],
   )
   return { meetings, loaded: state.loaded, unsupported: state.unsupported }
+}
+
+/**
+ * Whether any meeting is unread — the news the sidebar's Meetings row wears. One badge per main
+ * feature, so a reader who has not opened Meetings still sees that a transcript or its notes arrived.
+ *
+ * The clock is the Host's `updated_at` on the meeting, which every step of the Host's work writes, so
+ * a recording being heard or its notes being written is news the same way one delivered is. The list
+ * read is the Meetings screen's own (`refreshMeetings`, single flight), asked once as the row mounts,
+ * on the Host's own word when it streams, and on a slow timer as the net; a reader with the switch off
+ * asks nothing at all, since no row of theirs draws the meeting.
+ */
+export function useMeetingsUnread(active = true): boolean {
+  const readPoint = useReadPoint()
+  const state = store.use()
+  const profiles = useLiveQuery(listEnabledProfiles, [])
+  const live = useAllLive(profiles)
+  const changes = useAnyChange("meetings")
+  usePoll(
+    () => void refreshMeetings(),
+    active ? (live ? SAFETY_MS : LIST_MS) : false,
+    [changes],
+    { active },
+  )
+  if (!active) return false
+  const enabled = new Set((profiles ?? []).map((bot) => bot.id))
+  return Object.entries(state.lists).some(
+    ([profileId, meetings]) =>
+      enabled.has(profileId) &&
+      newsOf(
+        meetings.map((one) => ({ id: one.id, at: one.updatedAt })),
+        readPoint,
+      ),
+  )
 }
 
 async function configOf(profileId: string): Promise<Profile> {

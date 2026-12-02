@@ -41,7 +41,6 @@ import { BotPicker } from "@/components/chat/bot-picker"
 import { Composer } from "@/components/chat/composer"
 import { PreviewerProvider } from "@/components/chat/previewer"
 import { UsageSheet } from "@/components/chat/usage-sheet"
-import { LabLabel } from "@/components/lab-badge"
 import { ItemGroup } from "@/components/item-list"
 import { setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
@@ -280,7 +279,8 @@ export function CanvasPage() {
         pinned
         heading
         showBot={false}
-        title={<LabLabel>Canvas</LabLabel>}
+        title="Canvas"
+        lab
         actions={
           <>
             {importable && (

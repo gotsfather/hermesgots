@@ -1,0 +1,147 @@
+/**
+ * The **read status** of every item: the moment it was last read on any of the account's devices.
+ * It is carried to the account as a sealed document, merged per item with the later moment winning,
+ * so an item opened on one device is read on all of them.
+ *
+ * The device's **read marks** are not this store and are never carried (`read-marks.ts`, ADR 0056):
+ * a mark says this device had the item rendered here, a status says it was read anywhere, and the
+ * point a dot measures is the later of the two (`read-point.ts`). A pulled status is never adopted
+ * into the marks, and the status is never written from the marks.
+ *
+ * The statuses are unpruned: every one is the account's, and a read of an item that is older than
+ * everything else must still reach the document, or its marker never clears on the other devices.
+ * The bound a device needs is its marks', which say only what this device had in front of it.
+ */
+
+import { useEffect } from "react"
+
+import { bumpClock } from "@/lib/db"
+import { quietly } from "@/lib/report"
+import { markRead } from "@/lib/read-marks"
+import { createStore } from "@/lib/store"
+
+const KEY = "gots:read-state"
+
+const isMoment = (at: unknown): at is number => typeof at === "number" && at > 0
+
+const storedStatus = (): Record<string, number> => {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}")
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {}
+    const status: Record<string, number> = {}
+    for (const [id, at] of Object.entries(stored)) {
+      if (isMoment(at)) status[id] = at
+    }
+    return status
+  } catch {
+    // Storage blocked (private mode): the statuses still hold for this session's life.
+    return {}
+  }
+}
+
+/**
+ * The statuses this device holds. Nothing seeds them: the marks a device made before the status
+ * existed are its own rendering history, and writing them into the account is the one push this
+ * design refuses — the marks still clear their rows through the read point.
+ */
+const status = createStore<Record<string, number>>(storedStatus())
+
+const persist = (next: Record<string, number>) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next))
+  } catch {
+    // Storage full or blocked: the in-memory statuses still hold for this session's life.
+  }
+}
+
+/**
+ * Stamps the settings row's read clock, which is what schedules the documents-only pass that carries
+ * a status: a read asks for one without a chat list being merged for it. The stamp moves past the
+ * clock it finds, so a read of an item whose activity is older than the last read still asks for one.
+ */
+function stampReads(at: number) {
+  void (async () => {
+    try {
+      await bumpClock("readsAt", at)
+    } catch (error) {
+      quietly("stamping a read")(error)
+    }
+  })()
+}
+
+/**
+ * The item has been read here as of `at` — the newest activity the screen showed, on the host's
+ * clock, never the reader's wall clock, so two devices' moments compare. This device's mark is
+ * written (the reader had it rendered here) and the account's status moves forward (a status never
+ * moves back), which is what clears the item's marker on every device.
+ *
+ * The status only moves when the moment is later than the one it holds, and only then is a pass
+ * asked for: a thread that re-mounts on the same moment has nothing new to carry.
+ */
+export function acknowledgeRead(itemId: string, at = Date.now()) {
+  markRead(itemId, at)
+  const current = status.get()
+  if ((current[itemId] ?? 0) >= at) return
+  const next = { ...current, [itemId]: at }
+  status.set(next)
+  persist(next)
+  stampReads(at)
+}
+
+/**
+ * The read a chat screen reports for the thread it draws: written when the thread renders and again
+ * as the activity moves, because the sidebar's bot row reads the read point of the bot's own threads
+ * (ADR 0110, 0185). Every chat screen reports one, not only a coding session's.
+ */
+export function useAcknowledgeActivity(itemId: string | undefined, at: number | undefined) {
+  useEffect(() => {
+    if (itemId && at) acknowledgeRead(itemId, at)
+  }, [itemId, at])
+}
+
+/**
+ * Takes the statuses the account has and this device has not, as a sync pass's pull: the later
+ * moment stands for each item, and nothing is written to the device's marks. A pulled status is
+ * never adopted into them, since a mark claims the item was rendered here; the read point is the
+ * later of the two facts, so the row clears from the status alone (`read-point.ts`).
+ *
+ * Nothing is written to the store when the account had no news, so a pull that lands nothing wakes
+ * no screen; and a pull is never a local read, so it never asks for a pass of its own.
+ */
+export function adoptReadState(pulled: Readonly<Record<string, number | undefined>>) {
+  const current = status.get()
+  let next = current
+  for (const [id, at] of Object.entries(pulled)) {
+    if (!isMoment(at)) continue
+    if ((current[id] ?? 0) >= at) continue
+    if (next === current) next = { ...current }
+    next[id] = at
+  }
+  if (next === current) return
+  status.set(next)
+  persist(next)
+}
+
+/**
+ * A deleted item takes its status with it here — `deleteConversation` drops one with the row. The
+ * account's copy is not removed: a read status has no tombstone, so a chat deleted here leaves an
+ * entry with nothing to read it, and the next pull brings the entry back to a device that deleted it.
+ * Both are harmless; an item that is gone draws no row for either to matter to.
+ */
+export function forgetReadState(itemId: string) {
+  const current = status.get()
+  if (!(itemId in current)) return
+  const next = { ...current }
+  delete next[itemId]
+  status.set(next)
+  persist(next)
+}
+
+/** The status this device holds for one item, for a caller that wants the moment itself. */
+export const readAt = (itemId: string): number | undefined => status.get()[itemId]
+
+/** Every status this device holds, as one snapshot: what a sync pass carries to the account. */
+export const readStateSnapshot = (): Record<string, number> => status.get()
+
+/** Re-renders whatever draws a dot when a status moves. */
+export const useReadState = status.use

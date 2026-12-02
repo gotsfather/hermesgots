@@ -14,9 +14,11 @@
  * `takes` routes the Charm screen reads — a plugin from before it says its host can't take takes,
  * which is true of it. 0.131.0 is the first release that carries those takes routes beside the to-dos
  * a reading names and the tap a bot's to-do waits on, which is the pair this build is tested against,
- * so the app asks nothing of a host older than its own plugin.
+ * so the app asks nothing of a host older than its own plugin. 0.135.0 is the first that holds a
+ * call's answers and gives each to Hermes as its prompt opens (`clarify_answers`), so the answers a
+ * reader gives ahead go in with the app closed.
  *
  * It is a file of its own so `app/src/lib/version.ts` can keep `__APP_VERSION__` (a build-time define)
  * to itself, and a plain Node script can import the floor without a bundler: the release gate reads it.
  */
-export const MIN_PLUGIN_VERSION = "0.131.0"
+export const MIN_PLUGIN_VERSION = "0.135.0"

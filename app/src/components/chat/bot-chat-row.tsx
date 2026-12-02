@@ -1,6 +1,6 @@
 /**
- * One row of a chat list: the bot's face, its title, the bot's last word, its age, and the dot this
- * device's read mark decides. The row of the chat drawn beside the list is marked as the one open, as
+ * One row of a chat list: the bot's face, its title, the bot's last word, its age, and the dot the
+ * item's read point decides. The row of the chat drawn beside the list is marked as the one open, as
  * Code's list marks its own.
  *
  * The row carries the bot it belongs to — `row.bot` — rather than being handed one, since a list may
@@ -39,7 +39,7 @@ import { RoomFaces } from "@/components/room/room-faces"
 import { Spinner } from "@/components/ui/spinner"
 import { chatAge, type BotListRow } from "@/lib/chat-list"
 import type { LiveRunStatus } from "@/lib/hermes"
-import { isUnread, runInFlight } from "@/lib/session-work"
+import { hasNews, runInFlight } from "@/lib/session-work"
 
 export interface ChatRowPress {
   to: string
@@ -52,7 +52,7 @@ export interface ChatRowPress {
 export function BotChatRow({
   row,
   now,
-  mark,
+  readPoint,
   selected,
   live,
   icon,
@@ -61,7 +61,8 @@ export function BotChatRow({
 }: {
   row: BotListRow
   now: number
-  mark?: number
+  /** The item's read point: newer activity dots the row, and one read nowhere shows no dot. */
+  readPoint?: number
   selected?: boolean
   /** What the host says of this chat's run: `running` beats a reply still streaming here. */
   live?: LiveRunStatus
@@ -102,7 +103,7 @@ export function BotChatRow({
       botId={!row.room && state ? row.bot.botId : undefined}
       botName={row.botLabel}
       tone={row.room ? undefined : row.needs ? "warning" : "muted"}
-      unread={isUnread(row.at, mark)}
+      unread={hasNews(row.at, readPoint)}
       selected={selected}
       title={row.title}
       badge={badge}

@@ -56,8 +56,10 @@ if [ -z "$app_id" ]; then
 fi
 
 # A runner keeps `RUNNER_TEMP` across the steps of a job, so the trap is what keeps the key from them.
-credentials=$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/firebase-distribution.XXXXXX")
+# The name is picked and the trap set before the file exists, so no signal can land between the two.
+credentials=$(mktemp -u "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/firebase-distribution.XXXXXX")
 trap 'rm -f "$credentials"' EXIT INT TERM
+(set -o noclobber && umask 077 && : >"$credentials")
 bash "$(dirname "$0")/firebase-secret.sh" \
   FIREBASE_SERVICE_ACCOUNT "$credentials" "a service account key" .client_email
 export GOOGLE_APPLICATION_CREDENTIALS="$credentials"

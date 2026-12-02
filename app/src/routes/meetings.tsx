@@ -30,7 +30,6 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { HeaderMenu } from "@/components/header-menu"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
-import { LabLabel } from "@/components/lab-badge"
 import { ItemGroup, ItemRow, ItemSearch } from "@/components/item-list"
 import { itemGroups } from "@/lib/item-groups"
 import { FullscreenPopup, Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -109,6 +108,7 @@ import { setBackGuard } from "@/lib/native"
 import { useAllProjects } from "@/lib/projects"
 import { useNav } from "@/lib/nav"
 import { useDismissPushes } from "@/lib/push"
+import { acknowledgeRead } from "@/lib/read-state"
 import { prefersReducedMotion } from "@/lib/media"
 import { failed } from "@/lib/refusal"
 import {
@@ -322,11 +322,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <Header
-        title={
-          <LabLabel>Meetings</LabLabel>
-        }
-      />
+      <ChatHeader pinned heading lab showBot={false} title="Meetings" />
 
       <div
         className={cn(
@@ -986,6 +982,19 @@ export function MeetingPage() {
   )
 }
 
+/**
+ * The meeting's read mark: this device has it on screen as of its last write, which is what clears
+ * the Meetings row's dot — here and, through the account's read status, on every other device. A meeting
+ * the Host is still working on marks itself read again as each step lands, and a topic screen marks
+ * the meeting read the same way its own screen does.
+ */
+function useMeetingRead(id: string, meeting?: Meeting) {
+  const seenAt = meeting?.updatedAt
+  useEffect(() => {
+    if (id && seenAt) acknowledgeRead(id, seenAt)
+  }, [id, seenAt])
+}
+
 function MeetingView() {
   const { id = "" } = useParams()
   const { meeting } = useMeeting(id)
@@ -1017,6 +1026,7 @@ function MeetingView() {
   // stands behind it. The control above still steps to the list, wherever this screen was opened.
   useEffect(() => (beside ? undefined : setBackGuard(back())), [back, beside])
   useRememberOpened("meetings", meeting?.id)
+  useMeetingRead(id, meeting)
 
   if (!meeting) return <Gone />
 
@@ -1657,6 +1667,7 @@ function TopicScreen() {
   const topic = meeting?.notes?.topics.find((t) => t.id === topicId)
   useRememberOpened("meetings", meeting?.id)
   useDismissPushes(meeting?.id)
+  useMeetingRead(id, meeting)
   if (!meeting?.notes || !topic) return <Gone />
   return <TopicView key={topic.id} meeting={meeting} notes={meeting.notes} topic={topic} />
 }

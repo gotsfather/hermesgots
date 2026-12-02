@@ -4,6 +4,7 @@ import { BellOffIcon, MenuIcon } from "lucide-react"
 import { useOpenDrawer } from "@/components/drawer-context"
 import { Bot } from "@/components/bot"
 import type { BotMood } from "@/components/bots"
+import { LabLabel } from "@/components/lab-badge"
 import { Button } from "@/components/ui/button"
 import { COLUMN, HEADER_BUTTON } from "@/lib/layout"
 import { cn } from "@/lib/utils"
@@ -39,6 +40,8 @@ export function SidebarButton({ className }: { className?: string }) {
  * it.
  * `heading` draws the title as the screen's `<h1>` rather than a conversation's span, for a screen
  * whose whole page is one thing — a canvas — while every other caller keeps the span.
+ * `lab` is a lab feature's bar: the Bar itself draws the Labs badge beside the title, so no screen
+ * hand-wraps its heading. A screen that is no lab feature passes nothing.
  * `pinned` is the same bar in its other form — see ADR 0140. A screen whose content is a list scrolls
  * its own rows, so its bar cannot float over them: it stands sticky and opaque in that flow, its title
  * is the screen's `<h1>` at the list's step, and `below` holds what the screen pins under the row (the
@@ -62,6 +65,7 @@ export function ChatHeader({
   showBot = true,
   centered = false,
   heading = false,
+  lab = false,
   pinned = false,
   leading,
   actions,
@@ -77,6 +81,8 @@ export function ChatHeader({
   showBot?: boolean
   centered?: boolean
   heading?: boolean
+  /** Whether the screen is a lab feature, whose title carries the Labs badge the Bar draws. */
+  lab?: boolean
   pinned?: boolean
   subtitle?: ReactNode
   /** The row's first part: a caller's way back, else the drawer's button where nothing leads back. */
@@ -91,6 +97,7 @@ export function ChatHeader({
   const mark = muted && (
     <BellOffIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />
   )
+  const titleNode = lab ? <LabLabel>{title}</LabLabel> : title
   const titleClass = cn(
     "min-w-0",
     pinned && heading
@@ -154,14 +161,14 @@ export function ChatHeader({
             )}
             onClick={onTitlePress}
           >
-            {title &&
+            {titleNode &&
               (pinned || heading ? (
                 <h1 data-slot="header-title" className={titleClass}>
-                  {title}
+                  {titleNode}
                 </h1>
               ) : (
                 <span data-slot="header-title" className={titleClass}>
-                  {title}
+                  {titleNode}
                 </span>
               ))}
             {subtitle && (

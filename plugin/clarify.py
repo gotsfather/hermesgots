@@ -63,21 +63,33 @@ def include_toolset() -> bool:
     """Puts ``clarify`` among the toolsets the API server builds its agents with, unless the user
     disabled it. Hermes asks ``_get_platform_tools`` for them on every agent it builds, and from
     0.22.5 rebuilds an agent's tool list from them and answers ``tool_search`` from them, so a tool
-    added to one agent afterwards is dropped and can't be found. False when this Hermes has no
-    such lookup."""
-    try:
-        import importlib
+    added to one agent afterwards is dropped and can't be found. The lookup lives in
+    ``tools.toolsets`` on Hermes main (f76a32ed2c, 2026-12-01) and in ``hermes_cli.tools_config``
+    before it, which now re-exports it, and callers import it by name at call time, so each module
+    that holds it is wrapped. False when this Hermes has no such lookup."""
+    import importlib
 
-        tools_config = importlib.import_module("hermes_cli.tools_config")
-    except Exception:
-        logger.debug("gots: no hermes_cli.tools_config", exc_info=True)
-        return False
-    original = getattr(tools_config, "_get_platform_tools", None)
-    if not callable(original):
-        return False
-    if getattr(original, "gots_clarify", False):
-        return True
+    wired = False
+    for name in TOOLSET_MODULES:
+        try:
+            module = importlib.import_module(name)
+        except Exception:
+            logger.debug("gots: no %s", name, exc_info=True)
+            continue
+        original = getattr(module, "_get_platform_tools", None)
+        if not callable(original):
+            continue
+        if not getattr(original, "gots_clarify", False):
+            module._get_platform_tools = _with_clarify(original)
+        wired = True
+    return wired
 
+
+# Where Hermes keeps the toolset lookup: its home on main first, then the module it left.
+TOOLSET_MODULES = ("tools.toolsets", "hermes_cli.tools_config")
+
+
+def _with_clarify(original: Any) -> Any:
     def get_platform_tools(config: Any, platform: Any, *args: Any, **kwargs: Any) -> Any:
         enabled = original(config, platform, *args, **kwargs)
         if platform == "api_server" and TOOL not in enabled and not _disabled(config):
@@ -85,8 +97,7 @@ def include_toolset() -> bool:
         return enabled
 
     get_platform_tools.gots_clarify = True  # type: ignore[attr-defined]
-    tools_config._get_platform_tools = get_platform_tools
-    return True
+    return get_platform_tools
 
 
 def _disabled(config: Any) -> bool:

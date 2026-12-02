@@ -175,7 +175,12 @@ const recordOf = (session: string, state: ThreadState): SessionState => ({
   // opened again has no way to know whether the host took an answer that was in flight (`TakenForm`).
   clarifyForm: state.clarifyForm && {
     ...state.clarifyForm,
-    taken: { form: state.clarifyForm.taken.form },
+    taken: {
+      form: state.clarifyForm.taken.form,
+      // Whether the plugin holds the answers is a fact about the host, which a page opened again
+      // asks it rather than guessing (`readHeldAnswers`).
+      ...(state.clarifyForm.taken.handed ? { handed: true as const } : {}),
+    },
   },
 })
 
@@ -234,6 +239,7 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
         ...record.clarifyForm,
         taken: {
           form: record.clarifyForm.taken.form,
+          ...(record.clarifyForm.taken.handed ? { handed: true as const } : {}),
           ...(record.clarifyForm.delivered
             ? { answeredPrompt: record.clarifyForm.delivered }
             : {}),

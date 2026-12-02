@@ -113,3 +113,21 @@ test("a skipped question reads as an answer of its own, drawn like the others", 
     )
   })
 })
+
+test("a call that ended with nothing said of it claims no outcome while its turn runs", async () => {
+  // Hermes's stream completes a clarify with no result; the answer reaches the call a moment later,
+  // from the card or from the plugin giving a handed form's answers. "No answer" there is wrong.
+  const ended: ToolEvent = { ...clarify, status: "completed", endedAt: 2, result: "" }
+  let body = ""
+  await mount(<MessageItem message={reply(ended)} showStats busy />, async () => {
+    body = text()
+  })
+  assert.doesNotMatch(
+    body,
+    /No answer|Ask again|Waiting for your answer/,
+    `nothing claimed: "${body}"`,
+  )
+  // Once the turn is over a call that still holds nothing never got an answer, and says so.
+  const over = await drawn({ ...reply(ended), status: "complete" })
+  assert.match(over, /No answer/, `a call nothing answered reads as such: "${over}"`)
+})

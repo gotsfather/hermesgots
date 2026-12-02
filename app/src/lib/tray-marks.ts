@@ -8,7 +8,7 @@ import { liveQuery, type Subscription } from "dexie"
 
 import { db, isReply, newestMessage } from "@/lib/db"
 import { quietly } from "@/lib/report"
-import { markRead } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 import { createStore } from "@/lib/store"
 import {
   drainTrayReads,
@@ -53,11 +53,12 @@ const persistHeld = (next: Holds) => {
 /**
  * A Mark as read pressed in the tray (`tray-reads.ts`): the chat is marked read at once, through the
  * later of the press and the activity its notice reported, and held read through that activity until
- * its rows catch up — a clock a later sync writes can be newer than the press. Device-local, like
- * every mark, and bounded: a hold lasts a day.
+ * its rows catch up — a clock a later sync writes can be newer than the press. The mark it writes
+ * stays on this device, and the read status `acknowledgeRead` writes beside it travels with the
+ * account, so the item's marker clears on the other devices too. Bounded: a hold lasts a day.
  */
 export function readThrough(read: TrayRead, now = Date.now()) {
-  markRead(read.chat, Math.max(read.at, read.through ?? 0))
+  acknowledgeRead(read.chat, Math.max(read.at, read.through ?? 0))
   if (read.through) persistHeld(holdsWith(held.get(), read, now))
 }
 
@@ -121,7 +122,7 @@ export function followHeldReads(): () => void {
           if (!hold) continue
           const answer = heldMark(hold, now, clocks[chat] ?? {})
           if (answer === "release") releaseHeld(chat)
-          else if (answer.mark) markRead(chat, answer.mark)
+          else if (answer.mark) acknowledgeRead(chat, answer.mark)
         }
       },
       error: quietly("following a tray's held reads"),

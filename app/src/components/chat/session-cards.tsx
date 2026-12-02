@@ -434,6 +434,11 @@ export function ClarifyCard({
   // While the run waits the form itself is in the composer slot, so the thread says only that it
   // waits: a card there would repeat the question beside the one being answered.
   if (running) return <StatusLine text={WAITING_FOR_ANSWER} />
+  // A call nothing has said the outcome of yet claims none. While its turn runs, Hermes's stream has
+  // completed it with no result and the answer reaches it from the app or the plugin a moment later;
+  // in a thread opened again from rows read mid-call, the call had not returned when they were read.
+  // A call the host gave up on is written with its outcome (`timed_out`), so "No answer" waits for it.
+  if (!tool.result && (busy || tool.unsettled)) return null
   return (
     <ExchangeCard icon={<MessageCircleQuestionIcon className="size-4" />} title={title}>
       {missed ? (

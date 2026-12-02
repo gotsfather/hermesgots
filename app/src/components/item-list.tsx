@@ -3,6 +3,7 @@ import { ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
+import { NEW_ACTIVITY } from "@/components/unread-dot"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { ListGroup } from "@/lib/item-groups"
 import type { RowTone } from "@/lib/session-work"
@@ -189,7 +190,7 @@ export function ItemRow({
           )}
           {unread && (
             <>
-              <span className="sr-only">New activity</span>
+              <span className="sr-only">{NEW_ACTIVITY}</span>
               <span
                 data-unread
                 aria-hidden

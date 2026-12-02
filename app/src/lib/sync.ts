@@ -46,6 +46,7 @@ import {
   type Settings,
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
+import { adoptReadState, readStateSnapshot } from "@/lib/read-state"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
 import { markResume } from "@/lib/resume-trace"
@@ -69,12 +70,15 @@ import {
 } from "@/lib/vault"
 
 /**
- * Syncs bots, the appearance record and the chat list (titles, Hermes session ids and context
- * use, not messages). Bots come from the registry and the sealed `bots` document; the Appearance
- * fields from the `settings` document, which every device merges on `appearanceAt`;
- * each bot's chat list lives with the Gots plugin on its own Hermes server. Everything sent to
- * Netlify is sealed with the account's data key, and each document's associated data names its
- * owner and slot, so the server can't swap one document for another.
+ * Syncs bots, the appearance record, the read statuses and the chat list (titles, Hermes session ids
+ * and context use, not messages). Bots come from the registry and the sealed `bots` document; the
+ * Appearance fields from the `settings` document, which every device merges on `appearanceAt`; the
+ * read statuses from the `reads` document, so opening an item clears its dot on every device — a
+ * read moves the settings row's `readsAt` clock, whose own debounced pass carries the statuses and
+ * nothing else, since no bot's chat list can hold one; each bot's chat list lives with the Gots
+ * plugin on its own Hermes server. Everything sent to Netlify is sealed with the account's data
+ * key, and each document's associated data names its owner and slot, so the server can't swap one
+ * document for another.
  */
 
 /**
@@ -584,6 +588,37 @@ async function syncPrompts(key: CryptoKey) {
 }
 
 /**
+ * The `reads` document: the read status of every item this device holds — the moment each chat,
+ * session, mission or meeting was last read on any of the account's devices — so opening one here
+ * clears its dot there too. It is a record per item, at the moment itself, so the document merges the
+ * way every other one does: a status only ever moves forward, and two devices reading the same item
+ * keep the later moment rather than fighting. This is one of the two facts a dot's read point is made
+ * of; the device's read marks are never carried (`read-state.ts`, `read-point.ts`, ADR 0188).
+ *
+ * Exported for the test that reads the document without unsealing one, since the statuses are the
+ * whole of it, and nothing of this device's own marks may appear.
+ */
+export async function localReads(): Promise<Doc<number>> {
+  const doc: Doc<number> = {}
+  for (const [id, at] of Object.entries(readStateSnapshot())) {
+    if (at > 0) doc[id] = { at, value: at }
+  }
+  return doc
+}
+
+async function syncReadState(key: CryptoKey) {
+  try {
+    await syncDoc<number>(key, "reads", localReads, async (pull) => {
+      adoptReadState(Object.fromEntries(pull.map(([id, entry]) => [id, entry.value ?? entry.at])))
+    })
+  } catch (error) {
+    // A deployment that doesn't know this document yet mustn't take the bots and the chat lists down
+    // with it; the statuses this device holds are still what its own dots read.
+    noteFailure("Syncing read statuses", error)
+  }
+}
+
+/**
  * The `settings` document's one record: the Appearance fields as `APPEARANCE_FIELDS` names them, by
  * hand, so adding one to that list fails to compile here. Nothing else on this device's settings row
  * is in it — a pill, a sort, a keyboard answer is how this device is read, not a fact about the
@@ -1088,9 +1123,9 @@ async function applyChatList(
 /** The account documents: what every device shares, and the registry that names its bots. */
 async function syncAccountDocs(key: CryptoKey) {
   await ensureInbox(key)
-  // Bots, the appearance switches and the prompt library are separate documents, so they go side
-  // by side; the registry read follows, since it wants the inbox key.
-  await Promise.all([syncBots(key), syncAppearance(key), syncPrompts(key)])
+  // Bots, the appearance switches, the prompt library and the read statuses are separate documents,
+  // so they go side by side; the registry read follows, since it wants the inbox key.
+  await Promise.all([syncBots(key), syncAppearance(key), syncPrompts(key), syncReadState(key)])
   markResume("account-docs-end")
   const added = await pullRegistry()
   markResume("registry-end")
@@ -1168,13 +1203,45 @@ export function wakeSync(): Promise<void> {
   return requestSync({ chats: true, account: true }, "wake")
 }
 
+/**
+ * How long after a read this device lets its clock settle before carrying the statuses. A thread
+ * reports each arrival in front of the reader, so the pass waits for the reading to settle rather
+ * than sending one request per reply.
+ */
+const READ_CARRY_MS = 1_500
+
+/**
+ * Carries this device's read statuses to the account: one debounced pass whenever the settings row's
+ * `readsAt` clock moves, asking for the documents alone. A read belongs to no chat list, so the pass
+ * that carries it merges none — the clock is out of `fingerprint` for that reason, since a whole sync
+ * per read would ask every bot's host for a list that could not have changed.
+ *
+ * It settles rather than loops: a pulled status writes no clock (`read-state.ts`), and the settings
+ * row's other writes re-emit the same number, which schedules nothing. `carried` starts at the clock
+ * this launch found, since the sign-in's own sync reads the documents anyway.
+ */
+function watchReadClock(carried: number) {
+  let timer: number | undefined
+  liveQuery(async () => (await getSettings()).readsAt ?? 0).subscribe((clock) => {
+    if (clock === carried) return
+    carried = clock
+    window.clearTimeout(timer)
+    timer = window.setTimeout(
+      () => void requestSync({ chats: false, account: true }, "full"),
+      READ_CARRY_MS,
+    )
+  })
+}
+
 let started = false
 
 /** Signs in from a GitHub redirect if there is one, then keeps this device in sync. */
 export async function startSync() {
   if (started) return
   started = true
-  setState({ syncedAt: (await getSettings()).syncedAt })
+  const settings = await getSettings()
+  setState({ syncedAt: settings.syncedAt })
+  watchReadClock(settings.readsAt ?? 0)
   const onAccount = async (account: Account) => {
     setState({ account })
     // Another account's documents are read at once, throttle or no throttle.
