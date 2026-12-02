@@ -40,5 +40,6 @@ rest.
 - A bot's Main now wears its face on the corner as well as its Home glyph in the disc: the glyph says
   which of the bot's screens it is, the face says whose.
 - Bot Chat v1's Side Chat List and Main draw the same component, so both layouts change together.
-- `pnpm e2e chat` finds one picture per row, and it is the corner's; `pnpm e2e bot-chats` still reads a
-  room's cluster on the same axis as a chat's icon, since the disc keeps its 40px.
+- `pnpm e2e chat` reads a `role="img"` inside each row's mark and finds the corner's, since the disc's
+  mark is an `svg`; `pnpm e2e bot-chats` still reads a room's cluster on the same axis as a chat's
+  icon, the disc keeping its 40px.
