@@ -232,11 +232,29 @@ export function lastActivityAt(session: SessionActivity): number {
 /**
  * Whether an item holds news: its last activity is later than the point it has been read to. This is
  * the one home of the read-point rule every dot site asks, so a read point built from more than one
- * fact is still one answer — today it is the read status this device holds (`read-state.ts`, ADR
- * 0185). An item read nowhere answers no read point at all, so nothing is ever behind it.
+ * fact is still one answer — the later of this device's mark and the account's status (`read-point.ts`,
+ * ADR 0185). An item read nowhere answers no read point at all, so nothing is ever behind it.
  */
 export function hasNews(activity: number, readPoint: number | undefined): boolean {
   return readPoint != null && activity > readPoint
+}
+
+/** One item's read point, as both facts about a read leave it — the rule `hasNews` is asked with. */
+export type ReadPoint = (itemId: string) => number | undefined
+
+/**
+ * The read point the two facts make: the later of this device's **read mark** — the moment its own
+ * screen had the item rendered here — and the account's **read status** — the moment it was read on
+ * any device. A pulled status is never adopted into the marks, so the two stay different claims and
+ * the later one is what a dot measures; an item read nowhere has no point at all, which is what
+ * keeps a row that has never been read from drawing news.
+ */
+export function readPointOf(
+  mark: number | undefined,
+  status: number | undefined,
+): number | undefined {
+  if (mark === undefined && status === undefined) return undefined
+  return Math.max(mark ?? 0, status ?? 0)
 }
 
 /**

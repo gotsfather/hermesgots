@@ -39,7 +39,7 @@ import {
 } from "@/lib/db"
 import { draftKey, unsentAmong } from "@/lib/drafts"
 import { listsAsChat } from "@/lib/lists-as-chat"
-import { useReadState } from "@/lib/read-state"
+import { useReadPoint } from "@/lib/read-point"
 import { readRoomNeeds, useRoomNeeds, type RoomNeedsRow } from "@/lib/room"
 import { roomRowOf } from "@/lib/rooms"
 import { hasNews } from "@/lib/session-work"
@@ -269,21 +269,21 @@ function badgeMarkOf(chat: Conversation) {
  * A query of its own, and not the list's rows (`useBotRows`): the control stands in Main's bar while a
  * reply streams into the thread under it, and every flush writes `db.messages` — a badge that read the
  * rows would re-run one index read per tailed chat on each of those writes, for a dot. So it reads the
- * bot's chat records and the account's read statuses, and compares the record's own `updatedAt`, which
- * is the clock an arrival moves (the reply flush updates the record) and the one a status is written
+ * bot's chat records and each item's read point, and compares the record's own `updatedAt`, which is
+ * the clock an arrival moves (the reply flush updates the record) and the one a read is written
  * against when the thread is read. No `messages`, no rooms poller, no row: a room's news is not a
  * chat's, and the list is where its rows are read.
  */
 export function useSideChatsUnread(profileId: string): boolean {
-  const read = useReadState()
+  const readPoint = useReadPoint()
   return (
     useLiveQuery(async () => {
       if (!profileId) return false
       const chats = await readBotChats(profileId)
       return shownSideChats(chats.map(badgeMarkOf)).some((chat) =>
-        hasNews(chat.at, read[chat.id]),
+        hasNews(chat.at, readPoint(chat.id)),
       )
-    }, [profileId, read]) ?? false
+    }, [profileId, readPoint]) ?? false
   )
 }
 
@@ -298,14 +298,14 @@ export function useSideChatsUnread(profileId: string): boolean {
  * the list is hiding.
  *
  * The clock is the one every dot is read by: the record's own `updatedAt`, which is the clock an
- * arrival moves, against the item's read status (`hasNews`) — so a chat read up to its newest turn
+ * arrival moves, against the item's read point (`hasNews`) — so a chat read up to its newest turn
  * clears the row, here and on every device the account has carried the status to, and one read
  * nowhere holds nothing to be past. No tail is read and no poller is started: a badge is a comparison
  * of clocks over the records the device already holds, which is what makes it cheap enough to stand
  * on every screen.
  */
 export function useChatsUnread(): boolean {
-  const read = useReadState()
+  const readPoint = useReadPoint()
   return (
     useLiveQuery(async () => {
       const bots = await listEnabledProfiles()
@@ -324,8 +324,8 @@ export function useChatsUnread(): boolean {
       )
       return drawn
         .filter((row) => !row.main && !row.archived)
-        .some((row) => hasNews(row.at, read[row.id]))
-    }, [read]) ?? false
+        .some((row) => hasNews(row.at, readPoint(row.id)))
+    }, [readPoint]) ?? false
   )
 }
 

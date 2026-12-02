@@ -1034,16 +1034,16 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     underCode,
     leave,
   })
-  // This device has the chat's thread on screen as of now — its read mark, written when the thread
-  // renders and again while new activity lands in front of the reader, which is what clears a row's
-  // dot here and, since the account carries the read status, on the other devices too. Every chat writes
-  // one, not only a coding session: the sidebar's bot row reads the marks of the bot's own threads (ADR
-  // 0110). A session's moment is its last activity, which a pull request or a close moves too; a
-  // thread's is its last turn.
+  // This device has the chat's thread on screen as of now — a read, written when the thread renders
+  // and again while new activity lands in front of the reader, which moves both this device's mark
+  // and the account's status and so clears a row's dot here and on the other devices too. Every chat
+  // writes one, not only a coding session: the sidebar's bot row reads the read point of the bot's
+  // own threads (ADR 0110). A session's moment is its last activity, which a pull request or a close
+  // moves too; a thread's is its last turn.
   const seenId = conversation?.id
   const seenAt = session ? lastActivityAt(session) : (conversation?.updatedAt ?? 0)
-  // The mark rides the activity it has seen, not the wall clock: a re-render with nothing new
-  // writes nothing, and the list's dot still clears.
+  // The read rides the activity it has seen, not the wall clock: a re-render with nothing new
+  // carries nothing, and the list's dot still clears.
   useEffect(() => {
     if (seenId && seenAt > 0) acknowledgeRead(seenId, seenAt)
   }, [seenId, seenAt])

@@ -73,6 +73,12 @@ export interface Settings {
    * every body being read and cloned on each one.
    */
   promptsAt?: number
+  /**
+   * The clock on this device's reads of items — a chat's or session's thread, a mission, a meeting.
+   * Sync's fingerprint reads this rather than the statuses, so a read asks for a pass without the
+   * whole status store being read and compared on each one.
+   */
+  readsAt?: number
   /** Shows the Developer section in Settings (tapping the version five times). */
   developer?: boolean
   /**

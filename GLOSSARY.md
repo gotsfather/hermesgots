@@ -81,11 +81,14 @@ The most recent event a session has seen — a turn ending, its pull request mov
 _Avoid_: updated at, updatedAt, last update
 
 **Read mark**:
-When a device last had a chat, a coding session, a research mission or a meeting in front of it. It stays on that device and is never synced; it is derived from the item's read status, which is what travels (`read-state.ts`, ADR 0185). A mark is monotonic, and the oldest drop once the store is full. No dot reads a mark directly.
+When a device last had a chat, a coding session, a research mission or a meeting in front of it. It stays on that device and is never synced, and a status pulled from the account is never written into it; it is one of the two facts an item's read point is made of (`read-marks.ts`, ADR 0185). A mark is monotonic, and the oldest drop once the store is full.
 _Avoid_: last seen, read receipt, unread count
 
 **Read status**:
-When an item was last read on any of the account's devices. It is the one fact a dot measures, carried to the account as a sealed document and merged per item with the later moment winning, so an item opened on one device is read on all of them. A device's read marks are derived from it and never travel. An item with no status anywhere is not called unread, so a device that has never opened it draws no dot for it. The Unread pill reads the same status, and each of the sidebar's four main-feature rows — Chat, Code, Research, Meetings — shows news from the items it leads to.
+When an item was last read on any of the account's devices. It is carried to the account as a sealed document and merged per item with the later moment winning, so an item opened on one device is read on all of them. It is one of the two facts an item's read point is made of; a device's read marks never travel and the status is never written from them. The Unread pill and every dot read the read point, and each of the sidebar's four main-feature rows — Chat, Code, Research, Meetings — shows news from the items it leads to.
+
+**Read point**:
+The moment an item has been read to, as the later of this device's read mark and the account's read status (`read-point.ts`, ADR 0185). It is what every dot and the Unread pill measure, so a marker clears on a device that did not read the item while a device offline since its own read still knows the thread was rendered. An item read nowhere has no read point, so nothing is ever behind it.
 _Avoid_: last read, seen at, read receipt
 
 **Question**:

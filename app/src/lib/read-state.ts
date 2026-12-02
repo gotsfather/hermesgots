@@ -1,17 +1,18 @@
 /**
  * The **read status** of every item: the moment it was last read on any of the account's devices.
- * This is the one fact every dot and the Unread pill measure, and the only one that travels — it is
- * carried to the account as a sealed document, merged per item with the later moment winning, so an
- * item opened on one device is read on all of them.
+ * It is carried to the account as a sealed document, merged per item with the later moment winning,
+ * so an item opened on one device is read on all of them.
  *
  * The device's **read marks** are not this store and are never carried (`read-marks.ts`, ADR 0056):
- * a mark is derived from the status as it stands here — written when the reader reads an item, and
- * written again when the account's status lands — so the two cannot disagree while the marks stay
- * where the reading happened.
+ * a mark says this device had the item rendered here, a status says it was read anywhere, and the
+ * point a dot measures is the later of the two (`read-point.ts`). A pulled status is never adopted
+ * into the marks, and the status is never written from the marks.
  */
 
-import { markRead, readMarksSnapshot } from "@/lib/read-marks"
-import { createSignal, createStore } from "@/lib/store"
+import { getSettings, saveSettings } from "@/lib/db"
+import { quietly } from "@/lib/report"
+import { markRead } from "@/lib/read-marks"
+import { createStore } from "@/lib/store"
 
 const KEY = "gots:read-state"
 /** The store only ever grows: the oldest statuses drop past this many. */
@@ -35,18 +36,11 @@ const storedStatus = (): Record<string, number> => {
 }
 
 /**
- * This device's statuses, or — on a device from before the status existed — the marks it already
- * holds, taken once as the reads it has made. That is a read of the mark store, not a carrying of
- * it: a mark never leaves the device; and once a status is written here the marks follow it.
+ * The statuses this device holds. Nothing seeds them: the marks a device made before the status
+ * existed are its own rendering history, and writing them into the account is the one push this
+ * design refuses — the marks still clear their rows through the read point.
  */
-const load = (): Record<string, number> => {
-  const saved = storedStatus()
-  return Object.keys(saved).length ? saved : readMarksSnapshot()
-}
-
-const status = createStore<Record<string, number>>(load())
-/** A status this device wrote, as against one it took from the account: only the first is news a pass carries. */
-const localWrites = createSignal()
+const status = createStore<Record<string, number>>(storedStatus())
 
 const persist = (next: Record<string, number>) => {
   try {
@@ -65,13 +59,29 @@ function bounded(next: Record<string, number>) {
 }
 
 /**
- * The item has been read, here or — through a sync's pull — on another device, as of `at`. Its
- * status moves forward (a status never moves back) and this device's mark is derived from it, so
- * the row stops drawing a dot on every device. A write here is what a sync pass carries to the
- * account.
+ * Stamps the settings row's read clock, which is what the sync fingerprint watches: a read asks for
+ * a pass without one being forced for every thread opened. The stamp moves past the clock it finds,
+ * so a read of an item whose activity is older than the last read still asks for one.
+ */
+function stampReads(at: number) {
+  void (async () => {
+    try {
+      const { readsAt } = await getSettings()
+      await saveSettings({ readsAt: Math.max(at, (readsAt ?? 0) + 1) })
+    } catch (error) {
+      quietly("stamping a read")(error)
+    }
+  })()
+}
+
+/**
+ * The item has been read here as of `at` — the newest activity the screen showed, on the host's
+ * clock, never the reader's wall clock, so two devices' moments compare. This device's mark is
+ * written (the reader had it rendered here) and the account's status moves forward (a status never
+ * moves back), which is what clears the item's marker on every device.
  *
- * The mark is derived either way: a device that has not rendered the item before takes the moment
- * too, which is the whole point of a shared status.
+ * The status only moves when the moment is later than the one it holds, and only then is a pass
+ * asked for: a thread that re-mounts on the same moment has nothing new to carry.
  */
 export function acknowledgeRead(itemId: string, at = Date.now()) {
   markRead(itemId, at)
@@ -80,22 +90,23 @@ export function acknowledgeRead(itemId: string, at = Date.now()) {
   const next = bounded({ ...current, [itemId]: at })
   status.set(next)
   persist(next)
-  localWrites.notify()
+  stampReads(at)
 }
 
 /**
  * Takes the statuses the account has and this device has not, as a sync pass's pull: the later
- * moment stands for each item, and each status writes the mark it implies — a mark derived from the
- * account's answer, never one pushed to it. Nothing is written to the store when the account had no
- * news, so a pull that lands nothing wakes no screen; and a pull is never reported as a local write,
- * so two devices reading each other's statuses settle rather than loop.
+ * moment stands for each item, and nothing is written to the device's marks. A pulled status is
+ * never adopted into them, since a mark claims the item was rendered here; the read point is the
+ * later of the two facts, so the row clears from the status alone (`read-point.ts`).
+ *
+ * Nothing is written to the store when the account had no news, so a pull that lands nothing wakes
+ * no screen; and a pull is never a local read, so it never asks for a pass of its own.
  */
 export function adoptReadState(pulled: Readonly<Record<string, number | undefined>>) {
   const current = status.get()
   let next = current
   for (const [id, at] of Object.entries(pulled)) {
     if (!isMoment(at)) continue
-    markRead(id, at)
     if ((current[id] ?? 0) >= at) continue
     if (next === current) next = { ...current }
     next[id] = at
@@ -129,10 +140,3 @@ export const readStateSnapshot = (): Record<string, number> => status.get()
 
 /** Re-renders whatever draws a dot when a status moves. */
 export const useReadState = status.use
-
-/**
- * Calls back when this device reports a read — never when the account's own answer arrives — so the
- * sync pass can carry the status to the other devices. In `sync.ts` and not here, because the status
- * is a store and the pass is its consumer: this module takes no part in reaching Netlify.
- */
-export const onLocalReadState = localWrites.subscribe

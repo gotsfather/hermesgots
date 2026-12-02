@@ -24,7 +24,7 @@ import {
 import { awaitsStream, useAllLive, useAnyChange } from "@/lib/live"
 import { useAllLiveRuns, useWaiting } from "@/lib/waiting"
 import { usePoll } from "@/lib/poll"
-import { useReadState } from "@/lib/read-state"
+import { useReadPoint } from "@/lib/read-point"
 import { closedSession, lastActivityAt } from "@/lib/session-work"
 import { newsOf } from "@/lib/sidebar-news"
 import { quietly } from "@/lib/report"
@@ -305,7 +305,7 @@ export function useCloseReports() {
  * records this device already holds, which is what makes it cheap enough to stand on every screen.
  */
 export function useCodeUnread(): boolean {
-  const read = useReadState()
+  const readPoint = useReadPoint()
   return (
     useLiveQuery(async () => {
       const [profiles, sessions] = await Promise.all([
@@ -321,7 +321,7 @@ export function useCodeUnread(): boolean {
             (Boolean(session.draftAt) || session.updatedAt > session.createdAt),
         )
         .map((session) => ({ id: session.id, at: lastActivityAt(session) }))
-      return newsOf(items, read)
-    }, [read]) ?? false
+      return newsOf(items, readPoint)
+    }, [readPoint]) ?? false
   )
 }

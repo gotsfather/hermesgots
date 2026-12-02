@@ -7,9 +7,10 @@
  * seat for Chat; the started, unclosed project sessions for Code; every mission and meeting the bots
  * list for Research and Meetings. It is the same rule and the same clock the rest of the app reads a
  * dot by — the item's own activity (a chat's `updatedAt`, a session's last activity, a mission's or
- * meeting's `updated_at`) against the account's read status (`hasNews`) — so an item read up to its
- * newest write is no news at all, and one read nowhere holds no status to be past. The device's read
- * marks are derived from those statuses and are never carried themselves (ADR 0185).
+ * meeting's `updated_at`) against the item's read point (`hasNews`): the later of this device's read
+ * mark and the account's read status. An item read up to its newest write is no news at all, and one
+ * read nowhere has no point to be past. The device's read marks are never carried themselves, and a
+ * pulled status is never written into them (ADR 0185).
  *
  * Every case draws the sidebar itself over a seeded device, so the rows are read where a reader
  * reads them: the table's own rows, with nothing else on screen to count.
@@ -318,7 +319,7 @@ test("opening a mission reports its read status, which the news the row stops ca
     </MemoryRouter>,
     async () => {
       await until(async () => readAt("m-1") === 500, "the mission's read status")
-      assert.equal(readMark("m-1"), 500, "and this device's mark derived from it")
+      assert.equal(readMark("m-1"), 500, "and this device's mark written by the read")
     },
   )
 })
@@ -329,10 +330,11 @@ test("a status the account carries clears the row here, and an older one never m
   acknowledgeRead("chat-2", 100)
   await mount(screen(), async () => {
     await until(async () => dotted(), "the dot before the account's status")
-    // Another device read the chat: the account's status is what this row measures, so the dot goes.
+    // Another device read the chat: the account's status is one of the two facts the row's read
+    // point is made of, so the dot goes even though this device's own mark stands where it was.
     await act(async () => adoptReadState({ "chat-2": 500 }))
     await until(async () => !dotted(), "the dot to clear on the account's status")
-    assert.equal(readMark("chat-2"), 500, "this device's mark is derived from the status")
+    assert.equal(readMark("chat-2"), 100, "a pulled status is never adopted into the marks")
     // A status only moves forward, so a pass that pulled an older one changes nothing.
     await act(async () => adoptReadState({ "chat-2": 200 }))
     assert.equal(readAt("chat-2"), 500, "the later status stands")
@@ -350,7 +352,7 @@ test("opening a meeting reports its read status, which the news the row stops ca
     </MemoryRouter>,
     async () => {
       await until(async () => readAt("mt-2") === 500, "the meeting's read status")
-      assert.equal(readMark("mt-2"), 500, "and this device's mark derived from it")
+      assert.equal(readMark("mt-2"), 500, "and this device's mark written by the read")
     },
   )
 })

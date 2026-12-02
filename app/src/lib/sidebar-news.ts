@@ -8,7 +8,7 @@
  * the device already holds and reads no store of its own.
  */
 
-import { hasNews } from "./session-work.ts"
+import { hasNews, type ReadPoint } from "./session-work.ts"
 
 /** An item a feature's row counts: its id, and the moment its last activity moved. */
 export interface NewsItem {
@@ -17,15 +17,10 @@ export interface NewsItem {
 }
 
 /**
- * The read points a feature's items are measured against, by item id — the read statuses a screen
- * holds (`read-state.ts`). An id absent here has been read nowhere and holds no news.
- */
-export type ReadPoints = Record<string, number | undefined>
-
-/**
  * Whether any of a feature's items holds news — its moment later than its read point — which is what
  * the feature's row wears. One rule for the four rows, so they cannot disagree about what news is.
+ * The read point is asked by item id (`read-point.ts`), so a row clears from either fact behind it.
  */
-export function newsOf(items: readonly NewsItem[], read: ReadPoints): boolean {
-  return items.some((item) => hasNews(item.at, read[item.id]))
+export function newsOf(items: readonly NewsItem[], readPoint: ReadPoint): boolean {
+  return items.some((item) => hasNews(item.at, readPoint(item.id)))
 }

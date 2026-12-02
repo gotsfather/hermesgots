@@ -35,6 +35,11 @@ const chat = (id, at, patch = {}) => ({
   ...patch,
 })
 
+/** The read point a list is asked with, read off a record as `read-point.ts` would answer it. */
+function points(record = {}) {
+  return (id) => record[id]
+}
+
 /** The newest message this device holds for a chat. */
 const said = (text, at, patch = {}) => ({ content: text, createdAt: at, ...patch })
 
@@ -631,7 +636,7 @@ test("the three kinds of row partition the list, and each pill keeps its own", (
     roomRow("room", 200),
     chatRowOf(chat("run", 100, { routine: true })),
   ]
-  const ids = (key) => filterChatRows(rows, key, {}).map((row) => row.id)
+  const ids = (key) => filterChatRows(rows, key, points()).map((row) => row.id)
   assert.deepEqual(ids("all"), ["chat", "room", "run"], "All keeps the list as it stands")
   assert.deepEqual(ids("chats"), ["chat"], "a chat is neither a room nor a run")
   assert.deepEqual(ids("rooms"), ["room"])
@@ -643,21 +648,21 @@ test("the three kinds of row partition the list, and each pill keeps its own", (
   )
 })
 
-test("Unread is the mark a row's dot reads, so a device that has read nothing has none", () => {
+test("Unread is a row's read point, so a device that has read nothing has none", () => {
   const rows = [
     chatRowOf(chat("newer", 300)),
     chatRowOf(chat("older", 100)),
     roomRow("unmarked", 300),
   ]
   assert.deepEqual(
-    filterChatRows(rows, "unread", { newer: 200, older: 400 }).map((row) => row.id),
+    filterChatRows(rows, "unread", points({ newer: 200, older: 400 })).map((row) => row.id),
     ["newer"],
-    "activity newer than this device's mark is unread",
+    "activity newer than the read point is unread",
   )
   assert.deepEqual(
-    filterChatRows(rows, "unread", {}).map((row) => row.id),
+    filterChatRows(rows, "unread", points()).map((row) => row.id),
     [],
-    "and a row this device never opened has no mark to be newer than",
+    "and a row read nowhere has no point to be newer than",
   )
 })
 
@@ -674,7 +679,7 @@ test("every pill says what it says when it keeps nothing", () => {
 test("an archived row is kept by no pill but Archived, and found by no search but there", () => {
   // The archive mark is the one thing that takes a row out of every other pill, `all` among them —
   // which is what keeps it out of a search over any of them, since the pill narrows first. The two
-  // rows below are All's and Unread's by their clocks and this device's marks, and are neither.
+  // rows below are All's and Unread's by their clocks and their read points, and are neither.
   const rows = [
     chatRowOf(chat("trip", 300, { title: "Trip to Lisbon" })),
     chatRowOf(chat("packed", 200, { title: "Trip packing", archived: true })),
@@ -682,7 +687,7 @@ test("an archived row is kept by no pill but Archived, and found by no search bu
   ]
   const marks = { trip: 400, packed: 100, "old-room": 50 }
   const ids = (key, query = "") =>
-    chatList(filterChatRows(rows, key, marks), query).map((row) => row.id)
+    chatList(filterChatRows(rows, key, points(marks)), query).map((row) => row.id)
 
   assert.deepEqual(ids("archived"), ["packed", "old-room"], "Archived keeps what was set aside")
   for (const key of ["all", "unread", "chats", "rooms", "routines"]) {
@@ -709,12 +714,12 @@ test("a filter narrows before the search, so a search inside a pill finds only t
     chatRowOf(chat("dinner", 100, { title: "Dinner" })),
   ]
   assert.deepEqual(
-    chatList(filterChatRows(rows, "rooms", {}), "trip").map((row) => row.id),
+    chatList(filterChatRows(rows, "rooms", points()), "trip").map((row) => row.id),
     ["trip-room"],
     "the room is the only row both keep",
   )
   assert.deepEqual(
-    chatList(filterChatRows(rows, "chats", {}), "trip").map((row) => row.id),
+    chatList(filterChatRows(rows, "chats", points()), "trip").map((row) => row.id),
     ["trip"],
     "and a pill with rows the words do not find is the search's emptiness, not the pill's",
   )

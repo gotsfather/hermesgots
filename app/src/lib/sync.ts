@@ -46,7 +46,7 @@ import {
   type Settings,
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
-import { adoptReadState, onLocalReadState, readStateSnapshot } from "@/lib/read-state"
+import { adoptReadState, readStateSnapshot } from "@/lib/read-state"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
 import { markResume } from "@/lib/resume-trace"
@@ -73,10 +73,12 @@ import {
  * Syncs bots, the appearance record, the read statuses and the chat list (titles, Hermes session ids
  * and context use, not messages). Bots come from the registry and the sealed `bots` document; the
  * Appearance fields from the `settings` document, which every device merges on `appearanceAt`; the
- * read statuses from the `reads` document, so opening an item clears its dot on every device; each
- * bot's chat list lives with the Gots plugin on its own Hermes server. Everything sent to Netlify is
- * sealed with the account's data key, and each document's associated data names its owner and slot,
- * so the server can't swap one document for another.
+ * read statuses from the `reads` document, so opening an item clears its dot on every device — a
+ * read moves the settings row's `readsAt` clock, which the fingerprint below watches, so the pass
+ * that carries it is scheduled the way the prompt library's already is; each bot's chat list lives
+ * with the Gots plugin on its own Hermes server. Everything sent to Netlify is sealed with the
+ * account's data key, and each document's associated data names its owner and slot, so the server
+ * can't swap one document for another.
  */
 
 /**
@@ -590,10 +592,13 @@ async function syncPrompts(key: CryptoKey) {
  * session, mission or meeting was last read on any of the account's devices — so opening one here
  * clears its dot there too. It is a record per item, at the moment itself, so the document merges the
  * way every other one does: a status only ever moves forward, and two devices reading the same item
- * keep the later moment rather than fighting. This is the status the dots read; the device's read
- * marks are not carried at all (`read-state.ts`, ADR 0185).
+ * keep the later moment rather than fighting. This is one of the two facts a dot's read point is made
+ * of; the device's read marks are never carried (`read-state.ts`, `read-point.ts`, ADR 0185).
+ *
+ * Exported for the test that reads the document without unsealing one, since the statuses are the
+ * whole of it, and nothing of this device's own marks may appear.
  */
-async function localReadState(): Promise<Doc<number>> {
+export async function localReads(): Promise<Doc<number>> {
   const doc: Doc<number> = {}
   for (const [id, at] of Object.entries(readStateSnapshot())) {
     if (at > 0) doc[id] = { at, value: at }
@@ -603,7 +608,7 @@ async function localReadState(): Promise<Doc<number>> {
 
 async function syncReadState(key: CryptoKey) {
   try {
-    await syncDoc<number>(key, "reads", localReadState, async (pull) => {
+    await syncDoc<number>(key, "reads", localReads, async (pull) => {
       adoptReadState(Object.fromEntries(pull.map(([id, entry]) => [id, entry.value ?? entry.at])))
     })
   } catch (error) {
@@ -852,7 +857,7 @@ async function fingerprint() {
   // The appearance clause is the record this device would write, not a list of fields read as bits:
   // one place says what crosses devices, so a member named there cannot be flattened to `1` here.
   const appearance = JSON.stringify(syncedAppearance(settings).appearance.value)
-  return `${bots}|${count}@${newest?.changedAt ?? 0}|${tombstones}|${settings.onboarded}|${appearance}@${settings.appearanceAt ?? 0}|prompts@${settings.promptsAt ?? 0}`
+  return `${bots}|${count}@${newest?.changedAt ?? 0}|${tombstones}|${settings.onboarded}|${appearance}@${settings.appearanceAt ?? 0}|prompts@${settings.promptsAt ?? 0}|reads@${settings.readsAt ?? 0}`
 }
 
 let chatLane: Promise<void> | undefined
@@ -1198,37 +1203,12 @@ export function wakeSync(): Promise<void> {
   return requestSync({ chats: true, account: true }, "wake")
 }
 
-/**
- * How long after a read this device lets its marks settle before carrying them to the account. A
- * thread marks itself again on each arrival in front of the reader, so the pass waits for the reading
- * to settle rather than sending one request per reply.
- */
-const READ_CARRY_MS = 1_500
-
-/**
- * Carries this device's read statuses to the account: one debounced pass whenever a read is reported
- * here, so a chat, session, mission or meeting opened on this device clears its dot on the others.
- * A status the account already holds writes nothing, and a pass that pulled the account's statuses
- * schedules nothing (the pull is not a local write), so two devices settle rather than loop.
- */
-function watchReadState() {
-  let timer: number | undefined
-  onLocalReadState(() => {
-    window.clearTimeout(timer)
-    timer = window.setTimeout(
-      () => void requestSync({ chats: false, account: true }, "full"),
-      READ_CARRY_MS,
-    )
-  })
-}
-
 let started = false
 
 /** Signs in from a GitHub redirect if there is one, then keeps this device in sync. */
 export async function startSync() {
   if (started) return
   started = true
-  watchReadState()
   setState({ syncedAt: (await getSettings()).syncedAt })
   const onAccount = async (account: Account) => {
     setState({ account })

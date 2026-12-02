@@ -14,6 +14,7 @@ import {
   endedSessions,
   hasNews,
   lastActivityAt,
+  readPointOf,
   rowTone,
   runInFlight,
   sessionGroup,
@@ -288,6 +289,16 @@ test("a resolve or discard carries the time when it is the newest", () => {
 test("a session this device has never opened shows no dot", () => {
   const activity = lastActivityAt(session({ updatedAt: 10 }))
   assert.equal(hasNews(activity, undefined), false, "no mark, so nothing to compare")
+})
+
+test("the read point is the later of the device's mark and the account's status", () => {
+  assert.equal(readPointOf(100, 500), 500, "a read elsewhere is the point even where this device read earlier")
+  assert.equal(readPointOf(500, 100), 500, "a render here later than the account's read is the point")
+  assert.equal(readPointOf(500, 500), 500, "and either at the same moment is that moment")
+  assert.equal(readPointOf(500, undefined), 500, "a mark alone")
+  assert.equal(readPointOf(undefined, 500), 500, "a status alone")
+  assert.equal(readPointOf(undefined, undefined), undefined, "read nowhere is no point at all")
+  assert.equal(hasNews(500, readPointOf(500, undefined)), false, "and a row reads at its own point")
 })
 
 test("the dot shows only while activity is newer than the mark", () => {
