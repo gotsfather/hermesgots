@@ -55,7 +55,7 @@ class StepTest(unittest.TestCase):
     def drive(self, held: ca.Hold, host: Host, steps: int = 10) -> None:
         with mock.patch.object(ca, "_projection", host.projection), mock.patch.object(ca, "_answer", host.answer):
             for _ in range(steps):
-                if not asyncio.run(ca.step(held)):
+                if asyncio.run(ca.step(held)) == ca.STOP:
                     return
 
     def test_every_answer_goes_in_order_without_a_page(self) -> None:
@@ -98,7 +98,7 @@ class StepTest(unittest.TestCase):
             return _run("completed")
 
         with mock.patch.object(ca, "_projection", ended):
-            self.assertFalse(asyncio.run(ca.step(held)))
+            self.assertEqual(asyncio.run(ca.step(held)), ca.STOP)
         self.assertEqual(held.state, ca.STOPPED)
 
     def test_a_run_that_is_gone_stops_the_hold(self) -> None:
@@ -108,7 +108,7 @@ class StepTest(unittest.TestCase):
             return None
 
         with mock.patch.object(ca, "_projection", gone):
-            self.assertFalse(asyncio.run(ca.step(held)))
+            self.assertEqual(asyncio.run(ca.step(held)), ca.STOP)
         self.assertEqual(held.state, ca.STOPPED)
 
     def test_an_answer_given_elsewhere_stops_the_hold(self) -> None:
@@ -130,6 +130,57 @@ class StepTest(unittest.TestCase):
         self.assertEqual(held.state, ca.SENDING)
         self.assertEqual(len(host.posted), 3)
 
+    def test_a_timeout_a_rate_limit_or_a_server_error_is_tried_again(self) -> None:
+        for refusal in ((408, None, "timeout"), (429, "rate_limited", None), (503, None, "unavailable")):
+            with self.subTest(status=refusal[0]):
+                held = _hold(("Which city?", "Lisbon"))
+                host = Host(["Which city?"], refuse=refusal)
+                with mock.patch.object(ca, "_projection", host.projection), mock.patch.object(
+                    ca, "_answer", host.answer
+                ):
+                    self.assertEqual(asyncio.run(ca.step(held)), ca.RETRY)
+                self.assertEqual(held.state, ca.SENDING)
+                self.assertEqual(held.sent, 0)
+
+    def test_a_read_that_fails_is_tried_again_later_and_later(self) -> None:
+        held = _hold(("Which city?", "Lisbon"))
+
+        async def broken(run_id):
+            raise RuntimeError("no store")
+
+        with mock.patch.object(ca, "_projection", broken):
+            self.assertEqual(asyncio.run(ca.step(held)), ca.RETRY)
+        self.assertEqual(held.state, ca.SENDING)
+        waits = [ca.next_wait(failures) for failures in range(10)]
+        self.assertEqual(waits[0], ca.TICK_SECONDS)
+        self.assertEqual(waits, sorted(waits), "a failing read never comes round faster")
+        self.assertEqual(waits[-1], ca.BACKOFF_SECONDS)
+
+
+class WatchTest(unittest.TestCase):
+    def test_with_no_hook_the_timer_alone_gives_every_answer(self) -> None:
+        # A Hermes that never fires on_session_prompt: the watcher's own reads are what answer.
+        held = _hold(("Which city?", "Lisbon"), ("Budget?", "Low"))
+        held.wake = asyncio.Event()
+        host = Host(["Which city?", "Budget?"])
+        with mock.patch.object(ca.events, "note"), mock.patch.object(
+            ca, "_projection", host.projection
+        ), mock.patch.object(ca, "_answer", host.answer), mock.patch.object(ca, "TICK_SECONDS", 0.01):
+            asyncio.run(asyncio.wait_for(ca._watch(held), 5))
+        self.assertEqual(held.state, ca.DONE)
+        self.assertEqual(host.posted, [("p0", "Lisbon"), ("p1", "Low")])
+
+
+class StateTest(unittest.TestCase):
+    def test_a_hold_that_ended_long_ago_is_let_go_of_when_read(self) -> None:
+        held = _hold(("Which city?", "Lisbon"))
+        held.state, held.ended = ca.DONE, 0.0
+        with mock.patch.dict(ca._holds, {"run_1": held}, clear=True), mock.patch.object(
+            ca.time, "monotonic", return_value=ca.KEPT_SECONDS + 1
+        ):
+            self.assertEqual(ca.state("run_1")["state"], "none")
+            self.assertNotIn("run_1", ca._holds)
+
 
 class CleanTest(unittest.TestCase):
     def test_refuses_what_is_not_a_form(self) -> None:
@@ -148,19 +199,27 @@ class CleanTest(unittest.TestCase):
 
 
 class HookTest(unittest.TestCase):
-    def test_a_clarify_prompt_wakes_every_hold_that_waits(self) -> None:
+    def test_a_clarify_prompt_wakes_the_holds_of_its_session(self) -> None:
         async def body() -> None:
             held = _hold(("Which city?", "Lisbon"))
-            held.wake = asyncio.Event()
-            with mock.patch.dict(ca._holds, {"run_1": held}, clear=True), mock.patch.object(
+            held.session_id = "s_1"
+            other = _hold(("Budget?", "Low"))
+            other.session_id = "s_2"
+            unnamed = _hold(("How long?", "3 days"))
+            for one in (held, other, unnamed):
+                one.wake = asyncio.Event()
+            holds = {"run_1": held, "run_2": other, "run_3": unnamed}
+            with mock.patch.dict(ca._holds, holds, clear=True), mock.patch.object(
                 ca, "loop", asyncio.get_running_loop()
             ):
-                ca.on_prompt(kind="approval")
+                ca.on_prompt(kind="approval", session_id="s_1")
                 await asyncio.sleep(0)
                 self.assertFalse(held.wake.is_set())
                 ca.on_prompt(kind="clarify", session_id="s_1")
                 await asyncio.sleep(0)
                 self.assertTrue(held.wake.is_set())
+                self.assertFalse(other.wake.is_set(), "another session's question wakes nothing here")
+                self.assertTrue(unnamed.wake.is_set(), "a hold that has yet to read its run is woken")
 
         asyncio.run(body())
 

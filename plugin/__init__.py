@@ -524,7 +524,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         home = Path(get_hermes_home())
         approvals.loop = asyncio.get_running_loop()
-        clarify_answers.loop = approvals.loop
+        clarify_answers.loop = asyncio.get_running_loop()
         try:
             # A restart can leave projects mid-clone.
             await asyncio.to_thread(clones.resume, home)

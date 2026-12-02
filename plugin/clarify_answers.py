@@ -30,13 +30,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import events
+from . import clarify, events
 
 logger = logging.getLogger(__name__)
 
 # How often a watcher reads its run when no hook has woken it: the fallback for a Hermes without
 # ``on_session_prompt``, and the backstop for a hook that fired before the hold landed.
 TICK_SECONDS = 2.0
+# The longest a watcher waits between reads when its reads keep failing.
+BACKOFF_SECONDS = 30.0
 # A hold outlives no question: Hermes's own clarify timeout is an hour by default, and a run that
 # waits longer than this has ended the call already.
 HOLD_SECONDS = 2 * 3600
@@ -44,8 +46,10 @@ HOLD_SECONDS = 2 * 3600
 KEPT_SECONDS = 15 * 60
 POST_TIMEOUT_SECONDS = 15
 # The run states a watcher waits through; anything else has ended the call.
-LIVE = frozenset({"running", "waiting_for_approval"})
-# Hermes's own skip value (``approval/clarify_gateway.py``), which an empty answer also maps to.
+LIVE = frozenset({"running", clarify.WAITING})
+# Hermes's own skip value (``approval/clarify_gateway.py``), which an empty answer also maps to. Kept
+# here rather than imported, since the module has moved between Hermes versions; the internals check
+# (`.github/scripts/check-hermes-internals.py`) pins it to Hermes's.
 SKIPPED = "\x00skipped"
 MAX_ANSWERS = 20
 MAX_ANSWER_CHARS = 16384
@@ -78,6 +82,8 @@ class Hold:
     ended: Optional[float] = None
     wake: Optional[asyncio.Event] = None
     task: Optional["asyncio.Task[None]"] = None
+    # One HTTP session for every answer the hold gives, closed when its watcher ends.
+    client: Any = None
 
     def view(self) -> Dict[str, Any]:
         out: Dict[str, Any] = {
@@ -180,6 +186,7 @@ def hold(
 def state(run_id: str) -> Dict[str, Any]:
     """What became of a run's held answers; ``state: "none"`` where nothing is held."""
     with _lock:
+        _prune()
         held = _holds.get(run_id)
     if held is None:
         return {"object": "gots.clarify_answers", "run_id": run_id, "state": "none"}
@@ -187,13 +194,21 @@ def state(run_id: str) -> Dict[str, Any]:
 
 
 def on_prompt(**kwargs: Any) -> None:
-    """The ``on_session_prompt`` hook: a prompt opened somewhere, so every watcher reads its run now.
-    Never raises; it runs on Hermes's own observer thread."""
+    """The ``on_session_prompt`` hook: a question opened, so the watchers of its session read their
+    run now — every sending watcher where the hook or a watcher has yet to name the session. Never
+    raises; it runs on Hermes's own observer thread."""
     try:
         if kwargs.get("kind") != "clarify" or loop is None:
             return
+        session = kwargs.get("session_id")
         with _lock:
-            waiting = [held for held in _holds.values() if held.state == SENDING and held.wake]
+            waiting = [
+                held
+                for held in _holds.values()
+                if held.state == SENDING
+                and held.wake
+                and (not session or not held.session_id or held.session_id == session)
+            ]
         for held in waiting:
             try:
                 loop.call_soon_threadsafe(held.wake.set)  # type: ignore[union-attr]
@@ -210,16 +225,17 @@ def _prune() -> None:
             del _holds[run_id]
 
 
-def _end(held: Hold, state_: str, reason: Optional[str] = None) -> None:
+async def _end(held: Hold, state_: str, reason: Optional[str] = None) -> None:
     held.state = state_
     held.reason = reason
     held.ended = time.monotonic()
-    _tell(held)
+    await _tell(held)
 
 
-def _tell(held: Hold) -> None:
+async def _tell(held: Hold) -> None:
+    """Notes the run moved, off the loop: the note writes ``gots.db``."""
     try:
-        events.note("runs", held.session_id, held.store, True)
+        await asyncio.to_thread(events.note, "runs", held.session_id, held.store, True)
     except Exception:
         logger.debug("gots: couldn't note a held answer", exc_info=True)
 
@@ -230,43 +246,50 @@ async def _projection(run_id: str) -> Any:
     return await asyncio.to_thread(run_projection, adapter, run_id)
 
 
-async def step(held: Hold) -> bool:
+# What one look at a run came to: keep watching, keep watching after a failure, or stop.
+WATCH = "watch"
+RETRY = "retry"
+STOP = "stop"
+
+
+async def step(held: Hold) -> str:
     """One look at the run: answers the open prompt where it is the next held question. Answers
-    whether the watcher should keep watching."""
+    whether the watcher keeps watching (``WATCH``), keeps watching after a read or an answer that
+    didn't land (``RETRY``), or stops (``STOP``)."""
     try:
         projection = await _projection(held.run_id)
     except Exception:
         logger.debug("gots: couldn't read run %s", held.run_id, exc_info=True)
-        return True
+        return RETRY
     if not isinstance(projection, dict):
-        _end(held, STOPPED, "The run is gone.")
-        return False
+        await _end(held, STOPPED, "The run is gone.")
+        return STOP
     held.session_id = projection.get("session_id") or held.session_id
     if projection.get("status") not in LIVE:
-        _end(held, STOPPED, "The run ended before every answer went in.")
-        return False
+        await _end(held, STOPPED, "The run ended before every answer went in.")
+        return STOP
     prompt = open_prompt(projection)
     if prompt is None:
-        return True
+        return WATCH
     nxt = held.answers[held.sent]
     if not same_question(nxt["question"], prompt.get("question")):
-        _end(held, STOPPED, "The agent asked a question the form didn't have.")
-        return False
+        await _end(held, STOPPED, "The agent asked a question the form didn't have.")
+        return STOP
     status, code, message = await _answer(held, prompt, nxt["answer"])
     if 200 <= status < 300 and code != "already_resolved":
         held.sent += 1
         if held.sent >= len(held.answers):
-            _end(held, DONE)
-            return False
-        _tell(held)
-        return True
+            await _end(held, DONE)
+            return STOP
+        await _tell(held)
+        return WATCH
     if status in (408, 429) or status >= 500 or status == 0:
-        return True
+        return RETRY
     if code == "already_resolved":
-        _end(held, STOPPED, "That question was answered somewhere else.")
+        await _end(held, STOPPED, "That question was answered somewhere else.")
     else:
-        _end(held, STOPPED, message or f"Hermes refused the answer ({code or status}).")
-    return False
+        await _end(held, STOPPED, message or f"Hermes refused the answer ({code or status}).")
+    return STOP
 
 
 async def _answer(held: Hold, prompt: Dict[str, Any], answer: str) -> "tuple[int, Optional[str], Optional[str]]":
@@ -289,15 +312,15 @@ async def _answer(held: Hold, prompt: Dict[str, Any], answer: str) -> "tuple[int
     }
     url = f"{outbox.loopback(adapter, held.profile)}/v1/runs/{held.run_id}/clarify"
     try:
-        timeout = aiohttp.ClientTimeout(total=POST_TIMEOUT_SECONDS)
-        async with aiohttp.ClientSession(timeout=timeout) as client:
-            async with client.post(
-                url, json=body, headers={"Authorization": authorization, "Content-Type": "application/json"}
-            ) as resp:
-                try:
-                    data = await resp.json(content_type=None)
-                except Exception:
-                    data = {}
+        if held.client is None or held.client.closed:
+            held.client = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=POST_TIMEOUT_SECONDS))
+        async with held.client.post(
+            url, json=body, headers={"Authorization": authorization, "Content-Type": "application/json"}
+        ) as resp:
+            try:
+                data = await resp.json(content_type=None)
+            except Exception:
+                data = {}
     except Exception as error:
         logger.debug("gots: couldn't post a held answer", exc_info=True)
         return 0, None, str(error)
@@ -312,17 +335,26 @@ async def _answer(held: Hold, prompt: Dict[str, Any], answer: str) -> "tuple[int
     return resp.status, code if isinstance(code, str) else None, message if isinstance(message, str) else None
 
 
+def next_wait(failures: int) -> float:
+    """How long a watcher waits for a hook before it reads again: the tick, doubled for each look
+    in a row that failed, up to ``BACKOFF_SECONDS``."""
+    return min(TICK_SECONDS * 2 ** min(failures, 8), BACKOFF_SECONDS)
+
+
 async def _watch(held: Hold) -> None:
+    failures = 0
     try:
         while held.state == SENDING:
             if time.monotonic() - held.started > HOLD_SECONDS:
-                _end(held, STOPPED, "The questions stopped waiting.")
+                await _end(held, STOPPED, "The questions stopped waiting.")
                 return
-            if not await step(held):
+            look = await step(held)
+            if look == STOP:
                 return
+            failures = failures + 1 if look == RETRY else 0
             assert held.wake is not None
             try:
-                await asyncio.wait_for(held.wake.wait(), TICK_SECONDS)
+                await asyncio.wait_for(held.wake.wait(), next_wait(failures))
             except asyncio.TimeoutError:
                 pass
             held.wake.clear()
@@ -331,4 +363,7 @@ async def _watch(held: Hold) -> None:
     except Exception:
         logger.warning("gots: held answers for run %s stopped", held.run_id, exc_info=True)
         if held.state == SENDING:
-            _end(held, STOPPED, "The plugin couldn't keep answering.")
+            await _end(held, STOPPED, "The plugin couldn't keep answering.")
+    finally:
+        if held.client is not None and not held.client.closed:
+            await held.client.close()
