@@ -49,6 +49,7 @@ import {
   findText,
   json,
   mount,
+  pinnedHost,
   seedSettings,
   settle,
   text,
@@ -258,17 +259,6 @@ function serveAfterMisses(misses: number, reads: number[] = []) {
   return reads
 }
 
-async function seedKept(name: string) {
-  const bot = await seedCanvasChat(name)
-  await db.canvasCache.put({
-    key: canvasCacheKey(bot, KEPT.id),
-    connection: connectionKey(bot),
-    canvasId: KEPT.id,
-    canvas: KEPT,
-  })
-  return bot
-}
-
 /**
  * A canvas kept at an id of its own, with the page this case gives it — or no page at all. The store
  * is one for the whole run, so a case that seeds a canvas by another id never draws the page a case
@@ -331,14 +321,6 @@ function serveOnCue(answer: (url: URL) => Response) {
   }
 }
 
-/** A bot's plugin once it answers: its features, and the list `rows` gives it. */
-const answering = (rows: readonly unknown[]) => (url: URL) => {
-  if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
-  if (url.pathname.endsWith("/canvases"))
-    return json({ object: "gots.canvases", canvases: [...rows] })
-  return json({ error: { message: "no route" } }, 404)
-}
-
 /** The app as a tablet draws it: the shell and its sidebar, which draws the pins, and Canvas's screens. */
 const shell = (entries: string[]) => (
   <MemoryRouter initialEntries={entries}>
@@ -363,7 +345,7 @@ test(
     // Nothing kept and nothing answered: the list waits rather than saying its bot holds no
     // canvases, and the empty answer it is waiting for is what lets it say so.
     await seedKeptList("canvas-copy-empty", [])
-    const answer = serveOnCue(answering([]))
+    const answer = serveOnCue(pinnedHost([]))
     const words = () => document.body.textContent ?? ""
     await mount(shell(["/canvas"]), async () => {
       try {
@@ -385,7 +367,7 @@ test(
     // Its own id, since the answer calls that canvas gone for the rest of the run.
     const id = "c-pinned-copy"
     await seedKeptList("canvas-copy-pinned", [{ ...PINNED_RECORD, id }])
-    const answer = serveOnCue(answering([]))
+    const answer = serveOnCue(pinnedHost([]))
     await mount(shell(["/canvas"]), async () => {
       try {
         await until(() => Boolean(pinnedRow(id)), "the pinned row, before the bot has answered")
@@ -405,7 +387,7 @@ test(
     // be worth saying.
     const id = "c-kept-syncing"
     await seedKeptCopy("canvas-syncing-kept", id, { ...KEPT, id })
-    const answer = serveOnCue(answering([]))
+    const answer = serveOnCue(pinnedHost([]))
     await mount(screenFor(id), async () => {
       try {
         await until(() => Boolean(find("iframe[data-canvas-frame]")), "the kept page to draw")
@@ -432,7 +414,7 @@ test(
     // "Loading…" rather than saying it is reading words of its own.
     const id = "c-no-page"
     await seedKeptCopy("canvas-syncing-empty", id, recordOf({ ...KEPT, id }))
-    const answer = serveOnCue(answering([]))
+    const answer = serveOnCue(pinnedHost([]))
     await mount(screenFor(id), async () => {
       try {
         await until(
@@ -468,7 +450,7 @@ test(
   atWidth(390, async () => {
     // With no stream the screen's own timer is a minute off, and one read that lands is what takes
     // the words back.
-    await seedKept("canvas-missed-once")
+    await seedKeptCopy("canvas-missed-once", KEPT.id, KEPT)
     const reads = serveAfterMisses(1)
     await mount(screen, async () => {
       await until(() => Boolean(find("[data-canvas-offline]")), "the header to say the bot is away")
@@ -484,7 +466,7 @@ test(
 test(
   "beside the bot's open stream one miss says nothing, and the second says the bot is away",
   atWidth(390, async () => {
-    const bot = await seedKept("canvas-missed-live")
+    const bot = await seedKeptCopy("canvas-missed-live", KEPT.id, KEPT)
     const reads = serveAfterMisses(0)
     const release = holdLive(bot)
     try {

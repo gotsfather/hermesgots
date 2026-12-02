@@ -388,7 +388,7 @@ export function CanvasPage() {
                 "No canvases yet."
               ) : (
                 <>
-                  <Spinner className="size-4" /> Loading…
+                  <Spinner className="size-4" /> {LOADING}
                 </>
               )}
             </p>
@@ -444,7 +444,7 @@ const ELSEWHERE = "This canvas was deleted on another device."
 const APART = "This canvas isn't on this device, and its bot isn't answering."
 
 /** The line both screens draw while nothing of the canvas can be drawn yet. */
-const READING = "Loading…"
+const LOADING = "Loading…"
 
 /**
  * How long a read must be out before the head marks it: a read that answers at once is no news, and
@@ -467,7 +467,7 @@ function SyncMark() {
   return (
     <span data-canvas-syncing role="status" className="flex shrink-0 items-center">
       <Spinner aria-hidden className="size-3.5" />
-      <span className="sr-only">Loading…</span>
+      <span className="sr-only">{LOADING}</span>
     </span>
   )
 }
@@ -727,7 +727,7 @@ function CanvasPagePane({
   // version — the only state in which a canvas has no page at all — this screen is still reading the
   // document of one that has, or the bot holding it isn't answering (ADR 0130).
   const line =
-    awayNow && !html ? APART : loaded && canvas && !hasVersion(canvas) ? BUILDING_ACTIVITY : READING
+    awayNow && !html ? APART : loaded && canvas && !hasVersion(canvas) ? BUILDING_ACTIVITY : LOADING
   return (
     <div
       data-canvas-page
@@ -1301,7 +1301,7 @@ export function CanvasEdit() {
   const line = missing
     ? GONE
     : reading
-      ? READING
+      ? LOADING
       : loaded && !versioned && awayNow
         ? APART
         : undefined

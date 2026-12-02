@@ -732,10 +732,9 @@ async function readAll(): Promise<Sweep> {
   const unsupported = { ...store.get().unsupported }
   const answered = new Set<string>()
   // A canvas this device was drawing that a bot's answer leaves out: it went somewhere else, which
-  // is dropped through the same rule a 404 runs once this sweep's lists are in the store. A canvas
-  // is one row even where it is both listed and on screen, so it leaves once.
-  const vanished: { profile: Profile; id: string }[] = []
-  const leaving = new Set<string>()
+  // is dropped through the same rule a 404 runs once this sweep's lists are in the store. One entry
+  // per canvas, since a canvas is one row even where it is both listed and on screen.
+  const vanished = new Map<string, { profile: Profile; id: string }>()
   // The canvases a bot named: an id called gone before that a bot still lists is one it holds, so
   // the answer is newer evidence than the sweep that called it gone.
   const namedIds = new Set<string>()
@@ -759,10 +758,8 @@ async function readAll(): Promise<Sweep> {
         // never gets here: its empty list is a bot that can't hold them, not one that has none.
         const named = new Set(rows.map((row) => row.id))
         for (const canvas of drawnBy(profile.id))
-          if (!named.has(canvas.id) && !leaving.has(canvas.id)) {
-            leaving.add(canvas.id)
-            vanished.push({ profile, id: canvas.id })
-          }
+          if (!named.has(canvas.id) && !vanished.has(canvas.id))
+            vanished.set(canvas.id, { profile, id: canvas.id })
         for (const id of named) namedIds.add(id)
         lists[profile.id] = rows
         keepList(profile, rows)
@@ -793,7 +790,7 @@ async function readAll(): Promise<Sweep> {
   // gone: the row, the kept copy and the queued writes go together, as they do for a 404. The store
   // is told before `dropCanvas` awaits anything, so the sweep's own answer is already in when it
   // returns and only the copy's removal lands after it.
-  for (const gone of vanished)
+  for (const gone of vanished.values())
     void dropCanvas(gone.profile, gone.id, { elsewhere: true }).catch(
       quietly("Forgetting a canvas another device deleted"),
     )
@@ -879,20 +876,23 @@ async function botHolding(id: string): Promise<string | null> {
 }
 
 /**
- * Whether a canvas called gone may be asked about again. A canvas another device deleted is
- * remembered as the reason its row left, not as a lock on its address: the next look at it asks
- * once — the chat it was made in names its bot, so that is one read — and a canvas no bot names is
- * then called gone with nothing said, which is the lock a link to a canvas that never existed here
- * gets the first time. Nothing else costs a fan-out on every tick, and a canvas the reader deleted
- * from its own options is never asked for again.
+ * Whether a canvas may be read. A canvas another device deleted is remembered as the reason its row
+ * left, not as a lock on its address: the next look at it asks once — the chat it was made in names
+ * its bot, so that is one read — and a canvas no bot names is then called gone with nothing said,
+ * which is the lock a link to a canvas that never existed here gets the first time. Nothing else
+ * costs a fan-out on every tick, and a canvas the reader deleted from its own options is never asked
+ * for again.
  */
-const mayAskAgain = (id: string) => store.get().missing[id]?.elsewhere === true
+function mayRead(id: string) {
+  const gone = store.get().missing[id]
+  return !gone || gone.elsewhere === true
+}
 
 async function readInto(
   id: string,
   read: (profile: Profile, id: string) => Promise<Record<string, unknown> | null | undefined>,
 ) {
-  if (store.get().missing[id] && !mayAskAgain(id)) return
+  if (!mayRead(id)) return
   const profileId = await botHolding(id)
   if (!profileId) return
   const profile = await configOf(profileId)
@@ -955,7 +955,7 @@ export function refreshCanvas(id: string) {
  * what the header's away words are.
  */
 async function readRecord(id: string) {
-  if (store.get().missing[id] && !mayAskAgain(id)) return
+  if (!mayRead(id)) return
   // A sweep of every list is still a read for this canvas, and its screen's head marks it while it
   // is out, exactly as the page's read does — set here and cleared when it settles, either way.
   markSyncing(id, true)

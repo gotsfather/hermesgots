@@ -123,17 +123,24 @@ export const PINNED_CANVAS = {
 }
 
 /**
- * The bot's plugin, as far as the sidebar's pins are read: its features, and the list it holds. Both
- * tiers that draw a pin over a seeded device read this one stub, so the pin's shape is stated once.
+ * The bot's plugin as the sidebar's pins read it, as a route a test can hold and answer later: its
+ * features, and the list `rows` gives it. The shape is stated once, here, for every tier that draws a
+ * pin over a seeded device.
  */
-export function servePinnedCanvases(canvases: readonly unknown[] = [PINNED_CANVAS]) {
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = new URL(String(input instanceof Request ? input.url : input))
+export function pinnedHost(rows: readonly unknown[] = [PINNED_CANVAS]) {
+  return (url: URL) => {
     if (url.pathname.endsWith("/info")) return json({ version: "0.114.0", features: ["canvas"] })
     if (url.pathname.endsWith("/canvases"))
-      return json({ object: "gots.canvases", canvases: [...canvases] })
+      return json({ object: "gots.canvases", canvases: [...rows] })
     return json({ error: { message: "no route" } }, 404)
-  }) as unknown as typeof fetch
+  }
+}
+
+/** The same host, installed on the app's own fetch: both tiers that draw a pin over a seeded device. */
+export function servePinnedCanvases(canvases: readonly unknown[] = [PINNED_CANVAS]) {
+  const answer = pinnedHost(canvases)
+  globalThis.fetch = (async (input: RequestInfo | URL) =>
+    answer(new URL(String(input instanceof Request ? input.url : input)))) as unknown as typeof fetch
 }
 
 /** The wake run's own input, as the plugin posts it: the pinned header, the result, core's footer. */
