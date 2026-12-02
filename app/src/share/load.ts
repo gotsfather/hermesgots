@@ -4,11 +4,14 @@
  * app site's function, so the page connects to nothing but itself), open them and read the mission.
  * Every failure is one sentence the page shows.
  */
-import { openShare, ShareOpenError } from "@/lib/share-crypto"
+import { MAX_SEALED_BYTES, openShare, ShareOpenError } from "@/lib/share-crypto"
 import { readShare, ShareReadError, type SharedMission } from "@/lib/share-format"
 
 export type Loaded =
   { kind: "ready"; shared: SharedMission; expiresAt?: number } | { kind: "failed"; reason: string }
+
+/** How long the page waits for the sealed bytes before it says so. */
+export const FETCH_MS = 20_000
 
 const ID = /^\/r\/([A-Za-z0-9_-]{22})\/?$/
 
@@ -28,15 +31,23 @@ export async function loadShare(
   if (!parts) return { kind: "failed", reason: "This link is incomplete. Ask for it again." }
   let response: Response
   try {
-    response = await fetcher(`/api/share?id=${parts.id}`, { cache: "no-store" })
+    response = await fetcher(`/api/share?id=${parts.id}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(FETCH_MS),
+    })
   } catch {
     return { kind: "failed", reason: "The share couldn't be fetched. Check your connection." }
   }
   if (response.status === 404)
     return { kind: "failed", reason: "This share has expired or was deleted." }
   if (!response.ok) return { kind: "failed", reason: "The share couldn't be fetched. Try again." }
+  let bytes: Uint8Array
   try {
-    const bytes = new Uint8Array(await response.arrayBuffer())
+    bytes = await boundedBytes(response)
+  } catch {
+    return { kind: "failed", reason: "The share couldn't be fetched. Try again." }
+  }
+  try {
     const shared = readShare(await openShare(bytes, parts.key))
     const expiresAt = Number(response.headers.get("x-gots-expires")) || undefined
     return { kind: "ready", shared, expiresAt }
@@ -45,4 +56,32 @@ export async function loadShare(
       return { kind: "failed", reason: error.message }
     return { kind: "failed", reason: "This share is damaged." }
   }
+}
+
+class TooLarge extends Error {}
+
+/** The body, read no further than the largest share the store takes. */
+async function boundedBytes(response: Response) {
+  if (Number(response.headers.get("content-length")) > MAX_SEALED_BYTES) throw new TooLarge()
+  if (!response.body) return new Uint8Array(await response.arrayBuffer())
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > MAX_SEALED_BYTES) {
+      void reader.cancel()
+      throw new TooLarge()
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, at)
+    at += chunk.byteLength
+  }
+  return bytes
 }

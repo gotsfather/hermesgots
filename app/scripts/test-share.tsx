@@ -265,6 +265,11 @@ test("the page opens a sealed share from its link, and says why one can't be ope
   assert.deepEqual(gone, { kind: "failed", reason: "This share has expired or was deleted." })
   assert.equal((await loadShare(`/r/${id}`, "", fetcher)).kind, "failed")
   assert.equal((await loadShare("/r/short", `#${key}`, fetcher)).kind, "failed")
+  const huge = (async () => new Response(new Uint8Array(600 * 1024))) as unknown as typeof fetch
+  assert.deepEqual(await loadShare(`/r/${id}`, `#${key}`, huge), {
+    kind: "failed",
+    reason: "The share couldn't be fetched. Try again.",
+  })
   const wrong = await loadShare(`/r/${id}`, `#${(await sealShare({})).key}`, fetcher)
   assert.deepEqual(wrong, { kind: "failed", reason: "This link's key doesn't open this share." })
   await mount(<SharePage load={() => Promise.resolve(wrong)} />, async () => {
