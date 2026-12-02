@@ -510,21 +510,21 @@ def ensure(
         auth, _ = github.token(hermes_home)
     except Exception:
         logger.debug("gots: couldn't resolve GitHub token for fetch", exc_info=True)
-    repos = []
+    trees = []
     for root in roots:
         kept = existing.get(root)
         if kept and os.path.isdir(kept["path"] or ""):
-            repos.append(kept)
+            trees.append(kept)
             continue
         tree = _create_worktree(root, name, auth)
-        repos.append({"name": _repo_name(root), "repo_root": root, **tree})
+        trees.append({"name": _repo_name(root), "repo_root": root, **tree})
     return _upsert(
         path,
         session_id,
         project_id,
-        repos,
+        trees,
         mode or (record or {}).get("mode") or MODES[0],
-        files_dir(project, repos[0]["branch"]),
+        files_dir(project, trees[0]["branch"]),
     )
 
 

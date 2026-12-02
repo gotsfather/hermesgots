@@ -173,7 +173,6 @@ export function ItemRow({
   const className = cn(
     "-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-start gap-3 rounded-2xl px-2 py-3 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
     selected && "bg-muted hover:bg-muted",
-    // A row nobody can pick reads as one: dimmed, and never lit by the pointer over it.
     disabled && "opacity-60 disabled:hover:bg-transparent",
   )
   const body = (

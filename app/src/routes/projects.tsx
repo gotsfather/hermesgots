@@ -44,7 +44,6 @@ function toRows(results: BotResult[], profiles: Map<string, Profile>) {
       rows.set(key, { key, profile, project, at: project.lastActiveAt ?? project.createdAt })
     }
   }
-  // Pinned first, the most recently pinned on top, then the most recently worked on.
   return orderProjects([...rows.values()])
 }
 

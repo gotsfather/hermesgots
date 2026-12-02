@@ -1156,3 +1156,22 @@ _Avoid_: Airbnb listing, rental card, booking link
 **Picture credit**:
 Who took a picture in a visit's guide and under what licence, drawn with it and linking to the page it was found on. The plugin keeps a picture only where Wikimedia Commons names both, and never looks one up for a venue or a hotel, since a search by name finds another business as readily.
 _Avoid_: photo caption, attribution line, source
+
+**Start screen**:
+The screen a Code session begins on, at `/code/new`: the bot and the project chosen in two pills above
+one composer, and the project's repositories beneath the bot's face. It writes nothing until the first
+message, so leaving it leaves no session behind.
+_Avoid_: new session sheet, session picker, start dialog
+
+**Repository set**:
+The repositories a session works in, chosen when it starts and held by the host from the first turn
+on. It is the session's, not the project's: a repository added to the project later does not join it,
+and one left out is never given a worktree.
+_Avoid_: session repos, project repos, folder list
+
+**Coding choice**:
+What the account remembers of a start: the project last started on a bot, and the repositories last
+chosen for a project. Kept in the `code` document, one record per choice, so a device that does not
+know a record leaves it alone.
+_Avoid_: last session, recent project, start defaults
+
