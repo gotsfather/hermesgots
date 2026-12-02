@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url"
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const SRC = join(APP, "src")
 const VIEWS = join(SRC, "components/research-view")
+const SHARE = join(SRC, "share")
 
 /** Modules and packages that hold the user's data or reach a host. */
 const FORBIDDEN_MODULES = [
@@ -108,14 +109,12 @@ test("a type-only import is no run-time edge, and a value import is", () => {
   ])
 })
 
-test("the delivered research views reach no database, vault, account or host client", () => {
-  const entries = [
-    join(SRC, "lib/research-model.ts"),
-    ...readdirSync(VIEWS)
-      .filter((name) => name.endsWith(".tsx") || name.endsWith(".ts"))
-      .map((name) => join(VIEWS, name)),
-  ]
-  assert.ok(entries.length >= 6, "the views and the model are where this test looks")
+const sources = (dir) =>
+  readdirSync(dir)
+    .filter((name) => name.endsWith(".tsx") || name.endsWith(".ts"))
+    .map((name) => join(dir, name))
+
+function assertClean(entries) {
   const { modules, packages } = walk(entries)
   for (const forbidden of FORBIDDEN_MODULES) {
     const chain = modules.get(join(SRC, forbidden))
@@ -125,4 +124,19 @@ test("the delivered research views reach no database, vault, account or host cli
     const chain = packages.get(forbidden)
     assert.equal(chain, undefined, chain && `reaches ${forbidden}: ${show(chain.slice(0, -1))}`)
   }
+}
+
+test("the delivered research views reach no database, vault, account or host client", () => {
+  const entries = [join(SRC, "lib/research-model.ts"), ...sources(VIEWS)]
+  assert.ok(entries.length >= 6, "the views and the model are where this test looks")
+  assertClean(entries)
+})
+
+test("the share page reaches no database, vault, account or host client", () => {
+  const entries = sources(SHARE)
+  assert.ok(
+    entries.some((file) => file.endsWith("main.tsx")),
+    "the share page's entry is where this test looks",
+  )
+  assertClean(entries)
 })

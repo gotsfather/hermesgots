@@ -1,0 +1,122 @@
+// The share function: a signed-in upload of sealed bytes, a read anyone with the id can make, a
+// delete only the upload's token can make, ten uploads a day an account, and a sweep that takes what
+// has expired. Nothing it stores names the account that shared.
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { DAILY_SHARES, MAX_SHARE_BYTES, handleShare, sweepShares } from "../netlify/lib/share.ts"
+import { memoryStore } from "./netlify-store.mjs"
+
+const DAY = 86_400_000
+const NOW = Date.UTC(2026, 11, 2, 12)
+const user = { kind: "user", userId: "account-7f3a" }
+const sealed = (size = 64) => {
+  const bytes = new Uint8Array(size)
+  bytes[0] = 1
+  return bytes
+}
+
+async function upload(env, { days = 7, body = sealed(), caller = user } = {}) {
+  const req = new Request(`https://app.test/.netlify/functions/share?days=${days}`, {
+    method: "POST",
+    body,
+  })
+  const res = await handleShare(req, { ...env, caller })
+  return { status: res.status, body: await res.json() }
+}
+
+const read = (env, id, now = NOW) =>
+  handleShare(new Request(`https://app.test/share?id=${id}`), { ...env, caller: null, now })
+
+const remove = (env, id, token) =>
+  handleShare(
+    new Request(`https://app.test/share?id=${id}`, {
+      method: "DELETE",
+      headers: token ? { "X-Gots-Delete": token } : {},
+    }),
+    { ...env, caller: null },
+  )
+
+const setup = () => ({ store: memoryStore(), now: NOW })
+
+test("an upload needs an account, a lifetime it offers and sealed bytes under the cap", async () => {
+  const env = setup()
+  assert.equal((await upload(env, { caller: null })).status, 401)
+  assert.equal((await upload(env, { days: 3 })).status, 400)
+  assert.equal((await upload(env, { days: 31 })).status, 400)
+  assert.equal((await upload(env, { body: sealed(MAX_SHARE_BYTES + 1) })).status, 413)
+  assert.equal((await upload(env, { body: sealed(10) })).status, 400)
+  const wrongVersion = sealed()
+  wrongVersion[0] = 2
+  assert.equal((await upload(env, { body: wrongVersion })).status, 400)
+  assert.equal(env.store.data.size, 0, "a refused upload stores nothing")
+})
+
+test("a share reads back as the bytes it was, until its lifetime runs out", async () => {
+  const env = setup()
+  const body = sealed(300)
+  body[200] = 42
+  const answer = await upload(env, { days: 1, body })
+  assert.equal(answer.status, 201)
+  assert.match(answer.body.id, /^[A-Za-z0-9_-]{22}$/)
+  assert.match(answer.body.deleteToken, /^[A-Za-z0-9_-]{43}$/)
+  assert.equal(answer.body.expiresAt, NOW + DAY)
+  const res = await read(env, answer.body.id)
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get("x-gots-expires"), String(NOW + DAY))
+  assert.equal(res.headers.get("cache-control"), "no-store")
+  assert.deepEqual(new Uint8Array(await res.arrayBuffer()), body)
+  assert.equal((await read(env, answer.body.id, NOW + DAY)).status, 404)
+  assert.equal((await read(env, "not-an-id")).status, 404)
+})
+
+test("each lifetime it offers is the one it keeps", async () => {
+  for (const days of [1, 7, 14, 30]) {
+    const env = setup()
+    assert.equal((await upload(env, { days })).body.expiresAt, NOW + days * DAY)
+  }
+})
+
+test("only the upload's token deletes a share", async () => {
+  const env = setup()
+  const { id, deleteToken } = (await upload(env)).body
+  assert.equal((await remove(env, id)).status, 403)
+  assert.equal((await remove(env, id, "x".repeat(43))).status, 403)
+  assert.equal((await read(env, id)).status, 200)
+  assert.equal((await remove(env, id, deleteToken)).status, 204)
+  assert.equal((await read(env, id)).status, 404)
+  assert.ok(![...env.store.data.keys()].some((key) => key.includes(id)), "nothing of it is left")
+})
+
+test("an account shares ten missions a day, and the next day it can share again", async () => {
+  const env = setup()
+  for (let i = 0; i < DAILY_SHARES; i++) assert.equal((await upload(env)).status, 201)
+  const refused = await upload(env)
+  assert.equal(refused.status, 429)
+  assert.match(refused.body.error, /10 missions a day/)
+  assert.equal((await upload(env, { caller: { kind: "user", userId: "someone-else" } })).status, 201)
+  assert.equal((await upload({ ...env, now: NOW + DAY })).status, 201)
+})
+
+test("nothing stored names the account, and the day's counts can't be joined across days", async () => {
+  const env = setup()
+  await upload(env)
+  await upload({ ...env, now: NOW + DAY })
+  const stored = JSON.stringify([...env.store.data.entries()])
+  assert.ok(!stored.includes(user.userId))
+  const limits = [...env.store.data.keys()].filter((key) => key.startsWith("limits/"))
+  assert.equal(limits.length, 2)
+  assert.notEqual(limits[0].split("/")[2], limits[1].split("/")[2])
+})
+
+test("the sweep takes the shares whose day has passed and the counts before yesterday", async () => {
+  const env = setup()
+  const short = (await upload(env, { days: 1 })).body.id
+  const long = (await upload(env, { days: 30 })).body.id
+  const early = await sweepShares(env.store, NOW + DAY)
+  assert.deepEqual(early, { shares: 0, limits: 0 }, "a share ending today keeps its last hours")
+  const swept = await sweepShares(env.store, NOW + 2 * DAY)
+  assert.deepEqual(swept, { shares: 1, limits: 1 })
+  assert.equal((await read(env, short, NOW)).status, 404)
+  assert.equal((await read(env, long, NOW + 2 * DAY)).status, 200)
+})
