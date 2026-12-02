@@ -1,17 +1,40 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useSyncExternalStore } from "react"
 
 import { connectionKey } from "@/lib/connection"
+import { equal } from "@/lib/equal"
+import { cachedHost, keepHost } from "@/lib/host-cache"
 import { listProjects, type HermesConfig, type HermesProject } from "@/lib/hermes"
+import { quietly } from "@/lib/report"
 import { createSignal } from "@/lib/store"
 
 /**
  * Each server's Hermes Projects as last read, shared by the Code screen, a project and a session
  * that hasn't started, so they show the same list, and a read already on its way is joined rather
- * than sent again.
+ * than sent again. A screen that opens reads what this device kept first, so the list lands before
+ * any host answers (G4).
  */
 let lists = new Map<string, HermesProject[]>()
 const reading = new Map<string, Promise<HermesProject[]>>()
 const { subscribe, notify } = createSignal()
+
+/** The route a connection's projects are kept under, beside the connection they belong to. */
+const PROJECTS_ROUTE = "projects"
+
+/**
+ * Keeps a host's whole answer for the next open — this device's copy, never synced (ADR 0132) — and
+ * writes nothing when it is what is already held: the list reads on a beat, and a row rewritten
+ * every time is a write no open needed.
+ */
+export async function keepProjects(server: HermesConfig, projects: HermesProject[]) {
+  const held = await cachedHost<HermesProject[]>(server, PROJECTS_ROUTE)
+  if (equal(held, projects)) return
+  await keepHost(server, PROJECTS_ROUTE, projects)
+}
+
+/** The projects this device last kept for the connection, or nothing where it never read one. */
+export function cachedProjects(server: HermesConfig) {
+  return cachedHost<HermesProject[]>(server, PROJECTS_ROUTE)
+}
 
 /** Reads the server's projects now (or joins the read on its way) and shares the answer. */
 export function readProjects(server: HermesConfig): Promise<HermesProject[]> {
@@ -19,10 +42,14 @@ export function readProjects(server: HermesConfig): Promise<HermesProject[]> {
   let pending = reading.get(key)
   if (!pending) {
     pending = listProjects(server)
-      .then((projects) => {
-        // A new map, so screens reading every server's list see the change.
-        lists = new Map(lists).set(key, projects)
-        notify()
+      .then(async (projects) => {
+        await keepProjects(server, projects)
+        // A new map, so screens reading every server's list see the change — and only when the
+        // answer moved, so a poll that found the same list draws nothing again.
+        if (!equal(lists.get(key), projects)) {
+          lists = new Map(lists).set(key, projects)
+          notify()
+        }
         return projects
       })
       .finally(() => reading.delete(key))
@@ -31,9 +58,67 @@ export function readProjects(server: HermesConfig): Promise<HermesProject[]> {
   return pending
 }
 
+/**
+ * Reads every connection's projects at once, for a screen drawing the shared store. A host that
+ * doesn't answer is swallowed rather than failing the others, and the list it kept stays on screen.
+ */
+export function syncProjects(servers: HermesConfig[]) {
+  return Promise.all(
+    servers.map((server) => readProjects(server).catch(quietly("Reading projects"))),
+  )
+}
+
+/**
+ * Fills the store from what this device kept, once per connection per page, and answers every
+ * server's projects. A connection the host answered while its copy was being read is left as the
+ * host said it, since an older copy must never stand over a live answer.
+ */
+export function useProjectsCopy(servers: HermesConfig[]) {
+  const keys = servers.map((server) => connectionKey(server)).join("\n")
+  useEffect(() => {
+    let live = true
+    void Promise.all(
+      servers
+        .filter((server) => !lists.has(connectionKey(server)))
+        .map(async (server) => ({ server, held: await cachedProjects(server) })),
+    ).then((answers) => {
+      if (!live) return
+      const missing = answers.filter(
+        (one): one is { server: HermesConfig; held: HermesProject[] } =>
+          Boolean(one.held) && !lists.has(connectionKey(one.server)),
+      )
+      if (!missing.length) return
+      const next = new Map(lists)
+      for (const { server, held } of missing) next.set(connectionKey(server), held)
+      lists = next
+      notify()
+    })
+    return () => {
+      live = false
+    }
+    // The connections, not the array a screen happened to build them in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keys])
+  return useAllProjects()
+}
+
 /** The server's projects as last read, or undefined before the first answer. */
 export function useProjects(server: HermesConfig | undefined) {
   const key = server ? connectionKey(server) : ""
+  // A project's page opened cold from a notification draws the kept project before its own read.
+  useEffect(() => {
+    if (!server || lists.has(key)) return
+    let live = true
+    void cachedProjects(server).then((held) => {
+      if (!live || !held || lists.has(key)) return
+      lists = new Map(lists).set(key, held)
+      notify()
+    })
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
   return useSyncExternalStore(subscribe, () => (key ? lists.get(key) : undefined))
 }
 

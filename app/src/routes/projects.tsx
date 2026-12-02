@@ -1,56 +1,28 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { FolderKanbanIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 import { Navigate } from "react-router"
 
 import { HOST_WORK_MS, LIST_MS, SAFETY_MS } from "@/lib/freshness"
-import { Banner, Dismiss } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { ItemGroup } from "@/components/item-list"
 import { NewProjectPopup } from "@/components/new-project"
 import { ProjectRowItem } from "@/components/project-row"
 import { Button } from "@/components/ui/button"
-import { HEADER_BUTTON } from "@/lib/layout"
 import { Spinner } from "@/components/ui/spinner"
 import { connectionKey } from "@/lib/connection"
 import { listEnabledProfiles } from "@/lib/db"
+import { usePluginFeatureByServer } from "@/lib/features"
+import type { HermesConfig } from "@/lib/hermes"
+import { COLUMN, HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
 import { useAllLive, useAnyChange } from "@/lib/live"
 import { itemToOpen, useProjectsPane, type FeaturePane } from "@/lib/pane"
-import { orderProjects, rowsOf } from "@/lib/project-list"
-import { readProjects, makingProject } from "@/lib/projects"
 import { usePoll } from "@/lib/poll"
+import { orderProjects, rowsOf } from "@/lib/project-list"
+import { makingProject, syncProjects, useProjectsCopy } from "@/lib/projects"
 import { createSignal, createStore } from "@/lib/store"
-import { HermesError, type HermesConfig, type HermesProject } from "@/lib/hermes"
 import { tell } from "@/lib/tell"
-import { PAGE_BODY, COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
-
-interface Target extends HermesConfig {
-  id: string
-}
-
-type BotResult =
-  | { profileId: string; projects: HermesProject[] }
-  | { profileId: string; error: string; pluginMissing: boolean }
-
-function describeError(error: unknown) {
-  if (error instanceof HermesError) {
-    if (error.status === 501) return "This Hermes version has no Projects."
-    return error.message
-  }
-  return error instanceof Error ? error.message : "Couldn't load projects."
-}
-
-async function loadBot({ id: profileId, ...config }: Target): Promise<BotResult> {
-  try {
-    return { profileId, projects: await readProjects(config) }
-  } catch (reason) {
-    // Hermes's 404 for an unknown route has no CORS headers, so a missing plugin can also fail with
-    // no status at all.
-    const pluginMissing = reason instanceof HermesError && (reason.status === 404 || !reason.status)
-    return { profileId, error: describeError(reason), pluginMissing }
-  }
-}
 
 /** Asks the list to open the New project sheet, from the empty pane beside it. */
 const newProjectAsked = createSignal()
@@ -84,10 +56,12 @@ export function ProjectsPane({ pane }: { pane: FeaturePane }) {
   return <ProjectsList pane={pane} />
 }
 
-/** Hermes Projects from every bot, pinned ones and then the most recently worked on first. */
+/**
+ * Hermes Projects from every bot, drawn from this device's kept list first and each host's answer
+ * as it lands: pinned ones on top, then the most recently worked on.
+ */
 function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const profiles = useLiveQuery(listEnabledProfiles, [])
-  const [results, setResults] = useState<BotResult[]>()
   const [now, setNow] = useState(() => Date.now())
   const [tick, setTick] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -96,76 +70,75 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     setTick((n) => n + 1)
   }, [])
 
+  // One server per connection, from the first enabled bot on it: a twin bot reads the same list.
+  const servers = useMemo(() => {
+    const unique = new Map<string, HermesConfig>()
+    for (const profile of profiles ?? [])
+      if (profile.apiKey && !unique.has(connectionKey(profile)))
+        unique.set(connectionKey(profile), { baseUrl: profile.baseUrl, apiKey: profile.apiKey })
+    return [...unique.values()]
+  }, [profiles])
+
+  const lists = useProjectsCopy(servers)
+  const features = usePluginFeatureByServer(servers, "projects")
   const streaming = useAllLive(profiles)
   const changes = useAnyChange("projects")
 
   usePoll(refresh, streaming ? SAFETY_MS : LIST_MS, [], { immediate: false })
 
-  const cloning = results?.some(
-    (result) => "projects" in result && result.projects.some(makingProject),
+  const all = useMemo(
+    () => (profiles ? orderProjects(rowsOf(profiles, lists)) : []),
+    [profiles, lists],
   )
+  const rows = all.filter((row) => !row.project.archived)
+  const archived = all.filter((row) => row.project.archived)
+  const cloning = all.some((row) => makingProject(row.project))
   usePoll(() => setTick((n) => n + 1), HOST_WORK_MS, [], {
     active: Boolean(cloning && !streaming),
     immediate: false,
     onShow: false,
   })
 
-  // Sync rewrites profile rows often; only a change to what's fetched should fetch again.
-  const targetsKey = JSON.stringify(
-    profiles?.map(({ id, baseUrl, apiKey }): Target => ({ id, baseUrl, apiKey })) ?? null,
-  )
-
+  // Read as the screen opens, when a server says its projects changed, and on the list's own beat.
+  // The store draws the answer, so a host that doesn't answer leaves the rows where they were. The
+  // rows' own words ("2h ago") are read from the moment the read settled.
   useEffect(() => {
-    const targets: Target[] | null = JSON.parse(targetsKey)
-    if (!targets) return
-    let cancelled = false
-    Promise.all(targets.map(loadBot)).then((next) => {
-      if (cancelled) return
-      setResults(next)
+    if (!servers.length) return
+    let live = true
+    void syncProjects(servers).then(() => {
+      if (!live) return
       setNow(Date.now())
       setLoading(false)
     })
     return () => {
-      cancelled = true
+      live = false
     }
-  }, [targetsKey, tick, changes])
+  }, [servers, tick, changes])
 
-  const byId = new Map(profiles?.map((profile) => [profile.id, profile]))
-  // What each connection answered, keyed the way a bot and its twin share it, for the rule to read.
-  const lists = new Map<string, HermesProject[]>()
-  for (const result of results ?? []) {
-    const profile = byId.get(result.profileId)
-    if (profile && "projects" in result) lists.set(connectionKey(profile), result.projects)
-  }
-  const all = results ? orderProjects(rowsOf(profiles ?? [], lists)) : []
-  const rows = all.filter((row) => !row.project.archived)
-  const archived = all.filter((row) => row.project.archived)
-  const failed = (results ?? []).flatMap((result) => {
-    const profile = byId.get(result.profileId)
-    return profile && "error" in result ? [{ ...result, profile }] : []
-  })
-  const missing = failed.filter((result) => result.pluginMissing)
-  const unreachable = failed.filter((result) => !result.pluginMissing)
-  const [dismissed, dismiss] = useDismissedBots()
-  const unseen = missing.some((result) => !dismissed.has(result.profileId))
+  // A bot can make a project where its connection answered that its plugin has them: there are no
+  // per-bot results left to read that from.
+  const withPlugin = (profiles ?? []).filter(
+    (profile) => Boolean(profile.apiKey) && features[connectionKey(profile)] === "yes",
+  )
   const [creating, setCreating] = useState(false)
-  const withPlugin = (results ?? []).flatMap((result) => {
-    const profile = byId.get(result.profileId)
-    return profile && "projects" in result ? [profile] : []
-  })
 
-  // The detail pane opens the one opened last, else the top one; it waits for the first answer.
+  // The detail pane opens the one opened last, else the top one; it waits for the first list.
   // Everything that opens counts, a failed project's page included: only one still cloning has none.
-  const keys = results
-    ? rows
-        .filter((row) => row.project.status !== "cloning")
-        .map((row) => `${row.profile.id}/${row.project.id}`)
-    : undefined
+  const keys =
+    profiles && lists.size > 0
+      ? rows
+          .filter((row) => row.project.status !== "cloning")
+          .map((row) => `${row.profile.id}/${row.project.id}`)
+      : undefined
   const joined = keys?.join("\n")
   useEffect(() => {
     openable.set(joined === undefined ? undefined : joined ? joined.split("\n") : [])
   }, [joined])
   useEffect(() => newProjectAsked.subscribe(() => setCreating(true)), [])
+
+  // "Loading" is only the truth while the screen has a server to read and no list at all; once one
+  // is held, an empty band is a fact the reader can act on.
+  const waiting = servers.length > 0 && lists.size === 0
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -191,19 +164,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
       <div
         className={cn(PAGE_BODY, "flex flex-col gap-4 pb-[max(2rem,env(safe-area-inset-bottom))]")}
       >
-        {unreachable.map(({ profile, error }) => (
-          <Banner key={profile.id} tone="error">
-            {profile.name}: {error}
-          </Banner>
-        ))}
-        {unseen && (
-          <PluginNotice
-            names={missing.map((result) => result.profile.name)}
-            onDismiss={() => dismiss(missing.map((result) => result.profileId))}
-          />
-        )}
-
-        {!results ? (
+        {waiting ? (
           <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
             <Spinner className="size-4" /> Loading projects…
           </p>
@@ -215,7 +176,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
               </li>
             ))}
           </ul>
-        ) : failed.length < results.length ? (
+        ) : lists.size > 0 ? (
           <p className="px-1 text-sm text-muted-foreground">No projects yet.</p>
         ) : null}
         {archived.length > 0 && (
@@ -253,48 +214,5 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
         }}
       />
     </div>
-  )
-}
-
-const DISMISSED_KEY = "gots:code:plugin-notice"
-
-/**
- * Bots whose missing plugin the user has already been told about; a bot missing it later brings the
- * notice back. A per-device convenience, so localStorage is enough.
- */
-function useDismissedBots() {
-  const [dismissed, setDismissed] = useState(() => {
-    try {
-      const stored: unknown = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? "[]")
-      return new Set(Array.isArray(stored) ? stored.filter((id) => typeof id === "string") : [])
-    } catch {
-      return new Set<string>()
-    }
-  })
-  const dismiss = useCallback((profileIds: string[]) => {
-    setDismissed((current) => {
-      const next = new Set([...current, ...profileIds])
-      try {
-        localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next]))
-      } catch {
-        // Private mode or blocked storage: it just won't be remembered.
-      }
-      return next
-    })
-  }, [])
-  return [dismissed, dismiss] as const
-}
-
-const names = new Intl.ListFormat(undefined, { type: "conjunction" })
-
-function PluginNotice({ names: bots, onDismiss }: { names: string[]; onDismiss: () => void }) {
-  return (
-    <Banner
-      action={<Dismiss onDismiss={onDismiss} />}
-    >
-      Projects need the Gots plugin, installed on the bot's Hermes server and turned on in its
-      settings. It's missing for {names.format(bots)}, so {bots.length === 1 ? "its" : "their"}{" "}
-      projects aren't listed here.
-    </Banner>
   )
 }

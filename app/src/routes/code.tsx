@@ -36,7 +36,8 @@ import { useAnyChange } from "@/lib/live"
 import { useNav } from "@/lib/nav"
 import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
-import { readProjects, useAllProjects } from "@/lib/projects"
+import { rowsOf } from "@/lib/project-list"
+import { readProjects, useProjectsCopy } from "@/lib/projects"
 import { quietly } from "@/lib/report"
 import { createSignal } from "@/lib/store"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
@@ -146,7 +147,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   const subagents = useLiveSubagents()
   const wakes = useLiveWaking()
   const waits = useWaiting()
-  const lists = useAllProjects()
   const changes = useAnyChange("projects")
   const readPoint = useReadPoint()
   const [query, setQuery] = useState("")
@@ -194,6 +194,9 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         unique.set(connectionKey(profile), profile)
     return unique
   }, [profiles])
+  // The chips draw the same copy the Projects list keeps, so a cold open has them before a host
+  // answers.
+  const lists = useProjectsCopy([...servers.values()])
   // The servers, not the bots: their rows change far more often than which server they're on.
   const toRead = JSON.stringify(
     [...servers.values()].map(({ baseUrl, apiKey }) => ({ baseUrl, apiKey })),
@@ -209,14 +212,15 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
     [toRead, changes],
   )
 
+  // One composition of rows for the chips and the Projects list, so two bots over one connection
+  // cannot be named by one screen and not the other.
   const projects = useMemo(() => {
     const byKey = new Map<string, { profile: Profile; project: HermesProject }>()
-    for (const [key, profile] of servers)
-      for (const project of lists.get(key) ?? [])
-        if (project.status === "ready")
-          byKey.set(projectKey(profile, project.id), { profile, project })
+    for (const row of rowsOf([...(profiles?.values() ?? [])], lists))
+      if (row.project.status === "ready")
+        byKey.set(row.key, { profile: row.profile, project: row.project })
     return byKey
-  }, [servers, lists])
+  }, [profiles, lists])
 
   const serverWaits = (c: Conversation) => Boolean(waits[c.hermesSessionId])
   const rows: Row[] = (sessions ?? []).flatMap((c) => {
