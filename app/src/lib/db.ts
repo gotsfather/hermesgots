@@ -37,9 +37,6 @@ export type BotSort = "recent" | "waiting" | "name" | "added"
 
 export type LibrarySort = "date" | "name"
 
-/** How the Code list orders each of its groups. */
-export type CodeSort = "created" | "activity" | "title"
-
 export interface Settings {
   id: "settings"
   /** A message sent while a reply runs steers it, instead of waiting in the queue. */
@@ -128,9 +125,6 @@ export interface Settings {
   /** How the Library tab orders folders and files; unset is newest first. Local. */
   librarySort?: LibrarySort
   librarySortDir?: SortDir
-  /** How the Code list orders each group; unset is `created`, newest first. Local. */
-  codeSort?: CodeSort
-  codeSortDir?: SortDir
   /**
    * The pill each bot's list narrows its rows by, as `chat-list.ts`'s own key, keyed by `Profile.id`;
    * a bot with no entry is All. Local, like the sorts beside it: a filter is how this device is being
