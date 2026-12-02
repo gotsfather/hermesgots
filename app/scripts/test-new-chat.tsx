@@ -49,7 +49,7 @@ async function seed(bots: Profile[], active: string | null = null) {
 const picker = () => find('[data-slot="composer-slot"] button[aria-label^="Bot: "]')
 const pickerSays = () => picker()?.getAttribute("aria-label") ?? ""
 const offered = () => findAll('[role="menuitemradio"]').map((row) => wordsOf(row))
-const pane = () => find("[data-blank] .pt-24")
+const pane = () => find("[data-new-chat] .pt-24")
 const face = () => pane()?.querySelector('[role="img"]')?.getAttribute("aria-label") ?? null
 const line = () => wordsOf(pane()?.querySelector("p:last-of-type") ?? null)
 const linesOf = (bot: Profile) => linesFor(bot.botId)

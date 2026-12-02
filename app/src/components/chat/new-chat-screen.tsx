@@ -1,22 +1,28 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { useState } from "react"
+import { useLayoutEffect, useState, type ReactNode } from "react"
 import { Navigate } from "react-router"
 
-import { ChatNextBlank } from "@/chat-next/blank"
+import { callable } from "@/chat-next/route"
+import { useBlankSend } from "@/chat-next/use-blank-send"
 import { BackButton } from "@/components/back-button"
 import { BotPicker } from "@/components/chat/bot-picker"
+import { ChatComposer } from "@/components/chat/chat-composer"
+import { ChatHeader } from "@/components/chat/chat-header"
+import { EmptyChatState } from "@/components/chat/empty-states"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
-import type { HoldSlot } from "@/lib/chat-hold"
+import { hold, type HoldSlot } from "@/lib/chat-hold"
 import { useChatLead } from "@/lib/chat-lead"
-import { getSettings, setActiveProfile, type Profile } from "@/lib/db"
-import { COLUMN } from "@/lib/layout"
+import { getOpeningBot, setActiveProfile, type Profile } from "@/lib/db"
+import { dictationHint } from "@/lib/dictation-hint"
+import { draftKey } from "@/lib/drafts"
+import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
 import { quietly } from "@/lib/report"
 import { useBotOptions } from "@/lib/use-bot-options"
 import { cn } from "@/lib/utils"
 
 /**
- * New chat, as a screen of its own: the bot picked above the composer, and that bot's face and line
- * drawn by the blank surface whose first send makes the chat (ADR 0110, ADR 0185).
+ * New chat, as a screen of its own: the bot picked above the composer, with that bot's face and line
+ * drawn over it, and the first send making the chat (ADR 0110, ADR 0185).
  *
  * The pick is held here as well as written: a store round-trip is slow enough for a reader to pick and
  * send in one breath, and the write alone would start the chat of the bot they just left. The surface
@@ -24,16 +30,15 @@ import { cn } from "@/lib/utils"
  */
 export function NewChatScreen({ slot }: { slot: HoldSlot }) {
   const bots = useBotOptions()
-  // The bot the device last picked, as it is stored rather than as `getActiveProfile` resolves it:
-  // that falls back to the oldest enabled bot, and G5 asks for the first one this picker lists.
-  // Wrapped in an object so a device that has never stored a bot answers, rather than waiting for a
-  // read that will never be anything but `undefined`.
-  const stored = useLiveQuery(async () => ({ id: (await getSettings()).activeProfileId }), [])
+  // `getOpeningBot` reads the stored bot and falls back to the first one the picker lists; wrapped in
+  // an object so a device with no enabled bot answers, rather than waiting for a read that will never
+  // be anything but `undefined`.
+  const opening = useLiveQuery(async () => ({ bot: await getOpeningBot() }), [])
   const [picked, setPicked] = useState<string>()
   const layout = useChatLayout()
   const lead = useChatLead({ bot: undefined })
-  if (!bots || !stored) return null
-  const bot = bots.find((one) => one.id === (picked ?? stored.id)) ?? bots[0]
+  if (!bots || !opening) return null
+  const bot = bots.find((one) => one.id === (picked ?? opening.bot?.id)) ?? bots[0]
   // No enabled bot is a device with no chat to start: the list is the screen that still has something
   // to show, and it is where a reader makes a bot. Bot Chat v1 keeps the lead a room draws, which has
   // no control of its own for a screen of no bot.
@@ -43,11 +48,11 @@ export function NewChatScreen({ slot }: { slot: HoldSlot }) {
     void setActiveProfile(choice.id).catch(quietly("Choosing a bot"))
   }
   return (
-    <ChatNextBlank
+    <NewChatSurface
       key={bot.id}
-      botId={bot.id}
+      bot={bot}
+      bots={bots}
       slot={slot}
-      title="New chat"
       leading={
         layout === "chats" ? (
           // An address a reader can reload has no history behind it, so the way back names the list
@@ -57,11 +62,66 @@ export function NewChatScreen({ slot }: { slot: HoldSlot }) {
           lead.leading
         )
       }
-      picker={
-        <div className={cn(COLUMN, "pb-2")}>
-          <BotPicker profile={bot} options={bots} onPick={pick} />
-        </div>
-      }
+      onPick={pick}
     />
+  )
+}
+
+/**
+ * The surface New chat draws: its own bar, the bot's face and line, the picker above the composer —
+ * and no composer at all for a bot nothing can be sent to.
+ */
+function NewChatSurface({
+  bot,
+  bots,
+  slot,
+  leading,
+  onPick,
+}: {
+  bot: Profile
+  bots: Profile[]
+  slot: HoldSlot
+  leading: ReactNode
+  onPick: (bot: Profile) => void
+}) {
+  const { send, modelPick, onChooseModel } = useBlankSend(bot)
+  const reachable = callable(bot)
+  // A new chat gives its id without a fade: there is no chat it left behind.
+  useLayoutEffect(() => {
+    hold(slot, undefined)
+  }, [slot])
+  return (
+    <div
+      data-slot="chat-pane"
+      data-pane={slot}
+      data-chat-next
+      data-new-chat
+      className="relative flex min-h-0 flex-1 flex-col"
+    >
+      <ChatHeader title="New chat" showBot={false} leading={leading} />
+      <EmptyChatState botId={bot.botId} configured={reachable} />
+      <div data-slot="composer-slot" data-toast-above className={COMPOSER_SLOT}>
+        <div className={cn(COLUMN, "pb-2")}>
+          <BotPicker profile={bot} options={bots} onPick={onPick} />
+        </div>
+        {reachable && (
+          <ChatComposer
+            bot={bot}
+            mentionable={{ bot }}
+            draftKey={draftKey(undefined, bot.id)}
+            modelChoice={modelPick}
+            onChooseModel={onChooseModel}
+            dictationHint={dictationHint({})}
+            busy={false}
+            canSteer={false}
+            subagents={0}
+            onSend={send}
+            onQueue={send}
+            onSteer={send}
+            onStop={() => false}
+          />
+        )}
+      </div>
+    </div>
   )
 }
