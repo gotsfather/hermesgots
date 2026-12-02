@@ -681,6 +681,10 @@ const WAIT_READ_TRIES = 4
 const QUIET_RUN_MS = 1_500
 
 /** What a prompt drawn by the app is handed: the wait, and how to answer it. */
+/** How soon a read of the plugin's answers is made again while its count has yet to move, and how often. */
+const GIVEN_RETRY_MS = 300
+const GIVEN_TRIES = 6
+
 /** How long the answered question holds the card's place while the host asks its call's next one. */
 const BETWEEN_MS = 5_000
 
@@ -1852,6 +1856,39 @@ export function ChatNextThread({
     { baseUrl: server ?? "", apiKey: key ?? "" },
     "clarify_answers",
   )
+  // The answers the plugin gave go onto their call as they go in: the run's stream completes a
+  // clarify with no result, so without them the thread's card would read "No answer" until the
+  // transcript's row lands. Read whenever the prompt the page draws moves — the plugin answers each
+  // as it opens — and again a moment later where the plugin's count has yet to catch up.
+  const handedRun =
+    pluginHoldsAnswers && server && key && doing.clarifyForm?.taken.handed
+      ? doing.clarifyForm.run
+      : undefined
+  const promptNow = doing.waiting?.promptId ?? doing.between?.promptId
+  const givenSeen = useRef<{ run: string; count: number }>(undefined)
+  useEffect(() => {
+    if (!handedRun || !server || !key) return
+    const abort = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const seen = givenSeen.current?.run === handedRun ? givenSeen.current.count : 0
+    const read = async (tries: number) => {
+      const account = await readHeldAnswers({ server, key }, handedRun, abort.signal)
+      if (abort.signal.aborted) return
+      const given = account?.given ?? []
+      if (given.length > seen) {
+        givenSeen.current = { run: handedRun, count: given.length }
+        dispatch({ type: "handed-given", run: handedRun, given })
+        return
+      }
+      if (account?.state === "sending" && tries > 0)
+        timer = setTimeout(() => void read(tries - 1), GIVEN_RETRY_MS)
+    }
+    void read(GIVEN_TRIES)
+    return () => {
+      abort.abort()
+      clearTimeout(timer)
+    }
+  }, [handedRun, promptNow, server, key, dispatch])
   const hostStopsAll = usePluginFeatureOn(
     { baseUrl: server ?? "", apiKey: key ?? "" },
     "subagents_stop_all",
@@ -1998,7 +2035,8 @@ export function ChatNextThread({
         }}
         {...(pluginHoldsAnswers
           ? {
-              handOver: (answers: HeldAnswer[]) => holdAnswers({ server, key }, asking.run, answers),
+              handOver: (answers: HeldAnswer[]) =>
+                holdAnswers({ server, key }, asking.run, answers),
               readHanded: (signal: AbortSignal) =>
                 readHeldAnswers({ server, key }, asking.run, signal),
             }

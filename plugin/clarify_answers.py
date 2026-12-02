@@ -86,6 +86,12 @@ class Hold:
             "state": self.state,
             "sent": self.sent,
             "total": len(self.answers),
+            # What Hermes took, as the app sent it: the thread writes these onto the call, since the
+            # run's own stream completes a clarify with no result and says nothing of the answer.
+            "given": [
+                {"question": one["question"], "answer": "" if one["answer"] == SKIPPED else one["answer"]}
+                for one in self.answers[: self.sent]
+            ],
         }
         if self.reason:
             out["reason"] = self.reason

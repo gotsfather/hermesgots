@@ -65,6 +65,15 @@ class StepTest(unittest.TestCase):
         self.assertEqual(held.state, ca.DONE)
         self.assertEqual(held.sent, 3)
         self.assertEqual(host.posted, [("p0", "Lisbon"), ("p1", ca.SKIPPED), ("p2", "Low")])
+        # What Hermes took is what the app reads back, a skip as the empty answer it sent.
+        self.assertEqual(
+            held.view()["given"],
+            [
+                {"question": "Which city?", "answer": "Lisbon"},
+                {"question": "How long?", "answer": ""},
+                {"question": "Budget?", "answer": "Low"},
+            ],
+        )
 
     def test_waits_while_no_prompt_is_open(self) -> None:
         held = _hold(("Which city?", "Lisbon"))
@@ -80,6 +89,7 @@ class StepTest(unittest.TestCase):
         self.assertEqual(held.state, ca.STOPPED)
         self.assertEqual(held.sent, 1)
         self.assertEqual(len(host.posted), 1)
+        self.assertEqual(held.view()["given"], [{"question": "Which city?", "answer": "Lisbon"}])
 
     def test_a_run_that_ended_stops_the_hold(self) -> None:
         held = _hold(("Which city?", "Lisbon"))

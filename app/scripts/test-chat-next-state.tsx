@@ -363,6 +363,63 @@ test("the answer the app gave is the call's result, since the served turn's comp
   )
 })
 
+test("the answers the plugin gave are the call's result, each once, as they go in", () => {
+  // The plugin answers a handed form's prompts itself (`plugin/clarify_answers.py`), so no card
+  // answer writes them: what it says it gave is what the thread's card reads, never "No answer".
+  const state = play([
+    { event: "tool.started", tool: "clarify", tool_call_id: "c1" } as RunEvent,
+    {
+      event: "clarify.request",
+      run_id: "r",
+      prompt_id: "p1",
+      execution_generation: 1,
+      question: "Tea?",
+      choices: ["yes", "no"],
+    } as RunEvent,
+  ])
+  const one = reduce(state, {
+    type: "handed-given",
+    run: "r",
+    given: [{ question: "Tea?", answer: "yes" }],
+  })
+  assert.deepEqual(answers(one), ["yes"], "the first answer is on the call")
+  const done = reduce(
+    reduce(one, {
+      type: "run",
+      event: {
+        event: "tool.completed",
+        tool: "clarify",
+        tool_call_id: "c1",
+        preview: "",
+      } as RunEvent,
+    }),
+    {
+      type: "handed-given",
+      run: "r",
+      given: [
+        { question: "Tea?", answer: "yes" },
+        { question: "Sugar?", answer: "" },
+      ],
+    },
+  )
+  const responses = JSON.parse(calls(done)[0].result ?? "{}").responses
+  assert.deepEqual(
+    responses.map((r: { question: string }) => r.question),
+    ["Tea?", "Sugar?"],
+    "both answers stand, each once, a skip included",
+  )
+  const again = reduce(done, {
+    type: "handed-given",
+    run: "r",
+    given: [
+      { question: "Tea?", answer: "yes" },
+      { question: "Sugar?", answer: "" },
+    ],
+  })
+  assert.equal(again, done, "a read that says nothing new changes nothing")
+})
+
+
 test("an answer this page wrote outlives the run being joined again", () => {
   // The stream a phone follows dies and the page joins the same run again: the host replays its
   // events from the start, and its clarify completion carries no result — so the call is rebuilt

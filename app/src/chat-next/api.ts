@@ -463,6 +463,8 @@ export interface HeldAnswers {
   state: "sending" | "done" | "stopped" | "none"
   sent: number
   total: number
+  /** What Hermes took so far, in order, as the card handed it: a skip is the empty string. */
+  given: HeldAnswer[]
   reason?: string
 }
 
@@ -501,6 +503,12 @@ export async function readHeldAnswers(
       state,
       sent: typeof body.sent === "number" ? body.sent : 0,
       total: typeof body.total === "number" ? body.total : 0,
+      given: Array.isArray(body.given)
+        ? body.given.filter(
+            (one): one is HeldAnswer =>
+              typeof one?.question === "string" && typeof one?.answer === "string",
+          )
+        : [],
       ...(typeof body.reason === "string" && body.reason ? { reason: body.reason } : {}),
     }
   } catch {

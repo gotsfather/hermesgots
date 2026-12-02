@@ -1,6 +1,6 @@
 import { sameSummaryRows, type SummaryRows } from "@/lib/compaction-seam"
 import { questionsAround } from "@/lib/clarify-questions"
-import { clarifyAnswered, questionAt, type ClarifyResponse } from "@/lib/clarify"
+import { clarifyAnswered, clarifyUnwire, questionAt, type ClarifyResponse } from "@/lib/clarify"
 import type { HeldForm, TakenForm } from "@/lib/clarify-form"
 import type { ClarifyQuestion, LiveTurn, MessageStats, Unsent } from "@/lib/db"
 import { equal } from "@/lib/equal"
@@ -115,6 +115,8 @@ export interface ThreadState {
    * the call, so an answer stands wherever that call is drawn from.
    */
   answers?: Record<string, string>
+  /** How many of the plugin's answers for `run` have been written onto their call (`handed-given`). */
+  handedGiven?: { run: string; count: number }
   /**
    * The form a call's card took before the host asked its questions one at a time, with the run that
    * asked it and the card's key for the call. Kept past the card and past the page — it is written to
@@ -223,6 +225,12 @@ export type ThreadEvent =
       promptId?: string
       answer?: Answer
     }
+  /**
+   * The answers the plugin has given Hermes so far for `run`, in order, from the form the card
+   * handed it (`plugin/clarify_answers.py`): each is written onto its call, which the run's stream
+   * completes with no result, so the thread reads the answer rather than "No answer".
+   */
+  | { type: "handed-given"; run: string; given: { question: string; answer: string }[] }
   | { type: "ended" }
   /** The question held between two prompts waited long enough: the composer comes back. */
   | { type: "between-lapsed" }
@@ -572,6 +580,20 @@ function withAnswers(turns: Turn[], answers?: Record<string, string>): Turn[] {
     return { ...turn, parts }
   })
   return changed ? filled : turns
+}
+
+/**
+ * The answer written onto the call it was given on, and onto the page's record of it. A join asks
+ * the wait before it replays the call, so the call on screen may be a copy this page's own turn
+ * does not hold yet; the answer goes onto that one then.
+ */
+function writeAnswer(state: ThreadState, answer: Answer): Pick<ThreadState, "live" | "answers"> {
+  const held = state.live
+  const wrote = held ? withClarifyAnswer(held.turn, answer, state.answers) : undefined
+  const live = held && wrote && wrote.turn !== held.turn ? { ...held, turn: wrote.turn } : held
+  const call = wrote?.call ?? answeredOnScreen(state, answer)
+  const answers = call?.result ? { ...state.answers, [call.id]: call.result } : state.answers
+  return { live, answers }
 }
 
 /**
@@ -1112,6 +1134,22 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         ...(waited ? { settled: settledWith(state) } : {}),
       }
     }
+    case "handed-given": {
+      let next = state
+      const from = state.handedGiven?.run === event.run ? state.handedGiven.count : 0
+      if (event.given.length <= from) return state
+      const set = state.questionSet ?? []
+      for (const one of event.given.slice(from)) {
+        const question = set[questionAt(set, one.question)]
+        const answer: Answer = {
+          question: one.question,
+          choicesOffered: question?.choices?.length ? question.choices : null,
+          value: clarifyUnwire(one.answer, Boolean(question?.multiSelect)),
+        }
+        next = { ...next, ...writeAnswer(next, answer) }
+      }
+      return { ...next, handedGiven: { run: event.run, count: event.given.length } }
+    }
     case "answered": {
       // The card goes at once; the host's `*.settled` event confirms it. A question's call reads
       // the answer from here until the transcript's own result reaches it — and the answer is kept
@@ -1119,12 +1157,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // it: a run joined again rebuilds the call from its replayed events (`answers`).
       const answer = event.answer
       const held = state.live
-      const wrote = held && answer ? withClarifyAnswer(held.turn, answer, state.answers) : undefined
-      const live = held && wrote && wrote.turn !== held.turn ? { ...held, turn: wrote.turn } : held
-      // A join asks the wait before it replays the call, so the call on screen may be a copy this
-      // page's own turn does not hold yet; the answer goes onto that one, and onto the record.
-      const call = wrote?.call ?? (answer ? answeredOnScreen(state, answer) : undefined)
-      const answers = call?.result ? { ...state.answers, [call.id]: call.result } : state.answers
+      const { live, answers } = answer ? writeAnswer(state, answer) : state
       // Hermes settles an answer and raises the call's next question before the answer's own
       // response lands, so the prompt on screen may already be the next one: only the prompt this
       // answer named leaves it.

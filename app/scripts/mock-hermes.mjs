@@ -248,6 +248,10 @@ function holdAnswers(runId, answers) {
     state: held.state,
     sent: held.sent,
     total: held.answers.length,
+    given: held.answers.slice(0, held.sent).map((one) => ({
+      question: String(one.question ?? "").trim(),
+      answer: String(one.answer ?? "").trim() ? String(one.answer) : "",
+    })),
     ...(held.reason ? { reason: held.reason } : {}),
   })
   return held
