@@ -641,6 +641,42 @@ interface Sweep {
   answered: Set<string>
 }
 
+// One paint at a time, since the list screen and the sidebar both ask for it.
+let painting: Promise<void> | null = null
+
+/**
+ * Paints every bot's list from the copy this device kept, before any bot is asked: the sidebar's pins
+ * and the Canvas list's tiles draw at once, with a host that is away, slow or never answering.
+ *
+ * Records and no pages, since a list draws records. `loaded` is left alone — it says a sweep answered,
+ * and a painted row is a copy rather than an answer. Only a bot whose list the store has never held is
+ * painted, so an answer that already landed stands and a sweep's answer still replaces a bot's rows
+ * whole; a bot that doesn't answer keeps the rows painted for it.
+ */
+function paintKeptLists() {
+  painting ??= paintKeptListsOnce().finally(() => {
+    painting = null
+  })
+  return painting
+}
+
+async function paintKeptListsOnce() {
+  // The rule the sweep resolves bots by, so a bot on one server and profile is read once.
+  const profiles = await hostTargets(await listEnabledProfiles())
+  const unpainted = profiles.filter((profile) => !Object.hasOwn(store.get().lists, profile.id))
+  if (!unpainted.length) return
+  const kept = await Promise.all(unpainted.map((profile) => cachedList(profile)))
+  const state = store.get()
+  const lists = { ...state.lists }
+  unpainted.forEach((profile, at) => {
+    // A sweep that answered while the copy was read is the newer of the two, and an empty copy is
+    // nothing to paint: a bot's list the store does not hold yet is what says it has no rows.
+    if (Object.hasOwn(lists, profile.id) || !kept[at].length) return
+    lists[profile.id] = kept[at]
+  })
+  if (!equal(lists, state.lists)) store.set({ ...state, lists })
+}
+
 /**
  * Reads every bot's list. A sweep one bot couldn't answer is no evidence about a canvas it didn't
  * name, which is what `botHolding` needs before it calls one gone, and what an edit screen needs
@@ -1150,6 +1186,10 @@ export function useCanvasEnabled() {
 export function useCanvases() {
   const held = useCanvasStore()
   const profiles = useLiveQuery(listEnabledProfiles, [])
+  // The copy this device kept draws the list before any bot is asked; a sweep replaces it whole.
+  useEffect(() => {
+    void paintKeptLists().catch(quietly("Painting the canvases this device kept"))
+  }, [])
   // The plugin notes a `canvas` change on every write, so a connected stream is what keeps the list
   // fresh; the poll is the fallback for a host whose stream isn't up.
   const live = useAllLive(profiles)
@@ -1173,7 +1213,10 @@ export function usePinnedCanvases(enabled: boolean) {
   const { pinned } = useCanvasStore()
   const changes = useAnyChange("canvas")
   useEffect(() => {
-    if (enabled) void refreshCanvases().catch(quietly("Reading canvases"))
+    if (!enabled) return
+    // The pins paint from the copy this device kept before the bot is asked for them.
+    void paintKeptLists().catch(quietly("Painting the canvases this device kept"))
+    void refreshCanvases().catch(quietly("Reading canvases"))
   }, [enabled])
   useEffect(() => {
     if (enabled && changes) void refreshCanvases().catch(quietly("Reading canvases"))

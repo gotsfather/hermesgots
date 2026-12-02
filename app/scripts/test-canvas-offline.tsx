@@ -8,6 +8,7 @@ import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { AppShell } from "@/components/app-shell"
 import { BRIDGE_MESSAGE, type CanvasDoc } from "@/lib/canvas-bridge"
 import { awayLine } from "@/lib/away"
 import {
@@ -27,7 +28,13 @@ import {
   holdOutboxBound,
   holdWriteCooldown,
 } from "@/lib/canvas-outbox"
-import { refreshCanvas, refreshCanvases, undoCanvas, writeCanvasData } from "@/lib/canvases"
+import {
+  refreshCanvas,
+  refreshCanvases,
+  undoCanvas,
+  writeCanvasData,
+  type CanvasRecord,
+} from "@/lib/canvases"
 import { connectionKey } from "@/lib/connection"
 import { holdLive } from "@/lib/live"
 import { db, deleteProfile, updateProfile } from "@/lib/db"
@@ -255,6 +262,116 @@ async function seedKept(name: string) {
   })
   return bot
 }
+
+/** The canvas as a list keeps it — its record with the pin, and no page — for a sidebar row. */
+const PINNED_RECORD: CanvasRecord = {
+  ...recordOf(KEPT),
+  title: "A pinned tip calculator",
+  pinned: true,
+}
+
+/**
+ * A bot with the list this device kept for it, on an id of its own: the store is one for the whole
+ * run, so the rows a case seeds are never the rows another case is still drawing.
+ */
+async function seedKeptList(id: string, rows: CanvasRecord[]) {
+  await seedSettings({ activeProfileId: id })
+  await db.profiles.clear()
+  await db.profiles.put(botProfile(id, { id, botId: id }))
+  await db.conversations.clear()
+  await db.canvasCache.clear()
+  const bot = (await db.profiles.get(id))!
+  await db.canvasCache.put({
+    key: canvasListKey(bot),
+    connection: connectionKey(bot),
+    canvases: rows.map((row) => ({ ...row, profileId: id })),
+  })
+  return bot
+}
+
+/**
+ * A host that answers nothing until the case lets it, then answers every read it is holding. A fetch
+ * that never settles is what a bot that hasn't answered looks like to the app; the cue is how a case
+ * puts the answer in after asserting nothing had landed — and how the sweep it started is finished
+ * rather than left standing in front of every read after it.
+ */
+function serveOnCue(answer: (url: URL) => Response) {
+  const held: Array<() => void> = []
+  let open = false
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    await new Promise<void>((done) => (open ? done() : held.push(done)))
+    return answer(new URL(String(input)))
+  }) as unknown as typeof fetch
+  return async () => {
+    open = true
+    for (const done of held.splice(0)) done()
+    await settle()
+  }
+}
+
+/** A bot's plugin once it answers: its features, and the list `rows` gives it. */
+const answering = (rows: readonly unknown[]) => (url: URL) => {
+  if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+  if (url.pathname.endsWith("/canvases"))
+    return json({ object: "gots.canvases", canvases: [...rows] })
+  return json({ error: { message: "no route" } }, 404)
+}
+
+/** The app as a tablet draws it: the shell and its sidebar, which draws the pins, and Canvas's screens. */
+const shell = (entries: string[]) => (
+  <MemoryRouter initialEntries={entries}>
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="canvas" element={<CanvasPage />} />
+        <Route path="canvas/:id" element={<CanvasView />} />
+        <Route path="*" element={<p data-elsewhere />} />
+      </Route>
+    </Routes>
+  </MemoryRouter>
+)
+
+/** The row the sidebar draws a pinned canvas as, or nothing where it draws none. */
+const pinnedRow = (id: string) => find(`a[data-canvas-pinned][href="/canvas/${id}"]`)
+
+test(
+  "an empty copy says Loading…, not No canvases yet",
+  // First in the file: `loaded` is one store for the whole run, so "no sweep has answered yet" is a
+  // state only the case that runs before every answer can be in.
+  atWidth(390, async () => {
+    // Nothing kept and nothing answered: the list waits rather than saying its bot holds no
+    // canvases, and the empty answer it is waiting for is what lets it say so.
+    await seedKeptList("canvas-copy-empty", [])
+    const answer = serveOnCue(answering([]))
+    const words = () => document.body.textContent ?? ""
+    await mount(shell(["/canvas"]), async () => {
+      try {
+        await until(() => words().includes("Loading…"), "the list to wait for its first answer")
+        assert.doesNotMatch(words(), /No canvases yet/, "and to claim nothing before it has one")
+      } finally {
+        await answer()
+      }
+      await until(() => words().includes("No canvases yet."), "the empty answer to land")
+    })
+  }),
+)
+
+test(
+  "a pinned row paints before its bot answers",
+  atWidth(900, async () => {
+    // The row is drawn from the copy this device kept: a bot that hasn't answered yet is no reason
+    // for the pin to be missing, and an answer that names nothing of it is what takes it away.
+    await seedKeptList("canvas-copy-pinned", [PINNED_RECORD])
+    const answer = serveOnCue(answering([]))
+    await mount(shell(["/canvas"]), async () => {
+      try {
+        await until(() => Boolean(pinnedRow(KEPT.id)), "the pinned row, before the bot has answered")
+      } finally {
+        await answer()
+      }
+      await until(() => !pinnedRow(KEPT.id), "the row an answer that named nothing of it takes away")
+    })
+  }),
+)
 
 test(
   "a miss is asked about again within seconds, not at the screen's own pace",

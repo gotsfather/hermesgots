@@ -46,6 +46,7 @@ import { ItemGroup } from "@/components/item-list"
 import { setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { failed, type RefusalHold } from "@/lib/refusal"
 import { GalleryUpdateBanner } from "@/components/canvas-update"
 import { useRefusal, useSaidRefusal } from "@/lib/use-refusal"
@@ -379,8 +380,18 @@ export function CanvasPage() {
         </section>
 
         <section className="flex flex-col gap-4">
-          {loaded && visible.length === 0 && archived.length === 0 && !blocked && (
-            <p className="py-8 text-center text-sm text-muted-foreground">No canvases yet.</p>
+          {/* A list with nothing to draw is either a bot that hasn't answered yet or one that holds
+              none: the copy painted at once may be empty, and only a sweep may say there is nothing. */}
+          {visible.length === 0 && archived.length === 0 && !blocked && (
+            <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+              {loaded ? (
+                "No canvases yet."
+              ) : (
+                <>
+                  <Spinner className="size-4" /> Loading…
+                </>
+              )}
+            </p>
           )}
           {visible.length > 0 && (
             <ul className={TILES} aria-label="Canvases">
