@@ -5,6 +5,7 @@ import type { Queued } from "@/chat-next/api"
 import type { Row, Turn } from "@/chat-next/fold"
 import { BOTS, LEGACY_BOT_IDS, botIdOf } from "@/components/bots"
 import { carriesPart } from "@/lib/attachment-caps"
+import { botLabels, botsByLabel } from "@/lib/bot-name"
 import type { Canvas, CanvasRecord } from "@/lib/canvases"
 import type { CanvasDoc } from "@/lib/canvas-bridge"
 import type { CheckReport } from "@/lib/check-report"
@@ -2308,6 +2309,25 @@ export async function getActiveProfile(): Promise<Profile | undefined> {
   if (active && !active.disabled) return active
   const profiles = await listProfiles()
   return profiles.find((profile) => !profile.disabled) ?? active ?? profiles[0]
+}
+
+/**
+ * The bot a new chat opens on: the stored active bot while this device still offers it, else the
+ * first enabled bot in the picker's order — by label, with namesakes told apart the way every list
+ * tells them (ADR 0149). `getActiveProfile` is left as it is: its oldest-record fallback is what the
+ * screens that ask it want, while a new chat opens on the first one a reader would see.
+ */
+export async function getOpeningBot(): Promise<Profile | undefined> {
+  const { activeProfileId } = await getSettings()
+  const profiles = await listProfiles()
+  const active = activeProfileId ? profiles.find((one) => one.id === activeProfileId) : undefined
+  if (active && !active.disabled) return active
+  // Labelled against every bot on the device, as `useBotOptions` labels them, so a bot whose
+  // namesake is turned off still reads — and orders — the way the picker draws it.
+  return botsByLabel(
+    profiles.filter((profile) => !profile.disabled),
+    botLabels(profiles),
+  )[0]
 }
 
 /** The Bubble's own bot; the selected bot answers until one is pinned or when the pinned one is gone. */

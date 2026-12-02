@@ -131,6 +131,21 @@ test("a bot's address is its Main chat, in place of the entry it opened", async 
   })
 })
 
+test("the app opens on the Chat list, not in a bot's chat", async () => {
+  await seed([mainRow(), sideRow()], { layout: "chats" })
+  globalThis.fetch = async () => json({})
+  await mount(app("/"), async () => {
+    await until(async () => path() !== "/", "the app to leave its front door")
+    assert.equal(path(), "/chat", "the app's Chat list, not the active bot's Main")
+    assert.equal(nav(), "REPLACE:/chat", "`/` replaced by it rather than left behind")
+    assert.equal(
+      await db.conversations.count(),
+      2,
+      "and no chat made on the way: the two the device already held",
+    )
+  })
+})
+
 test("Home lands on the bot's Main chat", async () => {
   await seed([mainRow(), sideRow()])
   globalThis.fetch = async () => json({})

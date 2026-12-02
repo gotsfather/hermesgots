@@ -21,7 +21,6 @@ import {
   SEND_CAUGHT_UP_MS,
 } from "@/lib/freshness"
 import { attempt } from "@/lib/attempt"
-import { failed } from "@/lib/refusal"
 import { equal } from "@/lib/equal"
 import { listsAsChat } from "@/lib/lists-as-chat"
 import { pausedQueue, type PendingQueue } from "@/lib/pending"
@@ -1047,15 +1046,6 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     await sendMessage(id, text, { attachments, at })
   }
 
-  /**
-   * A suggestion sent from an empty thread has no composer to hold the words, so the thread's own
-   * notice says them: the pane the suggestion was tapped on is where the failure is read.
-   */
-  const suggest = (text: string) =>
-    send(text).catch((error: unknown) =>
-      refusal.refuse(failed(error, "Couldn't send your message.")),
-    )
-
   // A session is a place in a project, so it is centred; a chat's own face reads from the left.
   const centered = Boolean(session)
   // Nothing started has no title yet, and its bot is the big one in the middle. A chat gone from this
@@ -1197,8 +1187,6 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
           session={session && { repos: sessionRepos }}
           id={conversation?.id}
           line={!gone}
-          // A bot's chat nothing has been said in yet offers the message that starts it.
-          onSend={session ? undefined : suggest}
         />
       )}
 

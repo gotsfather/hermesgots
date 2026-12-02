@@ -123,17 +123,44 @@ export const PINNED_CANVAS = {
 }
 
 /**
- * The bot's plugin, as far as the sidebar's pins are read: its features, and the list it holds. Both
- * tiers that draw a pin over a seeded device read this one stub, so the pin's shape is stated once.
+ * The bot's plugin as the sidebar's pins read it, as a route a test can hold and answer later: its
+ * features, and the list `rows` gives it. The shape is stated once, here, for every tier that draws a
+ * pin over a seeded device.
  */
-export function servePinnedCanvases(canvases: readonly unknown[] = [PINNED_CANVAS]) {
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = new URL(String(input instanceof Request ? input.url : input))
+export function pinnedHost(rows: readonly unknown[] = [PINNED_CANVAS]) {
+  return (url: URL) => {
     if (url.pathname.endsWith("/info")) return json({ version: "0.114.0", features: ["canvas"] })
     if (url.pathname.endsWith("/canvases"))
-      return json({ object: "gots.canvases", canvases: [...canvases] })
+      return json({ object: "gots.canvases", canvases: [...rows] })
     return json({ error: { message: "no route" } }, 404)
+  }
+}
+
+/** The same host, installed on the app's own fetch: both tiers that draw a pin over a seeded device. */
+export function servePinnedCanvases(canvases: readonly unknown[] = [PINNED_CANVAS]) {
+  const answer = pinnedHost(canvases)
+  globalThis.fetch = (async (input: RequestInfo | URL) =>
+    answer(new URL(String(input instanceof Request ? input.url : input)))) as unknown as typeof fetch
+}
+
+/**
+ * A host that answers nothing until the case lets it, then answers every read it is holding. A fetch
+ * that never settles is what a bot that hasn't answered looks like to the app; the cue is how a case
+ * puts the answer in after asserting nothing had landed — and how the sweep it started is finished
+ * rather than left standing in front of every read after it.
+ */
+export function serveOnCue(answer: (url: URL) => Response) {
+  const held: Array<() => void> = []
+  let open = false
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    await new Promise<void>((done) => (open ? done() : held.push(done)))
+    return answer(new URL(String(input)))
   }) as unknown as typeof fetch
+  return async () => {
+    open = true
+    for (const done of held.splice(0)) done()
+    await settle()
+  }
 }
 
 /** The wake run's own input, as the plugin posts it: the pinned header, the result, core's footer. */
@@ -705,6 +732,10 @@ export const wordsOf = (element: Element | null) =>
   (element?.textContent ?? "").replace(/\s+/g, " ").trim()
 export const find = (selector: string) => document.querySelector(selector)
 export const findAll = (selector: string) => [...document.querySelectorAll(selector)]
+export const requests = () =>
+  findAll('[data-chat-next] [data-message-id$="-u"] [data-slot="bubble-content"]').map(
+    (one) => one.textContent ?? "",
+  )
 /**
  * The row a question card's pages scroll in, given the width and the scroll landing a browser gives
  * it: jsdom lays nothing out, so a card whose pages are read from `scrollLeft / clientWidth` pages

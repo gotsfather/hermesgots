@@ -183,7 +183,7 @@ export const ComposerReplacements: Story = {
 export const EmptyConfigured: Story = {
   render: () => (
     <div className="h-[420px]">
-      <EmptyChatState botId="bubble" configured onSend={noop} />
+      <EmptyChatState botId="bubble" configured />
     </div>
   ),
 }

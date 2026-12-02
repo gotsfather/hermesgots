@@ -1,24 +1,39 @@
-// A chat or project session nothing was sent in yet: the big bot, a greeting on a line of its own
-// (the first one in an hour only) and one of the bot's five lines, the next each time, with no bot
-// or title in the header. A project session names the repos it will work in and offers nothing to
-// press; a chat made from the bot's list offers the openers (ADR 0130).
-import { app, assert, flow, pass } from "./lib.mjs"
+// An empty chat's first words: a session not started greets on the first chat of the hour and names
+// the branch it starts from, and every empty chat after it in that hour says one of the bot's five
+// lines in turn, with nothing to press. A session not started names neither a bot nor a title in its
+// header; a chat that already exists wears its own, empty as it is. Each chat is seeded as its own
+// record and opened at `/c/<id>`: a chat is made by its first send now, so the bot's list is no
+// longer where an empty one is reached.
+import { app, assert, flow, pass, runId } from "./lib.mjs"
 
 await flow(
   "session-empty",
   async ({ page, seed, shot }) => {
-    await seed([{ id: "e2e-empty", title: "Draft session", projectId: "p_1a2b3c4d" }])
+    // A project session nothing has been said in: its record's clocks are one, so the screen reads it
+    // as not started rather than as a session that has moved since it was made, and its worktree names
+    // the one repository this session will work in.
+    await seed([
+      {
+        id: "e2e-empty",
+        title: "Draft session",
+        projectId: "p_1a2b3c4d",
+        createdAt: 1,
+        updatedAt: 1,
+        worktree: {
+          branch: "main",
+          instructions: "",
+          repos: [{ name: "mock-user/gots", branch: "main", base: true }],
+        },
+      },
+    ])
     const bot = await page.evaluate(async () => {
       const { db } = await import("/src/lib/db.ts")
       const { BOTS } = await import("/src/components/bots.tsx")
-      const { SUGGESTIONS } = await import("/src/lib/suggestions.ts")
       const profile = (await db.profiles.toArray())[0]
       return {
         id: profile.botId,
-        profile: profile.id,
         all: BOTS.map((b) => b.lines.length),
         lines: BOTS.find((b) => b.id === profile.botId).lines,
-        openers: SUGGESTIONS,
       }
     })
     assert.deepEqual(bot.all, Array(bot.all.length).fill(5), "every bot has five lines")
@@ -30,13 +45,12 @@ await flow(
       await paragraphs.last().waitFor({ timeout: 15_000 })
       return text(paragraphs)
     }
-    // A new chat is made where the app makes one now: from the bot's list, whose menu writes the
-    // record and lands on it (ADR 0130). The list's foot has one button, and New chat is its first row.
+    // A chat with nothing said in it: the record is the seed's, and the address is the chat's own —
+    // the way a chat the first send made is opened, without a press minting one first.
     const newChat = async () => {
-      await page.goto(`${app}/b/${bot.profile}`)
-      await page.getByRole("button", { name: "New", exact: true }).click()
-      await page.getByRole("button", { name: "New chat" }).click()
-      await page.waitForURL(/\/c\/[^/]+$/, { timeout: 15_000 })
+      const id = `e2e-empty-${runId()}`
+      await seed([{ id, title: "A new chat" }])
+      await page.goto(`${app}/c/${id}`)
       await paragraphs.last().waitFor({ timeout: 15_000 })
       return text(paragraphs)
     }
@@ -55,11 +69,6 @@ await flow(
       0,
       "no title before it starts",
     )
-    assert.equal(
-      await page.getByRole("button", { name: bot.openers[0] }).count(),
-      0,
-      "a session not started offers nothing to press",
-    )
     assert.equal(await page.locator("header img").count(), 0, "no bot in the header")
     const chip = page.locator("li").filter({ hasText: "mock-user/gots" })
     assert.equal(await chip.count(), 1, "the session names the repository it will work in")
@@ -69,27 +78,33 @@ await flow(
       "and says it starts a branch",
     )
     assert.equal(await chip.getByText("main", { exact: true }).count(), 1, "from main")
+    // The header names no chat: no title of its own in it, and no bot beside it. The usage ring in
+    // its corner says how much of the hour's allowance is left, which is not this chat's name.
+    const head = page.locator("header")
     assert.equal(
-      (await page.locator("header").innerText()).trim(),
+      (await head.locator('[data-slot="header-title"]').allInnerTexts()).join("").trim(),
       "",
-      "the header carries no text",
+      "the header names no chat's title",
     )
+    assert.equal(await head.locator("[role=img]").count(), 0, "and no bot stands in it")
     await shot("session")
     pass("a session not started shows the bot, a greeting and its first line")
 
-    // A new chat, straight after: no greeting, the next line, and the openers.
     const next = await newChat()
     assert.deepEqual(next, [bot.lines[1]], "a chat in the same hour says the next line only")
     assert.match(new URL(page.url()).pathname, /^\/c\/[^/]+$/, "on the chat's own address")
     assert.equal(await page.getByText("Hey, I'm").count(), 0, "no introduction")
+    // A chat that exists wears a chat's header even with nothing said in it — the name it was made
+    // with, and the bot whose chat it is — where the unstarted session above names neither.
+    const chatHead = page.locator("header")
     assert.equal(
-      await page.getByRole("button", { name: bot.openers[0] }).count(),
-      1,
-      "an empty chat offers the openers",
+      (await chatHead.locator('[data-slot="header-title"]').allInnerTexts()).join("").trim(),
+      "A new chat",
+      "the header names the chat it opened",
     )
-    assert.equal(await page.locator("header img").count(), 0, "no bot in the header")
+    assert.equal(await chatHead.locator("[role=img]").count(), 1, "and wears its bot")
     await shot("chat")
-    pass("a new chat says the next line, with no greeting inside the hour, and offers the openers")
+    pass("a new chat says the next line, with no greeting inside the hour, and offers nothing to press")
 
     // The lines turn over and come round again after five. The turn is the bot's, so each new chat
     // takes the next line.

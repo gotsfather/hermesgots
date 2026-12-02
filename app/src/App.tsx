@@ -66,6 +66,9 @@ const SettingsPage = lazy(() =>
 const ChatNextPage = lazy(() =>
   import("@/chat-next/page").then((m) => ({ default: m.ChatNextPage })),
 )
+const NewChatScreen = lazy(() =>
+  import("@/components/chat/new-chat-screen").then((m) => ({ default: m.NewChatScreen })),
+)
 const MarkdownDemoPage = lazy(() =>
   import("@/routes/demos/markdown").then((m) => ({ default: m.MarkdownDemoPage })),
 )
@@ -90,11 +93,14 @@ function ThemeColor() {
   return null
 }
 
-/**
- * Home is the selected bot's screen: its entry, which is where the bot opens — its **Main**, or its
- * list where this device holds no Main yet.
- */
 export function Home() {
+  const layout = useChatLayout()
+  if (!layout) return null
+  if (layout === "chats") return <Navigate to={CHATS_PATH} replace />
+  return <BotHome />
+}
+
+function BotHome() {
   const active = useLiveQuery(async () => (await getActiveProfile()) ?? null, [])
   if (active === undefined) return null
   return active ? <Navigate to={botMainPath(active.id)} replace /> : <ChatPage slot="route" />
@@ -172,6 +178,14 @@ export function AppRoutes() {
         <Route path="chat" element={<ChatsPage />} />
         <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
+        <Route
+          path="new-chat"
+          element={
+            <Suspense fallback={null}>
+              <NewChatScreen slot="route" />
+            </Suspense>
+          }
+        />
         {/* A room that does not exist yet: its first send makes it (ADR 0125). */}
         <Route path="new-room" element={<NewRoomScreen slot="route" />} />
         <Route path="s/:sessionId" element={<OpenSessionPage />} />

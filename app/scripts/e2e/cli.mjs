@@ -58,7 +58,8 @@ export const FLOWS = {
   },
   "chat-message": {
     script: "e2e/chat-message.mjs",
-    about: "Start a new chat, send a message, get the whole reply and find it in Recents",
+    about:
+      "From Chat, New chat opens the New chat screen at /new-chat — the Chat list behind it and no chat written — where the bot is picked above the composer, a bare Enter inserts a line and starts no run, the chord sends, the reply lands, and the chat becomes a row of Chat",
   },
   rooms: {
     script: "e2e/rooms.mjs",
@@ -78,7 +79,7 @@ export const FLOWS = {
   "list-foot": {
     script: "e2e/list-foot.mjs",
     about:
-      "A bot list's foot: its button opens New chat and New room as pills standing entirely above it, one line each and right-aligned to it, its face turning from a plus to a cross; and its search circle becomes a field the button's own height in the same row, the muted X in the button's slot closing it, with the bar's height unmoved by either — at 390 and 1024px",
+      "The Chat list's foot: its button opens New chat and New room as pills standing entirely above it, one line each and right-aligned to it, its face turning from a plus to a cross; and its search circle becomes a field the button's own height in the same row, the muted X in the button's slot closing it, with the bar's height unmoved by either — at 390 and 1024px",
   },
   "routine-message": {
     script: "e2e/routine-message.mjs",
@@ -484,7 +485,7 @@ export const FLOWS = {
   "session-empty": {
     script: "e2e/session-empty.mjs",
     about:
-      "A chat or session not started shows the big bot, a greeting once an hour and the bot's five lines in turn; a session's header holds no text, with its repository chip and the branch it starts from below",
+      "A chat or session not started, each seeded as its own record and opened at its own address, shows the big bot, a greeting once an hour and the bot's five lines in turn; a session's header holds no text, with its repository chip and the branch it starts from below",
   },
   onboarding: {
     script: "e2e/onboarding.mjs",

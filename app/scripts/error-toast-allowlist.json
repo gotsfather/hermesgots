@@ -2,7 +2,7 @@
   "ceiling": 32,
   "entries": [
     {
-      "file": "chat-next/blank.tsx",
+      "file": "chat-next/use-blank-send.ts",
       "function": "send",
       "reason": "not-yet-converted"
     },

@@ -31,9 +31,10 @@ the device: it rides the appearance record, so two devices draw the same list. T
 All, Unread, Archived, Chats, Rooms — because a second control for the same thing is one too many.
 
 **The foot picks a bot before it starts anything.** A merged list has no bot to start a chat of, so New
-chat and New room each ask which bot first, and nothing is minted until one is picked. The pin book is
-the app's, not a list's: five pins across every bot, refused by the switch and by the write, and pins
-already over five are kept rather than quietly undone.
+room asks which bot first, and nothing is minted until one is picked; New chat opens a screen of its
+own, where the bot is picked above the composer and the first send makes the chat (ADR 0186). The pin
+book is the app's, not a list's: five pins across every bot, refused by the switch and by the write, and
+pins already over five are kept rather than quietly undone.
 
 **Two panes, and one blank answer.** At the split width the list keeps the lane and the item lane says
 "Pick a chat" until a row is opened — it does not open the top chat as Code does, because the top row

@@ -1280,3 +1280,29 @@ export function fakeHost(
     retireLatest,
   }
 }
+
+/**
+ * One fake host per session, all answering as the process's `fetch`. A host installs itself as the
+ * process's fetch when it is made, so the dispatcher goes back once the host for this session exists.
+ */
+export function anySession(options: Parameters<typeof fakeHost>[1] = {}) {
+  const hosts = new Map<string, ReturnType<typeof fakeHost>>()
+  const hostFor = (session: string) => {
+    let found = hosts.get(session)
+    if (!found) hosts.set(session, (found = fakeHost(session, options)))
+    return found
+  }
+  const named = (pathname: string) => /\/sessions\/([^/]+)\/?/.exec(pathname)?.[1] ?? undefined
+  const dispatch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const pathname = decodeURIComponent(new URL(String(input)).pathname)
+    const started =
+      pathname === "/v1/runs" && init?.method === "POST"
+        ? (JSON.parse(String(init.body ?? "{}")).session_id as string | undefined)
+        : undefined
+    const host = hostFor(named(pathname) ?? started ?? "")
+    globalThis.fetch = dispatch as typeof fetch
+    return host.handle(input, init)
+  }
+  globalThis.fetch = dispatch as typeof fetch
+  return { hostFor }
+}

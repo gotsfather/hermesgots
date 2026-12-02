@@ -14,7 +14,7 @@ import { db } from "@/lib/db"
 import { draftKey, flushDrafts } from "@/lib/drafts"
 import { ChatPage } from "@/routes/chat"
 
-import { fakeHost } from "./chat-next-host.ts"
+import { anySession } from "./chat-next-host.ts"
 import {
   botProfile,
   click,
@@ -25,6 +25,7 @@ import {
   missing,
   paste,
   mount,
+  requests,
   seedChats,
   settle,
   type,
@@ -41,41 +42,6 @@ async function until(check: () => boolean | Promise<boolean>, what: string) {
   }
   assert.ok(await check(), what)
 }
-
-/** A Hermes that answers for any session, made the first time a request names one: the chat a blank
- *  surface's send makes takes the session id the app mints, so no test can seed it ahead of time. */
-function anySession(options: Parameters<typeof fakeHost>[1] = {}) {
-  const hosts = new Map<string, ReturnType<typeof fakeHost>>()
-  let last: ReturnType<typeof fakeHost> | undefined
-  const hostFor = (session: string) => {
-    let found = hosts.get(session)
-    if (!found) hosts.set(session, (found = fakeHost(session, options)))
-    last = found
-    return found
-  }
-  const named = (pathname: string) => /\/sessions\/([^/]+)\/?/.exec(pathname)?.[1] ?? undefined
-  const dispatch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input))
-    const pathname = decodeURIComponent(url.pathname)
-    // A run names the session it starts in its body, and its own routes name the run alone.
-    const started =
-      pathname === "/v1/runs" && init?.method === "POST"
-        ? (JSON.parse(String(init.body ?? "{}")).session_id as string | undefined)
-        : undefined
-    const host = hostFor(named(pathname) ?? started ?? "")
-    // A host installs itself as the process's fetch when it is made, so the dispatcher goes back.
-    globalThis.fetch = dispatch as typeof fetch
-    return host.handle(input, init)
-  }
-  globalThis.fetch = dispatch as typeof fetch
-  return { hostFor }
-}
-
-/** The thread's own requests, as the app's rows draw them. */
-const requests = () =>
-  findAll('[data-chat-next] [data-message-id$="-u"] [data-slot="bubble-content"]').map(
-    (one) => one.textContent ?? "",
-  )
 
 /** Where the screen is, and how it got there: a chat's first send replaces the new chat's address. */
 const Nav = () => {

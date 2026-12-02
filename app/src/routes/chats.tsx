@@ -2,10 +2,11 @@
  * The Chat list: every enabled bot's chats and rooms, as one list, at `/chat` (ADR 0182).
  *
  * It is the shared list body (`components/chat/chat-list.tsx`) with the app's own words: a bar that
- * names the list and leads to no bot, the app's five pills — All, Unread, Archived, Chats, Rooms — and
- * a foot whose New chat and New room each ask which bot first, since this list has no bot to start one
- * of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins on top in the order they were
- * made, then by when each chat last moved at all (ADR 0182).
+ * names the list and leads to no bot, and the app's five pills — All, Unread, Archived, Chats, Rooms.
+ * Its foot starts both: New chat opens the New chat screen, where the bot is picked above the composer
+ * and the first send makes the chat (ADR 0186), and New room asks which bot first, since this list has
+ * no bot to start the room of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins
+ * on top in the order they were made, then by when each chat last moved at all (ADR 0182).
  *
  * Routine runs are rows here, shown by default and hidden by the bar's one three-dot switch; that
  * choice is the account's, so every device draws the same list (ADR 0182). At the split width the shell
@@ -22,7 +23,7 @@ import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
 import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
-import { CHATS_PATH } from "@/lib/chat-layout"
+import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
 import { CHAT_FILTERS, type BotListRow } from "@/lib/chat-list"
 import {
   DEFAULT_SETTINGS,
@@ -30,11 +31,9 @@ import {
   listEnabledProfiles,
   saveAppearance,
   saveChatFilter,
-  type Profile,
 } from "@/lib/db"
 import { useChatsPane, type FeaturePane } from "@/lib/pane"
 import { quietly } from "@/lib/report"
-import { beginChat } from "@/lib/threads"
 import { useChatFilter } from "@/lib/use-chat-filter"
 
 /**
@@ -92,9 +91,7 @@ function NoChatOpen() {
 function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }) {
   const filter = useChatFilter(FILTER_KEY, PILLS)
   const navigate = useNavigate()
-  // The pick the foot's New chat or New room is waiting on: which one, and whether it takes the place
-  // of the item already beside this list. Nothing is written until a bot answers it.
-  const [pending, setPending] = useState<{ kind: "chat" | "room"; replace: boolean } | null>(null)
+  const [asking, setAsking] = useState(false)
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
   // the app, not deleted — and the set is read live, so turning one on or off redraws the list.
   const bots = useLiveQuery(async () => (await listEnabledProfiles()).map((bot) => bot.id), [])
@@ -109,29 +106,6 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   // of the tails it reads — so the rows arrive with none in them, rather than the screen sifting
   // rows the read had already paid for.
   const answer = useBotRows(bots ?? [], filter, { dropMain: true })
-
-  /**
-   * The bot picked starts what the foot asked for: a chat of that bot's, made here before the address
-   * moves to it (so the list behind it is this one), or the room screen with the bot in its state. The
-   * sheet is shut first, since the pick was the answer it wanted.
-   */
-  const start = (bot: Profile) => {
-    const asking = pending
-    if (!asking) return
-    setPending(null)
-    if (asking.kind === "room") {
-      navigate("/new-room", { state: { bot: bot.id } })
-      return
-    }
-    void beginChat(bot.id)
-      .then((chat) =>
-        navigate(`/c/${chat.id}`, {
-          replace: asking.replace,
-          state: { bot: bot.id },
-        }),
-      )
-      .catch(quietly("Starting a chat"))
-  }
 
   // Nothing is drawn until every read has answered: an empty set would say "No chats yet." over a
   // device with chats in it, and the bar's switch would stand before the list it belongs to.
@@ -148,8 +122,8 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         listPath={CHATS_PATH}
         clock="latest"
         press={press}
-        onNewChat={(replace) => setPending({ kind: "chat", replace })}
-        onNewRoom={() => setPending({ kind: "room", replace: false })}
+        onNewChat={() => navigate(NEW_CHAT_PATH)}
+        onNewRoom={() => setAsking(true)}
         routineRuns={{
           on: runs,
           onChange: (next) =>
@@ -160,12 +134,14 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         beside={beside}
       />
       <BotChooser
-        open={Boolean(pending)}
+        open={asking}
         onOpenChange={(open) => {
-          if (!open) setPending(null)
+          if (!open) setAsking(false)
         }}
-        title={pending?.kind === "room" ? "New room" : "New chat"}
-        onPick={start}
+        onPick={(bot) => {
+          setAsking(false)
+          navigate(NEW_ROOM_PATH, { state: { bot: bot.id } })
+        }}
       />
     </>
   )
