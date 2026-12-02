@@ -12,9 +12,10 @@ name: Deploy Website
 # the repo stays the site's only builder. Alias deploys are not counted branch deploys, so a preview
 # per pull request carries no plan limit.
 # Netlify's own Git builds are off for this site, as they already are for the app's, so the site's
-# build environment no longer reaches a build here. Nothing of it is needed: the leaderboard reads
-# the app deployment's own URL, which Board.astro defaults to, and PUBLIC_COMMUNITY_URL stays as the
-# override for pointing that page elsewhere.
+# build environment no longer reaches a build here. What its variables carried is a repository
+# variable instead: the leaderboard's endpoint is `PUBLIC_COMMUNITY_URL` (the app deployment's base
+# URL), fed to this workflow's builds and to the website gate, and unset the board ships its marked
+# sample data.
 # `website/dist` is the exact build the Tests workflow's website job gated: uploaded as an artifact
 # there and downloaded again below, so a candidate carries the tested bytes. A preview builds its own
 # copy instead — an artifact cannot cross workflow runs, its gate is the PR's standard Tests run, and
@@ -120,6 +121,9 @@ jobs:
           pnpm build
         env:
           ASTRO_TELEMETRY_DISABLED: "1"
+          # The leaderboard's endpoint, from the repository variable — Board.astro builds it from
+          # this; unset, the board ships its marked sample data.
+          PUBLIC_COMMUNITY_URL: ${{ vars.PUBLIC_COMMUNITY_URL }}
 
       - name: Deploy the preview
         working-directory: website

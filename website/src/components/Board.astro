@@ -10,13 +10,7 @@ const PERIODS: { id: string; label: string; period: PeriodId }[] = [
 ]
 const DEFAULT = "weekly"
 const sample = sampleBoard().periods[PERIODS.find((p) => p.id === DEFAULT)!.period]
-// The app deployment serves the board, and the function answers any origin, so a build that says
-// nothing reads it there (the app's own address — the site itself is served at hermesgots.dev).
-// PUBLIC_COMMUNITY_URL stays for pointing the page at another app site (a self-hosted one, a
-// locally running sync function); dev keeps the sample until it sets it, so an offline session
-// builds quietly.
-const configured = (import.meta.env.PUBLIC_COMMUNITY_URL ?? "").replace(/\/+$/, "")
-const base = configured || (import.meta.env.PROD ? "https://app.hermesgots.dev" : "")
+const base = (import.meta.env.PUBLIC_COMMUNITY_URL ?? "").replace(/\/+$/, "")
 const endpoint = base ? `${base}/.netlify/functions/community?route=board` : ""
 // With a live board configured the page waits for it; the sample shows only when there is none.
 const loading = '<li class="empty">Loading…</li>'
