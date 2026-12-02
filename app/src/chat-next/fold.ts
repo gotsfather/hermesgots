@@ -101,6 +101,12 @@ export interface Turn {
   timing?: Timing
   /** What the turn cost, measured as its run ended; only a turn measured so has any. */
   stats?: MessageStats
+  /**
+   * The model this device sent the turn with, where the chat had one picked: the thread names the
+   * running turn by it until the host's own record reaches this device (ADR 0010). A transcript's
+   * copy has none — the host keeps no model on a row.
+   */
+  model?: string
   /** Thinking a live turn has heard that no word or call has followed yet. */
   pendingThought?: string
   /** The host has written the reply's last row: an assistant row that makes no more calls and says why it stopped. */

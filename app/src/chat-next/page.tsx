@@ -30,6 +30,9 @@ import { readPace, sendTimeoutMs } from "@/lib/away"
 import { clearCharm } from "@/lib/charm"
 import type { SummaryRows } from "@/lib/compaction-seam"
 import { connectionKey } from "@/lib/connection"
+import { refreshContext } from "@/lib/context"
+import { unknownLastTurn } from "@/lib/model-changes"
+import { quietly } from "@/lib/report"
 import { usePluginFeature, usePluginFeatureOn } from "@/lib/features"
 import { CHAT_IDLE_MS, CHAT_POLL_MS, READ_TIMEOUT_MS, SAFETY_MS } from "@/lib/freshness"
 import { onlineNow } from "@/lib/online"
@@ -85,7 +88,7 @@ import { clarifyRead, clarifyUnwire, clarifyWire, questionAt } from "@/lib/clari
 import { WAITING_ON_ANSWER } from "@/lib/format"
 import { PROMPT_RETRY_MS } from "@/lib/freshness"
 import { onWake } from "@/lib/wake"
-import { heldParts, messageParts } from "./messages"
+import { heldParts, messageParts, messagesOf } from "./messages"
 import type { CanvasPoint } from "@/lib/point-marker"
 import {
   askedByUser,
@@ -1645,6 +1648,9 @@ export function ChatNextThread({
   ) {
     const words = text.trim()
     if ((!words && !attachments.length) || !server || !key || !session) return
+    // The thread as it stood before this turn: a turn can only be divided from the one above it, so
+    // what that turn ran is the question the host's record answers (see `askForModel`).
+    const opening = turns
     // A canvas whose requests are builds queues every send: the queue is what hands a request to
     // the canvas's open build, or opens one, and the row is drawn from the queue's own read — as a
     // send made while a reply runs already is (ADR 0170). Nothing is posted to the canvas's own
@@ -1683,6 +1689,10 @@ export function ChatNextThread({
       prepared = prepareTurn ? await prepareTurn(words, attachments, at) : undefined
       saved = prepared?.sent.map(sentFileOf) ?? []
       if (!resend && saved.length) dispatch({ type: "saved", send: id, files: saved })
+      // The model this device sends the turn with, and — where the turn above it is one nothing on
+      // this device names — the host's record for it, asked for as the turn opens (ADR 0010).
+      if (prepared?.model) dispatch({ type: "model", send: id, model: prepared.model })
+      void askForModel(opening).catch(quietly("Reading a chat's context"))
       const posting = {
         signal: alive.current.signal,
         timeoutMs: sendTimeoutMs(away, READ_TIMEOUT_MS),
@@ -1733,6 +1743,25 @@ export function ChatNextThread({
       })
     prepared?.settled(true)
     void follow(run)
+  }
+
+  /**
+   * Asks the host for the chat's model record as a turn opens, where the thread's last turn is one
+   * this device can't name — `unknownLastTurn`, the rule the current screen sends by. It is the only
+   * word on a turn nobody here picked a model for, and a divider names the turn above the one that
+   * opens, so it is asked for now rather than when this turn ends (ADR 0010).
+   */
+  async function askForModel(thread: Turn[]) {
+    if (!chatId) return
+    const chat = await db.conversations.get(chatId)
+    if (!chat) return
+    const messages = messagesOf(chatId, thread, {
+      streaming: doing.running || following,
+      inFlight,
+      stats: held?.stats,
+      origin,
+    })
+    if (unknownLastTurn(messages, chat.modelChanges)) await refreshContext(chatId)
   }
 
   async function send() {

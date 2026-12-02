@@ -196,6 +196,12 @@ export type ThreadEvent =
   /** The files a send carried, as the host saved them, onto the message that send drew. */
   | { type: "saved"; send: string; files: SentFile[] }
   /**
+   * The model this device sent the turn with, once its send was built. A pick can name a turn the
+   * host's record hasn't reached yet, and the thread divides it from the turn above it by this until
+   * that row lands (ADR 0010).
+   */
+  | { type: "model"; send: string; model: string }
+  /**
    * The press that put a steer in the reply, before the host was asked: only a reply this page is
    * drawing can hold one, and with none the transcript's row for the steer is what draws it.
    */
@@ -468,6 +474,7 @@ function anchored(live: LiveTurn | undefined, copy: Turn | undefined): LiveTurn 
       ...(live.turn.pendingThought ? { pendingThought: live.turn.pendingThought } : {}),
       ...(live.turn.timing ? { timing: live.turn.timing } : {}),
       ...(live.turn.stats ? { stats: live.turn.stats } : {}),
+      ...(live.turn.model ? { model: live.turn.model } : {}),
     },
     replaces: true,
     replay: undefined,
@@ -980,6 +987,12 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       if (equal(turn.files, event.files)) return state
       return withLiveTurn(state, (live) => ({ ...live, files: event.files }))
     }
+    case "model":
+      return withLiveTurn(state, (turn) =>
+        turn.sendId === event.send && turn.model !== event.model
+          ? { ...turn, model: event.model }
+          : turn,
+      )
     case "steer-drawn":
       return withLiveTurn(state, (turn) =>
         withSteer(turn, { send: event.send, text: event.text, files: event.files }),

@@ -201,6 +201,8 @@ function rowsOf(
       ...(steers.length ? { steers } : {}),
       ...(seams.length ? { seams } : {}),
       ...(stats && !live ? { stats } : {}),
+      // The model this device sent the turn with, where the host's record hasn't named it yet.
+      ...(turn.model ? { model: turn.model } : {}),
       status: live ? "streaming" : turn.failed ? "error" : "done",
       ...(turn.failed && !live ? { statusText: turn.failed.text } : {}),
       // A routine's message wears the chip of the run that wrote it, matched to the row it landed at
