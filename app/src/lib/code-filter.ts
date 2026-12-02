@@ -3,7 +3,10 @@
  * only under the pill of its own name, and no other pill, All included, draws it.
  */
 
-export type CodeFilter = "all" | "afk" | "resolved" | "discarded" | { project: string }
+/** The pills Code wears, which are the filters that are not a project's chip. */
+export type CodePill = "all" | "afk" | "resolved" | "discarded"
+
+export type CodeFilter = CodePill | { project: string }
 
 interface Closable {
   afk?: boolean

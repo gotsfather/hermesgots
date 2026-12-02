@@ -27,7 +27,7 @@ import {
   useSessionFollowUps,
 } from "@/lib/code"
 import { connectionKey } from "@/lib/connection"
-import { createConversation, type Conversation, type Profile } from "@/lib/db"
+import { createConversation, saveChatFilter, type Conversation, type Profile } from "@/lib/db"
 import { useDraft } from "@/lib/drafts"
 import { formatDate, formatRelative } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
@@ -42,6 +42,7 @@ import { quietly } from "@/lib/report"
 import { createSignal } from "@/lib/store"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
+import { useChatFilter } from "@/lib/use-chat-filter"
 import { Chip, ChipRow } from "@/components/chip"
 import {
   reasonText,
@@ -60,13 +61,15 @@ import {
   type SessionState,
 } from "@/lib/session-work"
 import { useReadPoint } from "@/lib/read-point"
-import { closedAs, emptyLine, keeps, type CodeFilter } from "@/lib/code-filter"
+import { closedAs, emptyLine, keeps, type CodeFilter, type CodePill } from "@/lib/code-filter"
 import { filterByFuzzy } from "@/lib/fuzzy"
 import { PAGE_BODY } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 
 const DAY_MS = 86_400_000
 const LAST_PROJECT = "gots:last-session-project"
+/** The key this list keeps its pill under: the list's own address, as Chat and Projects do. */
+const CODE_PATH = "/code"
 
 /** Asks the list to open the New session sheet, from the empty pane beside it. */
 const newSessionAsked = createSignal()
@@ -126,11 +129,11 @@ interface Row extends SessionClaim {
 }
 
 /** The pills before the projects', in the order the bar draws them. */
-const FILTERS: readonly { filter: "all" | "afk" | "resolved" | "discarded"; label: string }[] = [
-  { filter: "all", label: "All" },
-  { filter: "afk", label: "AFK" },
-  { filter: "resolved", label: "Resolved" },
-  { filter: "discarded", label: "Discarded" },
+const FILTERS: readonly { key: CodePill; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "afk", label: "AFK" },
+  { key: "resolved", label: "Resolved" },
+  { key: "discarded", label: "Discarded" },
 ]
 
 /**
@@ -152,7 +155,12 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
   const wide = useXLarge()
-  const [filter, setFilter] = useState<CodeFilter>("all")
+  // The pill this device keeps for this list, read against the four pills it draws, and the project
+  // chip pressed beside it: a chip narrows the band for this visit alone and writes nothing, so the
+  // next open is on the kept pill (G6).
+  const pill = useChatFilter(CODE_PATH, FILTERS)
+  const [chip, setChip] = useState<string>()
+  const filter: CodeFilter = chip === undefined ? pill : { project: chip }
   const [starting, setStarting] = useState(false)
 
   const sessions = listed?.sessions
@@ -335,18 +343,28 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
               )}
               {showChips && (
                 <ChipRow label="Filter sessions">
-                  {FILTERS.map(({ filter: one, label }) => (
-                    <Chip key={one} active={filter === one} onClick={() => setFilter(one)}>
+                  {FILTERS.map(({ key, label }) => (
+                    <Chip
+                      key={key}
+                      active={filter === key}
+                      onClick={() => {
+                        // A named pill takes the band back from a project's chip, and is the pill the
+                        // next open reads: this is the one press that is kept.
+                        setChip(undefined)
+                        void saveChatFilter(CODE_PATH, key).catch(quietly("Saving the filter"))
+                      }}
+                    >
                       {label}
                     </Chip>
                   ))}
                   {chips.map(([key, { project }]) => {
-                    const active = inProject && filter.project === key
+                    const active = chip === key
                     return (
                       <Chip
                         key={key}
                         active={active}
-                        onClick={() => setFilter(active ? "all" : { project: key })}
+                        // The chip the reader presses again steps back to the pill they kept.
+                        onClick={() => setChip(active ? undefined : key)}
                       >
                         {project.name}
                       </Chip>
@@ -381,7 +399,8 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
                 className="h-11 rounded-full"
                 onClick={() => {
                   setQuery("")
-                  setFilter("all")
+                  setChip(undefined)
+                  void saveChatFilter(CODE_PATH, "all").catch(quietly("Saving the filter"))
                 }}
               >
                 Show all
