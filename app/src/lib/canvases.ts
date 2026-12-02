@@ -899,8 +899,7 @@ async function readInto(
   // The host is asked and the copy is drawn while that answer is out, so the page is on screen at
   // once and reads its own rows with the host away — and the request is not held behind a
   // read of this device's own database. The answer is taken as a value either way, so a request that
-  // fails while the copy is being read is no unhandled rejection. The mark is the read's own and goes
-  // when it settles, either way, so the head can never say a read is out that isn't.
+  // fails while the copy is being read is no unhandled rejection.
   markSyncing(id, true)
   try {
     const answer = read(profile, id).then(
