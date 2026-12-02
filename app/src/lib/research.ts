@@ -11,6 +11,7 @@ import {
   researchAction,
 } from "@/lib/hermes"
 import { useAllLive, useAnyChange, useChanges, useLive } from "@/lib/live"
+import { takeDownShares } from "@/lib/mission-shares"
 import { usePoll } from "@/lib/poll"
 import { useReadPoint } from "@/lib/read-point"
 import { newsOf } from "@/lib/sidebar-news"
@@ -307,6 +308,9 @@ export const retryMission = (mission: Mission) => act(mission, "retry")
 
 export async function deleteMission(mission: Mission) {
   await researchAction(await configOf(mission.profileId), mission.id, "remove")
+  // A link is a snapshot the host's delete can't reach, so deleting the mission takes its links
+  // down too. One that can't be reached still lapses on its own.
+  await takeDownShares(mission.id)
   const state = store.get()
   const details = { ...state.details }
   delete details[mission.id]

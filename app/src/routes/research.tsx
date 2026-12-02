@@ -20,6 +20,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
   ScaleIcon,
+  Share2Icon,
   SparklesIcon,
   Trash2Icon,
   XIcon,
@@ -46,6 +47,8 @@ import { useRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ReadingStats } from "@/components/reading-stats"
+import { ShareMissionSheet } from "@/components/share-mission"
+import { canShare } from "@/lib/mission-shares"
 import {
   Evidence,
   GlossaryCanvas,
@@ -631,7 +634,9 @@ function MissionMenu({
   const [asking, setAsking] = useState(false)
   const [rewriting, setRewriting] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const made = format && mission.formats.includes(format)
+  const shareable = canShare(mission)
   const { reworks } = typeOf(mission.type)
   const canAsk =
     reworks &&
@@ -675,6 +680,12 @@ function MissionMenu({
               <FileTextIcon />
               Markdown
             </DropdownMenuItem>
+            {shareable && (
+              <DropdownMenuItem className="min-h-11" onClick={() => setSharing(true)}>
+                <Share2Icon />
+                Share
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
           </>
         )}
@@ -718,6 +729,9 @@ function MissionMenu({
           Delete
         </DropdownMenuItem>
       </HeaderMenu>
+      {shareable && (
+        <ShareMissionSheet mission={mission} open={sharing} onOpenChange={setSharing} />
+      )}
       <Popup open={asking && canAsk} onOpenChange={setAsking}>
         <PopupContent>
           <PopupHeader>

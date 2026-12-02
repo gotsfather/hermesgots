@@ -16,10 +16,12 @@ const sealed = (size = 64) => {
   return bytes
 }
 
+const json = (body) => JSON.stringify(body)
+
 async function upload(env, { days = 7, body = sealed(), caller = user } = {}) {
   const req = new Request(`https://app.test/.netlify/functions/share?days=${days}`, {
     method: "POST",
-    body,
+    body: json({ data: Buffer.from(body).toString("base64url") }),
   })
   const res = await handleShare(req, { ...env, caller })
   return { status: res.status, body: await res.json() }
@@ -28,13 +30,13 @@ async function upload(env, { days = 7, body = sealed(), caller = user } = {}) {
 const read = (env, id, now = NOW) =>
   handleShare(new Request(`https://app.test/share?id=${id}`), { ...env, caller: null, now })
 
-const remove = (env, id, token) =>
+const remove = (env, id, token, caller = user) =>
   handleShare(
-    new Request(`https://app.test/share?id=${id}`, {
-      method: "DELETE",
-      headers: token ? { "X-Gots-Delete": token } : {},
+    new Request(`https://app.test/share?route=delete&id=${id}`, {
+      method: "POST",
+      body: json(token ? { deleteToken: token } : {}),
     }),
-    { ...env, caller: null },
+    { ...env, caller },
   )
 
 const setup = () => ({ store: memoryStore(), now: NOW })
@@ -49,6 +51,8 @@ test("an upload needs an account, a lifetime it offers and sealed bytes under th
   const wrongVersion = sealed()
   wrongVersion[0] = 2
   assert.equal((await upload(env, { body: wrongVersion })).status, 400)
+  const notSealed = new Request("https://app.test/share?days=7", { method: "POST", body: "{}" })
+  assert.equal((await handleShare(notSealed, { ...env, caller: user })).status, 400)
   assert.equal(env.store.data.size, 0, "a refused upload stores nothing")
 })
 
@@ -80,6 +84,7 @@ test("each lifetime it offers is the one it keeps", async () => {
 test("only the upload's token deletes a share", async () => {
   const env = setup()
   const { id, deleteToken } = (await upload(env)).body
+  assert.equal((await remove(env, id, deleteToken, null)).status, 401)
   assert.equal((await remove(env, id)).status, 403)
   assert.equal((await remove(env, id, "x".repeat(43))).status, 403)
   assert.equal((await read(env, id)).status, 200)
@@ -94,7 +99,10 @@ test("an account shares ten missions a day, and the next day it can share again"
   const refused = await upload(env)
   assert.equal(refused.status, 429)
   assert.match(refused.body.error, /10 missions a day/)
-  assert.equal((await upload(env, { caller: { kind: "user", userId: "someone-else" } })).status, 201)
+  assert.equal(
+    (await upload(env, { caller: { kind: "user", userId: "someone-else" } })).status,
+    201,
+  )
   assert.equal((await upload({ ...env, now: NOW + DAY })).status, 201)
 })
 

@@ -31,6 +31,8 @@ const DAY_MS = 86_400_000
 const LEAST_BYTES = 1 + 12 + 16
 const ID = /^[A-Za-z0-9_-]{22}$/
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
+/** A sealed share at the cap, in base64url, with room for the JSON around it. */
+const MAX_BODY_CHARS = Math.ceil((MAX_SHARE_BYTES * 4) / 3) + 64
 
 interface ShareRecord {
   data: string
@@ -51,6 +53,14 @@ const random = (bytes: number) => b64url(crypto.getRandomValues(new Uint8Array(b
 const sha256 = async (text: string) =>
   Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).toString("hex")
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
+const bodyOf = (text: string): Record<string, unknown> => {
+  try {
+    const body = JSON.parse(text)
+    return typeof body === "object" && body !== null ? body : {}
+  } catch {
+    return {}
+  }
+}
 const fail = (status: number, error: string) => Response.json({ error }, { status })
 
 async function read<T>(store: ShareStore, key: string) {
@@ -81,9 +91,16 @@ async function upload(req: Request, env: ShareEnv) {
   const days = Number(new URL(req.url).searchParams.get("days"))
   if (!SHARE_DAYS.includes(days as (typeof SHARE_DAYS)[number]))
     return fail(400, "A share lasts 1, 7, 14 or 30 days.")
+  // The app's signed-in call carries JSON on the web and in the Android app alike, so the bytes
+  // ride as base64url: a third more than the bytes, which the declared length is held to first.
   const declared = Number(req.headers.get("content-length"))
-  if (declared > MAX_SHARE_BYTES) return fail(413, "This mission is too large to share.")
-  const bytes = new Uint8Array(await req.arrayBuffer())
+  if (declared > MAX_BODY_CHARS) return fail(413, "This mission is too large to share.")
+  const text = await req.text()
+  if (text.length > MAX_BODY_CHARS) return fail(413, "This mission is too large to share.")
+  const data = bodyOf(text).data
+  if (typeof data !== "string" || !/^[A-Za-z0-9_-]*$/.test(data))
+    return fail(400, "That isn't a sealed share.")
+  const bytes = new Uint8Array(Buffer.from(data, "base64url"))
   if (bytes.byteLength > MAX_SHARE_BYTES) return fail(413, "This mission is too large to share.")
   if (bytes.byteLength < LEAST_BYTES || bytes[0] !== 1)
     return fail(400, "That isn't a sealed share.")
@@ -118,7 +135,9 @@ async function fetchShare(id: string, env: ShareEnv) {
 }
 
 async function remove(req: Request, id: string, env: ShareEnv) {
-  const token = req.headers.get("x-gots-delete") ?? ""
+  if (!env.caller) return fail(401, "Sign in first")
+  const token = bodyOf(await req.text()).deleteToken
+  if (typeof token !== "string") return fail(403, "That isn't this share's delete token.")
   if (!TOKEN.test(token)) return fail(403, "That isn't this share's delete token.")
   const entry = await read<ShareRecord>(env.store, `shares/${id}`)
   if (!entry) return new Response(null, { status: 204 })
@@ -129,12 +148,18 @@ async function remove(req: Request, id: string, env: ShareEnv) {
   return new Response(null, { status: 204 })
 }
 
+/**
+ * `POST ?days=` uploads `{ data }`, `GET ?id=` reads, and `POST ?route=delete&id=` deletes with
+ * `{ deleteToken }`: both writes are the app's signed-in JSON call, which can't send a raw body or a
+ * header of its own from the Android app.
+ */
 export async function handleShare(req: Request, env: ShareEnv): Promise<Response> {
-  if (req.method === "POST") return upload(req, env)
-  const id = new URL(req.url).searchParams.get("id") ?? ""
+  const query = new URL(req.url).searchParams
+  if (req.method === "POST" && query.get("route") !== "delete") return upload(req, env)
+  const id = query.get("id") ?? ""
   if (!ID.test(id)) return fail(404, "This share has expired or was deleted.")
   if (req.method === "GET") return fetchShare(id, env)
-  if (req.method === "DELETE") return remove(req, id, env)
+  if (req.method === "POST") return remove(req, id, env)
   return fail(405, "Method not allowed")
 }
 

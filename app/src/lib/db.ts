@@ -1451,6 +1451,24 @@ export const db = new Dexie("gots") as Dexie & {
   canvasDocs: EntityTable<CanvasDocRow, "key">
   canvasSweeps: EntityTable<CanvasSweepRow, "key">
   canvasOutbox: EntityTable<CanvasOutboxRow, "id">
+  missionShares: EntityTable<MissionShareRow, "id">
+}
+
+/**
+ * A link this device made to a delivered mission (`mission-shares.ts`). The key after the `#` and the
+ * token that deletes it exist nowhere else, so the row is this device's alone and never syncs: the
+ * link can be copied again and taken down early from here, and lapses by itself either way.
+ */
+export interface MissionShareRow {
+  /** The share's id on the share store. */
+  id: string
+  missionId: string
+  profileId: string
+  /** The whole link, its key in the fragment. */
+  link: string
+  deleteToken: string
+  createdAt: number
+  expiresAt: number
 }
 
 /** The messages store as this device declares it, so a test can stand a database up at an old version. */
@@ -2129,6 +2147,9 @@ db.version(58).upgrade((tx) =>
       delete row.codeSortDir
     }),
 )
+
+/** v59: the links this device made to delivered missions, read by mission. */
+db.version(59).stores({ missionShares: "id, missionId" })
 
 /**
  * How many rows of one room's log this device keeps: the page a reader can scroll back through.
