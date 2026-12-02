@@ -67,6 +67,11 @@
       "reason": "not-yet-converted"
     },
     {
+      "file": "components/project-row.tsx",
+      "function": "cancel",
+      "reason": "not-yet-converted"
+    },
+    {
       "file": "components/project-settings.tsx",
       "function": "act",
       "reason": "not-yet-converted"
@@ -124,11 +129,6 @@
     {
       "file": "routes/project.tsx",
       "function": "act",
-      "reason": "not-yet-converted"
-    },
-    {
-      "file": "routes/projects.tsx",
-      "function": "cancel",
       "reason": "not-yet-converted"
     },
     {
