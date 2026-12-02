@@ -859,19 +859,20 @@ function summary(m) {
   return { ...rest, found, claims: ledger.claims.length }
 }
 
-// What the plugin counts of a reading (`research.diagnostics`): the mock has no real searches or
-// refusals, so it states numbers shaped like a run's, and counts the rest from its own ledger.
+// The mock runs no searches and refuses no passages, so those counts are made up per claim held.
+const SYNTHETIC_SEARCHES_PER_CLAIM = 1.5
+const SYNTHETIC_CLAIMS_PER_REFUSAL = 6
 const THING_PREFIX = { v: "place", w: "venue", d: "dish", a: "area", h: "hotel" }
 function diagnostics(m) {
   const claims = m.ledger.claims
-  const checked = claims.filter((c) => c.confidence === "supported").length
+  const supported = claims.filter((c) => c.confidence === "supported").length
   const out = {
-    searches: Math.ceil(claims.length * 1.5),
+    searches: Math.ceil(claims.length * SYNTHETIC_SEARCHES_PER_CLAIM),
     claims: claims.length,
     cap: m.type === "visit" ? 240 : 120,
-    checked,
-    refused: Math.floor(claims.length / 6),
-    unreadable: claims.length - checked,
+    supported,
+    refused: Math.floor(claims.length / SYNTHETIC_CLAIMS_PER_REFUSAL),
+    unreadable: claims.length - supported,
   }
   if (m.type !== "visit" || !m.visit) return out
   const covers = m.visit.covers ?? []

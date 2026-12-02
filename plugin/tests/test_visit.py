@@ -291,7 +291,6 @@ class VisitTest(unittest.TestCase):
         self.assertIn("at least 12 places to eat that meet every diet asked for", prompt)
         self.assertIn("at least 8 hotels", prompt)
         self.assertIn(f"The ledger holds {research.VISIT_MAX_CLAIMS} claims.", prompt)
-        # No hotels asked for, no hotel target; no diet, no diet in the food target.
         other = research.mission(self.path, self.reading(stay_kinds=["rental"], diets=[]))
         prompt = research._visit_prompt(other)
         self.assertNotIn("hotels", prompt.split("Targets, by section:")[1].split("\n\n")[0])
@@ -302,7 +301,6 @@ class VisitTest(unittest.TestCase):
         town, eat = "https://egypt.travel/hurghada", "https://forum.example/eat"
         self.add(mission_id, claim("centre", "Old town.", town, PAGES[town].split(". ")[0] + ".", "official"))
         self.add(mission_id, claim("food", "Not halal.", eat, "The Lighthouse is not halal but has great seafood.", "forums", "venue", "The Lighthouse", ["halal"]))
-        # A page that can't be read again keeps the claim unchecked, and says why.
         answer = research.record(
             self.path, mission_id,
             claim("food", "Halal.", "https://blocked.example", "Every dish on the menu here is halal, they told us.", "reviews", "venue", "Blocked Grill", ["halal"]),
@@ -316,7 +314,7 @@ class VisitTest(unittest.TestCase):
         self.assertEqual(
             found["diagnostics"],
             {
-                "searches": 0, "claims": 4, "cap": research.VISIT_MAX_CLAIMS, "checked": 3,
+                "searches": 0, "claims": 4, "cap": research.VISIT_MAX_CLAIMS, "supported": 3,
                 "refused": 1, "unreadable": 1,
                 "sections": {"centre": 1, "places": 0, "food": 3, "stay": 0},
                 "things": {"place": 0, "venue": 2, "dish": 1, "area": 0, "hotel": 0},
@@ -324,7 +322,6 @@ class VisitTest(unittest.TestCase):
                 "hidden": 2,
             },
         )
-        # A new reading starts its counts again.
         research._clear(self.path, mission_id)
         row = research.mission(self.path, mission_id)
         self.assertEqual((row["diagnostics"]["refused"], row["diagnostics"]["unreadable"]), (0, 0))

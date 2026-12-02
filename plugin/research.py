@@ -169,8 +169,8 @@ MAX_SUGGESTIONS = 3
 MAX_MODEL = 200
 MAX_CLAIMS = 120
 # A visit covers up to four sections, each a list of named things that each take two to four claims
-# (where, what, price, a diet), so its ledger has room for twice a guide's.
-VISIT_MAX_CLAIMS = 240
+# (where, what, price, a diet).
+VISIT_MAX_CLAIMS = 2 * MAX_CLAIMS
 MAX_CLAIM = 600
 MIN_SNIPPET = 20
 # What a lane searched is kept for the reader, up to this many queries a lane, each cut this short.
@@ -375,8 +375,8 @@ def mission(path: Path, mission_id: str) -> Optional[Dict[str, Any]]:
 
 def diagnostics(found: Dict[str, Any], row: Any) -> Optional[Dict[str, Any]]:
     """What the reading did, counted, so a thin result can be traced to its cause: the searches it
-    made, the claims it kept and how many of them were checked against their page, the passages
-    refused, the pages it couldn't read again, and for a visit the claims per section and the venues
+    made, the claims it kept and how many of them stand as supported, the passages refused, the
+    claims kept on a page it couldn't read again, and for a visit the claims per section and the venues
     the diet rule leaves out. None for a type the plugin reads itself, where no researcher ran."""
     if type_of(found).read is not None:
         return None
@@ -385,7 +385,9 @@ def diagnostics(found: Dict[str, Any], row: Any) -> Optional[Dict[str, Any]]:
         "searches": row["searched"],
         "claims": found["claims"],
         "cap": type_of(found).max_claims,
-        "checked": sum(1 for claim in claims if claim["confidence"] == "supported"),
+        # The diet rule's own test: a claim the researcher marked uncertain was fetched and found,
+        # and still confirms nothing.
+        "supported": sum(1 for claim in claims if claim["confidence"] == "supported"),
         **{column: row[column] for column in READING_COUNTS if column != "searched"},
     }
     if found["type"] == "visit":
@@ -1651,8 +1653,6 @@ def record(path: Path, mission_id: str, args: Dict[str, Any],
     return answer
 
 
-# What the researcher is told when a page couldn't be read again: the claim is kept, but a claim
-# nobody could check never confirms a venue's diet, so the researcher looks for a page that can be.
 UNREADABLE_NOTE = (
     "That page couldn't be read again here (it blocks automated reads or needs JavaScript), so the "
     "claim is kept unchecked. An unchecked claim never confirms a venue's diet: for that, find the "
@@ -3614,7 +3614,7 @@ def _visit_targets(visit: Dict[str, Any]) -> str:
         if section == "stay" and "hotel" in (visit.get("stay_kinds") or []):
             target = f"{target} {VISIT_HOTEL_TARGET}"
         if section == "food" and visit.get("diets"):
-            target = f"{target} that meet every diet asked for"
+            target = target.replace("places to eat", "places to eat that meet every diet asked for")
         lines.append(f"- {section}: {target}")
     return "\n".join(lines)
 

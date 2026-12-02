@@ -1,4 +1,4 @@
-import { Caption, Group, RowText, rowClass } from "@/components/settings-chrome"
+import { Caption, Group, ValueRow } from "@/components/settings-chrome"
 import {
   THING_KINDS,
   VISIT_SECTIONS,
@@ -6,7 +6,6 @@ import {
   type Mission,
   type ThingKind,
   type VisitSection,
-  pastScope,
 } from "@/lib/research"
 
 /** The section a kind of named thing is read for, so a visit lists only the kinds it covers. */
@@ -18,29 +17,10 @@ const THING_SECTION: Record<ThingKind, VisitSection> = {
   hotel: "stay",
 }
 
-/**
- * Whether a mission has stats worth opening: a researcher has read for it. The plugin sends none for
- * a type it reads itself, so the type needs no test of its own here.
- */
-export function hasReadingStats(
-  mission: Mission,
-): mission is Mission & { diagnostics: Diagnostics } {
-  return Boolean(mission.diagnostics) && pastScope(mission)
-}
-
 function Stat({ title, value }: { title: string; value: string | number }) {
-  return (
-    <div className={rowClass}>
-      <RowText title={title} subtitle={<span className="text-primary">{value}</span>} />
-    </div>
-  )
+  return <ValueRow title={title} value={String(value)} />
 }
 
-/**
- * What a mission's reading did, as its plugin counted it: the searches, the claims against the
- * ledger's cap, how many were checked and what was refused or couldn't be read, and for a visit the
- * claims per section, what was found and how many places to eat the diet rule hid.
- */
 export function ReadingStats({ mission }: { mission: Mission & { diagnostics: Diagnostics } }) {
   const stats = mission.diagnostics
   const covers = mission.visit?.covers ?? []
@@ -58,10 +38,10 @@ export function ReadingStats({ mission }: { mission: Mission & { diagnostics: Di
       <Group>
         <Stat title="Searches" value={stats.searches} />
         <Stat title="Claims" value={`${stats.claims} of ${stats.cap}`} />
-        <Stat title="Checked against their page" value={stats.checked} />
-        <Stat title="Kept unchecked" value={stats.claims - stats.checked} />
+        <Stat title="Supported" value={stats.supported} />
+        <Stat title="Uncertain" value={stats.claims - stats.supported} />
         <Stat title="Passages refused" value={stats.refused} />
-        <Stat title="Pages that couldn't be read" value={stats.unreadable} />
+        <Stat title="Claims on pages that couldn't be read" value={stats.unreadable} />
       </Group>
       {stats.sections && covers.length > 0 && (
         <>

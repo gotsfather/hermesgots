@@ -535,8 +535,6 @@ class ADeclaredNameNothingCanCall(unittest.TestCase):
 
 
 class AV92StoreCountsFromZero(unittest.TestCase):
-    """A mission from before the reading's counts reads them as nothing counted yet."""
-
     def test_a_v92_store_gains_the_research_counts_at_zero_keeping_its_missions(self) -> None:
         path = db_path(temp_hermes_home(self))
         connect(path).close()

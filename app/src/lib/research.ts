@@ -475,15 +475,15 @@ export const THING_KINDS: { id: ThingKind; name: string }[] = [
 
 /**
  * What a mission's reading did, as the plugin counts it, so a thin result can be traced: the
- * searches, the claims against the ledger's cap and how many were checked against their page, the
- * passages refused, the pages that couldn't be read again, and for a visit the claims per section,
+ * searches, the claims against the ledger's cap and how many stand as supported, the passages
+ * refused, the claims kept on pages that couldn't be read again, and for a visit the claims per section,
  * the named things and the venues the diet rule hides.
  */
 export interface Diagnostics {
   searches: number
   claims: number
   cap: number
-  checked: number
+  supported: number
   refused: number
   unreadable: number
   sections?: Partial<Record<VisitSection, number>>
@@ -802,6 +802,16 @@ const STAGES = ["brief", "scope", "reading", "drafting", "reviewing", "delivered
 
 /** Whether a mission is past its Scope Gate, so a researcher has read (or is reading) for it. */
 export const pastScope = (mission: Mission) => STAGES.indexOf(mission.stage) > STAGES.indexOf("scope")
+
+/**
+ * Whether a mission has stats worth opening: a researcher has read for it. The plugin sends none for
+ * a type it reads itself, so the type needs no test of its own here.
+ */
+export function hasReadingStats(
+  mission: Mission,
+): mission is Mission & { diagnostics: Diagnostics } {
+  return Boolean(mission.diagnostics) && pastScope(mission)
+}
 const FORMAT_IDS = ["guide", "quiz", "glossary", "memo", "verdict", "review", "visit"] as const
 const KIND_IDS: string[] = [...SOURCE_KINDS, ...VISIT_SOURCE_KINDS].map((kind) => kind.id)
 
@@ -894,7 +904,7 @@ export function toDiagnostics(raw: unknown): Diagnostics | undefined {
     searches: nonNegative(d.searches),
     claims: nonNegative(d.claims),
     cap: nonNegative(d.cap),
-    checked: nonNegative(d.checked),
+    supported: nonNegative(d.supported),
     refused: nonNegative(d.refused),
     unreadable: nonNegative(d.unreadable),
     sections: counts(d.sections, VISIT_SECTIONS.map((s) => s.id)),

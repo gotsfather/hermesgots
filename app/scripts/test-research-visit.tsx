@@ -10,11 +10,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { ReadingStats, hasReadingStats } from "@/components/reading-stats"
+import { ReadingStats } from "@/components/reading-stats"
 import { VisitBriefForm, VisitCanvas, VisitScopeForm } from "@/components/visit"
 import { db } from "@/lib/db"
 import {
   createMission,
+  hasReadingStats,
   toDiagnostics,
   toMarkdown,
   typeOf,
@@ -491,7 +492,7 @@ test("a visit's reading stats draw the plugin's counts by section and kind, and 
     searches: 31,
     claims: 47,
     cap: 240,
-    checked: 29,
+    supported: 29,
     refused: 9,
     unreadable: 18,
     sections: { centre: 6, places: 19, food: 22, stay: 0 },
@@ -506,9 +507,8 @@ test("a visit's reading stats draw the plugin's counts by section and kind, and 
     const text = document.body.textContent ?? ""
     assert.match(text, /Claims47 of 240/)
     assert.match(text, /Passages refused9/)
-    assert.match(text, /Pages that couldn't be read18/)
+    assert.match(text, /Claims on pages that couldn't be read18/)
     assert.match(text, /Food22/)
-    // Where to stay isn't covered, so neither its section nor its kinds are drawn.
     assert.doesNotMatch(text, /Where to stay|Hotels|Areas/)
     assert.match(text, /Places to eat11/)
     assert.match(text, /Places to eat hidden by the diet rule7/)
