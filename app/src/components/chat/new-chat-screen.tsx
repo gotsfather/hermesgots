@@ -28,13 +28,15 @@ export function NewChatScreen({ slot }: { slot: HoldSlot }) {
   const bots = useBotOptions()
   // The bot the device last picked, as it is stored rather than as `getActiveProfile` resolves it:
   // that falls back to the oldest enabled bot, and G5 asks for the first one this picker lists.
-  const stored = useLiveQuery(async () => (await getSettings()).activeProfileId, [])
+  // Wrapped in an object so a device that has never stored a bot answers, rather than waiting for a
+  // read that will never be anything but `undefined`.
+  const stored = useLiveQuery(async () => ({ id: (await getSettings()).activeProfileId }), [])
   const [picked, setPicked] = useState<string>()
   const lead = useChatLead({ bot: undefined })
-  if (!bots || stored === undefined) return null
+  if (!bots || !stored) return null
   // The bot on screen: the pick held here, the stored one where the picker still offers it, and
   // otherwise — a first run, or a pick since turned off — the first bot in the picker's order.
-  const bot = bots.find((one) => one.id === (picked ?? stored)) ?? bots[0]
+  const bot = bots.find((one) => one.id === (picked ?? stored.id)) ?? bots[0]
   if (!bot) return null
   const pick = (choice: Profile) => {
     setPicked(choice.id)

@@ -159,6 +159,22 @@ test("a first run opens on the first bot the picker lists, not the oldest record
   })
 })
 
+test("a device that has never picked a bot still draws New chat", async () => {
+  // A settings row with no `activeProfileId` key at all: a device that has bots and has never picked
+  // one. Its read must not be mistaken for a read that has not answered, or the screen waits forever.
+  await seed([alpha, zeta], null)
+  const row = await db.settings.get("settings")
+  if (row) {
+    delete row.activeProfileId
+    await db.settings.put(row)
+  }
+  await mount(screen(), async () => {
+    await until(async () => Boolean(picker()), "the picker above the composer")
+    assert.equal(pickerSays(), "Bot: Alpha", "the first bot the picker lists")
+    assert.equal(face(), "Crumb", "whose face is drawn")
+  })
+})
+
 test("a stored pick since turned off falls to the first bot the picker lists", async () => {
   await seed([alpha, { ...zeta, disabled: true }], zeta.id)
   await mount(screen(), async () => {
