@@ -19,7 +19,6 @@ import { useReadMarks } from "@/lib/read-marks"
 import { useReadState } from "@/lib/read-state"
 import { readPointOf, type ReadPoint } from "@/lib/session-work"
 
-/** Whether two merged point records answer every id alike — one id more, or one moment moved. */
 function samePoints(a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>) {
   const ids = Object.keys(a)
   if (ids.length !== Object.keys(b).length) return false
@@ -27,29 +26,37 @@ function samePoints(a: Readonly<Record<string, number>>, b: Readonly<Record<stri
 }
 
 /**
+ * `merged` until it answers differently: a store hands a fresh record on every write, and a screen
+ * comparing by identity must not see a change in one that moved nothing.
+ */
+function useHeldRecord(
+  merged: Record<string, number>,
+  same: (a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>) => boolean,
+) {
+  const held = useRef<Record<string, number>>({})
+  return useMemo(() => {
+    if (same(merged, held.current)) return held.current
+    held.current = merged
+    return merged
+  }, [merged, same])
+}
+
+/**
  * The read points of any item, re-rendering whatever draws a dot when either fact moves — a screen
  * holding rows asks this once and looks each row up, rather than subscribing to one store and
  * missing the other.
- *
- * The lookup keeps its identity while no item's later moment changes. Both stores answer a fresh
- * record on a write, so a mark-only tick that raises no read point — a status already ahead of the
- * mark written here — would otherwise hand every row a new function to compare, and draw the list
- * again for nothing.
  */
 export function useReadPoint(): ReadPoint {
   const marks = useReadMarks()
   const status = useReadState()
-  // The merged answer, held as the previous one while the two facts say the same thing.
-  const held = useRef<Record<string, number>>({})
-  const points = useMemo(() => {
-    const merged: Record<string, number> = {}
+  const merged = useMemo(() => {
+    const points: Record<string, number> = {}
     for (const id of new Set([...Object.keys(marks), ...Object.keys(status)])) {
       const point = readPointOf(marks[id], status[id])
-      if (point !== undefined) merged[id] = point
+      if (point !== undefined) points[id] = point
     }
-    if (samePoints(merged, held.current)) return held.current
-    held.current = merged
-    return merged
+    return points
   }, [marks, status])
+  const points = useHeldRecord(merged, samePoints)
   return useCallback<ReadPoint>((itemId) => points[itemId], [points])
 }

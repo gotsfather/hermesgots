@@ -13,6 +13,8 @@
  * The bound a device needs is its marks', which say only what this device had in front of it.
  */
 
+import { useEffect } from "react"
+
 import { bumpClock } from "@/lib/db"
 import { quietly } from "@/lib/report"
 import { markRead } from "@/lib/read-marks"
@@ -84,6 +86,17 @@ export function acknowledgeRead(itemId: string, at = Date.now()) {
   status.set(next)
   persist(next)
   stampReads(at)
+}
+
+/**
+ * The read a chat screen reports for the thread it draws: written when the thread renders and again
+ * as the activity moves, because the sidebar's bot row reads the read point of the bot's own threads
+ * (ADR 0110, 0185). Every chat screen reports one, not only a coding session's.
+ */
+export function useAcknowledgeActivity(itemId: string | undefined, at: number | undefined) {
+  useEffect(() => {
+    if (itemId && at) acknowledgeRead(itemId, at)
+  }, [itemId, at])
 }
 
 /**

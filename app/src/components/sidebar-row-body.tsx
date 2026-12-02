@@ -83,18 +83,15 @@ export function RowGutter({
   )
 }
 
-/**
- * A feature row's leading mark: the feature's icon, wrapped only when the rail has a mark to hang on
- * its corner — so the corner costs the row nothing, and at rest the mark is the bare icon it always
- * was.
- */
+type RowPlacement = "end" | "rail"
+
 function SidebarRowMark({
   id,
-  collapsed,
+  placement,
   unread,
 }: {
   id: SidebarFeatureId
-  collapsed: boolean
+  placement: RowPlacement
   unread: boolean
 }) {
   const Icon = FEATURE_ICONS[id]
@@ -102,7 +99,7 @@ function SidebarRowMark({
   // news it carries (`newsName`), and an `aria-label` overrides what the inside words would say, so
   // no span here is repeated: the dot is decoration beside a name already spoken.
   const mark = <Icon className="size-5 text-muted-foreground" />
-  if (!(unread && collapsed)) return mark
+  if (!(unread && placement === "rail")) return mark
   return (
     <span className="relative flex shrink-0">
       {mark}
@@ -135,13 +132,8 @@ function SidebarRowName({
   )
 }
 
-/**
- * A feature row's trailing slot: the end of the row, past the name, where the row's news stands. A
- * row with news wears the dot an unread chat's row does; nothing else fills the slot yet. The rail
- * has no end to stand at, so there the mark keeps to the leading mark's corner instead.
- */
-function SidebarRowEnd({ unread, collapsed }: { unread: boolean; collapsed: boolean }) {
-  if (!unread || collapsed) return null
+function SidebarRowEnd({ unread, placement }: { unread: boolean; placement: RowPlacement }) {
+  if (!unread || placement === "rail") return null
   return (
     <>
       <span className="sr-only">{NEW_ACTIVITY}</span>
@@ -185,11 +177,12 @@ export function SidebarRowBody<Pin extends SidebarPin>({
         {!collapsed && <span className="min-w-0 truncate">{row.label}</span>}
       </>
     )
+  const placement: RowPlacement = collapsed ? "rail" : "end"
   return (
     <>
-      <SidebarRowMark id={row.id} collapsed={collapsed} unread={unread} />
+      <SidebarRowMark id={row.id} placement={placement} unread={unread} />
       {!collapsed && <SidebarRowName label={row.label} lab={row.lab} mode={mode} />}
-      <SidebarRowEnd unread={unread} collapsed={collapsed} />
+      <SidebarRowEnd unread={unread} placement={placement} />
     </>
   )
 }

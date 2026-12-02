@@ -48,7 +48,7 @@ import { mayHoldArchive } from "@/lib/history-window"
 import { chosenOf, samePick, storedPick } from "@/lib/model-pick"
 import { quietly } from "@/lib/report"
 import { useProjects } from "@/lib/projects"
-import { acknowledgeRead } from "@/lib/read-state"
+import { useAcknowledgeActivity } from "@/lib/read-state"
 import { lastActivityAt, runFinished } from "@/lib/session-work"
 import { tell } from "@/lib/tell"
 import { useLiveSubagents } from "@/lib/waiting"
@@ -249,15 +249,9 @@ function NextPills({ chatId, botId, busy }: { chatId: string; botId: string; bus
     const timer = window.setInterval(read, PR_PENDING_MS)
     return () => window.clearInterval(timer)
   }, [chatId, checksRunning])
-  // The chat's read rides the activity it has seen, as on the current screen: every chat reports one,
-  // not only a coding session, because the sidebar's bot row reads the read point of the bot's own
-  // threads (ADR 0110). A session's moment is its last activity, which a pull request or a close
-  // moves too; a thread's is its last turn.
   const threadId = chat?.id
   const activity = chat ? (session ? lastActivityAt(chat) : chat.updatedAt) : 0
-  useEffect(() => {
-    if (threadId && activity > 0) acknowledgeRead(threadId, activity)
-  }, [threadId, activity])
+  useAcknowledgeActivity(threadId, activity)
   if (!chat || !bot) return null
   const todos = (tracked && chat.todos?.items) || []
   const progress = tracked ? chat.todos?.progress : undefined
