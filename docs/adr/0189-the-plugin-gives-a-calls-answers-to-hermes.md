@@ -27,7 +27,8 @@ restarted host no longer has — hands the card back on the asked page with the 
 **The thread reads what the plugin gave, and claims nothing before it.** Hermes's stream completes a
 clarify with no result, so the plugin's account carries the answers Hermes took (`given`), and the
 page writes each onto its call as the prompt it draws moves. A call that ended with nothing on it
-while its turn still runs draws no card rather than "No answer": its answer is on its way.
+in the thread's unfinished last turn draws no card rather than "No answer": its answer is on its way,
+and once the turn has ended the host has said how the call ended.
 
 **The hold is held in memory, not in `gots.db`.** A hold is only ever good for its run, and a gateway
 restart ends the run, so a row that outlived the process would answer nothing. The device keeps that it
