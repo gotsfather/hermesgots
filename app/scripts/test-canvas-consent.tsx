@@ -239,9 +239,13 @@ function serve(host: Host, id: string): { gate: Gate } {
       // The answer is built when the read is asked for, not when it is released: a held read is a
       // host that answered before the reader did, which is the whole point of holding it.
       const answer = json({ object: "gots.canvas", canvas: canvas(host, id) })
-      gate.reads += 1
+      // Counted are the canvas's own reads — the record, `?docs=none` — and no sweep's: the screen
+      // sweeps the documents as it opens, and a case that waited on any one-canvas GET would be
+      // waiting on whichever of the two the race made first.
+      const record = url.searchParams.get("docs") === "none"
+      if (record) gate.reads += 1
       if (gate.hold) await gate.hold
-      gate.answered += 1
+      if (record) gate.answered += 1
       return answer
     }
     if (/\/canvases$/.test(url.pathname))
@@ -494,6 +498,9 @@ test(
     await seedCanvas()
     await mount(screen("c3"), async () => {
       await until(async () => find("iframe[data-canvas-frame]") !== null, "the canvas frame")
+      // The open's own read lands before the next one is held: this case is about a read that lands
+      // after the reader's answer, not about the first read being out.
+      await until(() => gate.answered >= 1, "the canvas's first read to land")
       const page = speak()
 
       const reading = latch()
@@ -931,9 +938,9 @@ test(
       changes: [],
       features: ["canvas", "canvas_vault"],
     }
-    serve(host, "c12")
+    serve(host, "c14")
     await seedCanvas("canvas-vault")
-    await mount(screen("c12"), async () => {
+    await mount(screen("c14"), async () => {
       await until(async () => find("iframe[data-canvas-frame]") !== null, "the canvas's frame")
       await click(find("[data-canvas-options-open]"))
       await until(() => find("[data-canvas-options]") !== null, "the options to open")
@@ -962,7 +969,7 @@ test(
       )
       // The record this device holds says so too, so the sheet reads it back with the host away.
       const bot = (await db.profiles.get("bot-1"))!
-      await until(async () => (await cachedCanvas(bot, "c12"))?.vault === true, "the flag to be kept")
+      await until(async () => (await cachedCanvas(bot, "c14"))?.vault === true, "the flag to be kept")
     })
   }),
 )

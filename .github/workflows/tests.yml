@@ -2,21 +2,26 @@ name: Tests
 
 on:
   pull_request:
-  # Pushes to main that reach production are gated by Deploy, which calls this workflow. These paths
-  # are the rest: the areas this workflow's own `changes` job answers for, plus any CI change, which
-  # `.github/scripts/changed-areas.sh` answers with every area — minus the one file Deploy's trigger
-  # owns, so a push is tested by one run or the other rather than by both.
+  # Pushes to main that reach production are gated by the Deploy workflows, which call this one.
+  # These paths are the rest: the areas this workflow's own `changes` job answers for that no deploy
+  # owns, plus any CI change, which `.github/scripts/changed-areas.sh` answers with every area —
+  # minus the files the Deploy workflows' triggers own, so a push is tested by one run or the other
+  # rather than by both.
   push:
     branches: [main]
     paths:
       - "plugin/**"
-      - "website/**"
       - ".github/**"
       - "!.github/workflows/deploy.yml"
+      - "!.github/workflows/deploy-website.yml"
   workflow_call:
     inputs:
       concurrency_suffix:
         description: "Appended to the concurrency group so a call from another workflow doesn't cancel that workflow's own run, or the run it was called for, when one push starts both."
+        type: string
+        default: ""
+      areas:
+        description: "The one area a calling deploy lets the suite run — `app` from deploy.yml, `website` from deploy-website.yml. That area's build always runs, because it is the artifact the deploy downloads; the others are skipped. Empty (a stand-alone run) keeps the diff's answer."
         type: string
         default: ""
 
@@ -28,6 +33,10 @@ jobs:
   # Which of the three gates this event can have changed. Every gate runs when the answer can't be
   # worked out: a detection that quietly gave up would leave a required check reporting Success
   # without the work behind it.
+  #
+  # A call from a Deploy workflow narrows this to the one area it ships (`areas:`), that area's build
+  # forced on — it downloads that build, so it has to exist — and the rest off: the areas' gates a CI
+  # change reaches are the pull request's to run, not the merge's to run again.
   #
   # The gates read this job's outputs and are skipped by a condition, which reports Success — the
   # rule that keeps branch protection satisfied. `paths:` on the workflow would instead leave a
@@ -51,6 +60,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.sha }}
+          # Empty for a stand-alone run; the deploy that called this names its own area.
+          AREAS: ${{ inputs.areas }}
         run: |
           areas=$(bash "$GITHUB_WORKSPACE/.github/scripts/changed-areas.sh" "$BASE" "$HEAD")
           app=false plugin=false website=false ci=false
@@ -62,6 +73,13 @@ jobs:
               ci) ci=true ;;
             esac
           done <<< "$areas"
+          # A deploy's call runs its own area and nothing else. The area is forced on: its build is
+          # the artifact the deploy downloads, so it must exist even on a push that didn't touch it
+          # (a deploy-workflow-only change), and the deploy of unchanged bytes is harmless.
+          case ",${AREAS:-}," in
+            *,app,*) app=true; plugin=false; website=false; ci=false ;;
+            *,website,*) app=false; plugin=false; website=true; ci=false ;;
+          esac
           {
             echo "app=$app"
             echo "plugin=$plugin"
@@ -143,12 +161,19 @@ jobs:
   website:
     name: Website build
     needs: changes
-    # Netlify builds this site on a merge, so the gate is for pull requests: main's run would pay
-    # for a second copy of a build the deploy already does.
-    if: github.event_name == 'pull_request' && needs.changes.outputs.website == 'true'
+    # Deploy Website deploys this exact build, so the job runs for both of its triggers: a pull
+    # request's own run gates the change, and the call from deploy-website.yml on a merge builds what
+    # its candidate deploy carries. Netlify's Git builds are off for the website's site, as for the
+    # app's, so on a merge this job is the only build there is.
+    if: needs.changes.outputs.website == 'true'
     runs-on: ubuntu-latest
     env:
       ASTRO_TELEMETRY_DISABLED: "1"
+      # The leaderboard reads the app deployment at build time (Board.astro builds its endpoint from
+      # this), through the repository variable of the same name — the app site's base URL. A run
+      # without it — a fork's carries no vars — ships the board's marked sample data, which
+      # src/lib/board.ts falls back to on its own.
+      PUBLIC_COMMUNITY_URL: ${{ vars.PUBLIC_COMMUNITY_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v6
@@ -161,3 +186,14 @@ jobs:
           cache-dependency-path: website/pnpm-lock.yaml
       - name: Typecheck and build
         run: bash .github/scripts/checks.sh website
+
+      # Deploy Website publishes this exact build, so it is uploaded for anything but a pull request:
+      # a merge's candidate deploy and a hand-run candidate both download it. The upload is
+      # load-bearing for that deploy, the way the app's app-dist one is for deploy.yml.
+      - name: Upload the build for the deploy
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: website-dist
+          path: website/dist
+          if-no-files-found: error

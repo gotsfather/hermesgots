@@ -921,6 +921,12 @@ _Avoid_: record, row, item, entry
 A canvas's named bucket of documents — the unit a page lists whole and a query reads a page of.
 _Avoid_: table, folder, namespace, group
 
+**Kept copy**:
+The records and pages of a bot's canvases that this device holds, written by every answer its host
+gives, so the lists draw and a canvas opens before the host is asked. It is a copy and never a
+claim: only a listing the bot answered may drop a row from it.
+_Avoid_: cache, offline cache, local store, snapshot
+
 **Sweep**:
 A device reading a canvas's documents a page at a time to fill its own copy. It is a *completed* sweep only once the last page of the last collection has landed, and only a completed sweep may treat a document it did not see as gone, so only a completed sweep prunes.
 _Avoid_: sync, pull, refresh, download
