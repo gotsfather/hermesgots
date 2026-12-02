@@ -44,7 +44,9 @@ import { CanvasPage, CanvasView } from "@/routes/canvas"
 import {
   atWidth,
   botProfile,
+  click,
   find,
+  findText,
   json,
   mount,
   seedSettings,
@@ -380,15 +382,17 @@ test(
   atWidth(900, async () => {
     // The row is drawn from the copy this device kept: a bot that hasn't answered yet is no reason
     // for the pin to be missing, and an answer that names nothing of it is what takes it away.
-    await seedKeptList("canvas-copy-pinned", [PINNED_RECORD])
+    // Its own id, since the answer calls that canvas gone for the rest of the run.
+    const id = "c-pinned-copy"
+    await seedKeptList("canvas-copy-pinned", [{ ...PINNED_RECORD, id }])
     const answer = serveOnCue(answering([]))
     await mount(shell(["/canvas"]), async () => {
       try {
-        await until(() => Boolean(pinnedRow(KEPT.id)), "the pinned row, before the bot has answered")
+        await until(() => Boolean(pinnedRow(id)), "the pinned row, before the bot has answered")
       } finally {
         await answer()
       }
-      await until(() => !pinnedRow(KEPT.id), "the row an answer that named nothing of it takes away")
+      await until(() => !pinnedRow(id), "the row an answer that named nothing of it takes away")
     })
   }),
 )
@@ -1244,8 +1248,9 @@ test("a bot moved to another key doesn't keep the copy it can't reach", async ()
 test(
   "a canvas the host says is gone takes its record with it",
   atWidth(390, async () => {
-    // The page row and the record go together: a listing would prune the record too, but a device
-    // opened with the host away never runs one, and the list would name a canvas already said gone.
+    // A 404 is a canvas another device deleted, so the reader leaves it for the list. What this case
+    // is about is the copy: the page row and the record go together, since a listing would prune the
+    // record too, but a device opened with the host away never runs one.
     const bot = await seedCanvasChat("canvas-gone")
     await db.canvasCache.put({
       key: canvasListKey(bot),
@@ -1262,10 +1267,9 @@ test(
       json({ error: { message: "no such canvas" } }, 404)) as unknown as typeof fetch
     await mount(screen, async () => {
       await until(
-        () => (document.body.textContent ?? "").includes("This canvas is gone"),
-        "the canvas to be called gone",
+        async () => (await cachedCanvas(bot, KEPT.id)) === undefined,
+        "the page row to go",
       )
-      assert.equal(await cachedCanvas(bot, KEPT.id), undefined, "the page row goes")
       assert.deepEqual(await cachedList(bot), [], "and the record with it")
     })
   }),
@@ -1361,5 +1365,120 @@ test(
       ["one", "two"],
       "and the queue is sent after it, not beside it",
     )
+  }),
+)
+
+/**
+ * The words the app says when another device's delete takes the canvas the reader is on — one
+ * sentence, naming no canvas, since the record it was about just left the store.
+ */
+const ELSEWHERE = "This canvas was deleted on another device."
+
+/**
+ * Canvas's two screens and the list they leave for, at their own addresses: the shape a canvas that
+ * goes from under the reader is walked in.
+ */
+const canvases = (entry: string) => (
+  <MemoryRouter initialEntries={[entry]}>
+    <Routes>
+      <Route path="/canvas" element={<CanvasPage />} />
+      <Route path="/canvas/:id" element={<CanvasView />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/**
+ * A host holding one canvas, by its own id: the record and the page it answers a read with, and the
+ * list that names it. `held.on` false is the state a delete made anywhere leaves the bot in — its
+ * list names nothing — and the delete's own answer moves it there, so both ways out of a canvas are
+ * one fake. A read after it is a 404, which is a canvas gone by the read's own rule.
+ */
+function serveOne(id: string, held: { on: boolean }) {
+  const answer = () => ({ ...hostAnswer(), id })
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+    if (/\/canvases\/[^/]+$/.test(url.pathname) && init?.method === "DELETE") {
+      held.on = false
+      return json({ object: "gots.canvas.deleted" })
+    }
+    if (/\/canvases\/[^/]+$/.test(url.pathname))
+      return held.on
+        ? json({ object: "gots.canvas", canvas: answer() })
+        : json({ error: { message: "no such canvas" } }, 404)
+    if (url.pathname.endsWith("/canvases"))
+      return json({ object: "gots.canvases", canvases: held.on ? [answer()] : [] })
+    return json({ error: { message: "no route" } }, 404)
+  }) as unknown as typeof fetch
+}
+
+test(
+  "a deletion another device made leaves the canvas for the list, once",
+  atWidth(390, async () => {
+    // A canvas this device kept and is drawing, whose bot's next answer doesn't name it: the answer
+    // is the whole of what the bot holds, so the canvas went somewhere else — and the reader on it
+    // lands on the Canvas list, told once, rather than left on a canvas no bot has.
+    const id = "c-deleted-elsewhere"
+    await seedKeptCopy("canvas-deleted-elsewhere", id, { ...KEPT, id })
+    const held = { on: true }
+    serveOne(id, held)
+    await withToasts(async (said) => {
+      await mount(canvases(`/canvas/${id}`), async () => {
+        await until(() => Boolean(find("iframe[data-canvas-frame]")), "the kept page to draw")
+        // The sweep the change stream runs, with the bot's list naming nothing any more.
+        held.on = false
+        await act(() => refreshCanvases())
+        await until(() => Boolean(find("[data-canvas-list]")), "the Canvas list to land on")
+        assert.equal(find("iframe[data-canvas-frame]"), null, "and the canvas's screen to be gone")
+        assert.deepEqual(said, [ELSEWHERE], "one toast, in the words it is said in")
+      })
+    })
+  }),
+)
+
+test(
+  "a bot that did not answer leaves the canvas where it is",
+  atWidth(390, async () => {
+    // A bot that didn't answer proves nothing about a canvas it didn't name: the sweep changes
+    // nothing, the reader stays on the canvas, and nothing is said about it.
+    const id = "c-kept-past-silence"
+    await seedKeptCopy("canvas-kept-past-silence", id, { ...KEPT, id })
+    serveOne(id, { on: true })
+    await withToasts(async (said) => {
+      await mount(canvases(`/canvas/${id}`), async () => {
+        await until(() => Boolean(find("iframe[data-canvas-frame]")), "the kept page to draw")
+        serveNothing([])
+        await act(() => refreshCanvases())
+        assert.ok(find("iframe[data-canvas-frame]"), "the canvas stays drawn")
+        assert.equal(find("[data-canvas-list]"), null, "and the list never takes its place")
+        assert.deepEqual(said, [], "nothing is said of a canvas no answer named")
+      })
+    })
+  }),
+)
+
+test(
+  "a canvas deleted from its own options says Canvas deleted., not another device",
+  atWidth(390, async () => {
+    // The reader's own delete is no news about another device: the words are the ones the delete
+    // has always said, and the elsewhere sentence is never said over it.
+    const id = "c-deleted-here"
+    await seedKeptCopy("canvas-deleted-here", id, { ...KEPT, id })
+    serveOne(id, { on: true })
+    await withToasts(async (said) => {
+      await mount(canvases(`/canvas/${id}`), async () => {
+        await until(() => Boolean(find("[data-canvas-options-open]")), "the canvas's options")
+        await click(find("[data-canvas-options-open]"))
+        await until(() => Boolean(findText("button", "Delete canvas")), "the options to open")
+        await click(findText("button", "Delete canvas"))
+        await until(() => Boolean(document.querySelector('[role="alertdialog"]')), "the question")
+        const yes = [...document.querySelectorAll('[role="alertdialog"] button')].find(
+          (one) => one.textContent === "Delete",
+        )
+        await click(yes ?? null)
+        await until(() => Boolean(find("[data-canvas-list]")), "the list the delete lands on")
+        assert.deepEqual(said, ["Canvas deleted."], "the delete's own words, and only those")
+      })
+    })
   }),
 )

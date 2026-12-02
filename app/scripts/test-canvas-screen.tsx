@@ -889,9 +889,11 @@ test(
       await until(() => /This canvas is gone/.test(text()), "the gone sentence")
       assert.ok(missing("[data-canvas-options-open]"), "no record, so no control to open them with")
     })
-    // Its list names a record all the same: a record exists to rename, pin, archive or delete, so the
-    // body's sentence is not the whole of what the header knows.
+    // Its list names a record all the same, and a host that names one answers it — a record exists to
+    // rename, pin, archive or delete, so the body's sentence is not the whole of what the header
+    // knows, and a list that names it is what lets the canvas be read again.
     host.listed = [GONE_ID]
+    host.absent = []
     await refreshCanvases()
     await drawCanvas([`/canvas/${GONE_ID}`], async () => {
       await until(() => Boolean(find("[data-canvas-options-open]")), "the record's options")

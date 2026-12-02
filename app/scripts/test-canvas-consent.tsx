@@ -494,6 +494,9 @@ test(
     await seedCanvas()
     await mount(screen("c3"), async () => {
       await until(async () => find("iframe[data-canvas-frame]") !== null, "the canvas frame")
+      // The open's own read lands before the next one is held: this case is about a read that lands
+      // after the reader's answer, not about the first read being out.
+      await until(() => gate.answered >= 1, "the canvas's first read to land")
       const page = speak()
 
       const reading = latch()
@@ -931,9 +934,9 @@ test(
       changes: [],
       features: ["canvas", "canvas_vault"],
     }
-    serve(host, "c12")
+    serve(host, "c14")
     await seedCanvas("canvas-vault")
-    await mount(screen("c12"), async () => {
+    await mount(screen("c14"), async () => {
       await until(async () => find("iframe[data-canvas-frame]") !== null, "the canvas's frame")
       await click(find("[data-canvas-options-open]"))
       await until(() => find("[data-canvas-options]") !== null, "the options to open")
@@ -962,7 +965,7 @@ test(
       )
       // The record this device holds says so too, so the sheet reads it back with the host away.
       const bot = (await db.profiles.get("bot-1"))!
-      await until(async () => (await cachedCanvas(bot, "c12"))?.vault === true, "the flag to be kept")
+      await until(async () => (await cachedCanvas(bot, "c14"))?.vault === true, "the flag to be kept")
     })
   }),
 )

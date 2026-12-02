@@ -275,7 +275,7 @@ export function CanvasPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div data-canvas-list className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <ChatHeader
         pinned
         heading
@@ -434,6 +434,12 @@ const scrollOf = (id: string) => (leftAt.id === id ? leftAt.at : 0)
 /** The words both screens use for a canvas no bot holds any more. */
 const GONE = "This canvas is gone. Its bot doesn't hold one by that name."
 
+/**
+ * What the reader is told when the canvas they were on was named by no one: another device deleted
+ * it. It names no canvas, since the record it is about has just left the store.
+ */
+const ELSEWHERE = "This canvas was deleted on another device."
+
 /** What both screens say of a canvas whose page isn't here and whose bot can't be asked for it. */
 const APART = "This canvas isn't on this device, and its bot isn't answering."
 
@@ -475,6 +481,31 @@ function useAway(away: boolean) {
   const online = useOnline()
   const awayNow = away || !online
   return { awayNow, words: awayLine(awayNow, online) }
+}
+
+/**
+ * Leaves a canvas another device deleted, from either screen (G5): a sweep answered without it, the
+ * store called it gone and said why, and the screen that had it drawn lands on the Canvas list with
+ * one toast. Once per canvas — the sweeps that follow say nothing more — and only for a canvas this
+ * screen really drew, so a stale address that never had anything here says its GONE line instead,
+ * and a canvas the reader deleted from its own options leaves by that path's own words.
+ */
+function useLeftElsewhere(id: string, canvas: Canvas | undefined, elsewhere: boolean) {
+  const navigate = useNavigate()
+  // The canvas this screen was drawing, and the one it has already left: ids rather than flags, so
+  // the same screens opening another canvas don't carry this one's departure with them.
+  const drawing = useRef("")
+  const left = useRef("")
+  useEffect(() => {
+    if (canvas) drawing.current = id
+  }, [canvas, id])
+  useEffect(() => {
+    if (!elsewhere || drawing.current !== id || left.current === id) return
+    left.current = id
+    tell.info(ELSEWHERE)
+    // A replacement, never a step: back would return to a canvas no bot holds.
+    void navigate("/canvas", { replace: true })
+  }, [id, elsewhere, navigate])
 }
 
 /**
@@ -777,7 +808,8 @@ export function CanvasView() {
   const { back } = useNav()
   const navigate = useNavigate()
   useEffect(() => setBackGuard(back()), [back])
-  const { canvas, profile, missing, loaded, away, syncing } = useCanvas(id)
+  const { canvas, profile, missing, elsewhere, loaded, away, syncing } = useCanvas(id)
+  useLeftElsewhere(id, canvas, elsewhere)
   const { awayNow, words: awayWords } = useAway(away)
   // Whether this bot's host keeps a vault, which is what its options sheet offers the backup switch
   // on: a host from before it writes no notes, and a switch that writes nothing is a promise broken.
@@ -1225,7 +1257,8 @@ export function CanvasEdit() {
   const { back } = useNav()
   const navigate = useNavigate()
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
-  const { canvas, profile, missing, away, loaded, syncing } = useCanvasRecord(id)
+  const { canvas, profile, missing, elsewhere, away, loaded, syncing } = useCanvasRecord(id)
+  useLeftElsewhere(id, canvas, elsewhere)
   const { awayNow, words: awayWords } = useAway(away)
   // The same read the preview makes: a canvas's options are the same sheet on both screens.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
