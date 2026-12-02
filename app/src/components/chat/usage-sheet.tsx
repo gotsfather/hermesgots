@@ -7,7 +7,6 @@ import { formatTokens } from "@/lib/format"
 import { HEADER_BUTTON } from "@/lib/layout"
 import { useModelsDevUnreachable } from "@/lib/models"
 import { useNow } from "@/lib/threads"
-import { cn } from "@/lib/utils"
 import {
   NOTICE_REMAINING_PERCENT,
   resetsAtText,
@@ -106,7 +105,7 @@ export function ContextRing({ usage, onClick }: { usage: ContextUsage; onClick: 
     <Button
       variant="outline"
       size="icon-lg"
-      className={cn(HEADER_BUTTON, "border-0")}
+      className={HEADER_BUTTON}
       onClick={onClick}
       aria-label={percent ? `Context, ${percent}` : "Context"}
     >
