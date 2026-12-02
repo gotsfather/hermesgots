@@ -7,6 +7,11 @@ anywhere else does not clear it." The read mark, its being device-local and neve
 comparison against last activity, the dot's place and its liveness all stand; what goes is reading an
 absent mark as "older than everything".
 
+**Extended by [ADR 0188](./0188-the-read-status-travels-with-the-account.md)**: the store stays this
+device's, and a mark is still written by the item alone; but what a dot reads is now the account's
+read status, and the device's mark is derived from it. A read on one device therefore clears the dot
+on the others. A missing status still draws nothing, as a missing mark did here.
+
 A reader reported every session they had never opened on their phone carrying a dot that nothing on
 that device could clear — Closed most of all, since a resolve or a discard moves a session's last
 activity too, so the foot of the list was a wall of blue. A dot on every row flags nothing: it stops
@@ -39,7 +44,7 @@ defined — activity newer than the mark dots the row, activity at or behind it 
 
 - The code that changes is the rule and its store's boundary: `load()` drops anything that is not a
   positive moment and `markRead`'s monotonic guard never writes one, so absence is the one spelling
-  of "no mark" — `isUnread` only has to test for it, and answers "not unread" rather than joining an
+  of "no mark" — `hasNews` only has to test for it, and answers "not unread" rather than joining an
   absent mark to the comparison at zero.
 - A session created on another device shows no dot on this one until its thread is rendered here
   once — the list says what it holds, not what this device has missed.

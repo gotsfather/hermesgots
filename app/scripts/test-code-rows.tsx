@@ -38,7 +38,7 @@ async function drawRow(
     local,
     subagents,
     waiting,
-    mark,
+    readPoint,
     body,
   }: {
     live?: LiveTurn
@@ -46,7 +46,7 @@ async function drawRow(
     subagents?: number
     /** Why the server says the session waits on the user, if it does. */
     waiting?: WaitingReason
-    mark?: number
+    readPoint?: number
     body: () => Promise<void>
   },
 ) {
@@ -61,7 +61,7 @@ async function drawRow(
         showProject={false}
         now={1_000}
         waiting={waiting}
-        mark={mark}
+        readPoint={readPoint}
       />
     </MemoryRouter>,
     body,
@@ -188,13 +188,13 @@ test("a dot needs a read mark to measure against, and a read mark clears it", as
     },
   })
   await drawRow(conversation("read"), {
-    mark: Date.now(),
+    readPoint: Date.now(),
     body: async () => {
       assert.ok(missing("[data-unread]"), "read: the dot is gone")
     },
   })
   await drawRow(conversation("older", { updatedAt: Date.now() }), {
-    mark: Date.now() - 60_000,
+    readPoint: Date.now() - 60_000,
     body: async () => {
       const drawn = dot()
       assert.ok(drawn, "activity landed since the mark")
@@ -209,7 +209,7 @@ test("a dot needs a read mark to measure against, and a read mark clears it", as
 test("a resolved or discarded session is never dotted, whatever landed since the mark", async () => {
   for (const patch of [{ resolvedAt: 300 }, { discardedAt: 300 }])
     await drawRow(conversation("closed-read", patch), {
-      mark: 250,
+      readPoint: 250,
       body: async () => {
         assert.ok(missing("[data-unread]"), `${Object.keys(patch)[0]} after the mark: no dot`)
       },

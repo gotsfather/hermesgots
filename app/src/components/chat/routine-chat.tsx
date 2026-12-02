@@ -31,7 +31,7 @@ import { COMPOSER_SLOT, THREAD_GUTTER } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import { useChatLead } from "@/lib/chat-lead"
 import { useDraws } from "@/lib/openui-draws"
-import { markRead } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 import { RUN_GONE, RUN_UNREAD, ranOn, useRoutineTranscript } from "@/lib/routine-transcript"
 
 /** No rows at all, as the same value on every render. */
@@ -67,7 +67,7 @@ export function RoutineChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // This device has the run on screen as of now, which is what clears its row's dot.
   const seenAt = chat?.updatedAt
   useEffect(() => {
-    if (id && seenAt) markRead(id, seenAt)
+    if (id && seenAt) acknowledgeRead(id, seenAt)
   }, [id, seenAt])
 
   const server = useMemo(() => (bot ? serverConfig(bot) : undefined), [bot])

@@ -15,11 +15,11 @@ const rows = (page) => page.locator('[data-slot="session-rows"] li')
 const titles = (page) => rows(page).allTextContents()
 const dotsIn = (row) => row.locator("[data-unread]").count()
 
-/** Through the store's own writer, so the list re-draws on the mark. */
+/** Through the read status' own writer, so the list re-draws on the status. */
 const seedMark = (page, id, at) =>
   page.evaluate(async (seed) => {
-    const { markRead } = await import("/src/lib/read-marks.ts")
-    markRead(seed.id, seed.at)
+    const { acknowledgeRead } = await import("/src/lib/read-state.ts")
+    acknowledgeRead(seed.id, seed.at)
   }, { id, at })
 
 await flow("code-list", async ({ page, seed, shot, until }) => {

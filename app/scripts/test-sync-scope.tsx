@@ -11,6 +11,7 @@ import { createRoot } from "react-dom/client"
 
 import { db, type Profile } from "@/lib/db"
 import { draftKey } from "@/lib/drafts"
+import { acknowledgeRead } from "@/lib/read-state"
 import {
   inboxPublic,
   signOut,
@@ -50,6 +51,19 @@ const docs = new Map<string, { data: unknown; etag: string }>()
 let etag = 0
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/**
+ * Waits for the sync to go quiet: a whole debounce's length with no bot's chat list asked for. A
+ * pass another case's writes scheduled fires into the next one's window otherwise, and a case about
+ * what a change schedules cannot tell that pass from its own.
+ */
+async function quiet() {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const seen = host(HOST).chats
+    await sleep(1_800)
+    if (host(HOST).chats === seen) return
+  }
+}
 
 /** A host that never answers: the read runs out its own timeout, as it does on a phone. */
 function neverAnswers(signal?: AbortSignal | null) {
@@ -265,7 +279,28 @@ test("a pass asks for no bot's old chat document", async () => {
   )
 })
 
-test("a rename here still pushes the bots document, throttle or no throttle", async () => {
+test("a read carries its status on a documents-only pass, and merges no chat list", async () => {
+  await device()
+  // What the setup and the cases before this one left to settle, settled: the read below is the only
+  // thing this case asks about.
+  await quiet()
+  const before = netlify.calls.length
+  host(HOST).chats = 0
+  // A read here stamps the settings row's read clock. The status it writes belongs to the account's
+  // documents, and no bot's chat list can hold one — so the pass the clock schedules asks Netlify
+  // alone, rather than every bot for a list that could not have changed.
+  acknowledgeRead("a-read-item", Date.now())
+  await until(
+    async () => netlify.calls.slice(before).includes("PUT reads"),
+    "the status to reach the account",
+    4_000,
+  )
+  // A whole debounce more: a pass the read had scheduled for the chat lists would have landed by now.
+  await sleep(1_800)
+  assert.equal(host(HOST).chats, 0, "and no bot's chat list merged for a read")
+})
+
+test("a renamed bot still pushes the bots document, throttle or no throttle", async () => {
   await device()
   const before = netlify.calls.length
   // The fingerprint's subscriber waits out the composer's own debounce before it asks.

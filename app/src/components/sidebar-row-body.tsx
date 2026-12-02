@@ -18,8 +18,14 @@ import {
 } from "lucide-react"
 
 import { CanvasMark } from "@/components/canvas-mark"
+import { UnreadDot, NEW_ACTIVITY } from "@/components/unread-dot"
 import { LabLabel } from "@/components/lab-badge"
-import type { SidebarFeatureId, SidebarLayoutRow, SidebarPin } from "@/lib/sidebar-layout"
+import type {
+  SidebarFeatureId,
+  SidebarLab,
+  SidebarLayoutRow,
+  SidebarPin,
+} from "@/lib/sidebar-layout"
 import { cn } from "@/lib/utils"
 
 /**
@@ -77,13 +83,73 @@ export function RowGutter({
   )
 }
 
+type RowPlacement = "end" | "rail"
+
+function SidebarRowMark({
+  id,
+  placement,
+  unread,
+}: {
+  id: SidebarFeatureId
+  placement: RowPlacement
+  unread: boolean
+}) {
+  const Icon = FEATURE_ICONS[id]
+  // The mark is the row's first element, as it always was. On the rail the link's own name says the
+  // news it carries (`newsName`), and an `aria-label` overrides what the inside words would say, so
+  // no span here is repeated: the dot is decoration beside a name already spoken.
+  const mark = <Icon className="size-5 text-muted-foreground" />
+  if (!(unread && placement === "rail")) return mark
+  return (
+    <span className="relative flex shrink-0">
+      {mark}
+      <UnreadDot className="absolute -top-0.5 -right-0.5 ring-2 ring-sidebar" />
+    </span>
+  )
+}
+
 /**
- * A row's mark and name: a feature's icon and its label, or a canvas's own mark and title.
+ * A feature row's name: its label, with the pill a lab feature's name wears at rest — except in the
+ * mode, whose row carries a narrow grip and the eye beside it: on a docked sidebar's 303px the pill
+ * leaves the name no width at all, and a name is what a reader arranging the list reads. The word
+ * stays in the row for a reader who hears the list, and the resting row still draws the pill.
+ */
+function SidebarRowName({
+  label,
+  lab,
+  mode,
+}: {
+  label: string
+  lab: SidebarLab | null
+  mode: boolean
+}) {
+  if (lab && !mode) return <LabLabel fill>{label}</LabLabel>
+  return (
+    <span className="min-w-0 flex-1 truncate">
+      {label}
+      {lab && mode && <span className="sr-only">Labs</span>}
+    </span>
+  )
+}
+
+function SidebarRowEnd({ unread, placement }: { unread: boolean; placement: RowPlacement }) {
+  if (!unread || placement === "rail") return null
+  return (
+    <>
+      <span className="sr-only">{NEW_ACTIVITY}</span>
+      <UnreadDot className="ml-auto" />
+    </>
+  )
+}
+
+/**
+ * A row's three parts, so the resting sidebar's rows and the mode's cannot drift apart: a leading
+ * mark, the name, and the trailing slot a row's news stands in — or, for a canvas's own row, its
+ * mark and title. A resting row wraps it in the link that makes it a destination; the mode wraps it
+ * in a row that goes nowhere.
  *
- * A lab feature's name wears the pill that says a switch can take the row away — except in the mode,
- * whose row carries a narrow grip and the eye beside it: on a docked sidebar's 303px the pill leaves
- * the name no width at all, and a name is what a reader arranging the list reads. The word stays in the
- * row for a reader who hears the list, and the resting row still draws the pill.
+ * Its own file because both draw it: held in the mode's file, the resting sidebar's rows changed
+ * whenever the mode did.
  */
 export function SidebarRowBody<Pin extends SidebarPin>({
   row,
@@ -111,35 +177,12 @@ export function SidebarRowBody<Pin extends SidebarPin>({
         {!collapsed && <span className="min-w-0 truncate">{row.label}</span>}
       </>
     )
-  const Icon = FEATURE_ICONS[row.id]
-  // A mode's row holds a grip and three more controls, so its name takes what is left and truncates
-  // there; the resting row has the width to draw a lab feature's name with its pill beside it.
-  const name = (
-    <span className="min-w-0 flex-1 truncate">
-      {row.label}
-      {row.lab && mode && <span className="sr-only">Labs</span>}
-    </span>
-  )
-  // The mark is the row's first element, as it always was: only the row that has news to report
-  // spends a box around it, so the dot an unread chat's row wears sits on the mark's corner without
-  // moving any other row by a pixel.
-  const mark = <Icon className="size-5 text-muted-foreground" />
+  const placement: RowPlacement = collapsed ? "rail" : "end"
   return (
     <>
-      {unread ? (
-        <span className="relative flex shrink-0">
-          {mark}
-          <span className="sr-only">New activity</span>
-          <span
-            data-unread
-            aria-hidden
-            className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
-          />
-        </span>
-      ) : (
-        mark
-      )}
-      {!collapsed && (row.lab && !mode ? <LabLabel fill>{row.label}</LabLabel> : name)}
+      <SidebarRowMark id={row.id} placement={placement} unread={unread} />
+      {!collapsed && <SidebarRowName label={row.label} lab={row.lab} mode={mode} />}
+      <SidebarRowEnd unread={unread} placement={placement} />
     </>
   )
 }

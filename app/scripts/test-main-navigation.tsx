@@ -27,7 +27,7 @@ import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
 import { backPathOf } from "@/lib/chat-layout"
 import { db } from "@/lib/db"
-import { markRead } from "@/lib/read-marks"
+import { acknowledgeRead } from "@/lib/read-state"
 import { DeveloperSettings } from "@/routes/settings"
 
 import {
@@ -565,7 +565,7 @@ test("Main's control is badged for an unread side chat, and not for a word in Ma
   // The side chat said something at `at`, and this device had read it before that: one unread side
   // chat, which is what the Side Chat List's own Unread pill would keep.
   await saidIn(SIDE, at)
-  markRead(SIDE, at - 1_000)
+  acknowledgeRead(SIDE, at - 1_000)
   globalThis.fetch = async () => json({})
   await mount(app(`/c/${MAIN}`), async () => {
     await until(async () => Boolean(badge()), "the dot for the side chat's word")

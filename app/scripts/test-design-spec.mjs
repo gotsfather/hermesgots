@@ -41,6 +41,19 @@ test("the body is cut at its headings, in order", () => {
   assert.equal(sectionOf(real, "Nothing"), "")
 })
 
+test("the design names the unread marker beside the state dot", () => {
+  // The marker is a second kind of dot, not a restyle of the state dots or the older unread dots: the
+  // spec has to say its size, colour, halo, flat variant and the two Storybook states a reader can
+  // compare, or the guide stops describing what the app draws.
+  const components = sectionOf(real, "Components")
+  assert.match(components, /unread marker/i, "the marker is named")
+  assert.match(components, /8px[^.]*\{colors\.info\}/i, "an 8px dot in the info blue")
+  assert.match(components, /soft halo/i, "with a soft halo")
+  assert.match(components, /reduced\s+motion/i, "flattened for a reader who asked for no motion")
+  assert.match(components, /Glowing/, "Storybook draws the glowing state")
+  assert.match(components, /NotGlowing/, "and the flat one beside it")
+})
+
 test("a quoted value keeps its colons, and a fence hides its headings", () => {
   const spec = parseDesign(
     [

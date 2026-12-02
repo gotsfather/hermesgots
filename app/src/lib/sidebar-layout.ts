@@ -62,7 +62,7 @@ export const SIDEBAR_FEATURES = [
     lab: null,
     layout: "chats",
     charm: false,
-    end: false,
+    end: true,
   },
   {
     id: "code",

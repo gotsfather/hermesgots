@@ -70,6 +70,7 @@ import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
 import { itemToOpen, useRememberOpened, useResearchPane, type FeaturePane } from "@/lib/pane"
 import { useDismissPushes } from "@/lib/push"
+import { acknowledgeRead } from "@/lib/read-state"
 import {
   FORMATS,
   MAX_FOLLOWUPS,
@@ -527,6 +528,13 @@ export function MissionPage() {
   useEffect(() => (beside ? undefined : setBackGuard(back())), [back, beside])
   useRememberOpened("research", mission?.id)
   useDismissPushes(mission?.id)
+  // The mission has been read on this device as of its last write, which is what clears the Research
+  // row's dot — here and, through the account's read status, on every other device. It rides the clock the
+  // work lands on, so a mission still being written marks itself read again as its delivery arrives.
+  const seenAt = mission?.updatedAt
+  useEffect(() => {
+    if (id && seenAt) acknowledgeRead(id, seenAt)
+  }, [id, seenAt])
 
   if (!mission)
     return (

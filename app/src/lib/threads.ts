@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   createConversation,
@@ -14,8 +14,8 @@ import { byName } from "@/lib/compare"
 import { useRoomNeeds } from "@/lib/room"
 import { withDir, type Sort, type SortKey } from "@/lib/sort"
 import { useStoredSort } from "@/lib/use-sort"
-import { isUnread } from "@/lib/session-work"
-import { useReadMarks } from "@/lib/read-marks"
+import { hasNews } from "@/lib/session-work"
+import { useReadPoint } from "@/lib/read-point"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useWaiting } from "@/lib/waiting"
 import { BOT_CHATS, waitsOnUser } from "@/lib/chat-list"
@@ -88,10 +88,11 @@ export function sortBots(bots: BotSummary[], sort: Sort<BotSort>): BotSummary[] 
 }
 
 /**
- * Every bot that's turned on, with its newest chat and how much of its list this device hasn't read,
- * for the sidebar, in the order linked. Its count reads the same conversations that list draws, never
- * a coding session's: a row that leads to the bot's screen must not say its news is in a screen it
- * cannot reach. The row's words are `stateLine`'s, and this is only what they count (ADR 0151).
+ * Every bot that's turned on, with its newest chat and how much of its list is unread, for the
+ * sidebar, in the order linked. Its count reads the same conversations that list draws and each
+ * item's read point behind them, never a coding session's: a row that leads to the bot's screen must
+ * not say its news is in a screen it cannot reach. The row's words are `stateLine`'s,
+ * and this is only what they count (ADR 0151).
  *
  * `latest`, `waiting` and `unread` are all read over the chats the bot's list draws — the same reader,
  * so a chat nothing has been said in, which the list hides, is no age and no count here either
@@ -101,7 +102,7 @@ export function sortBots(bots: BotSummary[], sort: Sort<BotSort>): BotSummary[] 
  */
 export function useBotSummaries(): BotSummary[] | undefined {
   const live = useWaiting()
-  const marks = useReadMarks()
+  const readPoint = useReadPoint()
   // The rooms this device lists, by their membership: a room is nobody's chat, and it lists in every
   // bot its roster seats (ADR 0115), so it is one of the bot's conversations here as it is there.
   const rooms = useRoomNeeds()
@@ -124,22 +125,28 @@ export function useBotSummaries(): BotSummary[] | undefined {
     )
   }, [])
   const labels = useBotLabels()
-  return rows?.map(({ bot, chats, local }) => ({
-    bot,
-    label: labelOf(labels, bot),
-    latest: chats[0],
-    waiting: chats.filter((c) => local.has(c.id) || live[c.hermesSessionId]).length,
-    // A chat this device has never opened holds no mark, so it counts for nothing, exactly as its row
-    // draws no dot (ADR 0110). A room counts off its own record's clock and its own read mark, which
-    // is the rule its row draws too (ADR 0115) — and one the reader archived counts for nothing, since
-    // no list this row leads to draws it.
-    unread:
-      chats.filter((chat) => isUnread(chat.updatedAt, marks[chat.id])).length +
-      (rooms ?? []).filter(
-        (room) =>
-          room.seated.includes(bot.id) &&
-          !room.chat.archived &&
-          isUnread(room.chat.updatedAt, marks[room.chat.id]),
-      ).length,
-  }))
+  // One array per change to what it is drawn from: a fresh array every render would hand the
+  // sidebar's bot rows a new list to compare and draw them again for nothing.
+  return useMemo(
+    () =>
+      rows?.map(({ bot, chats, local }) => ({
+        bot,
+        label: labelOf(labels, bot),
+        latest: chats[0],
+        waiting: chats.filter((c) => local.has(c.id) || live[c.hermesSessionId]).length,
+        // A chat read nowhere holds no read point, so it counts for nothing, exactly as its row draws no
+        // dot (ADR 0110). A room counts off its own record's clock and its own read point, which is the
+        // rule its row draws too (ADR 0115) — and one the reader archived counts for nothing, since no
+        // list this row leads to draws it.
+        unread:
+          chats.filter((chat) => hasNews(chat.updatedAt, readPoint(chat.id))).length +
+          (rooms ?? []).filter(
+            (room) =>
+              room.seated.includes(bot.id) &&
+              !room.chat.archived &&
+              hasNews(room.chat.updatedAt, readPoint(room.chat.id)),
+          ).length,
+      })),
+    [rows, rooms, live, labels, readPoint],
+  )
 }

@@ -45,7 +45,7 @@ import { saveChatFilter } from "@/lib/db"
 import { useChatFilter } from "@/lib/use-chat-filter"
 import { useNav } from "@/lib/nav"
 import { useBotChatsPane, useSplit, type BotPane } from "@/lib/pane"
-import { useReadMarks } from "@/lib/read-marks"
+import { useReadPoint } from "@/lib/read-point"
 import { quietly } from "@/lib/report"
 import { useNow } from "@/lib/threads"
 import { useBotLabels } from "@/lib/use-bot-labels"
@@ -179,9 +179,9 @@ function SideChatsList({
  *
  * It is `BotChatRow`, the row the side chats under it are, with the glyph for its icon: a hand-built
  * row here lost the unread dot, the spinner and the `replace` its neighbours have, and read `Main`
- * where the record says `Bot Chat`. Its marks are its own reads — this device's read mark and the
- * host's live run — because it stands outside the list that draws the others, and where it leads is
- * the list's own press, handed in.
+ * where the record says `Bot Chat`. Its dots are its own reads — the read point and the host's live
+ * run — because it stands outside the list that draws the others, and where it leads is the list's
+ * own press, handed in.
  */
 function MainRow({
   row,
@@ -196,7 +196,7 @@ function MainRow({
   /** The press the side chats under it make, which is this list's. */
   link: ChatRowPress
 }) {
-  const mark = useReadMarks()[row.id]
+  const readPoint = useReadPoint()
   const runs = useAllLiveRuns()
   return (
     <div className="flex flex-col gap-2">
@@ -205,7 +205,7 @@ function MainRow({
           <BotChatRow
             row={row}
             now={now}
-            mark={mark}
+            readPoint={readPoint(row.id)}
             selected={selected === row.id}
             live={row.session ? runs[row.session] : undefined}
             icon={<HouseIcon />}
