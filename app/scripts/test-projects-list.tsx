@@ -20,12 +20,17 @@ import type { HermesProject } from "@/lib/hermes"
 import { ProjectsPage } from "@/routes/projects"
 
 import {
+  atWidth,
   botProfile,
+  click,
+  find,
   findAll,
   json,
+  laptop,
   mount,
   seedSettings,
   text,
+  type,
   until,
   wordsOf,
 } from "./component-kit.tsx"
@@ -208,4 +213,73 @@ test("the pill this device pressed is the pill it opens on, and one it does not 
     !rows().some((row) => row.includes("The put-away project")),
     "and Archived's row stays out",
   )
+})
+
+test("the search is the foot's on a phone and the bar's on a laptop, and a miss says so", async () => {
+  const bot = botProfile("projects-search", { id: "bot-search", name: "Searcher" })
+  await seedDevice(bot, [
+    project("web", "Web console", { lastActiveAt: AT }),
+    project("notes", "Field notes", { lastActiveAt: AT - HOUR }),
+  ])
+  refuseAll()
+
+  // A phone: the field is the foot's, a circle opens it, and the words narrow the band under it.
+  await atWidth(390, async () => {
+    await mount(listScreen(), async () => {
+      await until(async () => rows().length === 2, "both projects on a phone")
+      assert.equal(findAll('header input[type="search"]').length, 0, "the bar holds no field")
+      const toggle = find('[data-slot="list-foot"] [data-search-toggle]')
+      assert.ok(toggle, "the search is the foot's")
+      await click(toggle)
+      await until(
+        async () => Boolean(find('[data-slot="list-foot"] #chats-search')),
+        "the foot's field",
+      )
+      assert.ok(
+        find('[data-slot="list-foot"] [data-search-close]'),
+        "and the field has a way out beside it that is not Escape",
+      )
+
+      await type(find("#chats-search"), "web")
+      await until(async () => rows().length === 1, "the row the name keeps")
+      assert.ok(rows()[0].includes("Web console"), "the words narrow the band")
+    })
+  })()
+
+  // A laptop: the same field stands in the bar, above the pills, and the foot holds no search at all.
+  await laptop(async () => {
+    await mount(listScreen(), async () => {
+      await until(async () => rows().length === 2, "both projects on a laptop")
+      const field = find('header input[type="search"]')
+      assert.ok(field, "the search stands in the bar")
+      assert.equal(
+        field.getAttribute("aria-label"),
+        "Search projects",
+        "named for what it searches",
+      )
+      assert.equal(
+        findAll('[data-slot="list-foot"] [data-search-toggle]').length,
+        0,
+        "the foot holds no circle",
+      )
+      assert.equal(findAll('[data-slot="list-foot"] input').length, 0, "and no field")
+
+      await type(field, "Field notes")
+      await until(async () => rows().length === 1, "the row the name keeps")
+      assert.ok(rows()[0].includes("Field notes"))
+
+      await type(find('header input[type="search"]'), "quasar")
+      await until(async () => text().includes("No projects match."), "the miss")
+      assert.equal(rows().length, 0, "no row stands under the words")
+
+      const showAll = findAll("button").find((one) => wordsOf(one) === "Show all")
+      assert.ok(showAll, "Show all is offered beside the miss")
+      await click(showAll)
+      await until(async () => rows().length === 2, "the whole band back")
+      assert.ok(
+        rows().some((row) => row.includes("Web console")),
+        "every row the search hid",
+      )
+    })
+  })()
 })

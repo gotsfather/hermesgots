@@ -1,17 +1,20 @@
 /**
  * A project's row, and the band's order: the key bots on one server share a project by, the repos a
  * row names, the rows every connection that answered makes, what each pill keeps and says when it
- * keeps nothing, and when a row's project last moved. The Projects screen draws exactly this, so an
- * order or a row that went wrong is read here with a seeded project and no DOM (AGENTS.md's unit tier).
+ * keeps nothing, the words a search finds a row by, and when a row's project last moved. The Projects
+ * screen draws exactly this, so an order or a row that went wrong is read here with a seeded project
+ * and no DOM (AGENTS.md's unit tier).
  *
  * Only relative pure modules and type-only imports, so `node --experimental-strip-types` loads it
  * without the app's alias or a store behind it.
  */
 import type { Profile } from "./db.ts"
 import type { HermesProject, HermesProjectFolder } from "./hermes.ts"
+import { botLabels, labelOf } from "./bot-name.ts"
 import { keptBy } from "./chat-list.ts"
 import { connectionKey } from "./connection.ts"
 import { formatDate, formatRelative } from "./format.ts"
+import { filterByFuzzy } from "./fuzzy.ts"
 
 const DAY_MS = 86_400_000
 
@@ -32,25 +35,37 @@ export interface ProjectRow {
   profile: Profile
   project: HermesProject
   at: number
+  /**
+   * What this device calls the project's bot (ADR 0149). A project's row draws no bot name, as a
+   * chat's row doesn't (ADR 0182), so the label is the one word a search has to find a project's bot
+   * by — the same field a chat's row carries for the same reason (`chat-rows.ts`).
+   */
+  botLabel: string
+}
+
+/** The folders a row's line names: the project's git repos, or every folder when none is a repo. */
+function foldersOn(project: HermesProject) {
+  const repos = project.folders.filter((folder) => folder.git)
+  return { git: repos.length > 0, folders: repos.length ? repos : project.folders }
 }
 
 /** The project's git repos (its folders when none is a repo), as the row's line names them. */
 export function reposOf(project: HermesProject) {
-  const repos = project.folders.filter((folder) => folder.git)
-  return {
-    git: repos.length > 0,
-    names: (repos.length ? repos : project.folders).map(folderName).join(", "),
-  }
+  const { git, folders } = foldersOn(project)
+  return { git, names: folders.map(folderName).join(", ") }
 }
 
 /**
  * Every answered connection's projects as rows: bots that share a server see the same projects, so the
- * first bot of a connection keeps them and a twin bot adds nothing.
+ * first bot of a connection keeps them and a twin bot adds nothing. Each row is labelled with its bot
+ * here, where the rows are composed and a peer set is in hand — a label read against the projects of
+ * one connection could name a bot another way than the pickers do.
  */
 export function rowsOf(
   profiles: readonly Profile[],
   lists: ReadonlyMap<string, HermesProject[]>,
 ): ProjectRow[] {
+  const labels = botLabels([...profiles])
   const rows = new Map<string, ProjectRow>()
   const answered = new Set<string>()
   for (const profile of profiles) {
@@ -60,7 +75,13 @@ export function rowsOf(
     answered.add(connection)
     for (const project of lists.get(connection) ?? []) {
       const key = projectKey(profile, project.id)
-      rows.set(key, { key, profile, project, at: project.lastActiveAt ?? project.createdAt })
+      rows.set(key, {
+        key,
+        profile,
+        project,
+        at: project.lastActiveAt ?? project.createdAt,
+        botLabel: labelOf(labels, profile),
+      })
     }
   }
   return [...rows.values()]
@@ -116,6 +137,28 @@ export function filterProjectRows(
 /** What a pill says when it keeps nothing, by its key. */
 export function emptyProjects(filter: ProjectFilter) {
   return (PROJECT_FILTERS.find((entry) => entry.key === filter) ?? PROJECT_FILTERS[0]).empty
+}
+
+/**
+ * A row's words, as the search reads them: the project's name, its description, the repos its own line
+ * names — the git ones, else every folder — and the bot's label, which the row draws nowhere and so is
+ * the only way to find a project by the bot that holds it (`chat-rows.ts` says the same of a chat).
+ */
+function wordsIn(row: ProjectRow) {
+  const { folders } = foldersOn(row.project)
+  return [row.project.name, row.project.description ?? "", ...folders.map(folderName), row.botLabel]
+}
+
+/**
+ * The band narrowed by the reader's words (G1), in the band's own order: `filterByFuzzy` over what each
+ * row says — its name, its description, its repos and its bot — so a project is found by any of them.
+ * The ranks `filterByFuzzy` answers with are folded back onto the order it was handed: a search narrows
+ * a list, it never re-orders one (ADR 0097's matcher, this list's rule).
+ */
+export function projectList(rows: readonly ProjectRow[], query: string) {
+  const band = orderProjects(rows)
+  const kept = new Set(filterByFuzzy(band, query, wordsIn))
+  return band.filter((row) => kept.has(row))
 }
 
 /** A row's when: how long ago within a day, else the date it was. */

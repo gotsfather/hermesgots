@@ -12,6 +12,7 @@ import {
   folderName,
   orderProjects,
   projectKey,
+  projectList,
   projectWhen,
   reposOf,
   rowsOf,
@@ -103,4 +104,62 @@ test("a row says how long ago within a day, else the date it was", () => {
   assert.equal(projectWhen(NOW - HOUR, NOW), formatRelative(NOW - HOUR, NOW))
   assert.equal(projectWhen(NOW - 2 * DAY, NOW), formatDate(NOW - 2 * DAY))
   assert.equal(projectKey(HERMES, "a"), `${connectionKey(HERMES)}\na`)
+})
+
+test("the search finds a row by its name, its description, a repo or its bot", () => {
+  const rows = rowsOf(
+    [STUDIO],
+    new Map([
+      [
+        connectionKey(STUDIO),
+        [
+          project("apollo", {
+            name: "Apollo",
+            description: "The sign-in flow",
+            folders: [folder({ path: "/w/web", git: true, repo: "acme/web-console" })],
+          }),
+        ],
+      ],
+    ]),
+  )
+  const found = (query) => projectList(rows, query).map((row) => row.project.id)
+
+  assert.deepEqual(found("Apollo"), ["apollo"], "the project's name")
+  assert.deepEqual(found("sign in"), ["apollo"], "its description")
+  assert.deepEqual(found("web console"), ["apollo"], "the name of a repo its row names")
+  assert.deepEqual(found("Studio"), ["apollo"], "the bot's label, which the row itself never draws")
+  assert.deepEqual(found("quasar"), [], "a word nobody carries finds nothing")
+})
+
+test("a search narrows the band without re-ordering it", () => {
+  const rows = rowsOf(
+    [HERMES, STUDIO],
+    new Map([
+      [
+        connectionKey(HERMES),
+        [
+          project("beta", {
+            name: "Beta band",
+            description: "A user took hold of it",
+            lastActiveAt: NOW - HOUR,
+          }),
+        ],
+      ],
+      [
+        connectionKey(STUDIO),
+        [project("auth", { name: "Auth refactor", lastActiveAt: NOW - 2 * HOUR })],
+      ],
+    ]),
+  )
+
+  assert.deepEqual(
+    orderProjects(rows).map((row) => row.project.id),
+    ["beta", "auth"],
+    "the band reads the project that moved most recently first",
+  )
+  assert.deepEqual(
+    projectList(rows, "auth").map((row) => row.project.id),
+    ["beta", "auth"],
+    "a scattered match keeps the place the band gave it, under a better match that the band put below",
+  )
 })

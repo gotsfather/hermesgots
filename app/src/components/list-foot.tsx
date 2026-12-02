@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { MessageCircleIcon, PlusIcon, UsersIcon, XIcon } from "lucide-react"
 
-import { FootSearch } from "@/components/foot-search"
+import { FootSearch, FootSearchClose } from "@/components/foot-search"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { COLUMN } from "@/lib/layout"
@@ -24,8 +24,11 @@ const PICKS_ID = "new-picks"
  * **The search is the foot's, at every width.** The circle becomes a field as tall as the button
  * beside it, in the same row, so nothing above the foot moves when it opens, and its ways out are
  * Escape and the muted X the button wears while the field is up — a press outside does not close it,
- * because the reader is typing in it. The surface itself is `FootSearch`'s, which the Skills tab wears
- * too; what is here is the button that closes it and what the words narrow, both the screen's.
+ * because the reader is typing in it. A foot that starts nothing has no button to wear that X, so the
+ * field is given a close circle of its own beside it (`FootSearchClose`, which the Skills tab draws
+ * too): a search is never trapped with only a key to leave it by. The surface itself is
+ * `FootSearch`'s, which the Skills tab wears too; what is here is the button that closes it and what
+ * the words narrow, both the screen's.
  *
  * **The button at the right is the pick itself** (ADR 0141): a `+` while it is closed, an X while its
  * two actions stand above it as pills — one line each, New chat nearest the thumb and New room above it
@@ -136,6 +139,9 @@ export function ListFoot({
             fieldId={CHATS_SEARCH_FIELD_ID}
           />
         )}
+        {/* A foot with a search and nothing to start has no button to wear the X that puts the field
+            away, so the field gets its own close circle beside it — the one way out that isn't Escape. */}
+        {searching && !starts && <FootSearchClose onClose={closeSearch} />}
 
         <div className="relative flex shrink-0 flex-col items-end">
           {/*

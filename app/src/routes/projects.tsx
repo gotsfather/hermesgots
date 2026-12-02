@@ -6,8 +6,10 @@ import { Navigate } from "react-router"
 import { HOST_WORK_MS, LIST_MS, SAFETY_MS } from "@/lib/freshness"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
+import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { NewProjectPopup } from "@/components/new-project"
 import { ProjectRowItem } from "@/components/project-row"
+import { SearchField } from "@/components/search-field"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { connectionKey } from "@/lib/connection"
@@ -16,6 +18,7 @@ import { usePluginFeatureByServer } from "@/lib/features"
 import type { HermesConfig } from "@/lib/hermes"
 import { COLUMN, HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
 import { useAllLive, useAnyChange } from "@/lib/live"
+import { useXLarge } from "@/lib/media"
 import { itemToOpen, useProjectsPane, type FeaturePane } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
 import {
@@ -23,6 +26,7 @@ import {
   filterProjectRows,
   orderProjects,
   PROJECT_FILTERS,
+  projectList,
   rowsOf,
 } from "@/lib/project-list"
 import { makingProject, syncProjects, useProjectsCopy } from "@/lib/projects"
@@ -98,6 +102,10 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const features = usePluginFeatureByServer(servers, "projects")
   const streaming = useAllLive(profiles)
   const changes = useAnyChange("projects")
+  // The words the reader typed: the foot's field on a phone, the bar's from the laptop width up
+  // (ADR 0145, one field in one place), narrowing the band either way.
+  const [query, setQuery] = useState("")
+  const wide = useXLarge()
   // The pill this device keeps for this list, read against the two pills the list actually holds.
   const filter = useChatFilter(PROJECTS_PATH, PROJECT_FILTERS)
 
@@ -107,8 +115,16 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     () => (profiles ? orderProjects(rowsOf(profiles, lists)) : []),
     [profiles, lists],
   )
-  // One flat band, narrowed by the pill alone: no group folds the archived projects away.
-  const shown = filterProjectRows(all, filter)
+  // One flat band, narrowed by the pill first and then by the words: the pill's rows are what a search
+  // finds in, so a word can never reach a project the reader put away.
+  const kept = filterProjectRows(all, filter)
+  const shown = projectList(kept, query)
+  // Show all is the one press that undoes both narrowings: the words and the pill, so a miss never
+  // leaves the reader one press from the rows the words hid.
+  const showAll = () => {
+    setQuery("")
+    void saveChatFilter(PROJECTS_PATH, "all").catch(quietly("Saving the filter"))
+  }
   const cloning = all.some((row) => makingProject(row.project))
   usePoll(() => setTick((n) => n + 1), HOST_WORK_MS, [], {
     active: Boolean(cloning && !streaming),
@@ -178,21 +194,32 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           </Button>
         }
         // The pills stand pinned under the bar, as Code's list draws them: All, and the one pill that
-        // reaches what the reader put away.
+        // reaches what the reader put away — with the search above them from the laptop width up,
+        // where the bar has the room for a field (ADR 0145).
         below={
-          <ChipRow label="Filter projects">
-            {PROJECT_FILTERS.map(({ key, label }) => (
-              <Chip
-                key={key}
-                active={filter === key}
-                onClick={() =>
-                  void saveChatFilter(PROJECTS_PATH, key).catch(quietly("Saving the filter"))
-                }
-              >
-                {label}
-              </Chip>
-            ))}
-          </ChipRow>
+          <div className="flex flex-col gap-2">
+            {wide && (
+              <SearchField
+                id={CHATS_SEARCH_FIELD_ID}
+                value={query}
+                onChange={setQuery}
+                label="Search projects"
+              />
+            )}
+            <ChipRow label="Filter projects">
+              {PROJECT_FILTERS.map(({ key, label }) => (
+                <Chip
+                  key={key}
+                  active={filter === key}
+                  onClick={() =>
+                    void saveChatFilter(PROJECTS_PATH, key).catch(quietly("Saving the filter"))
+                  }
+                >
+                  {label}
+                </Chip>
+              ))}
+            </ChipRow>
+          </div>
         }
       />
 
@@ -211,9 +238,21 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
               </li>
             ))}
           </ul>
-        ) : lists.size > 0 ? (
-          <p className="px-1 text-sm text-muted-foreground">{emptyProjects(filter)}</p>
-        ) : null}
+        ) : kept.length === 0 ? (
+          // The pill is what keeps nothing: the band is empty whatever the words say, so the pill's
+          // own sentence is the truth and no search can be blamed for it.
+          lists.size > 0 && (
+            <p className="px-1 text-sm text-muted-foreground">{emptyProjects(filter)}</p>
+          )
+        ) : (
+          // The band held rows and the words hid them all: Show all undoes both narrowings at once.
+          <div className="flex flex-col items-center gap-3 py-8 text-center">
+            <p className="text-sm text-muted-foreground">No projects match.</p>
+            <Button variant="outline" className="h-11 rounded-full" onClick={showAll}>
+              Show all
+            </Button>
+          </div>
+        )}
       </div>
 
       {withPlugin.length > 0 && (
@@ -230,6 +269,15 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           </div>
         </div>
       )}
+      {/* The list's foot: the search below a laptop's width, and nothing to start yet (the foot's one
+          circle is the next step's), so a foot with a search and no button draws its own close. */}
+      <ListFoot
+        searchable={!wide}
+        query={query}
+        onQueryChange={setQuery}
+        searchLabel="Search projects"
+      />
+
       <NewProjectPopup
         open={creating}
         onOpenChange={setCreating}
