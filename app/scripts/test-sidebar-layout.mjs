@@ -38,6 +38,21 @@ const putAway = (record, pins = []) =>
     .filter(({ hidden }) => hidden)
     .map(({ row }) => row.id)
 
+test("the Chat row ends at its own address", () => {
+  // Chat's screen is the app's one list of every bot's chats and rooms; an address under `/chat` —
+  // a chat itself, or a chat's own screen — is no other row of that list, so the row's link must not
+  // claim to be it (ADR 0182).
+  const chat = SIDEBAR_FEATURES.find((row) => row.id === "chat")
+  assert.equal(chat.label, "Chat", "the screen's own name")
+  assert.equal(chat.address, "/chat", "at its own address")
+  assert.equal(
+    chat.end,
+    true,
+    "and the address is the whole screen, so nothing under it marks the row",
+  )
+  assert.equal(chat.layout, "chats", "drawn under the app's Chat layout, as it has been")
+})
+
 test("a row the record does not name takes its default place", () => {
   const record = { version: 1, order: ["meetings", "projects"], hidden: [] }
   assert.deepEqual(

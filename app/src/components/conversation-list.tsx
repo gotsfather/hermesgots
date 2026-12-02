@@ -120,7 +120,9 @@ function SidebarRow({
       to={row.address}
       end={row.end}
       onClick={onNavigate}
-      aria-label={collapsed ? row.label : undefined}
+      // On the rail the label is the row's whole name, so a row's news rides it: an `aria-label`
+      // overrides the words an sr-only span inside the link would otherwise say.
+      aria-label={collapsed ? (unread ? `${row.label}, new activity` : row.label) : undefined}
       data-sidebar-row={row.id}
       className={collapsed ? railClass : rowClass}
     >

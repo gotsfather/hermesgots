@@ -9,10 +9,11 @@ import test from "node:test"
 
 import { UnreadDot } from "@/components/unread-dot"
 
-import { mount } from "./component-kit.tsx"
+import { mount, withReducedMotion } from "./component-kit.tsx"
 
 const dot = () => document.querySelector("[data-unread]")
 const GLOW = "shadow-[0_0_6px_1px_var(--info)]"
+const FLAT_UNDER_PREFERENCE = "motion-reduce:shadow-none"
 
 test("the marker is a small dot that glows unless it is asked not to", async () => {
   await mount(<UnreadDot />, async () => {
@@ -27,4 +28,20 @@ test("the marker is a small dot that glows unless it is asked not to", async () 
     assert.ok(dot(), "the flat marker is drawn")
     assert.ok(!dot()?.classList.contains(GLOW), "and carries no glow")
   })
+})
+
+test("a reader who asked for reduced motion gets the flat variant", async () => {
+  // The preference cannot be computed in a DOM without a stylesheet, so the test reads the class
+  // that holds the promise: the glowing dot carries the reduced-motion shadow reset, which is what
+  // turns it flat. The flat variant itself draws without either class.
+  await withReducedMotion(async () =>
+    mount(<UnreadDot />, async () => {
+      assert.ok(dot(), "the marker is still drawn")
+      assert.ok(dot()?.classList.contains(GLOW), "it is the glowing dot by default")
+      assert.ok(
+        dot()?.classList.contains(FLAT_UNDER_PREFERENCE),
+        "and the preference drops the halo to the flat state",
+      )
+    }),
+  )
 })

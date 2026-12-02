@@ -324,6 +324,86 @@ test("opening a mission reports its read status, which the news the row stops ca
   )
 })
 
+test("each of the four rows wears the marker while its items hold what it has not seen", async () => {
+  // One mount draws every row the request names, so the four answers are read where a reader reads
+  // them: Chat's chats, Code's started sessions, Research's missions and Meetings' meetings, each an
+  // item newer than its read point.
+  await reset([bot, researchBot, meetingsBot], true)
+  host({ missions: [missionOf("m-four", 500)], meetings: [meetingOf("mt-four", 500)] })
+  await db.conversations.bulkPut([
+    chatOf({ id: "chat-four", profileId: bot.id }),
+    chatOf({ id: "sess-four", profileId: bot.id, projectId: "p1", title: "A session" }),
+  ])
+  acknowledgeRead("chat-four", 100)
+  acknowledgeRead("sess-four", 100)
+  acknowledgeRead("m-four", 100)
+  acknowledgeRead("mt-four", 100)
+  await mount(screen(), async () => {
+    for (const path of ["/chat", "/code", "/research", "/meetings"]) {
+      await until(() => Boolean(rowOf(path)), `the ${path} row`)
+      await until(() => dotted(path), `the ${path} row's mark`)
+      const dot = rowOf(path).querySelector("[data-unread]")
+      assert.ok(dot.classList.contains("bg-info"), `${path} wears the info blue`)
+      assert.ok(dot.classList.contains("size-2"), `${path} wears the 8px marker`)
+      assert.equal(rowOf(path).lastElementChild, dot, `${path} wears it at the row's end`)
+      assert.ok(wordsOf(rowOf(path)).includes("New activity"), `${path} says it in words at rest`)
+    }
+  })
+})
+
+test("the collapsed rail's name carries the news, since a label overrides the words inside the link", async () => {
+  // On the rail there is no end of the row and no visible name: the marker hangs on the leading
+  // mark's corner, and the link's own label is the only thing a reader who hears the list has. A
+  // row with news says so in its name; a row without keeps its bare label.
+  await reset([bot, researchBot, meetingsBot], true)
+  host({ missions: [missionOf("m-four", 500)], meetings: [meetingOf("mt-four", 500)] })
+  await db.conversations.bulkPut([
+    chatOf({ id: "chat-four", profileId: bot.id }),
+    chatOf({ id: "sess-four", profileId: bot.id, projectId: "p1", title: "A session" }),
+  ])
+  acknowledgeRead("chat-four", 100)
+  acknowledgeRead("sess-four", 100)
+  acknowledgeRead("m-four", 100)
+  acknowledgeRead("mt-four", 100)
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList collapsed />
+    </MemoryRouter>,
+    async () => {
+      for (const path of ["/chat", "/code", "/research", "/meetings"]) {
+        await until(() => Boolean(rowOf(path)), `the ${path} rail row`)
+        const label = rowOf(path).getAttribute("aria-label")
+        assert.match(label, /, new activity$/, `${path}'s name says it has news`)
+        assert.ok(rowOf(path).querySelector("[data-unread]"), `${path} also wears the mark`)
+      }
+    },
+  )
+
+  await reset([bot], true)
+  host({ missions: [], meetings: [] })
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList collapsed />
+    </MemoryRouter>,
+    async () => {
+      for (const [path, label] of [
+        ["/chat", "Chat"],
+        ["/code", "Code"],
+        ["/research", "Research"],
+        ["/meetings", "Meetings"],
+      ] as const) {
+        await until(() => Boolean(rowOf(path)), `the ${path} rail row`)
+        assert.equal(
+          rowOf(path).getAttribute("aria-label"),
+          label,
+          `${path} with nothing to report keeps its bare name`,
+        )
+        assert.equal(dotted(path), false, `${path} draws no mark`)
+      }
+    },
+  )
+})
+
 test("a status the account carries clears the row here, and an older one never moves it back", async () => {
   await reset()
   await db.conversations.put(chatOf({ id: "chat-2", profileId: bot.id }))
