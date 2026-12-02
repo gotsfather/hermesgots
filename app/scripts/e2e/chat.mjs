@@ -7,6 +7,10 @@
 // Two bots are seeded, because the claim is that one list holds every bot's chats at once: a row of
 // each bot's must be in the one list, and each must wear its own bot's face. What only a browser can
 // say is the geometry of the lane and the drawer, and that a real press walks the address it says.
+//
+// The last leg is the Bar's own claim (ADR 0186): every feature's list — Chat, Projects, Canvas,
+// Research and Meetings — stands its title at one step, and that step is Code's, measured against
+// Code's own bar; the two lab features' bars wear the Labs mark the Bar draws rather than the screen.
 import { app, assert, flow, pass, rung } from "./lib.mjs"
 
 const LANE = '[data-slot="list-lane"]'
@@ -169,27 +173,42 @@ await flow("chat", async ({ page, until, shot }) => {
   await page.goBack()
   await until(async () => new URL(page.url()).pathname === "/chat", 20_000, "the list again")
 
-  // Every feature's list stands its title at one step, and that step is Code's own: the two bars are
-  // measured against each other, so neither can drift from the other (ADR 0186).
-  const titleStep = async (path) => {
+  // Every feature's list stands its title at one step, and that step is Code's own: each bar is
+  // measured against Code's, so no two can drift apart. The two lab features also wear the Labs mark
+  // the Bar draws itself, so the mark is the component's rather than a screen's (ADR 0186).
+  await page.evaluate(async () => {
+    const { db } = await import("/src/lib/db.ts")
+    await db.settings.update("settings", { labs: true, canvas: true, meetings: true })
+  })
+  const barOf = async (path) => {
     await page.goto(`${app}${path}`)
-    await until(
-      async () => (await page.locator('[data-slot="header-title"]').count()) > 0,
-      20_000,
-      `the ${path} bar`,
-    )
-    return page
-      .locator('[data-slot="header-title"]')
-      .first()
-      .evaluate((title) => parseFloat(getComputedStyle(title).fontSize))
+    const title = page.locator('[data-slot="header-title"]').first()
+    await title.waitFor({ timeout: 20_000 })
+    return {
+      step: await title.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      words: await title.innerText(),
+    }
   }
-  const chatStep = await titleStep("/chat")
-  const codeStep = await titleStep("/code")
-  assert.equal(
-    chatStep,
-    codeStep,
-    `a feature list's title stands at Code's step (${chatStep}px against ${codeStep}px)`,
-  )
+  const code = await barOf("/code")
+  for (const [path, lab] of [
+    ["/chat", false],
+    ["/projects", false],
+    ["/canvas", true],
+    ["/research", false],
+    ["/meetings", true],
+  ]) {
+    const bar = await barOf(path)
+    assert.equal(
+      bar.step,
+      code.step,
+      `${path}'s bar stands at Code's step (${bar.step}px against ${code.step}px)`,
+    )
+    assert.equal(
+      /Labs/.test(bar.words),
+      lab,
+      `${path}'s bar ${lab ? "wears" : "wears no"} the Labs mark`,
+    )
+  }
 
   pass("Chat draws every bot's chats at once, pins on top, and keeps its lane")
 })
