@@ -51,6 +51,11 @@ const APP_PORT = Number(process.env.E2E_APP_PORT ?? 15173)
 // `script` is relative to app/scripts; `mock` the one MOCK_URL points at (live by default);
 // `alsoPolling` runs it again on the polling mock under `all`; `extra` adds more mock URLs.
 export const FLOWS = {
+  chat: {
+    script: "e2e/chat.mjs",
+    about:
+      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a routine's run among them and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, and on a phone the list is the screen and a row opens one step above it",
+  },
   "chat-message": {
     script: "e2e/chat-message.mjs",
     about: "Start a new chat, send a message, get the whole reply and find it in Recents",
