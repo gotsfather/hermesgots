@@ -61,7 +61,7 @@ import {
   reconcileHistory,
 } from "@/lib/history"
 import { unknownLastTurn } from "@/lib/model-changes"
-import { modelOf, pickOf, wantsPin } from "@/lib/model-pick"
+import { wantsPin } from "@/lib/model-pick"
 import { tell } from "@/lib/tell"
 import { takeHostTitle } from "@/lib/title"
 import { onTodoTool, refreshTodos } from "@/lib/todos"
@@ -1105,14 +1105,13 @@ async function prepareSend(
   if (!conversation) return undefined
   const profile = await profileFor(conversation.profileId)
   if (!profile) return undefined
-  // The first send is what fixes the chat's model; every send after it reads the pick it left.
-  const { conversation: pinned, release } = await pinModel(conversation, profile)
+  // The first send is what fixes the chat's model; every send after it reads the pick it left. The
+  // pin answers the model this send names, so nothing here reads a pick of its own.
+  const { conversation: pinned, pick, release } = await pinModel(conversation, profile)
   const history = await getMessages(conversationId)
   // A thread opened on a message typed a moment before it draws there: its own time, unless rows the
   // chat already holds would run past it.
   const now = Math.max(sentAt ?? 0, nextAt(history))
-  // The pick in effect, not the profile's advertised default name, which isn't a model id.
-  const sent = pickOf(pinned, profile)
   const userMessage: Message = {
     id: queuedId ?? randomId(),
     conversationId,
@@ -1132,7 +1131,7 @@ async function prepareSend(
     createdAt: now + 1,
     // What this device sends the turn with, when the chat has a model picked: its thread places
     // the turn by it where the host's own record doesn't cover it yet.
-    ...(sent?.model ? { model: sent.model } : {}),
+    ...(pick ? { model: pick.model } : {}),
   }
 
   try {
@@ -1160,6 +1159,8 @@ async function prepareSend(
     userMessage,
     reply,
     release,
+    /** The model this send names, if any: the chat's own pick, else the bot's default. */
+    pick,
     // Nothing on the device names the model this turn will run, so it is asked about afterwards.
     ask: wantsPin(pinned),
   }
@@ -1200,7 +1201,7 @@ export async function sendMessage(
     controllers.delete(conversationId)
     return
   }
-  const { conversation, profile, history, userMessage, reply, release, ask } = prepared
+  const { conversation, profile, history, userMessage, reply, release, pick, ask } = prepared
 
   const transcript: ChatMessage[] = history
     .filter((m) => m.status === "done" || (m.role === "assistant" && m.content))
@@ -1232,7 +1233,7 @@ export async function sendMessage(
       stopIfAborted(turn)
     }
     const turnOptions = {
-      ...modelOf(conversation, profile),
+      ...pick,
       sessionId: conversation.hermesSessionId,
       messages: [
         ...transcript,
@@ -1242,7 +1243,13 @@ export async function sendMessage(
     if (!(await supportsRuns(config))) {
       return streamChat(
         config,
-        { ...turnOptions, signal: turn.controller.signal },
+        {
+          ...turnOptions,
+          // Chat completions insists on a model, so this one path names the bot's own where the
+          // chat names none. Every other path names only a model the reader picked.
+          model: pick?.model ?? profile.model,
+          signal: turn.controller.signal,
+        },
         streamHandlers(turn),
       )
     }
@@ -1429,7 +1436,7 @@ async function queueOnHost(
       ? await uploadAttachments(config, sessionId, attachments, true)
       : attachments
     const run = runRequest(config, {
-      ...modelOf(pin.conversation, profile),
+      ...pin.pick,
       sessionId,
       messages: [{ role: "user", content: await wireContent(content, sent) }],
       workspaceInstructions: workspace?.instructions,

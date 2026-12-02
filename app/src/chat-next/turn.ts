@@ -3,7 +3,7 @@ import { serverConfig } from "@/lib/connection"
 import { db, updateConversation, type Attachment } from "@/lib/db"
 import { retireDraft } from "@/lib/drafts"
 import { addToQueue, hasPluginFeature, queueAction, runRequest } from "@/lib/hermes"
-import { modelOf, pickOf, wantsPin } from "@/lib/model-pick"
+import { wantsPin } from "@/lib/model-pick"
 import { readRequest } from "@/lib/request-text"
 import { quietly } from "@/lib/report"
 import { openerFor, pinFromHost, pinModel, titleFrom, uploadAttachments } from "@/lib/send-turn"
@@ -61,10 +61,9 @@ async function built(
   // The session the turn is filed under: the chat's own, or one a canvas's build is running on
   // (`queueTurn` names it), which is where the queue has to hold it for the build to take it.
   const session = on || chat.hermesSessionId
-  const { conversation: pinned, release } = await pinModel(chat, bot)
-  // The model this turn answers with, as this device knows it: the chat's own pick, or the bot's
-  // default. Nothing where neither names one, and then the host's record is the only word on it.
-  const model = pickOf(pinned, bot)?.model
+  // The model this turn names, if any, taken from the one rule every send takes it from (ADR 0010:
+  // that is what the thread names the running turn by until the host's record reaches it).
+  const { conversation: pinned, pick, release } = await pinModel(chat, bot)
   try {
     const config = serverConfig(bot)
     const words = text.trim()
@@ -88,7 +87,7 @@ async function built(
       ? await uploadAttachments(config, session, attachments, Boolean(bot.apiKey))
       : attachments
     const body = runRequest(config, {
-      ...modelOf(pinned, bot),
+      ...pick,
       sessionId: session,
       messages: [{ role: "user", content: await wireContent(words, sent) }],
       workspaceInstructions: workspace?.instructions,
@@ -97,7 +96,7 @@ async function built(
     const turn: PreparedTurn = {
       body,
       sent,
-      ...(model ? { model } : {}),
+      ...(pick ? { model: pick.model } : {}),
       settled: (reached) => {
         if (!reached) return void release?.()
         // The chat moved: its list row, the Code screen and sync go by this clock.

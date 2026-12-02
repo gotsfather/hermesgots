@@ -1,5 +1,9 @@
 /**
- * The model a chat sends with, and the one its first send fixes there.
+ * The model a send names, and the one a chat's first send fixes there.
+ *
+ * One answer serves every send path and both places a turn is labelled with the model it ran on:
+ * `pickOf`, the chat's own pick else the bot's default, or nothing where neither can be sent. So a
+ * run body names exactly the model its turn's divider does, and no call site decides for itself.
  *
  * Changing a bot's Default model says what the turns to come run on; a thread or session that has
  * already started keeps what it started on. So the first send writes the model in effect into the
@@ -11,7 +15,6 @@ import type { Conversation, ModelChoice, Profile } from "@/lib/db"
 
 type Chat = Pick<Conversation, "modelChoice" | "main">
 type BotPick = Pick<Profile, "modelChoice">
-type BotName = BotPick & Pick<Profile, "model">
 /** The host's main model as a read of it leaves it: no model until the host names one. */
 export type HostModel = { provider?: string; model?: string } | null | undefined
 
@@ -40,7 +43,7 @@ export function samePick(one?: ModelChoice, other?: ModelChoice) {
 
 /**
  * Whether a pick can be sent at all: both halves, and no provider meaning "whichever fits". The
- * one place that rule is held — `pinOf` and `pickFields` both ask it.
+ * one place that rule is held — `pickOf`, `pinOf` and `pickFields` all ask it.
  */
 function sendable(pick?: Partial<ModelChoice>): pick is ModelChoice {
   return Boolean(pick?.model && pick.provider && pick.provider !== "auto")
@@ -52,23 +55,22 @@ export function pickFields(pick?: Partial<ModelChoice>) {
 }
 
 /**
+ * Which model this send names, if any: the chat's own pick, else the bot's default. Nothing where
+ * neither names one, and nothing for a pick that couldn't be sent — a run names no model rather
+ * than one the request would silently drop, so a turn's label and its run body always agree.
+ */
+export function pickOf(chat: Chat, bot: BotPick): ModelChoice | undefined {
+  const pick = chosenOf(chat.modelChoice) ?? bot.modelChoice
+  return sendable(pick) ? pick : undefined
+}
+
+/**
  * Whether a chat's model is still to be fixed: it holds no pick of its own and isn't Main, whose
  * whole job is to follow the default as it changes. Also the one case where a send may have to ask
  * the host what it runs.
  */
 export function wantsPin(chat: Chat) {
   return !chat.main && !chat.modelChoice
-}
-
-/** The chat's own pick, else the bot's default: the model in effect, before the host is asked. */
-export function pickOf(chat: Chat, bot: BotPick) {
-  return chosenOf(chat.modelChoice) ?? bot.modelChoice
-}
-
-/** The chat's own pick, else the bot's default, else whatever the host runs. */
-export function modelOf(chat: Chat, bot: BotName) {
-  const chosen = pickOf(chat, bot)
-  return { model: chosen?.model ?? bot.model, provider: chosen?.provider }
 }
 
 /**

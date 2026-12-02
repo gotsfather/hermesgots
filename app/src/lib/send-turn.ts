@@ -16,7 +16,7 @@ import { setUploading } from "@/lib/attachments"
 import { carriesPart } from "@/lib/attachment-caps"
 import { HermesError, uploadAttachment, type HermesConfig } from "@/lib/hermes"
 import { botModel, hostChoice, modelInfoFor } from "@/lib/model-info"
-import { pinOf, samePick, storedPick, wantsPin } from "@/lib/model-pick"
+import { pickOf, pinOf, samePick, storedPick, wantsPin } from "@/lib/model-pick"
 import { OPENER_CHARS, oneLine } from "@/lib/words"
 
 /** A turn that never started because an attachment couldn't be saved on the host, naming the file. */
@@ -89,9 +89,11 @@ export async function uploadAttachments(
   return saved
 }
 
-/** A pin this device wrote for a turn, and the one way to take it back. */
+/** A pin this device wrote for a turn, the model that turn names, and the way to take it back. */
 export interface Pin {
   conversation: Conversation
+  /** The model this turn names, if any: the chat's own pick, else the bot's default. */
+  pick?: ModelChoice
   release?: () => Promise<void>
 }
 
@@ -100,15 +102,16 @@ export interface Pin {
  * alone. A chat with a pick of its own — the user's, or one an earlier send pinned — has
  * nothing to fix, and neither has Main, which follows the default for as long as it lives.
  *
- * The pick comes from what this device already holds, so no send waits on the host for a model; a
- * chat neither the bot nor the last host read names a model for is asked about after its turn
- * runs (`pinFromHost`). Answers the conversation to send with and the way to take the pin back: a
- * pin belongs to a turn that reached Hermes, so every window that can leave the turn unsent
- * releases it.
+ * Answers the conversation to send with, the model that send names (`pickOf`, asked once here so
+ * every send path and every turn's label take one answer), and the way to take the pin back: a pin
+ * belongs to a turn that reached Hermes, so every window that can leave the turn unsent releases
+ * it. The pick comes from what this device already holds, so no send waits on the host for a model;
+ * a chat neither the bot nor the last host read names a model for is asked about after its turn
+ * runs (`pinFromHost`).
  */
 export async function pinModel(conversation: Conversation, profile: Profile): Promise<Pin> {
   const pin = pinOf(conversation, botModel(profile))
-  if (!pin) return { conversation }
+  if (!pin) return { conversation, pick: pickOf(conversation, profile) }
   const kept = await db.transaction("rw", db.conversations, async () => {
     const row = await db.conversations.get(conversation.id)
     // A sync that landed meanwhile may have settled the chat: the pick it brought is the one to
@@ -117,9 +120,11 @@ export async function pinModel(conversation: Conversation, profile: Profile): Pr
     await updateConversation(conversation.id, { modelChoice: pin })
     return pin
   })
-  if (!kept) return { conversation }
+  if (!kept) return { conversation, pick: pickOf(conversation, profile) }
+  const settled = { ...conversation, modelChoice: kept }
   return {
-    conversation: { ...conversation, modelChoice: kept },
+    conversation: settled,
+    pick: pickOf(settled, profile),
     // Only the pick this call wrote is this call's to take back.
     release: () => unpin(conversation.id, samePick(kept, pin) ? pin : undefined),
   }
