@@ -677,22 +677,24 @@ function live(turn: Turn, event: RunEvent, now?: number, showReminders = false):
     return { ...rest, parts: [...parts, { kind: "tools", calls: [call] }] }
   }
   if (event.event === "tool.completed" && (event.tool_call_id || event.tool)) {
-    // A call the progress reminder refused never ran: the note its result carries is the host
-    // talking to the model, so the card goes rather than spending the run showing machinery
-    // (`progress-reminder.ts`, ADR 0068). Matched by id, else the newest call of that tool. Behind
-    // the developer switch the note comes back as a row of its own, where the call was.
+    // A run's `tool.completed` carries no call id (`hermes.ts`), so a completion — a refusal's note
+    // too — is matched the way the current screen matches it: by id, else the oldest call of its tool
+    // that has no result yet. A call the progress reminder refused never ran: the note its result
+    // carries is the host talking to the model, so the card goes rather than spending the run showing
+    // machinery (`progress-reminder.ts`, ADR 0068); behind the developer switch the note comes back as
+    // a row of its own, where the call was. A preview that says nothing is the served turn's empty
+    // one, so the result an answer already wrote is kept rather than emptied, and a preview that says
+    // something is the host's own result and wins.
     const note = progressReminderNote(event.preview)
     const pick = (one: ToolCall) =>
-      event.tool_call_id ? one.id === event.tool_call_id : one.name === event.tool
+      event.tool_call_id
+        ? one.id === event.tool_call_id
+        : one.result === undefined && one.name === event.tool
     if (note !== undefined)
       return showReminders ? remindInstead(turn, pick, note) : dropCall(turn, pick)
-    if (!event.tool_call_id) return turn
-    // A completion says only that the call ended: its preview is empty on the served turn, so the
-    // result an answer already wrote is kept rather than emptied — what `chat.ts`'s `onTool` guards
-    // too. A preview that says something is the host's own result and wins.
     return patchCall(
       turn,
-      (one) => one.id === event.tool_call_id,
+      pick,
       (one) => ({
         result: event.preview || one.result || "",
         ...(at !== undefined ? { endedAt: at } : {}),
