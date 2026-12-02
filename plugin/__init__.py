@@ -26,6 +26,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from urllib.parse import quote
 
 from . import (
+    clarify_answers,
     afk,
     alerts,
     answers,
@@ -372,6 +373,11 @@ def _enabled_body(body: Any) -> Any:
     return (body["enabled"],)
 
 
+CLARIFY_ANSWERS_FEATURES: Tuple[Tuple[str, Callable[[], Optional[str]]], ...] = (
+    ("clarify_answers", clarify_answers.available),
+)
+
+
 def _advertised(features: Tuple[Tuple[str, Callable[[], Optional[str]]], ...]) -> List[str]:
     """The feature names one family offers, every gate answered in a single worker thread.
 
@@ -496,6 +502,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     sessions.adapter = adapter
     # Approvals that end without an answer leave the run looking stuck; see approvals.py.
     approvals.adapter = adapter
+    # A question call's answers, given to Hermes as each prompt opens; see clarify_answers.py.
+    clarify_answers.adapter = adapter
     # The API server's agents can't ask questions on their own; see clarify.py.
     asks = clarify.wire(adapter)
     # Hermes defers todo_list behind tool_search, where the agent can't always find it; see todos.py.
@@ -516,6 +524,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         home = Path(get_hermes_home())
         approvals.loop = asyncio.get_running_loop()
+        clarify_answers.loop = asyncio.get_running_loop()
         try:
             # A restart can leave projects mid-clone.
             await asyncio.to_thread(clones.resume, home)
@@ -665,6 +674,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # authority that owns it; a host with either missing offers no card at all, rather than an
         # empty one that reads as "nothing is waiting" (pending.available says which moved).
         pending_features = await asyncio.to_thread(_advertised, pending.FEATURES)
+        # A question call's answers held here and given as each prompt opens (clarify_answers.py):
+        # advertised only where the run's own projection says which question it asks.
+        answers_features = await asyncio.to_thread(_advertised, CLARIFY_ANSWERS_FEATURES)
         # The Host's own rooms, reached through its own RPC surface (rooms.py): advertised only where
         # the dispatcher or the gateway client answers AND the Host reports its room driver running,
         # since a room taken by a Host that can't work it is worse than a row that isn't there
@@ -790,6 +802,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # discarded from it — the TUI's `/discard`, which the app otherwise needs the
                     # terminal for.
                     *pending_features,
+                    *answers_features,
                     "dictation",
                     # A bot's dictation log: the durable copy of the words a take landed, with the
                     # totals its Dictation screen counts (dictations.py, ADR 0060).
@@ -3292,6 +3305,33 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             {"object": "gots.clarify_response", "run_id": run_id, "clarify_id": clarify_id, "resolved": True}
         )
 
+    async def hold_answers(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        clarify_answers.loop = asyncio.get_running_loop()
+        try:
+            answers = clarify_answers.clean(body.get("answers"))
+            held = clarify_answers.hold(
+                request.match_info["run_id"],
+                answers,
+                _request_profile(),
+                request.headers.get("Authorization"),
+                store_path(),
+            )
+        except clarify_answers.HoldError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response(held, status=202)
+
+    async def read_answers(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        return web.json_response(clarify_answers.state(request.match_info["run_id"]))
+
     async def upload_attachment(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -3547,6 +3587,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # A reply typed in the tray: the same kind of link, redeemed only as a reply.
     app.router.add_post(f"{PREFIX}/push/reply/{{token}}", push_reply)
     app.router.add_post(f"{PREFIX}/runs/{{run_id}}/clarify", answer_clarify)
+    app.router.add_post(f"{PREFIX}/runs/{{run_id}}/answers", hold_answers)
+    app.router.add_get(f"{PREFIX}/runs/{{run_id}}/answers", read_answers)
     async def get_speech(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -5137,6 +5179,12 @@ def register(ctx) -> None:
         register_hook("pre_approval_request", events.on_approval_request)
         register_hook("post_approval_response", events.on_approval)
         register_hook("post_approval_response", approvals.settled)
+        # A prompt opening wakes the held answers at once; a Hermes without the hook is read on a
+        # short timer instead (clarify_answers.py).
+        try:
+            register_hook("on_session_prompt", clarify_answers.on_prompt)
+        except Exception:
+            logger.debug("gots: this Hermes has no on_session_prompt hook", exc_info=True)
         register_hook("on_session_end", events.on_turn_end)
         # The run is over, so a queued message can go now rather than at the next tick.
         register_hook("on_session_end", lambda **_kwargs: outbox.wake())

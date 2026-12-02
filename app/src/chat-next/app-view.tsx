@@ -22,6 +22,8 @@ import { PointChips } from "@/components/chat/canvas-points"
 import { MessageItem, SentAttachments } from "@/components/chat/message-item"
 import { FollowAfterApproval, FollowOnSend } from "@/components/chat/follow"
 import { useFirstRows } from "@/components/chat/first-rows"
+import { HOST_WORK_MS } from "@/lib/freshness"
+import { usePoll } from "@/lib/poll"
 import { Compacted, ModelChange } from "@/components/chat/model-change"
 import { QuestionCard } from "@/components/chat/question-card"
 import { AskAgainContext } from "@/components/chat/session-cards"
@@ -532,6 +534,9 @@ const drawnFor = (waiting: QuestionWait, questions?: ClarifyQuestion[]): Clarify
  * Other. The cards read a message, so the wait is dressed as the reply it interrupts, and an answer
  * goes where chat-next sends it rather than through the old engine.
  */
+/** What the card says when the plugin holds no answers for the run it was handed them for. */
+const HANDED_LOST = "Your answers stopped going in. Answer the rest here."
+
 export function AppPrompt({
   waiting,
   questions: read,
@@ -540,7 +545,23 @@ export function AppPrompt({
   held,
   taken,
   onTaken,
+  handOver,
+  readHanded,
 }: PromptProps) {
+  // While the plugin holds the call's answers, its own account says whether it still does: a hold it
+  // let go hands the card back to the reader with its reason, and a host restarted since holds none.
+  const [stopped, setStopped] = useState<{ reason: string }>()
+  usePoll(
+    async (signal) => {
+      const account = await readHanded?.(signal)
+      if (!account || signal.aborted) return
+      if (account.state === "stopped" || account.state === "none")
+        setStopped({ reason: account.reason ?? HANDED_LOST })
+    },
+    HOST_WORK_MS,
+    [],
+    { active: Boolean(taken?.handed && readHanded), immediate: false },
+  )
   const message = useMemo((): Message => {
     const base = {
       id: `prompt-${waiting.promptId}`,
@@ -596,6 +617,8 @@ export function AppPrompt({
       taken={taken}
       onTaken={onTaken}
       onAnswer={(answers) => answer(clarifyWire(answers[askedId] ?? null))}
+      onHandOver={handOver}
+      stopped={stopped}
     />
   )
 }

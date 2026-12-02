@@ -15,6 +15,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { answerClarify } from "@/lib/chat"
+import { clarifyWire } from "@/lib/clarify"
 import {
   answerOf,
   NOTHING_PICKED,
@@ -25,6 +26,7 @@ import {
 import { prefersReducedMotion } from "@/lib/media"
 import type { ClarifyAnswers, ClarifyQuestion, Message } from "@/lib/db"
 import { useRefusal } from "@/lib/use-refusal"
+import type { HeldAnswer } from "@/chat-next/api"
 import { cn } from "@/lib/utils"
 
 const OTHER = "\u0000other"
@@ -178,6 +180,11 @@ const HALF_SCREEN = "max-h-[50dvh]"
  * has already taken. Sending commits the form: the card answers the asked question, then each one
  * the host asks after it, with no tap, never while `held`. A refusal ends that and leaves the form
  * filled on the asked page.
+ *
+ * `onHandOver` is the better road where the screen has it: Send gives the plugin every answer from
+ * the asked question on, and the plugin gives each to the host the moment its prompt opens, whether
+ * or not this card is drawn (`plugin/clarify_answers.py`). The card then waits; `stopped` is the
+ * plugin's word that it let the answers go, which hands the card back to the reader on the asked page.
  */
 export function QuestionCard({
   message,
@@ -186,6 +193,8 @@ export function QuestionCard({
   held = false,
   taken,
   onTaken,
+  onHandOver,
+  stopped,
   onAnswer = (answers) => answerClarify(message, answers),
 }: {
   message: Message
@@ -199,6 +208,10 @@ export function QuestionCard({
   taken?: TakenForm
   /** Where the form taken goes, so a card drawn again answers the rest from it; undefined on a refusal. */
   onTaken?: (taken: TakenForm | undefined) => void
+  /** Gives the plugin the call's answers from the asked question on; rejects in its own words. */
+  onHandOver?: (answers: HeldAnswer[]) => Promise<void>
+  /** Why the plugin let the handed answers go: a new object each time it says so. */
+  stopped?: { reason: string }
   /** Where the answers go; the chat's own engine unless the screen drawing the card answers itself. */
   onAnswer?: (answers: ClarifyAnswers) => Promise<void>
 }) {
@@ -216,6 +229,9 @@ export function QuestionCard({
   const [committed, setCommitted] = useState<PickedForm | null>(owed?.form ?? null)
   /** The asked question the committed form last answered, so no question is answered twice. */
   const sentFor = useRef<string>(owed?.answeredPrompt)
+  const handOver = oneAtATime && paged ? onHandOver : undefined
+  /** The plugin holds the committed form's answers: the card waits on it and sends nothing itself. */
+  const handed = useRef(Boolean(handOver && owed?.handed))
   const pending = sending || held || committed !== null
   const [page, setPage] = useState(oneAtATime ? askedPage : 0)
   const card = useRef<HTMLDivElement>(null)
@@ -341,6 +357,7 @@ export function QuestionCard({
   // Lets the form go: the card comes back to the reader, on the page the host asks.
   const release = () => {
     setCommitted(null)
+    handed.current = false
     // The reader gives this one again: the question is theirs while the card stays on it.
     sentFor.current = undefined
     onTaken?.(undefined)
@@ -359,7 +376,27 @@ export function QuestionCard({
     release()
   }
 
+  // Every answer from the asked question on, in order, as the plugin gives them to the host.
+  const handOff = async (form: PickedForm) => {
+    if (!handOver) return
+    handed.current = true
+    setCommitted(form)
+    onTaken?.({ form, handed: true })
+    const held = questions.slice(askedPage).map((one) => ({
+      question: one.question,
+      answer: clarifyWire(answerOf(one, form[one.id] ?? NOTHING_PICKED)),
+    }))
+    setPending(true)
+    try {
+      if (await refusal.write("send your answers", () => handOver(held))) return
+    } finally {
+      setPending(false)
+    }
+    release()
+  }
+
   const commit = (form: PickedForm) => {
+    if (handOver) return void handOff(form)
     if (!oneAtATime)
       return void send(
         Object.fromEntries(questions.map((one) => [one.id, answerOf(one, form[one.id] ?? NOTHING_PICKED)])),
@@ -372,11 +409,21 @@ export function QuestionCard({
   // the commit, since the reader already gave it. A question the form has no page for is the
   // reader's own to give — a call whose ask was read differently is never skipped in their name.
   useEffect(() => {
-    if (!committed || !askedId || held || sending || !oneAtATime) return
+    if (!committed || !askedId || held || sending || !oneAtATime || handed.current) return
     if (sentFor.current === askedId) return
     if (!(askedId in committed)) return release()
     void answerAsked(committed)
   })
+
+  // The plugin let the answers go — a question the form didn't have, a refusal, a run that ended:
+  // the card is the reader's again, on the page the host asks, saying why.
+  useEffect(() => {
+    if (!stopped || !handed.current) return
+    release()
+    refusal.refuse({ ok: false, said: stopped.reason })
+    // Only a new word from the plugin moves the card.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stopped])
 
   const onChange = (id: string) => (next: Picked) => setPicked((all) => ({ ...all, [id]: next }))
 
