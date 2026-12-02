@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import {
   ArchiveXIcon,
   CheckIcon,
@@ -15,30 +15,21 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { ItemRow, pinnedLine } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
-import { NewSessionPopup, type SessionTarget } from "@/components/new-session"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  projectKey,
-  startBlocked,
-  useCloseReports,
-  useProjectSessions,
-  useSessionFollowUps,
-} from "@/lib/code"
+import { projectKey, useCloseReports, useProjectSessions, useSessionFollowUps } from "@/lib/code"
 import { connectionKey } from "@/lib/connection"
-import { createConversation, type Conversation, type Profile } from "@/lib/db"
+import { type Conversation, type Profile } from "@/lib/db"
 import { useDraft } from "@/lib/drafts"
 import { formatDate, formatRelative } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
 import { useXLarge } from "@/lib/media"
 import { useAnyChange } from "@/lib/live"
-import { useNav } from "@/lib/nav"
 import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
 import { readProjects, useAllProjects } from "@/lib/projects"
 import { quietly } from "@/lib/report"
-import { createSignal } from "@/lib/store"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { Chip, ChipRow } from "@/components/chip"
@@ -65,10 +56,6 @@ import { PAGE_BODY } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 
 const DAY_MS = 86_400_000
-const LAST_PROJECT = "gots:last-session-project"
-
-/** Asks the list to open the New session sheet, from the empty pane beside it. */
-const newSessionAsked = createSignal()
 
 /**
  * Code: every coding session across projects and bots. Beside the list (see `useCodePane`) this
@@ -86,6 +73,7 @@ export function CodePage() {
  */
 function OpenLastSession() {
   const listed = useProjectSessions(undefined, { tails: false })
+  const navigate = useNavigate()
   if (!listed) return null
   // Open sessions newest first, then closed ones, so a resolved session opens only when it's all
   // there is.
@@ -106,7 +94,7 @@ function OpenLastSession() {
         <CodeXmlIcon className="size-8" aria-hidden />
       </span>
       <h2 className="text-lg font-semibold tracking-tight">No sessions yet</h2>
-      <Button size="lg" className="h-12 rounded-full px-5" onClick={() => newSessionAsked.notify()}>
+      <Button size="lg" className="h-12 rounded-full px-5" onClick={() => navigate("/code/new")}>
         <PlusIcon /> New session
       </Button>
     </div>
@@ -140,7 +128,6 @@ const byActivity = (a: Row, b: Row) => lastActivityAt(b.c) - lastActivityAt(a.c)
 
 function CodeList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
-  const { root } = useNav()
   const listed = useProjectSessions()
   const live = useAllLiveRuns()
   const subagents = useLiveSubagents()
@@ -153,7 +140,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
   const wide = useXLarge()
   const [filter, setFilter] = useState<CodeFilter>("all")
-  const [starting, setStarting] = useState(false)
 
   const sessions = listed?.sessions
   const profiles = listed?.profiles
@@ -262,38 +248,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
     )
     return filterByFuzzy(ordered, query, (r) => [r.c.title, r.project?.name, r.c.worktree?.branch])
   }, [rows, filter, query])
-
-  const targets: SessionTarget[] = [...projects.entries()]
-    // A project with no repository has nowhere for a session to work, so it isn't offered.
-    .filter(([, { project }]) => !project.archived && project.folders.some((f) => f.git))
-    .map(([key, { profile, project }]) => ({
-      key,
-      profile,
-      project,
-      blocked: profile.apiKey ? startBlocked(project) : "No API key",
-    }))
-    .sort((a, b) => a.project.name.localeCompare(b.project.name))
-  const initial = inProject ? filter.project : lastProject()
-
-  useEffect(() => newSessionAsked.subscribe(() => setStarting(true)), [])
-
-  const start = async ({ key, profile, project }: SessionTarget) => {
-    const conversation = await createConversation(profile.id, {
-      title: "Draft session",
-      projectId: project.id,
-    })
-    try {
-      localStorage.setItem(LAST_PROJECT, key)
-    } catch {
-      // Storage can be blocked; the first project is the fallback.
-    }
-    setStarting(false)
-    // So the new session can name its repos at once. Beside a session, it takes that one's place.
-    navigate(`/c/${conversation.id}`, {
-      replace: Boolean(pane?.open),
-      state: { project, code: true },
-    })
-  }
 
   const draw = (row: Row) => (
     <li key={row.c.id}>
@@ -416,31 +370,12 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         searchable={!wide}
         query={query}
         onQueryChange={setQuery}
-        onNew={() => setStarting(true)}
+        onNew={() => navigate("/code/new")}
         newLabel="New session"
         searchLabel="Search sessions"
       />
-      <NewSessionPopup
-        open={starting}
-        onOpenChange={setStarting}
-        targets={targets}
-        initial={initial}
-        onStart={start}
-        onNewProject={() => {
-          setStarting(false)
-          root("/projects")
-        }}
-      />
     </div>
   )
-}
-
-function lastProject() {
-  try {
-    return localStorage.getItem(LAST_PROJECT) ?? undefined
-  } catch {
-    return undefined
-  }
 }
 
 const names = new Intl.ListFormat(undefined, { type: "conjunction" })

@@ -76,6 +76,9 @@ export function useCodePane(): FeaturePane | undefined {
   )
   if (!split) return undefined
   if (matchPath("/code", pathname)) return { open: true }
+  // New session is Code's own item pane too: its start screen stands where a session would, so the
+  // list stays beside it rather than reading `new` as a session id.
+  if (matchPath("/code/new", pathname)) return { open: true }
   if (!chat) return undefined
   const found = read?.chat === chat ? read.found : undefined
   const hint = Boolean((state as { code?: boolean } | null)?.code)

@@ -4,16 +4,19 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Conversation } from "@/lib/db"
 import { CodePage } from "@/routes/code"
 import {
+  Path,
   botProfile,
+  click,
   findAll,
   find,
   json,
   mount,
+  path,
   seedSettings,
   until,
 } from "./component-kit.tsx"
@@ -101,6 +104,31 @@ test("the pills are All, AFK, Resolved, Discarded, then a project each, and put-
         async () => rows().length === 1 && rows()[0].includes("Session gone"),
         "Discarded",
       )
+    },
+  )
+})
+
+test("the foot's + lands the address New session is drawn at", async () => {
+  await seedSettings({ developer: true, activeProfileId: bot.id })
+  await db.profiles.clear()
+  await db.profiles.put(bot)
+  await db.messages.clear()
+  await db.conversations.clear()
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/code"]}>
+      <Path />
+      <Routes>
+        <Route path="/code" element={<CodePage />} />
+        <Route path="/code/new" element={<p data-start-screen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      const foot = () => find('[data-slot="list-foot"] button[aria-label="New session"]')
+      await until(async () => Boolean(foot()), "the foot's +")
+      await click(foot())
+      await until(async () => Boolean(find("[data-start-screen]")), "the start screen")
+      assert.equal(path(), "/code/new", "the address the press lands")
     },
   )
 })
