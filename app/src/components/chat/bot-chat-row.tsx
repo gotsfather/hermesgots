@@ -4,8 +4,7 @@
  * Code's list marks its own.
  *
  * The row carries the bot it belongs to — `row.bot` — rather than being handed one, since a list may
- * draw rows of many bots: that bot is whose the row says it is, and the identity it wears on the
- * corner.
+ * draw rows of many bots.
  *
  * The row is drawn as Code's rows and a routine run's are: the disc carries what the row *is* — a
  * chat's bubble, Main's home glyph, a routine's clock — and the bot's face stands on the corner, so a
@@ -97,8 +96,7 @@ export function BotChatRow({
           <RoomFaces shown={row.room.shown} more={row.room.more} label={row.room.names} />
         ) : undefined
       }
-      // The face stands on the corner whatever the disc carries, so a quiet row says whose it is as
-      // plainly as one that is working; a room's corner stays bare, since it is nobody's one bot.
+      // A room has no one bot to stand on the corner, so its corner stays bare.
       botId={row.room ? undefined : row.bot.botId}
       botName={row.botLabel}
       tone={row.room ? undefined : row.needs ? "warning" : "muted"}
