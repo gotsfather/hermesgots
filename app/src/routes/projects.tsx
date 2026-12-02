@@ -5,24 +5,39 @@ import { Navigate } from "react-router"
 
 import { HOST_WORK_MS, LIST_MS, SAFETY_MS } from "@/lib/freshness"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { ItemGroup } from "@/components/item-list"
+import { Chip, ChipRow } from "@/components/chip"
 import { NewProjectPopup } from "@/components/new-project"
 import { ProjectRowItem } from "@/components/project-row"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { connectionKey } from "@/lib/connection"
-import { listEnabledProfiles } from "@/lib/db"
+import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
 import { usePluginFeatureByServer } from "@/lib/features"
 import type { HermesConfig } from "@/lib/hermes"
 import { COLUMN, HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
 import { useAllLive, useAnyChange } from "@/lib/live"
 import { itemToOpen, useProjectsPane, type FeaturePane } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
-import { orderProjects, rowsOf } from "@/lib/project-list"
+import {
+  emptyProjects,
+  filterProjectRows,
+  orderProjects,
+  PROJECT_FILTERS,
+  rowsOf,
+} from "@/lib/project-list"
 import { makingProject, syncProjects, useProjectsCopy } from "@/lib/projects"
+import { quietly } from "@/lib/report"
 import { createSignal, createStore } from "@/lib/store"
 import { tell } from "@/lib/tell"
+import { useChatFilter } from "@/lib/use-chat-filter"
 import { cn } from "@/lib/utils"
+
+/**
+ * The list's own address, which is the key its pill is kept under: the filter map holds one pill per
+ * list (`chatFilters` in `db.ts`), and a list's address is a key no profile id can be — an id never
+ * holds a `/`. The same rule `routes/chats.tsx` keeps with `CHATS_PATH`.
+ */
+const PROJECTS_PATH = "/projects"
 
 /** Asks the list to open the New project sheet, from the empty pane beside it. */
 const newProjectAsked = createSignal()
@@ -83,6 +98,8 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const features = usePluginFeatureByServer(servers, "projects")
   const streaming = useAllLive(profiles)
   const changes = useAnyChange("projects")
+  // The pill this device keeps for this list, read against the two pills the list actually holds.
+  const filter = useChatFilter(PROJECTS_PATH, PROJECT_FILTERS)
 
   usePoll(refresh, streaming ? SAFETY_MS : LIST_MS, [], { immediate: false })
 
@@ -90,8 +107,8 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     () => (profiles ? orderProjects(rowsOf(profiles, lists)) : []),
     [profiles, lists],
   )
-  const rows = all.filter((row) => !row.project.archived)
-  const archived = all.filter((row) => row.project.archived)
+  // One flat band, narrowed by the pill alone: no group folds the archived projects away.
+  const shown = filterProjectRows(all, filter)
   const cloning = all.some((row) => makingProject(row.project))
   usePoll(() => setTick((n) => n + 1), HOST_WORK_MS, [], {
     active: Boolean(cloning && !streaming),
@@ -123,10 +140,11 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const [creating, setCreating] = useState(false)
 
   // The detail pane opens the one opened last, else the top one; it waits for the first list.
-  // Everything that opens counts, a failed project's page included: only one still cloning has none.
+  // Everything that opens counts — an archived project's page too, since its row is still one the
+  // reader can tap — and only one still cloning has none.
   const keys =
     profiles && lists.size > 0
-      ? rows
+      ? all
           .filter((row) => row.project.status !== "cloning")
           .map((row) => `${row.profile.id}/${row.project.id}`)
       : undefined
@@ -159,6 +177,23 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
             {loading ? <Spinner /> : <RefreshCwIcon />}
           </Button>
         }
+        // The pills stand pinned under the bar, as Code's list draws them: All, and the one pill that
+        // reaches what the reader put away.
+        below={
+          <ChipRow label="Filter projects">
+            {PROJECT_FILTERS.map(({ key, label }) => (
+              <Chip
+                key={key}
+                active={filter === key}
+                onClick={() =>
+                  void saveChatFilter(PROJECTS_PATH, key).catch(quietly("Saving the filter"))
+                }
+              >
+                {label}
+              </Chip>
+            ))}
+          </ChipRow>
+        }
       />
 
       <div
@@ -168,26 +203,17 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
             <Spinner className="size-4" /> Loading projects…
           </p>
-        ) : rows.length > 0 ? (
-          <ul className="flex flex-col">
-            {rows.map((row) => (
+        ) : shown.length > 0 ? (
+          <ul data-slot="project-rows" className="flex flex-col">
+            {shown.map((row) => (
               <li key={row.key}>
                 <ProjectRowItem row={row} now={now} pane={pane} onChanged={refresh} />
               </li>
             ))}
           </ul>
         ) : lists.size > 0 ? (
-          <p className="px-1 text-sm text-muted-foreground">No projects yet.</p>
+          <p className="px-1 text-sm text-muted-foreground">{emptyProjects(filter)}</p>
         ) : null}
-        {archived.length > 0 && (
-          <ItemGroup group={{ key: "closed", label: "Archived", items: archived, folded: true }}>
-            {archived.map((row) => (
-              <li key={row.key}>
-                <ProjectRowItem row={row} now={now} pane={pane} onChanged={refresh} />
-              </li>
-            ))}
-          </ItemGroup>
-        )}
       </div>
 
       {withPlugin.length > 0 && (

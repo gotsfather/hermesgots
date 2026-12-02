@@ -37,6 +37,13 @@ export type BotSort = "recent" | "waiting" | "name" | "added"
 
 export type LibrarySort = "date" | "name"
 
+/**
+ * A pill a list may keep on this device: a chat list's own keys, and the pills Code's list holds
+ * beside them (`afk`, `resolved`, `discarded`). The map is one bag of words per list address, read
+ * back only against the pills that list draws, so a key another list knows is no pill here.
+ */
+export type KeptPill = ChatFilter | "afk" | "resolved" | "discarded"
+
 export interface Settings {
   id: "settings"
   /** A message sent while a reply runs steers it, instead of waiting in the queue. */
@@ -126,14 +133,15 @@ export interface Settings {
   librarySort?: LibrarySort
   librarySortDir?: SortDir
   /**
-   * The pill each bot's list narrows its rows by, as `chat-list.ts`'s own key, keyed by `Profile.id`;
-   * a bot with no entry is All. Local, like the sorts beside it: a filter is how this device is being
-   * read, not a fact about the account (ADR 0145). Per bot, because a pill pressed in one list says
-   * nothing about another — and on the settings row rather than in a record of its own because sync
-   * carries an appearance record named by hand from `APPEARANCE_FIELDS`, so nothing else on this row
-   * can reach another device.
+   * The pill each list narrows its rows by, as that list's own key — a bot's id, or the list's own
+   * address (`/chat`, `/code`, `/projects`) — with a key that has no entry reading as the list's first
+   * pill. Local, like the sorts beside it: a filter is how this device is being read, not a fact about
+   * the account (ADR 0145). Per list, because a pill pressed in one list says nothing about another —
+   * and on the settings row rather than in a record of its own because sync carries an appearance
+   * record named by hand from `APPEARANCE_FIELDS`, so nothing else on this row can reach another
+   * device.
    */
-  chatFilters?: Record<string, ChatFilter>
+  chatFilters?: Record<string, KeptPill>
   /**
    * The bot each section's own picker last picked (Research, Meetings, Canvas), keyed by `BotSection`; a
    * section with no entry, or whose bot is gone or turned off, opens on the first bot its picker
@@ -2220,22 +2228,23 @@ export async function bumpClock(field: SettingsClock, at: number) {
   })
 }
 
-/** The pill this device keeps for one bot's list, or undefined where it has never pressed one. */
-export async function chatFilterOf(profileId: string) {
+/** The pill this device keeps for one list, or undefined where it has never pressed one. */
+export async function chatFilterOf(key: string) {
   const { chatFilters = {} } = await getSettings()
-  return chatFilters[profileId]
+  return chatFilters[key]
 }
 
 /**
- * Keeps the pill pressed in one bot's list, and only that bot's: the map is read and put back inside
- * one transaction, so two lists pressed at the same moment cannot lose each other's entry. A filter is
- * this device's reading of a list, never a fact about the account, so nothing here is named in sync's
- * `settings` document (ADR 0145).
+ * Keeps the pill pressed in one list, and only that list's: the map is read and put back inside one
+ * transaction, so two lists pressed at the same moment cannot lose each other's entry. `key` is the
+ * list's own address — a bot's id, or `/chat`, `/code`, `/projects` — and what is stored there is only
+ * ever read back against the pills that list draws. A filter is this device's reading of a list, never
+ * a fact about the account, so nothing here is named in sync's `settings` document (ADR 0145).
  */
-export async function saveChatFilter(profileId: string, filter: ChatFilter) {
+export async function saveChatFilter(key: string, filter: KeptPill) {
   await db.transaction("rw", db.settings, async () => {
     const { chatFilters = {} } = await getSettings()
-    await saveSettings({ chatFilters: { ...chatFilters, [profileId]: filter } })
+    await saveSettings({ chatFilters: { ...chatFilters, [key]: filter } })
   })
 }
 

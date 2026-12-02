@@ -1,0 +1,211 @@
+/**
+ * The Projects list as the app's third list (G2, G3): one flat band of rows — the pins in the order
+ * they were made, the oldest on top, then the most recently active — under two pills, All and
+ * Archived, where Archived is the only pill that draws a project the reader put away. The pill a
+ * device pressed is the pill it opens on, read against the pills the list actually offers.
+ *
+ * The device is seeded with its kept copy of the projects (`hostCache`, as `test-projects-cache`
+ * writes one) and every host refused, so the band is read from what this device holds and the pills
+ * are the screen's own. A pill writes through `saveChatFilter` to the settings row the app really
+ * reads, so mounting the page again reads the pill it was left on.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { act } from "react"
+import { MemoryRouter } from "react-router"
+
+import { connectionKey } from "@/lib/connection"
+import { db, type Profile } from "@/lib/db"
+import type { HermesProject } from "@/lib/hermes"
+import { ProjectsPage } from "@/routes/projects"
+
+import {
+  botProfile,
+  findAll,
+  json,
+  mount,
+  seedSettings,
+  text,
+  until,
+  wordsOf,
+} from "./component-kit.tsx"
+
+const AT = 1_790_000_000_000
+const HOUR = 3_600_000
+const KEPT = "/projects"
+
+/** Where a connection's projects are kept on the device: the connection, then the route. */
+const keptKey = (profile: { baseUrl: string; apiKey: string }) =>
+  `${connectionKey(profile)}\nprojects`
+
+/** One ready project as the plugin hands it over, with its one repo. */
+function project(id: string, name: string, patch: Partial<HermesProject> = {}): HermesProject {
+  return {
+    id,
+    name,
+    description: null,
+    createdAt: AT,
+    status: "ready",
+    archived: false,
+    folders: [
+      { path: `/hermes/projects/${id}`, label: id, git: true, repo: `gots/${id}`, branch: null },
+    ],
+    ...patch,
+  }
+}
+
+/** A device holding this bot, with no pill pressed and this copy of its projects. */
+async function seedDevice(bot: Profile, projects: HermesProject[], pill?: string) {
+  await seedSettings({
+    developer: true,
+    activeProfileId: bot.id,
+    ...(pill ? { chatFilters: { [KEPT]: pill } } : {}),
+  })
+  await db.profiles.clear()
+  await db.profiles.put(bot)
+  await db.conversations.clear()
+  await db.messages.clear()
+  await db.hostCache.clear()
+  await db.hostCache.put({ key: keptKey(bot), value: projects })
+}
+
+/** Every request refused: this device's copy is all the band has to draw from. */
+function refuseAll() {
+  globalThis.fetch = (async () =>
+    json({ error: { message: "The host is away." } }, 503)) as unknown as typeof fetch
+}
+
+const listScreen = () => (
+  <MemoryRouter>
+    <ProjectsPage />
+  </MemoryRouter>
+)
+
+/** The band's rows, in the order they stand. */
+const rows = () => findAll("[data-slot=project-rows] li").map((li) => wordsOf(li))
+
+/** A pill by the word it wears. */
+const pill = (name: string) =>
+  findAll('[aria-label="Filter projects"] button').find((b) => b.textContent === name)!
+
+/** Presses a pill, letting its write and the live query that reads it land. */
+const press = (name: string) =>
+  act(async () => {
+    pill(name).click()
+  })
+
+test("Projects is one flat band, the oldest pin on top, under two pills", async () => {
+  const bot = botProfile("projects-band", { id: "bot-band", name: "Bander" })
+  await seedDevice(bot, [
+    project("pin-first", "Pinned oldest", {
+      pinnedAt: AT - 10 * HOUR,
+      lastActiveAt: AT - 90 * HOUR,
+    }),
+    project("pin-later", "Pinned newest", { pinnedAt: AT - HOUR, lastActiveAt: AT }),
+    project("busy", "Worked on recently", { lastActiveAt: AT - 2 * HOUR }),
+    project("quiet", "Quiet for days", { lastActiveAt: AT - 50 * HOUR }),
+    project("put-away", "Set aside", { archived: true, pinnedAt: AT - 100 * HOUR }),
+  ])
+  refuseAll()
+
+  await mount(listScreen(), async () => {
+    await until(async () => rows().length === 4, "the four live rows in one band")
+
+    assert.ok(rows()[0].includes("Pinned oldest"), "the oldest pin stands on top")
+    assert.ok(rows()[1].includes("Pinned newest"), "then the pin made after it")
+    assert.ok(
+      rows()[2].includes("Worked on recently"),
+      "and the live rows by how recently they moved",
+    )
+    assert.ok(rows()[3].includes("Quiet for days"))
+    assert.equal(
+      findAll('[data-slot="project-rows"]').length,
+      1,
+      "one list holds every row, rather than a group per state",
+    )
+    assert.equal(
+      findAll('section[aria-label="Archived"]').length,
+      0,
+      "no Archived group folds a row away",
+    )
+    assert.equal(findAll("h2").length, 0, "and no heading groups a row")
+    assert.deepEqual(
+      findAll('[aria-label="Filter projects"] button').map((b) => b.textContent),
+      ["All", "Archived"],
+      "the two pills stand under the bar",
+    )
+  })
+})
+
+test("All hides an archived project, and Archived alone draws it", async () => {
+  const bot = botProfile("projects-pill", { id: "bot-pill", name: "Piller" })
+  await seedDevice(bot, [
+    project("live", "The live project", { lastActiveAt: AT }),
+    project("archived", "The put-away project", { archived: true, lastActiveAt: AT - HOUR }),
+  ])
+  refuseAll()
+
+  await mount(listScreen(), async () => {
+    await until(async () => rows().length === 1, "the live project alone under All")
+    assert.ok(rows()[0].includes("The live project"))
+    assert.ok(!text().includes("The put-away project"), "All drops what the reader archived")
+
+    await press("Archived")
+    await until(
+      async () => rows().length === 1 && rows()[0].includes("The put-away project"),
+      "Archived",
+    )
+    assert.ok(!text().includes("The live project"), "and Archived keeps only what was set aside")
+
+    await press("All")
+    await until(
+      async () => rows().length === 1 && rows()[0].includes("The live project"),
+      "All again",
+    )
+  })
+})
+
+test("the pill this device pressed is the pill it opens on, and one it does not offer reads as All", async () => {
+  const bot = botProfile("projects-kept-pill", { id: "bot-kept-pill", name: "Kept Pill" })
+  await seedDevice(bot, [
+    project("live", "The live project", { lastActiveAt: AT }),
+    project("archived", "The put-away project", { archived: true, lastActiveAt: AT - HOUR }),
+  ])
+  refuseAll()
+
+  await mount(listScreen(), async () => {
+    await until(async () => rows().length === 1, "the live project under All")
+    await press("Archived")
+    await until(
+      async () => rows().length === 1 && rows()[0].includes("The put-away project"),
+      "Archived",
+    )
+  })
+
+  // The write is this device's: opening the page again reads the pill it was left on.
+  await mount(listScreen(), async () => {
+    await until(async () => rows().length === 1, "the band the pill left")
+    assert.ok(
+      rows()[0].includes("The put-away project"),
+      "the Archived pill is the one it opens on",
+    )
+    assert.equal(pill("Archived").getAttribute("aria-pressed"), "true", "and it is drawn pressed")
+  })
+
+  // A pill kept by a screen this list has no pill for — Code's Resolved — is no pill of this list's.
+  await seedSettings({
+    developer: true,
+    activeProfileId: bot.id,
+    chatFilters: { [KEPT]: "resolved" },
+  })
+  await mount(listScreen(), async () => {
+    await until(async () => rows().length === 1, "the band under All")
+    assert.ok(rows()[0].includes("The live project"), "an unknown pill reads as All")
+    assert.equal(pill("All").getAttribute("aria-pressed"), "true", "and All is drawn pressed")
+  })
+
+  assert.ok(
+    !rows().some((row) => row.includes("The put-away project")),
+    "and Archived's row stays out",
+  )
+})

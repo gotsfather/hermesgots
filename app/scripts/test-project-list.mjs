@@ -85,7 +85,7 @@ test("a folder is named by its repo, its label, else its path's last part", () =
   assert.equal(folderName({ path: "/w/deep/thing" }), "thing")
 })
 
-test("the band pins first, the most recently pinned on top, then the most recently active", () => {
+test("the band pins first, the oldest pin on top, then the most recently active", () => {
   const rows = [
     { key: "old-pin", project: project("old-pin", { pinnedAt: NOW - 2 * DAY }), at: NOW - 3 * DAY },
     { key: "recent", project: project("recent"), at: NOW - HOUR },
@@ -94,7 +94,8 @@ test("the band pins first, the most recently pinned on top, then the most recent
   ]
   assert.deepEqual(
     orderProjects(rows).map((row) => row.key),
-    ["new-pin", "old-pin", "recent", "stale"],
+    ["old-pin", "new-pin", "recent", "stale"],
+    "the oldest pin is on top, then the pin made after it, then the rows by how recently they moved",
   )
 })
 
