@@ -49,6 +49,7 @@ import {
   find,
   findText,
   json,
+  missing,
   mount,
   pinnedHost,
   seedSettings,
@@ -455,11 +456,7 @@ test(
       await act(async () => {
         await new Promise((done) => setTimeout(done, 700))
       })
-      assert.equal(
-        find("[data-canvas-reading]"),
-        null,
-        "no mark: this canvas's own read answered at once",
-      )
+      assert.ok(missing("[data-canvas-reading]"), "no mark: this canvas's own read answered at once")
       // The sweep finishes before the screen is taken down, so no later case inherits its writes.
       await act(async () => {
         await new Promise((done) => setTimeout(done, 1_200))
@@ -1446,7 +1443,7 @@ test(
           "the GONE sentence, with no cause named",
         )
         assert.deepEqual(said, [], "nothing is said of a canvas that is simply gone")
-        assert.equal(find("[data-canvas-list]"), null, "and the reader is not sent anywhere")
+        assert.ok(missing("[data-canvas-list]"), "and the reader is not sent anywhere")
       })
     })
   }),
@@ -1606,7 +1603,7 @@ test(
         held.on = false
         await act(() => refreshCanvases())
         await until(() => Boolean(find("[data-canvas-list]")), "the Canvas list to land on")
-        assert.equal(find("iframe[data-canvas-frame]"), null, "and the canvas's screen to be gone")
+        assert.ok(missing("iframe[data-canvas-frame]"), "and the canvas's screen to be gone")
         assert.deepEqual(said, [ELSEWHERE], "one toast, in the words it is said in")
       })
     })
@@ -1639,7 +1636,7 @@ test(
           await act(async () => noteChange(connectionKey(bot), "canvas"))
           await until(() => Boolean(find("[data-canvas-list]")), "the Canvas list to land on")
           await settle()
-          assert.equal(find('[data-canvas-flip="preview"]'), null, "and the edit screen to be gone")
+          assert.ok(missing('[data-canvas-flip="preview"]'), "and the edit screen to be gone")
           assert.deepEqual(said, [ELSEWHERE], "one toast, in the words it is said in")
         },
       )
@@ -1691,7 +1688,7 @@ test(
         serveNothing([])
         await act(() => refreshCanvases())
         assert.ok(find("iframe[data-canvas-frame]"), "the canvas stays drawn")
-        assert.equal(find("[data-canvas-list]"), null, "and the list never takes its place")
+        assert.ok(missing("[data-canvas-list]"), "and the list never takes its place")
         assert.deepEqual(said, [], "nothing is said of a canvas no answer named")
       })
     })
@@ -1735,7 +1732,7 @@ test(
         await settle()
         assert.deepEqual(said, [], "nothing is said: no answer named the canvas, and none had seen it")
         assert.ok(find("iframe[data-canvas-frame]"), "and the reader stays where they are")
-        assert.equal(find("[data-canvas-list]"), null, "never on the list an answer would send them to")
+        assert.ok(missing("[data-canvas-list]"), "never on the list an answer would send them to")
       })
     })
   }),
