@@ -1,6 +1,6 @@
 /**
  * Main's one control in the bar: the bot's **Side Chat List**, standing where every other chat keeps
- * its context ring (G3).
+ * its context ring (ADR 0182).
  *
  * Main is the bot's own conversation with its host, so the ring's readout is not its business — the
  * app draws no context for it at all, and the place the ring stands is the one place a reader may

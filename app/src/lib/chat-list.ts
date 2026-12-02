@@ -13,8 +13,8 @@
  *
  * A row carries a second clock beside that one — `latest`, the newest message of either role — which
  * rides the same tail read, so a list can be ordered by when a chat last moved at all without paying
- * for another read: the Side Chat List reads that one, because a chat the reader has just written in is
- * the one they are in, and the flat list keeps the received clock it has always drawn (`ChatClock`).
+ * for another read: the Side Chat List and the app's one list read that one, because a chat the reader
+ * has just written in is the one they are in (`ChatClock`).
  *
  * A bot's **Main** is a row like any other, drawn at the app's own word (`MAIN_TITLE`) rather than the
  * host's title, and `sideChats` is the one rule for the rows a bot's screen lists beside it.
@@ -25,15 +25,17 @@ import { isUnread } from "./session-work.ts"
 import { reasonText } from "./wait-text.ts"
 import { NO_MESSAGES, plainLine } from "./words.ts"
 import type { WaitingReason } from "./hermes.ts"
-import type { Conversation, Message } from "./db.ts"
+import type { Conversation, Message, Profile } from "./db.ts"
 
 /**
- * How many of a bot's newest chats one screen reads the tail of. Every chat the bot has is a row of
- * its list — a bound on the rows would put a chat out of reach — and a record is cheap; what a row
- * costs is the read of its newest message, which is what this bounds
- * (`components/chat/chat-list.tsx`, and the sidebar's one preview read here too). Two kinds have their
- * tail read wherever their clock puts them: a pinned chat, whose pin is the reader's own word that it
- * matters, and an archived one, whose line only the Archived pill draws.
+ * How many of the newest chats one screen reads the tail of. Every chat a list draws is a row of it —
+ * a bound on the rows would put a chat out of reach — and a record is cheap; what a row costs is the
+ * read of its newest message, which is what this bounds
+ * (`components/chat/chat-list.tsx`, and the sidebar's one preview read here too). It is spent once
+ * over every bot a list draws, not once per bot: a list of many bots reads the tails of the newest
+ * `BOT_CHATS` chats of all of them, so a bound per bot would multiply the reads by the bots. Two
+ * kinds have their tail read wherever their clock puts them: a pinned chat, whose pin is the
+ * reader's own word that it matters, and an archived one, whose line only the Archived pill draws.
  */
 export const BOT_CHATS = 50
 
@@ -109,7 +111,7 @@ export function isListed(chat: ChatStanding): boolean {
  * said in may not, because putting it away would be the one thing that took it out of the sheet that
  * is its only way in. A row already archived is always offered the way back, whatever it holds.
  *
- * A bot's **Main** is never put away (G2): it is the bot's own conversation with its host, not a chat
+ * A bot's **Main** is never put away (ADR 0182): it is the bot's own conversation with its host, not a chat
  * the reader made and may set aside, so no surface is offered the press.
  */
 export function mayArchive(chat: ChatStanding): boolean {
@@ -145,6 +147,14 @@ export interface ChatListRow {
   title: string
   line?: string
   /**
+   * The bot this row is of, as this device names it (`labelOf` in `bot-name.ts`): the row draws no bot
+   * name at all (ADR 0182), so this is the one word a reader can still find a chat by — the search reads it
+   * beside the title and the line (ADR 0182). It is put on the row where the rows of many bots are
+   * composed (`chat-rows.ts`), since this rule imports no React and a label is a device's, not a
+   * record's.
+   */
+  botLabel?: string
+  /**
    * The clock this row is ordered by when a list keeps the received one: the newest message the *bot*
    * sent, since a chat is as new as the last thing the reader was told. A row whose reply has not
    * arrived falls to the record's own clock.
@@ -160,7 +170,7 @@ export interface ChatListRow {
   pinned: boolean
   /**
    * A bot's Main: its one permanent conversation with its host, drawn at `MAIN_TITLE` rather than the
-   * record's own, and offered no pin, no archive and no delete anywhere (G2).
+   * record's own, and offered no pin, no archive and no delete anywhere (ADR 0182).
    */
   main?: boolean
   /**
@@ -199,6 +209,33 @@ export interface ChatListRow {
   session?: string
   /** This device's newest reply in the chat is still streaming: a run is in flight, here at least. */
   streaming?: boolean
+}
+
+/**
+ * A row as a list's screen draws it: the row, the bot whose chat or room it is, and its label.
+ *
+ * One screen draws rows of many bots — the app's one list holds every bot's chats — so the row
+ * carries its bot rather than the screen passing the one its address happens to name. The bot is
+ * the row's identity: it is what the row's disc wears once a state is not using it (ADR 0182), and the
+ * bot a press says the row is for. A room is nobody's chat and draws its members' faces instead;
+ * the bot it carries is the one whose list drew the room, which is the first of the bots asked that
+ * its roster seats.
+ */
+export interface BotListRow extends ChatWithBot {
+  /**
+   * The one word this device calls the bot (`labelOf`): the row draws no bot name (ADR 0182), so it is what
+   * the row's mark announces, what the search finds the chat by (ADR 0182) and what the pickers offer.
+   * Every composed row carries it, and a row built without one cannot pass for a row of a list.
+   */
+  botLabel: string
+}
+
+/**
+ * A row and the bot it is of, before this device's label for that bot is put on it: what a query
+ * answers, and what a book of pins counts (`chat-marks.ts`), neither of which draws a name.
+ */
+export interface ChatWithBot extends ChatListRow {
+  bot: Profile
 }
 
 /**
@@ -293,7 +330,7 @@ type SidedRow = Pick<ChatListRow, "main" | "routine" | "archived">
 
 /**
  * The rows a bot's screen lists as its side chats: one rule for the Side Chat List, its subtitle's
- * count and Main's badge, so no two of them can disagree about what a side chat is (G5).
+ * count and Main's badge, so no two of them can disagree about what a side chat is (ADR 0182).
  *
  * A side chat is a **chat** or a **room** that is neither Main nor a routine's run — the bot's Main is
  * the screen it is drawn from, and a run is the routines page's row, not a conversation of the bot's.
@@ -317,8 +354,9 @@ export function shownSideChats<T extends SidedRow>(rows: readonly T[]): T[] {
 /**
  * The clock a list orders its rows by. `at` is what a bot's list of its chats has always been ordered
  * by — the newest word the bot sent, so a chat is as new as the last thing the reader was told — and
- * `latest` is the newest message of either role, which is the clock the Side Chat List reads: a chat
- * the reader has just written in is where they are, so it stands on top. The flat layout keeps `at`.
+ * `latest` is the newest message of either role, which is the clock the Side Chat List and the app's
+ * one Chat list read: a chat the reader has just written in is where they are, so it stands on top.
+ * `at` remains the rule's own default for a list that names no clock.
  *
  * The list is the one owner of this: `chatList` applies it as the rows are drawn, and no query that
  * answers rows orders them by a clock of its own, since a second order would be the one the reader
@@ -337,7 +375,8 @@ function clockOf(row: Pick<ChatListRow, "at" | "latest">, clock: ChatClock): num
  * with a pin that carries no clock reading as the earliest. Pins made at one moment fall back to the
  * list's own rule, as does the whole unpinned band under them: what was last said in the row, newest
  * on top, ties by id so every device draws them alike. Named on its own so a list that draws the same
- * rows for another screen — the legacy layout's Rooms section — ranks them by the same rule.
+ * rows for another screen — the app's one Chat list, or a bot's Side Chat List — ranks them by the
+ * same rule.
  *
  * `clock` is the row's own time the band is read by (`ChatClock`): one rule for both lists, so the two
  * layouts cannot order the same rows two ways.
@@ -360,29 +399,39 @@ export function compareChatOrder(
  * The list's one order, applied: one flat band — a second ordering rule would move rows under the
  * reader.
  */
-export function orderChatRows(
-  rows: readonly ChatListRow[],
+export function orderChatRows<T extends ChatListRow>(
+  rows: readonly T[],
   clock: ChatClock = "at",
-): ChatListRow[] {
+): T[] {
   return [...rows].sort((a, b) => compareChatOrder(a, b, clock))
 }
 
 /**
- * The rows the list draws for a search: the order above, narrowed to the chats whose title or last
- * line answers the query through the matcher Code's list uses. A search narrows the list, it never
- * re-orders it — which is why it is handed the same clock the list is drawn by.
+ * The rows the list draws for a search: the order above, narrowed to the chats whose title, last line
+ * or bot answers the query through the matcher Code's list uses. The bot's label is one of those
+ * words because the row no longer draws the bot's name (ADR 0182) — so "Hermes" finds Hermes's chats,
+ * which is the one thing a reader can no longer read off the row to narrow by. A search narrows the
+ * list, it never re-orders it — which is why it is handed the same clock the list is drawn by.
+ *
+ * Generic over the row, so a list whose rows carry more than a row — their bot — draws those rows
+ * back rather than a row stripped of them.
  */
-export function chatList(
-  rows: readonly ChatListRow[],
+export function chatList<T extends ChatListRow>(
+  rows: readonly T[],
   query: string,
   clock: ChatClock = "at",
-): ChatListRow[] {
-  return filterByFuzzy(orderChatRows(rows, clock), query, (row) => [row.title, row.line])
+): T[] {
+  return filterByFuzzy(orderChatRows(rows, clock), query, (row) => [
+    row.title,
+    row.line,
+    row.botLabel,
+  ])
 }
 
 /**
- * How many rows one bot's list may pin: the pinned group is read as one glance, so it is bounded —
- * and it is bounded per list, over the chats, rooms and runs drawn in it alike.
+ * How many rows the app may pin: one book of pins for the app, over every bot's chats, rooms and runs
+ * alike (ADR 0182). The pinned group is read as one glance however many lists draw it, so the cap is the
+ * app's and not one list's — a cap counted per list would show five per bot while saying five.
  */
 export const PIN_LIMIT = 5
 
@@ -399,14 +448,14 @@ export function pinsOf(rows: readonly ChatListRow[]): ChatListRow[] {
 /** The line a switch wears while it is offered: what turning it on does. */
 const PIN_SUBTITLE = "Stays at the top of its list, on every device."
 
-/** The line a switch wears while the list's pins have yet to be read, so nothing is counted. */
-const PIN_UNKNOWN_SUBTITLE = "This list's pins are still being read."
+/** The line a switch wears while the app's pins have yet to be read, so nothing is counted. */
+const PIN_UNKNOWN_SUBTITLE = "The app's pins are still being read."
 
 /** The cap as the sentence names it — a line says "Five pins", not "5 pins". */
 const IN_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]
 
-/** The line a switch wears when the list holds its cap, saying what has to happen first. */
-const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most one list holds. Unpin one to make room.`
+/** The line a switch wears when the app holds its cap, saying what has to happen first. */
+const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most the app holds. Unpin one to make room.`
 
 /** What the Edit sheet's Pin switch says: whether this row is pinned, whether it is drawn at all,
  * whether it may be turned, and the line under it. */
@@ -423,12 +472,13 @@ export interface PinSwitch {
 }
 
 /**
- * The Pin switch on one row, read against the list it is drawn in: a pinned row is always turnable —
- * unpinning is what makes room — and an unpinned one is shut once the list holds `PIN_LIMIT` pins,
- * with the line under it saying so rather than leaving a reader to guess why.
+ * The Pin switch on one row, read against the app's one book of pins: a pinned row is always
+ * turnable — unpinning is what makes room — and an unpinned one is shut once the book holds
+ * `PIN_LIMIT` pins, whichever bot or list the press is made in, with the line under it saying so
+ * rather than leaving a reader to guess why.
  *
- * `rows` is `undefined` until the list's own reads have answered, and a switch read against a count
- * nobody has made would offer a pin the list has no room for: it is shut, saying what it waits on.
+ * `rows` is `undefined` until the book's own reads have answered, and a switch read against a count
+ * nobody has made would offer a pin the app has no room for: it is shut, saying what it waits on.
  * The archive rule is this function's too, so every surface that draws a switch is told the same
  * thing about an archived row rather than testing the mark itself.
  */
@@ -437,7 +487,7 @@ export function pinSwitchOf(
   rows: readonly ChatListRow[] | undefined,
 ): PinSwitch {
   const checked = Boolean(row.pinned)
-  // A bot's Main stands where it stands (G2): it is the bot's one permanent conversation, so no sheet
+  // A bot's Main stands where it stands (ADR 0182): it is the bot's one permanent conversation, so no sheet
   // offers a pin it may not make. The archive rule is here for the same reason, beside it.
   if (row.main) return { offered: false, checked, disabled: true, subtitle: PIN_SUBTITLE }
   if (row.archived) return { offered: false, checked, disabled: true, subtitle: PIN_SUBTITLE }
@@ -505,12 +555,29 @@ const KEEPS: Record<ChatFilter, (row: ChatListRow, marks: ReadMarks) => boolean>
 }
 
 /** The rows one pill keeps, in the order they were handed over. A filter never re-orders the list. */
-export function filterChatRows(
-  rows: readonly ChatListRow[],
+export function filterChatRows<T extends ChatListRow>(
+  rows: readonly T[],
   filter: ChatFilter,
   marks: ReadMarks,
-): ChatListRow[] {
+): T[] {
   return rows.filter((row) => keptBy(filter, row) && KEEPS[filter](row, marks))
+}
+
+/**
+ * The rows a list draws with its runs switch as it stands: every row while a routine's run is shown,
+ * and none of them while it is hidden (ADR 0182).
+ *
+ * The switch is not a pill. A pill narrows what the list already holds and says its own sentence when
+ * it keeps nothing; this takes the runs out of the list before either the pill or the search narrows
+ * it, so a hidden run is nowhere at all — not a row of All, not a match of a search, not a row the
+ * pill it would have kept is counted by. `keptBy`/`KEEPS` never ask it, and a Routines pill is no part
+ * of this list's five.
+ */
+export function shownRuns<T extends Pick<ChatListRow, "routine">>(
+  rows: readonly T[],
+  runs: boolean,
+): readonly T[] {
+  return runs ? rows : rows.filter((row) => !row.routine)
 }
 
 /** Whether a stored value is one of the pills, for a setting read off a device an older build wrote. */

@@ -1,4 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks"
+import { useMemo } from "react"
 
 import { botLabels } from "@/lib/bot-name"
 import { listProfiles } from "@/lib/db"
@@ -9,5 +10,9 @@ import { listProfiles } from "@/lib/db"
  * whose namesake is turned off reads bare here and with its host there.
  */
 export function useBotLabels() {
-  return botLabels(useLiveQuery(listProfiles, []) ?? [])
+  const profiles = useLiveQuery(listProfiles, [])
+  // Memoised on the read rather than rebuilt every render: a list's rows are labelled in a memo that
+  // takes this map as a dependency (`useBotRows`), and a fresh map each render would re-run it — and
+  // every row with it — on every render of the screen drawing the list.
+  return useMemo(() => botLabels(profiles ?? []), [profiles])
 }

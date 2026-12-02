@@ -8,7 +8,6 @@ import {
   ChevronRightIcon,
   ClipboardCopyIcon,
   DiamondIcon,
-  EllipsisIcon,
   FileAudioIcon,
   FileTextIcon,
   FlagIcon,
@@ -28,6 +27,7 @@ import {
 
 import { Banner, Refusal } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
+import { HeaderMenu } from "@/components/header-menu"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { LabLabel } from "@/components/lab-badge"
@@ -45,12 +45,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Field, FieldLabel } from "@/components/ui/field"
 import {
   Select,
@@ -1098,44 +1093,30 @@ function MeetingMenu({ meeting, onRemoved }: { meeting: Meeting; onRemoved: () =
   const [confirming, setConfirming] = useState(false)
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-lg"
-              className="size-11 shrink-0 rounded-full"
-              aria-label="Meeting options"
-            />
-          }
-        >
-          <EllipsisIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-48">
-          {meeting.notes && (
-            <DropdownMenuItem
-              className="min-h-11"
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(toMarkdown(meeting))
-                  .then(() => tell.note("Notes copied"))
-                  .catch(() => tell.error("Couldn't copy the notes."))
-              }
-            >
-              <ClipboardCopyIcon />
-              Copy notes
-            </DropdownMenuItem>
-          )}
+      <HeaderMenu label="Meeting options" variant="ghost" className="size-11 shrink-0 rounded-full">
+        {meeting.notes && (
           <DropdownMenuItem
-            variant="destructive"
             className="min-h-11"
-            onClick={() => setConfirming(true)}
+            onClick={() =>
+              navigator.clipboard
+                .writeText(toMarkdown(meeting))
+                .then(() => tell.note("Notes copied"))
+                .catch(() => tell.error("Couldn't copy the notes."))
+            }
           >
-            <Trash2Icon />
-            Delete
+            <ClipboardCopyIcon />
+            Copy notes
           </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        )}
+        <DropdownMenuItem
+          variant="destructive"
+          className="min-h-11"
+          onClick={() => setConfirming(true)}
+        >
+          <Trash2Icon />
+          Delete
+        </DropdownMenuItem>
+      </HeaderMenu>
       <ConfirmDestructive
         open={confirming}
         onOpenChange={setConfirming}
@@ -1202,7 +1183,8 @@ function Working({ meeting }: { meeting: Meeting }) {
               ) : undefined
             }
           >
-            {meeting.error ?? "The upload didn't finish, so the host never got the whole recording."}
+            {meeting.error ??
+              "The upload didn't finish, so the host never got the whole recording."}
           </Banner>
         </>
       )}

@@ -1,6 +1,7 @@
 /**
- * Mark as read, pressed in the Android tray, as the app's own unread dot answers it: the bot's chat
- * list row and the sidebar's bot row both lose their dot once the press is taken, even where the
+ * Mark as read, pressed in the Android tray, as the app's own unread dot answers it: the Side Chat
+ * List's row and the sidebar's bot row — Bot Chat v1's sidebar, the only one that carries bot rows
+ * (ADR 0182) — both lose their dot once the press is taken, even where the
  * reply it covered synced after the press with clocks newer than it, and a reply the host wrote after
  * the notice keeps its dot.
  */
@@ -12,7 +13,7 @@ import { ConversationList } from "@/components/conversation-list"
 import { db, type Message } from "@/lib/db"
 import { forgetRead, markRead } from "@/lib/read-marks"
 import { followHeldReads, releaseHeld, takeTrayReads } from "@/lib/tray-marks"
-import { BotChatsPage } from "@/routes/bot-chats"
+import { SideChatsPage } from "@/routes/side-chats"
 import { botProfile, find, json, mount, seedSettings, until } from "./component-kit.tsx"
 
 const bot = botProfile("tray-reads", { id: "bot-1", name: "Tray" })
@@ -35,11 +36,11 @@ function reply(at: number, hermesAt: number, words = "Booked."): Message {
 }
 
 /** One bot with one chat it has spoken in, read on this device before its newest turn. */
-async function seed(legacy: boolean, rows = true) {
+async function seed(rows = true) {
   // Marks and holds live in the page's memory as well as its storage: each case starts from neither.
   forgetRead(CHAT)
   releaseHeld(CHAT)
-  await seedSettings({ developer: true, legacyChat: legacy, activeProfileId: bot.id })
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.conversations.clear()
@@ -72,9 +73,9 @@ const botRow = () => find(`a[href="/b/${bot.id}"]`)
 const dotted = (row: Element | null) => Boolean(row?.querySelector("[data-unread]"))
 
 const list = (
-  <MemoryRouter initialEntries={[`/b/${bot.id}`]}>
+  <MemoryRouter initialEntries={[`/b/${bot.id}/sidechats`]}>
     <Routes>
-      <Route path="b/:profileId" element={<BotChatsPage />} />
+      <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
   </MemoryRouter>
@@ -94,7 +95,7 @@ test.afterEach(() => {
 })
 
 test("a mark pressed in the tray clears the list row's dot on the next launch", async () => {
-  await seed(true)
+  await seed()
   await mount(list, async () => {
     await until(async () => dotted(listRow()), "the chat to read as news first")
     await press(NOTICE)
@@ -103,7 +104,7 @@ test("a mark pressed in the tray clears the list row's dot on the next launch", 
 })
 
 test("a mark pressed before the reply synced clears the list row's and the sidebar's dot once the sync lands", async () => {
-  await seed(true)
+  await seed()
   stop = followHeldReads()
   await press(NOTICE)
   await mount(list, async () => {
@@ -122,7 +123,7 @@ test("a mark pressed before the reply synced clears the list row's and the sideb
 })
 
 test("a reply newer than the notice keeps its dot", async () => {
-  await seed(true)
+  await seed()
   stop = followHeldReads()
   await press(NOTICE)
   await mount(list, async () => {
@@ -137,7 +138,7 @@ test("a reply newer than the notice keeps its dot", async () => {
 })
 
 test("a newer turn whose record synced before its reply keeps its dot", async () => {
-  await seed(true)
+  await seed()
   stop = followHeldReads()
   await press(NOTICE)
   await mount(list, async () => {
@@ -155,7 +156,7 @@ test("a newer turn whose record synced before its reply keeps its dot", async ()
 })
 
 test("with no rows on the device, the notice's own turn landing later stays read", async () => {
-  await seed(true, false)
+  await seed(false)
   stop = followHeldReads()
   await press(NOTICE)
   await mount(list, async () => {
@@ -174,7 +175,7 @@ test("with no rows on the device, the notice's own turn landing later stays read
 })
 
 test("with no rows on the device, a newer turn keeps its dot", async () => {
-  await seed(true, false)
+  await seed(false)
   stop = followHeldReads()
   await press(NOTICE)
   await mount(list, async () => {
@@ -188,7 +189,7 @@ test("with no rows on the device, a newer turn keeps its dot", async () => {
   })
 })
 
-/** The sidebar's bot rows are the sides layout's: the same device, with the flat list switched off. */
+/** The sidebar's bot rows, over the same device: the mark a list's row reads, read again there. */
 async function seedSidebar() {
-  await seedSettings({ developer: true, legacyChat: false, activeProfileId: bot.id })
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
 }

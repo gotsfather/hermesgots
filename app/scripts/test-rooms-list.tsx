@@ -7,8 +7,8 @@
  * A room's row is the chat list's own: it stands among a bot's chats by its last activity, its pin
  * lifts it above a newer chat, and it says the room needs the user — naming the member who asked —
  * until the device has drawn what asks, which is the room's own screen opening. The cases read that
- * row in a bot's list, which is the only place a room stands now that the sidebar draws no chats
- * (ADR 0162): the Side Chat List and the flat list alike draw it among their rows.
+ * row in a bot's Side Chat List, which is the only place a room stands now that the sidebar draws no
+ * chats (ADR 0162).
  *
  * The record is the plugin's answer, not a document: the fake below answers `GET`/`POST /chats` the
  * way the plugin does, projecting the room beside whatever the device sent, and one read of the
@@ -21,7 +21,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
 import { RoomChat } from "@/components/room/room-chat"
-import { BotChatsPage } from "@/routes/bot-chats"
+import { SideChatsPage } from "@/routes/side-chats"
 import { chatOwner } from "@/lib/chat-owner"
 import { setPinned } from "@/lib/chat-marks"
 import { db, chatTombstones, writeRoomRow, type Profile } from "@/lib/db"
@@ -252,9 +252,10 @@ async function fresh({
   forgetPluginAnswer(bots[0])
   stored = {}
   posts = []
-  // A room's row is a row of a bot's list, and the list these cases read is the flat layout's — the
-  // one the Developer switch draws (ADR 0162), which holds every row the old sidebar bands did.
-  await seedSettings({ onboarded: true, legacyChat: true })
+  // A room's row is a row of a bot's list: the Side Chat List draws it among the chats the bot's
+  // roster seats it with.
+  // The bot's Side Chat List is Bot Chat v1's screen, and a room is a row of it (ADR 0182).
+  await seedSettings({ onboarded: true, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
@@ -306,10 +307,10 @@ const sidebar = () => (
  * that carried the record. Its rows are the chats and the rooms the roster seats, in one order.
  */
 const screen = (bot = CODER) => (
-  <MemoryRouter initialEntries={[`/b/${bot}`]}>
+  <MemoryRouter initialEntries={[`/b/${bot}/sidechats`]}>
     <Path />
     <Routes>
-      <Route path="b/:profileId" element={<BotChatsPage />} />
+      <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
   </MemoryRouter>
@@ -336,10 +337,10 @@ const asksOn = (href: string) => {
 
 /** A bot's list, at the address the sidebar's row for that bot takes. */
 const listScreen = (profileId: string) => (
-  <MemoryRouter initialEntries={[`/b/${profileId}`]}>
+  <MemoryRouter initialEntries={[`/b/${profileId}/sidechats`]}>
     <Path />
     <Routes>
-      <Route path="b/:profileId" element={<BotChatsPage />} />
+      <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
   </MemoryRouter>
@@ -351,6 +352,9 @@ const listRows = () =>
 
 /** The sheet's Pin switch, by the row it is drawn in. */
 const pinSwitch = () => find("[data-chat-pin] [role=switch]")
+/** Whether a switch is shut, whichever way the component says so. */
+const shut = (element: Element | null) =>
+  Boolean(element && (element.hasAttribute("disabled") || element.getAttribute("data-disabled") !== null))
 
 test("a room's record merged onto a fresh device is one row, carried by one bot", async () => {
   await fresh()
@@ -597,8 +601,7 @@ test("the room's needs-you mark stands on its row, and clears when the room is o
 test("a room opened from a bot's list leads back to that list, by its control and by back", async () => {
   // A room's screen is a screen the list pushed wherever it is opened from, and without a control of
   // its own the only way out would be Android's hardware back: its bar leads to the list whose row it
-  // was picked from, which the link's `state.bot` names. Under the flat layout that list is the bot's
-  // own address, since that is where the layout's one list stands (ADR 0162).
+  // was picked from, which the link's `state.bot` names — that bot's Side Chat List.
   await fresh({ chats: true })
   await merged()
   const roomFromList = () => (
@@ -606,7 +609,7 @@ test("a room opened from a bot's list leads back to that list, by its control an
       <Path />
       <Routes>
         <Route path="/c/:id" element={<RoomChat id={ROOM} slot="route" />} />
-        <Route path="/b/:profileId" element={<p data-list />} />
+        <Route path="/b/:profileId/sidechats" element={<p data-list />} />
       </Routes>
     </MemoryRouter>
   )
@@ -623,7 +626,7 @@ test("a room opened from a bot's list leads back to that list, by its control an
       "and draws no drawer beside a bar that leads back",
     )
     await click(find(`[aria-label="Back to Coder"]`))
-    await until(async () => path() === `/b/${CODER}`, "the list the row stands in")
+    await until(async () => path() === `/b/${CODER}/sidechats`, "the list the row stands in")
     assert.ok(find("[data-list]"), "and the room's screen is what was left")
   })
   await mount(roomFromList(), async () => {
@@ -632,7 +635,7 @@ test("a room opened from a bot's list leads back to that list, by its control an
       "the screen's own way out",
     )
     assert.equal(pressBack(), "screen", "Android's back is the same answer")
-    await until(async () => path() === `/b/${CODER}`, "the list behind it")
+    await until(async () => path() === `/b/${CODER}/sidechats`, "the list behind it")
   })
 })
 
@@ -731,8 +734,8 @@ test("a room's row draws its members' pictures, four at most, and counts the res
 })
 
 /**
- * A list that has spent its five: five started chats of one bot's, each pinned — what `pinsOf` counts
- * as a list's whole room.
+ * A list that has spent the app's five: five started chats of one bot's, each pinned — what `pinsOf`
+ * counts as the app's whole book.
  */
 async function seedPinnedList(profileId: string, at: number) {
   await db.conversations.bulkPut(
@@ -751,44 +754,42 @@ async function seedPinnedList(profileId: string, at: number) {
 }
 
 /**
- * A room lists in every bot its roster seats, and the same pin spends a slot in each of those lists:
- * so a pin is written only where every one of them has room, and the writer — not only the switch the
- * sheet draws — is what refuses it. A list's own pins are the chats it draws and the rooms it seats,
- * counted as `pinSwitchOf` counts them.
+ * A room's pin is one of the app's five: seeded five pins of another bot's, the room's own press is
+ * refused, and the writer — not only the switch the sheet draws — is what refuses it. A room is a row
+ * of the app's book like any chat, so the room is drawn in every list that seats it and spends one
+ * slot in the app, not one in each of them.
  */
-test("a room's pin is refused unless every list that seats it has room", async () => {
+test("a room's pin is refused while the app's book is full", async () => {
   await fresh({ marks: true })
   await merged()
   const at = LAST_AT - 60_000
-  // The writer's list, one of the two that seat the room, has spent its five.
+  // Five pins of a bot's the room is not even opened from: the book is the app's.
   await seedPinnedList(WRITER, at)
   assert.equal(
     await setPinned(ROOM, true),
     false,
-    "a pin that would spend a slot the writer's list hasn't got is refused",
+    "the app's book is full, so the writer refuses the room's pin",
   )
   const refused = await db.conversations.get(ROOM)
   assert.notEqual(refused?.pinned, true, "and nothing is written: the room stays unpinned")
   assert.deepEqual(stored, {}, "with no record posted for a mark it never made")
-  // One slot freed in the list that was full, and the same press lands in every list it is drawn in.
+  // One slot freed, and the same press lands — whichever list the room is a row of.
   await db.conversations.update("w-pin-0", { pinned: undefined, pinnedAt: undefined })
-  assert.equal(await setPinned(ROOM, true), true, "every list that seats the room has room now")
+  assert.equal(await setPinned(ROOM, true), true, "with the book under five, the room's pin lands")
   assert.equal((await db.conversations.get(ROOM))?.pinned, true, "so the room is pinned")
   // The pass the pin fired is read to its end, so nothing of this room outlives the test that made it.
   await until(async () => Boolean(stored[ROOM]), "the mark to reach the Host's store")
 })
 
 /**
- * The room's sheet counts the list it was opened from (`usePinsInList`), and a room is drawn in every
- * list that seats it: where another of those lists has spent its five, the switch looks turnable and
- * the writer is still right to refuse. Nothing is written, the switch stays off, and the row says why
- * rather than failing silently under a switch that flipped.
+ * A room's sheet counts the app's one book (`usePinsInApp`), not the list it was opened from: five
+ * pins another bot holds shut the room's switch with the line saying so, before any press. That is
+ * what leaves no room for a switch that looks turnable over a writer that would refuse it.
  */
-test("a room's sheet says its pin was refused where another list that seats it is full", async () => {
+test("a room's sheet reads the app's five, whichever list it was opened from", async () => {
   await fresh({ marks: true })
   await merged()
-  // The writer's list is full; the carrier's, whose list the room is opened from, has room — so only
-  // the writer's count can refuse this press.
+  // Five pins of another bot's, which a list-scoped count would not see from this room.
   await seedPinnedList(WRITER, LAST_AT - 60_000)
   await mount(roomScreen(), async () => {
     await until(async () => Boolean(find("[data-chat-settings-open]")), "the room's bar")
@@ -796,21 +797,15 @@ test("a room's sheet says its pin was refused where another list that seats it i
     await until(async () => Boolean(findText("[role=dialog]", "Edit room")), "its sheet")
     await until(async () => Boolean(pinSwitch()), "its pin")
     assert.equal(pinSwitch()?.getAttribute("aria-checked"), "false", "the room starts unpinned")
-    await click(pinSwitch())
-    await until(
-      async () => Boolean(find("[data-chat-pin-refused]")),
-      "the sheet saying the pin was refused",
-    )
+    await until(async () => shut(pinSwitch()), "shut on the app's five, not on this bot's own none")
     assert.ok(
-      findText(
-        "[data-chat-pin]",
-        "Not pinned — one of the lists this room is in already holds five.",
-      ),
-      "in the sheet's own words",
+      findText("[data-chat-pin]", "Five pins is the most the app holds. Unpin one to make room."),
+      "the line counting the app's pins rather than one list's",
     )
     assert.notEqual((await db.conversations.get(ROOM))?.pinned, true, "and nothing was written")
     assert.equal(pinSwitch()?.getAttribute("aria-checked"), "false", "the switch stays off")
   })
+  assert.equal(await setPinned(ROOM, true), false, "and the writer refuses the same book")
 })
 
 /**

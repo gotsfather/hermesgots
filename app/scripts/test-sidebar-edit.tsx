@@ -133,8 +133,8 @@ test("the header's button is the mode's switch", async () => {
     // a link, so a press while arranging leaves the reader where they stood.
     assert.equal(
       findAll("[data-sidebar-row]").length,
-      6,
-      "the five features and the pin, one row each",
+      7,
+      "the six features and the pin, one row each",
     )
     const row = find('[data-sidebar-row="projects"]')
     assert.ok(row, "the row, named by the id the table gives it")
@@ -236,7 +236,7 @@ test("Collapse leaves the mode before it collapses", async () => {
  */
 const ORDERED = {
   version: 1,
-  order: ["meetings", "projects", "code", "canvas", "research"],
+  order: ["meetings", "projects", "chat", "code", "canvas", "research"],
   hidden: ["research"],
 }
 
@@ -289,7 +289,7 @@ test("a hidden row leaves the sidebar and stays in the mode, muted", async () =>
       true,
       "with the word a screen reader hears, the eye reading the muted colour",
     )
-    assert.equal(row()?.previousElementSibling?.getAttribute("data-sidebar-row"), "projects")
+    assert.equal(row()?.previousElementSibling?.getAttribute("data-sidebar-row"), "chat")
     assert.equal(
       row()?.nextElementSibling?.getAttribute("data-sidebar-row"),
       "canvas",
@@ -302,7 +302,7 @@ test("a hidden row leaves the sidebar and stays in the mode, muted", async () =>
     assert.ok(missing('nav[aria-label="Main"] a[href="/code"]'), "Code has left the sidebar")
     assert.deepEqual(
       addresses(),
-      ["/projects", "/canvas", "/research", "/meetings", "/canvas/p1"],
+      ["/projects", "/chat", "/canvas", "/research", "/meetings", "/canvas/p1"],
       "every other row stands, in its place",
     )
 
@@ -311,7 +311,7 @@ test("a hidden row leaves the sidebar and stays in the mode, muted", async () =>
       stored?.sidebarLayout,
       {
         version: 1,
-        order: ["projects", "code", "canvas", "research", "meetings", "charm", "canvas:p1"],
+        order: ["projects", "chat", "code", "canvas", "research", "meetings", "charm", "canvas:p1"],
         hidden: ["code"],
       },
       "the account's record names Code put away, with the whole order beside it",
@@ -325,7 +325,7 @@ test("a hidden row leaves the sidebar and stays in the mode, muted", async () =>
     await until(async () => missing('nav[aria-label="Main"] a[href="/code"]'), "the row still away")
     assert.deepEqual(
       addresses(),
-      ["/projects", "/canvas", "/research", "/meetings", "/canvas/p1"],
+      ["/projects", "/chat", "/canvas", "/research", "/meetings", "/canvas/p1"],
       "a second mount over the same device draws the same sidebar",
     )
   })
@@ -357,7 +357,7 @@ test("a row moves by its grip's keys, and the order is the account's", async () 
     await focusOn(gripOf("meetings"))
     await pressKey("ArrowUp")
     await until(
-      async () => wordsOf(liveRegion()) === "Meetings moved to 4 of 6",
+      async () => wordsOf(liveRegion()) === "Meetings moved to 5 of 7",
       "the live region saying where the row went",
     )
     assert.equal(
@@ -372,7 +372,7 @@ test("a row moves by its grip's keys, and the order is the account's", async () 
     )
     assert.deepEqual(
       rowIds(),
-      ["projects", "code", "canvas", "meetings", "research", "canvas:p1"],
+      ["projects", "chat", "code", "canvas", "meetings", "research", "canvas:p1"],
       "the row one place up, the rest where they stood",
     )
 
@@ -380,12 +380,12 @@ test("a row moves by its grip's keys, and the order is the account's", async () 
     // this press starts from.
     await pressKey("ArrowUp")
     await until(
-      async () => wordsOf(liveRegion()) === "Meetings moved to 3 of 6",
+      async () => wordsOf(liveRegion()) === "Meetings moved to 4 of 7",
       "the second press's words",
     )
     assert.deepEqual(
       rowIds(),
-      ["projects", "code", "meetings", "canvas", "research", "canvas:p1"],
+      ["projects", "chat", "code", "meetings", "canvas", "research", "canvas:p1"],
       "the mode draws the order the presses made",
     )
 
@@ -394,16 +394,16 @@ test("a row moves by its grip's keys, and the order is the account's", async () 
     await pressKey("ArrowUp")
     assert.deepEqual(
       rowIds(),
-      ["projects", "code", "meetings", "canvas", "research", "canvas:p1"],
+      ["projects", "chat", "code", "meetings", "canvas", "research", "canvas:p1"],
       "the first row stays where it stands",
     )
-    assert.equal(wordsOf(liveRegion()), "Meetings moved to 3 of 6", "and nothing is announced")
+    assert.equal(wordsOf(liveRegion()), "Meetings moved to 4 of 7", "and nothing is announced")
 
     await click(doneButton())
     await until(async () => Boolean(editButton()), "the switch at rest")
     assert.deepEqual(
       addresses(),
-      ["/projects", "/code", "/meetings", "/canvas", "/research", "/canvas/p1"],
+      ["/projects", "/chat", "/code", "/meetings", "/canvas", "/research", "/canvas/p1"],
       "the nav's addresses swapped with the rows",
     )
     const stored = await db.settings.get("settings")
@@ -411,7 +411,7 @@ test("a row moves by its grip's keys, and the order is the account's", async () 
       stored?.sidebarLayout,
       {
         version: 1,
-        order: ["projects", "code", "meetings", "canvas", "research", "charm", "canvas:p1"],
+        order: ["projects", "chat", "code", "meetings", "canvas", "research", "charm", "canvas:p1"],
         hidden: [],
       },
       "and the account's record holds the order the presses made",
@@ -430,7 +430,7 @@ test("a row's grip is the mode's alone, and it is the 12px column's handle", asy
     await click(editButton())
     await until(async () => Boolean(group()), "the mode")
     const grips = findAll("[data-sidebar-grip]")
-    assert.equal(grips.length, 6, "every row above the boundary carries one, the pin included")
+    assert.equal(grips.length, 7, "every row above the boundary carries one, the pin included")
     const grip = find('[data-sidebar-row="projects"] [data-sidebar-grip]')
     assert.ok(grip, "the grip stands inside the row it reorders")
     assert.equal(grip.classList.contains("w-3"), true, "it is 12px wide, the column's own width")
@@ -534,6 +534,8 @@ async function seedWaitingSession() {
  */
 test("the column belongs to the mode, and grows out of the resting row's geometry", async () => {
   await seed()
+  // The row below the boundary is a bot's, and Bots are Bot Chat v1's section (ADR 0182).
+  await seedSettings({ activeProfileId: bot.id, meetings: true, appearanceAt: 0, botChatV1: true })
   serveWaiting()
   await seedWaitingSession()
   await mount(sidebar(), async () => {
@@ -691,7 +693,7 @@ test("a record written on one device draws the same rows on the next", async () 
     )
     assert.deepEqual(
       addresses(),
-      ["/meetings", "/canvas/p1", "/projects", "/code", "/canvas"],
+      ["/meetings", "/canvas/p1", "/projects", "/chat", "/code", "/canvas"],
       "Meetings first, Research put away, the unnamed pin after the row it follows",
     )
   })
@@ -715,19 +717,19 @@ test("a record written on one device draws the same rows on the next", async () 
     )
     assert.deepEqual(
       addresses(),
-      ["/meetings", "/canvas/p1", "/projects", "/code", "/canvas"],
+      ["/meetings", "/canvas/p1", "/projects", "/chat", "/code", "/canvas"],
       "and the next device draws the same sidebar from it",
     )
   })
 })
 
 /**
- * Canvas's switch off: the record still holds Canvas's row between Projects and Code, while the mode
- * draws Projects, Code, Research and Meetings. The list a press moves among is the one drawn.
+ * Canvas's switch off: the record still holds Canvas's row between Chat and Code, while the mode draws
+ * Projects, Chat, Code, Research and Meetings. The list a press moves among is the one drawn.
  */
 const CANVAS_GAP = {
   version: 1,
-  order: ["projects", "canvas", "code", "research", "meetings"],
+  order: ["projects", "chat", "canvas", "code", "research", "meetings"],
   hidden: [],
 }
 
@@ -745,7 +747,7 @@ test("a grip's arrow beside a row the switch takes away moves the row the reader
     await openMode()
     assert.deepEqual(
       rowIds(),
-      ["projects", "code", "research", "meetings"],
+      ["projects", "chat", "code", "research", "meetings"],
       "the rows the switch lets through",
     )
     assert.equal(
@@ -759,12 +761,12 @@ test("a grip's arrow beside a row the switch takes away moves the row the reader
     await focusOn(gripOf("code"))
     await pressKey("ArrowDown")
     await until(
-      async () => wordsOf(liveRegion()) === "Code moved to 3 of 4",
+      async () => wordsOf(liveRegion()) === "Code moved to 4 of 5",
       "the drawn count, not the record's",
     )
     assert.deepEqual(
       rowIds(),
-      ["projects", "research", "code", "meetings"],
+      ["projects", "chat", "research", "code", "meetings"],
       "the row past the next one on screen",
     )
     assert.equal(
@@ -776,18 +778,18 @@ test("a grip's arrow beside a row the switch takes away moves the row the reader
       ((await db.settings.get("settings"))?.sidebarLayout?.order ?? []).filter(
         (id) => !id.startsWith("canvas:"),
       ),
-      ["projects", "canvas", "research", "code", "meetings", "charm"],
+      ["projects", "chat", "canvas", "research", "code", "meetings", "charm"],
       "the account's record moves Code past Research and leaves Canvas where it stood",
     )
 
     // And back up over the same gap: the row the reader sees is the one press away.
     await pressKey("ArrowUp")
-    await until(async () => wordsOf(liveRegion()) === "Code moved to 2 of 4", "the way back")
+    await until(async () => wordsOf(liveRegion()) === "Code moved to 3 of 5", "the way back")
     assert.deepEqual(
       ((await db.settings.get("settings"))?.sidebarLayout?.order ?? []).filter(
         (id) => !id.startsWith("canvas:"),
       ),
-      ["projects", "canvas", "code", "research", "meetings", "charm"],
+      ["projects", "chat", "canvas", "code", "research", "meetings", "charm"],
       "the order the presses started from",
     )
 
@@ -796,17 +798,17 @@ test("a grip's arrow beside a row the switch takes away moves the row the reader
     await pressKey("ArrowDown")
     assert.deepEqual(
       rowIds(),
-      ["projects", "code", "research", "meetings"],
+      ["projects", "chat", "code", "research", "meetings"],
       "the last drawn row stays where it stands",
     )
-    assert.equal(wordsOf(liveRegion()), "Code moved to 2 of 4", "and nothing is announced")
+    assert.equal(wordsOf(liveRegion()), "Code moved to 3 of 5", "and nothing is announced")
   })
 })
 
 /** A record another device, or a hand edit, left naming Code twice. */
 const DOUBLED = {
   version: 1,
-  order: ["projects", "code", "code", "canvas", "research", "meetings"],
+  order: ["projects", "chat", "code", "code", "canvas", "research", "meetings"],
   hidden: [],
 }
 
@@ -830,7 +832,7 @@ test("a record that names a row twice draws one row and one control", async () =
     await openMode()
     assert.deepEqual(
       rowIds(),
-      ["projects", "code", "research", "meetings"],
+      ["projects", "chat", "code", "research", "meetings"],
       "one row each, the id standing where it first stands, out of the rows the switch draws",
     )
     assert.equal(findAll('button[aria-label="Hide Code"]').length, 1, "one Hide control, not two")
@@ -844,13 +846,13 @@ test("a record that names a row twice draws one row and one control", async () =
     const written = (await db.settings.get("settings"))?.sidebarLayout
     assert.deepEqual(
       (written?.order ?? []).filter((id) => !id.startsWith("canvas:")),
-      ["projects", "code", "canvas", "research", "meetings", "charm"],
+      ["projects", "chat", "code", "canvas", "research", "meetings", "charm"],
       "the record a press writes names every row once",
     )
     assert.deepEqual(written?.hidden, ["code"], "and the row it put away, once")
     assert.deepEqual(
       rowIds(),
-      ["projects", "code", "research", "meetings"],
+      ["projects", "chat", "code", "research", "meetings"],
       "and the mode still draws one row for it",
     )
   })
@@ -871,13 +873,13 @@ test("a record this build cannot read draws today's sidebar and is left as it st
     await until(async () => Boolean(find('a[href="/projects"]')), "the nav")
     assert.deepEqual(
       addresses(),
-      ["/projects", "/code", "/canvas", "/research", "/meetings", "/canvas/p1"],
+      ["/projects", "/chat", "/code", "/canvas", "/research", "/meetings", "/canvas/p1"],
       "today's list, every row drawn",
     )
     await openMode()
     assert.deepEqual(
       rowIds(),
-      ["projects", "code", "canvas", "research", "meetings", "canvas:p1"],
+      ["projects", "chat", "code", "canvas", "research", "meetings", "canvas:p1"],
       "and the mode draws every row, in today's order",
     )
     assert.equal(
@@ -1300,7 +1302,7 @@ test("a layout the device refuses is said under the row the press was made in", 
  */
 const ARRANGED = {
   version: 1,
-  order: ["meetings", "projects", "code", "canvas", "research"],
+  order: ["meetings", "projects", "chat", "code", "canvas", "research"],
   hidden: ["code"],
 }
 
@@ -1325,7 +1327,7 @@ test("Reset asks first and leaves every pin alone", async () => {
     const arranged = rowIds()
     assert.deepEqual(
       arranged,
-      ["meetings", "canvas:p1", "projects", "code", "canvas", "research"],
+      ["meetings", "canvas:p1", "projects", "chat", "code", "canvas", "research"],
       "the record's arrangement, the pin after the row it follows",
     )
 
@@ -1446,7 +1448,7 @@ test("Reset asks first and leaves every pin alone", async () => {
     await until(async () => rowIds()[0] === "projects", "today's order")
     assert.deepEqual(
       rowIds(),
-      ["projects", "code", "canvas", "research", "meetings", "canvas:p1"],
+      ["projects", "chat", "code", "canvas", "research", "meetings", "canvas:p1"],
       "every feature back in its usual order, Code shown again",
     )
     assert.equal(
@@ -1472,7 +1474,7 @@ test("Reset asks first and leaves every pin alone", async () => {
     await until(async () => Boolean(editButton()), "the switch at rest")
     assert.deepEqual(
       addresses(),
-      ["/projects", "/code", "/canvas", "/research", "/meetings", "/canvas/p1"],
+      ["/projects", "/chat", "/code", "/canvas", "/research", "/meetings", "/canvas/p1"],
       "and the resting sidebar draws it, pinned, in today's order",
     )
   })
@@ -1562,8 +1564,8 @@ test(
         )
         assert.equal(
           findAll("[data-sidebar-gutter]").length,
-          6,
-          "one column on each row the drawer arranges, and none on the bot below it",
+          7,
+          "one column on each row the drawer arranges, and none below the boundary",
         )
         assert.equal(
           find('button[aria-label="Hide Projects"]')?.classList.contains("size-11"),
@@ -1624,7 +1626,7 @@ test(
         assert.ok(missing('nav[aria-label="Main"] a[href="/code"]'), "with Code still away")
         assert.deepEqual(
           addresses(),
-          ["/projects", "/canvas", "/research", "/meetings", "/canvas/p1"],
+          ["/projects", "/chat", "/canvas", "/research", "/meetings", "/canvas/p1"],
           "every other row in its place",
         )
         assert.deepEqual(

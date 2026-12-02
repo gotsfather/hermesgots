@@ -2,13 +2,23 @@
  * The switches under Appearance: each row with its title and its line, the state it ships in, the
  * write it makes, and the one difference between them — the three that follow the account through
  * `saveAppearance` move its clock, while Send on Enter stays on this device and moves nothing
- * (ADR 0078). Plus the retired Fold thinking switch staying gone from the section.
+ * (ADR 0078). Plus the retired Fold thinking switch staying gone from the section, and the Chat
+ * list's own runs switch — a control outside this section — proved to ride the same record.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
 import { AppearanceSettings } from "@/components/settings/appearance"
-import { db, type Settings } from "@/lib/db"
+import {
+  APPEARANCE_FIELDS,
+  adoptAppearance,
+  db,
+  DEFAULT_SETTINGS,
+  getSettings,
+  saveAppearance,
+  type Settings,
+} from "@/lib/db"
+import { syncedAppearance } from "@/lib/sync"
 
 import { click, find, json, missing, mount, seedSettings, text, until } from "./component-kit.tsx"
 
@@ -131,4 +141,52 @@ test("the retired Fold thinking switch draws no row", async () => {
     assert.doesNotMatch(text(), /Fold thinking/, "and nothing on the screen names the switch")
     assert.ok(rowOf(SWITCHES[0]), "the switches that follow the account are still drawn")
   })
+})
+
+/**
+ * The Chat list's runs switch is not one of the rows above — it lives on the list's own bar, not in
+ * this section — but it is the same kind of choice, and this is where the suite says so: the account
+ * carries it rather than the device, so hiding a run hides it everywhere (G6).
+ *
+ * The contrast is Send on Enter, the one switch beside it that really is this device's: it is absent
+ * from the record and unmoved by a record adopted here.
+ */
+test("the Chat list's runs switch rides the appearance record, not the device", async () => {
+  await db.profiles.clear()
+  await seedSettings({})
+
+  // It is one of the fields the account carries, and it ships shown.
+  assert.ok(
+    (APPEARANCE_FIELDS as readonly string[]).includes("routineRuns"),
+    "the account's fields name the runs switch",
+  )
+  assert.equal(DEFAULT_SETTINGS.routineRuns, true, "and it ships showing the runs")
+
+  // A press writes this device's row through the appearance clock every account field shares.
+  await saveAppearance({ routineRuns: false })
+  const saved = await getSettings()
+  assert.equal(saved.routineRuns, false, "held in the settings row")
+  assert.ok((saved.appearanceAt ?? 0) > 0, "and the clock moved, so sync carries it")
+
+  // The record sync sends names it: the one place a field that crosses devices is spelled.
+  const record = syncedAppearance(saved).appearance
+  assert.equal(record.value.routineRuns, false, "the account's record carries the choice")
+  assert.equal(record.at, saved.appearanceAt, "at the clock the row holds")
+
+  // A second device adopts that record the way sync does, and hides the runs too — while the switch
+  // that is its own, Send on Enter, is left exactly as that device had it.
+  await seedSettings({ sendOnEnter: true })
+  await adoptAppearance(record.value, record.at)
+  const second = await getSettings()
+  assert.equal(second.routineRuns, false, "a device adopting the record hides the runs as well")
+  assert.equal(second.appearanceAt, record.at, "clock and all")
+  assert.equal(second.sendOnEnter, true, "and this device's own switch was never the record's")
+
+  // A record written before the field existed names the other members alone, and adopting it leaves
+  // the runs shown: a record without it reads as shown, with nothing migrated to say so.
+  await seedSettings({})
+  await adoptAppearance({ navShortcuts: true, steerByDefault: true }, 9)
+  const older = await getSettings()
+  assert.equal(older.routineRuns, true, "a record without the field reads as shown")
+  assert.equal(older.navShortcuts, true, "with the members it does name taken as they are")
 })

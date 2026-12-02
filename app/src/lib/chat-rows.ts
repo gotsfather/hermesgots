@@ -1,6 +1,10 @@
 /**
- * One bot's chats as a list draws them: the query its list and the sidebar both read, the bound on the
- * tails that are read, the row each chat draws as, and the rooms the list seats (ADR 0115).
+ * A bot's chats as a list draws them: the query its list and the sidebar both read, the bound on the
+ * tails that are read, the row each chat draws as, and the rooms the lists seat (ADR 0115).
+ *
+ * The query answers a **set** of bots, one bot's list being the single-element case: the app's one
+ * list draws every bot's chats at once (ADR 0182), and a bot's own list draws just its own. Every row it
+ * answers carries the bot it came with, since one screen now draws rows of many bots.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { useMemo } from "react"
@@ -10,17 +14,22 @@ import {
   chatRowOf,
   isListed,
   lineOf,
+  shownRuns,
   shownSideChats,
+  type BotListRow,
   type ChatFilter,
-  type ChatListRow,
+  type ChatWithBot,
   type ChatRecord,
 } from "@/lib/chat-list"
 import { drawnWordsOf } from "@/chat-next/fold"
 import { opensOnChatNext } from "@/chat-next/route"
+import { labelOf } from "@/lib/bot-name"
 import {
-  conversationsOf,
+  DEFAULT_SETTINGS,
   db,
+  getSettings,
   isReply,
+  listEnabledProfiles,
   mainChatOf,
   newestMessage,
   newestSessionRow,
@@ -31,23 +40,39 @@ import {
 import { draftKey, unsentAmong } from "@/lib/drafts"
 import { listsAsChat } from "@/lib/lists-as-chat"
 import { useReadMarks } from "@/lib/read-marks"
-import { useRoomNeeds, type RoomNeedsRow } from "@/lib/room"
+import { readRoomNeeds, useRoomNeeds, type RoomNeedsRow } from "@/lib/room"
 import { roomRowOf } from "@/lib/rooms"
 import { isUnread } from "@/lib/session-work"
+import { useBotLabels } from "@/lib/use-bot-labels"
 
 /**
- * Every chat the bot has, newest first. Every one of them is a row of its list — a chat older than any
- * bound is still one, since a bound is not something a reader can see (ADR 0136) — and a room, a
- * coding session or a canvas is no chat of the bot's at all. A record the host marked `hidden` is no
- * row either: the plugin works in that chat rather than the reader having asked for it, so every list
- * leaves it out — and the read a badge is counted from is this one, so no dot stands for it — while
- * the chat still opens at its own address, which reads the record by id.
+ * The chats these bots hold, as one list, newest first. Every one of them is a row of the list — a
+ * chat older than any bound is still one, since a bound is not something a reader can see
+ * (ADR 0136) — and a room, a coding session or a canvas is no chat of a bot's at all. A record the
+ * host marked `hidden` is no row either: the plugin works in that chat rather than the reader having
+ * asked for it, so every list leaves it out — and the read a badge is counted from is this one, so no
+ * dot stands for it — while the chat still opens at its own address, which reads the record by id.
+ *
+ * **One walk** of the `updatedAt` index, backwards, answers the whole set: the index already holds the
+ * order every list draws — newest first, ties by id descending, since it orders equal clocks by
+ * primary key and the walk is reversed — so the set costs one read whatever the number of bots, and no
+ * second sort has to be trusted to agree with it. A list of one bot is the set's single-element case.
  */
+export async function readBotsChats(profileIds: readonly string[]): Promise<Conversation[]> {
+  if (!profileIds.length) return []
+  const held = new Set(profileIds)
+  return (
+    db.conversations
+      .orderBy("updatedAt")
+      .reverse()
+      // The set and the two rules a row must pass are asked of each record as the walk reaches it.
+      .filter((chat) => held.has(chat.profileId) && listsAsChat(chat) && !chat.hidden)
+      .toArray()
+  )
+}
+
 export function readBotChats(profileId: string): Promise<Conversation[]> {
-  return conversationsOf(profileId)
-    .reverse()
-    .filter((chat) => listsAsChat(chat) && !chat.hidden)
-    .toArray()
+  return readBotsChats([profileId])
 }
 
 /**
@@ -107,9 +132,8 @@ export async function readListedChats(profileId: string): Promise<Conversation[]
  * The chats whose newest message is read: the newest `BOT_CHATS`, and every pinned one — a pin is the
  * reader's own word that the chat matters, wherever its clock puts it. An archived one is read too
  * where `filter` says the list is drawing the Archived pill, since that is the one pill that draws the
- * rows' lines and ages; with no `filter` given, every archived row is read, as the sidebar and the
- * other callers have always read them. A row past this bound draws its title and age from the record
- * alone.
+ * rows' lines and ages; with no `filter` given, every archived row is read. A row past this bound
+ * draws its title and age from the record alone.
  */
 export function tailedIds(chats: readonly ChatRecord[], filter?: ChatFilter): Set<string> {
   const archived = filter === undefined || filter === "archived"
@@ -135,7 +159,6 @@ export function newestReplyOf(chatId: string) {
  */
 const isSaidRow = (row: SessionRow["row"]) => Boolean(drawnWordsOf(row).trim())
 
-/** Whether a session's row is the bot's own words. */
 const saidByBot = (row: SessionRow["row"]) => row.role === "assistant" && isSaidRow(row)
 
 /**
@@ -152,26 +175,28 @@ async function sessionLineOf(chat: Conversation): Promise<string | undefined> {
 }
 
 /**
- * One chat's row, with its tail read where the bound put it: a routine's row reads its line and time
- * off the record, so its tail isn't asked for at all.
+ * One chat's row, with its tail read where the bound put it, and the bot it is a chat of: a routine's
+ * row reads its line and time off the record, so its tail isn't asked for at all.
  *
  * The read that dates the row is the newest message of *either* role, so the row's other clock —
  * `latest`, which the Side Chat List lists by — is stamped off the same read and costs nothing extra.
  * A row the bound left unread carries neither, and a list orders it by the record's own clock.
  *
  * Where the bot can be called, the chat's own screen is chat-next (ADR 0110), whose one writer keeps
- * the thread's rows in `sessionRows` and never in `db.messages`, so the line is read off that
- * session's rows and the message read is not made at all. That read sits in the caller's live query
- * beside the one below it, so a reply landing wakes the row that says it. Every clock stays the
- * record's — the one chat-next bumps for a list row, and the one the thread's read mark rides — since
- * the line is the only thing the session read changes.
+ * the thread's rows in `sessionRows` and never in `db.messages` — so the line is read off that
+ * session's rows first, and `db.messages` is asked only where the session holds no row at all: a chat
+ * whose record the other screen wrote before its bot could be called keeps the newest words the
+ * device holds. That read sits in the caller's live query beside the one below it, so a reply landing
+ * wakes the row that says it. Every clock stays the record's — the one chat-next bumps for a list row,
+ * and the one the thread's read mark rides — since the line is the only thing the session read
+ * changes.
  */
 async function rowOfChat(
   chat: Conversation,
   tailed: ReadonlySet<string>,
-  bot: Profile | null,
-): Promise<ChatListRow> {
-  if (chat.routine || !tailed.has(chat.id)) return chatRowOf(chat)
+  bot: Profile,
+): Promise<ChatWithBot> {
+  if (chat.routine || !tailed.has(chat.id)) return { ...chatRowOf(chat), bot }
   // The row reads the store the chat's own screen reads, by the question that screen is opened with
   // (`opensOnChatNext`): chat-next's session rows where the bot can be called, `db.messages` where it
   // cannot. A bot that loses its server moves the same record onto the screen that is the one writer
@@ -179,25 +204,37 @@ async function rowOfChat(
   // session is not asked first, it is asked where it is the store being read.
   if (opensOnChatNext(chat, bot)) {
     const said = await sessionLineOf(chat)
-    if (said !== undefined) return { ...chatRowOf(chat), line: lineOf(said) }
+    // A session holding no row is a chat this device has never opened on that screen — but its record
+    // may have been written by the other screen before its bot could be called, so the message store
+    // is still asked, and the newest words the device holds are the ones the row says.
+    if (said !== undefined) return { ...chatRowOf(chat), bot, line: lineOf(said) }
   }
   const newest = await newestMessage(chat.id)
   // The row says what the bot last said, and a question or an approval sits on a reply: a read of the
   // newest message that already is one answers both, and one that is the reader's own asks for the
   // reply above it.
   const reply = !newest || isReply(newest) ? newest : await newestReplyOf(chat.id)
-  return chatRowOf(chat, newest, reply)
+  return { ...chatRowOf(chat, newest, reply), bot }
 }
 
 /**
- * The rooms one bot's list seats, as rows: a room is nobody's chat, and it lists in every bot its
- * roster seats (ADR 0115), so `useBotRows` adds the rooms this device read to the chats it holds and
+ * The rooms these bots' lists seat, as rows: a room is nobody's chat, and it lists in every bot its
+ * roster seats (ADR 0115), so the query adds the rooms this device read to the chats it holds and
  * `chat-marks` counts a list's pins over both — a row written twice is a row that parts ways.
+ *
+ * A room two of the bots seat is still one row, drawn once, carrying the first bot its roster seats
+ * that this device holds: a room has no bot of its own, and that bot is the one the row was read for.
+ * The bots are looked up once, by id, rather than scanned for every room.
  */
-export function seatedRoomRows(rooms: readonly RoomNeedsRow[], profileId: string): ChatListRow[] {
-  return rooms
-    .filter((room) => room.seated.includes(profileId))
-    .map((room) => roomRowOf(room.chat, room.faces, room.said))
+export function seatedRoomRows(
+  rooms: readonly RoomNeedsRow[],
+  bots: readonly Profile[],
+): ChatWithBot[] {
+  const byId = new Map(bots.map((bot) => [bot.id, bot]))
+  return rooms.flatMap((room) => {
+    const bot = room.seated.map((id) => byId.get(id)).find((one) => one !== undefined)
+    return bot ? [{ ...roomRowOf(room.chat, room.faces, room.said), bot }] : []
+  })
 }
 
 /**
@@ -250,60 +287,165 @@ export function useSideChatsUnread(profileId: string): boolean {
   )
 }
 
-/** What one bot's list is drawn from: the address the answer ran for, the bot, and its rows. */
-export interface BotChats {
-  /** The address this answer was read for, so one bot's answer can never pass for another's. */
-  profileId: string
-  /** The bot itself, or nothing where it is gone — deleted here or on another device. */
-  bot: Profile | null
-  rows: ChatListRow[]
+/**
+ * Whether any row the Chat list draws is unread: the news the sidebar's Chat row wears, and the one
+ * dot on a sidebar that has no Bots section to carry the bots' (ADR 0182).
+ *
+ * It counts what the list draws and nothing else — every enabled bot's chats and the rooms they seat,
+ * less a chat nothing has been said in (`isListed`, ADR 0158) and a row the reader archived (no pill
+ * but Archived draws it) and less every Main (no row of the list at all) — plus a routine's run while
+ * the bar's switch shows runs. `shownRuns` is the switch's own rule, so the badge cannot count a run
+ * the list is hiding.
+ *
+ * The clock is the one every dot is read by: the record's own `updatedAt`, which is the clock an
+ * arrival moves, against this device's read mark (`isUnread`) — so a chat read up to its newest turn
+ * clears the row, and one this device never opened holds no mark to be past. No tail is read and no
+ * poller is started: a badge is a comparison of clocks over the records the device already holds,
+ * which is what makes it cheap enough to stand on every screen.
+ */
+export function useChatsUnread(): boolean {
+  const marks = useReadMarks()
+  return (
+    useLiveQuery(async () => {
+      const bots = await listEnabledProfiles()
+      if (!bots.length) return false
+      const runs = (await getSettings()).routineRuns ?? DEFAULT_SETTINGS.routineRuns
+      // The rooms are this device's own rows, read as a plain read rather than through
+      // `useRoomNeeds`: a badge is no screen of a room, so it starts none of the reads that hook
+      // makes. Both reads are of what this device holds, and neither needs the other's answer.
+      const [chats, rooms] = await Promise.all([
+        readBotsChats(bots.map((bot) => bot.id)),
+        readRoomNeeds(),
+      ])
+      const drawn = shownRuns(
+        [...chats.filter(isListed).map(badgeMarkOf), ...seatedRoomRows(rooms, bots)],
+        runs,
+      )
+      return drawn
+        .filter((row) => !row.main && !row.archived)
+        .some((row) => isUnread(row.at, marks[row.id]))
+    }, [marks]) ?? false
+  )
 }
 
 /**
- * The chats this bot's list draws, newest first, read live, each row dated by the newest reply the
- * bot sent — and carrying `latest`, the newest message of either role, off the same tail read, so a
- * caller that lists them by when the chat last moved at all needs no second query. The rooms its
- * roster seats are `useBotRows`'s to add: a screen reads its rows through that one door, so no screen
- * builds a list of its own.
+ * What one answer of the rows query holds: the bots it was read for, and the rows they draw.
  *
- * The answer names the address it ran for, so a screen that has moved to another bot draws nothing
- * rather than this bot's rows under its name.
+ * The order of `bots` is the order the addresses were asked for, so a caller of one bot reads its
+ * bot at the front, and a bot that is gone — deleted here or on another device — is `null` there
+ * rather than missing, which is how a screen tells the two apart.
+ */
+export interface BotChats {
+  /** The bot each asked address names, in the order asked; `null` where it is gone. */
+  bots: (Profile | null)[]
+  /** Every chat and room of theirs, one list, each row carrying the bot it came with and its label. */
+  rows: BotListRow[]
+}
+
+/** An answer with the key it was read under, so one set of bots' answer cannot pass for another's. */
+interface BotChatAnswer {
+  key: string
+  /** The bot each asked address names, in the order asked; `null` where it is gone. */
+  bots: (Profile | null)[]
+  /** Every chat and room of theirs, each carrying the bot it came with — and no label yet. */
+  rows: ChatWithBot[]
+}
+
+/**
+ * The chats these bots' lists draw, newest first, read live, each row dated by the newest reply its
+ * bot sent — and carrying `latest`, the newest message of either role, off the same tail read, so a
+ * caller that lists them by when the chat last moved at all needs no second query. The rooms their
+ * rosters seat are `useBotRows`'s to add: a screen reads its rows through that one door, so no
+ * screen builds a list of its own.
+ *
+ * The tails read are the newest `BOT_CHATS` chats of the whole set, one bound over every bot the
+ * answer covers (`tailedIds`), and every pinned row is read wherever its clock puts it.
+ *
+ * The answer names the addresses it ran for, so a screen that has moved to another set of bots draws
+ * nothing rather than these rows under its own names.
  *
  * `filter` is the pill the screen has pressed, and it is what the tail read is widened by: rows the
- * Archived pill draws are read only while that pill is the one pressed, and no other pill reads a tail
- * it will not draw.
+ * Archived pill draws are read only while that pill is the one pressed, and no other pill reads a
+ * tail it will not draw.
  */
-function useBotChats(profileId: string, filter?: ChatFilter): BotChats | undefined {
-  return useLiveQuery(async (): Promise<BotChats> => {
-    const bot = (await db.profiles.get(profileId)) ?? null
-    if (!bot) return { profileId, bot, rows: [] }
-    // The chats its list draws — a chat nothing has been said in and no draft is holding is no row
-    // (ADR 0158) — so a row left behind by a chat that never started is never drawn.
-    const chats = await readListedChats(profileId)
+function useBotChats(
+  profileIds: readonly string[],
+  key: string,
+  filter?: ChatFilter,
+  dropMain = false,
+): BotChatAnswer | undefined {
+  return useLiveQuery(async (): Promise<BotChatAnswer> => {
+    // A bot deleted here or on another device draws no rows, and its absence stays in `bots` so the
+    // caller can say so rather than showing an empty list under a bot that is gone. One read of the
+    // whole set, in the order the addresses were asked for.
+    const found = await db.profiles.bulkGet([...profileIds])
+    const bots = profileIds.map((_, at) => found[at] ?? null)
+    const held = bots.filter((bot): bot is Profile => Boolean(bot))
+    if (!held.length) return { key, bots, rows: [] }
+    const byId = new Map(held.map((bot) => [bot.id, bot]))
+    // The chats their lists draw — a chat nothing has been said in and no draft is holding is no row
+    // (ADR 0158) — so a row left behind by a chat that never started is never drawn. One read over
+    // the whole set, so the bound below is spent once for every bot.
+    const listed = await listingChats(await readBotsChats(held.map((bot) => bot.id)))
+    // A list that draws no Main takes it out here, before the bound: a slot spent on a row the screen
+    // never draws is a chat the reader does see left with no line at all.
+    const chats = dropMain ? listed.filter((chat) => !chat.main) : listed
     const tailed = tailedIds(chats, filter)
-    const rows = await Promise.all(chats.map((chat) => rowOfChat(chat, tailed, bot)))
-    return { profileId, bot, rows }
-  }, [profileId, filter])
+    // A chat is read with the bot its record names, which is one of `held` by the read above.
+    const rows = await Promise.all(
+      chats.map((chat) => rowOfChat(chat, tailed, byId.get(chat.profileId)!)),
+    )
+    return { key, bots, rows }
+  }, [key, filter, dropMain])
 }
 
 /**
- * One bot's rows as its list draws them: the chats it holds, each dated by what arrived in it, and
- * the rooms its roster seats — one list, composed here rather than by each screen that draws them.
+ * These bots' rows as their list draws them: the chats they hold, each dated by what arrived in it,
+ * and the rooms their roster seats — one list, composed here rather than by each screen that draws
+ * them. One bot's list is the single-element case: ask for one address and the answer is that bot's
+ * list, exactly as it was before the query could hold more than one.
  *
  * They are **not ordered**: the list applies the clock it is drawn by (`chatList`, `ChatClock`), which
  * is the one place an order is decided. Both of a row's clocks ride the tail read, so a list that
  * orders by `latest` needs no second query and the reader's order is never the one a sort here has
  * already spent.
  */
-export function useBotRows(profileId: string, filter?: ChatFilter): BotChats | undefined {
-  const answer = useBotChats(profileId, filter)
+export function useBotRows(
+  profileIds: readonly string[],
+  filter?: ChatFilter,
+  { dropMain = false }: { dropMain?: boolean } = {},
+): BotChats | undefined {
+  // One key for the whole set. A caller's array is a fresh one on every render, and a query keyed on
+  // its identity would re-run for every render of the screen drawing it; a bot's id never holds the
+  // separator, so the key names exactly the addresses asked for.
+  const key = profileIds.join("\n")
+  const ids = useMemo(() => (key ? key.split("\n") : []), [key])
+  const answer = useBotChats(ids, key, filter, dropMain)
   // The rooms this device lists, read by their membership: a room belongs to its Host and lists in
   // every bot its roster seats, whatever bot carried the record here (ADR 0115).
   const rooms = useRoomNeeds()
-  // The answer names the address it ran for, so one bot's answer can never pass for another's.
-  const fresh = answer && answer.profileId === profileId ? answer : undefined
-  return useMemo(
-    () => (fresh ? { ...fresh, rows: [...fresh.rows, ...seatedRoomRows(rooms ?? [], profileId)] } : undefined),
-    [fresh, rooms, profileId],
-  )
+  // The label each row's bot wears on this device — the one the bar's title and the pickers show, so a
+  // row cannot be found by a name the app never says (ADR 0149). One peer set for every bot the device
+  // holds, not just the ones this list draws, since a label read against a smaller set would name one
+  // bot two ways.
+  const labels = useBotLabels()
+  // The answer names the addresses it ran for, so one set of bots' answer can never pass for another's.
+  const fresh = answer && answer.key === key ? answer : undefined
+  return useMemo(() => {
+    if (!fresh) return undefined
+    const bots = fresh.bots.filter((bot): bot is Profile => Boolean(bot))
+    const rows = [...fresh.rows, ...seatedRoomRows(rooms ?? [], bots)]
+    // Every row is labelled with the bot it carries, here where the rows of many bots are composed:
+    // the row draws no bot name (ADR 0182), so the label is the one word a search has to find a chat by
+    // (`chatList`, G10), and this file may hold React while the rule may not.
+    //
+    // A bot's own list gains it too, on purpose. Its rows are all one bot's, so a query naming that
+    // bot keeps every row rather than none — the widening a reader sees is "all of this bot's chats"
+    // where they used to see "No chats match.", which is harmless, and a rule that asked each caller
+    // which list it draws would be a second rule for one field.
+    return {
+      bots: fresh.bots,
+      rows: rows.map((row) => ({ ...row, botLabel: labelOf(labels, row.bot) })),
+    }
+  }, [fresh, rooms, labels])
 }

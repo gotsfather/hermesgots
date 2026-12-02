@@ -52,6 +52,13 @@ export interface Settings {
    */
   sidebarLayout?: SidebarLayoutRecord
   /**
+   * Whether a routine's run is a row of the app's one list (ADR 0182). Shown by default, and it follows the
+   * account like the switches above rather than staying on this device: every device draws the same
+   * list, so hiding the runs hides them everywhere — the three-dot on the Chat list's bar is its only
+   * control.
+   */
+  routineRuns?: boolean
+  /**
    * Enter sends the message instead of starting a new line; off by default, and then Ctrl+Enter
    * sends. Local, and never in `APPEARANCE_FIELDS`: it describes this device's keyboard, so a phone
    * and a laptop answer it separately (ADR 0078).
@@ -68,11 +75,13 @@ export interface Settings {
   /** Shows the Developer section in Settings (tapping the version five times). */
   developer?: boolean
   /**
-   * The layout the app drew before a bot's screen became the list of its chats: Recents in the
-   * sidebar and a New chat screen. Local and off by default; on is the opt-out, read by
-   * `chatLayout` in `chat-layout.ts`.
+   * Today's UX frozen as **Bot Chat v1**: Bots in the sidebar, a bot opens on its **Main**, and its
+   * other chats stand on a **Side Chat List** one press away — against the app's default, one **Chat**
+   * list of every bot's chats and rooms. Developer, local, off by default, read by `chatLayout` in
+   * `chat-layout.ts` (ADR 0182). Local and never in `APPEARANCE_FIELDS`: the layout a device draws has
+   * always been that device's, so a phone and a laptop answer the switch separately.
    */
-  legacyChat?: boolean
+  botChatV1?: boolean
   /**
    * The master switch over every lab feature: on unless this device turns it off, and off means none
    * of them runs — the page's own rows say which are on when it comes back.
@@ -176,6 +185,7 @@ export const APPEARANCE_FIELDS = [
   "breakReminders",
   "navShortcuts",
   "sidebarLayout",
+  "routineRuns",
 ] as const
 
 /** Those fields as sync reads them, present rather than optional, so a read needs no fallback. */
@@ -192,6 +202,7 @@ export const APPEARANCE_NAMES = {
   breakReminders: "breakReminders",
   navShortcuts: "navShortcuts",
   sidebarLayout: "sidebarLayout",
+  routineRuns: "routineRuns",
 } satisfies { [Field in keyof Appearance]: Field }
 
 /** A Hermes profile Gots can talk to. Its Gots plugin registers it (see `registry.ts`). */
@@ -1056,6 +1067,7 @@ export const DEFAULT_SETTINGS: Settings & Appearance & Required<Pick<Settings, "
   breakReminders: true,
   navShortcuts: false,
   sidebarLayout: DEFAULT_SIDEBAR_LAYOUT,
+  routineRuns: true,
   sendOnEnter: false,
   labs: true,
   canvas: true,
@@ -1654,8 +1666,9 @@ db.version(22).stores({ prompts: "id" })
  * Settings keys this build retired: a row an older build wrote, or one another device still runs
  * and syncs, can carry them. Dexie v23 takes them out of every row, and each save takes them out
  * again — a save re-puts the row it reads, so without that a dead key would outlive its screen.
- * `botThreads` is the layout's old switch: bot threads became the default and the switch now stores
- * `legacyChat`, so a row that still says `botThreads` says nothing and is shed the same way.
+ * `botThreads` and `legacyChat` are the old layout switches: bot threads became the default, and the
+ * flat chat list is gone — `botChatV1` names today's UX, the one `legacyChat` never named — so a row
+ * that still says `legacyChat` says nothing and is shed the same way.
  * `chatNext` is the chat screen's old switch: a chat now opens on chat-next whenever its bot can be
  * called, so a row that still says `chatNext` decides nothing. `chatThreads` and its clock are the
  * account's old "may a bot start a thread" record: a chat is a plain chat now, so the pair decides
@@ -1666,6 +1679,7 @@ db.version(22).stores({ prompts: "id" })
 const RETIRED_SETTINGS_KEYS = [
   "foldThinkingByDefault",
   "botThreads",
+  "legacyChat",
   "chatNext",
   "chatThreads",
   "chatThreadsAt",
@@ -2065,6 +2079,22 @@ db.version(56).upgrade((tx) =>
     .modify((row: Record<string, unknown>) => {
       if (row.takeBotId === undefined) row.takeBotId = row.rambleBotId
       delete row.rambleBotId
+    }),
+)
+
+/**
+ * v57: the flat chat list is deleted, so the switch that drew it is retired. Nothing reads
+ * `legacyChat` any more — a device that turned it on lands on the app's new UX like every other, and
+ * `botChatV1` names that UX, the one `legacyChat` never did — and leaving the key behind would keep a
+ * dead switch on every save and every account record that adopted this device's appearance. The key
+ * goes, and a later save would take it anyway. No store moves.
+ */
+db.version(57).upgrade((tx) =>
+  tx
+    .table("settings")
+    .filter((row: Record<string, unknown>) => "legacyChat" in row)
+    .modify((row: Record<string, unknown>) => {
+      delete row.legacyChat
     }),
 )
 

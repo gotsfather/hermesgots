@@ -1,39 +1,31 @@
 /**
- * The lead a chat-shaped screen draws and the press it answers (ADR 0144, ADR 0154): which bot's list
- * its row stands in, what its bar leads with, and what the platform's back does there.
+ * The lead a chat-shaped screen draws and the press it answers (ADR 0144, ADR 0154): which list its
+ * row stands in, what its bar leads with, and what the platform's back does there.
  *
  * A bot's chat, a room, a routine's run and the routines screen are all screens of one bot, so all
  * four ask the same three questions — is my list a real screen here, is it already on screen beside
  * me, and what does the press do — and answered them separately until this module. What a screen still
  * decides for itself is which bot carries it (a chat's own, a room's `state.bot`); the words its
  * control wears come from here, named for the list it lands on, so four screens cannot word one move
- * four ways.
+ * four ways. Which list stands beside it is the pane's answer, not a bot id compared here: the pane
+ * names the list in its lane, and this module asks whether that list is the one the screen's row
+ * stands in.
  *
- * The bot's **Main** is the one screen of a bot's that leads nowhere — on the new UX's layout: it is
- * what the bot's own entry opens onto (G1), so it names no list and draws no way back from it. The
- * flat layout's list holds Main's row, so there Main is one chat among the rest and leads back like
- * any other (ADR 0162); `drawsMain` is the one rule that says which screen a reader is on.
+ * The bot's **Main** is the one screen of a bot's that leads nowhere: it is what the bot's own entry
+ * opens onto, so it names no list and draws no way back from it; `drawsMain` is the one rule that says
+ * which screen a reader is on.
  */
 import { useCallback, useEffect, useRef } from "react"
 
 import { BackButton } from "@/components/back-button"
-import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
-import { drawsMain, useChatLayout, type ChatLayout } from "@/lib/chat-layout"
+import { backPathOf, drawsMain, listPathOf, useChatLayout } from "@/lib/chat-layout"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
-import { useBotChatsPane } from "@/lib/pane"
+import { useBotChatsPane, useChatsPane } from "@/lib/pane"
 import { useBotLabels } from "@/lib/use-bot-labels"
 
 /** What the control says where this device cannot name the bot whose list it lands. */
 export const UNNAMED = "Back to chats"
-
-/**
- * The list a layout draws a bot's chats on: the new UX's has an address of its own under the bot, and
- * the flat layout's is the bot's own address, because that layout's list is the bot's screen.
- */
-export function listPathOf(layout: ChatLayout, bot: string) {
-  return layout === "flat" ? botMainPath(bot) : botChatsPath(bot)
-}
 
 export function useChatLead({
   bot,
@@ -56,24 +48,36 @@ export function useChatLead({
   /** Where that control goes; the session's own way out of Code. */
   leave?: () => void
 }) {
-  const layout = useChatLayout()
   const pane = useBotChatsPane()
+  // The other list a chat can stand beside: under the new UX the app's one Chat list holds every
+  // bot's chats, and a bot's own list is no screen of that layout — so exactly one of the two answers.
+  const chats = useChatsPane()
+  const layout = useChatLayout()
   const { up, root } = useNav()
   // The label this device's lists give that bot, so a bot whose namesake answers elsewhere is told
   // apart in this control too (ADR 0149). Read off the one map every list draws from rather than from
   // the bot's own row: the screens this leads already hold that row, and a second read of it would
   // leave the row's first slot empty until it landed.
   const named = useBotLabels().get(bot ?? "")
-  // A Main is no rung of a list on the new UX's layout alone: the flat layout's list holds its row, so
-  // there the control leads back like any other chat's (`drawsMain`). The flat layout's list is the
-  // bot's own address and the new UX's has one of its own, so a chat's way back is the list its layout
-  // draws; a device whose settings have not answered draws the control once they do.
+  // Main is no rung of a list: it is the bot's entry, so the control leads back like any other chat's
+  // only where the screen is not a Main (`drawsMain`) — and it is a Main under Bot Chat v1 alone.
   const onMain = drawsMain(layout, main)
-  const list = bot && !onMain && layout ? listPathOf(layout, bot) : undefined
-  // Main names no list, but its bot's list can still stand beside it: there it is drawn as a side chat
-  // is, without the face the list's own bar already wears.
-  const besideList =
-    (beside ?? Boolean(pane?.open && pane.profileId === bot)) && (Boolean(list) || onMain)
+  // The list this screen's row stands in: Main's row does not stand in it, so Main itself names no
+  // list and `list` — the way back — stays nothing on it. The layout decides where that list is: a
+  // bot's Side Chat List under `v1`, the app's one Chat list under `chats` (ADR 0182) — and until it
+  // has answered, there is no list to name and no control onto one, since a control drawn on a guess
+  // would land a reader on a list this device may not draw.
+  const listPath = bot ? listPathOf(layout, bot) : undefined
+  const list = backPathOf(layout, bot, main)
+  // Which list stands beside this screen is the pane's to say: under Bot Chat v1 the bot's list names
+  // its own address, so a chat asks whether its list is the one held rather than whether the lane
+  // belongs to the same bot; under the new UX the Chat list's lane is the one, and it holds every
+  // bot's chats.
+  const besideHeld =
+    layout === "v1"
+      ? Boolean(pane?.open && listPath && pane.screen === listPath)
+      : Boolean(chats?.open)
+  const besideList = (beside ?? besideHeld) && (Boolean(list) || onMain)
   const ontoList = useCallback(() => {
     if (list) up(list)
   }, [list, up])
@@ -104,8 +108,10 @@ export function useChatLead({
     return setBackGuard(listed)
   }, [list, listed])
   // A Code session's way out leads to Code, which is a place a screen opened, not a list its row
-  // stands in; every other screen of a bot leads back to the list its row stands in.
-  const words = named ? `Back to ${named}` : UNNAMED
+  // stands in; every other screen of a bot leads back to the list its row stands in. The words name
+  // that list: under `v1` it is the bot's own, so it names the bot the way this device does; under
+  // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one.
+  const words = layout === "chats" ? "Back to Chat" : named ? `Back to ${named}` : UNNAMED
   const leading = underCode ? (
     <BackButton label="Back to Code" onClick={() => void leave?.()} floating />
   ) : list && !besideList ? (

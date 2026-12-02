@@ -93,7 +93,8 @@ async function seed({
   messages?: Message[]
   profile?: Profile
 } = {}) {
-  await seedSettings({ developer: true, activeProfileId: profile.id })
+  // A run's way back is the bot's list, which is Bot Chat v1's screen (ADR 0182).
+  await seedSettings({ developer: true, activeProfileId: profile.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.put(profile)
   await db.messages.clear()

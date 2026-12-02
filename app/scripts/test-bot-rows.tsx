@@ -35,15 +35,15 @@ const MAIN = "main-bot-1"
  */
 async function reset({
   patch = {},
-  legacy = false,
 }: {
   patch?: Partial<Profile>
-  legacy?: boolean
 } = {}) {
   await seedSettings({
     developer: true,
-    ...(legacy ? { legacyChat: true } : {}),
     activeProfileId: bot.id,
+    // The Bots section is Bot Chat v1's, and every case here is about a bot's row: the sidebar draws
+    // it under that layout alone (`chat-layout.ts`, ADR 0182).
+    botChatV1: true,
   })
   await db.profiles.clear()
   await db.profiles.put({ ...bot, ...patch })
@@ -119,8 +119,8 @@ const screen = (entry: string, also?: { to: string }) => (
     {also && <SwitchTo to={also.to} />}
     <Routes>
       <Route path="c/:id" element={<ChatPage slot="route" />} />
-      {/* The flat layout's list is the bot's own address, so a chat's way back lands there. */}
-      <Route path="b/:profileId" element={<p data-list />} />
+      {/* A chat's way back lands the Side Chat List its row stands in. */}
+      <Route path="b/:profileId/sidechats" element={<p data-list />} />
     </Routes>
   </MemoryRouter>
 )
@@ -415,63 +415,55 @@ test("a thread's render writes its mark, which is the moment the row measures ag
   })
 })
 
-test("no layout draws Recents, a Rooms section, a routines row or New chat", async () => {
-  // The sidebar is the app's screens and its bots (ADR 0161). The Recents list, its bands, the Rooms
-  // section only it drew, its routines row and its New chat button left with the layout that held
-  // them (ADR 0162), so neither setting can draw one: a chat is started from the list it belongs to,
-  // and a room is a row of every list whose roster seats it.
-  for (const legacy of [false, true]) {
-    await seed({ id: `sidebar-${legacy}`, at: 2 })
-    await seedSettings({
-      developer: true,
-      ...(legacy ? { legacyChat: true } : {}),
-      activeProfileId: bot.id,
-    })
-    await mount(
-      <MemoryRouter initialEntries={["/"]}>
-        <ConversationList />
-      </MemoryRouter>,
-      async () => {
-        await until(async () => Boolean(botRow()), "the bot's row")
-        assert.equal(missing('[aria-labelledby="recents-heading"]'), true, "no Recents list")
-        assert.equal(findAll("[data-band]").length, 0, "and no band of one")
-        assert.equal(missing('a[href="/routines"]'), true, "no routines row")
-        assert.equal(missing('button[aria-label="New chat"]'), true, "and no New chat button")
-        assert.equal(missing('[data-slot="new-room"]'), true, "nor a Rooms section's New room")
-        assert.equal(findAll("h2").filter((one) => wordsOf(one) === "Rooms").length, 0, "nor Rooms")
-      },
+test("the sidebar draws Chat and no Bots under the new default, and Bots under Bot Chat v1", async () => {
+  // The app's front door is one list of every bot's chats (G3, ADR 0182): the sidebar's rows are the
+  // app's screens, and a Chat row between Projects and Code opens that list. Bots are the frozen
+  // layout's, drawn under `v1` alone — and the Chat row is the new layout's, so the two never stand
+  // together.
+  await seed({ id: "layout-thread", at: 2 })
+  await seedSettings({ developer: true, activeProfileId: bot.id })
+  await mount(screen("/"), async () => {
+    await until(async () => Boolean(find('a[href="/chat"]')), "the Chat row")
+    const rows = findAll('nav[aria-label="Main"] a')
+    assert.deepEqual(
+      rows.map((row) => row.getAttribute("data-sidebar-row")),
+      ["projects", "chat", "code", "canvas", "research"],
+      "the Chat row stands between Projects and Code, where the reader asked for it",
     )
-  }
+    assert.equal(missing(botRow()), true, "and no Bots section: the bots are Settings' to open")
+    assert.equal(findAll("h2").some((one) => wordsOf(one) === "Bots"), false, "not even its heading")
+  })
+  // Bot Chat v1 turns the section back on and takes the Chat row away: two layouts, one of each.
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+  await mount(screen("/"), async () => {
+    await until(async () => Boolean(botRow()), "the bot's row")
+    assert.equal(missing('a[href="/chat"]'), true, "no Chat row under the frozen layout")
+    assert.deepEqual(
+      findAll('nav[aria-label="Main"] a').map((row) => row.getAttribute("data-sidebar-row")),
+      ["projects", "code", "canvas", "research"],
+      "the rows v1 always drew, in their own order",
+    )
+  })
 })
 
-test("a flat-layout chat is offered Archive, since that layout has the pill too", async () => {
-  // Both layouts draw the Archived pill, so neither has a row a press could not bring back: the
-  // sheet's Archive and its way back are drawn wherever a chat's sheet is.
-  await reset({ legacy: true })
-  await db.conversations.put({
-    id: "flat-kept",
-    profileId: bot.id,
-    title: "Kept",
-    hermesSessionId: "gots-flat-kept",
-    createdAt: 1,
-    updatedAt: 2,
-    changedAt: 2,
-  })
-  await mount(screen("/c/flat-kept"), async () => {
-    await until(async () => Boolean(find("[data-chat-settings-open]")), "the chat's bar")
-    await click(find("[data-chat-settings-open]"))
-    await until(async () => Boolean(find("[data-chat-archive]")), "the sheet's archive")
-    assert.equal(wordsOf(find("[data-chat-archive]")), "Archive", "naming what the press does")
-    await click(find("[data-chat-archive]"))
-    await until(
-      async () => (await db.conversations.get("flat-kept"))?.archived === true,
-      "the mark it wrote",
-    )
-    // The press leaves the conversation the same way on either layout: the flat layout's list is
-    // the bot's own address, so that is where the step back lands.
-    await until(
-      async () => path() === `/b/${bot.id}`,
-      "the bot's own address, the flat layout's list, the step the bar's back control takes",
-    )
-  })
+test("the sidebar draws no Recents, a Rooms section, a routines row or New chat", async () => {
+  // The sidebar is the app's screens and its bots (ADR 0161). The Recents list, its bands, the Rooms
+  // section only it drew, its routines row and its New chat button left with the layout that held
+  // them (ADR 0162): a chat is started from the list it belongs to, and a room is a row of every list
+  // whose roster seats it.
+  await seed({ id: "sidebar", at: 2 })
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(botRow()), "the bot's row")
+      assert.equal(missing('[aria-labelledby="recents-heading"]'), true, "no Recents list")
+      assert.equal(findAll("[data-band]").length, 0, "and no band of one")
+      assert.equal(missing('a[href="/routines"]'), true, "no routines row")
+      assert.equal(missing('button[aria-label="New chat"]'), true, "and no New chat button")
+      assert.equal(missing('[data-slot="new-room"]'), true, "nor a Rooms section's New room")
+      assert.equal(findAll("h2").filter((one) => wordsOf(one) === "Rooms").length, 0, "nor Rooms")
+    },
+  )
 })

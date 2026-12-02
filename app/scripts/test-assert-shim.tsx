@@ -37,7 +37,7 @@ test("a red assertion handed a mounted element prints its message, at once", asy
   await seedChat({
     id: "chat-1",
     profile: bot,
-    settings: { onboarded: true },
+    settings: { onboarded: true, botChatV1: true },
   })
   await mount(
     <MemoryRouter initialEntries={["/"]}>

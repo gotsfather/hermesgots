@@ -10,6 +10,7 @@ import {
   NetworkIcon,
   PlusIcon,
   PlugZapIcon,
+  RotateCcwClockIcon,
   SlidersHorizontalIcon,
   WrenchIcon,
   XIcon,
@@ -50,7 +51,14 @@ import {
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { AFK_PICKS_FEATURE } from "@/lib/afk-picks"
-import { botPath, botTabPath, SETTING_PAGES, type BotPage, type BotTab } from "@/lib/bot-tabs"
+import {
+  botPath,
+  botRoutinesPath,
+  botTabPath,
+  SETTING_PAGES,
+  type BotPage,
+  type BotTab,
+} from "@/lib/bot-tabs"
 import { botSubPath, botSubject, type BotSub } from "@/lib/bot-subs"
 import { connectionKey } from "@/lib/connection"
 import {
@@ -322,6 +330,20 @@ function PageRow({
 }
 
 /**
+ * A bot's routines: the one screen behind its page that is not a page of its settings. The bar that
+ * used to open it — the control in the bot's list — belongs to Bot Chat v1 alone, so the page keeps
+ * the door under both layouts, wearing the icon that control wore (ADR 0182).
+ */
+function RoutinesRow({ botId }: { botId: string }) {
+  return (
+    <Link to={botRoutinesPath(botId)} data-bot-routines className={linkRowClass}>
+      <RotateCcwClockIcon className="size-5 shrink-0 text-muted-foreground" />
+      <RowText title="Routines" subtitle="The jobs this bot runs, and when they last ran" />
+    </Link>
+  )
+}
+
+/**
  * A bot's own page: the plugin banner when it is out of date, then what the bot is — its switches,
  * its profile and how it connects — under the caption *Bot*, and the settings behind it in one card
  * under *Settings* (ADR 0106). A page the plugin withholds draws no row. The page ends on *Delete bot*
@@ -365,7 +387,12 @@ export function BotSettingsList({
       <Caption>Bot</Caption>
       <BotCard profile={profile} onOpen={(id) => navigate(botSubPath(profile.id, "bot", id))} />
       <Caption>Settings</Caption>
-      <Group>{rows}</Group>
+      <Group>
+        {rows}
+        {/* A routine is not a setting, but its page is the bot's: the row sits at the foot of the
+            card the settings are in, since the bar that used to open it is Bot Chat v1's. */}
+        <RoutinesRow botId={profile.id} />
+      </Group>
       {/* The page's own last control, under its last card: the button MCP Details wears as *Remove
           server*, in this page's words. */}
       <DestructiveButton onClick={() => setConfirming(true)} disabled={!linked && !canDelete}>
@@ -452,7 +479,8 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
       sub={sub}
       close={close}
     />
-  ),  notifications: ({ profile, sub, close, large }) => (
+  ),
+  notifications: ({ profile, sub, close, large }) => (
     <NtfyTab key={`${profile.id}:ntfy`} profile={profile} sub={sub} close={close} large={large} />
   ),
 }

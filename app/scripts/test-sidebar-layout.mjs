@@ -23,7 +23,7 @@ import {
 const PIN = { id: "p1", title: "A pinned timetable" }
 
 /** Today's rows, by id, as the table draws them: the features, then the pin. */
-const TODAY = ["projects", "code", "canvas", "research", "meetings", "charm"]
+const TODAY = ["projects", "chat", "code", "canvas", "research", "meetings", "charm"]
 const todayWithPin = [...TODAY, "canvas:p1"]
 
 /** The rows the resting sidebar draws, by id. */
@@ -42,17 +42,17 @@ test("a row the record does not name takes its default place", () => {
   const record = { version: 1, order: ["meetings", "projects"], hidden: [] }
   assert.deepEqual(
     resting(record),
-    ["meetings", "charm", "projects", "code", "canvas", "research"],
+    ["meetings", "charm", "projects", "chat", "code", "canvas", "research"],
     "the record's order first, then every row it does not name in catalogue order",
   )
   assert.deepEqual(putAway(record), [], "and nothing hidden")
 })
 
 test("an id no row carries never draws, and the next write drops it", () => {
-  const record = { version: 1, order: ["projects", "retired", "code"], hidden: ["retired"] }
+  const record = { version: 1, order: ["projects", "chat", "retired", "code"], hidden: ["retired"] }
   assert.deepEqual(
     resting(record),
-    ["projects", "code", "canvas", "research", "meetings", "charm"],
+    ["projects", "chat", "code", "canvas", "research", "meetings", "charm"],
     "a retired feature's id is no row, so it is no place in the list",
   )
   const next = withHidden(sidebarRows([]), record, "canvas", true)
@@ -122,7 +122,7 @@ test("the rows a record does not name follow it in catalogue order", () => {
   const record = { version: 1, order: ["meetings", "projects"], hidden: [] }
   assert.deepEqual(
     resting(record, [PIN]),
-    ["meetings", "charm", "canvas:p1", "projects", "code", "canvas", "research"],
+    ["meetings", "charm", "canvas:p1", "projects", "chat", "code", "canvas", "research"],
     "each row the record does not name takes the place the catalogue gives it",
   )
 })
@@ -133,12 +133,12 @@ test("an arrangement saved under the Charm's old id still lands on the Charm", (
   // `day` puts the Charm there, and a hidden list naming it puts the Charm away.
   const arranged = {
     version: 1,
-    order: ["projects", "day", "code", "canvas", "research", "meetings"],
+    order: ["projects", "chat", "day", "code", "canvas", "research", "meetings"],
     hidden: [],
   }
   assert.deepEqual(
     resting(arranged),
-    ["projects", "charm", "code", "canvas", "research", "meetings"],
+    ["projects", "chat", "charm", "code", "canvas", "research", "meetings"],
     "the row the record calls `day` is the Charm, standing in the place that record gave it",
   )
   assert.deepEqual(putAway(arranged), [], "and nothing is put away")
@@ -163,7 +163,7 @@ test("an arrangement saved under the Charm's old id still lands on the Charm", (
   const both = { version: 1, order: ["day", ...TODAY], hidden: [] }
   assert.deepEqual(
     resting(both),
-    ["charm", "projects", "code", "canvas", "research", "meetings"],
+    ["charm", "projects", "chat", "code", "canvas", "research", "meetings"],
     "the old id and the new one are the one row, in the first place the record names it",
   )
 })
@@ -173,22 +173,24 @@ test("a row this build added takes its place between the two it was added betwee
   // the record names every other row, and the new one stands where the catalogue puts it rather than
   // being filed at the foot, which is what would ship a feature in the wrong place.
   const rows = sidebarRows([])
-  rows.splice(2, 0, {
+  rows.splice(3, 0, {
     kind: "feature",
     id: "search",
     label: "Search",
     address: "/search",
     lab: null,
+    layout: null,
+    charm: false,
     end: false,
   })
   const record = {
     version: 1,
-    order: ["projects", "code", "canvas", "research", "meetings"],
+    order: ["projects", "chat", "code", "canvas", "research", "meetings"],
     hidden: [],
   }
   assert.deepEqual(
     restingSidebarRows(rows, record).map((row) => row.id),
-    ["projects", "code", "search", "canvas", "research", "meetings", "charm"],
+    ["projects", "chat", "code", "search", "canvas", "research", "meetings", "charm"],
     "the new row sits between the row it follows in the catalogue and the one that follows it",
   )
 })
@@ -199,12 +201,12 @@ test("a pin the record does not name lands after the pin before it", () => {
   const pins = [PIN, { id: "p2", title: "Another timetable" }]
   const record = {
     version: 1,
-    order: ["canvas:p1", "projects", "code", "canvas", "research", "meetings"],
+    order: ["canvas:p1", "projects", "chat", "code", "canvas", "research", "meetings"],
     hidden: [],
   }
   assert.deepEqual(
     resting(record, pins),
-    ["canvas:p1", "canvas:p2", "projects", "code", "canvas", "research", "meetings", "charm"],
+    ["canvas:p1", "canvas:p2", "projects", "chat", "code", "canvas", "research", "meetings", "charm"],
     "the pin follows the pin it follows in the catalogue",
   )
 })
@@ -214,7 +216,7 @@ test("a row whose lab switch is off keeps its id and its place", () => {
   // is still a known row: its id stays where the reader put it, and hiding another row leaves it be.
   const record = {
     version: 1,
-    order: ["meetings", "projects", "code", "canvas", "research"],
+    order: ["meetings", "projects", "chat", "code", "canvas", "research"],
     hidden: ["meetings"],
   }
   assert.equal(
@@ -224,7 +226,7 @@ test("a row whose lab switch is off keeps its id and its place", () => {
   )
   assert.deepEqual(
     modeIds(record),
-    ["meetings", "charm", "projects", "code", "canvas", "research"],
+    ["meetings", "charm", "projects", "chat", "code", "canvas", "research"],
     "the mode still draws it, in its place",
   )
   assert.deepEqual(putAway(record), ["meetings"], "and the record still names it as put away")
@@ -232,7 +234,7 @@ test("a row whose lab switch is off keeps its id and its place", () => {
     withHidden(sidebarRows([]), record, "code", true),
     {
       version: 1,
-      order: ["meetings", "charm", "projects", "code", "canvas", "research"],
+      order: ["meetings", "charm", "projects", "chat", "code", "canvas", "research"],
       hidden: ["meetings", "code"],
     },
     "a write while the switch is off keeps Meetings' id and its place",
@@ -243,7 +245,7 @@ test("hiding Canvas hides its pins in the resting sidebar and never in the mode"
   const record = { version: 1, order: todayWithPin, hidden: ["canvas"] }
   assert.deepEqual(
     resting(record, [PIN]),
-    ["projects", "code", "research", "meetings", "charm"],
+    ["projects", "chat", "code", "research", "meetings", "charm"],
     "a pin pointing at a screen the reader just hid is no row of the resting list",
   )
   assert.deepEqual(
@@ -275,7 +277,7 @@ test("the Charm row asks for a linked charm, at the id its own name files it und
   // The arrangement is keyed by the id, so a row put away is found put away under its own name.
   assert.deepEqual(
     resting({ version: 1, order: ["charm", "projects"], hidden: ["charm"] }),
-    ["projects", "code", "canvas", "research", "meetings"],
+    ["projects", "chat", "code", "canvas", "research", "meetings"],
     "the saved row keeps its place in the record",
   )
   assert.deepEqual(
@@ -288,10 +290,10 @@ test("the Charm row asks for a linked charm, at the id its own name files it und
 test("moving the first row up and the last row down changes nothing", () => {
   const record = {
     version: 1,
-    order: ["meetings", "charm", "projects", "code", "canvas", "research"],
+    order: ["meetings", "charm", "projects", "chat", "code", "canvas", "research"],
     hidden: ["research"],
   }
-  const normalized = { ...record, order: ["meetings", "charm", "projects", "code", "canvas", "research"] }
+  const normalized = { ...record, order: ["meetings", "charm", "projects", "chat", "code", "canvas", "research"] }
   assert.deepEqual(
     move("meetings", -1, record, sidebarRows([])),
     normalized,
@@ -309,14 +311,14 @@ test("a move names every row the catalogue knows and drops one it does not", () 
   // it writes is the whole list — the retired id gone, every known row named once.
   const record = {
     version: 1,
-    order: ["meetings", "retired", "projects", "code", "canvas", "research"],
+    order: ["meetings", "retired", "projects", "chat", "code", "canvas", "research"],
     hidden: ["canvas"],
   }
   assert.deepEqual(
     move("projects", -1, record, sidebarRows([])),
     {
       version: 1,
-      order: ["meetings", "projects", "charm", "code", "canvas", "research"],
+      order: ["meetings", "projects", "charm", "chat", "code", "canvas", "research"],
       hidden: ["canvas"],
     },
     "the whole order after the move, and the hidden list untouched",
@@ -326,21 +328,21 @@ test("a move names every row the catalogue knows and drops one it does not", () 
 test("a row dropped at a place lands in it, and a drop writes the record a press would", () => {
   const record = {
     version: 1,
-    order: ["meetings", "projects", "code", "canvas", "research"],
+    order: ["meetings", "projects", "chat", "code", "canvas", "research"],
     hidden: ["canvas"],
   }
   assert.deepEqual(
     moveTo("research", 0, record, sidebarRows([])),
     {
       version: 1,
-      order: ["research", "meetings", "charm", "projects", "code", "canvas"],
+      order: ["research", "meetings", "charm", "projects", "chat", "code", "canvas"],
       hidden: ["canvas"],
     },
     "the last row carried to the front, every other row shifted and the hidden list kept",
   )
   assert.deepEqual(
     moveTo("projects", 2, record, sidebarRows([])),
-    { ...record, order: ["meetings", "charm", "projects", "code", "canvas", "research"] },
+    { ...record, order: ["meetings", "charm", "projects", "chat", "code", "canvas", "research"] },
     "a row dropped on the place it already holds is the arrangement it found",
   )
   // One rule, so a drag and a button cannot disagree: dropping a row where the next one stands is
@@ -352,12 +354,12 @@ test("a row dropped at a place lands in it, and a drop writes the record a press
   )
   assert.deepEqual(
     moveTo("meetings", 9, record, sidebarRows([])).order,
-    ["charm", "projects", "code", "canvas", "research", "meetings"],
+    ["charm", "projects", "chat", "code", "canvas", "research", "meetings"],
     "a place past the end is the last place",
   )
   assert.deepEqual(
     moveTo("retired", 0, record, sidebarRows([])),
-    { ...record, order: ["meetings", "charm", "projects", "code", "canvas", "research"] },
+    { ...record, order: ["meetings", "charm", "projects", "chat", "code", "canvas", "research"] },
     "an id no row carries has no place to leave or take, and writes nothing new",
   )
 })
@@ -369,14 +371,14 @@ test("a first move on an empty record starts from today's order", () => {
     move("meetings", -1, undefined, sidebarRows([])),
     {
       version: 1,
-      order: ["projects", "code", "canvas", "meetings", "research", "charm"],
+      order: ["projects", "chat", "code", "canvas", "meetings", "research", "charm"],
       hidden: [],
     },
     "today's list materialised, the row one place up",
   )
   assert.deepEqual(
     move("projects", 1, DEFAULT_SIDEBAR_LAYOUT, sidebarRows([])).order,
-    ["code", "projects", "canvas", "research", "meetings", "charm"],
+    ["chat", "projects", "code", "canvas", "research", "meetings", "charm"],
     "the default record no different from none",
   )
 })
@@ -387,7 +389,7 @@ test("a move carries the pins with the features", () => {
     move("canvas:p1", -1, record, sidebarRows([PIN])),
     {
       version: 1,
-      order: ["projects", "code", "canvas", "research", "meetings", "canvas:p1", "charm"],
+      order: ["projects", "chat", "code", "canvas", "research", "meetings", "canvas:p1", "charm"],
       hidden: [],
     },
     "a pin is a row of the one list, so it moves past the feature it follows like any other",
@@ -395,21 +397,21 @@ test("a move carries the pins with the features", () => {
 })
 
 test("a press moves a row past the next row the reader can see", () => {
-  // Canvas's switch off takes its row off the screen; the record still holds it between Projects and
-  // Code. The drawn list is Projects, Code, Research, Meetings, so a press on Code moves it past
-  // Research — the next row the reader can see — and not past the Canvas nobody draws. A swap with the
+  // Canvas's switch off takes its row off the screen; the record still holds it between Chat and
+  // Code. The drawn list is Projects, Chat, Code, Research, Meetings, so a press on Code moves it past
+  // Chat — the next row the reader can see — and not past the Canvas nobody draws. A swap with the
   // row between them would take the press nowhere on screen while the live region said it had moved.
   const record = {
     version: 1,
-    order: ["projects", "canvas", "code", "research", "meetings"],
+    order: ["projects", "chat", "canvas", "code", "research", "meetings"],
     hidden: [],
   }
-  const shown = ["projects", "code", "research", "meetings", "charm"]
+  const shown = ["projects", "chat", "code", "research", "meetings", "charm"]
   assert.deepEqual(
     move("code", 1, record, sidebarRows([]), shown),
     {
       version: 1,
-      order: ["projects", "canvas", "research", "code", "meetings", "charm"],
+      order: ["projects", "chat", "canvas", "research", "code", "meetings", "charm"],
       hidden: [],
     },
     "Code past Research, Canvas still where it stood",
@@ -418,21 +420,21 @@ test("a press moves a row past the next row the reader can see", () => {
     move("code", -1, record, sidebarRows([]), shown),
     {
       version: 1,
-      order: ["code", "projects", "canvas", "research", "meetings", "charm"],
+      order: ["projects", "code", "chat", "canvas", "research", "meetings", "charm"],
       hidden: [],
     },
-    "and one place up, past Projects, over the Canvas between them",
+    "and one place up, past the Chat row, over the Canvas between them",
   )
   // A switch that takes the last row away holds the press where the drawn list ends, though the
   // record names a row below it: the ends are the ends of the list the reader is arranging.
   const lastOff = { version: 1, order: TODAY, hidden: [] }
   assert.deepEqual(
-    move("research", 1, lastOff, sidebarRows([]), ["projects", "code", "canvas", "research"]),
+    move("research", 1, lastOff, sidebarRows([]), ["projects", "chat", "code", "canvas", "research"]),
     lastOff,
     "the last drawn row has nowhere down to go",
   )
   assert.deepEqual(
-    move("projects", -1, lastOff, sidebarRows([]), ["projects", "code", "canvas", "research"]),
+    move("projects", -1, lastOff, sidebarRows([]), ["projects", "chat", "code", "canvas", "research"]),
     lastOff,
     "nor the first anywhere up",
   )
@@ -443,12 +445,12 @@ test("a record that names a row twice draws it once, and every write names it on
   // press would keep the double. One row, one control, and a write that names it once.
   const record = {
     version: 1,
-    order: ["projects", "code", "code", "canvas", "research", "meetings"],
+    order: ["projects", "chat", "code", "code", "canvas", "research", "meetings"],
     hidden: ["code"],
   }
   assert.deepEqual(
     resting(record),
-    ["projects", "canvas", "research", "meetings", "charm"],
+    ["projects", "chat", "canvas", "research", "meetings", "charm"],
     "the first occurrence's place, and one row for it",
   )
   assert.deepEqual(modeIds(record), TODAY, "the mode draws it once too, where it first stands")
@@ -460,7 +462,7 @@ test("a record that names a row twice draws it once, and every write names it on
   )
   assert.deepEqual(
     move("meetings", -1, record, sidebarRows([])).order,
-    ["projects", "code", "canvas", "meetings", "research", "charm"],
+    ["projects", "chat", "code", "canvas", "meetings", "research", "charm"],
     "and so does a move's",
   )
 })
@@ -493,7 +495,7 @@ test("a record this build cannot read is today's list, and never a throw", () =>
     )
     assert.deepEqual(
       move("code", 1, record, sidebarRows([])).order,
-      ["projects", "canvas", "code", "research", "meetings", "charm"],
+      ["projects", "chat", "canvas", "code", "research", "meetings", "charm"],
       `and so does a move: ${seen}`,
     )
     assert.equal(JSON.stringify(record), seen, "reading it wrote nothing over it")

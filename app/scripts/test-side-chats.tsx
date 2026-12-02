@@ -69,7 +69,9 @@ interface Seed {
 }
 
 async function seed(chats: Seed[]) {
-  await seedSettings({ developer: true, activeProfileId: bot.id })
+  // The Side Chat List and Main's own bar are Bot Chat v1's screens, so the list is drawn under that
+  // layout here (ADR 0182).
+  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.conversations.clear()

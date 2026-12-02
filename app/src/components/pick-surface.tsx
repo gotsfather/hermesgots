@@ -1,0 +1,129 @@
+/**
+ * A pick's surface and the list it opens: the sheet a phone and a tablet get, or the centred card a
+ * wide screen gets, the same list inside either. Neither is a screen of its own, so nothing is pushed
+ * and nothing is kept.
+ *
+ * The shape lives here rather than in the settings screen that needed it first, because it is the
+ * app's one "choose a thing" pop-up: a list's rows say with their mode what a pick means (one of
+ * several, a switch, a way out, a cursor to run), so a caller passes only what its rows say and what
+ * choosing one does. The search field is the list's own too — a list long enough to search is a list
+ * whose reader is looking for one row rather than reading all of them.
+ */
+import { useState, type ReactNode } from "react"
+
+import { PickGroup, PickRow } from "@/components/pick-row"
+import { SearchField } from "@/components/search-field"
+import { CentredTitle, Popup, PopupContent, PopupHeader } from "@/components/popup"
+
+/**
+ * The surface a pick is shown on. `data` is the one attribute a flow may need to find it by, since
+ * the sheet it draws is otherwise the same sheet every pick draws.
+ */
+export function PickSurface({
+  open,
+  onOpenChange,
+  title,
+  data,
+  children,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  /** A `data-` attribute for a flow to read the surface by. */
+  data?: Record<string, string>
+  children: ReactNode
+}) {
+  return (
+    <Popup open={open} onOpenChange={onOpenChange}>
+      <PopupContent initialFocus={false}>
+        <PopupHeader className="min-h-16">
+          <CentredTitle>{title}</CentredTitle>
+        </PopupHeader>
+        <div className="flex min-h-0 flex-col overflow-y-auto px-4 pb-4" {...data}>
+          {children}
+        </div>
+      </PopupContent>
+    </Popup>
+  )
+}
+
+/** One thing a list can pick: what it is called, and the muted line saying what it is. */
+export type PickOption = {
+  id: string
+  label: string
+  detail?: string
+  /** A muted word beside the label, for one row of a list that stands out from its neighbours. */
+  badge?: string
+  /** What the row shows before its label, a bot's avatar for one. */
+  leading?: ReactNode
+  /**
+   * The button's name where the label alone reads as nothing to press: a pick that starts something
+   * says so in words (`New chat with Nova`), since the visible label is the name of the thing picked.
+   */
+  name?: string
+  /** A `data-` attribute a flow reads its row by. */
+  data?: Record<string, string>
+}
+
+/**
+ * The list a pick offers: searchable where there is much to search, a row per option with the chosen
+ * one ticked. It is the same list whether it is pushed as a screen or shown in a card.
+ */
+export function PickList({
+  label,
+  options,
+  selected,
+  onPick,
+  searchable,
+}: {
+  label: string
+  options: PickOption[]
+  selected?: string
+  onPick: (id: string) => void
+  /** Whether a search field sits on top; default is on once there are more than six. */
+  searchable?: boolean
+}) {
+  const [query, setQuery] = useState("")
+  const search = searchable ?? options.length > 6
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = options.filter((option) =>
+    words.every((word) => `${option.label} ${option.detail ?? ""}`.toLowerCase().includes(word)),
+  )
+  return (
+    <div className="flex min-h-0 flex-col gap-3">
+      {search && (
+        <SearchField value={query} onChange={setQuery} label={`Search ${label.toLowerCase()}`} />
+      )}
+      <div data-pick-list={label} className="flex min-h-0 flex-col overflow-y-auto">
+        <PickGroup mode="choose" label={label}>
+          {shown.map((option) => (
+            <PickRow
+              key={option.id}
+              leading={option.leading}
+              selected={option.id === selected}
+              label={option.name}
+              data={option.data}
+              title={
+                <>
+                  <span className="text-base break-all">{option.label}</span>
+                  {option.badge && (
+                    // Muted, and outlined rather than filled: a chosen row is already `bg-muted`.
+                    <span
+                      className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+                      data-pick-badge
+                    >
+                      {option.badge}
+                    </span>
+                  )}
+                </>
+              }
+              line={option.detail}
+              onPick={() => onPick(option.id)}
+            />
+          ))}
+        </PickGroup>
+        {!shown.length && <p className="px-1 text-sm text-muted-foreground">Nothing matches.</p>}
+      </div>
+    </div>
+  )
+}

@@ -1,4 +1,4 @@
-// A bot's list's foot (ADR 0141): the button at its right opens New chat and New room as two
+// The Chat list's foot (ADR 0141, ADR 0182): the button at its right opens New chat and New room as two
 // one-line pills standing entirely above it, its face turning from a plus to a cross; and the circle
 // at its left becomes a field as tall as that button, filling the row it sits in, with the muted X in
 // the button's own slot closing it. Everything asserted here is geometry — a pill clear of the
@@ -9,17 +9,6 @@ import { app, assert, flow, pass } from "./lib.mjs"
 const FOOT = '[data-slot="list-foot"]'
 const NEW = "[data-new-menu]"
 const PICKS = "[data-picks]"
-
-/**
- * The list these widths measure is the flat one, which the Developer switch turns on (ADR 0162): it is
- * the list that keeps a New room beside its New chat, and the one whose foot and bar this flow was
- * written for. A bot's default screen is its Main, which has no list of its own.
- */
-const turnOn = (page) =>
-  page.evaluate(async () => {
-    const { saveSettings } = await import("/src/lib/db.ts")
-    await saveSettings({ legacyChat: true })
-  })
 
 /**
  * The picks' own state, read off the attributes the component test reads too: a closed cluster stays
@@ -34,8 +23,7 @@ const focused = (page, attribute) =>
   page.evaluate((a) => document.activeElement?.hasAttribute(a) ?? false, attribute)
 
 async function drive({ page, profileId, until, shot }) {
-  await turnOn(page)
-  await page.goto(`${app}/b/${profileId}`)
+  await page.goto(`${app}/chat`)
   await until(async () => (await page.locator(NEW).count()) === 1, 30_000, "the foot's button")
 
   const fab = await page.locator(NEW).boundingBox()
@@ -43,13 +31,13 @@ async function drive({ page, profileId, until, shot }) {
   assert.ok(fab && foot, "the button stands on the foot's bar")
   // The foot's controls are the bar's controls: the same 44px circles the bar's routines link wears,
   // so one size serves a thumb at the top of the screen and at the bottom (ADR 0145).
-  const routines = await page.locator('header a[aria-label="Routines"]').boundingBox()
-  assert.ok(routines, "the bar's own circle, for the foot's to be measured against")
+  const options = await page.locator('header button[aria-label="List options"]').boundingBox()
+  assert.ok(options, "the bar's own circle, for the foot's to be measured against")
   assert.equal(Math.round(fab.width), 44, `the foot's button is 44 wide (${fab.width})`)
   assert.equal(Math.round(fab.height), 44, `and 44 tall (${fab.height})`)
   assert.ok(
-    Math.abs(fab.width - routines.width) <= 1 && Math.abs(fab.height - routines.height) <= 1,
-    `and the box the bar's circle wears (${fab.width}×${fab.height} against ${routines.width}×${routines.height})`,
+    Math.abs(fab.width - options.width) <= 1 && Math.abs(fab.height - options.height) <= 1,
+    `and the box the bar's circle wears (${fab.width}×${fab.height} against ${options.width}×${options.height})`,
   )
   assert.equal(await page.locator("#chats-search").count(), 0, "no field until it is asked for")
   await shot("closed")
@@ -170,8 +158,7 @@ async function drive({ page, profileId, until, shot }) {
  * layout (ADR 0019).
  */
 async function driveLaptop({ page, profileId, until, shot }) {
-  await turnOn(page)
-  await page.goto(`${app}/b/${profileId}`)
+  await page.goto(`${app}/chat`)
   await until(async () => (await page.locator(NEW).count()) === 1, 30_000, "the foot's button")
   assert.equal(
     await page.locator("[data-search-toggle]").count(),
@@ -233,8 +220,7 @@ async function driveLaptop({ page, profileId, until, shot }) {
  */
 async function driveCrossing({ page, profileId, until }) {
   await page.setViewportSize({ width: 1024, height: 768 })
-  await turnOn(page)
-  await page.goto(`${app}/b/${profileId}`)
+  await page.goto(`${app}/chat`)
   await until(
     async () => (await page.locator("[data-search-toggle]").count()) === 1,
     30_000,

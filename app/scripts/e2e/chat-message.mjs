@@ -1,19 +1,15 @@
-// A new chat, in the flat layout: the list's New chat opens the blank surface, a bare Enter in its
-// composer inserts a line and starts no run, the chord sends, and the reply lands with the chat a row
-// of the list it was started from. The browser's own default action on Enter is the claim, so the
-// flow runs in a browser (ADR 0019); the flat layout is the one with a New chat on a list (ADR 0162).
+// A new chat, from Chat: the list's New chat asks which bot first, opens the blank surface, a bare
+// Enter in its composer inserts a line and starts no run, the chord sends, and the reply lands with
+// the chat a row of Chat (ADR 0182). The browser's own default action on Enter is the claim, so the
+// flow runs in a browser (ADR 0019).
 import { assert, app, flow, pass } from "./lib.mjs"
 
 await flow("chat-message", async ({ page, profileId, until, shot }) => {
-  await page.evaluate(async () => {
-    const { saveSettings } = await import("/src/lib/db.ts")
-    await saveSettings({ legacyChat: true })
-  })
-  // Home is the active bot's entry, which under this layout is its one list.
-  await page.goto(app)
-  await page.waitForURL(`**/b/${profileId}`, { timeout: 15_000 })
+  // Chat is the app's one list, and its New chat asks which bot before it starts one.
+  await page.goto(`${app}/chat`)
   await page.getByRole("button", { name: "New", exact: true }).click()
   await page.getByRole("button", { name: "New chat", exact: true }).click()
+  await page.getByRole("radio", { name: /^New chat with / }).first().click()
   await page.waitForURL("**/c/**", { timeout: 15_000 })
   const composer = page.getByLabel("Message", { exact: true })
   await composer.waitFor({ timeout: 15_000 })
@@ -50,9 +46,8 @@ await flow("chat-message", async ({ page, profileId, until, shot }) => {
   assert.ok(reply.length > 0, "the reply has text")
   await shot("reply")
 
-  // The chat is a row of the list it was started from, which is the one screen of the layout.
-  await page.getByRole("button", { name: "Back to Test bot" }).click()
-  await page.waitForURL(`**/b/${profileId}`, { timeout: 15_000 })
+  // The chat is a row of the list it was started from.
+  await page.goto(`${app}/chat`)
   await page.locator(`main ul a[href="${started}"]`).first().waitFor({ timeout: 15_000 })
   pass(`a new chat sent its message and got a ${reply.length}-character reply`)
 })

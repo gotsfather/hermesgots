@@ -51,6 +51,11 @@ const APP_PORT = Number(process.env.E2E_APP_PORT ?? 15173)
 // `script` is relative to app/scripts; `mock` the one MOCK_URL points at (live by default);
 // `alsoPolling` runs it again on the polling mock under `all`; `extra` adds more mock URLs.
 export const FLOWS = {
+  chat: {
+    script: "e2e/chat.mjs",
+    about:
+      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a routine's run among them and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, and on a phone the list is the screen and a row opens one step above it",
+  },
   "chat-message": {
     script: "e2e/chat-message.mjs",
     about: "Start a new chat, send a message, get the whole reply and find it in Recents",
@@ -528,7 +533,7 @@ export const FLOWS = {
   "bot-list": {
     script: "e2e/bot-list.mjs",
     about:
-      "The flat chat list, with the Developer switch on: a bot's address draws every chat of its, a routine's run among the rows, ordered by the last message received, each row opening in the pane beside the list at 1280px with the bot's face drawn once, the bar's control returning to the list beside the item lane's 'No chat selected', a bot's sidebar row at the app's 56px row with its picture on the centre line, and on a phone a row opening its chat one step above the list",
+      "A bot's Side Chat List at its own address: its chats and rooms ordered by when each last moved at all, a routine's run left to the routines page, each row opening in the pane beside the list at 1280px with the bot's face drawn once and Main above the side chats as the pane's chat, the list in the app's 412px lane, a bot's sidebar row at the app's 56px row with its picture on the centre line, and on a phone a row opening its chat one step above the list",
   },
   "side-chats": {
     script: "e2e/side-chats.mjs",

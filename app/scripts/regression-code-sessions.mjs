@@ -45,14 +45,9 @@ try {
     ])
   }, mock)
   await page.reload()
-  // A bot's own list is where its chats stand, and a project session is Code's — never a row of it
-  // (ADR 0161). The switch keeps that list the flat one, the layout whose address is its list.
-  const bot = await page.evaluate(async () => {
-    const { saveSettings, db } = await import("/src/lib/db.ts")
-    await saveSettings({ legacyChat: true })
-    return (await db.profiles.toArray())[0].id
-  })
-  await page.goto(`${app}/b/${bot}`)
+  // Chat is where every bot's chats stand, and a project session is Code's — never a row of it
+  // (ADR 0182).
+  await page.goto(`${app}/chat`)
   await page.getByText("Plain chat", { exact: true }).first().waitFor({ timeout: 20_000 })
   assert.equal(
     await page.getByText("Code session", { exact: true }).count(),

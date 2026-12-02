@@ -13,6 +13,7 @@ import {
   CodeXmlIcon,
   FolderKanbanIcon,
   FrameIcon,
+  MessagesSquareIcon,
   TelescopeIcon,
 } from "lucide-react"
 
@@ -27,6 +28,7 @@ import { cn } from "@/lib/utils"
  */
 const FEATURE_ICONS: Record<SidebarFeatureId, typeof FolderKanbanIcon> = {
   projects: FolderKanbanIcon,
+  chat: MessagesSquareIcon,
   code: CodeXmlIcon,
   canvas: FrameIcon,
   research: TelescopeIcon,
@@ -87,12 +89,18 @@ export function SidebarRowBody<Pin extends SidebarPin>({
   row,
   collapsed = false,
   mode = false,
+  unread = false,
 }: {
   row: SidebarLayoutRow<Pin>
   /** The icon rail draws no name: the row's own `aria-label` says it to a reader who hears the list. */
   collapsed?: boolean
   /** The edit mode's row, which holds one more control than the resting row and less room for a pill. */
   mode?: boolean
+  /**
+   * News this row has to report, worn as the same dot an unread chat's row does. Only the row a
+   * caller has news for passes it, so a feature that has none draws nothing new.
+   */
+  unread?: boolean
 }) {
   if (row.kind === "pin")
     // A pin's `lab` is the switch its row is drawn under, never a badge: the pill marks the features
@@ -112,9 +120,25 @@ export function SidebarRowBody<Pin extends SidebarPin>({
       {row.lab && mode && <span className="sr-only">Labs</span>}
     </span>
   )
+  // The mark is the row's first element, as it always was: only the row that has news to report
+  // spends a box around it, so the dot an unread chat's row wears sits on the mark's corner without
+  // moving any other row by a pixel.
+  const mark = <Icon className="size-5 text-muted-foreground" />
   return (
     <>
-      <Icon className="size-5 text-muted-foreground" />
+      {unread ? (
+        <span className="relative flex shrink-0">
+          {mark}
+          <span className="sr-only">New activity</span>
+          <span
+            data-unread
+            aria-hidden
+            className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
+          />
+        </span>
+      ) : (
+        mark
+      )}
       {!collapsed && (row.lab && !mode ? <LabLabel fill>{row.label}</LabLabel> : name)}
     </>
   )

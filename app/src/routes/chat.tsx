@@ -387,8 +387,8 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     beside,
     unsent: isUnsent,
   })
-  // One reading of the record's flag and the layout, which the lead and the bar both take, so the
-  // two cannot disagree.
+  // One reading of the record's flag, which the lead and the bar both take, so the two cannot
+  // disagree — and one reading of the layout, which decides whether that flag is a Main at all.
   const layout = useChatLayout()
   const main = drawsMain(layout, chat?.main)
   const lead = useChatLead({
@@ -1022,7 +1022,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     beside,
     unsent: hasNoMessages,
   })
-  // One reading of the flag and the layout, which the lead shares.
+  // One reading of the flag, which the lead shares, and of the layout that makes it a Main.
   const layout = useChatLayout()
   const main = drawsMain(layout, conversation?.main)
   const lead = useChatLead({

@@ -1,8 +1,7 @@
-import { useLiveQuery } from "dexie-react-hooks"
 import { ChevronDownIcon } from "lucide-react"
-import { useMemo } from "react"
 
 import { Bot } from "@/components/bot"
+import { PickList, PickSurface } from "@/components/pick-surface"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -11,9 +10,11 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
-import { listEnabledProfiles, setActiveProfile, type Profile } from "@/lib/db"
+import { Spinner } from "@/components/ui/spinner"
+import { labelOf } from "@/lib/bot-name"
+import { setActiveProfile, type Profile } from "@/lib/db"
 import { useBotLabels } from "@/lib/use-bot-labels"
+import { useBotOptions } from "@/lib/use-bot-options"
 
 /**
  * Which bot a new chat goes to, as a pill above the composer. The bots are listed by their own names,
@@ -30,9 +31,8 @@ export function BotPicker({
   profile: Profile
   onPick?: (bot: Profile) => void
 }) {
-  const answering = useLiveQuery(listEnabledProfiles, [])
+  const profiles = useBotOptions()
   const labels = useBotLabels()
-  const profiles = useMemo(() => botsByLabel(answering ?? [], labels), [answering, labels])
 
   return (
     <DropdownMenu>
@@ -54,7 +54,7 @@ export function BotPicker({
         <DropdownMenuRadioGroup
           value={profile.id}
           onValueChange={(value) => {
-            const picked = profiles.find((option) => option.id === value)
+            const picked = profiles?.find((option) => option.id === value)
             if (!picked) return
             if (onPick) onPick(picked)
             else void setActiveProfile(picked.id)
@@ -74,5 +74,69 @@ export function BotPicker({
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/**
+ * Which bot a chat or a room starts on, asked **before** anything is made. The app's one list draws
+ * every bot's chats, so it has no bot to start one of; the foot's picks open this, the reader picks,
+ * and only then does the caller mint the chat or open the room screen. It is the app's own pick
+ * surface (`PickSurface`/`PickList`) holding the picker's own list, so the sheet reads like every
+ * other "choose one" pop-up and the row a reader presses says what the press will do.
+ *
+ * Dismissing the sheet picks nothing: `onOpenChange(false)` is the caller's to answer, and nothing
+ * has been written by the time it lands.
+ */
+export function BotChooser({
+  open,
+  onOpenChange,
+  title,
+  onPick,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** What a pick starts, in the app's words: `New chat` or `New room`. */
+  title: string
+  /** The bot picked, handed whole to the caller that starts the thing. */
+  onPick: (bot: Profile) => void
+}) {
+  const profiles = useBotOptions()
+  const labels = useBotLabels()
+
+  return (
+    <PickSurface
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      data={{ "data-bot-chooser": "" }}
+    >
+      {profiles === undefined ? (
+        <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
+          <Spinner className="size-4" /> Reading bots…
+        </p>
+      ) : profiles.length === 0 ? (
+        <p className="px-1 py-2 text-sm text-muted-foreground">No bots yet.</p>
+      ) : (
+        <PickList
+          label="Bots"
+          // The list is short by nature — a device links a handful of hosts — and the sheet is a
+          // decision of one press, so it opens on the rows rather than on a field.
+          searchable={false}
+          options={profiles.map((option) => ({
+            id: option.id,
+            label: labelOf(labels, option),
+            // The row shows the bot's name; the button says what pressing it starts, since the
+            // sheet's title is the only other word on it.
+            name: `${title} with ${labelOf(labels, option)}`,
+            leading: <Bot id={option.botId} className="size-6" />,
+            data: { "data-bot": option.id },
+          }))}
+          onPick={(id) => {
+            const picked = profiles.find((option) => option.id === id)
+            if (picked) onPick(picked)
+          }}
+        />
+      )}
+    </PickSurface>
   )
 }

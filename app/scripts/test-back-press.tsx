@@ -301,7 +301,7 @@ async function seedChatOfBot(id = "back-chat") {
   await seedChat({
     id,
     profile,
-    settings: { developer: true, activeProfileId: profile.id },
+    settings: { developer: true, activeProfileId: profile.id, botChatV1: true },
     messages: [
       {
         id: "back-chat-1",

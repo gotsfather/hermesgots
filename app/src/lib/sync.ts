@@ -598,7 +598,8 @@ async function syncPrompts(key: CryptoKey) {
  * fields that cross devices is spelled — sync's fingerprint reads it for the same reason.
  */
 export function syncedAppearance(settings: Settings): Doc<Appearance> {
-  const { appearanceAt, steerByDefault, breakReminders, navShortcuts, sidebarLayout } = settings
+  const { appearanceAt, steerByDefault, breakReminders, navShortcuts, sidebarLayout, routineRuns } =
+    settings
   return {
     appearance: {
       at: appearanceAt ?? 0,
@@ -607,6 +608,7 @@ export function syncedAppearance(settings: Settings): Doc<Appearance> {
         breakReminders: breakReminders ?? DEFAULT_SETTINGS.breakReminders,
         navShortcuts: navShortcuts ?? DEFAULT_SETTINGS.navShortcuts,
         sidebarLayout: sidebarLayout ?? DEFAULT_SIDEBAR_LAYOUT,
+        routineRuns: routineRuns ?? DEFAULT_SETTINGS.routineRuns,
       },
     },
   }

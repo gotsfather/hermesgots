@@ -69,7 +69,11 @@ export function ListFoot({
   // One value, three states: the foot shows the search, the picks, or neither — never two of them,
   // and no pair of booleans that could both be true (ADR 0141).
   const [surface, setSurface] = useState<"closed" | "picks" | "search">("closed")
-  const open = surface === "picks" && !onNew
+  // What the button can start. A list that starts nothing has no picks to offer, and draws no button
+  // over a search that already has its own circle; where the bar holds the field there is nothing
+  // left for the button to be at all.
+  const starts = Boolean(onNew || onNewChat || (onNewRoom && canMakeRoom))
+  const open = surface === "picks" && !onNew && starts
   const searching = searchable && surface === "search"
   // The exit is one quiet fade, played while the pills are already inert: the class is what starts it,
   // and it is taken off again once it has run.
@@ -147,7 +151,7 @@ export function ListFoot({
               onClick={closePicks}
             />
           )}
-          {!onNew && (
+          {!onNew && starts && (
             <div
               id={PICKS_ID}
               data-picks
@@ -188,27 +192,29 @@ export function ListFoot({
               </button>
             </div>
           )}
-          <Button
-            ref={newToggle}
-            data-toast-above
-            data-new-menu
-            data-search-close={searching || undefined}
-            size="icon-lg"
-            className={cn(
-              "pointer-events-auto relative z-10 size-11 shrink-0 rounded-full",
-              searching ? "bg-muted text-foreground shadow-none hover:bg-muted/80" : "shadow-lg",
-            )}
-            onClick={() => (searching ? closeSearch() : togglePicks())}
-            aria-label={searching ? "Close search" : open ? "Close" : newLabel}
-            aria-expanded={searching || onNew ? undefined : open}
-            aria-controls={searching || onNew ? undefined : PICKS_ID}
-          >
-            {/* transitions-dev's icon swap: both faces in one cell, the state picks which shows. */}
-            <span aria-hidden className="t-icon-swap" data-state={searching || open ? "b" : "a"}>
-              <PlusIcon className="t-icon" data-icon="a" />
-              <XIcon className="t-icon" data-icon="b" />
-            </span>
-          </Button>
+          {starts && (
+            <Button
+              ref={newToggle}
+              data-toast-above
+              data-new-menu
+              data-search-close={searching || undefined}
+              size="icon-lg"
+              className={cn(
+                "pointer-events-auto relative z-10 size-11 shrink-0 rounded-full",
+                searching ? "bg-muted text-foreground shadow-none hover:bg-muted/80" : "shadow-lg",
+              )}
+              onClick={() => (searching ? closeSearch() : togglePicks())}
+              aria-label={searching ? "Close search" : open ? "Close" : newLabel}
+              aria-expanded={searching || onNew ? undefined : open}
+              aria-controls={searching || onNew ? undefined : PICKS_ID}
+            >
+              {/* transitions-dev's icon swap: both faces in one cell, the state picks which shows. */}
+              <span aria-hidden className="t-icon-swap" data-state={searching || open ? "b" : "a"}>
+                <PlusIcon className="t-icon" data-icon="a" />
+                <XIcon className="t-icon" data-icon="b" />
+              </span>
+            </Button>
+          )}
         </div>
       </div>
     </div>

@@ -91,7 +91,7 @@ test(
         // where it stands: what a bot's row opens, with a chat on screen beside it.
         { id: MAIN_OTHER, profileId: other.id, title: "Otherly", messages: ["beta one"] },
       ],
-      { bots: [bot, other], active: bot.id },
+      { bots: [bot, other], active: bot.id, settings: { botChatV1: true } },
     )
     await mount(
       phone(`/c/${MAIN}`, `/c/${MAIN}`, {
@@ -134,7 +134,8 @@ test(
         { id: "t-a", profileId: bot.id, title: "Thread t-a", messages: ["alpha one"] },
         { id: "t-b", profileId: bot.id, title: "Thread t-b", messages: ["beta one"] },
       ],
-      { bots: [bot, other], active: bot.id },
+      // The bot's Side Chat List is Bot Chat v1's screen: the list lane this case presses is its.
+      { bots: [bot, other], active: bot.id, settings: { botChatV1: true } },
     )
     await mount(phone(`/c/${MAIN}`, "/c/t-b"), async () => {
       // The pane itself, drawn and ready: the list's row for it carries the same words.

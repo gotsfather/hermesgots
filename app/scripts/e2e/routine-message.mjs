@@ -36,15 +36,10 @@ async function drive({ page, profileId, send, newChat, lastReply, until, shot })
     20_000,
     "the reply to finish",
   )
-  // The row is the host's record, and this device reads its chats when the app starts: the list is
-  // reached by its own address, the way a reader finds it after closing the app. It is the flat list,
-  // which draws a routine's delivery among its rows — the side-chat list leaves runs to the routines
-  // page (ADR 0161) — so the Developer switch is turned on first (ADR 0162).
-  await page.evaluate(async () => {
-    const { saveSettings } = await import("/src/lib/db.ts")
-    await saveSettings({ legacyChat: true })
-  })
-  await page.goto(`${app}/b/${profileId}`)
+  // The row is the host's record, and this device reads its chats when the app starts: Chat is
+  // reached by its own address, the way a reader finds it after closing the app, and it draws a
+  // routine's delivery among its rows (ADR 0182).
+  await page.goto(`${app}/chat`)
   await until(async () => (await page.locator(ROW).count()) > 0, 30_000, "the routine's row")
   const row = page.locator(ROW).first()
   const words = await row.innerText()
@@ -74,15 +69,15 @@ async function drive({ page, profileId, send, newChat, lastReply, until, shot })
   )
   await shot("run")
 
-  // The way back is the bot's list, where this screen is the one the list pushed; where the list keeps
-  // its lane beside the run, there is nothing to lead back to and the row stays on screen.
+  // The way back is the list this screen was pushed from — Chat, under the new UX (ADR 0182) — and
+  // where the list keeps its lane beside the run there is nothing to lead back to, so the row stays.
   const back = page.getByRole("button", { name: /^Back to / })
   if (await back.count()) {
     await back.click()
     await until(
-      async () => new URL(page.url()).pathname === `/b/${profileId}`,
+      async () => new URL(page.url()).pathname === "/chat",
       10_000,
-      "the bot's list",
+      "the Chat list",
     )
     assert.equal(await page.locator(SCREEN).count(), 0, "and the run's screen is what was left")
     await shot("back")

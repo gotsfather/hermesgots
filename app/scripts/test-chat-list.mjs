@@ -21,6 +21,7 @@ import {
   pinSwitchOf,
   sideChats,
 } from "../src/lib/chat-list.ts"
+import { botLabels, labelOf } from "../src/lib/bot-name.ts"
 import { roomRowOf } from "../src/lib/rooms.ts"
 
 const HOUR = 3_600_000
@@ -36,6 +37,22 @@ const chat = (id, at, patch = {}) => ({
 
 /** The newest message this device holds for a chat. */
 const said = (text, at, patch = {}) => ({ content: text, createdAt: at, ...patch })
+
+/** Two bots this device holds, and the labels it names them by (ADR 0149). */
+const HERMES = { id: "hermes", name: "Hermes", baseUrl: "https://hermes.test" }
+const STUDIO = { id: "studio", name: "Studio", baseUrl: "https://studio.test" }
+const LABELS = botLabels([HERMES, STUDIO])
+
+/**
+ * A row as the app's list draws one: a chat's row and the bot it is a chat of, labelled where the
+ * rows are composed (`chat-rows.ts`). The one list draws rows of many bots, and the label rides the
+ * row because the row draws no bot name at all (G4).
+ */
+const botRow = (id, at, bot, patch = {}, line = "") => ({
+  ...chatRowOf(chat(id, at, patch), line ? said(line, at) : undefined),
+  bot,
+  botLabel: labelOf(LABELS, bot),
+})
 
 test("a row's line is the bot's last word, and its time the chat's newest message", () => {
   const row = chatRowOf(chat("a", 100), said("the last thing said", 240))
@@ -399,6 +416,41 @@ test("a search never re-orders the rows it keeps", () => {
   )
 })
 
+test("a search naming the bot finds its chats", () => {
+  // A row draws no bot name: the face is its identity and the title is the chat's own word (G4), so a
+  // reader looking for "the chats of Hermes" has nothing on the row to type. The bot's label — the one
+  // this device gives it, `labelOf`'s answer — is what the search reads instead, and it reaches the row
+  // where the rows are composed (`chat-rows.ts`), since this rule imports no React. A row built here
+  // carries it the same way the query hands it over.
+  const rows = [
+    botRow("plan", 300, HERMES, { title: "Dinner Friday" }, "the flights are booked"),
+    botRow("deploy", 200, HERMES, { title: "Deploy notes" }, "the build is green"),
+    botRow("letters", 100, STUDIO, { title: "Letters" }, "sent on Monday"),
+  ]
+  assert.deepEqual(
+    chatList(rows, "hermes").map((row) => row.id),
+    ["plan", "deploy"],
+    "the bot's name keeps both of its chats, in the order the list already stands in",
+  )
+  assert.deepEqual(
+    chatList(rows, "studio").map((row) => row.id),
+    ["letters"],
+    "and another bot's name keeps only that bot's chats",
+  )
+  assert.deepEqual(chatList(rows, "friday").map((row) => row.id), ["plan"], "a title still matches")
+  assert.deepEqual(chatList(rows, "green").map((row) => row.id), ["deploy"], "and so does a line")
+  // A pinned row is still on top of the rows the bot's name kept: a search narrows, it never re-orders.
+  const pinned = [
+    botRow("pinned", 50, HERMES, { title: "First thing", pinned: true }, "still working"),
+    ...rows,
+  ]
+  assert.deepEqual(
+    chatList(pinned, "hermes").map((row) => row.id),
+    ["pinned", "plan", "deploy"],
+    "the pinned row keeps the top of the rows the search kept",
+  )
+})
+
 test("a row's age says how long ago today, and the date when that would not say it", () => {
   const now = Date.UTC(2026, 10, 10, 12)
   const today = chatAge(now - HOUR, now)
@@ -465,14 +517,14 @@ test("a row carries its pin's clock and the archive mark from its record", () =>
   assert.equal(room.pinnedAt, 40)
 })
 
-test("a list's pins are the rows that carry one, and five is the most it holds", () => {
+test("a list's pins are the rows that carry one, and five is the most the app holds", () => {
   const rows = [
     chatRowOf(chat("pin-a", 100, { pinned: true, pinnedAt: 10 })),
     chatRowOf(chat("plain", 200)),
     roomRow("pin-room", 400, { pinned: true, pinnedAt: 20 }),
     chatRowOf(chat("pin-b", 300, { pinned: true })),
   ]
-  assert.equal(PIN_LIMIT, 5, "five pins in one bot's list")
+  assert.equal(PIN_LIMIT, 5, "five pins is the app's whole book")
   assert.deepEqual(
     pinsOf(rows).map((row) => row.id),
     ["pin-a", "pin-room", "pin-b"],
@@ -508,7 +560,7 @@ test("a pin on an archived row is no pin the list counts", () => {
 })
 
 test("a switch read before the list has answered is shut, and says so rather than the cap", () => {
-  // `usePinsInList` answers nothing until both of its reads have: read as an empty list, a sheet
+  // `usePinsInApp` answers nothing until both of its reads have: read as an empty book, a sheet
   // would offer a sixth pin over a list already holding five.
   const sixth = chatRowOf(chat("sixth", 900))
   const waiting = pinSwitchOf(sixth, undefined)
@@ -516,7 +568,7 @@ test("a switch read before the list has answered is shut, and says so rather tha
   assert.equal(waiting.disabled, true, "but it cannot be turned on a count nothing has made")
   assert.equal(
     waiting.subtitle,
-    "This list's pins are still being read.",
+    "The app's pins are still being read.",
     "and the line says what it waits on rather than the cap, which nothing has counted",
   )
 })
@@ -541,8 +593,8 @@ test("the sixth pin's switch is off and says why, and a pinned row can always be
   assert.equal(off.disabled, true, "and at five the switch will not be turned")
   assert.equal(
     off.subtitle,
-    "Five pins is the most one list holds. Unpin one to make room.",
-    "the line says the list holds five, and that one has to be unpinned first",
+    "Five pins is the most the app holds. Unpin one to make room.",
+    "the line says the app holds five, and that one has to be unpinned first",
   )
 
   const on = pinSwitchOf(pins[0], rows)

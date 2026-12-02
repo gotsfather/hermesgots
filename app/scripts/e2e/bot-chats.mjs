@@ -90,6 +90,13 @@ await flow(
     }, [MAIN, ...CHATS.map((one) => one.id)])
 
     // Home lands on the bot's Main, at the app's only entry, with nothing of the doorway left behind.
+    // These are Bot Chat v1's screens: a bot's entry lands on its Main, and its other chats are a
+    // screen away at its side-chat address (ADR 0182). The new UX draws one Chat list and no bots.
+    await page.evaluate(async () => {
+      const { saveSettings } = await import("/src/lib/db.ts")
+      await saveSettings({ botChatV1: true })
+    })
+
     await page.goto(app)
     await page.waitForURL(`**${main}`, { timeout: 20_000 })
     await until(async () => (await title()) === "Main", 20_000, "the bot's Main")

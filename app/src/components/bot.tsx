@@ -18,16 +18,23 @@ import { cn } from "@/lib/utils"
  * header and the empty-state hero) shows the pose `mood` names, moves in that mood's own way and
  * changes between moods in a poof. An id a device kept for a retired character draws the one that
  * replaced it (`botIdOf`).
+ *
+ * `label` is the name the picture announces, where the bot it stands for is known by another — a
+ * profile's own name, which is what a row wearing its bot's face says to a screen reader. Without
+ * one it announces the character's name, which is the little a picture drawn on its own has to say.
  */
 export function Bot({
   id = DEFAULT_BOT_ID,
   animate = false,
   mood = DEFAULT_MOOD,
+  label,
   className,
 }: {
   id?: string
   animate?: boolean
   mood?: BotMood
+  /** The name it announces for the bot it stands for, rather than the character's own. */
+  label?: string
   className?: string
 }) {
   const bot = findBot(id)
@@ -37,7 +44,7 @@ export function Bot({
   return (
     <span
       role="img"
-      aria-label={bot.name}
+      aria-label={label ?? bot.name}
       className={cn("inline-block size-8 shrink-0", className)}
     >
       <img
