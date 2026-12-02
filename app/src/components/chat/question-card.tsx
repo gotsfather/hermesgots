@@ -425,7 +425,7 @@ export function QuestionCard({
             ref={row}
             data-question-pages
             style={{ height }}
-            className="-m-1 flex snap-x snap-mandatory [scrollbar-width:none] items-start overflow-x-auto overscroll-x-contain transition-[height] motion-reduce:transition-none [&::-webkit-scrollbar]:hidden"
+            className="-m-1 no-scrollbar flex snap-x snap-mandatory items-start overflow-x-auto overscroll-x-contain transition-[height] motion-reduce:transition-none"
           >
             {questions.map((question, i) => (
               <div

@@ -47,14 +47,5 @@ export function RepoChips({
     </ul>
   )
   if (!line) return list
-  return (
-    <div
-      className={cn(
-        "flex [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden",
-        className,
-      )}
-    >
-      {list}
-    </div>
-  )
+  return <div className={cn("no-scrollbar flex overflow-x-auto", className)}>{list}</div>
 }

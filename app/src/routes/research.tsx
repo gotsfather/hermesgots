@@ -383,7 +383,7 @@ function MissionTypes({
 }) {
   return (
     <div
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0"
+      className="-mx-4 no-scrollbar flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0"
       role="radiogroup"
       aria-label="Mission type"
     >
@@ -1337,7 +1337,7 @@ function FormatTabs({
   const made = [...mission.formats, ...(mission.making ? [mission.making] : [])]
   const more = FORMATS.filter((f) => !made.includes(f.id))
   return (
-    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+    <div className="-mx-4 no-scrollbar flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
       {made.map((id) => {
         const Icon = FORMAT_ICONS[id]
         const making = id === mission.making

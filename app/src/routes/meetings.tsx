@@ -128,7 +128,7 @@ import { useRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { useNow } from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { Chip } from "@/components/chip"
+import { Chip, ChipRow } from "@/components/chip"
 import { BackButton } from "@/components/back-button"
 import { PAGE_BODY, COLUMN } from "@/lib/layout"
 
@@ -345,11 +345,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
           <div className="flex flex-col gap-3">
             <ItemSearch value={query} onChange={setQuery} label="Search meetings" />
             {projects.length > 1 && (
-              <div
-                className="-mx-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4"
-                role="group"
-                aria-label="Projects"
-              >
+              <ChipRow label="Projects">
                 <Chip active={!project} onClick={() => setProject(undefined)}>
                   All
                 </Chip>
@@ -363,7 +359,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
                     {name}
                   </Chip>
                 ))}
-              </div>
+              </ChipRow>
             )}
           </div>
         )}
@@ -620,7 +616,7 @@ function TargetFields({ target }: { target: Target }) {
     <>
       {bots.length > 1 && (
         <div
-          className="-mx-6 flex [scrollbar-width:none] gap-2 overflow-x-auto px-6"
+          className="-mx-6 no-scrollbar flex gap-2 overflow-x-auto px-6"
           role="group"
           aria-label="Bot"
         >
@@ -1840,7 +1836,7 @@ function AskBar({ meeting }: { meeting: Meeting }) {
       <div className={cn(PAGE_BODY, "flex flex-col gap-2.5")}>
         <Refusal hold={refusal} />
         {!meeting.chat?.length && (
-          <div className="-mx-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4">
+          <div className="-mx-4 no-scrollbar flex gap-2 overflow-x-auto px-4">
             {PROMPTS.map(({ icon: Icon, text: prompt }) => (
               <Button
                 key={prompt}

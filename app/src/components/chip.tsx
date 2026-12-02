@@ -43,7 +43,7 @@ export function ChipRow({
 }) {
   return (
     <div
-      className={cn("-mx-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4", className)}
+      className={cn("-mx-4 no-scrollbar flex gap-2 overflow-x-auto px-4", className)}
       role="group"
       aria-label={label}
     >
