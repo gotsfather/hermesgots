@@ -406,6 +406,16 @@ test(
           () => Boolean(find("[data-canvas-reading]")),
           "the head to mark the read that is still out",
         )
+        // Words, not a spinner: the page under it is drawn, so nothing on this screen is busy.
+        assert.equal(
+          wordsOf(find("[data-canvas-reading]")),
+          "Syncing",
+          "the head says the read is out in words",
+        )
+        assert.ok(
+          missing("[data-canvas-reading] svg"),
+          "and draws no spinner over a page it already has",
+        )
       } finally {
         await answer()
       }

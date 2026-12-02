@@ -447,17 +447,20 @@ const APART = "This canvas isn't on this device, and its bot isn't answering."
 const LOADING = "Loading…"
 
 /**
- * The head's small mark of a read that has been out long enough to mean it. The store keeps the
- * delay and whether it is owed, so mounting this is the whole of the news: a read that answers at
- * once never gets it mounted, and one that is slow has already been said to be marked before this
- * draws.
+ * The head's small word for a read that has been out long enough to mean it: a dot and "Syncing", in
+ * the line's own way of saying its other facts, and no spinner — the page under it was drawn from
+ * this device's copy, so nothing here is busy, and a turning mark over a finished page claims more
+ * than it knows. The store keeps the delay and whether it is owed, so mounting this is the whole of
+ * the news: a read that answers at once never gets it mounted.
  */
 function ReadingMark() {
   return (
-    <span data-canvas-reading role="status" className="flex shrink-0 items-center">
-      <Spinner aria-hidden className="size-3.5" />
-      <span className="sr-only">{LOADING}</span>
-    </span>
+    <>
+      <span aria-hidden>·</span>
+      <span data-canvas-reading role="status" className="shrink-0">
+        Syncing
+      </span>
+    </>
   )
 }
 
