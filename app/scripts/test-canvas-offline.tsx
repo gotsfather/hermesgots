@@ -33,6 +33,7 @@ import {
   refreshCanvases,
   undoCanvas,
   writeCanvasData,
+  type Canvas,
   type CanvasRecord,
 } from "@/lib/canvases"
 import { connectionKey } from "@/lib/connection"
@@ -48,6 +49,7 @@ import {
   mount,
   seedSettings,
   settle,
+  text,
   until,
   withNotes,
   withToasts,
@@ -212,13 +214,15 @@ function withCooldown(ms: number, body: () => Promise<void>) {
   }
 }
 
-const screen = (
-  <MemoryRouter initialEntries={["/canvas/c1"]}>
+const screenFor = (id: string) => (
+  <MemoryRouter initialEntries={[`/canvas/${id}`]}>
     <Routes>
       <Route path="/canvas/:id" element={<CanvasView />} />
     </Routes>
   </MemoryRouter>
 )
+
+const screen = screenFor(KEPT.id)
 
 const drawn = () => find("iframe[data-canvas-frame]")?.getAttribute("srcdoc") ?? ""
 
@@ -259,6 +263,22 @@ async function seedKept(name: string) {
     connection: connectionKey(bot),
     canvasId: KEPT.id,
     canvas: KEPT,
+  })
+  return bot
+}
+
+/**
+ * A canvas kept at an id of its own, with the page this case gives it — or no page at all. The store
+ * is one for the whole run, so a case that seeds a canvas by another id never draws the page a case
+ * before it read.
+ */
+async function seedKeptCopy(name: string, id: string, canvas: Canvas) {
+  const bot = await seedCanvasChat(name)
+  await db.canvasCache.put({
+    key: canvasCacheKey(bot, id),
+    connection: connectionKey(bot),
+    canvasId: id,
+    canvas,
   })
   return bot
 }
@@ -369,6 +389,72 @@ test(
         await answer()
       }
       await until(() => !pinnedRow(KEPT.id), "the row an answer that named nothing of it takes away")
+    })
+  }),
+)
+
+test(
+  "a canvas with a page kept draws it while a read is out",
+  atWidth(390, async () => {
+    // The page this device holds is on screen before the bot answers, and nothing over it says it is
+    // being read: the read that is still out is marked in the head instead, once it is slow enough to
+    // be worth saying.
+    const id = "c-kept-syncing"
+    await seedKeptCopy("canvas-syncing-kept", id, { ...KEPT, id })
+    const answer = serveOnCue(answering([]))
+    await mount(screenFor(id), async () => {
+      try {
+        await until(() => Boolean(find("iframe[data-canvas-frame]")), "the kept page to draw")
+        assert.doesNotMatch(
+          find("[data-canvas-page]")?.textContent ?? "",
+          /Loading…/,
+          "the pane says no loading words over a page it draws",
+        )
+        await until(
+          () => Boolean(find("[data-canvas-syncing]")),
+          "the head to mark the read that is still out",
+        )
+      } finally {
+        await answer()
+      }
+    })
+  }),
+)
+
+test(
+  "a canvas with nothing kept says Loading…",
+  atWidth(390, async () => {
+    // A record this device kept names a canvas whose page it never held: the pane waits with
+    // "Loading…" rather than saying it is reading words of its own.
+    const id = "c-no-page"
+    await seedKeptCopy("canvas-syncing-empty", id, recordOf({ ...KEPT, id }))
+    const answer = serveOnCue(answering([]))
+    await mount(screenFor(id), async () => {
+      try {
+        await until(
+          () => (find("[data-canvas-page]")?.textContent ?? "").includes("Loading…"),
+          "the pane to say Loading…",
+        )
+        assert.doesNotMatch(text(), /Reading the canvas…/, "and never the words it used to")
+      } finally {
+        await answer()
+      }
+    })
+  }),
+)
+
+test(
+  "a read that answers at once shows no mark",
+  atWidth(390, async () => {
+    // The head's mark is for a read that is genuinely slow: one that lands at once must not flash,
+    // and must not be left behind once the delay it would have taken has passed.
+    await seedCanvasChat("canvas-syncing-fast")
+    serveCanvases({ docs: [DOC], calls: [] })
+    await mount(screen, async () => {
+      await until(() => drawn().includes("<h1>Tip</h1>"), "the answered page to draw")
+      assert.ok(!find("[data-canvas-syncing]"), "no mark while the answer is landing")
+      await new Promise((done) => setTimeout(done, 600))
+      assert.ok(!find("[data-canvas-syncing]"), "and none left behind once the delay has passed")
     })
   }),
 )

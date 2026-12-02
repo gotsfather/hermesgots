@@ -437,8 +437,34 @@ const GONE = "This canvas is gone. Its bot doesn't hold one by that name."
 /** What both screens say of a canvas whose page isn't here and whose bot can't be asked for it. */
 const APART = "This canvas isn't on this device, and its bot isn't answering."
 
-/** The line both screens draw while the record they read has not landed. */
-const READING = "Reading the canvas…"
+/** The line both screens draw while nothing of the canvas can be drawn yet. */
+const READING = "Loading…"
+
+/**
+ * How long a read must be out before the head marks it: a read that answers at once is no news, and
+ * a mark that flashed on every poll would say the canvas was busy when it never was.
+ */
+const SYNC_MARK_MS = 400
+
+/**
+ * The head's small mark of a read that has been out long enough to mean it. It is mounted only while
+ * a read really is out, so a read that answers at once takes it away before its delay ever passes —
+ * the reader never sees a mark for a wait that wasn't one.
+ */
+function SyncMark() {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShown(true), SYNC_MARK_MS)
+    return () => window.clearTimeout(timer)
+  }, [])
+  if (!shown) return null
+  return (
+    <span data-canvas-syncing role="status" className="flex shrink-0 items-center">
+      <Spinner aria-hidden className="size-3.5" />
+      <span className="sr-only">Loading…</span>
+    </span>
+  )
+}
 
 /**
  * What both a canvas's screens say of a host this device can't reach, read one way for both: a device
@@ -516,6 +542,8 @@ function CanvasHead({
   canvas,
   profile,
   awayWords,
+  syncing,
+  missing,
   optionsOpen,
   onOpenOptions,
   actions,
@@ -524,6 +552,10 @@ function CanvasHead({
   profile: Profile | undefined
   /** What a host this device can't reach is said in, from `useAway`. */
   awayWords: string | undefined
+  /** Whether a read for this canvas is out, from `useCanvas` or `useCanvasRecord`. */
+  syncing: boolean
+  /** Whether the canvas is one no bot holds, where there is nothing left to read. */
+  missing: boolean
   /** Whether the canvas's options are on screen, which the title's control says it opens. */
   optionsOpen: boolean
   /** The title's press: the options' only door, on either screen (ADR 0130). */
@@ -532,6 +564,9 @@ function CanvasHead({
 }) {
   const { up } = useNav()
   const leadsBack = depth() > 0
+  // A mark for a read that is genuinely slow: a canvas that is gone has nothing to read, and a bot
+  // that is away already says so in its own words.
+  const reading = syncing && !missing && !awayWords
   return (
     <ChatHeader
       className="relative pb-2"
@@ -569,6 +604,10 @@ function CanvasHead({
               <span className="shrink-0">v{canvas?.version}</span>
             </>
           ) : null}
+          {/* A read over a page this device's copy already drew is no reason to say the canvas is
+              loading: it is a quiet mark in the line, shown only once the read has been out long
+              enough to mean it. */}
+          {reading ? <SyncMark /> : null}
           {awayWords ? (
             <>
               <span aria-hidden>·</span>
@@ -738,7 +777,7 @@ export function CanvasView() {
   const { back } = useNav()
   const navigate = useNavigate()
   useEffect(() => setBackGuard(back()), [back])
-  const { canvas, profile, missing, loaded, away } = useCanvas(id)
+  const { canvas, profile, missing, loaded, away, syncing } = useCanvas(id)
   const { awayNow, words: awayWords } = useAway(away)
   // Whether this bot's host keeps a vault, which is what its options sheet offers the backup switch
   // on: a host from before it writes no notes, and a switch that writes nothing is a promise broken.
@@ -1056,6 +1095,8 @@ export function CanvasView() {
           canvas={canvas}
           profile={profile}
           awayWords={awayWords}
+          syncing={syncing}
+          missing={missing}
           optionsOpen={optionsOpen}
           onOpenOptions={() => setOptionsOpen(true)}
           actions={
@@ -1184,7 +1225,7 @@ export function CanvasEdit() {
   const { back } = useNav()
   const navigate = useNavigate()
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
-  const { canvas, profile, missing, away, loaded } = useCanvasRecord(id)
+  const { canvas, profile, missing, away, loaded, syncing } = useCanvasRecord(id)
   const { awayNow, words: awayWords } = useAway(away)
   // The same read the preview makes: a canvas's options are the same sheet on both screens.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
@@ -1243,6 +1284,8 @@ export function CanvasEdit() {
         canvas={canvas}
         profile={profile}
         awayWords={awayWords}
+        syncing={syncing}
+        missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
         actions={

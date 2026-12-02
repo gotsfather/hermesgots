@@ -352,6 +352,12 @@ interface CanvasState {
    * `CANVAS_MISS_CAP`. It is what `missesAway` says the header from, and how soon to ask again.
    */
   misses: Record<string, number>
+  /**
+   * By canvas: a read of it is out right now. Set by the read itself and cleared when it settles
+   * either way, so the store can never say a read is out that isn't — it is what the screens mark in
+   * the head, behind the page this device already draws.
+   */
+  syncing: Record<string, true>
 }
 
 const store = createStore<CanvasState>({
@@ -361,6 +367,7 @@ const store = createStore<CanvasState>({
   loaded: false,
   unsupported: {},
   misses: {},
+  syncing: {},
 })
 
 /**
@@ -391,6 +398,20 @@ function withoutAway(state: CanvasState, id: string) {
   const misses = { ...state.misses }
   delete misses[id]
   return misses
+}
+
+/**
+ * Says a read for a canvas is out, or that it has settled. Written by the read itself, so the two
+ * can never disagree, and a value that didn't change is no write — a canvas already marked is no
+ * reason to draw the screen again.
+ */
+function markSyncing(id: string, out: boolean) {
+  const state = store.get()
+  if (Boolean(state.syncing[id]) === out) return
+  const syncing = { ...state.syncing }
+  if (out) syncing[id] = true
+  else delete syncing[id]
+  store.set({ ...state, syncing })
 }
 
 function clearAway(id: string) {
@@ -796,7 +817,7 @@ async function botHolding(id: string): Promise<string | null> {
   if (found) return found
   // Only a sweep every bot answered can say no bot holds it. One that didn't is no evidence about a
   // canvas nobody has read: saying its bot isn't answering would put a list's failure in a page's
-  // mouth, and the screen reads "Reading the canvas…" until a read of the canvas itself settles it.
+  // mouth, and the screen says "Loading…" until a read of the canvas itself settles it.
   if (complete) store.set({ ...store.get(), missing: { ...store.get().missing, [id]: true } })
   return null
 }
@@ -812,26 +833,32 @@ async function readInto(
   // The host is asked and the copy is drawn while that answer is out, so the page is on screen at
   // once and reads its own rows with the host away — and the request is not held behind a
   // read of this device's own database. The answer is taken as a value either way, so a request that
-  // fails while the copy is being read is no unhandled rejection.
-  const answer = read(profile, id).then(
-    (raw) => ({ raw, failure: undefined }),
-    (failure: unknown) => ({ raw: undefined, failure }),
-  )
-  await drawCopy(profile, id)
-  const { raw, failure } = await answer
-  if (failure) {
-    if (failure instanceof HermesError && failure.status === 404) {
-      await dropCanvas(profile, id)
+  // fails while the copy is being read is no unhandled rejection. The mark is the read's own and goes
+  // when it settles, either way, so the head can never say a read is out that isn't.
+  markSyncing(id, true)
+  try {
+    const answer = read(profile, id).then(
+      (raw) => ({ raw, failure: undefined }),
+      (failure: unknown) => ({ raw: undefined, failure }),
+    )
+    await drawCopy(profile, id)
+    const { raw, failure } = await answer
+    if (failure) {
+      if (failure instanceof HermesError && failure.status === 404) {
+        await dropCanvas(profile, id)
+        throw failure
+      }
+      // A host that answered and refused — an undo past the first version, a key it won't take — said
+      // what it thinks of this request; only one that never landed leaves the canvas read-only.
+      if (hostVerdict(failure) === "away") markAway(id)
       throw failure
     }
-    // A host that answered and refused — an undo past the first version, a key it won't take — said
-    // what it thinks of this request; only one that never landed leaves the canvas read-only.
-    if (hostVerdict(failure) === "away") markAway(id)
-    throw failure
+    // A host that answered and named no canvas still answered, so the away words go either way.
+    if (raw) put(profile, toCanvas(raw, profileId))
+    else clearAway(id)
+  } finally {
+    markSyncing(id, false)
   }
-  // A host that answered and named no canvas still answered, so the away words go either way.
-  if (raw) put(profile, toCanvas(raw, profileId))
-  else clearAway(id)
 }
 
 // One read in flight per canvas, and one more owed to whatever asked while it ran: a screen's poll,
@@ -863,18 +890,25 @@ export function refreshCanvas(id: string) {
  */
 async function readRecord(id: string) {
   if (store.get().missing[id]) return
-  const { complete, answered } = await sweep()
-  const state = store.get()
-  const profileId = profileOf(id)
-  if (!profileId) {
-    // A canvas no list names is gone only when every bot answered: a bot that was away is no
-    // evidence about a canvas it didn't name.
-    if (complete) store.set({ ...state, missing: { ...state.missing, [id]: true } })
+  // A sweep of every list is still a read for this canvas, and its screen's head marks it while it
+  // is out, exactly as the page's read does — set here and cleared when it settles, either way.
+  markSyncing(id, true)
+  try {
+    const { complete, answered } = await sweep()
+    const state = store.get()
+    const profileId = profileOf(id)
+    if (!profileId) {
+      // A canvas no list names is gone only when every bot answered: a bot that was away is no
+      // evidence about a canvas it didn't name.
+      if (complete) store.set({ ...state, missing: { ...state.missing, [id]: true } })
+      else markAway(id)
+      return
+    }
+    if (answered.has(profileId)) clearAway(id)
     else markAway(id)
-    return
+  } finally {
+    markSyncing(id, false)
   }
-  if (answered.has(profileId)) clearAway(id)
-  else markAway(id)
 }
 
 /**
@@ -1294,6 +1328,8 @@ export function useCanvas(id: string) {
     missing: Boolean(state.missing[id]),
     /** What is drawn is this device's copy and nothing can be saved (`missesAway` says when). */
     away,
+    /** A read for this canvas is out, which the head marks once it has been out a moment. */
+    syncing: Boolean(state.syncing[id]),
     loaded: state.loaded || Boolean(canvas),
   }
 }
@@ -1339,6 +1375,8 @@ export function useCanvasRecord(id: string) {
     missing: Boolean(state.missing[id]),
     /** What is drawn is this device's record and nothing can be saved (`missesAway` says when). */
     away,
+    /** A read for this canvas is out, which the head marks once it has been out a moment. */
+    syncing: Boolean(state.syncing[id]),
     loaded: state.loaded || Boolean(canvas),
   }
 }

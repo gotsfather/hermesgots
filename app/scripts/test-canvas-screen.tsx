@@ -324,9 +324,9 @@ const taps = (inside: Window, label: string, selector: string) =>
   })
 
 test(
-  "a cold edit address says it is reading the canvas",
+  "a cold edit address says it is loading the canvas",
   atWidth(390, async () => {
-    // Nothing of the record has landed yet: the screen draws the preview's own reading line and the
+    // Nothing of the record has landed yet: the screen draws the preview's own loading line and the
     // way back to the list, rather than a bare header over nothing (ADR 0130). It is the file's
     // first test because that is the only moment the store has read nothing at all.
     const host: Host = { version: 3, undos: 0 }
@@ -336,7 +336,7 @@ test(
     host.holdList = () => new Promise<void>((done) => (release = done))
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
-        await until(() => /Reading the canvas…/.test(text()), "the reading line")
+        await until(() => /Loading…/.test(text()), "the loading line")
         // Nothing stands behind a cold address, so the head leads with the drawer the sidebar is
         // collapsed into, and the list is one drawer away rather than a step back.
         const drawer = find('[aria-label="Open conversations"]')
@@ -354,7 +354,7 @@ test(
       const pushed = atDepth(1)
       try {
         await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
-          await until(() => /Reading the canvas…/.test(text()), "the reading line, pushed")
+          await until(() => /Loading…/.test(text()), "the loading line, pushed")
           assert.ok(
             find('[aria-label="All canvases"]'),
             "the way back to the list leads a chat the list opened, before the record lands",
@@ -1056,7 +1056,11 @@ test("a canvas with no version opens on Edit and gains Preview when the first ve
     const read = refreshCanvas(VERSIONED)
     await drawCanvas([`/canvas/${VERSIONED}`], async () => {
       await until(() => Boolean(find("[data-slot=canvas-empty]")), "the pane's empty state")
-      assert.match(text(), /Reading the canvas…/, "a page being read is not a page being built")
+      assert.match(
+        find("[data-canvas-page]")?.textContent ?? "",
+        /Loading…/,
+        "a page being read is not a page being built",
+      )
       assert.doesNotMatch(text(), BUILDING_LINE, "and is not called a build")
       await act(async () => release())
       await read
@@ -2131,7 +2135,7 @@ test(
     serveCanvases({ version: 3, undos: 0, failAll: true })
     await seedCanvasChat()
     await drawCanvas(["/canvas/c11"], async () => {
-      await until(() => /Reading the canvas/.test(text()), "the reading sentence")
+      await until(() => /Loading…/.test(text()), "the loading sentence")
       assert.ok(
         !/isn't answering/.test(text()),
         "and never that its bot is away, since nothing was asked of it",
