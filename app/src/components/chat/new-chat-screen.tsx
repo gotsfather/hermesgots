@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * New chat, as a screen of its own: the bot picked above the composer, with that bot's face and line
- * drawn over it, and the first send making the chat (ADR 0110, ADR 0185).
+ * drawn over it, and the first send making the chat (ADR 0110, ADR 0186).
  *
  * The pick is held here as well as written: a store round-trip is slow enough for a reader to pick and
  * send in one breath, and the write alone would start the chat of the bot they just left. The surface

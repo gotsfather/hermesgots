@@ -4,7 +4,7 @@
  * It is the shared list body (`components/chat/chat-list.tsx`) with the app's own words: a bar that
  * names the list and leads to no bot, and the app's five pills — All, Unread, Archived, Chats, Rooms.
  * Its foot starts both: New chat opens the New chat screen, where the bot is picked above the composer
- * and the first send makes the chat (ADR 0185), and New room asks which bot first, since this list has
+ * and the first send makes the chat (ADR 0186), and New room asks which bot first, since this list has
  * no bot to start the room of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins
  * on top in the order they were made, then by when each chat last moved at all (ADR 0182).
  *
