@@ -299,9 +299,10 @@ export function useSideChatsUnread(profileId: string): boolean {
  *
  * The clock is the one every dot is read by: the record's own `updatedAt`, which is the clock an
  * arrival moves, against this device's read mark (`isUnread`) — so a chat read up to its newest turn
- * clears the row, and one this device never opened holds no mark to be past. No tail is read and no
- * poller is started: a badge is a comparison of clocks over the records the device already holds,
- * which is what makes it cheap enough to stand on every screen.
+ * clears the row, here and on every device the account has carried the mark to, and one with no mark
+ * anywhere holds none to be past. No tail is read and no poller is started: a badge is a comparison
+ * of clocks over the records the device already holds, which is what makes it cheap enough to stand
+ * on every screen.
  */
 export function useChatsUnread(): boolean {
   const marks = useReadMarks()

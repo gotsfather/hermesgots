@@ -7,6 +7,11 @@ anywhere else does not clear it." The read mark, its being device-local and neve
 comparison against last activity, the dot's place and its liveness all stand; what goes is reading an
 absent mark as "older than everything".
 
+**Superseded in its being device-local by [ADR 0185](./0185-read-marks-travel-with-the-account.md)**:
+the store is still this device's, but the marks it holds now travel through the account, so a read on
+one device clears the dot on the others. Everything else here — the mark being written by the item
+alone, a missing mark drawing nothing — stands.
+
 A reader reported every session they had never opened on their phone carrying a dot that nothing on
 that device could clear — Closed most of all, since a resolve or a discard moves a session's last
 activity too, so the foot of the list was a wall of blue. A dot on every row flags nothing: it stops

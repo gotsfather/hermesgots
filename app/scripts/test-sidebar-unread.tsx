@@ -1,32 +1,49 @@
 /**
- * The Chat row's unread badge: the one news the app's sidebar carries once the Bots section is gone
- * (ADR 0182).
+ * The sidebar's unread badges: the news each main feature's row carries — Chat, Code, Research and
+ * Meetings (ADR 0182's one badge per feature).
  *
- * The row wears the dot an unread chat's row wears — `data-unread`, in the info blue, on the row's
- * mark — when any row the Chat list draws is unread on this device: every enabled bot's chats and the
- * rooms they seat, a run while the bar's switch shows runs, and a Main never, since the list draws
- * none. It is the same rule and the same clock the rest of the app reads a dot by: the record's own
- * `updatedAt`, which an arrival moves, against this device's read mark (`isUnread`), so a chat read up
- * to its newest turn is no news at all, and one this device has never opened holds no mark to be past.
+ * Each row wears the dot an unread chat's row wears — `data-unread`, in the info blue, on the row's
+ * mark — when any item that row leads to is unread: every enabled bot's chats and the rooms they
+ * seat for Chat; the started, unclosed project sessions for Code; every mission and meeting the bots
+ * list for Research and Meetings. It is the same rule and the same clock the rest of the app reads a
+ * dot by — the item's own activity (a chat's `updatedAt`, a session's last activity, a mission's or
+ * meeting's `updated_at`) against this device's read mark (`isUnread`) — so an item read up to its
+ * newest write is no news at all, and one this device has never opened holds no mark to be past.
  *
- * Every case draws the sidebar itself over a seeded device, so the row is read where a reader reads
- * it: the table's own Chat row, with nothing else on screen to count.
+ * Every case draws the sidebar itself over a seeded device, so the rows are read where a reader
+ * reads them: the table's own rows, with nothing else on screen to count.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
+import { MeetingPage } from "@/routes/meetings"
+import { MissionPage } from "@/routes/research"
 import { db, saveAppearance, type Conversation, type Profile } from "@/lib/db"
-import { markRead } from "@/lib/read-marks"
+import { adoptReadMarks, markRead, readMark } from "@/lib/read-marks"
 
-import { botProfile, json, mount, seedSettings, until, wordsOf } from "./component-kit.tsx"
+import { botProfile, json, missing, mount, seedSettings, until, wordsOf } from "./component-kit.tsx"
 
 const bot = botProfile("sidebar-unread", {
   id: "bot-1",
   name: "Mainly",
   hermesProfile: "main",
+})
+
+/**
+ * A bot of its own for each feature whose list is read from a host: the plugin's `info` answer is
+ * remembered per server for the page's whole life, so a bot another case asked with no plugin would
+ * answer for this one too. One connection per feature keeps each test's fake host its own.
+ */
+const researchBot = botProfile("sidebar-unread-research", {
+  id: "bot-research",
+  name: "Researcher",
+})
+const meetingsBot = botProfile("sidebar-unread-meetings", {
+  id: "bot-meetings",
+  name: "Meeter",
 })
 
 /** The sidebar over an empty screen, which is the whole of what a case reads. */
@@ -36,10 +53,12 @@ const screen = () => (
   </MemoryRouter>
 )
 
+/** A sidebar row, by the address the table gives it. */
+const rowOf = (path: string) => document.querySelector(`a[href="${path}"]`)
 /** The Chat row, by the address the table gives it. */
-const chatRow = () => document.querySelector('a[href="/chat"]')
-/** The row's unread mark, as the list draws it. */
-const dotted = () => Boolean(chatRow()?.querySelector("[data-unread]"))
+const chatRow = () => rowOf("/chat")
+/** A row's unread mark, as the list draws it: the Chat row's unless another is named. */
+const dotted = (path = "/chat") => Boolean(rowOf(path)?.querySelector("[data-unread]"))
 
 /** A chat's record: nothing has to have been said in it for the badge's clock to have moved. */
 const chatOf = (patch: Partial<Conversation> & { id: string; profileId: string }) =>
@@ -52,9 +71,12 @@ const chatOf = (patch: Partial<Conversation> & { id: string; profileId: string }
     ...patch,
   }) as Conversation
 
-/** A device with these bots and nothing else on it, and a host that answers nothing. */
-async function reset(profiles: Profile[] = [bot]) {
-  await seedSettings({ activeProfileId: bot.id })
+/**
+ * A device with these bots and nothing else on it. `meetings` turns Meetings' lab switch on, since
+ * its row is drawn only under it.
+ */
+async function reset(profiles: Profile[] = [bot], meetings = false) {
+  await seedSettings({ activeProfileId: bot.id, meetings })
   await db.profiles.clear()
   await db.profiles.bulkPut(profiles)
   await db.conversations.clear()
@@ -63,6 +85,76 @@ async function reset(profiles: Profile[] = [bot]) {
   await db.roomLog.clear()
   globalThis.fetch = async () => json({})
 }
+
+/**
+ * The bots' host, answering the one list each feature's news is read from: the plugin's features, the
+ * missions and the meetings. `updated_at` is the clock each row's dot measures, as a chat's
+ * `updatedAt` is.
+ */
+function host({
+  missions = [],
+  meetings = [],
+}: {
+  missions?: Record<string, unknown>[]
+  meetings?: Record<string, unknown>[]
+} = {}) {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({ name: "gots", features: ["research", "meetings"] })
+    if (url.pathname.endsWith("/plugins/gots/research"))
+      return json({ missions, unavailable: null })
+    if (url.pathname.endsWith("/plugins/gots/meetings"))
+      return json({ meetings, unavailable: null })
+    // One item, as its own screen reads it: the list's row, with what only the detail carries.
+    const one = /\/plugins\/gots\/(research|meetings)\/([^/]+)$/.exec(url.pathname)
+    if (one) {
+      const id = decodeURIComponent(one[2])
+      if (one[1] === "research") {
+        const found = missions.find((mission) => mission.id === id)
+        return json(found ? { mission: found } : {})
+      }
+      const found = meetings.find((meeting) => meeting.id === id)
+      return json(found ? { meeting: { ...found, transcript: [], notes: null, chat: [] } } : {})
+    }
+    return json({})
+  }) as typeof fetch
+}
+
+/** A mission as the plugin lists it: the stage and the clock are all the row's dot reads. */
+const missionOf = (id: string, updatedAt: number) => ({
+  id,
+  type: "learn",
+  input: "How do worktrees keep two branches apart?",
+  title: "Worktrees, explained",
+  goal: "Say how a worktree differs from a clone.",
+  format: "guide",
+  audience: "A developer",
+  depth: "overview",
+  outline: ["What a worktree is"],
+  source_kinds: ["docs"],
+  stage: "delivered",
+  formats: ["guide"],
+  found: 3,
+  claims: 4,
+  written: 1,
+  created_at: 1,
+  updated_at: updatedAt,
+})
+
+/** A meeting as the plugin lists it. */
+const meetingOf = (id: string, updatedAt: number) => ({
+  id,
+  title: "A meeting",
+  kind: "upload",
+  stage: "ready",
+  parts: 1,
+  parts_stored: 1,
+  parts_done: 1,
+  duration: 60,
+  created_at: 1,
+  updated_at: updatedAt,
+})
 
 test("a drawn chat newer than this device's mark dots the Chat row", async () => {
   await reset()
@@ -157,4 +249,102 @@ test("a room the list draws is news like a chat", async () => {
   await mount(screen(), async () => {
     await until(dotted, "the dot a room's news draws")
   })
+})
+
+test("a started session newer than its mark dots the Code row, and reading it clears it", async () => {
+  await reset()
+  await db.conversations.bulkPut([
+    chatOf({ id: "sess-1", profileId: bot.id, projectId: "p1", title: "A session" }),
+    // Closed sessions draw no dot of their own, so they are no news the row carries either.
+    chatOf({ id: "sess-closed", profileId: bot.id, projectId: "p1", resolvedAt: 400 }),
+    // A session with nothing sent in it is no row of the list at all.
+    chatOf({ id: "sess-empty", profileId: bot.id, projectId: "p1", createdAt: 700, updatedAt: 700 }),
+  ])
+  markRead("sess-1", 100)
+  markRead("sess-closed", 100)
+  markRead("sess-empty", 100)
+  await mount(screen(), async () => {
+    await until(async () => Boolean(rowOf("/code")), "the Code row")
+    await until(async () => dotted("/code"), "the Code row's mark")
+    await act(async () => markRead("sess-1", 500))
+    await until(async () => !dotted("/code"), "the mark to clear once the session is read")
+  })
+})
+
+test("a mission newer than its mark dots the Research row, and a mark clears it", async () => {
+  await reset([researchBot])
+  // The second mission was never opened on this device, so it holds no mark to be past.
+  host({ missions: [missionOf("m-1", 500), missionOf("m-unmarked", 600)] })
+  markRead("m-1", 100)
+  await mount(screen(), async () => {
+    await until(async () => Boolean(rowOf("/research")), "the Research row")
+    await until(async () => dotted("/research"), "the Research row's mark")
+    // A mark written by opening the mission — here or on another device, since the account carries
+    // them — is what clears the row.
+    await act(async () => markRead("m-1", 500))
+    await until(async () => !dotted("/research"), "the mark to clear once the mission is read")
+  })
+})
+
+test("a meeting newer than its mark dots the Meetings row, and the switch gates the row", async () => {
+  await reset([meetingsBot], true)
+  host({ meetings: [meetingOf("mt-1", 500)] })
+  markRead("mt-1", 100)
+  await mount(screen(), async () => {
+    await until(async () => Boolean(rowOf("/meetings")), "the Meetings row")
+    await until(async () => dotted("/meetings"), "the Meetings row's mark")
+  })
+
+  // Switch off: the row is drawn nowhere, so it carries no news and its lists are not even read.
+  await reset([meetingsBot], false)
+  host({ meetings: [meetingOf("mt-1", 500)] })
+  await mount(screen(), async () => {
+    await until(async () => Boolean(rowOf("/chat")), "the Chat row")
+    assert.ok(missing('a[href="/meetings"]'), "a switched-off row is drawn nowhere")
+  })
+})
+
+test("opening a mission writes its read mark, which is the news the row stops carrying", async () => {
+  await reset([researchBot])
+  host({ missions: [missionOf("m-1", 500)] })
+  await mount(
+    <MemoryRouter initialEntries={["/research/m-1"]}>
+      <Routes>
+        <Route path="/research/:id" element={<MissionPage />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(async () => readMark("m-1") === 500, "the mission's read mark")
+    },
+  )
+})
+
+test("a mark the account carries clears the row here, and an older one never moves it back", async () => {
+  await reset()
+  await db.conversations.put(chatOf({ id: "chat-2", profileId: bot.id }))
+  markRead("chat-2", 100)
+  await mount(screen(), async () => {
+    await until(async () => dotted(), "the dot before the account's mark")
+    // Another device read the chat: the account's mark is what this row measures, so the dot goes.
+    await act(async () => adoptReadMarks({ "chat-2": 500 }))
+    await until(async () => !dotted(), "the dot to clear on the account's mark")
+    // A mark only moves forward, so a pass that pulled an older one changes nothing.
+    await act(async () => adoptReadMarks({ "chat-2": 200 }))
+    assert.equal(readMark("chat-2"), 500, "the later mark stands")
+  })
+})
+
+test("opening a meeting writes its read mark, which is the news the row stops carrying", async () => {
+  await reset([meetingsBot], true)
+  host({ meetings: [meetingOf("mt-2", 500)] })
+  await mount(
+    <MemoryRouter initialEntries={["/meetings/mt-2"]}>
+      <Routes>
+        <Route path="/meetings/:id" element={<MeetingPage />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(async () => readMark("mt-2") === 500, "the meeting's read mark")
+    },
+  )
 })

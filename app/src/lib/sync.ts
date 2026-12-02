@@ -46,6 +46,7 @@ import {
   type Settings,
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
+import { adoptReadMarks, onLocalReadMarks, readMarksSnapshot } from "@/lib/read-marks"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
 import { markResume } from "@/lib/resume-trace"
@@ -69,12 +70,13 @@ import {
 } from "@/lib/vault"
 
 /**
- * Syncs bots, the appearance record and the chat list (titles, Hermes session ids and context
- * use, not messages). Bots come from the registry and the sealed `bots` document; the Appearance
- * fields from the `settings` document, which every device merges on `appearanceAt`;
- * each bot's chat list lives with the Gots plugin on its own Hermes server. Everything sent to
- * Netlify is sealed with the account's data key, and each document's associated data names its
- * owner and slot, so the server can't swap one document for another.
+ * Syncs bots, the appearance record, the read marks and the chat list (titles, Hermes session ids and
+ * context use, not messages). Bots come from the registry and the sealed `bots` document; the
+ * Appearance fields from the `settings` document, which every device merges on `appearanceAt`; the
+ * read marks from the `reads` document, so opening an item clears its dot on every device; each
+ * bot's chat list lives with the Gots plugin on its own Hermes server. Everything sent to Netlify is
+ * sealed with the account's data key, and each document's associated data names its owner and slot,
+ * so the server can't swap one document for another.
  */
 
 /**
@@ -584,6 +586,36 @@ async function syncPrompts(key: CryptoKey) {
 }
 
 /**
+ * The `reads` document: every read mark this device holds, carried to the account so a chat, session,
+ * mission or meeting opened here clears its dot on the other devices too. It is a record per item, at
+ * the mark itself, so the document merges the way every other one does: a mark only ever moves
+ * forward, and two devices reading the same item keep the later moment rather than fighting. Marks
+ * are each device's own writes and nothing the Host sees, which is why they are this account document
+ * rather than a field on the record a bot carries (`read-marks.ts`).
+ */
+async function localReads(): Promise<Doc<number>> {
+  const doc: Doc<number> = {}
+  for (const [id, at] of Object.entries(readMarksSnapshot())) {
+    if (at > 0) doc[id] = { at, value: at }
+  }
+  return doc
+}
+
+async function syncReads(key: CryptoKey) {
+  try {
+    await syncDoc<number>(key, "reads", localReads, async (pull) => {
+      adoptReadMarks(
+        Object.fromEntries(pull.map(([id, entry]) => [id, entry.value ?? entry.at])),
+      )
+    })
+  } catch (error) {
+    // A deployment that doesn't know this document yet mustn't take the bots and the chat lists down
+    // with it; the marks this device holds are still the ones its own screens read.
+    noteFailure("Syncing read marks", error)
+  }
+}
+
+/**
  * The `settings` document's one record: the Appearance fields as `APPEARANCE_FIELDS` names them, by
  * hand, so adding one to that list fails to compile here. Nothing else on this device's settings row
  * is in it — a pill, a sort, a keyboard answer is how this device is read, not a fact about the
@@ -1088,9 +1120,9 @@ async function applyChatList(
 /** The account documents: what every device shares, and the registry that names its bots. */
 async function syncAccountDocs(key: CryptoKey) {
   await ensureInbox(key)
-  // Bots, the appearance switches and the prompt library are separate documents, so they go side
-  // by side; the registry read follows, since it wants the inbox key.
-  await Promise.all([syncBots(key), syncAppearance(key), syncPrompts(key)])
+  // Bots, the appearance switches, the prompt library and the read marks are separate documents, so
+  // they go side by side; the registry read follows, since it wants the inbox key.
+  await Promise.all([syncBots(key), syncAppearance(key), syncPrompts(key), syncReads(key)])
   markResume("account-docs-end")
   const added = await pullRegistry()
   markResume("registry-end")
@@ -1168,12 +1200,37 @@ export function wakeSync(): Promise<void> {
   return requestSync({ chats: true, account: true }, "wake")
 }
 
+/**
+ * How long after a read this device lets its marks settle before carrying them to the account. A
+ * thread marks itself again on each arrival in front of the reader, so the pass waits for the reading
+ * to settle rather than sending one request per reply.
+ */
+const READ_CARRY_MS = 1_500
+
+/**
+ * Carries this device's read marks to the account: one debounced pass whenever a mark is written
+ * here, so a chat, session, mission or meeting opened on this device clears its dot on the others.
+ * A mark the account already holds writes nothing, and a pass that pulled the account's marks
+ * schedules nothing, so two devices reading each other's marks settle rather than loop.
+ */
+function watchReadMarks() {
+  let timer: number | undefined
+  onLocalReadMarks(() => {
+    window.clearTimeout(timer)
+    timer = window.setTimeout(
+      () => void requestSync({ chats: false, account: true }, "full"),
+      READ_CARRY_MS,
+    )
+  })
+}
+
 let started = false
 
 /** Signs in from a GitHub redirect if there is one, then keeps this device in sync. */
 export async function startSync() {
   if (started) return
   started = true
+  watchReadMarks()
   setState({ syncedAt: (await getSettings()).syncedAt })
   const onAccount = async (account: Account) => {
     setState({ account })

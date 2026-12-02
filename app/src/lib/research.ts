@@ -25,6 +25,8 @@ import {
 } from "@/lib/hermes"
 import { useAllLive, useAnyChange, useChanges, useLive } from "@/lib/live"
 import { usePoll } from "@/lib/poll"
+import { useReadMarks } from "@/lib/read-marks"
+import { isUnread } from "@/lib/session-work"
 import { createStore } from "@/lib/store"
 
 // Missions live on each bot's Gots plugin (`research.py`), which runs them with the app closed.
@@ -717,6 +719,11 @@ export interface Mission {
   /** Why the current step failed; `retryMission` runs it again. */
   error?: string
   createdAt: number
+  /**
+   * When the Host last wrote anything into the mission — the clock its row's unread dot measures
+   * against a read mark, as a chat's record does. `createdAt` when the Host names none.
+   */
+  updatedAt: number
   /** Sources the researcher took claims from, and the claims, so far. */
   found: number
   claimCount: number
@@ -1165,6 +1172,7 @@ function toMission(raw: Record<string, unknown>, profileId: string): Mission {
     busy: raw.busy === "brief" || raw.busy === "outline" ? raw.busy : undefined,
     error: text(raw.error) || undefined,
     createdAt: Number(raw.created_at) || Date.now(),
+    updatedAt: Number(raw.updated_at) || Number(raw.created_at) || Date.now(),
     found: Number(raw.found) || 0,
     claimCount: Number(raw.claims) || 0,
     written: Number(raw.written) || 0,
@@ -1296,6 +1304,37 @@ const profileOf = (id: string) =>
   Object.values(store.get().lists)
     .flat()
     .find((m) => m.id === id)?.profileId ?? store.get().details[id]?.profileId
+
+/**
+ * Whether any mission is unread — the news the sidebar's Research row wears. One badge per main
+ * feature, so a reader who has not opened Research still sees that something arrived there.
+ *
+ * The clock is the Host's `updated_at` on the mission: a stage moving, a delivery landing or a
+ * question being asked all write it, and nothing in the list moves without it, so it is the one clock
+ * a read mark can measure. The list read is the Research screen's own (`refreshMissions`, single
+ * flight), so the row costs a reader who is on another screen one read as it mounts, the Host's own
+ * word when it streams, and a slow timer as the net.
+ */
+export function useResearchUnread(active = true): boolean {
+  const marks = useReadMarks()
+  const state = store.use()
+  const profiles = useLiveQuery(listEnabledProfiles, [])
+  const live = useAllLive(profiles)
+  const changes = useAnyChange("research")
+  usePoll(
+    () => void refreshMissions(),
+    active ? (live ? SAFETY_MS : LIST_MS) : false,
+    [changes],
+    { active },
+  )
+  if (!active) return false
+  const enabled = new Set((profiles ?? []).map((bot) => bot.id))
+  return Object.entries(state.lists).some(
+    ([profileId, missions]) =>
+      enabled.has(profileId) &&
+      missions.some((mission) => isUnread(mission.updatedAt, marks[mission.id])),
+  )
+}
 
 async function configOf(profileId: string): Promise<Profile> {
   const profile = await db.profiles.get(profileId)

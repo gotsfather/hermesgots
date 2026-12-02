@@ -27,10 +27,12 @@ import { chatOwner } from "@/lib/chat-owner"
 import { useChatsUnread } from "@/lib/chat-rows"
 import { useCharmEnabled, usePairedCharm } from "@/lib/charm"
 import { useChatLayout } from "@/lib/chat-layout"
+import { useCodeUnread } from "@/lib/code"
 import { db } from "@/lib/db"
 import { formatRelative } from "@/lib/format"
-import { useMeetingsEnabled } from "@/lib/meetings"
+import { useMeetingsEnabled, useMeetingsUnread } from "@/lib/meetings"
 import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
+import { useResearchUnread } from "@/lib/research"
 import {
   DEFAULT_SIDEBAR_LAYOUT,
   move,
@@ -108,7 +110,7 @@ function SidebarRow({
   row: SidebarLayoutRow<Canvas>
   collapsed: boolean
   onNavigate?: () => void
-  /** News the row reports, worn on its mark: the Chat row is the one row above the boundary with any. */
+  /** News the row reports, worn on its mark: Chat, Code, Research and Meetings are the rows with any. */
   unread?: boolean
 }) {
   if (row.kind === "pin")
@@ -125,19 +127,6 @@ function SidebarRow({
       <SidebarRowBody row={row} collapsed={collapsed} unread={unread} />
     </RootLink>
   )
-}
-
-/**
- * The Chat row, drawn where its news is read: it is the one row of the table that carries a dot, so
- * the query behind that dot runs where the row is mounted rather than for every row of the sidebar.
- */
-function ChatSidebarRow(props: {
-  row: SidebarLayoutRow<Canvas>
-  collapsed: boolean
-  onNavigate?: () => void
-}) {
-  const unread = useChatsUnread()
-  return <SidebarRow {...props} unread={unread} />
 }
 
 /**
@@ -440,6 +429,18 @@ export function ConversationList({
   // lab switch has taken away is no place on screen for the row to be moved past.
   const shown = editRows.map(({ row }) => row.id)
 
+  // The news each main feature's row wears. One badge per feature, read from every item its screen
+  // leads to against the shared read marks — so a chat, session, mission or meeting opened on any
+  // device clears the dot on all of them — and asked where the sidebar is drawn rather than by the
+  // row, so four cheap reads stand in for one per row the list might draw. Meetings asks nothing at
+  // all while its switch is off: no row of this device's leads to a meeting then.
+  const news: Partial<Record<string, boolean>> = {
+    chat: useChatsUnread(),
+    code: useCodeUnread(),
+    research: useResearchUnread(),
+    meetings: useMeetingsUnread(gates.meetings),
+  }
+
   // The mode is this component's own state and never a stored setting: a reload must not land a
   // reader in a mode where a row press navigates nowhere. The switch's ref is what the mode gives the
   // focus back to.
@@ -549,19 +550,15 @@ export function ConversationList({
               onReset={() => saveLayout({ ...DEFAULT_SIDEBAR_LAYOUT })}
             />
           ) : (
-            rows.map((row) =>
-              // The Chat row is the one that carries news, so it is drawn by the row that reads it.
-              row.id === "chat" ? (
-                <ChatSidebarRow
-                  key={row.id}
-                  row={row}
-                  collapsed={collapsed}
-                  onNavigate={onNavigate}
-                />
-              ) : (
-                <SidebarRow key={row.id} row={row} collapsed={collapsed} onNavigate={onNavigate} />
-              ),
-            )
+            rows.map((row) => (
+              <SidebarRow
+                key={row.id}
+                row={row}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+                unread={news[row.id]}
+              />
+            ))
           )}
         </nav>
         <Separator className="mx-1 my-3 data-horizontal:w-auto" />

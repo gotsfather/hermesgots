@@ -81,7 +81,7 @@ The most recent event a session has seen — a turn ending, its pull request mov
 _Avoid_: updated at, updatedAt, last update
 
 **Read mark**:
-When a device last had a chat's thread rendered on it. It stays on that device, is never synced, and a chat with anything newer than its mark has not been read there — one this device has never opened has no mark at all, so nothing about it is called unread. It is what a Code row's dot measures a session's last activity against, and what the sidebar's bot row measures the bot's own chats against — every chat of its list, never a coding session of that bot's, since that row leads to the bot's list.
+When a device last had a chat, a coding session, a research mission or a meeting rendered on it. It is written on that device and carried to the account, so a read made on one device clears the dot on the others; until the account answers it stays on the device alone. A chat with anything newer than its mark has not been read there — one that has no mark at all is not called unread, so a device that has never opened it draws no dot for it. It is what a Code row's dot measures a session's last activity against, what the Research and Meetings rows measure a mission's or meeting's `updated_at` against, and what the sidebar's bot row measures the bot's own chats against — every chat of its list, never a coding session of that bot's, since that row leads to the bot's list.
 _Avoid_: last seen, read receipt, unread count
 
 **Question**:
