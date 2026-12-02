@@ -452,6 +452,62 @@ export async function actOnQueued(
   ensure(response)
 }
 
+/** One answer of a call, as the plugin holds it: the question's words and what Hermes is sent. */
+export interface HeldAnswer {
+  question: string
+  answer: string
+}
+
+/** What became of a run's held answers: `none` where the plugin holds nothing for it. */
+export interface HeldAnswers {
+  state: "sending" | "done" | "stopped" | "none"
+  sent: number
+  total: number
+  reason?: string
+}
+
+/**
+ * Hands a call's answers to the plugin, in question order from the question the run is asking: it
+ * gives each to Hermes the moment its prompt opens, whether or not any app is open
+ * (`plugin/clarify_answers.py`). A refusal throws in the plugin's own words.
+ */
+export async function holdAnswers(connection: Connection, runId: string, answers: HeldAnswer[]) {
+  const response = await ask(`${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
+    method: "POST",
+    headers: { ...headers(connection), "Content-Type": "application/json" },
+    body: JSON.stringify({ answers }),
+    signal: within(),
+  })
+  if (!response.ok) throw new Error((await refusal(response)) ?? answered(response))
+}
+
+/** The plugin's account of a run's held answers, or nothing where it could not be read. */
+export async function readHeldAnswers(
+  connection: Connection,
+  runId: string,
+  signal?: AbortSignal,
+): Promise<HeldAnswers | undefined> {
+  try {
+    const response = await ask(`${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
+      headers: headers(connection),
+      signal: within(signal),
+    })
+    if (!response.ok) return undefined
+    const body = (await response.json()) as Partial<Record<keyof HeldAnswers, unknown>>
+    const state = body.state
+    if (state !== "sending" && state !== "done" && state !== "stopped" && state !== "none")
+      return undefined
+    return {
+      state,
+      sent: typeof body.sent === "number" ? body.sent : 0,
+      total: typeof body.total === "number" ? body.total : 0,
+      ...(typeof body.reason === "string" && body.reason ? { reason: body.reason } : {}),
+    }
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Answers the prompt a run is held up on through Hermes's own route. It takes exactly the prompt's
  * id, its generation and the one field for the kind: `choice` for an approval, `answer` for a

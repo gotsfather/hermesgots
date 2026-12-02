@@ -644,3 +644,111 @@ test("a card the host moves to its next question reads only that page, not the p
     HTMLElement.prototype.scrollTo = scrollTo
   }
 })
+
+/**
+ * The plugin's road (`plugin/clarify_answers.py`): Send gives it every answer from the asked question
+ * on, in order, and the card sends nothing itself — the plugin answers each prompt as it opens, so
+ * the reader's answers go in whether or not this card is drawn.
+ */
+test("where the plugin holds answers, Send hands it the whole form from the asked question and waits", async () => {
+  answered()
+  const handed: { question: string; answer: string }[][] = []
+  let taken: unknown
+  await mount(
+    <QuestionCard
+      message={message(threeAsked)}
+      askedId="q1"
+      onAnswer={async (given) => {
+        answers.push(given)
+      }}
+      onTaken={(next) => {
+        taken = next
+      }}
+      onHandOver={async (given) => {
+        handed.push(given)
+      }}
+    />,
+    async () => {
+      pagesRow()
+      await type(find("textarea") as HTMLTextAreaElement, "rename it")
+      await click(button("Next"))
+      await click(button("Skip"))
+      await settle()
+      assert.deepEqual(handed, [
+        [
+          { question: "What should the change be called?", answer: "rename it" },
+          { question: "Who reviews it?", answer: "" },
+        ],
+      ])
+      assert.deepEqual(answers, [], "the card sends no answer itself")
+      assert.equal((taken as { handed?: true })?.handed, true, "the thread is told the plugin holds it")
+      assert.equal(button("Skip")?.disabled, true, "and the card waits")
+    },
+  )
+})
+
+test("a hold the plugin lets go hands the card back on the asked page, saying why", async () => {
+  answered()
+  let stop = (_reason: string) => {}
+  function Host() {
+    const [stopped, setStopped] = useState<{ reason: string }>()
+    useEffect(() => {
+      stop = (reason) => setStopped({ reason })
+    }, [])
+    return (
+      <QuestionCard
+        message={message(threeAsked)}
+        askedId="q0"
+        onAnswer={async (given) => {
+          answers.push(given)
+        }}
+        onHandOver={async () => {}}
+        stopped={stopped}
+      />
+    )
+  }
+  await mount(<Host />, async () => {
+    pagesRow()
+    await click(button("staging"))
+    await click(button("Next"))
+    await type(find("textarea") as HTMLTextAreaElement, "rename it")
+    await click(button("Next"))
+    await click(button("Product"))
+    await click(button("Send"))
+    await settle()
+    assert.equal(button("Skip")?.disabled, true, "the card waits on the plugin")
+    await act(async () => stop("The agent asked a question the form didn't have."))
+    await settle()
+    assert.match(text(), /The agent asked a question the form didn't have\./)
+    assert.match(text(), /1 of 3/, "the card is back on the asked page")
+    assert.equal(pressed("staging"), "true", "with the reader's answers still there")
+    assert.equal(button("Skip")?.disabled, false, "and theirs to give")
+    assert.deepEqual(answers, [], "nothing was sent by the card")
+  })
+})
+
+test("a hand-over the plugin refuses gives the card back with its words", async () => {
+  answered()
+  await mount(
+    <QuestionCard
+      message={message(threeAsked)}
+      askedId="q2"
+      onAnswer={async (given) => {
+        answers.push(given)
+      }}
+      onHandOver={async () => {
+        throw new Error("answers must be a non-empty list")
+      }}
+    />,
+    async () => {
+      pagesRow()
+      await settle()
+      await click(button("Product"))
+      await click(button("Send"))
+      await settle()
+      assert.match(text(), /answers must be a non-empty list/)
+      assert.equal(button("Send")?.disabled, false, "the reader can send again")
+      assert.deepEqual(answers, [])
+    },
+  )
+})

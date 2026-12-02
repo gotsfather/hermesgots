@@ -72,6 +72,8 @@ import {
   readSessionFailure,
   readTranscript,
   respond,
+  holdAnswers,
+  readHeldAnswers,
   startRun,
   stopRun,
   HostAway,
@@ -79,6 +81,8 @@ import {
   RunGone,
   RunStalled,
   type Connection,
+  type HeldAnswer,
+  type HeldAnswers,
   type Queued,
 } from "./api"
 import { clarifyRead, clarifyUnwire, clarifyWire, questionAt } from "@/lib/clarify"
@@ -707,6 +711,13 @@ export interface PromptProps {
   taken?: TakenForm
   /** Where the card records the form it took — and that it took none, when a send was refused. */
   onTaken?: (taken: TakenForm | undefined) => void
+  /**
+   * Gives the plugin the call's answers, which it hands the host one prompt at a time whether or not
+   * any app is open (`plugin/clarify_answers.py`); absent where this screen can't reach the host.
+   */
+  handOver?: (answers: HeldAnswer[]) => Promise<void>
+  /** The plugin's account of the answers it was handed for this run. */
+  readHanded?: (signal: AbortSignal) => Promise<HeldAnswers | undefined>
 }
 
 /** What a composer drawn by the app is handed to drive the thread with. */
@@ -1835,6 +1846,12 @@ export function ChatNextThread({
     )
   }
 
+  // The plugin holds a call's answers and gives each to the host as its prompt opens, so the answers
+  // given ahead go in whether or not this page is open (`plugin/clarify_answers.py`).
+  const pluginHoldsAnswers = usePluginFeatureOn(
+    { baseUrl: server ?? "", apiKey: key ?? "" },
+    "clarify_answers",
+  )
   const hostStopsAll = usePluginFeatureOn(
     { baseUrl: server ?? "", apiKey: key ?? "" },
     "subagents_stop_all",
@@ -1979,6 +1996,13 @@ export function ChatNextThread({
           if (!doing.waiting) return
           await answer(doing.waiting, value, { rethrow: true })
         }}
+        {...(pluginHoldsAnswers
+          ? {
+              handOver: (answers: HeldAnswer[]) => holdAnswers({ server, key }, asking.run, answers),
+              readHanded: (signal: AbortSignal) =>
+                readHeldAnswers({ server, key }, asking.run, signal),
+            }
+          : {})}
       />
     ) : doing.waiting?.kind === "question" ? (
       <QuestionCard
