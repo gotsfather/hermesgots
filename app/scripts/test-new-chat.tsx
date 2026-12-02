@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router"
 
 import { AppRoutes } from "@/App"
 import { SETUP_COPY } from "@/components/chat/empty-states"
-import { NEW_CHAT_PATH } from "@/lib/chat-layout"
+import { NEW_CHAT_PATH, CHATS_PATH } from "@/lib/chat-layout"
 import { db, getSettings, type Profile } from "@/lib/db"
 import { linesFor } from "@/lib/greeting"
 import { anySession } from "./chat-next-host.ts"
@@ -93,6 +93,27 @@ test("a first run opens on the first bot the picker lists, not the oldest record
     assert.equal(pickerSays(), "Bot: Alpha", "and the one New chat opens on is that first bot")
     assert.equal(face(), "Crumb", "whose face is drawn")
     assert.ok(linesOf(alpha).includes(line()), "with one of its own lines")
+  })
+})
+
+test("a device with no enabled bot comes to rest on the Chat list", async () => {
+  await seed([{ ...alpha, disabled: true }], alpha.id)
+  await mount(screen(), async () => {
+    await until(async () => path() === CHATS_PATH, "the Chat list")
+    assert.equal(nav(), `REPLACE:${CHATS_PATH}`, "stepped onto it, so back is not New chat again")
+    assert.ok(missing('[data-slot="composer-slot"]'), "and no composer to send from")
+  })
+})
+
+test("a reloaded New chat leads back to the Chat list", async () => {
+  await seed([alpha, zeta], zeta.id)
+  await mount(screen(), async () => {
+    await until(async () => Boolean(picker()), "the New chat screen")
+    const back = find('a[aria-label="Back to Chat"]')
+    assert.ok(back, "the bar carries a way back an address can be reloaded at")
+    assert.equal(back.getAttribute("href"), CHATS_PATH, "and it names the Chat list")
+    await click(back)
+    await until(async () => path() === CHATS_PATH, "the Chat list the control lands")
   })
 })
 

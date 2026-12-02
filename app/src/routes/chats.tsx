@@ -122,7 +122,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         listPath={CHATS_PATH}
         clock="latest"
         press={press}
-        onNewChat={(replace) => navigate(NEW_CHAT_PATH, { replace })}
+        onNewChat={() => navigate(NEW_CHAT_PATH)}
         onNewRoom={() => setAsking(true)}
         routineRuns={{
           on: runs,

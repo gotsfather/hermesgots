@@ -61,7 +61,7 @@ const ROW_HEIGHT = 29
 const ROW_GAP = 8
 
 await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
-  await page.goto(app)
+  await page.goto(`${app}/new-chat`)
   await send("think out loud, then stall: where did the space under /var/log go?")
   await page.waitForURL("**/c/**", { timeout: 15_000 })
   const chatId = new URL(page.url()).pathname.split("/").at(-1)

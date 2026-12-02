@@ -38,7 +38,7 @@ await flow("model-switch", async ({ page, seed, send, lastReply, until, shot }) 
     }, id)) ?? []
 
   // A bot's chat: one model in, then a switch. The host records both, and the thread stays silent.
-  await page.goto(app)
+  await page.goto(`${app}/new-chat`)
   await page.getByRole("button", { name: /^Model:/ }).waitFor({ timeout: 15_000 })
   await pick(sonnet)
   await send("hello there")

@@ -82,6 +82,10 @@ export function BotPicker({
   )
 }
 
+/**
+ * The sheet New room is started from; the pick carries the bot to the room screen, which begins the
+ * room on its own first send. Asking is not starting: dismissing it writes nothing.
+ */
 export function BotChooser({
   open,
   onOpenChange,

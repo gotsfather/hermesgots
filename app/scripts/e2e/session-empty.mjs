@@ -1,16 +1,36 @@
-import { app, assert, flow, pass } from "./lib.mjs"
+// An empty chat's first words: a session not started greets on the first chat of the hour and names
+// the branch it starts from, and every empty chat after it in that hour says one of the bot's five
+// lines in turn, with no bot or title in its header and nothing to press. Each chat is seeded as its
+// own record and opened at `/c/<id>`: a chat is made by its first send now, so the bot's list is no
+// longer where an empty one is reached.
+import { app, assert, flow, pass, runId } from "./lib.mjs"
 
 await flow(
   "session-empty",
   async ({ page, seed, shot }) => {
-    await seed([{ id: "e2e-empty", title: "Draft session", projectId: "p_1a2b3c4d" }])
+    // A project session nothing has been said in: its record's clocks are one, so the screen reads it
+    // as not started rather than as a session that has moved since it was made, and its worktree names
+    // the one repository this session will work in.
+    await seed([
+      {
+        id: "e2e-empty",
+        title: "Draft session",
+        projectId: "p_1a2b3c4d",
+        createdAt: 1,
+        updatedAt: 1,
+        worktree: {
+          branch: "main",
+          instructions: "",
+          repos: [{ name: "mock-user/gots", branch: "main", base: true }],
+        },
+      },
+    ])
     const bot = await page.evaluate(async () => {
       const { db } = await import("/src/lib/db.ts")
       const { BOTS } = await import("/src/components/bots.tsx")
       const profile = (await db.profiles.toArray())[0]
       return {
         id: profile.botId,
-        profile: profile.id,
         all: BOTS.map((b) => b.lines.length),
         lines: BOTS.find((b) => b.id === profile.botId).lines,
       }
@@ -24,13 +44,12 @@ await flow(
       await paragraphs.last().waitFor({ timeout: 15_000 })
       return text(paragraphs)
     }
-    // A new chat is made where the app makes one now: from the bot's list, whose menu writes the
-    // record and lands on it (ADR 0130). The list's foot has one button, and New chat is its first row.
+    // A chat with nothing said in it: the record is the seed's, and the address is the chat's own —
+    // the way a chat the first send made is opened, without a press minting one first.
     const newChat = async () => {
-      await page.goto(`${app}/b/${bot.profile}`)
-      await page.getByRole("button", { name: "New", exact: true }).click()
-      await page.getByRole("button", { name: "New chat" }).click()
-      await page.waitForURL(/\/c\/[^/]+$/, { timeout: 15_000 })
+      const id = `e2e-empty-${runId()}`
+      await seed([{ id, title: "A new chat" }])
+      await page.goto(`${app}/c/${id}`)
       await paragraphs.last().waitFor({ timeout: 15_000 })
       return text(paragraphs)
     }

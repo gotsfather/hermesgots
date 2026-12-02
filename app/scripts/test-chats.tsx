@@ -810,7 +810,7 @@ test("New room asks which bot before it starts one", async () => {
   ])
   globalThis.fetch = roomsHost
   await mount(startScreen(), async () => {
-    await until(async () => rowIds().length >= 4, "the list")
+    await until(async () => rowIds().length === 4, "every bot's chats and rooms")
     const held = await db.conversations.count()
 
     await askForRoom()

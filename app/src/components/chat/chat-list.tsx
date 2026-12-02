@@ -114,6 +114,10 @@ export function ChatList({
    * every list of a screen's rows decides the same way.
    */
   press: (row: BotListRow, replace: boolean) => ChatRowPress
+  /**
+   * The foot's New chat. The app's Chat list opens `/new-chat`, where the bot is picked above the
+   * composer and the first send makes the chat; a bot's own list mints a chat itself.
+   */
   onNewChat?: (replace: boolean) => void
   /** The foot's New room, which opens over the list rather than in the place of anything in it. */
   onNewRoom?: () => void

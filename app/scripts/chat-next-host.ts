@@ -1281,6 +1281,10 @@ export function fakeHost(
   }
 }
 
+/**
+ * One fake host per session, all answering as the process's `fetch`. A host installs itself as the
+ * process's fetch when it is made, so the dispatcher goes back once the host for this session exists.
+ */
 export function anySession(options: Parameters<typeof fakeHost>[1] = {}) {
   const hosts = new Map<string, ReturnType<typeof fakeHost>>()
   const hostFor = (session: string) => {

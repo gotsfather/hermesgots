@@ -212,7 +212,7 @@ test(
       await click(find("[data-new-menu]"))
       await click(find('[data-picks] [aria-label="New chat"]'))
       await until(async () => path() === "/new-chat", "New chat's own screen")
-      assert.equal(nav(), "REPLACE:/new-chat", "the press replaces the chat beside the list")
+      assert.equal(nav(), "PUSH:/new-chat", "a push: back returns to the rung it was pressed from")
       assert.equal(missing(LANE), true, "and the list is not beside a screen that is not a chat")
     })
 

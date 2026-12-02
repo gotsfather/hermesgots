@@ -122,7 +122,7 @@ for (const width of [390, 1024]) {
         )
         centred(boxes, look)
 
-        await page.goto(app)
+        await page.goto(`${app}/new-chat`)
         await send("hello")
         await page.waitForURL("**/c/**", { timeout: 15_000 })
         const chatId = new URL(page.url()).pathname.split("/").at(-1)
