@@ -210,3 +210,26 @@ test("a caller's way back leads the bar in the drawer's place, in either form", 
     )
   })
 })
+
+test("a lab feature's bar draws its Labs badge beside the title", async () => {
+  await mount(<ChatHeader pinned heading showBot={false} title="Canvas" lab />, async () => {
+    const title = find('[data-slot="header-title"]')
+    assert.ok(title, "the bar draws its title")
+    assert.match(
+      title.textContent ?? "",
+      /Labs/,
+      "the title wears the Labs mark the Bar draws for it",
+    )
+  })
+})
+
+test("a bar that is no lab feature draws no badge", async () => {
+  await mount(<ChatHeader pinned heading showBot={false} title="Projects" />, async () => {
+    const title = find('[data-slot="header-title"]')
+    assert.ok(title, "the bar draws its title")
+    assert.ok(
+      !/Labs/.test(title.textContent ?? ""),
+      "a plain feature's bar carries no Labs mark",
+    )
+  })
+})
