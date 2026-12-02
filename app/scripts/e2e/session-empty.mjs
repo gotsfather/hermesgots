@@ -1,7 +1,8 @@
 // An empty chat's first words: a session not started greets on the first chat of the hour and names
 // the branch it starts from, and every empty chat after it in that hour says one of the bot's five
-// lines in turn, with no bot or title in its header and nothing to press. Each chat is seeded as its
-// own record and opened at `/c/<id>`: a chat is made by its first send now, so the bot's list is no
+// lines in turn, with nothing to press. A session not started names neither a bot nor a title in its
+// header; a chat that already exists wears its own, empty as it is. Each chat is seeded as its own
+// record and opened at `/c/<id>`: a chat is made by its first send now, so the bot's list is no
 // longer where an empty one is reached.
 import { app, assert, flow, pass, runId } from "./lib.mjs"
 
@@ -77,11 +78,15 @@ await flow(
       "and says it starts a branch",
     )
     assert.equal(await chip.getByText("main", { exact: true }).count(), 1, "from main")
+    // The header names no chat: no title of its own in it, and no bot beside it. The usage ring in
+    // its corner says how much of the hour's allowance is left, which is not this chat's name.
+    const head = page.locator("header")
     assert.equal(
-      (await page.locator("header").innerText()).trim(),
+      (await head.locator('[data-slot="header-title"]').allInnerTexts()).join("").trim(),
       "",
-      "the header carries no text",
+      "the header names no chat's title",
     )
+    assert.equal(await head.locator("[role=img]").count(), 0, "and no bot stands in it")
     await shot("session")
     pass("a session not started shows the bot, a greeting and its first line")
 
@@ -89,7 +94,15 @@ await flow(
     assert.deepEqual(next, [bot.lines[1]], "a chat in the same hour says the next line only")
     assert.match(new URL(page.url()).pathname, /^\/c\/[^/]+$/, "on the chat's own address")
     assert.equal(await page.getByText("Hey, I'm").count(), 0, "no introduction")
-    assert.equal(await page.locator("header img").count(), 0, "no bot in the header")
+    // A chat that exists wears a chat's header even with nothing said in it — the name it was made
+    // with, and the bot whose chat it is — where the unstarted session above names neither.
+    const chatHead = page.locator("header")
+    assert.equal(
+      (await chatHead.locator('[data-slot="header-title"]').allInnerTexts()).join("").trim(),
+      "A new chat",
+      "the header names the chat it opened",
+    )
+    assert.equal(await chatHead.locator("[role=img]").count(), 1, "and wears its bot")
     await shot("chat")
     pass("a new chat says the next line, with no greeting inside the hour, and offers nothing to press")
 

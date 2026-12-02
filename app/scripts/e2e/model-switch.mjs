@@ -14,7 +14,8 @@ await flow("model-switch", async ({ page, seed, send, lastReply, until, shot }) 
   const pick = async (model) => {
     await page.getByRole("button", { name: /^Model:/ }).click()
     const picker = page.getByRole("dialog")
-    await picker.getByRole("textbox", { name: "Search models" }).fill(model)
+    // The sheet's field is an `input type=search`: a searchbox, not a textbox.
+    await picker.getByRole("searchbox", { name: "Search models" }).fill(model)
     const row = new RegExp(`^${model.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `)
     await picker.getByRole("radio", { name: row }).click()
     // The composer's own input is the last one on the page: wait for the picker's to go.

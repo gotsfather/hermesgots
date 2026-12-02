@@ -40,7 +40,13 @@ for (const width of [390, 1024]) {
         await page.getByRole("button", { name: "New session" }).first().waitFor({ timeout: 15_000 })
         await shot("code")
         // A bot's routines are the bot's own screen: its list's control opens it, at both widths. The
-        // control is the link it is, not a button wearing a link's clothes.
+        // control is the link it is, not a button wearing a link's clothes. Under the app's front door a
+        // bot's address lands the Chat list, which draws no bot's list; the list with the control is
+        // Bot Chat v1's, so this leg turns that layout on for the bot it is about, then turns it back.
+        await page.evaluate(async () => {
+          const { saveSettings } = await import("/src/lib/db.ts")
+          await saveSettings({ botChatV1: true })
+        })
         await page.goto(`${app}/b/${profileId}`)
         await page.getByRole("link", { name: "Routines" }).first().waitFor({ timeout: 15_000 })
         await shot("bot-chats")
@@ -48,6 +54,11 @@ for (const width of [390, 1024]) {
         await page.waitForURL(`**/b/${profileId}/routines`, { timeout: 15_000 })
         await page.getByText("Inbox triage").first().waitFor({ timeout: 15_000 })
         await shot("routines")
+        // Back to the front door: the session below is drawn beside Code's list, as every chat is.
+        await page.evaluate(async () => {
+          const { saveSettings } = await import("/src/lib/db.ts")
+          await saveSettings({ botChatV1: false })
+        })
 
         // Nothing is sent from it — the host's workspace answer would replace the worktree seeded here.
         const sessionId = `e2e-header-${runId()}`
@@ -94,8 +105,9 @@ for (const width of [390, 1024]) {
           0,
           `no bot picture in the session's header at ${look}`,
         )
-        // The owner the repositories share said once, the names the width has room for, the rest counted.
-        const line = width < 768 ? "Test bot · gots +3" : "Test bot · gots, gots-app +2"
+        // The owner the repositories share said once, the first name, and the rest counted: one line at
+        // every width, since the count is decided before the line is drawn (`repoLine`).
+        const line = "Test bot · gots +3 more"
         const subtitle = header.getByText(/^Test bot · /)
         await subtitle.first().waitFor({ timeout: 5_000 })
         assert.equal(
@@ -132,13 +144,13 @@ for (const width of [390, 1024]) {
           "the reply to finish",
         )
         await shot("chat")
-        // The width's own boundaries: exactly 768 draws a tablet's two names, and a laptop's width
-        // draws three. The session then sits beside Code's list, so its room is not the one measured
-        // above — and the same centring gates hold in it.
+        // The width's own boundaries: the session sits beside Code's list, where its room is not the
+        // one measured above — and the same centring gates hold in it. The line is the same count at
+        // every width (`repoLine`), so the width's own claim here is the centring and the fit.
         if (width === 1024) {
           for (const [at, expected] of [
-            [768, "Test bot · gots, gots-app +2"],
-            [1280, "Test bot · gots, gots-app, docs +1"],
+            [768, line],
+            [1280, line],
           ]) {
             await page.setViewportSize({ width: at, height: at === 768 ? 768 : 900 })
             await page.goto(`${app}/c/${sessionId}`)
@@ -148,7 +160,7 @@ for (const width of [390, 1024]) {
             assert.equal(
               (await laptopLine.first().innerText()).trim(),
               expected,
-              `the session's line names what a ${at}px screen has room for (${look})`,
+              `the session's line names the bot and the repositories at ${at}px (${look})`,
             )
             const boxes = await readHeader(laptop.locator('[data-slot="header-row"]'))
             centred(boxes, `${at}px in ${look}`)

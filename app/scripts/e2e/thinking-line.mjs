@@ -388,13 +388,22 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   // arrives. A reply with no word of thinking in it yet draws no row at all (ADR 0070), so the line
   // is the whole of the account here: the store is waited on first (the line is drawn in the same
   // render as the reply), then the line itself through this flow's own probe.
+  //
+  // The store is chat-next's, not `db.messages`: a turn is written to the chat's own session, under
+  // the session id it runs as (ADR 0110). Before any word of thinking lands the host's transcript has
+  // no row for the reply yet — the turn the device is following is the whole of it, on the session's
+  // record as `live` — so the reply is read there: up, still streaming, nothing said and nothing
+  // thought yet. Its rows, when the transcript answers for it, keep the same shape a row does.
   await until(
     async () =>
       page.evaluate(async (id) => {
-        const { getMessages } = await import("/src/lib/db.ts")
-        const last = (await getMessages(id)).at(-1)
-        if (last?.role !== "assistant" || last.status !== "streaming") return null
-        return !last.reasoningRuns?.length && !last.content ? true : null
+        const { db } = await import("/src/lib/db.ts")
+        const chat = await db.conversations.get(id)
+        if (!chat) return null
+        const live = (await db.sessionStates.get(chat.hermesSessionId))?.live?.turn
+        if (!live || live.done || live.failed) return null
+        const said = live.parts.some((part) => part.kind === "text" && part.text)
+        return !live.pendingThought && !said ? true : null
       }, chatId),
     20_000,
     "the reply to be up, streaming, before any thinking lands",
