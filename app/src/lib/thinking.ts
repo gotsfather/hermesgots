@@ -22,6 +22,18 @@ export type ReasoningRun = {
 /** A run being watched: its first delta and its last, so its span is the thinking and nothing else. */
 type Watching = { firstAt: number; lastAt: number; span?: number }
 
+/** A stretch of thinking as this device watched it arrive: its first delta and its last. */
+export type Watched = { firstAt: number; lastAt: number }
+
+/**
+ * How long a stretch was watched thinking: its first delta to its last, and never less than nothing.
+ * Nothing after the last delta counts, so the wait for a call's result is not thinking, and a device
+ * whose clock went backwards claims no time rather than a negative span.
+ */
+export function watchedSpan(watched: Watched | undefined): number | undefined {
+  return watched ? Math.max(0, watched.lastAt - watched.firstAt) : undefined
+}
+
 /**
  * How many replies' spans are kept. A reply keeps a handful of runs, so counting replies rather than
  * entries is what a long session actually needs, and evicting a whole reply at once never leaves a
@@ -111,25 +123,30 @@ function joined(
 /**
  * Adds a piece of thinking to a reply's runs: the piece grows the last run when it continues the
  * same stretch (`afterToolId` is the same call), and opens a new run after a tool call. A whole
- * block is a paragraph of its own; a delta joins on. Nothing empty ever becomes a run, and the array
- * given is never touched, so a row already flushed can't be rewritten under it.
+ * block is a paragraph of its own; a delta joins on. `spanMs` is how long this device watched the
+ * piece think, where it watched all of it, and it lands on the run the piece belongs to (ADR 0038).
+ * Nothing empty ever becomes a run, and the array given is never touched, so a row already flushed
+ * can't be rewritten under it.
  */
 export function appendThinking(
   runs: ReasoningRun[] | undefined,
   afterToolId: string | undefined,
   text: string,
   wholeBlock: boolean,
+  spanMs?: number,
 ): ReasoningRun[] {
   const kept = runs ?? []
   if (!text) return kept
   const last = kept.at(-1)
+  const span = spanMs !== undefined ? { spanMs } : {}
   if (last && last.afterToolId === afterToolId) {
     const grown = wholeBlock ? `${last.text}\n\n${text}` : last.text + text
     const next = kept.slice()
-    next[next.length - 1] = { ...last, text: grown }
+    next[next.length - 1] = { ...last, text: grown, ...span }
     return next
   }
-  return [...kept, afterToolId === undefined ? { text } : { text, afterToolId }]
+  const opened: ReasoningRun = { text, ...(afterToolId === undefined ? {} : { afterToolId }), ...span }
+  return [...kept, opened]
 }
 
 /** Whether a run has no words to draw: a blank delta or a block of whitespace is not a run. */
@@ -416,8 +433,10 @@ export function noteRunThinking(id: string, index: number, at = Date.now()) {
 export function closeRun(id: string, index: number): number | undefined {
   const entry = watching.get(id)?.get(index)
   if (!entry || entry.span !== undefined) return undefined
-  entry.span = Math.max(0, entry.lastAt - entry.firstAt)
-  return entry.span
+  const span = watchedSpan(entry)
+  if (span === undefined) return undefined
+  entry.span = span
+  return span
 }
 
 /** Drops what was measured for a reply whose runs are replaced wholesale and start again. */

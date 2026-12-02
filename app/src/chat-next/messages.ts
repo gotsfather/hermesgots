@@ -11,12 +11,12 @@ import type {
 import { actionOf, spawnStamp } from "../lib/spawn.ts"
 import { NOT_SENT } from "../lib/words.ts"
 import { clip, describeCall, parseArgs, writeStats } from "../lib/tool-calls.ts"
-import { appendThinking, type ReasoningRun } from "../lib/thinking.ts"
+import { carrySpans, type ReasoningRun } from "../lib/thinking.ts"
 import { actionOfPreview, settleTool } from "../lib/tools.ts"
 import type { CanvasPoint } from "../lib/point-marker.ts"
 import { readRequest } from "../lib/request-text.ts"
 
-import { drawsRequest, type ToolCall, type Turn } from "./fold.ts"
+import { drawsRequest, thinkingOf, type ToolCall, type Turn } from "./fold.ts"
 
 /**
  * A thread's turns as the rows the app's message components draw (ADR 0110): the user's request,
@@ -34,6 +34,8 @@ export function messagesOf(
     /** That turn is the host's still, or its run holds a prompt: a call with no result is running. */
     inFlight?: boolean
     stats?: Record<string, MessageStats>
+    /** The thinking this device watched for a turn, by the row that opened it (ADR 0038). */
+    thinking?: Record<string, ReasoningRun[]>
     origin?: number
   } = {},
 ): Message[] {
@@ -44,11 +46,13 @@ export function messagesOf(
     const running = tail && Boolean(options.streaming || options.inFlight)
     // What a turn cost: as it was just measured, else as the device kept it with the row that opened it.
     const stats = turn.stats ?? (turn.row !== undefined ? options.stats?.[turn.row] : undefined)
+    // The thinking this device watched for it, which a transcript may not carry at all.
+    const kept = turn.row !== undefined ? drawnKept(options.thinking?.[turn.row], turn) : undefined
     // The page hands back the very turn it drew where nothing in it moved, so its rows are too.
-    const key = `${turnId(chat, index)}-${live}-${running}`
+    const key = `${turnId(chat, index)}-${live}-${running}-${kept?.length ?? 0}`
     const held = drawn.get(turn)
     if (held?.key === key && held.stats === stats) return held.rows
-    const rows = rowsOf(chat, turnId(chat, index), turn, { live, running }, stats)
+    const rows = rowsOf(chat, turnId(chat, index), turn, { live, running }, stats, kept)
     drawn.set(turn, { key, stats, rows })
     return rows
   })
@@ -97,12 +101,31 @@ export function heldMessage(chat: string, row: Unsent): Message {
 
 const drawn = new WeakMap<Turn, { key: string; stats?: MessageStats; rows: Message[] }>()
 
+/**
+ * The runs this device kept, with the anchor of a call the reply doesn't draw dropped: a run names
+ * the call the stream broke its stretch on, and a transcript's calls are the host's own ids, so an
+ * anchor no call of this reply answers is no anchor — the stretch takes the place a run at the top of
+ * a reply takes, which is where an unbroken stretch of thinking belongs (ADR 0038).
+ */
+function drawnKept(kept: ReasoningRun[] | undefined, turn: Turn): ReasoningRun[] | undefined {
+  if (!kept) return undefined
+  const calls = new Set(
+    turn.parts.flatMap((part) => (part.kind === "tools" ? part.calls.map((call) => call.id) : [])),
+  )
+  return kept.map((run) =>
+    run.afterToolId && !calls.has(run.afterToolId)
+      ? { text: run.text, ...(run.spanMs !== undefined ? { spanMs: run.spanMs } : {}) }
+      : run,
+  )
+}
+
 function rowsOf(
   chat: string,
   id: string,
   turn: Turn,
   { live, running }: { live: boolean; running: boolean },
   stats?: MessageStats,
+  kept?: ReasoningRun[],
 ): Message[] {
   const createdAt = turn.at ?? 0
   const rows: Message[] = []
@@ -139,18 +162,11 @@ function rowsOf(
   const steers: Steer[] = []
   const seams: Seam[] = []
   const reminders: ProgressReminder[] = []
-  let thinking: ReasoningRun[] | undefined
-  // Thinking continues the run the last call opened, as the transcript parse draws it.
-  const think = (text: string | undefined) => {
-    if (text) thinking = appendThinking(thinking, tools.at(-1)?.toolCallId, text, true)
-  }
   for (const part of turn.parts) {
     if (part.kind === "text") {
-      think(part.thought)
       if (part.text) content = content ? `${content}\n\n${part.text}` : part.text
     } else if (part.kind === "tools")
       for (const call of part.calls) {
-        think(call.thought)
         tools.push(toolOf(call, content.length, createdAt, running))
       }
     else if (part.kind === "steer")
@@ -180,7 +196,11 @@ function rowsOf(
         at: part.at ?? createdAt,
       })
   }
-  think(turn.pendingThought)
+  // The thinking the thread draws: the runs its parts hold, with the spans this device measured: and,
+  // where they hold none — a transcript with no reasoning, as this host keeps none — the runs this
+  // device watched, kept beside the turn's row (ADR 0038).
+  const runs = thinkingOf(turn, { working: live })
+  const thinking = runs?.length ? (carrySpans(runs, kept) ?? runs) : kept
   if (
     live ||
     content ||

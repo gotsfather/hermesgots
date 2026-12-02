@@ -17,6 +17,7 @@ import {
   threadLineOf,
   thinkingLabel,
   thinkingRows,
+  watchedSpan,
 } from "../src/lib/thinking.ts"
 
 const source = (path) =>
@@ -63,6 +64,32 @@ test("the same anchor keeps growing its run, so a steer or an approval breaks no
     undefined,
     "drawn where it began, not at the top of a second row",
   )
+})
+
+test("a stretch this device watched keeps the span it took on its own run", () => {
+  const once = appendThinking(undefined, undefined, "Weighing it.", true, 12_000)
+  assert.deepEqual(
+    once,
+    [{ text: "Weighing it.", spanMs: 12_000 }],
+    "the run the block opened carries the span it was watched for",
+  )
+  const after = appendThinking(once, "call-1", "Then listing it.", true, 3_000)
+  assert.equal(after.length, 2, "a stretch after a call is a run of its own")
+  assert.equal(after[1].spanMs, 3_000, "with the span that stretch took")
+  assert.equal(after[0].spanMs, 12_000, "and the run above keeps its own")
+  const open = appendThinking(after, "call-2", "Still working.", true)
+  assert.equal(open[2].spanMs, undefined, "a stretch nobody watched carries no span")
+})
+
+test("a span is a stretch's first delta to its last, never less than nothing", () => {
+  assert.equal(watchedSpan({ firstAt: 1_000, lastAt: 13_000 }), 12_000, "first delta to last")
+  assert.equal(watchedSpan({ firstAt: 5_000, lastAt: 5_000 }), 0, "one delta is no time at all")
+  assert.equal(
+    watchedSpan({ firstAt: 5_000, lastAt: 4_000 }),
+    0,
+    "a clock that went backwards claims none of it",
+  )
+  assert.equal(watchedSpan(undefined), undefined, "nothing watched, nothing measured")
 })
 
 test("nothing empty is ever a run", () => {

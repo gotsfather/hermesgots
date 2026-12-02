@@ -8,6 +8,7 @@ import type { CanvasPoint } from "@/lib/point-marker"
 import { progressReminderNote } from "@/lib/progress-reminder"
 import { measureReply } from "@/lib/reply-stats"
 import { promptFrom, type RunPrompt } from "@/lib/run-prompt"
+import { watchedSpan, type ReasoningRun } from "@/lib/thinking"
 import { isCountedPreview } from "@/lib/tool-preview"
 
 import type { Agent } from "./agents"
@@ -15,6 +16,7 @@ import type { Queued, RunEvent } from "./api"
 import { overlay, prepend } from "./pages.ts"
 import {
   foldTurns,
+  thinkingOf,
   withArchive,
   withCarried,
   withSteer,
@@ -56,6 +58,13 @@ export interface ThreadState {
   lastRow?: number
   /** What the turns this device watched cost, by the id of the row that opened each. */
   stats?: Record<string, MessageStats>
+  /**
+   * The thinking the turns this device watched thought, by the id of the row that opened each: the
+   * runs as they arrived, each with the span this device measured for it. The host's transcript has
+   * no timings, and may keep none of the words at all, so this is what a thread reopened here draws
+   * its thought rows from (ADR 0038). Kept on this device, never synced.
+   */
+  thinking?: Record<string, ReasoningRun[]>
   /**
    * What a run this device followed failed with, by the id of the row that opened the turn. Hermes
    * writes one notice for every failed turn and keeps the provider's own words out of the
@@ -600,6 +609,18 @@ function answeredOnScreen(state: ThreadState, answer: Answer): ToolCall | undefi
   )
 }
 
+/**
+ * A stretch of thinking landing on the part it introduced, with the span this device watched it
+ * take: its first delta to its last, once a call or the answer closes it (ADR 0038).
+ */
+function thoughtOf(turn: Turn): { thought?: string; thoughtSpanMs?: number } {
+  const span = watchedSpan(turn.thoughtAt)
+  return {
+    ...(turn.pendingThought ? { thought: turn.pendingThought } : {}),
+    ...(span !== undefined ? { thoughtSpanMs: span } : {}),
+  }
+}
+
 /** One live event's change to the turn it belongs to; only the part it touches is a new object. */
 function live(turn: Turn, event: RunEvent, now?: number, showReminders = false): Turn {
   const { parts } = turn
@@ -615,7 +636,14 @@ function live(turn: Turn, event: RunEvent, now?: number, showReminders = false):
     const pendingThought = turn.pendingThought
       ? `${turn.pendingThought}\n\n${event.text}`
       : event.text
-    return { ...turn, pendingThought }
+    // The span of a stretch is its first delta to its last, watched as they arrive (ADR 0038).
+    return {
+      ...turn,
+      pendingThought,
+      ...(now !== undefined
+        ? { thoughtAt: { firstAt: turn.thoughtAt?.firstAt ?? now, lastAt: now } }
+        : {}),
+    }
   }
   // An interim line is words the agent said between calls, which the deltas did not carry when the
   // provider does not stream.
@@ -626,23 +654,23 @@ function live(turn: Turn, event: RunEvent, now?: number, showReminders = false):
         ? `${event.text}\n\n`
         : undefined
   if (words) {
-    const { pendingThought: thought, ...rest } = turn
-    if (last?.kind === "text" && !thought)
+    const { pendingThought: _thought, thoughtAt: _at, ...rest } = turn
+    if (last?.kind === "text" && !turn.pendingThought)
       return stamp(replaceLast({ ...last, text: last.text + words }))
     return stamp({
       ...rest,
-      parts: [...parts, { kind: "text", text: words.trimStart(), ...(thought ? { thought } : {}) }],
+      parts: [...parts, { kind: "text", text: words.trimStart(), ...thoughtOf(turn) }],
     })
   }
   if (event.event === "tool.started" && event.tool) {
     // The host names the call, and the transcript's row for it carries the same id.
-    const { pendingThought: thought, ...rest } = turn
+    const { pendingThought: _thought, thoughtAt: _at, ...rest } = turn
     const call = {
       id: event.tool_call_id ?? `live-${parts.length}-${event.seq}`,
       name: event.tool,
       label: event.preview,
       ...(at !== undefined ? { startedAt: at } : {}),
-      ...(thought ? { thought } : {}),
+      ...thoughtOf(turn),
     }
     if (last?.kind === "tools")
       return { ...rest, parts: [...parts.slice(0, -1), { ...last, calls: [...last.calls, call] }] }
@@ -907,6 +935,19 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         (last.row !== state.lastRow || last.row === state.live?.turn.row)
           ? { ...state.stats, [last.row]: measured }
           : state.stats
+      // The thinking this device watched goes with that row too, as the runs it measured: a transcript
+      // carries no timings, and this host keeps none of the words either, so a thread reopened here
+      // would otherwise forget what the turn thought and how long for (ADR 0038).
+      const watched = state.live?.turn
+      const runs = watched ? thinkingOf(watched) : undefined
+      const thinking =
+        runs?.length &&
+        watched &&
+        last?.row !== undefined &&
+        last.user === watched.user &&
+        (last.row !== state.lastRow || last.row === watched.row)
+          ? { ...state.thinking, [last.row]: runs }
+          : state.thinking
       return {
         ...state,
         status: "ready",
@@ -914,6 +955,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         lastRow: last?.row,
         partial: partial ? true : undefined,
         stats,
+        thinking,
         failures,
         pending: failures === state.failures ? state.pending : undefined,
         running: held && !ended,

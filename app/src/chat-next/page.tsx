@@ -90,6 +90,7 @@ import { PROMPT_RETRY_MS } from "@/lib/freshness"
 import { onWake } from "@/lib/wake"
 import { heldParts, messageParts, messagesOf } from "./messages"
 import type { CanvasPoint } from "@/lib/point-marker"
+import type { ReasoningRun } from "@/lib/thinking"
 import {
   askedByUser,
   drawsRequest,
@@ -475,6 +476,8 @@ export interface ThreadViewProps {
   composer: ReactNode
   /** What the turns this device watched cost, by the id of the row that opened each. */
   stats?: Record<string, MessageStats>
+  /** The thinking this device watched for a turn, by the row that opened it (ADR 0038). */
+  thinking?: Record<string, ReasoningRun[]>
   /** Sends a turn as the composer does, for what the view offers to send itself. */
   send: (text: string, attachments: Attachment[], how?: SendHow) => Promise<void>
 }
@@ -2110,6 +2113,7 @@ export function ChatNextThread({
         inFlight={inFlight}
         composer={composer}
         stats={held?.stats}
+        thinking={held?.thinking}
         send={sendTurn}
       />
     </ThreadRefusal.Provider>
