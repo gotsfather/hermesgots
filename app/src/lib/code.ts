@@ -30,11 +30,11 @@ import { newsOf } from "@/lib/sidebar-news"
 import { quietly } from "@/lib/report"
 import { prChecksPending, refreshPrsOf, refreshWorkspaces } from "@/lib/workspace"
 import { cachedTail, needsTailRead, rememberTail } from "@/lib/session-tail"
+import { projectKey } from "@/lib/project-list"
 import type { LocalTurn } from "@/lib/session-work"
 
-/** A project by its server and id: bots on one server share its projects. */
-export const projectKey = (server: { baseUrl: string; apiKey: string }, projectId: string) =>
-  `${connectionKey(server)}\n${projectId}`
+/** Where the rule lives, kept readable here so Code's callers keep one import. */
+export { projectKey }
 
 /**
  * One read of every listed session's row, and the bots those rows belong to. The rows and their

@@ -18,28 +18,18 @@ import { NewProjectPopup } from "@/components/new-project"
 import { Button } from "@/components/ui/button"
 import { HEADER_BUTTON } from "@/lib/layout"
 import { Spinner } from "@/components/ui/spinner"
-import { projectKey } from "@/lib/code"
-import { listEnabledProfiles, type Profile } from "@/lib/db"
-import { formatDate, formatRelative } from "@/lib/format"
+import { connectionKey } from "@/lib/connection"
+import { listEnabledProfiles } from "@/lib/db"
 import { useAllLive, useAnyChange } from "@/lib/live"
 import { itemToOpen, useProjectsPane, type FeaturePane } from "@/lib/pane"
+import { orderProjects, projectWhen, reposOf, rowsOf, type ProjectRow } from "@/lib/project-list"
 import { readProjects, makingProject, cloneLine, CLONE_FAILED } from "@/lib/projects"
 import { usePoll } from "@/lib/poll"
 import { createSignal, createStore } from "@/lib/store"
 import { HermesError, deleteProject, type HermesConfig, type HermesProject } from "@/lib/hermes"
 import { tell } from "@/lib/tell"
-import { folderName } from "@/lib/workspace"
 import { PAGE_BODY, COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
-
-const DAY_MS = 86_400_000
-
-interface ProjectRow {
-  key: string
-  profile: Profile
-  project: HermesProject
-  at: number
-}
 
 interface Target extends HermesConfig {
   id: string
@@ -48,24 +38,6 @@ interface Target extends HermesConfig {
 type BotResult =
   | { profileId: string; projects: HermesProject[] }
   | { profileId: string; error: string; pluginMissing: boolean }
-
-function toRows(results: BotResult[], profiles: Map<string, Profile>) {
-  const rows = new Map<string, ProjectRow>()
-  for (const result of results) {
-    const profile = profiles.get(result.profileId)
-    if (!profile || !("projects" in result)) continue
-    for (const project of result.projects) {
-      // Bots that share a server see the same projects; the first bot keeps them.
-      const key = projectKey(profile, project.id)
-      if (rows.has(key)) continue
-      rows.set(key, { key, profile, project, at: project.lastActiveAt ?? project.createdAt })
-    }
-  }
-  // Pinned first, the most recently pinned on top.
-  return [...rows.values()].sort(
-    (a, b) => (b.project.pinnedAt ?? 0) - (a.project.pinnedAt ?? 0) || b.at - a.at,
-  )
-}
 
 function describeError(error: unknown) {
   if (error instanceof HermesError) {
@@ -165,7 +137,13 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   }, [targetsKey, tick, changes])
 
   const byId = new Map(profiles?.map((profile) => [profile.id, profile]))
-  const all = results ? toRows(results, byId) : []
+  // What each connection answered, keyed the way a bot and its twin share it, for the rule to read.
+  const lists = new Map<string, HermesProject[]>()
+  for (const result of results ?? []) {
+    const profile = byId.get(result.profileId)
+    if (profile && "projects" in result) lists.set(connectionKey(profile), result.projects)
+  }
+  const all = results ? orderProjects(rowsOf(profiles ?? [], lists)) : []
   const rows = all.filter((row) => !row.project.archived)
   const archived = all.filter((row) => row.project.archived)
   const failed = (results ?? []).flatMap((result) => {
@@ -327,20 +305,6 @@ function PluginNotice({ names: bots, onDismiss }: { names: string[]; onDismiss: 
   )
 }
 
-/** The project's git repos (its folders when none is a repo). */
-function repoLine(project: HermesProject) {
-  const repos = project.folders.filter((folder) => folder.git)
-  return {
-    git: repos.length > 0,
-    names: (repos.length ? repos : project.folders).map(folderName).join(", "),
-  }
-}
-
-function formatWhen(at: number, now: number) {
-  if (now - at < DAY_MS) return formatRelative(at, now)
-  return formatDate(at)
-}
-
 function CloneItem({
   row,
   pane,
@@ -420,14 +384,14 @@ function ProjectItem({
 }) {
   const { profile, project, at } = row
   if (project.status !== "ready") return <CloneItem row={row} pane={pane} onChanged={onChanged} />
-  const repos = repoLine(project)
+  const repos = reposOf(project)
   const key = `${profile.id}/${project.id}`
   return (
     <ItemRow
       icon={repos.git ? <FolderGit2Icon /> : <FolderIcon />}
       botId={profile.botId}
       title={project.name}
-      when={at > 0 ? formatWhen(at, now) : undefined}
+      when={at > 0 ? projectWhen(at, now) : undefined}
       line={pinnedLine(Boolean(project.pinnedAt), repos.names)}
       selected={pane?.selected === key}
       link={{ to: `/projects/${key}`, replace: Boolean(pane?.open), state: { project } }}
