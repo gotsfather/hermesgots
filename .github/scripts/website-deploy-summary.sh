@@ -13,40 +13,36 @@ set -euo pipefail
 
 kind=${1:-}
 case "$kind" in
-  candidate) ;;
+  production) ;;
   preview) [ -n "${PR_NUMBER:-}" ] || { echo "usage: website-deploy-summary.sh preview (a preview needs PR_NUMBER)" >&2; exit 2; } ;;
-  *) echo "usage: website-deploy-summary.sh candidate|preview" >&2; exit 2 ;;
+  *) echo "usage: website-deploy-summary.sh production|preview" >&2; exit 2 ;;
 esac
 
-# getSite's answer carries the site's name (what an alias URL is built from) and its admin URL
-# (what the deploys page is). Anything unexpected there leaves the links out rather than printing
-# a guess.
+# getSite's answer carries the site's name (what a preview URL is built from), its live URL and its
+# admin URL (what the deploys page is). Anything unexpected there leaves the links out rather than
+# printing a guess.
 site=$(npx --yes netlify-cli@27.12.0 api getSite \
   --data "{\"site_id\":\"${NETLIFY_SITE_ID:?}\"}" 2>/dev/null || true)
-read -r name admin < <(printf '%s' "$site" | python3 -c '
+read -r name url admin < <(printf '%s' "$site" | python3 -c '
 import json, sys
 try:
     site = json.load(sys.stdin)
 except Exception:
     site = {}
-print(site.get("name", ""), site.get("admin_url", ""))
+print(site.get("name", ""), site.get("ssl_url") or site.get("url", ""), site.get("admin_url", ""))
 ')
 
 alias_url=""
-if [ -n "$name" ]; then
-  if [ "$kind" = candidate ]; then
-    alias_url="https://candidate--${name}.netlify.app"
-  else
-    alias_url="https://deploy-preview-${PR_NUMBER}--${name}.netlify.app"
-  fi
+if [ -n "$name" ] && [ "$kind" = preview ]; then
+  alias_url="https://deploy-preview-${PR_NUMBER}--${name}.netlify.app"
 fi
 
 {
-  if [ "$kind" = candidate ]; then
-    echo "### Deployed a candidate of the website"
+  if [ "$kind" = production ]; then
+    echo "### Published the website"
     echo
-    echo "An unpublished Netlify alias deploy, aliased \`candidate\`: no credits, and the live site"
-    echo "did not move."
+    echo "A production deploy: the site's live URL serves this build now. This is the one call"
+    echo "Netlify's credits are spent on — 15, the same call Netlify's own Git build of a merge made."
     echo
     echo "From \`${GITHUB_REF_NAME:-?}\` at \`${GITHUB_SHA:0:7}\`."
   else
@@ -61,19 +57,18 @@ fi
   if [ -n "$admin" ]; then
     echo "- Deploys: ${admin%/}/deploys"
   fi
-  if [ -n "$alias_url" ]; then
+  if [ "$kind" = production ]; then
+    if [ -n "$url" ]; then
+      echo "- Live at ${url}"
+    else
+      echo "- The site's own URL could not be read from the Netlify API, so this run doesn't link it."
+    fi
+  elif [ -n "$alias_url" ]; then
     echo "- Look at it: ${alias_url}"
   else
     echo "- The site's own URLs could not be read from the Netlify API, so this run doesn't link them."
   fi
-  if [ "$kind" = candidate ]; then
-    if [ -n "$alias_url" ]; then
-      echo
-      echo "Publishing it is by hand, from the site's deploys page: publishing an existing deploy"
-      echo "creates no new deploy and costs no credits. The website has no sign-in that follows a"
-      echo "deploy's URL (unlike the app's, docs/adr/0003), so a published candidate serves production."
-    fi
-  else
+  if [ "$kind" = preview ]; then
     echo
     echo "The URL is commented on the PR, and every push to it updates that comment in place."
   fi

@@ -11,7 +11,7 @@ const SCRIPT = fileURLToPath(new URL("./website-deploy-summary.sh", import.meta.
 
 const SITE = JSON.stringify({
   name: "hermesgots-website",
-  ssl_url: "https://hermesgots.dev/website/",
+  ssl_url: "https://hermesgots.dev/",
   admin_url: "https://app.netlify.com/sites/hermesgots-website/",
 })
 
@@ -148,20 +148,19 @@ function run(w, kind) {
 }
 
 describe("what a Deploy Website run made", () => {
-  it("summarises a candidate from the site's own API record", () => {
+  it("summarises a production deploy from the site's own API record", () => {
     const w = world({ unset: ["PR_NUMBER", "HEAD_SHA"] })
-    assert.equal(run(w, "candidate"), 0)
+    assert.equal(run(w, "production"), 0)
     const summary = readFileSync(w.summary, "utf8")
-    assert.match(summary, /Deployed a candidate of the website/)
+    assert.match(summary, /Published the website/)
     assert.match(
       summary,
-      /https:\/\/candidate--hermesgots-website\.netlify\.app/,
-      "the alias URL is assembled from the name the API answered with",
+      /Live at https:\/\/hermesgots\.dev\//,
+      "the live URL is the one the API answered with",
     )
     assert.match(summary, /sites\/hermesgots-website\/deploys/)
     assert.match(summary, /From `main` at `a1b2c3d`/)
-    assert.match(summary, /Publishing it is by hand/)
-    assert.equal(w.ghCalled, "", "a candidate never comments")
+    assert.equal(w.ghCalled, "", "a production deploy never comments")
     // The site was read through the pinned CLI, which is where URLs come from here.
     assert.match(w.npxCalled, /^netlify-cli@27\.12\.0$/m)
     assert.match(w.npxCalled, /^api$/m)
@@ -214,11 +213,12 @@ describe("what a Deploy Website run made", () => {
   it("refuses a preview without a PR number, and a run without a kind", () => {
     assert.equal(run(world({ unset: ["PR_NUMBER"] }), "preview"), 2)
     assert.equal(run(world(), ""), 2)
+    assert.equal(run(world(), "candidate"), 2)
     assert.equal(run(world(), "published"), 2)
   })
 
   it("refuses to answer for an unset site", () => {
     const w = world({ unset: ["NETLIFY_SITE_ID"] })
-    assert.notEqual(run(w, "candidate"), 0, "a run without a site id has nowhere to deploy")
+    assert.notEqual(run(w, "production"), 0, "a run without a site id has nowhere to deploy")
   })
 })

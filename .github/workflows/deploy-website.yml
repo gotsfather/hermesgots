@@ -1,25 +1,22 @@
 name: Deploy Website
 
-# A merge to main gates and deploys a *candidate*: an unpublished Netlify alias deploy
-# (`--alias candidate`) on the website's own site, which costs none of the team's credits where a
-# production deploy costs 15. Merges publish nothing, so a merge can't move the live site on its
-# own; publishing a candidate is by hand, from the site's deploys page in Netlify's UI — that
-# publishes an existing deploy, so it creates no new one and costs no credits, and unlike the app's
-# (ADR 0003) the website has no sign-in that follows a deploy's URL, so no hand-run publish job
-# exists here.
-# A pull request touching website/** deploys a preview aliased `deploy-preview-<PR number>` and
-# comments the URL on the PR: the previews Netlify's own Git builds used to make, replaced here so
-# the repo stays the site's only builder. Alias deploys are not counted branch deploys, so a preview
-# per pull request carries no plan limit.
+# A merge to main deploys the website to its live URL: the website has no releases, so the merge is
+# the release — the Tests workflow's website build gates it, and the `website/dist` that run made is
+# published as a production deploy (`--prod`). That is the one call Netlify's credits are spent on
+# (15), exactly what Netlify's own Git build of a merge spent before the repo became the builder;
+# what changes is that it now runs behind the gate, and a refused deploy (credits exhausted) fails
+# the workflow visibly instead of staying in Netlify's build log.
+# A pull request touching website/** deploys a preview aliased `deploy-preview-<PR number>` after the
+# website gate passes, and comments the URL on the PR — free, and the site's live version does not move.
 # Netlify's own Git builds are off for this site, as they already are for the app's, so the site's
 # build environment no longer reaches a build here. What its variables carried is a repository
 # variable instead: the leaderboard's endpoint is `PUBLIC_COMMUNITY_URL` (the app deployment's base
 # URL), fed to this workflow's builds and to the website gate, and unset the board ships its marked
 # sample data.
 # `website/dist` is the exact build the Tests workflow's website job gated: uploaded as an artifact
-# there and downloaded again below, so a candidate carries the tested bytes. A preview builds its own
-# copy instead — an artifact cannot cross workflow runs, its gate is the PR's standard Tests run, and
-# storybook.yml already works this way on the app's site.
+# there and downloaded again below, so what the live URL serves is what was tested. A preview builds
+# its own copy instead — an artifact cannot cross workflow runs, its gate is the PR's standard Tests
+# run, and storybook.yml already works this way on the app's site.
 on:
   push:
     branches: [main]
@@ -32,7 +29,6 @@ on:
     paths:
       - "website/**"
       - ".github/workflows/deploy-website.yml"
-  workflow_dispatch:
 
 # One deploy at a time per kind of run, by ref or PR: a newer run supersedes an older one, which is
 # what keeps an alias current. A cancelled run leaves the previous alias deploy live.
@@ -57,8 +53,8 @@ jobs:
       areas: website
 
   deploy:
-    name: Deploy the candidate
-    if: github.event_name != 'pull_request'
+    name: Deploy to production
+    if: github.event_name == 'push'
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -76,27 +72,26 @@ jobs:
           name: website-dist
           path: website/dist
 
-      - name: Deploy the candidate
+      - name: Publish the site
         # Run from website/, so the netlify.toml the CLI reads is this site's own and --dir is
-        # relative to it. No --prod: that is the call Netlify meters, and this is deliberately not a
-        # production deploy — publishing is by hand, from the site's deploys page.
+        # relative to it. --prod is the publish: the site's primary URL serves this build, and it is
+        # the one call Netlify's credits are spent on.
         # --no-build is what makes deploying a prebuilt folder possible at all: netlify deploy runs
-        # netlify.toml's build command first otherwise, and this job installs no pnpm to run it —
-        # which is what failed the first merge's candidate deploy. The dist downloaded above is the
-        # build, exactly as the gate made it.
+        # netlify.toml's build command first otherwise, and this job installs no pnpm to run it. The
+        # dist downloaded above is the build, exactly as the gate made it.
         working-directory: website
         run: |
           npx --yes netlify-cli@27.12.0 deploy \
             --dir=dist \
-            --alias candidate \
             --no-build \
+            --prod \
             --message "${{ github.sha }} $(git log -1 --format='%s')"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_WEBSITE_SITE_ID }}
 
       - name: What the run made
-        run: .github/scripts/website-deploy-summary.sh candidate
+        run: .github/scripts/website-deploy-summary.sh production
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_WEBSITE_SITE_ID }}
@@ -104,6 +99,9 @@ jobs:
   preview:
     name: Deploy the preview
     if: github.event_name == 'pull_request'
+    # After the gate: a preview deploys only once the website build passed, so the URL on the PR is
+    # never a page that failed to build.
+    needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
