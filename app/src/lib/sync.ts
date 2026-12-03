@@ -629,8 +629,6 @@ async function syncShares(key: CryptoKey) {
       "shares",
       localShares,
       async (pull) => {
-        const gone = pull.filter(([, entry]) => entry.deleted && !entry.value).map(([id]) => id)
-        if (gone.length) await db.missionShares.bulkDelete(gone)
         const rows = pull.flatMap(([id, entry]) =>
           entry.value && entry.value.expiresAt > now
             ? [

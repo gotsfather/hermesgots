@@ -680,12 +680,15 @@ function MissionMenu({
               <FileTextIcon />
               Markdown
             </DropdownMenuItem>
-            {shareable && (
-              <DropdownMenuItem className="min-h-11" onClick={() => setSharing(true)}>
-                <Share2Icon />
-                Share
-              </DropdownMenuItem>
-            )}
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {shareable && (
+          <>
+            <DropdownMenuItem className="min-h-11" onClick={() => setSharing(true)}>
+              <Share2Icon />
+              Share
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
         )}

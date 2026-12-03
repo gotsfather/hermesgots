@@ -310,7 +310,7 @@ export async function deleteMission(mission: Mission) {
   await researchAction(await configOf(mission.profileId), mission.id, "remove")
   // A link is a snapshot the host's delete can't reach, so deleting the mission takes its links
   // down too, without holding the dialog on it: one that can't be reached still lapses on its own.
-  void takeDownShares(mission.id)
+  void takeDownShares(mission.id).catch(() => undefined)
   const state = store.get()
   const details = { ...state.details }
   delete details[mission.id]
