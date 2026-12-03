@@ -104,6 +104,13 @@ test("the header's button is the mode's switch", async () => {
   await seed()
   await mount(sidebar(), async () => {
     await until(async () => Boolean(find('a[href="/projects"]')), "the nav")
+    // With no section after the features, nothing divides the list: the rule belongs to a section,
+    // and this layout draws none under Chat (Bot Chat v1's Bots is the frozen layout's alone).
+    assert.equal(
+      find('nav[aria-label="Main"]')?.nextElementSibling,
+      null,
+      "no rule under the features with nothing waiting and nothing following",
+    )
     // An expanded sidebar draws it — the docked one with its labels, and the phone's drawer, which
     // passes no toggle and no collapsed flag either.
     assert.ok(editButton(), "the header's edit button, in the Search button's place")
@@ -165,11 +172,8 @@ test("the header's button is the mode's switch", async () => {
       true,
       "and the pill itself",
     )
-    const labs = [...(find('[data-sidebar-row="canvas"]')?.querySelectorAll("span") ?? [])].find(
-      (one) => one.textContent === "Labs",
-    )
     assert.ok(
-      labs && !labs.classList.contains("sr-only"),
+      find('[data-sidebar-row="canvas"] [data-slot="badge"]'),
       "drawn as the pill a reader sees, and not only spoken",
     )
     const pinned = find('[data-sidebar-row="canvas:p1"]')
@@ -252,18 +256,6 @@ test("the mode hides the collapse control, and leaving it brings the control bac
       assert.ok(missing('button[aria-label="Edit sidebar"]'), "and the rail keeps no switch")
     },
   )
-})
-
-test("no Waiting section means no rule under the features", async () => {
-  await seed()
-  await mount(sidebar(), async () => {
-    await until(async () => Boolean(find('a[href="/projects"]')), "the nav")
-    assert.equal(
-      find('nav[aria-label="Main"]')?.nextElementSibling,
-      null,
-      "nothing waits on the reader, so nothing divides the list",
-    )
-  })
 })
 
 test("a section that stands keeps its own rule, and Waiting takes none from it", async () => {
@@ -1400,7 +1392,7 @@ test("Reset asks first and leaves every pin alone", async () => {
     await openMode()
     await until(async () => Boolean(pinRow()), "the pin's row")
     await until(
-      async () => Boolean(resetControl()?.className.includes("opacity-100")),
+      async () => Boolean(find("[data-sidebar-reset-slot]")?.className.includes("opacity-100")),
       "the foot arrived with the mode",
     )
     const arranged = rowIds()
@@ -1439,19 +1431,27 @@ test("Reset asks first and leaves every pin alone", async () => {
       true,
       "centred in the mode's width, so it stands under the middle of the list",
     )
-    // The foot arrives and leaves with the mode rather than snapping: it fades and slides as the
-    // column grows, and a reader who asked for less motion gets none of it.
+    // The foot arrives and leaves with the mode rather than snapping: its slot fades and slides as
+    // the column grows, and a reader who asked for less motion gets none of it. The button keeps its
+    // own transition, so its hover colour still moves and a held button's dim does not outrank the fade.
+    const slot = find("[data-sidebar-reset-slot]")
+    assert.ok(slot, "the slot the foot arrives in")
     assert.equal(
-      reset.className.includes("transition-[opacity,transform,background-color,color]"),
+      slot.className.includes("transition-[translate,opacity]"),
       true,
-      "the foot's own transition — its arrival, and the button's hover colour",
+      "the slot's own fade and step, on the property translate actually uses",
     )
     assert.equal(
-      reset.className.includes("motion-reduce:transition-none"),
+      slot.className.includes("motion-reduce:transition-none"),
       true,
       "and no motion for the reader who asked for none",
     )
-    assert.equal(reset.className.includes("opacity-100"), true, "drawn once the mode has opened")
+    assert.equal(slot.className.includes("opacity-100"), true, "drawn once the mode has opened")
+    assert.equal(
+      reset.className.includes("transition-["),
+      false,
+      "the button keeps the transition its own variants wear",
+    )
     assert.equal(
       reset.className.includes("bg-secondary"),
       true,
@@ -1475,9 +1475,9 @@ test("Reset asks first and leaves every pin alone", async () => {
       "a small top margin is the whole of the separation",
     )
     assert.equal(
-      reset.previousElementSibling?.getAttribute("data-slot"),
+      slot.previousElementSibling?.getAttribute("data-slot"),
       null,
-      "and the thing above it is no separator, but the mode's own live region",
+      "and the thing above the foot is no separator, but the mode's own live region",
     )
     assert.equal(
       reset.hasAttribute("disabled"),

@@ -33,25 +33,23 @@ import { cn } from "@/lib/utils"
 import { useRefusal } from "@/lib/use-refusal"
 
 /**
- * The palette every quiet control in the mode wears: the muted ink, the hover that lifts it, and the
- * hover a held control keeps off. Every one of them is the same 44px icon-box now, so the held dim is
- * one value (40) and each control names it — every class here is still written out, so the build
- * keeps them.
+ * The one shape a row's quiet control takes — the eye that hides a feature, the struck pin that lets
+ * one go: a 44px icon-box in the muted ink, lifting on hover and dimming to 40 while held. There is
+ * one dim because there is one shape now; an icon says nothing while it waits, so no second value is
+ * needed. Every class is written out, so the build keeps them.
  *
- * The pointer is here because these controls stand on a row that wears the grab cursor the whole of
- * it is a handle by: without it, a press on the eye would offer the drag it does not start.
+ * The pointer is here because these controls stand on a row whose whole body is the drag handle:
+ * without it, a press on the eye would offer the drag that press does not start.
  */
-const QUIET_CONTROL = cn(
-  "cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground",
-  "disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
-)
-
-/** The one shape a row's icon-button takes: the press that hides a feature, or lets a pin go. */
 const ICON_CONTROL = cn(
   "flex size-11 shrink-0 items-center justify-center rounded-2xl",
-  QUIET_CONTROL,
+  "cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground",
+  "disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
   "disabled:opacity-40",
 )
+
+/** The reveal a row's trailing control rides, so the eye and the pin arrive as one motion. */
+const ICON_REVEAL = cn(ICON_CONTROL, "transition-opacity", MODE_REVEAL)
 
 /**
  * The mode's foot: the one press that clears the arrangement, drawn as the app's delete control is
@@ -240,12 +238,7 @@ function FeatureModeRow<Pin extends SidebarPin>({
         aria-label={`${hidden ? "Show" : "Hide"} ${row.label}`}
         onClick={() => void onSetHidden(!hidden)}
         // The eye rides the column's own 300ms, so the mode arrives as one motion.
-        className={cn(
-          ICON_CONTROL,
-          "transition-opacity",
-          MODE_REVEAL,
-          wiring.open ? "opacity-100" : "opacity-0",
-        )}
+        className={cn(ICON_REVEAL, wiring.open ? "opacity-100" : "opacity-0")}
       >
         {hidden ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
       </button>
@@ -328,12 +321,7 @@ function PinModeRow<Pin extends SidebarPin>({
         disabled={writing}
         onClick={unpin}
         // The pin rides the column's own 300ms, as the eye does, so the mode arrives as one motion.
-        className={cn(
-          ICON_CONTROL,
-          "transition-opacity",
-          MODE_REVEAL,
-          wiring.open ? "opacity-100" : "opacity-0",
-        )}
+        className={cn(ICON_REVEAL, wiring.open ? "opacity-100" : "opacity-0")}
       >
         <PinOffIcon className="size-4" />
       </button>
@@ -689,24 +677,29 @@ export function SidebarEdit<Pin extends SidebarPin>({
           the record already reads as today's list — there is nothing to clear, and a save of it would
           move the appearance clock for no change (`saveSettings` skips a write whose fields all match,
           but `saveAppearance` carries a new clock with every one). */}
-      <Button
-        type="button"
-        data-sidebar-reset=""
-        variant="secondary"
-        disabled={atDefault}
-        onClick={() => setAsking(true)}
-        // The foot is the mode's too: it arrives with the column's own 300ms, faded and a step low,
-        // so turning reordering on and off is one motion rather than a control appearing on its own.
+      {/* The foot arrives with the mode: the slot fades and slides, so turning reordering on and off
+          is one motion rather than a control appearing on its own. The button keeps its own
+          transition — the fade is the slot's, or a held button's disabled dim would outrank it. */}
+      <div
+        data-sidebar-reset-slot=""
         className={cn(
-          RESET_CONTROL,
-          "transition-[opacity,transform,background-color,color]",
+          "flex justify-center transition-[translate,opacity]",
           MODE_REVEAL,
           grown ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0",
         )}
       >
-        <RotateCcwIcon data-icon="inline-start" />
-        Reset to default
-      </Button>
+        <Button
+          type="button"
+          data-sidebar-reset=""
+          variant="secondary"
+          disabled={atDefault}
+          onClick={() => setAsking(true)}
+          className={RESET_CONTROL}
+        >
+          <RotateCcwIcon data-icon="inline-start" />
+          Reset to default
+        </Button>
+      </div>
       <ConfirmDestructive
         open={asking}
         title="Reset the sidebar?"

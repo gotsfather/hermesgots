@@ -65,6 +65,7 @@ async function openMode(page) {
 const projectsPastCode = (before) => {
   const after = [...before]
   const at = after.indexOf("projects")
+  assert.ok(at !== -1, "the row the drag moves is drawn")
   after.splice(at, 1)
   after.splice(at + 1, 0, "projects")
   return after

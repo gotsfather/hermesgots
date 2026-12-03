@@ -30,17 +30,12 @@ const todayWithPin = [...TODAY, "canvas:p1"]
 const resting = (record, pins = []) =>
   restingSidebarRows(sidebarRows(pins), record).map((row) => row.id)
 
-test("today's order puts Chat first and Canvas after Meetings, the pins last", () => {
-  assert.deepEqual(
-    resting(undefined),
-    ["chat", "projects", "code", "research", "meetings", "canvas", "charm"],
-    "the screens in the order the reader asked for",
-  )
-  assert.deepEqual(
-    resting(undefined, [PIN]),
-    ["chat", "projects", "code", "research", "meetings", "canvas", "charm", "canvas:p1"],
-    "and a pinned canvas under the last of them",
-  )
+test("today's order is the catalogue's, and a pin stands under the last of it", () => {
+  // `TODAY` is the literal order the suite reads everywhere, so this pins the rule rather than a
+  // second copy of the list: no record draws the catalogue, and a pin the record does not name
+  // lands at its foot.
+  assert.deepEqual(resting(undefined), TODAY, "no record draws the catalogue's order")
+  assert.deepEqual(resting(undefined, [PIN]), todayWithPin, "and a pinned canvas under the last row")
 })
 
 /** The rows the mode draws, by id, and the ones among them the reader put away. */
