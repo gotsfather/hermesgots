@@ -161,7 +161,6 @@ class WorkspaceReposTest(unittest.TestCase):
         self.assertEqual(record["mode"], "accept_edits")
 
     def test_a_legacy_mode_is_stored_as_the_one_it_reads_as(self) -> None:
-        # A start may still name the mode older builds sent; the row says Auto, not the old word.
         self.ensure("gots-1", mode="theseus")
         with closing(connect(self.db)) as conn:
             stored = conn.execute(

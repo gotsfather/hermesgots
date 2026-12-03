@@ -55,9 +55,7 @@ const seed = (name: string) =>
   seedChat({ id: CHAT, profile: botProfile(name, { id: "bot-1", apiKey: "test-key" }) })
 
 const CONTEXT_LABEL = "Add context"
-/** The + as its label starts: a session whose mode marks it names the mode after a comma. */
 const plus = () => document.querySelector(`[aria-label^="${CONTEXT_LABEL}"]`)
-/** The + when it says only that, which is the unremarkable case. */
 const addContext = () => document.querySelector(`[aria-label="${CONTEXT_LABEL}"]`)
 const source = (label: string) =>
   findAll("button").find((button) => button.textContent?.trim() === label) ?? null
@@ -69,11 +67,6 @@ const modeRows = () => findAll('[role="radiogroup"][aria-label="Mode"] [role="ra
 const modeRow = (name: string) => modeRows().find((row) => row.textContent?.trim() === name) ?? null
 const badge = () => plus()?.querySelector(":scope > span") ?? null
 
-/**
- * The `+` a project session's composer draws, holding the mode the record holds: a pick hands the
- * next mode back, so the button can wear the mark the sheet left off. The mode goes in raw, as a
- * screen passes it; the sheet settles what it shows.
- */
 function ProjectMenu({
   initial = DEFAULT_MODE,
   autoAvailable,
@@ -203,7 +196,8 @@ test("a project session's three modes read as one list of rows", async () => {
 })
 
 test("a bot without the plugin has Auto out of reach, Accept edits chosen, and no row saying why", async () => {
-  await mount(<ProjectMenu autoAvailable={false} />, async () => {
+  const picked: SessionMode[] = []
+  await mount(<ProjectMenu autoAvailable={false} onMode={(mode) => picked.push(mode)} />, async () => {
     await openMenu(plus)
     await until(async () => modeRows().length === 3, "the Mode group")
     const names = ["Accept edits", "Auto", "Plan"]
@@ -226,8 +220,11 @@ test("a bot without the plugin has Auto out of reach, Accept edits chosen, and n
       "true",
       "the mode the session runs in shows instead",
     )
-    // The mode nobody chose is the one this bot opens a session in, so the + says nothing about it.
     assert.equal(badge(), null, "the + wears no badge for it")
     assert.equal(plus()?.getAttribute("aria-label"), "Add context", "and its label is plain")
+
+    await click(modeRow("Accept edits"))
+    await until(async () => picked.length === 1, "the pick")
+    assert.deepEqual(picked, ["accept_edits"], "and the row it shows is still the reader's to pick")
   })
 })

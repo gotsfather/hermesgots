@@ -22,8 +22,7 @@ from typing import Any, Dict, Iterable, Optional
 # claim_add refused and the pages it couldn't read again. research.py writes them.
 READING_COUNTS = ("searched", "refused", "unreadable")
 
-# The mode a session records when the start names none, and the one every table storing a session
-# starts it at: Auto, the same default the app opens in. sessions.py reads this.
+# The mode a session records when the start names none: Auto, the same default the app opens in.
 DEFAULT_MODE = "auto"
 
 logger = logging.getLogger(__name__)

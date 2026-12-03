@@ -86,11 +86,14 @@ export function AttachMenu({
     if (files.length) onAdd(files)
   }
 
-  // What the + says for this session: the one mode the rest of the button reads.
-  const shown = session ? shownMode(session.mode, session.autoAvailable) : undefined
+  // The mode this sheet shows, and the one a session on this bot opens in.
+  const displayMode = session ? shownMode(session.mode, session.autoAvailable) : undefined
+  const sessionDefault = session ? shownMode(DEFAULT_MODE, session.autoAvailable) : undefined
 
   const pickMode = (mode: SessionMode) => {
-    if (!session || mode === shown) return setOpen(false)
+    // Against the record's mode, not the one shown: on a bot that cannot run Auto, tapping the Accept
+    // edits the sheet displays is a real choice and the record should keep it.
+    if (!session || mode === session.mode) return setOpen(false)
     setOpen(false)
     session.onMode(mode)
   }
@@ -100,9 +103,7 @@ export function AttachMenu({
     point?.onArm()
   }
 
-  // The mode isn't on screen any more, so one other than the mode this bot opens a session in marks
-  // the button. A mode nobody chose — Auto on a bot that can't answer for it — reads as that.
-  const flagged = session && shown !== shownMode(DEFAULT_MODE, session.autoAvailable)
+  const marked = Boolean(displayMode && displayMode !== sessionDefault)
 
   return (
     <>
@@ -115,18 +116,18 @@ export function AttachMenu({
         aria-label={
           point?.armed
             ? "Add context, pointing at the page"
-            : flagged && shown
-              ? `Add context, mode: ${MODE_LABELS[shown]}`
+            : marked && displayMode
+              ? `Add context, mode: ${MODE_LABELS[displayMode]}`
               : "Add context"
         }
         disabled={disabled}
         onClick={() => setOpen(true)}
       >
         <PlusIcon />
-        {(flagged && shown) || point?.armed ? (
+        {(marked && displayMode) || point?.armed ? (
           <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background">
-            {flagged && shown ? (
-              <ModeIcon mode={shown} className="size-2.5!" />
+            {marked && displayMode ? (
+              <ModeIcon mode={displayMode} className="size-2.5!" />
             ) : (
               <CrosshairIcon className="size-2.5!" />
             )}
@@ -220,11 +221,11 @@ export function AttachMenu({
               </PickGroup>
             </section>
           )}
-          {session && shown && (
+          {session && displayMode && (
             <section className="flex flex-col gap-2 px-4 pt-2 pb-24 sm:px-6 md:pb-2">
               <h3 className="px-1 text-sm text-muted-foreground">Mode</h3>
               <ModeOptions
-                mode={shown}
+                mode={displayMode}
                 autoAvailable={session.autoAvailable}
                 onPick={pickMode}
               />

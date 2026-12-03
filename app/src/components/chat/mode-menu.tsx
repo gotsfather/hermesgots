@@ -4,7 +4,6 @@ import { PickGroup, PickRow } from "@/components/pick-row"
 import { MODES, type SessionMode } from "@/lib/db"
 import { MODE_LABELS } from "@/lib/workspace"
 
-/** Each mode's icon, typed by the mode union so a mode the app adds must bring one. */
 const ICONS: Record<SessionMode, typeof ZapIcon> = {
   accept_edits: PencilLineIcon,
   auto: ZapIcon,
@@ -25,9 +24,7 @@ export interface ModeSettings {
   autoAvailable: boolean
 }
 
-/** The session's permission modes, as rows in the Add context sheet. The caller passes the mode the
- * screen shows — the one the session is actually in — so a bot that cannot run Auto ticks Accept
- * edits instead. */
+/** The session's permission modes, as rows in the Add context sheet. */
 export function ModeOptions({
   mode,
   autoAvailable,
