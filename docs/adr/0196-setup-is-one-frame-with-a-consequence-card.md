@@ -9,7 +9,8 @@ code, choose the leaderboard, link a bot — and each was a heading, a line of m
 control it wanted, stacked down the screen. Nothing marked which step you were on beyond four unlabelled
 dots under the character, and the two steps that decide something irreversible said so in one line of
 small grey text each: a recovery code that is the only way back into your chats on a new device, and a
-switch that publishes your token counts to a public board.
+switch that publishes your token counts to a public board. A seventh state had no words of its own at
+all: a vault the device could not read drew the turn-on step's heading, its explanation, and no button.
 
 **Every step is the same frame.** A band drawn from the character's own art, one headline, one support
 line, a card nested inside the frame that states what the step does to you, the step's own control, and
@@ -18,11 +19,17 @@ component; a step brings its words and its control, and nothing else. Six steps 
 this replaces.
 
 **The nested card is the consequence, not a preview.** It is the one place a step says what happens to
-you when you press the button — what signing in carries between devices, what sync encrypts and where
-the key stays, why the code is the only way back, what the board publishes and what it never shares,
-how a bot arrives once its host answers. It wears the app's own card: `bg-muted`, a hairline ring, the
-left-aligned eyebrow, title and body the reference draws. The reference's near-black panel is not
-copied, because Gots has one card language and a second dark panel would invent another.
+you when you press the button — what signing in proves and what it does not yet store, what sync seals
+and where the key stays, why the code is the only way back on a platform without passkeys, what the
+board publishes and what it never shares, how a bot arrives once its host answers. It wears the app's
+own card: `bg-muted`, a hairline ring, the left-aligned eyebrow, title and body the reference draws. The
+reference's near-black panel is not copied, because Gots has one card language and a second dark panel
+would invent another.
+
+**A step that cannot read its facts says so, and offers the read again.** The sync step's guarded
+failure — a vault the device cannot read — is a state of its own with its own words and a Try again,
+rather than another step's heading over a red line and no way forward. A step whose consequence cannot
+be told truthfully has no business borrowing one that can.
 
 **The reference's colour is the app's colour.** The card reference's orange-to-pink gradient becomes
 `--primary`, and the form reference's watercolour hero becomes a soft `--primary` tint behind the
@@ -40,8 +47,11 @@ phone column marooned on a wide page.
 
 **What this costs, said plainly.** The consequence cards make promises in words, so a card is now a
 thing that can be wrong on its own: it must be checked against the behaviour it describes (ADR 0005 for
-the recovery code, `SharingNotes` for the board, `LinkBots` for a bot arriving) whenever that behaviour
-moves. The leaderboard's headline changes from "Join the leaderboard" to "The leaderboard", because the
-switch it turns on already says the first thing and the screen never said which one joins. And the
-frame wraps controls it does not own — `UnlockSync` and `RecoveryCode` keep their internals — so a step
-whose control grows taller than its card must be allowed to grow the card, never clipped by it.
+the recovery code, `SharingNotes` for the board, `LinkBots` for a bot arriving, `account.ts` for what
+signing in does, `sync.ts` for what actually syncs) whenever that behaviour moves. The leaderboard's
+headline changes from "Join the leaderboard" to "The leaderboard", because the switch it turns on
+already says the first thing and the screen never said which one joins. The unlock step is the one whose
+action is not the frame's own button: its code field's submit is the action, made full-width by the
+control that owns it, and the frame draws no second one. And the frame wraps controls it does not own —
+`UnlockSync` and `RecoveryCode` keep their internals — so a step whose control grows taller than its
+card must be allowed to grow the card, never clipped by it.
