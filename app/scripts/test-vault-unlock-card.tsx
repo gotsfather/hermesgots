@@ -145,7 +145,7 @@ test("a locked manager is unlocked in the card itself, the password going only t
       async () => /Password manager unlocked/.test(card()?.textContent ?? ""),
       "the card's new state",
     )
-    assert.match(card()?.textContent ?? "", /Ask the bot to try again/)
+    assert.match(card()?.textContent ?? "", /Bitwarden is unlocked\./)
 
     const unlocks = fake.calls.filter((call) => call.path.endsWith("/vault/unlock"))
     assert.deepEqual(

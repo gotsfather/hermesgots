@@ -63,7 +63,7 @@ export function VaultUnlockCard() {
         ) : sources === undefined ? (
           <Spinner />
         ) : done ? (
-          <p>Ask the bot to try again.</p>
+          <p>{unlockedLine(sources)}</p>
         ) : locked.length === 0 ? (
           <p>This bot has no password manager turned on.</p>
         ) : declined ? (
@@ -82,6 +82,15 @@ export function VaultUnlockCard() {
       </CardContent>
     </Card>
   )
+}
+
+/** The managers that stand unlocked, said as one sentence: "Bitwarden is unlocked." */
+function unlockedLine(sources: VaultSource[]) {
+  const names = sources.filter((s) => s.enabled && s.unlocked).map((s) => s.displayName)
+  if (names.length === 0) return "Your password manager is unlocked."
+  const list =
+    names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+  return `${list} ${names.length === 1 ? "is" : "are"} unlocked.`
 }
 
 /** How the last try ended where it didn't unlock: the host's refusal, or no answer at all. */
