@@ -98,7 +98,8 @@ export async function deleteShare(row: MissionShareRow) {
 
 /**
  * Takes down every link to a mission, best effort. One the store refused stays a live row, since the
- * store still serves it: it is never marked gone while it isn't, and lapses by itself.
+ * store still serves it: it is never marked gone while it isn't, stays in Research's Shared links
+ * to be taken down from there, and otherwise lapses by itself.
  */
 export async function takeDownShares(missionId: string) {
   const rows = await db.missionShares.where("missionId").equals(missionId).toArray()
