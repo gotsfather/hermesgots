@@ -1,12 +1,12 @@
 /**
- * The model a send names, and the one a chat's first send fixes there: changing a bot's Default
- * model says what the turns to come run on, and must leave the threads and sessions already running
- * alone. The rule is held here on its own, with no database and no host.
+ * The model a send names. The rule is held here on its own, with no database and no host: a chat
+ * names a model only where its reader picked one, the Default row's marker names no pick at all,
+ * and two picks naming one model are the same pick.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { pickOf, pinOf, storedPick, wantsPin } from "../src/lib/model-pick.ts"
+import { pickOf, samePick, storedPick } from "../src/lib/model-pick.ts"
 
 const sonnet = { provider: "anthropic", model: "claude-sonnet-4.5" }
 const gpt = { provider: "openai", model: "gpt-5" }
@@ -22,47 +22,10 @@ test("a chat with no pick of its own names the bot's default", () => {
   assert.deepEqual(pickOf(chat(), defaultOf(sonnet)), sonnet)
 })
 
-test("the first send pins the default, so the chat keeps it once the default moves on", () => {
-  const first = chat()
-  const pin = pinOf(first, sonnet)
-  assert.deepEqual(pin, sonnet, "the model the turn would have run on")
-  const pinned = { ...first, modelChoice: pin }
-  assert.deepEqual(pickOf(pinned, bot(gpt)), sonnet, "the chat's own model, not the new default")
-  assert.equal(pinOf(pinned, gpt), undefined, "a chat already settled pins nothing further")
-  assert.equal(wantsPin(pinned), false, "and it has no reason to ask the host either")
-})
-
-test("Main never pins: its whole job is to follow the default as it changes", () => {
-  const main = chat({ main: true })
-  assert.equal(pinOf(main, sonnet), undefined)
-  assert.equal(wantsPin(main), false, "so Main never asks the host for one")
-  assert.deepEqual(pickOf(main, bot(sonnet)), sonnet)
-  assert.deepEqual(pickOf(main, bot(gpt)), gpt, "the next default is Main's next model")
-})
-
-test("a chat with a pick of its own is untouched by a default change", () => {
+test("a chat with a pick of its own names it, whatever the bot's default is", () => {
   const picked = chat({ modelChoice: gpt })
-  assert.equal(pinOf(picked, sonnet), undefined)
   assert.deepEqual(pickOf(picked, bot(sonnet)), gpt)
-})
-
-test("a chat pins the pick its caller resolved, the host's model included", () => {
-  // The caller resolves what the screen shows — the bot's default, else the host's own — and
-  // the rule pins that, so a chat can't show one model and pin nothing.
-  assert.deepEqual(pinOf(chat(), { provider: "llama", model: "local/llama" }), {
-    provider: "llama",
-    model: "local/llama",
-  })
-})
-
-test("a pick nothing could send is no pin", () => {
-  // `runRequest` sends neither `model` nor `provider` without a provider, and the plugin's
-  // `chats.choice` reads a half pick as none: a pin with an empty provider is inert everywhere, so
-  // the chat follows the default rather than holding a pick nothing honours.
-  assert.equal(pinOf(chat(), { provider: "", model: "local/llama" }), undefined)
-  assert.equal(pinOf(chat(), { model: "local/llama" }), undefined)
-  // Hermes reads provider `auto` as whichever credentials fit, so a pin naming it pins no model.
-  assert.equal(pinOf(chat(), { provider: "auto", model: "local/llama" }), undefined)
+  assert.deepEqual(pickOf(picked, bot(undefined)), gpt, "even with no default to fall back on")
 })
 
 test("a send names nothing for a pick it could not send", () => {
@@ -75,20 +38,23 @@ test("a send names nothing for a pick it could not send", () => {
   )
 })
 
-test("a chat told to follow the default keeps that after a send", () => {
-  // The Default row is a choice, written on the row as a pick with no model in it: its presence
-  // says the user has chosen, so the next send pins nothing over it.
+test("the Default row's marker names no pick", () => {
+  // The marker is a pick with no model in it: the row says the reader chose, and a send names
+  // nothing through it, so the chat runs the bot's default as a chat nobody picked for does.
   const following = chat({ modelChoice: storedPick(undefined) })
-  assert.equal(wantsPin(following), false, "so the host isn't asked for one")
-  assert.equal(pinOf(following, gpt), undefined, "Default survives the send")
-  assert.deepEqual(pickOf(following, bot(gpt)), gpt, "and the chat runs the default it follows")
+  assert.deepEqual(pickOf(following, bot(gpt)), gpt)
   assert.deepEqual(pickOf(following, bot(sonnet)), sonnet, "as the default moves on")
 })
 
-test("with no model from the host there's nothing to pin, and the chat still wants one", () => {
-  assert.equal(pinOf(chat(), undefined), undefined)
-  assert.equal(wantsPin(chat()), true, "the one case where the host is asked for a model")
+test("with no model from the host there's nothing to name", () => {
   // The bot's advertised name is no model id, so a chat with nothing picked names no model at all
   // rather than one the run body would drop.
   assert.equal(pickOf(chat(), bot(undefined)), undefined)
+})
+
+test("two picks naming one model are the same pick", () => {
+  assert.equal(samePick(sonnet, { ...sonnet }), true)
+  assert.equal(samePick(sonnet, gpt), false)
+  assert.equal(samePick(sonnet, undefined), false, "a pick and no pick are never the same")
+  assert.equal(samePick(undefined, sonnet), false)
 })

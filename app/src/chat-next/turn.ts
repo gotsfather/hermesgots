@@ -3,10 +3,10 @@ import { serverConfig } from "@/lib/connection"
 import { db, updateConversation, type Attachment } from "@/lib/db"
 import { retireDraft } from "@/lib/drafts"
 import { addToQueue, hasPluginFeature, queueAction, runRequest } from "@/lib/hermes"
-import { wantsPin } from "@/lib/model-pick"
+import { pickOf } from "@/lib/model-pick"
 import { readRequest } from "@/lib/request-text"
 import { quietly } from "@/lib/report"
-import { openerFor, pinFromHost, pinModel, titleFrom, uploadAttachments } from "@/lib/send-turn"
+import { openerFor, titleFrom, uploadAttachments } from "@/lib/send-turn"
 import { sentFileOf, type SentFile } from "./fold"
 
 import { tell } from "@/lib/tell"
@@ -22,7 +22,7 @@ export interface PreparedTurn {
    * the running turn by until the host's record reaches it (ADR 0010).
    */
   model?: string
-  /** Called once with whether the host took the run: a pin belongs only to a turn that did. */
+  /** Called once with whether the host took the run: only a turn that did marks the chat sent in. */
   settled: (reached: boolean) => void
 }
 
@@ -33,10 +33,10 @@ export interface SteerAnswer {
 }
 
 /**
- * Builds a chat's next turn the way every send does (ADR 0110): the model fixed at the chat's first
- * send, its attachments saved on the host, the message with a marker per file and each photo
- * inline, and the run's body with the chat's pick and the fixed instructions. Nothing is posted
- * here, so a turn that fails to build has started nothing on the host and takes its pin back.
+ * Builds a chat's next turn the way every send does (ADR 0110): its attachments saved on the host,
+ * the message with a marker per file and each photo inline, and the run's body with the model the
+ * chat names, if any, and the fixed instructions. Nothing is posted here, so a turn that fails to
+ * build has started nothing on the host.
  */
 export async function prepareTurn(
   chatId: string,
@@ -62,64 +62,57 @@ async function built(
   // (`queueTurn` names it), which is where the queue has to hold it for the build to take it.
   const session = on || chat.hermesSessionId
   // The model this turn names, if any, taken from the one rule every send takes it from (ADR 0010:
-  // that is what the thread names the running turn by until the host's record reaches it).
-  const { conversation: pinned, pick, release } = await pinModel(chat, bot)
-  try {
-    const config = serverConfig(bot)
-    const words = text.trim()
-    // What the message says in a title or a card: a point's or a mention's marker line is what the
-    // model reads, and no words a reader is shown — nor a worktree's name, which a project session
-    // makes out of the same words.
-    const shown = readRequest(words).text.trim()
-    // A project session works in its worktrees; the plugin can't be told about them any other way,
-    // and a session whose repo is gone is refused here, before anything is posted.
-    const workspace = await ensureSessionWorkspace(chatId, shown || attachments[0]?.name || "")
-    // Read before the turn lands: the chat's first send is the one that titles it. Nothing sent in
-    // on any device (the app's own test) and nothing held here, so a chat whose transcript this
-    // device hasn't read yet keeps its title.
-    const first =
-      chat.updatedAt === chat.createdAt &&
-      !(await db.sessionRows
-        .where("[session+set+id]")
-        .between([chat.hermesSessionId], [chat.hermesSessionId, []])
-        .count())
-    const sent = attachments.length
-      ? await uploadAttachments(config, session, attachments, Boolean(bot.apiKey))
-      : attachments
-    const body = runRequest(config, {
-      ...pick,
-      sessionId: session,
-      messages: [{ role: "user", content: await wireContent(words, sent) }],
-      workspaceInstructions: workspace?.instructions,
-    })
-    const ask = wantsPin(pinned)
-    const turn: PreparedTurn = {
-      body,
-      sent,
-      ...(pick ? { model: pick.model } : {}),
-      settled: (reached) => {
-        if (!reached) return void release?.()
-        // The chat moved: its list row, the Code screen and sync go by this clock.
-        void updateConversation(chatId, {
-          updatedAt: Date.now(),
-          ...(first && !chat.titleEdited
-            ? { title: titleFrom(shown || attachments[0]?.name || "") }
-            : {}),
-          // The message that opened a thread, for Main's card, stamped when the reader sent it: a
-          // thread is read on the devices that did not type it, so the card cannot rely on this one
-          // holding the row (ADR 0090, ADR 0096).
-          ...openerFor(chat, { first, text: shown, at }),
-        }).catch(quietly("Marking a chat as sent in"))
-        void retireDraft(chatId).catch(quietly("Retiring a chat's draft"))
-        // Nothing on the device named the model this turn ran: the host's answer is the one to keep.
-        if (ask) void pinFromHost(chatId, bot).catch(quietly("Pinning a chat's model"))
-      },
-    }
-    return { turn, config, session, sent, shown }
-  } catch (error) {
-    await release?.()
-    throw error
+  // that is what the thread names the running turn by until the host's record reaches it). A chat
+  // holds a model only where its reader picked one, so a send writes nothing to its row.
+  const pick = pickOf(chat, bot)
+  const config = serverConfig(bot)
+  const words = text.trim()
+  // What the message says in a title or a card: a point's or a mention's marker line is what the
+  // model reads, and no words a reader is shown — nor a worktree's name, which a project session
+  // makes out of the same words.
+  const shown = readRequest(words).text.trim()
+  // A project session works in its worktrees; the plugin can't be told about them any other way,
+  // and a session whose repo is gone is refused here, before anything is posted.
+  const workspace = await ensureSessionWorkspace(chatId, shown || attachments[0]?.name || "")
+  // Read before the turn lands: the chat's first send is the one that titles it. Nothing sent in
+  // on any device (the app's own test) and nothing held here, so a chat whose transcript this
+  // device hasn't read yet keeps its title.
+  const first =
+    chat.updatedAt === chat.createdAt &&
+    !(await db.sessionRows
+      .where("[session+set+id]")
+      .between([chat.hermesSessionId], [chat.hermesSessionId, []])
+      .count())
+  const sent = attachments.length
+    ? await uploadAttachments(config, session, attachments, Boolean(bot.apiKey))
+    : attachments
+  const body = runRequest(config, {
+    ...pick,
+    sessionId: session,
+    messages: [{ role: "user", content: await wireContent(words, sent) }],
+    workspaceInstructions: workspace?.instructions,
+  })
+  const turn: PreparedTurn = {
+    body,
+    sent,
+    ...(pick ? { model: pick.model } : {}),
+    settled: (reached) => {
+      if (!reached) return
+      // The chat moved: its list row, the Code screen and sync go by this clock.
+      void updateConversation(chatId, {
+        updatedAt: Date.now(),
+        ...(first && !chat.titleEdited
+          ? { title: titleFrom(shown || attachments[0]?.name || "") }
+          : {}),
+        // The message that opened a thread, for Main's card, stamped when the reader sent it: a
+        // thread is read on the devices that did not type it, so the card cannot rely on this one
+        // holding the row (ADR 0090, ADR 0096).
+        ...openerFor(chat, { first, text: shown, at }),
+      }).catch(quietly("Marking a chat as sent in"))
+      void retireDraft(chatId).catch(quietly("Retiring a chat's draft"))
+    },
   }
+  return { turn, config, session, sent, shown }
 }
 
 /**
@@ -136,7 +129,7 @@ export async function queueTurn(
   attachments: Attachment[],
   on?: string,
 ) {
-  // Asked before anything is pinned or uploaded, so a bot that can't queue spends nothing.
+  // Asked before anything is uploaded, so a bot that can't queue spends nothing.
   const chat = await db.conversations.get(chatId)
   const bot = chat && (await db.profiles.get(chat.profileId))
   if (!bot || !(await hasPluginFeature(serverConfig(bot), "queue")))

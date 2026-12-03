@@ -141,7 +141,22 @@ async function sendFromComposer(text: string) {
   await click(find('button[aria-label="Send"]'))
 }
 
-test("the app's composer sends a turn the way every send goes, and pins the chat's model", async () => {
+test("a chat's first send leaves its row unpicked", async () => {
+  const { host, defaultPick } = await onChatNext("c-unpicked")
+  await mount(chatScreen("c-unpicked"), async () => {
+    await sendFromComposer("Why is the sky blue?")
+    await until(() => host.asked.runs === 1, "the host was asked to run the message")
+    assert.deepEqual(
+      { provider: host.latest.body?.provider, model: host.latest.body?.model },
+      defaultPick,
+      "the run names the bot's default, as a chat with no pick does",
+    )
+    const chat = await db.conversations.get("c-unpicked")
+    assert.equal(chat?.modelChoice, undefined, "and the chat's row keeps no pick of its own")
+  })
+})
+
+test("the app's composer sends a turn the way every send goes", async () => {
   const { host, defaultPick } = await onChatNext("c-send")
   await mount(chatScreen("c-send"), async () => {
     await sendFromComposer("Why is the sky blue?")
@@ -160,8 +175,6 @@ test("the app's composer sends a turn the way every send goes, and pins the chat
       () => requests()[0] === "Why is the sky blue?",
       "the message is drawn as the turn's request",
     )
-    const chat = await db.conversations.get("c-send")
-    assert.deepEqual(chat?.modelChoice, defaultPick, "the first send fixes the chat's model")
     host.latest.run!.finish("Rayleigh scattering.")
     await until(() => replies().includes("Rayleigh scattering."), "the reply lands")
   })
@@ -986,7 +999,7 @@ test("the composer carries the chat's model pill, which names the model the chat
     await until(() => host.asked.runs === 1, "the turn was sent")
     await until(
       () => /claude-sonnet-5-5/.test(find('button[aria-label^="Model:"]')?.textContent ?? ""),
-      "the pill names the pinned model",
+      "the pill names the model the chat runs on",
     )
   })
 })
