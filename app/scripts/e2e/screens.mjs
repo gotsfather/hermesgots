@@ -102,14 +102,15 @@ for (const width of [390, 1024]) {
         await shot("session")
 
         // The owner the repositories share said once, the first name, and the rest counted: one line at
-        // every width, since the count is decided before the line is drawn (`repoLine`).
-        const line = "Test bot · gots +3 more"
-        const subtitle = header.getByText(/^Test bot · /)
+        // every width, since the count is decided before the line is drawn (`repoLine`). The session's
+        // line is its repositories alone — no bot's name rides it (G4).
+        const line = "gots +3 more"
+        const subtitle = header.getByText(/^gots \+3 more$/)
         await subtitle.first().waitFor({ timeout: 5_000 })
         assert.equal(
           (await subtitle.first().innerText()).trim(),
           line,
-          `the session's line names the bot and the repositories at ${look}`,
+          `the session's line names its repositories at ${look}`,
         )
         assert.ok(
           !(await header.innerText()).includes(BRANCH),
@@ -163,12 +164,12 @@ for (const width of [390, 1024]) {
             await page.setViewportSize({ width: at, height: at === 768 ? 768 : 900 })
             await page.goto(`${app}/c/${sessionId}`)
             const laptop = page.locator("header").filter({ hasText: SESSION_TITLE })
-            const laptopLine = laptop.getByText(/^Test bot · /)
+            const laptopLine = laptop.getByText(/^gots \+3 more$/)
             await laptopLine.first().waitFor({ timeout: 15_000 })
             assert.equal(
               (await laptopLine.first().innerText()).trim(),
               expected,
-              `the session's line names the bot and the repositories at ${at}px (${look})`,
+              `the session's line names its repositories at ${at}px (${look})`,
             )
             const beside = (await page.locator('[data-slot="list-lane"]').count()) > 0
             assert.equal(

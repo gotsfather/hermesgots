@@ -32,11 +32,9 @@ import { presenceLine } from "@/lib/presence"
 import { useSyncState } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
 import { useOnline } from "@/lib/online"
-import { labelOf } from "@/lib/bot-name"
-import { sessionSubtitle } from "@/lib/repo-line"
+import { repoLine } from "@/lib/repo-line"
 import { Refusal } from "@/components/banner"
 import { DEFAULT_BOT_ID } from "@/components/bots"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBreakReminderEligibility } from "@/components/break-reminder-context"
 import { ApprovalCard } from "@/components/chat/approval-card"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -367,7 +365,6 @@ export function ChatPage(props: ChatPageProps) {
 
 /** A chat drawn by chat-next, under the chat's own header: a bot's chat is a chat, Main among them. */
 function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
-  const labels = useBotLabels()
   const chat = useLiveQuery(() => db.conversations.get(id), [id])
   const bot = useLiveQuery(
     async () => (chat ? db.profiles.get(chat.profileId) : undefined),
@@ -470,16 +467,13 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     ) : chat && bot && bot.baseUrl.trim() ? (
       bar.actions
     ) : undefined
-  // The bar's one line (ADR 0196, G3): away; else the words the thread's own row is showing; else
-  // what the screen says when nothing is live — the bot's presence, or a session's repositories,
-  // which are still all it says until the repositories have a rule of their own (G4).
+  // The bar's one line (ADR 0196, G3, G4): away; else the words the thread's own row is showing;
+  // else what the screen says when nothing is live — the bot's presence, or a session's repositories,
+  // which are all its line says.
   const rest = session
     ? unstarted
       ? undefined
-      : sessionSubtitle({
-          botName: bot ? labelOf(labels, bot) : undefined,
-          names: sessionRepos.map((repo) => repo.name),
-        })
+      : repoLine(sessionRepos.map((repo) => repo.name))
     : bot
       ? presenceLine(bot, now, answers[bot.id])
       : undefined
@@ -560,7 +554,6 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
  * and a chat this device holds nothing of draws none of it.
  */
 function CurrentChatPage({ slot, id: named }: ChatPageProps) {
-  const labels = useBotLabels()
   const params = useParams()
   const { state: address } = useLocation()
   const id = named ?? params.id
@@ -1104,15 +1097,13 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
       bar.actions
     ) : undefined
 
-  // The bar's one line (ADR 0196, G3): the thread's own word while a reply is live, else what the
-  // screen says when nothing is — the bot's presence, or a session's repositories. This screen reads
-  // no away words of its own, so the host's sentence is the chat-next screen's to say.
+  // The bar's one line (ADR 0196, G3, G4): the thread's own word while a reply is live, else what the
+  // screen says when nothing is — the bot's presence, or a session's repositories, which are all its
+  // line says. This screen reads no away words of its own, so the host's sentence is the chat-next
+  // screen's to say.
   const rest =
     session && !unstarted
-      ? sessionSubtitle({
-          botName: profile ? labelOf(labels, profile) : undefined,
-          names: sessionRepos.map((repo) => repo.name),
-        })
+      ? repoLine(sessionRepos.map((repo) => repo.name))
       : profile
         ? presenceLine(profile, now, answers[profile.id])
         : undefined
