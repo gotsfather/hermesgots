@@ -11,7 +11,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { ReadingStats } from "@/components/reading-stats"
-import { VisitBriefForm, VisitCanvas, VisitScopeForm } from "@/components/visit"
+import { VisitCanvas } from "@/components/research-view/visit"
+import { VisitBriefForm, VisitScopeForm } from "@/components/visit"
 import { db } from "@/lib/db"
 import {
   createMission,
@@ -314,7 +315,11 @@ test("a visit that covers no places asks no day trips and sends none", async () 
   const posts = researchHost(["research", "research_visit"], "visit")
   const scoped = mission({
     stage: "scope",
-    visit: { ...BRIEF, covers: ["food"], plan: { ...BRIEF.plan, centre: [], places: [], stay: [] } },
+    visit: {
+      ...BRIEF,
+      covers: ["food"],
+      plan: { ...BRIEF.plan, centre: [], places: [], stay: [] },
+    },
   })
   await mount(<VisitScopeForm mission={scoped} />, async () => {
     absent('[role="radio"]')
@@ -518,7 +523,12 @@ test("a visit's reading stats draw the plugin's counts by section and kind, and 
 test("reading stats a plugin sends in another shape read as zero rather than as its words", () => {
   const stats = toDiagnostics({ searches: "many", claims: -2, cap: 120, sections: "x" })
   assert.deepEqual(
-    { searches: stats?.searches, claims: stats?.claims, sections: stats?.sections, hidden: stats?.hidden },
+    {
+      searches: stats?.searches,
+      claims: stats?.claims,
+      sections: stats?.sections,
+      hidden: stats?.hidden,
+    },
     { searches: 0, claims: 0, sections: undefined, hidden: undefined },
   )
   assert.equal(toDiagnostics(null), undefined)

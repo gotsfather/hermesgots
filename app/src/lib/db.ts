@@ -1451,6 +1451,32 @@ export const db = new Dexie("gots") as Dexie & {
   canvasDocs: EntityTable<CanvasDocRow, "key">
   canvasSweeps: EntityTable<CanvasSweepRow, "key">
   canvasOutbox: EntityTable<CanvasOutboxRow, "id">
+  missionShares: EntityTable<MissionShareRow, "id">
+}
+
+/**
+ * A link made to a delivered mission (`mission-shares.ts`). The key after the `#` and the token that
+ * deletes it exist nowhere but the account, so the rows travel in the sealed `shares` document: any of
+ * the account's devices can copy a link again or take it down early, and a link lapses by itself
+ * either way. A link taken down stays as a row with `deletedAt` until it lapses, so the deletion
+ * reaches the other devices rather than the link coming back from them.
+ */
+export interface MissionShareRow {
+  /** The share's id on the share store. */
+  id: string
+  missionId: string
+  profileId: string
+  /** The mission's title when the link was made, which Research's list of links names it by. */
+  title?: string
+  /** The whole link, its key in the fragment. */
+  link: string
+  deleteToken: string
+  createdAt: number
+  expiresAt: number
+  /** The row's change clock: when it was made, or taken down. */
+  updatedAt: number
+  /** When the link was taken down, where it was. */
+  deletedAt?: number
 }
 
 /** The messages store as this device declares it, so a test can stand a database up at an old version. */
@@ -2129,6 +2155,16 @@ db.version(58).upgrade((tx) =>
       delete row.codeSortDir
     }),
 )
+
+/** v59: the account's links to delivered missions, read by mission. */
+db.version(59).stores({ missionShares: "id, missionId" })
+
+/** v60: the account's links read by when they lapse, so a list reads only the live ones. */
+db.version(60).stores({ missionShares: "id, missionId, expiresAt" })
+
+/** A lapsed link's row has nothing left to do, a taken-down one's included. */
+export const pruneMissionShares = (now = Date.now()) =>
+  db.missionShares.where("expiresAt").belowOrEqual(now).delete()
 
 /**
  * How many rows of one room's log this device keeps: the page a reader can scroll back through.
