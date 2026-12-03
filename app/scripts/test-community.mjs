@@ -552,6 +552,22 @@ test("a provider bar is only for a provider the board can vouch for", () => {
   ])
 })
 
+test("a custom provider's model path lands on the provider it names", () => {
+  // What a host sends when a gateway fronts its custom endpoint, after `plugin/community.py` reads
+  // the provider out of the id: `litellm/opencode-go/deepseek-v4-1-flash` is opencode-go's
+  // deepseek-v4-1-flash, drawn with the catalogue's own spelling of the model.
+  const catalog = {
+    models: new Map([["claude-opus-5-5", "claude-opus-5-5"], ["deepseek-v4-1-flash", "deepseek-v4.1-flash"]]),
+    providers: new Set(["anthropic", "opencode-go"]),
+  }
+  const day = cleanProviders(
+    { "2026-10-15": { "opencode-go": { "litellm/opencode-go/deepseek-v4-1-flash": 900 } } },
+    NOW,
+    catalog,
+  )
+  assert.deepEqual(day, { "2026-10-15": { "opencode-go": { "deepseek-v4.1-flash": 900 } } })
+})
+
 test("an id is looked up under its own spelling, then without a snapshot date", () => {
   assert.deepEqual(modelKeys("Claude-Opus-5-5-20250929"), ["claude-opus-5-5-20250929", "claude-opus-5-5"])
   assert.deepEqual(modelKeys("gpt-5-2025-08-07"), ["gpt-5-2025-08-07", "gpt-5"])
