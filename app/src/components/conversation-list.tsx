@@ -53,6 +53,9 @@ import { BOT_SORTS, sortBots, useBotSort, useBotSummaries, useNow } from "@/lib/
 import { cn } from "@/lib/utils"
 import { reasonText, useWaitingSessions, type WaitingReason } from "@/lib/waiting"
 
+/** The rule a section draws above itself, shared so two sections cannot draw two hairlines. */
+const SECTION_RULE = "mx-1 my-3 data-horizontal:w-auto"
+
 const rowClass = ({ isActive }: { isActive: boolean }) =>
   cn(
     "flex min-h-11 items-center gap-2 rounded-2xl px-3 text-sm transition-colors hover:bg-muted",
@@ -294,7 +297,7 @@ function Waiting({
     <>
       {/* The rule above is the waiting section's own: with no row waiting, the list runs on into
           whatever follows without a line to cross (a Decision). */}
-      <Separator className="mx-1 my-3 data-horizontal:w-auto" />
+      <Separator className={SECTION_RULE} />
       <nav
         className="flex flex-col gap-0.5"
         aria-labelledby={collapsed ? undefined : "waiting-heading"}
@@ -568,7 +571,7 @@ export function ConversationList({
             break even when nothing waits, and a list with no section after it draws no rule. */}
         {appLayout === "v1" && (
           <>
-            <Separator className="mx-1 my-3 data-horizontal:w-auto" />
+            <Separator className={SECTION_RULE} />
             <Bots onNavigate={onNavigate} collapsed={collapsed} />
           </>
         )}
