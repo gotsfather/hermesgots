@@ -1103,6 +1103,10 @@ function MeetingMenu({ meeting, onRemoved }: { meeting: Meeting; onRemoved: () =
     <>
       <BarMenu
         label="Meeting options"
+        // A meeting's trigger is its own round control over a bare page, and stays what it was: the
+        // bar's frosted disc is for a control standing on a bar (ADR 0196).
+        variant="ghost"
+        className="size-11 shrink-0 rounded-full"
         above={
           meeting.notes
             ? [

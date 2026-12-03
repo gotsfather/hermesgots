@@ -1110,8 +1110,8 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   // above the thread repeats its words rather than wording a second line (ADR 0196). The count rides
   // the line here as it does there; the bar asks only for its words.
   const threadLine = useMemo(
-    () => threadLineFor(thread, subagentsRunning),
-    [thread, subagentsRunning],
+    () => threadLineFor(thread, subagentsRunning, id ?? ""),
+    [thread, subagentsRunning, id],
   )
   const [agentView, setAgentView] = useState<DelegatedAgent>()
   const [agentsOpen, setAgentsOpen] = useState(false)

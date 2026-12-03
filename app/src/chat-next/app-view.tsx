@@ -262,7 +262,7 @@ export function AppThreadView({
   // The thread decides its one live row (ADR 0076): the last reply draws it in its own foot where
   // that reply draws a line at all, and everywhere else the thread draws it, once. `threadLineFor`
   // is the one producer both screens read, so the foot's facts cannot word one screen's line alone.
-  const decided = useMemo(() => threadLineFor(messages, running), [messages, running])
+  const decided = useMemo(() => threadLineFor(messages, running, chatId), [messages, running, chatId])
   const holds = Boolean(last && carriesCount(last))
   const line = decided?.line
   // The seed the line's word is drawn from, as `LineRow` is given it below: the reply's own row where

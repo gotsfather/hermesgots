@@ -223,12 +223,11 @@ test(
     // With notes: the copy above, the rule between it and the ending.
     await mount(screen("/meetings/m-notes"), async () => {
       await until(async () => Boolean(labelled("button", "Meeting options")), "the meeting's menu")
-      // The menu is the bar's own control, never a caller's class string that replaces it: one of
-      // the five menus is not the only unfrosted one (ADR 0196).
-      assert.ok(
-        labelled("button", "Meeting options")!.className.includes("backdrop-blur"),
-        "the meeting's menu draws the bar's frosted trigger",
-      )
+      // The meeting's trigger is its own round control over a bare page, and this change leaves it
+      // as it is: only the menu's groups move behind it (ADR 0196).
+      const trigger = labelled("button", "Meeting options")!
+      assert.ok(trigger.className.includes("rounded-full"), "the meeting's round trigger")
+      assert.ok(!trigger.className.includes("backdrop-blur"), "and not the bar's frosted disc")
       await click(labelled("button", "Meeting options"))
       await until(async () => Boolean(find('[role="menuitem"]')), "the menu open")
       assert.deepEqual(

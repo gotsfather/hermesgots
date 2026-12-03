@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { barLine } from "../src/lib/bar-line.ts"
+import { barLine, threadLineFor } from "../src/lib/bar-line.ts"
 import {
   THINKING_ACTIVITY,
   WAITING_FOR_APPROVAL,
@@ -71,4 +71,16 @@ test("a pending approval is worded once, whichever screen's rule words the line"
 test("presence is the line when nothing is live, and nothing at all when none answers", () => {
   assert.deepEqual(at({ rest: "Last seen 2 hr. ago" }), { words: "Last seen 2 hr. ago" })
   assert.equal(at({}), undefined)
+})
+
+test("a thread with no reply to speak for it still hands the count its own row", () => {
+  // The reader's own message is last, and two subagents are at work: ADR 0076's count stands alone on
+  // the thread's own row, so the bar over it is handed that row rather than nothing (it has no words,
+  // so `barLine` falls through to the rest).
+  const user = { id: "m-1", conversationId: "c-1", role: "user", content: "Go", status: "done" }
+  assert.deepEqual(threadLineFor([user], 2, "c-1"), {
+    line: { count: "alone", countLoader: false },
+    seed: "c-1",
+  })
+  assert.equal(threadLineFor([], 0, "c-1"), undefined, "and nothing at all when nothing runs")
 })

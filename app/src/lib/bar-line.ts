@@ -9,7 +9,7 @@
  * One rule, so a screen cannot put a second wording under the title, and the bar and the reply's
  * foot cannot dress one state differently (`kind` comes from `busy-words.ts`'s one map).
  *
- * Import-free but for `away.ts`, `thinking.ts` (a type) and `busy-words.ts`, so
+ * Import-free but for `away.ts`, `busy-words.ts`, `format.ts` and `thinking.ts`, so
  * `scripts/test-bar-line.mjs` runs it as a pure rule.
  */
 
@@ -54,11 +54,19 @@ export interface ThreadLine {
 export function threadLineFor(
   thread: readonly Message[] | undefined,
   running: number,
+  chatId = "",
 ): ThreadLine | undefined {
   const reply = thread?.at(-1)
-  if (!reply || !carriesCount(reply)) return undefined
-  const line = threadLineOf({ running, reply: replyFacts(reply, replyActivity(reply)) })
-  return line ? { line, seed: reply.id } : undefined
+  const holds = Boolean(reply && carriesCount(reply))
+  // A thread whose last row is the reader's own, or a reply that failed or was stopped, has no reply
+  // to speak for it: the count of subagents at work stands alone on the thread's own row (ADR 0076),
+  // and this is that row, so the seed is the chat's rather than a reply's.
+  const line = threadLineOf({
+    running,
+    ...(holds && reply ? { reply: replyFacts(reply, replyActivity(reply)) } : {}),
+  })
+  if (!line) return undefined
+  return { line, seed: holds && reply ? reply.id : chatId }
 }
 
 export function barLine({
