@@ -17,18 +17,35 @@ for (const file of ["share.html", "_headers", "_redirects", "favicon.png"])
   if (!existsSync(join(OUT, file))) fail(`dist-share/${file} is missing; run pnpm build:share`)
 
 const headers = readFileSync(join(OUT, "_headers"), "utf8")
-for (const rule of [
-  "script-src 'self'",
-  "connect-src 'self'",
-  "default-src 'none'",
-  "frame-ancestors 'none'",
-])
-  if (!headers.includes(rule)) fail(`the policy lacks ${rule}`)
+// Frozen here rather than read from the config it checks, so a loosened policy fails.
+const POLICY = {
+  "default-src": "'none'",
+  "script-src": "'self'",
+  "style-src": "'self' 'unsafe-inline'",
+  "img-src": "'self' data: https://upload.wikimedia.org",
+  "font-src": "'self'",
+  "connect-src": "'self'",
+  "base-uri": "'none'",
+  "form-action": "'none'",
+  "frame-ancestors": "'none'",
+}
+const policy = headers.match(/^ {2}Content-Security-Policy: (.+)$/m)?.[1]
+if (!policy) fail("the page sends no policy")
+const directives = Object.fromEntries(
+  policy.split(";").map((part) => {
+    const [name, ...values] = part.trim().split(/\s+/)
+    return [name, values.join(" ")]
+  }),
+)
+for (const [name, value] of Object.entries({ ...POLICY, ...directives }))
+  if (directives[name] !== POLICY[name])
+    fail(`the policy's ${name} is "${directives[name] ?? ""}", not "${POLICY[name] ?? ""}"`)
 if (!/Referrer-Policy: no-referrer/.test(headers)) fail("the page must send no referrer")
 
 const redirects = readFileSync(join(OUT, "_redirects"), "utf8")
-if (!/^\/api\/share\s+https:\/\/\S+\/\.netlify\/functions\/share\s+200$/m.test(redirects))
-  fail("/api/share must proxy to the app site's share function")
+const API = process.env.SHARE_API_ORIGIN ?? "https://app.hermesgots.dev"
+if (!redirects.split("\n").includes(`/api/share  ${API}/.netlify/functions/share  200`))
+  fail(`/api/share must proxy to ${API}'s share function`)
 if (!/^\/r\/\*\s+\/share\.html\s+200$/m.test(redirects)) fail("/r/* must serve share.html")
 
 const TYPED_PREVIEW_PAGES = Object.keys(SHARE_PREVIEWS)
@@ -59,7 +76,7 @@ for (const [page, image, preview] of pages) {
     fail(`${page}.html must not be indexed`)
 }
 
-const FORBIDDEN = ["indexedDB", "Dexie", "netlify-identity", "/.netlify/identity", "gots-sync"]
+const FORBIDDEN = ["indexedDB", "Dexie", "/.netlify/identity", "sentry", "prfSalt", "gots-inbox-v1"]
 const assets = join(OUT, "assets")
 for (const name of readdirSync(assets).filter((n) => n.endsWith(".js"))) {
   const code = readFileSync(join(assets, name), "utf8")

@@ -28,10 +28,19 @@ export function memoryStore() {
       data.delete(key)
       etags.delete(key)
     },
-    async list({ prefix }) {
-      return {
-        blobs: [...data.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })),
+    // With `directories`, a key one level deeper than the prefix is answered as its folder, as
+    // Blobs answers it.
+    async list({ prefix, directories = false }) {
+      const keys = [...data.keys()].filter((key) => key.startsWith(prefix))
+      if (!directories) return { blobs: keys.map((key) => ({ key })) }
+      const folders = new Set()
+      const blobs = []
+      for (const key of keys) {
+        const slash = key.indexOf("/", prefix.length)
+        if (slash < 0) blobs.push({ key })
+        else folders.add(key.slice(0, slash))
       }
+      return { blobs, directories: [...folders] }
     },
   }
 }

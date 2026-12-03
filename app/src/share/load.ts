@@ -17,7 +17,6 @@ export const FETCH_MS = 20_000
 /** `/r/<id>`, or `/r/<type>/<id>`: the type is only there for a link's preview, and is ignored. */
 const ID = /^\/r\/(?:[^/]+\/)?([A-Za-z0-9_-]{22})\/?$/
 
-/** The share's id and key out of a page address, or nothing where the link is cut short. */
 export function linkParts(path: string, hash: string) {
   const id = ID.exec(path)?.[1]
   const key = hash.replace(/^#/, "")

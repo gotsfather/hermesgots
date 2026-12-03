@@ -12,6 +12,7 @@
  * is Wikimedia Commons's, and draws text only as text.
  */
 import {
+  MISSION_TYPES,
   toMission,
   type Mission,
   type MissionType,
@@ -22,13 +23,9 @@ import {
 export const SHARE_VERSION = 1
 
 /** The types that can be shared: the ones a mission can be delivered as today. */
-export const SHAREABLE: readonly MissionType[] = [
-  "learn",
-  "compare",
-  "verify",
-  "literature",
-  "visit",
-]
+export const SHAREABLE: readonly MissionType[] = MISSION_TYPES.filter((t) => t.ready).map(
+  (t) => t.id,
+)
 
 /** The output a shared mission is drawn from: a guide's own format, every other type's one. */
 export const sharedFormat = (mission: Mission): OutputFormat =>
@@ -90,8 +87,7 @@ const CARRIED = [
   "ledger",
   "outputs",
 ] as const
-// `input` is no longer written, but a version 1 envelope made before that still carries it.
-const CHOSEN = ["input", "searches"] as const
+const CHOSEN = ["searches"] as const
 const READ = new Set<string>([...CARRIED, ...CHOSEN])
 
 type Raw = Record<string, unknown>
@@ -136,10 +132,6 @@ function privateVisit(raw: Raw, options: ShareOptions): Raw {
   return out
 }
 
-/**
- * The envelope a delivered mission is shared as, from the plugin's own answer for it. Only a
- * delivered mission of a type the page can draw is shared.
- */
 export function shareEnvelope(raw: Raw, options: ShareOptions, now = Date.now()): ShareEnvelope {
   const type = raw.type as MissionType
   if (!SHAREABLE.includes(type)) throw new Error("This kind of mission can't be shared yet.")
@@ -160,7 +152,6 @@ const MAX_NODES = 60_000
 const MAX_DEPTH = 24
 const MAX_TEXT = 20_000
 
-/** Fails on a document no mission is the shape of: too many values, too deep, or a huge string. */
 function bounded(value: unknown) {
   let nodes = 0
   const walk = (node: unknown, depth: number) => {
@@ -174,7 +165,6 @@ function bounded(value: unknown) {
   walk(value, 0)
 }
 
-/** An address a reader may follow: `http` or `https` and nothing else, or nothing. */
 export function safeUrl(value: string) {
   try {
     const url = new URL(value)
@@ -196,6 +186,9 @@ export function commonsImage(image: VisitImage | undefined): VisitImage | undefi
   }
 }
 
+const withImages = <T extends { image?: VisitImage }>(items: T[]) =>
+  items.map((item) => ({ ...item, image: commonsImage(item.image) }))
+
 function safeMission(mission: Mission): Mission {
   const ledger = mission.ledger && {
     ...mission.ledger,
@@ -207,11 +200,11 @@ function safeMission(mission: Mission): Mission {
     visit: visit && {
       ...visit,
       cover: commonsImage(visit.cover),
-      places: visit.places.map((p) => ({ ...p, image: commonsImage(p.image) })),
-      dishes: visit.dishes.map((d) => ({ ...d, image: commonsImage(d.image) })),
-      venues: visit.venues.map((v) => ({ ...v, image: commonsImage(v.image) })),
-      areas: visit.areas.map((a) => ({ ...a, image: commonsImage(a.image) })),
-      stays: visit.stays.map((s) => ({ ...s, image: commonsImage(s.image) })),
+      places: withImages(visit.places),
+      dishes: withImages(visit.dishes),
+      venues: withImages(visit.venues),
+      areas: withImages(visit.areas),
+      stays: withImages(visit.stays),
     },
   }
   return { ...mission, ledger, outputs }
@@ -222,7 +215,6 @@ export interface SharedMission {
   sharedAt: number
 }
 
-/** Reads an opened envelope into a mission the delivered views can draw, or says why it can't. */
 export function readShare(value: unknown): SharedMission {
   if (!isRaw(value)) throw new ShareReadError("This share is damaged.")
   if (typeof value.v === "number" && value.v > SHARE_VERSION)

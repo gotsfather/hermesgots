@@ -1189,8 +1189,8 @@ async function applyChatList(
 async function syncAccountDocs(key: CryptoKey) {
   await ensureInbox(key)
   // Bots, the appearance switches, the prompt library, the read statuses and the share links are
-  // separate documents,
-  // so they go side by side; the registry read follows, since it wants the inbox key.
+  // separate documents, so they go side by side; the registry read follows, since it wants the inbox
+  // key.
   await Promise.all([
     syncBots(key),
     syncAppearance(key),
