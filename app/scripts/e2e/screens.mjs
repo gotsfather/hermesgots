@@ -189,6 +189,22 @@ for (const width of [390, 1024]) {
             `the grid stands on the fields' gutter at ${look} (${cards.group.left} against ${cards.form.left})`,
           )
         }
+
+        // Two repositories picked with five bots on the sheet, so the line under the cards has
+        // something to warn about: it says what a switch costs, and it is gone with the last pick.
+        const picking = page.locator('[role="dialog"] [data-slot="scroll-frame-list"] li button')
+        await picking.first().waitFor({ timeout: 15_000 })
+        await picking.nth(0).click()
+        await picking.nth(1).click()
+        const notice = page
+          .locator('[role="dialog"] p')
+          .filter({ hasText: "Changing bot clears the repositories" })
+          .first()
+        await notice.waitFor({ state: "attached", timeout: 15_000 })
+        await notice.scrollIntoViewIfNeeded()
+        await settled(page)
+        await shot("new-project-notice")
+
         await page.keyboard.press("Escape")
         await until(
           async () => (await page.locator('[role="dialog"]').count()) === 0,
@@ -320,11 +336,28 @@ for (const width of [390, 1024]) {
           )
         }
 
+        // Usage left the strip: it opens as a sheet from the "…" menu.
+        await page.getByRole("button", { name: "Project options" }).click()
+        await page.getByRole("menuitem", { name: "Usage" }).click()
+        const usage = page.getByRole("dialog")
+        await usage.getByRole("heading", { name: "Usage" }).waitFor({ timeout: 15_000 })
+        await usage.getByText("This project").waitFor({ timeout: 15_000 })
+        await settled(page)
+        await shot("project-usage")
+        await page.keyboard.press("Escape")
+        await until(
+          async () => (await page.locator('[role="dialog"]').count()) === 0,
+          15_000,
+          "the Usage sheet to close",
+        )
+
         await page.goto(`${app}/projects/${profileId}/p_3a4b5c6d`)
         await page.locator("[data-chat-settings-open]").waitFor({ timeout: 15_000 })
         await page.locator("[data-chat-settings-open]").click()
         const edit = page.getByRole("dialog")
         await edit.getByRole("heading", { name: "Edit project" }).waitFor({ timeout: 15_000 })
+        await settled(page)
+        await shot("edit-sheet")
         await edit.getByRole("button", { name: "Add context" }).click()
         const picker = edit.locator('[data-slot="scroll-frame"]')
         await picker.waitFor({ timeout: 15_000 })
