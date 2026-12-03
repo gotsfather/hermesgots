@@ -5,36 +5,33 @@
  * press, and a press that lands while the chat is being made makes no second one.
  *
  * The model pill's pick has no row to be written to yet, so it is held here and rides into the
- * record the first send makes. One hook for both surfaces that stand before a chat: chat-next's blank
- * one and the New chat screen, so the act is worded once.
+ * record the first send makes — while the switch still offers it, since a switch turned off under
+ * this surface must stop the pick reaching the row, exactly as it stops a send naming one. One hook
+ * for both surfaces that stand before a chat: chat-next's blank one and the New chat screen, so the
+ * act is worded once.
  */
-import { useRef, useState } from "react"
-import { useNavigate } from "react-router"
+import { useState } from "react"
 
-import type { Attachment, ModelChoice, Profile } from "@/lib/db"
+import { composerModelPickerShown } from "@/lib/composer-model-picker"
+import { getSettings, type Attachment, type ModelChoice, type Profile } from "@/lib/db"
 import { chosenOf, storedPick } from "@/lib/model-pick"
 import { tell } from "@/lib/tell"
 import { beginChat } from "@/lib/threads"
-import { randomId } from "@/lib/utils"
+import { useStartSend } from "@/lib/use-start-send"
 
 export function useBlankSend(bot: Profile) {
-  const navigate = useNavigate()
   const [modelPick, setModelPick] = useState<ModelChoice>()
-  // A press that lands while the first chat is being made must not make a second one.
-  const starting = useRef(false)
+  const start = useStartSend(async () => {
+    // Asked at the press, not when the pick was made: the switch can change under a surface that
+    // still stands, and the row this makes is written once.
+    const offered = composerModelPickerShown(await getSettings())
+    return beginChat(bot.id, { modelChoice: offered ? chosenOf(modelPick) : undefined })
+  })
+  // A new chat says a failure in passing: there is nowhere on a blank surface to draw it.
   const send = async (text: string, attachments: Attachment[] = []) => {
-    if (starting.current) return
-    starting.current = true
     try {
-      const chat = await beginChat(bot.id, { modelChoice: chosenOf(modelPick) })
-      // Handed over as the surface leaves: the chat's own screen takes the address and sends it.
-      const handover =
-        text.trim() || attachments.length
-          ? { quiet: true, handover: { id: randomId(), text, attachments } }
-          : { quiet: true }
-      navigate(`/c/${chat.id}`, { replace: true, state: handover })
+      await start(text, attachments)
     } catch (error) {
-      starting.current = false
       tell.error(error instanceof Error ? error.message : "Couldn't start the chat.")
       throw error
     }

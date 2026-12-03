@@ -69,6 +69,9 @@ const ChatNextPage = lazy(() =>
 const NewChatScreen = lazy(() =>
   import("@/components/chat/new-chat-screen").then((m) => ({ default: m.NewChatScreen })),
 )
+const NewSessionScreen = lazy(() =>
+  import("@/components/new-session-screen").then((m) => ({ default: m.NewSessionScreen })),
+)
 const MarkdownDemoPage = lazy(() =>
   import("@/routes/demos/markdown").then((m) => ({ default: m.MarkdownDemoPage })),
 )
@@ -189,6 +192,15 @@ export function AppRoutes() {
         {/* A room that does not exist yet: its first send makes it (ADR 0125). */}
         <Route path="new-room" element={<NewRoomScreen slot="route" />} />
         <Route path="s/:sessionId" element={<OpenSessionPage />} />
+        {/* A session that does not exist yet: its first send makes it (ADR 0110). */}
+        <Route
+          path="code/new"
+          element={
+            <Suspense fallback={null}>
+              <NewSessionScreen slot="route" />
+            </Suspense>
+          }
+        />
         <Route path="code" element={<CodePage />} />
         <Route path="code/:profileId/:projectId" element={<MovedProject />} />
         <Route path="projects" element={<ProjectsPage />} />

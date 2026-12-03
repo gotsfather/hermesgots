@@ -11,6 +11,7 @@ import type { CanvasDoc } from "@/lib/canvas-bridge"
 import type { CheckReport } from "@/lib/check-report"
 import type { ChatFilter } from "@/lib/chat-list"
 import type { HeldForm } from "@/lib/clarify-form"
+import type { CodeChoiceRow } from "@/lib/code-choice"
 import { connectionKey, hasServer } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { mediaKeyPrefix } from "@/lib/media-key"
@@ -101,6 +102,14 @@ export interface Settings {
    * wrote (`progress-reminder.ts`, ADR 0068). Developer, local, off by default.
    */
   showProgressReminders?: boolean
+  /**
+   * Offers the model picker in the composer, and lets a chat's pick name the model its runs use
+   * (`composer-model-picker.ts`, ADR 0193). Developer, local, off by default: off, a composer draws
+   * no picker and every run names no model, so Hermes runs the one it is configured with. Local and
+   * never in `APPEARANCE_FIELDS`: whether picking is offered is this device's own answer, so a phone
+   * and a laptop answer the switch separately.
+   */
+  composerModelPicker?: boolean
   /**
    * Records this device's own requests to each bot's host — how long each took, what it answered and
    * how it ended — for the Network log screen (`net-log.ts`, ADR 0086). Developer, local, off by
@@ -398,6 +407,12 @@ export interface Conversation {
   main?: boolean
   /** Permission mode. The plugin holds it live; the user's saved pick also travels in the chat record. */
   mode?: SessionMode
+  /**
+   * The project folder paths chosen when the session was started: carried to its first workspace
+   * call and asked for until the host has made a worktree, since the trees it made are the
+   * session's set from then on. Local only; never synced.
+   */
+  startRepos?: string[]
   /**
    * The session's worktrees (one per repo of the project, all on `branch`), from the plugin, and
    * the line that tells the agent where they are. Local only; no path reaches the UI.
@@ -1437,6 +1452,7 @@ export const db = new Dexie("gots") as Dexie & {
   skills: EntityTable<CachedSkills, "id">
   meetingRecordings: EntityTable<SavedMeetingRecording, "id">
   prompts: EntityTable<PromptEntry, "id">
+  codeChoices: EntityTable<CodeChoiceRow, "id">
   sessionRows: SessionDb["sessionRows"]
   sessionStates: SessionDb["sessionStates"]
   sentFiles: SessionDb["sentFiles"]
@@ -2167,6 +2183,15 @@ export const pruneMissionShares = (now = Date.now()) =>
   db.missionShares.where("expiresAt").belowOrEqual(now).delete()
 
 /**
+ * v59: the remembered coding choice — the last project a session was started in on a bot, and that
+ * project's last set of repositories — is a store of its own, the record's key its id. It is one
+ * store rather than a field on the settings row because it syncs as the `code` document, record by
+ * record, and a row a later build writes there is one this build cannot name and must leave alone.
+ * Nothing about the conversations row changes.
+ */
+db.version(59).stores({ codeChoices: "id" })
+
+/**
  * How many rows of one room's log this device keeps: the page a reader can scroll back through.
  * A room's log lives on its Host and is read by sequence, so a page is what a screen needs and no
  * more — without a bound, every fold and every read mark would pay for the room's whole history.
@@ -2567,7 +2592,9 @@ export const NEW_CHAT_TITLE = "New chat"
 
 export async function createConversation(
   profileId: string,
-  fields: Partial<Pick<Conversation, "title" | "projectId" | "mode" | "modelChoice">> = {},
+  fields: Partial<
+    Pick<Conversation, "title" | "projectId" | "mode" | "modelChoice" | "startRepos">
+  > = {},
 ): Promise<Conversation> {
   const now = Date.now()
   const conversation: Conversation = {
@@ -2832,6 +2859,7 @@ export async function clearAllData() {
     db.canvasDocs,
     db.canvasSweeps,
     db.canvasOutbox,
+    db.codeChoices,
   ]
   await db.transaction("rw", tables, async () => {
     await Promise.all(tables.map((table) => table.clear()))

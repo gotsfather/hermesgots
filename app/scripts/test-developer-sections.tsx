@@ -51,6 +51,7 @@ const at = (entry: string) => (
 )
 
 const LAYOUT = "Bot Chat v1"
+const PICKER = "Composer Model Picker"
 
 /** The row a title names, as the label Base UI wraps its switch in. */
 const rowOf = (title: string) =>
@@ -116,6 +117,43 @@ test("the switch names Bot Chat v1 and writes it, off until it is turned on", as
   const stored = await db.settings.get("settings")
   assert.equal(stored?.botChatV1, true, "and the press wrote the layout's own key")
   assert.equal("legacyChat" in (stored ?? {}), false, "where the retired key names no layout")
+})
+
+test("the Composer Model Picker row sits below Show progress reminders and is off until it is turned on", async () => {
+  await seedSettings({ developer: true })
+  await mount(at("/settings/developer"), async () => {
+    await settle()
+    const row = rowOf(PICKER)
+    assert.ok(row, "the Developer page offers the Composer Model Picker switch")
+    assert.equal(
+      rowOf("Show progress reminders")?.nextElementSibling,
+      row,
+      "drawn directly under the reminders' own row",
+    )
+    assert.match(
+      wordsOf(row),
+      /Composer Model Picker/,
+      "the row names the switch as the request did",
+    )
+    assert.equal(
+      switchOf(PICKER)?.getAttribute("aria-checked"),
+      "false",
+      "off until it is turned on",
+    )
+    await click(switchOf(PICKER))
+    assert.equal(switchOf(PICKER)?.getAttribute("aria-checked"), "true", "on once it is pressed")
+  })
+  const stored = await db.settings.get("settings")
+  assert.equal(stored?.composerModelPicker, true, "and the press wrote the switch's own key")
+  // A fresh mount reads the row back, so the write reached the store rather than one page's state.
+  await mount(at("/settings/developer"), async () => {
+    await settle()
+    assert.equal(
+      switchOf(PICKER)?.getAttribute("aria-checked"),
+      "true",
+      "on where the page opens again",
+    )
+  })
 })
 
 test("Hide developer settings writes developer and netLog alone", async () => {

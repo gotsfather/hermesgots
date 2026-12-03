@@ -819,6 +819,13 @@ export function absentText(selector: string, label: string) {
 
 export const composerField = () =>
   find('textarea[aria-label="Message"]') as HTMLTextAreaElement | null
+
+export async function sendFromComposer(text: string) {
+  await until(() => Boolean(composerField()), "the app's composer is drawn")
+  await type(composerField(), text)
+  await click(find('button[aria-label="Send"]'))
+}
+
 export const slashOptions = () => findAll('[role="option"]').map((row) => row.textContent ?? "")
 export const offersCommand = (name: string) => slashOptions().some((row) => row.startsWith(name))
 

@@ -1,45 +1,28 @@
 import { useCallback, useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import {
-  FolderGit2Icon,
-  FolderIcon,
-  FolderKanbanIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  XIcon,
-} from "lucide-react"
+import { FolderKanbanIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 import { Navigate } from "react-router"
 
 import { HOST_WORK_MS, LIST_MS, SAFETY_MS } from "@/lib/freshness"
 import { Banner, Dismiss } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { ItemGroup, ItemRow, pinnedLine } from "@/components/item-list"
+import { ItemGroup } from "@/components/item-list"
 import { NewProjectPopup } from "@/components/new-project"
+import { ProjectItem, orderProjects, type ProjectRow } from "@/components/project-row"
 import { Button } from "@/components/ui/button"
 import { HEADER_BUTTON } from "@/lib/layout"
 import { Spinner } from "@/components/ui/spinner"
 import { projectKey } from "@/lib/code"
 import { listEnabledProfiles, type Profile } from "@/lib/db"
-import { formatDate, formatRelative } from "@/lib/format"
 import { useAllLive, useAnyChange } from "@/lib/live"
 import { itemToOpen, useProjectsPane, type FeaturePane } from "@/lib/pane"
-import { readProjects, makingProject, cloneLine, CLONE_FAILED } from "@/lib/projects"
+import { readProjects, makingProject } from "@/lib/projects"
 import { usePoll } from "@/lib/poll"
 import { createSignal, createStore } from "@/lib/store"
-import { HermesError, deleteProject, type HermesConfig, type HermesProject } from "@/lib/hermes"
+import { HermesError, type HermesConfig, type HermesProject } from "@/lib/hermes"
 import { tell } from "@/lib/tell"
-import { folderName } from "@/lib/workspace"
 import { PAGE_BODY, COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
-
-const DAY_MS = 86_400_000
-
-interface ProjectRow {
-  key: string
-  profile: Profile
-  project: HermesProject
-  at: number
-}
 
 interface Target extends HermesConfig {
   id: string
@@ -61,10 +44,7 @@ function toRows(results: BotResult[], profiles: Map<string, Profile>) {
       rows.set(key, { key, profile, project, at: project.lastActiveAt ?? project.createdAt })
     }
   }
-  // Pinned first, the most recently pinned on top.
-  return [...rows.values()].sort(
-    (a, b) => (b.project.pinnedAt ?? 0) - (a.project.pinnedAt ?? 0) || b.at - a.at,
-  )
+  return orderProjects([...rows.values()])
 }
 
 function describeError(error: unknown) {
@@ -122,7 +102,6 @@ export function ProjectsPane({ pane }: { pane: FeaturePane }) {
 function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const profiles = useLiveQuery(listEnabledProfiles, [])
   const [results, setResults] = useState<BotResult[]>()
-  const [now, setNow] = useState(() => Date.now())
   const [tick, setTick] = useState(0)
   const [loading, setLoading] = useState(false)
   const refresh = useCallback(() => {
@@ -156,7 +135,6 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     Promise.all(targets.map(loadBot)).then((next) => {
       if (cancelled) return
       setResults(next)
-      setNow(Date.now())
       setLoading(false)
     })
     return () => {
@@ -239,7 +217,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           <ul className="flex flex-col">
             {rows.map((row) => (
               <li key={row.key}>
-                <ProjectItem row={row} now={now} pane={pane} onChanged={refresh} />
+                <ProjectItem row={row} pane={pane} onChanged={refresh} />
               </li>
             ))}
           </ul>
@@ -250,7 +228,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           <ItemGroup group={{ key: "closed", label: "Archived", items: archived, folded: true }}>
             {archived.map((row) => (
               <li key={row.key}>
-                <ProjectItem row={row} now={now} pane={pane} onChanged={refresh} />
+                <ProjectItem row={row} pane={pane} onChanged={refresh} />
               </li>
             ))}
           </ItemGroup>
@@ -324,117 +302,5 @@ function PluginNotice({ names: bots, onDismiss }: { names: string[]; onDismiss: 
       settings. It's missing for {names.format(bots)}, so {bots.length === 1 ? "its" : "their"}{" "}
       projects aren't listed here.
     </Banner>
-  )
-}
-
-/** The project's git repos (its folders when none is a repo). */
-function repoLine(project: HermesProject) {
-  const repos = project.folders.filter((folder) => folder.git)
-  return {
-    git: repos.length > 0,
-    names: (repos.length ? repos : project.folders).map(folderName).join(", "),
-  }
-}
-
-function formatWhen(at: number, now: number) {
-  if (now - at < DAY_MS) return formatRelative(at, now)
-  return formatDate(at)
-}
-
-function CloneItem({
-  row,
-  pane,
-  onChanged,
-}: {
-  row: ProjectRow
-  pane?: FeaturePane
-  onChanged: () => void
-}) {
-  const { profile, project } = row
-  const [busy, setBusy] = useState(false)
-  const failed = project.status === "failed"
-  const cancel = async () => {
-    setBusy(true)
-    try {
-      await deleteProject(profile, project.id)
-    } catch (reason) {
-      tell.error(reason instanceof Error ? reason.message : "Couldn't update the project.")
-    }
-    setBusy(false)
-    onChanged()
-  }
-  if (failed) {
-    const key = `${profile.id}/${project.id}`
-    return (
-      <ItemRow
-        icon={<FolderGit2Icon />}
-        tone="warning"
-        botId={profile.botId}
-        title={project.name}
-        warn
-        line={<span className="truncate">{project.error ?? CLONE_FAILED}</span>}
-        selected={pane?.selected === key}
-        link={{
-          to: `/projects/${key}`,
-          replace: Boolean(pane?.open),
-          state: { project },
-        }}
-      />
-    )
-  }
-  return (
-    <div className="flex items-center gap-1">
-      <div className="min-w-0 flex-1">
-        <ItemRow
-          icon={<Spinner />}
-          tone="success"
-          botId={profile.botId}
-          title={project.name}
-          line={<span className="truncate">{cloneLine(project)}</span>}
-        />
-      </div>
-      <Button
-        variant="ghost"
-        size="icon-lg"
-        className="size-11 rounded-full"
-        disabled={busy}
-        onClick={() => void cancel()}
-        aria-label={`Cancel ${project.name}`}
-      >
-        <XIcon />
-      </Button>
-    </div>
-  )
-}
-
-function ProjectItem({
-  row,
-  now,
-  pane,
-  onChanged,
-}: {
-  row: ProjectRow
-  now: number
-  pane?: FeaturePane
-  onChanged: () => void
-}) {
-  const { profile, project, at } = row
-  if (project.status !== "ready") return <CloneItem row={row} pane={pane} onChanged={onChanged} />
-  const repos = repoLine(project)
-  const key = `${profile.id}/${project.id}`
-  return (
-    <ItemRow
-      icon={repos.git ? <FolderGit2Icon /> : <FolderIcon />}
-      botId={profile.botId}
-      title={project.name}
-      when={at > 0 ? formatWhen(at, now) : undefined}
-      line={pinnedLine(Boolean(project.pinnedAt), repos.names)}
-      selected={pane?.selected === key}
-      link={{ to: `/projects/${key}`, replace: Boolean(pane?.open), state: { project } }}
-    >
-      {project.description && (
-        <span className="mt-1 truncate text-sm text-muted-foreground">{project.description}</span>
-      )}
-    </ItemRow>
   )
 }

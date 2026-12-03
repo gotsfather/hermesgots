@@ -123,6 +123,7 @@ export function ItemRow({
   warn,
   children,
   selected,
+  disabled,
   onOpen,
   link,
 }: {
@@ -156,6 +157,11 @@ export function ItemRow({
   warn?: boolean
   children?: ReactNode
   selected?: boolean
+  /**
+   * A row a list draws but cannot pick — a project a start screen may not choose. The button takes
+   * no press and the row dims; nothing dims a row a list only reads.
+   */
+  disabled?: boolean
   onOpen?: () => void
   link?: {
     to: string
@@ -167,6 +173,7 @@ export function ItemRow({
   const className = cn(
     "-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-start gap-3 rounded-2xl px-2 py-3 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
     selected && "bg-muted hover:bg-muted",
+    disabled && "opacity-60 disabled:hover:bg-transparent",
   )
   const body = (
     <>
@@ -209,7 +216,11 @@ export function ItemRow({
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
           {badge}
-          {when && <span className="shrink-0 text-xs text-muted-foreground">{when}</span>}
+          {when && (
+            <span data-slot="row-when" className="shrink-0 text-xs text-muted-foreground">
+              {when}
+            </span>
+          )}
         </span>
         {line && (
           <span
@@ -242,6 +253,7 @@ export function ItemRow({
     <button
       type="button"
       onClick={onOpen}
+      disabled={disabled}
       aria-current={selected || undefined}
       className={className}
     >

@@ -75,7 +75,10 @@ export function useCodePane(): FeaturePane | undefined {
     [chat],
   )
   if (!split) return undefined
-  if (matchPath("/code", pathname)) return { open: true }
+  // Every address under Code is its list's item pane — a session's, or the start screen where one
+  // would stand — claimed once here, before the chat branch, so a later `/code/...` screen is never
+  // read as a session id.
+  if (matchPath({ path: "/code", end: false }, pathname)) return { open: true }
   if (!chat) return undefined
   const found = read?.chat === chat ? read.found : undefined
   const hint = Boolean((state as { code?: boolean } | null)?.code)

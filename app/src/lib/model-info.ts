@@ -63,9 +63,9 @@ async function rememberHostModel(profileId: string | undefined, info: ModelInfo 
 
 /**
  * The host's model behind a bot, from the same cache the pickers read, for the code paths that
- * aren't a screen — a chat fixing its model after its first send, say. One call a minute however
- * many ask: a warm entry answers without the host. It doesn't write the bot's remembered copy: that
- * bumps the bot's clock, and this is a read.
+ * aren't a screen — the provider a chat's limits are read for, say. One call a minute however many
+ * ask: a warm entry answers without the host. It doesn't write the bot's remembered copy: that bumps
+ * the bot's clock, and this is a read.
  */
 export function modelInfoFor({ baseUrl, apiKey }: Server) {
   const key = connectionKey({ baseUrl, apiKey })
@@ -150,4 +150,21 @@ export function botModel(
   info?: ModelInfo | null,
 ): ModelChoice | undefined {
   return profile.modelChoice ?? hostChoice(info) ?? profile.hostModel
+}
+
+/**
+ * The model a chat's screens name: the pick the composer's picker let through, else the host's own
+ * read of the model it runs, else the host model the bot's row keeps, and only then the bot's
+ * app-side default — which a turn never names, because its plugin could not write it to the host.
+ * Not "the model a chat runs next": a send answers that itself, and this is what the header, the
+ * Usage sheet and the limit banner say (ADR 0193).
+ */
+export function shownModel(
+  pick: ModelChoice | undefined,
+  profile: Pick<Profile, "modelChoice" | "hostModel"> | null | undefined,
+  info?: ModelInfo | null,
+): ModelChoice | undefined {
+  return (
+    pick ?? (profile ? (hostChoice(info) ?? profile.hostModel ?? profile.modelChoice) : undefined)
+  )
 }

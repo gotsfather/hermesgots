@@ -17,10 +17,11 @@ export interface DocStore {
 }
 
 /**
- * The six names the store serves, and only those: `vault`, `bots`, `prompts`, `settings`, `reads`
- * and `shares`. A name absent from this allowlist — anything a client invents — is refused, never read.
+ * The seven names the store serves, and only those: `vault`, `bots`, `prompts`, `settings`, `reads`,
+ * `shares` and `code`. A name absent from this allowlist — anything a client invents — is refused,
+ * never read.
  */
-const DOCUMENTS = ["vault", "bots", "prompts", "settings", "reads", "shares"] as const
+const DOCUMENTS = ["vault", "bots", "prompts", "settings", "reads", "shares", "code"] as const
 
 type DocumentName = (typeof DOCUMENTS)[number]
 
