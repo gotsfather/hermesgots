@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, matchPath, NavLink, useLocation, type NavLinkProps } from "react-router"
 import {
   BellOffIcon,
+  CheckIcon,
   ListChecksIcon,
   MessageCircleQuestionMarkIcon,
   PanelLeftCloseIcon,
@@ -294,6 +295,9 @@ function Waiting({
 
   return (
     <>
+      {/* The rule above is the waiting section's own: with no row waiting, the list runs on into
+          whatever follows without a line to cross (a Decision). */}
+      <Separator className="mx-1 my-3 data-horizontal:w-auto" />
       <nav
         className="flex flex-col gap-0.5"
         aria-labelledby={collapsed ? undefined : "waiting-heading"}
@@ -481,7 +485,7 @@ export function ConversationList({
         {!collapsed && (
           <span className="flex-1 pl-1 text-xl font-semibold tracking-tight">Gots</span>
         )}
-        {onToggleCollapsed && (
+        {onToggleCollapsed && !editing && (
           <Button
             variant="ghost"
             size="icon-lg"
@@ -502,7 +506,9 @@ export function ConversationList({
             {collapsed ? <PanelLeftOpenIcon className="size-5" /> : <PanelLeftCloseIcon />}
           </Button>
         )}
-        {/* The rail keeps no edit button, so a collapsed sidebar draws none at all. */}
+        {/* The rail keeps no edit button, so a collapsed sidebar draws none at all. The switch's
+            glyph is the mode's too: sliders while the list is a list, a check while it is being
+            arranged, so the press that leaves reads as the press that keeps the order. */}
         {!collapsed && (
           <Button
             ref={editButton}
@@ -513,7 +519,11 @@ export function ConversationList({
             aria-pressed={editing}
             onClick={() => (editing ? leaveEdit() : setEditing(true))}
           >
-            <SlidersHorizontalIcon className="size-5" />
+            {editing ? (
+              <CheckIcon className="size-5" />
+            ) : (
+              <SlidersHorizontalIcon className="size-5" />
+            )}
           </Button>
         )}
       </div>
@@ -562,7 +572,6 @@ export function ConversationList({
             ))
           )}
         </nav>
-        <Separator className="mx-1 my-3 data-horizontal:w-auto" />
         <Waiting onNavigate={onNavigate} collapsed={collapsed} />
         {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
             through Settings alone (ADR 0182), so the section is drawn under the frozen layout only. */}

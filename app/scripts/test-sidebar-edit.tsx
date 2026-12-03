@@ -113,6 +113,11 @@ test("the header's button is the mode's switch", async () => {
       "a switch that is not pressed until the mode is open",
     )
     assert.ok(missing('button[aria-label="Search"]'), "Search gone, its place taken (a Decision)")
+    assert.equal(
+      editButton()?.querySelector("svg")?.classList.contains("lucide-sliders-horizontal"),
+      true,
+      "the sliders that open the mode",
+    )
 
     await click(editButton())
     await until(async () => Boolean(doneButton()), "the switch named for what its press now does")
@@ -120,6 +125,11 @@ test("the header's button is the mode's switch", async () => {
       doneButton()?.getAttribute("aria-pressed"),
       "true",
       "pressed while the mode is open",
+    )
+    assert.equal(
+      doneButton()?.querySelector("svg")?.classList.contains("lucide-check"),
+      true,
+      "and the check that closes it",
     )
     const mode = group()
     assert.ok(mode, "the mode is one group, labelled for what it is")
@@ -215,7 +225,7 @@ function Docked() {
   )
 }
 
-test("Collapse leaves the mode before it collapses", async () => {
+test("the mode hides the collapse control, and leaving it brings the control back", async () => {
   await seed()
   await mount(
     <MemoryRouter initialEntries={["/"]}>
@@ -223,17 +233,37 @@ test("Collapse leaves the mode before it collapses", async () => {
     </MemoryRouter>,
     async () => {
       await until(async () => Boolean(editButton()), "the switch")
+      assert.ok(find('button[aria-label="Collapse sidebar"]'), "the docked sidebar's collapse control")
+
+      // Arranging is a mode of the whole column: the one control that would fold it away goes, so a
+      // thumb aiming for a row cannot put the list it is arranging out of reach.
       await click(editButton())
       await until(async () => Boolean(group()), "the mode")
+      assert.ok(
+        missing('button[aria-label="Collapse sidebar"]'),
+        "no collapse control while the rows are being arranged",
+      )
+
+      // Leaving it is the way back to the control: the mode closes, and the column may fold again.
+      await click(doneButton())
+      await until(async () => Boolean(find('button[aria-label="Collapse sidebar"]')), "the control")
       await click(find('button[aria-label="Collapse sidebar"]'))
       await until(async () => Boolean(find('button[aria-label="Expand sidebar"]')), "the rail")
-      assert.ok(
-        missing('[role="group"][aria-label="Sidebar layout"]'),
-        "the mode left as the sidebar folded, not drawn on the rail",
-      )
       assert.ok(missing('button[aria-label="Edit sidebar"]'), "and the rail keeps no switch")
     },
   )
+})
+
+test("no Waiting section means no rule under the features", async () => {
+  await seed()
+  await mount(sidebar(), async () => {
+    await until(async () => Boolean(find('a[href="/projects"]')), "the nav")
+    assert.equal(
+      findAll('[data-slot="separator"]').length,
+      0,
+      "nothing waits on the reader, so nothing divides the list",
+    )
+  })
 })
 
 /**
@@ -551,6 +581,14 @@ test("the column belongs to the mode, and grows out of the resting row's geometr
       "the waiting row",
     )
     await until(async () => Boolean(find('nav[aria-labelledby="bots-heading"] a')), "the bot's row")
+
+    // The rule under the features is the waiting section's: it draws only where a row waits, and it
+    // stands above the section's heading rather than at the foot of a list with nothing after it.
+    assert.equal(
+      find('nav[aria-labelledby="waiting-heading"]')?.previousElementSibling?.getAttribute("data-slot"),
+      "separator",
+      "the rule that divides the waiting rows from the features",
+    )
 
     // At rest there is no column at all: no kind of row carries one, so the sidebar is the sidebar.
     assert.equal(findAll("[data-sidebar-gutter]").length, 0, "no column anywhere at rest")

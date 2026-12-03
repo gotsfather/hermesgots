@@ -61,8 +61,14 @@ async function openMode(page) {
   return modeRows(page)
 }
 
-/** What the drag left: the first two rows swapped, and every other row where it stood. */
-const swapped = (before) => [before[1], before[0], ...before.slice(2)]
+/** What the drag left: Projects one place down, past Code, and every other row where it stood. */
+const projectsPastCode = (before) => {
+  const after = [...before]
+  const at = after.indexOf("projects")
+  after.splice(at, 1)
+  after.splice(at + 1, 0, "projects")
+  return after
+}
 
 await flow(
   "sidebar-edit-docked",
@@ -71,7 +77,7 @@ await flow(
     await page.getByRole("link", { name: "Code" }).first().waitFor({ timeout: 15_000 })
     const atRest = await navRows(page)
     assert.deepEqual(
-      atRest.slice(0, 2),
+      atRest.slice(1, 3),
       ["/projects", "/code"],
       "today's order, the two rows this drag moves between",
     )
@@ -161,7 +167,7 @@ await flow(
     await settled(page)
 
     // One write on release: the mode draws the drop, and the order reads the same way it will rest.
-    assert.deepEqual(await modeRows(page), swapped(before), "the row took its neighbour's place")
+    assert.deepEqual(await modeRows(page), projectsPastCode(before), "the row took its neighbour's place")
     assert.equal(
       await page.locator("[data-sidebar-row] [data-dragging]").count(),
       0,
@@ -199,7 +205,7 @@ await flow(
     await page.mouse.up()
     await settled(page)
     assert.deepEqual(await stored(), written, "a release outside the list writes nothing")
-    assert.deepEqual(await modeRows(page), swapped(before), "and the row stands where it stood")
+    assert.deepEqual(await modeRows(page), projectsPastCode(before), "and the row stands where it stood")
 
     const again = await boxOf(page.locator('[data-sidebar-row="projects"]'))
     await page.mouse.move(again.x, again.y)
@@ -216,7 +222,7 @@ await flow(
     assert.deepEqual(await stored(), written, "Escape during a drag writes nothing either")
     assert.deepEqual(
       await modeRows(page),
-      swapped(before),
+      projectsPastCode(before),
       "and the row stands where it stood, the mode still open on the list",
     )
 
@@ -225,7 +231,7 @@ await flow(
     const resting = await navRows(page)
     assert.deepEqual(
       resting,
-      ["/code", "/projects", ...atRest.slice(2)],
+      ["/chat", "/code", "/projects", ...atRest.slice(3)],
       "the sidebar a reader rests on draws the order the drag made",
     )
     await shot("resting")
@@ -250,7 +256,7 @@ await flow(
     await page.getByRole("link", { name: "Code" }).first().waitFor({ timeout: 15_000 })
     const atRest = await navRows(page)
     assert.deepEqual(
-      atRest.slice(0, 2),
+      atRest.slice(1, 3),
       ["/projects", "/code"],
       "today's order in the drawer too, the two rows this drag moves between",
     )
@@ -289,7 +295,7 @@ await flow(
     await settled(page)
     assert.deepEqual(
       await modeRows(page),
-      swapped(before),
+      projectsPastCode(before),
       "a finger on the column drops the row in the place a mouse would",
     )
 
@@ -315,7 +321,7 @@ await flow(
     )
     assert.deepEqual(
       await navRows(page),
-      ["/code", "/projects", ...atRest.slice(2)],
+      ["/chat", "/code", "/projects", ...atRest.slice(3)],
       "the drawer resting in the order the drag made",
     )
     await shot("escape-left-the-mode")
@@ -334,7 +340,7 @@ await flow(
     await page.getByRole("link", { name: "Code" }).first().waitFor({ timeout: 15_000 })
     assert.deepEqual(
       await navRows(page),
-      ["/code", "/projects", ...atRest.slice(2)],
+      ["/chat", "/code", "/projects", ...atRest.slice(3)],
       "and the drawer reads the same order from the account after a reload",
     )
     await shot("reloaded")
