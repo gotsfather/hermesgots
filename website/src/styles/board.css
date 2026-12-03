@@ -37,6 +37,9 @@
 
 .board-page .lede {
   margin: 0.75rem 0 0;
+  /* site.css's `.lede` grows to 1.25rem on a wide screen, which is display type for the landing
+   * hero: a board's description is body copy, so it keeps the size it has on a phone. */
+  font-size: 1.0625rem;
   color: var(--muted-foreground);
 }
 
