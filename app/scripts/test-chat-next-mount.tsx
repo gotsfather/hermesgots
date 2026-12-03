@@ -15,6 +15,7 @@ import { db, type Profile, type Settings } from "@/lib/db"
 import { BUSY_WORDS } from "@/lib/busy-words"
 import { pointLine, pointText } from "@/lib/point-marker"
 import { RETRY_OPEN } from "@/lib/retry-message"
+import { syncChatsOf } from "@/lib/sync"
 
 import { fakeHost } from "./chat-next-host.ts"
 import { SALES, block, cardOf, codeOf, drawn, replyRow, warm } from "./openui-kit.tsx"
@@ -96,6 +97,40 @@ test("a chat whose bot has no key stays on the current screen", async () => {
     )
     assert.ok(missing("[data-chat-next]"))
   })
+})
+
+test("the current screen names the host the chat-list pass could not reach", async () => {
+  // This screen opens where a bot cannot be called — here, one with a key but no address — and the
+  // chat-list pass still runs for it and gets no answer, which is the away state the bar has to say.
+  // Its own bot, so the answer it keeps is not another case's.
+  const unaddressed = {
+    ...bot,
+    id: "bot-no-host",
+    botId: "bot-no-host",
+    name: "A bot without a host",
+    baseUrl: "",
+  }
+  await seedChats([{ id: "c-off-away", title: "Sky colours", messages: ["held by the old screen"] }], {
+    bots: [unaddressed],
+  })
+  const answer = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new TypeError("Failed to fetch")
+  }) as typeof fetch
+  try {
+    await syncChatsOf([unaddressed.id])
+    await mount(chatScreen("c-off-away"), async () => {
+      await until(
+        () => Boolean(find('[data-pane="route"]')?.textContent?.includes("held by the old screen")),
+        "the current screen drew the chat",
+      )
+      await until(() => headerLine() === "Host unreachable", "the bar to name the host")
+      assert.equal(headerLine(), "Host unreachable", "that sentence and nothing else on the line")
+      assert.ok(find('[data-slot="header-line"] [data-away]'), "marked as the away line")
+    })
+  } finally {
+    globalThis.fetch = answer
+  }
 })
 
 test("a bot served at /p/<profile> reaches its plugin inside the plugin's own prefix", async () => {

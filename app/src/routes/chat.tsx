@@ -1283,12 +1283,13 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
 
   // The bar's one line (ADR 0196, G3, G4): the thread's own word while a reply is live, else what the
   // screen says when nothing is — the bot's presence, or a session's repositories, which are all its
-  // line says. This screen reads no away words of its own, so the host's sentence is the chat-next
-  // screen's to say. Built only for the arm that answers.
+  // line says. A host the chat-list pass could not reach is away: the pass's own answer for this bot
+  // is the sentence the bar says, where this screen counts no read misses of its own.
   const threadText = session ? undefined : threadLine?.line.text
   const needsPresence = !session && !gone && !threadText
   const now = useNow(needsPresence)
   const answer = useChatStore(needsPresence ? profile?.id : undefined)
+  const away = answer === "unreachable"
   const rest =
     gone || threadText
       ? undefined
@@ -1307,6 +1308,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     onOpenUsage: () => setUsageOpen(true),
     onEdit: () => setSettingsOpen(true),
     menu,
+    away,
     online,
     thread: gone ? undefined : session ? undefined : threadLine,
     rest,

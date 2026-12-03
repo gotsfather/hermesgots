@@ -99,9 +99,11 @@ what the mission offers and what ends it is left.
 
 **What it does not decide.** A code session's line keeps its own words — its repositories — and takes
 no live word from the thread: its bar names what the session works in (G4), and the repositories become
-its only rule when they get one of their own. The current screen, which draws no away words of its own,
-reads the thread's words and presence by this same rule and passes no away state it does not have.
-Project Details keeps its subtitle, and a mission's and a meeting's line carry no live state.
+its only rule when they get one of their own. The current screen counts no read misses of its own, so
+it reads the chat-list pass's own answer for its bot (`chatStores` in `sync.ts`): a host that pass
+could not reach says `Host unreachable` where the screen would otherwise draw presence, and a device
+with no network still says `You're offline`. Project Details keeps its subtitle, and a mission's and a
+meeting's line carry no live state.
 
 ## Considered options
 
@@ -150,9 +152,10 @@ Project Details keeps its subtitle, and a mission's and a meeting's line carry n
 - **One clock dresses every row.** `busyWord` is the word for a moment, so `useBusyWord` reads one
   page-wide moment: two rows with their own timers drift with their mounts, and the bar over a thread
   would read one word while the foot under it read the next.
-- **The current chat screen reads no away words.** It counts no misses of its own, and it opens only
-  where a bot cannot be called (ADR 0110), so it draws presence where the chat-next screen would draw
-  `Host unreachable`. Making it count misses is its own change, and the screen is on its way out.
+- **The current chat screen's away words are the chat-list pass's.** It counts no read misses of its
+  own, so it takes the answer `chatStores` already keeps for its bot: a host the pass could not reach
+  says `Host unreachable`, while `online` stays this screen's, so a device with no network still says
+  `You're offline`.
 - **A session with no repositories has no line.** Its line is its repositories; a session whose
   project has none, or whose repositories the plugin has not reported yet, says nothing rather than
   the bot's name, which the request took away.
