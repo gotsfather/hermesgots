@@ -34,6 +34,7 @@ import { promptEntry } from "@/lib/run-prompt"
 import type { CronSchedule } from "@/lib/schedule"
 import type { NtfyState } from "@/lib/push-transport"
 import { readStt, type SttValue } from "@/lib/stt-settings"
+import { vaultSources } from "@/lib/vault-unlock"
 import { readGeneral } from "@/lib/general-settings"
 import { readLlmProviders, type LlmEndpointBody } from "@/lib/llm-providers"
 import { readFirmwareImage, type FirmwareImageProgress } from "@/lib/firmware-image"
@@ -1551,6 +1552,32 @@ export async function setModelTimeout(config: HermesConfig, seconds: number, sig
     signal,
   })
   return timeoutSeconds(await response.json(), seconds)
+}
+
+/** The bot's password managers, as the Desktop's Settings list them (`plugin/vault.py`). */
+export async function getVaultSources(config: HermesConfig, signal?: AbortSignal) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/vault`, {
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
+  })
+  return vaultSources(await response.json())
+}
+
+/** A manager's CLI is given up to 30 s to unlock on the host, so the request waits past that. */
+const VAULT_UNLOCK_MS = 45_000
+
+/**
+ * Unlocks one of the bot's password managers with the master password the user typed. It travels on
+ * this one request to the bot's own plugin, which hands it to the manager's CLI: it is never a
+ * message, and nothing here keeps it. A refusal carries its word (`vault_unlock_failed`, …).
+ */
+export async function unlockVault(config: HermesConfig, name: string, password: string) {
+  await request(`${pluginRoot(config.baseUrl)}/vault/unlock`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ name, password }),
+    signal: AbortSignal.timeout(VAULT_UNLOCK_MS),
+  })
 }
 
 export async function checkHealth(config: HermesConfig, signal?: AbortSignal) {

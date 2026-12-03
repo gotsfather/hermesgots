@@ -3673,6 +3673,8 @@ const LEGACY_REMINDER_LEVELS = { frequent: "chatty" }
 const reminderLevels = new Map()
 // A bot's model-call timeout, as `model_timeout.py` holds it: whole seconds from 30 to 1800.
 const modelTimeouts = new Map()
+// The profiles whose mock Bitwarden holds a session (vault.py).
+const vaultUnlocked = new Set()
 // What the host runs when a turn asks for no model: the one picked for this profile, else the model
 // its endpoint is configured with. The plugin's hook records a call either way, so a chat whose turns
 // were never picked for still has rows to read.
@@ -4495,6 +4497,8 @@ http
           "pending",
           "progress_reminders",
           "model_timeout",
+          // A password manager unlocked from the app, as the Desktop's Settings unlock one (vault.py).
+          "vault_unlock",
           // The Dashboard's General tab, as a plugin that carries it advertises it (general.py).
           "general_page",
           // The bot's API-key providers, each key as the mask the host makes of it
@@ -5237,6 +5241,35 @@ http
         default: 120,
         min: 30,
         max: 1800,
+      })
+    }
+    if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/vault")) {
+      // vault.py's three routes over one Bitwarden: "correct horse" unlocks it, anything else is
+      // the CLI's own refusal, and a lock forgets it — the master password is never kept.
+      const key = pluginProfile ?? ""
+      const route = url.pathname.slice("/api/plugins/gots/vault".length)
+      const refuse = (message, code) => json(res, 400, { error: { message, code } })
+      if (req.method === "POST" && route === "/unlock") {
+        const { name, password } = await readBody(req)
+        if (name !== "bitwarden")
+          return refuse(`${name || "That"} is not a password manager turned on for this bot.`, "vault_not_enabled")
+        if (!password) return refuse("Type the master password to unlock it.", "vault_password_required")
+        if (password !== "correct horse")
+          return refuse("Bitwarden unlock failed: Invalid master password.", "vault_unlock_failed")
+        vaultUnlocked.add(key)
+        return json(res, 200, { object: "gots.vault_unlock", name, display_name: "Bitwarden", unlocked: true })
+      }
+      if (req.method === "POST" && route === "/lock") {
+        vaultUnlocked.delete(key)
+        return json(res, 200, { object: "gots.vault_lock", locked: true })
+      }
+      const manager = (name, display_name, on) => ({ name, display_name, enabled: on, installed: on })
+      return json(res, 200, {
+        object: "gots.vault",
+        sources: [
+          { ...manager("onepassword", "1Password", false), unlocked: false },
+          { ...manager("bitwarden", "Bitwarden", true), unlocked: vaultUnlocked.has(key) },
+        ],
       })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/general") {

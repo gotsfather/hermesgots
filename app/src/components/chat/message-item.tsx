@@ -1,11 +1,5 @@
 import { Fragment, Suspense, lazy, memo, useMemo, type ReactNode } from "react"
-import {
-  AlertCircleIcon,
-  ClockIcon,
-  RotateCcwIcon,
-  SendHorizontalIcon,
-  XIcon,
-} from "lucide-react"
+import { AlertCircleIcon, ClockIcon, RotateCcwIcon, SendHorizontalIcon, XIcon } from "lucide-react"
 
 import { ApprovalCard } from "@/components/chat/approval-card"
 import { attachmentUrl } from "@/lib/attachment-url"
@@ -17,6 +11,8 @@ import { AgentCards } from "@/components/chat/agent-card"
 import { MediaTag } from "@/components/chat/media-image"
 import { Compacted } from "@/components/chat/model-change"
 import { ClarifyCard, PlanApprovedCard, useThreadRefusal } from "@/components/chat/session-cards"
+import { VaultUnlockCard } from "@/components/chat/vault-unlock-card"
+import { asksForUnlock } from "@/lib/vault-unlock"
 import { LineRow } from "@/components/chat/status-line"
 import { ThinkingLine } from "@/components/chat/thinking-line"
 import { ToolGroup } from "@/components/chat/tool-group"
@@ -73,6 +69,8 @@ type Part =
   | { kind: "reminder"; reminder: ProgressReminder }
   | { kind: "clarify"; tool: ToolEvent }
   | { kind: "agent"; tool: ToolEvent }
+  /** A password manager a `browser_vault` call left locked, unlocked from the app (`vault-unlock.ts`). */
+  | { kind: "vault" }
   | ({ kind: "thinking" } & RunPart)
 
 /** One stretch of a reply: the text between breaks, and the calls started inside it. */
@@ -243,6 +241,9 @@ function toParts(
     else if (spawnedAgent(tool)) parts.push({ kind: "agent", tool })
     else if (last?.kind === "tools") last.tools.push(tool)
     else parts.push({ kind: "tools", tools: [tool] })
+    // One card a reply, under the call that asked: it reads the host's managers, not the call.
+    if (asksForUnlock(tool) && !parts.some((part) => part.kind === "vault"))
+      parts.push({ kind: "vault" })
   }
   if (cursor < end) pushText(end)
   return mergeThinking(withThinking(parts, runs))
@@ -872,6 +873,7 @@ function AssistantRow({
               )
             if (part.kind === "agent")
               return <AgentCards key={part.tool.toolCallId} tool={part.tool} />
+            if (part.kind === "vault") return <VaultUnlockCard key="vault" />
             if (part.kind === "tools")
               return (
                 <div key={part.tools[0].toolCallId} className={cn(edge, hug)}>
