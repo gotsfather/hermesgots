@@ -26,13 +26,14 @@ import { PrRow } from "@/components/pr-row"
 import { LibraryTab } from "@/components/library"
 import { ProjectSettings } from "@/components/project-settings"
 import { ProjectUsagePopup } from "@/components/project-usage"
+import { SessionItem } from "@/components/session-row"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { stopMessage } from "@/lib/chat"
-import { useProjectSessions, useSessionFollowUps } from "@/lib/code"
+import { useSessionFollowUps, useSessionRows } from "@/lib/code"
 import { projectKey } from "@/lib/project-list"
 import {
   byNewestPr,
@@ -109,8 +110,10 @@ export function ProjectPage() {
     onShow: false,
   })
 
-  const listed = useProjectSessions(server ? projectKey(server, projectId) : undefined)
-  const sessions = server ? listed?.sessions : undefined
+  // This project's sessions, composed where Code composes them: the same rows, the same read
+  // point and the same waiting words, so the panel and Code's list cannot disagree.
+  const sessionRows = useSessionRows(server ? projectKey(server, projectId) : undefined)
+  const sessions = server ? sessionRows.sessions : undefined
   useSessionFollowUps(sessions)
   // Each session's title by its worktree's name, so a library file can say which filed it.
   const titles = useMemo(
@@ -266,6 +269,23 @@ export function ProjectPage() {
           <TabsContent value="sessions" className="overflow-y-auto">
             {sessions?.length === 0 && (
               <p className="py-6 text-sm text-muted-foreground">No sessions yet.</p>
+            )}
+            {sessionRows.rows.length > 0 && (
+              // Code's own rows, drawn as Code draws them: the project's name is left off the line,
+              // since every row here is this project's, and each row's link opens its own chat.
+              <ul data-slot="session-rows" className="flex flex-col">
+                {sessionRows.rows.map((row) => (
+                  <li key={row.c.id}>
+                    <SessionItem
+                      row={row}
+                      showProject={false}
+                      now={sessionRows.now}
+                      waiting={sessionRows.waits[row.c.hermesSessionId]}
+                      readPoint={sessionRows.readPoint(row.c.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
             )}
           </TabsContent>
           <TabsContent value="library" className="flex-1 overflow-y-auto">

@@ -149,7 +149,8 @@ export interface SessionRow extends SessionClaim {
  *
  * The project map comes with the rows because a row names its project and reads its repositories
  * off it; it is this device's copy, kept fresh here, so a cold open has its names before a host
- * answers.
+ * answers. The read point comes with them too, so a screen that draws a row needs nothing composed
+ * beside this: the waiting words and the read point are both answers the row is drawn from.
  */
 export function useSessionRows(only?: string) {
   const listed = useProjectSessions(only)
@@ -157,6 +158,7 @@ export function useSessionRows(only?: string) {
   const subagents = useLiveSubagents()
   const wakes = useLiveWaking()
   const waits = useWaiting()
+  const readPoint = useReadPoint()
   const changes = useAnyChange("projects")
 
   const sessions = listed?.sessions
@@ -221,7 +223,7 @@ export function useSessionRows(only?: string) {
     ]
   })
 
-  return { rows, sessions, profiles, projects, waits, now: listed?.now ?? 0 }
+  return { rows, sessions, profiles, projects, waits, readPoint, now: listed?.now ?? 0 }
 }
 
 /**

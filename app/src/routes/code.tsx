@@ -23,7 +23,6 @@ import { filterByFuzzy } from "@/lib/fuzzy"
 import { PAGE_BODY } from "@/lib/layout"
 import { useXLarge } from "@/lib/media"
 import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
-import { useReadPoint } from "@/lib/read-point"
 import { quietly } from "@/lib/report"
 import { lastActivityAt } from "@/lib/session-work"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
@@ -97,9 +96,8 @@ const byActivity = (a: SessionRow, b: SessionRow) => lastActivityAt(b.c) - lastA
 function CodeList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
   // Every listed session's row, composed where a session row is composed, and the projects those
-  // rows are named by and chipped with.
-  const { rows, sessions, profiles, projects, waits, now } = useSessionRows()
-  const readPoint = useReadPoint()
+  // rows are named by and chipped with. Its read point comes with them, as the dot's own answer.
+  const { rows, sessions, profiles, projects, waits, readPoint, now } = useSessionRows()
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
   const wide = useXLarge()

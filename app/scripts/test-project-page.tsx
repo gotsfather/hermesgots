@@ -1,9 +1,10 @@
 /**
- * Project Details' bar, its strip and its menu (G5, G7, G8): the header draws the project's
- * description and its archived line and no repository chips, the title block — the title and the
- * line under it — is the press that opens "Edit project", and the strip runs Sessions, Library and
- * Pull requests, opening on Sessions. Edit has left the "…" menu; Usage leads it, then AFK, Pin,
- * Archive and Delete, and the Usage row opens the project's usage as a sheet.
+ * Project Details' bar, its strip, its menu and its first panel (G5, G7, G8): the header draws the
+ * project's description and its archived line and no repository chips, the title block — the title
+ * and the line under it — is the press that opens "Edit project", the strip runs Sessions, Library
+ * and Pull requests, opening on Sessions, and that panel lists this project's own sessions as Code
+ * does. Edit has left the "…" menu; Usage leads it, then AFK, Pin, Archive and Delete, and the Usage
+ * row opens the project's usage as a sheet.
  *
  * Mounted at the route over a seeded device and a faked host, because the claim is the page's own
  * wiring. A sheet's content lives in a portal, so a sheet is read off `document`. Geometry — the
@@ -12,11 +13,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { ProjectPage } from "@/routes/project"
-import { db, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
+import { markRead } from "@/lib/read-marks"
 
 import {
   absent,
@@ -88,9 +90,43 @@ const at = (bot: Profile) => (
     <Routes>
       <Route path="/projects/:profileId/:projectId" element={<ProjectPage />} />
       <Route path="/projects" element={<p>the projects list</p>} />
+      <Route path="/c/:id" element={<LandedChat />} />
     </Routes>
   </MemoryRouter>
 )
+
+/**
+ * The chat a row opens, as the address says it: the session it names, and whether the state Code
+ * hands a session's link came with the press.
+ */
+const LandedChat = () => {
+  const { pathname, state } = useLocation()
+  const code = (state as { code?: boolean } | null)?.code === true
+  return <p data-landed={code ? "code" : "plain"}>{pathname}</p>
+}
+
+/** A session on a project, seeded with its own clock: a started one is what the list draws. */
+const sessionRow = ({
+  id,
+  profileId,
+  projectId,
+  title,
+  hermesSessionId,
+  createdAt,
+  updatedAt,
+}: Pick<
+  Conversation,
+  "id" | "profileId" | "projectId" | "title" | "hermesSessionId" | "createdAt" | "updatedAt"
+>): Conversation => ({
+  id,
+  profileId,
+  projectId,
+  title,
+  hermesSessionId,
+  createdAt,
+  updatedAt,
+  changedAt: updatedAt,
+})
 
 const sheet = () => find('[role="dialog"]')
 const sheetTitle = () => wordsOf(find('[role="dialog"] h2'))
@@ -183,6 +219,119 @@ test("the strip runs Sessions, Library and Pull requests, and a project opens on
       "and the panel drawn is the sessions one, saying what it has",
     )
   })
+})
+
+test("a project opens on Sessions and lists its own sessions as Code does", async () => {
+  const bot = await standUp("rows")
+  // Two sessions of this project's and one of another's, seeded where the case chose them.
+  await db.conversations.clear()
+  await db.conversations.bulkPut([
+    sessionRow({
+      id: "s-rows-wait",
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "The one that waits",
+      hermesSessionId: "h-rows-wait",
+      createdAt: 10,
+      updatedAt: 20,
+    }),
+    sessionRow({
+      id: "s-rows-read",
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "The one read here",
+      hermesSessionId: "h-rows-read",
+      createdAt: 30,
+      updatedAt: 40,
+    }),
+    sessionRow({
+      id: "s-rows-other",
+      profileId: bot.id,
+      projectId: "p_other",
+      title: "Another project's",
+      hermesSessionId: "h-rows-other",
+      createdAt: 10,
+      updatedAt: 20,
+    }),
+  ])
+  // This device read the second at 25 and its activity has moved since: that is the dot's rule.
+  markRead("s-rows-read", 25)
+  // The first waits on a plan, as the host's own `runs/live` says.
+  projectHost({
+    host: "project-page-rows",
+    projects: [project()],
+    features: ["afk"],
+    waiting: { "h-rows-wait": { kind: "plan" } },
+  })
+
+  const rows = () => findAll('[data-slot="session-rows"] li')
+  const rowSaying = (words: string) => rows().find((one) => wordsOf(one).includes(words)) ?? null
+
+  await mount(at(bot), async () => {
+    await until(() => rows().length === 2, "this project's two sessions")
+    const listed = rows().map(wordsOf)
+    assert.ok(
+      listed.some((one) => one.includes("The one that waits")),
+      "the waiting session is listed",
+    )
+    assert.ok(
+      listed.some((one) => one.includes("The one read here")),
+      "and so is the idle one",
+    )
+    assert.ok(
+      !listed.some((one) => one.includes("Another project's")),
+      "another project's session is not",
+    )
+
+    // Each row is Code's own link: the address it opens, the state that says it came from Code.
+    assert.equal(
+      rowSaying("The one that waits")?.querySelector("a")?.getAttribute("href"),
+      "/c/s-rows-wait",
+      "the waiting row opens its own chat",
+    )
+    assert.equal(
+      rowSaying("The one read here")?.querySelector("a")?.getAttribute("href"),
+      "/c/s-rows-read",
+      "and the idle row its own",
+    )
+
+    // The wait's word is the one Code says, and only a row that waits says it.
+    await until(
+      () =>
+        Boolean(rowSaying("The one that waits")?.textContent?.includes("Plan ready for review")),
+      "the wait's word on its row",
+    )
+    assert.ok(
+      !rowSaying("The one read here")?.textContent?.includes("Plan ready for review"),
+      "a row that waits on nothing says no reason",
+    )
+
+    // The dot is the read point's: the one read here has moved since, and the never-read row has no
+    // point for a dot to measure against.
+    assert.ok(
+      Boolean(rowSaying("The one read here")?.querySelector("[data-unread]")),
+      "activity since the mark dots the row",
+    )
+    assert.ok(
+      !rowSaying("The one that waits")?.querySelector("[data-unread]"),
+      "a row no read point reaches wears no dot",
+    )
+  })
+
+  // Each row opens its own chat, with Code's state on the press, as Code's own list does.
+  for (const id of ["s-rows-wait", "s-rows-read"]) {
+    await mount(at(bot), async () => {
+      const link = () => find(`[data-slot="session-rows"] a[href="/c/${id}"]`)
+      await until(() => Boolean(link()), `the row that opens ${id}`)
+      await click(link())
+      await until(() => path() === `/c/${id}`, `the chat of ${id}`)
+      assert.equal(
+        find("[data-landed]")?.getAttribute("data-landed"),
+        "code",
+        "the chat opened with Code's state",
+      )
+    })
+  }
 })
 
 test("the menu holds Usage, AFK, Pin, Archive and Delete, and no Edit", async () => {
