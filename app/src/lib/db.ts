@@ -2402,8 +2402,24 @@ export async function updateProfile(id: string, patch: Partial<Omit<Profile, "id
   // A bot moved to another address or key can't reach the canvases kept under the old one, and nothing
   // would ever prune them: they go, and the next read fills the new connection's rows.
   const after = await db.profiles.get(id)
-  if (before && after && connectionKey(before) !== connectionKey(after))
+  if (before && after && connectionKey(before) !== connectionKey(after)) {
     await forgetCanvases(connectionKey(before), id)
+    // The host's answers — its info and its projects — are keyed by the connection the bot was
+    // reached at, and nothing would ever prune the old one: they go the same way, for the same reason.
+    await forgetHostCache(connectionKey(before), id)
+  }
+}
+
+/**
+ * Drops what this device kept of a connection's host answers, unless another bot still reads them:
+ * `hostCache`'s keys are the connection's, so two bots on one server and key share every row.
+ */
+async function forgetHostCache(key: string, except: string) {
+  const twins = await db.profiles
+    .filter((other) => other.id !== except && connectionKey(other) === key)
+    .count()
+  if (twins) return
+  await db.hostCache.where("key").startsWith(`${key}\n`).delete()
 }
 
 /**
@@ -2493,7 +2509,9 @@ export async function deleteProfile(id: string, { remote = false, last = false }
       await db.dictationStats.delete(key)
       await db.mediaCache.where("key").startsWith(mediaKeyPrefix(profile.baseUrl)).delete()
       await db.speechCache.delete(key)
-      await db.hostCache.where("key").startsWith(`${key}\n`).delete()
+      // The answers this device kept under the connection go with it — unless a twin bot on the same
+      // server and key still reads them, since the rows are the connection's rather than the bot's.
+      await forgetHostCache(key, id)
       // The pages it answered go with it, unless a twin on the same connection is still here.
       await forgetCanvases(key, id)
       // Its requests go with it: every row that names this bot, including the ones a twin on the same

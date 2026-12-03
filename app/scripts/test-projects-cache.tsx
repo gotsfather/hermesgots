@@ -12,7 +12,7 @@ import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { db, deleteProfile, type Conversation, type Profile } from "@/lib/db"
+import { db, deleteProfile, updateProfile, type Conversation, type Profile } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
 import { projectsCacheKey } from "@/lib/projects"
 import { CodePage } from "@/routes/code"
@@ -239,4 +239,50 @@ test("an answer with no list in it keeps the copy this device holds", async () =
       "the kept answer is still the one the host gave, not an empty one",
     )
   })
+})
+
+test("a twin bot leaving keeps the answers its connection's other bot reads", async () => {
+  const server = { baseUrl: "https://twins.example", apiKey: "key-1" }
+  const one = botProfile("twin-one", { id: "bot-twin-1", name: "Twin one", ...server })
+  const two = botProfile("twin-two", { id: "bot-twin-2", name: "Twin two", ...server })
+  await seedDevice([one, two])
+  await keep(one, [project("p-twin", "The project they share")])
+  refuseAll()
+
+  await mount(listScreen(), async () => {
+    await until(() => text().includes("The project they share"), "the shared kept list")
+
+    await act(async () => {
+      await deleteProfile(one.id)
+    })
+    assert.ok(
+      await db.hostCache.get(projectsCacheKey(two)),
+      "the connection's copy stays for the bot still on it",
+    )
+    assert.ok(
+      text().includes("The project they share"),
+      "and the twin's list still draws it",
+    )
+  })
+})
+
+test("a bot moved to another address takes the old connection's answers with it", async () => {
+  const server = { baseUrl: "https://moved.example", apiKey: "key-1" }
+  const mover = botProfile("mover-one", { id: "bot-mover", name: "Mover", ...server })
+  const twin = botProfile("mover-twin", { id: "bot-mover-twin", name: "Twin", ...server })
+  await seedDevice([mover, twin])
+  await keep(mover, [project("p-moved", "The project it leaves behind")])
+  refuseAll()
+
+  // A twin still reads the old connection, so its answers stay.
+  await updateProfile(mover.id, { baseUrl: "https://elsewhere.example" })
+  assert.ok(await db.hostCache.get(projectsCacheKey(twin)), "the twin's answers stay")
+
+  // The last bot to leave the old connection takes them.
+  await updateProfile(twin.id, { baseUrl: "https://elsewhere.example" })
+  assert.equal(
+    await db.hostCache.get(projectsCacheKey(twin)),
+    undefined,
+    "the old connection's answers go with the last bot that read them",
+  )
 })
