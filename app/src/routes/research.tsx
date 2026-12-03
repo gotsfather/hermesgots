@@ -13,6 +13,7 @@ import {
   FileTextIcon,
   HistoryIcon,
   LibraryBigIcon,
+  LinkIcon,
   ListChecksIcon,
   MapPinnedIcon,
   MessageCircleQuestionIcon,
@@ -47,8 +48,8 @@ import { useRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ReadingStats } from "@/components/reading-stats"
-import { ShareMissionSheet } from "@/components/share-mission"
-import { canShare } from "@/lib/mission-shares"
+import { SharedLinksSheet, ShareMissionSheet } from "@/components/share-mission"
+import { canShare, useAccountShares } from "@/lib/mission-shares"
 import {
   Evidence,
   GlossaryCanvas,
@@ -115,7 +116,7 @@ import { tell } from "@/lib/tell"
 import { useNow } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { BackButton } from "@/components/back-button"
-import { PAGE_BODY, COLUMN } from "@/lib/layout"
+import { HEADER_BUTTON, PAGE_BODY, COLUMN } from "@/lib/layout"
 import { saveBlob } from "@/lib/save-file"
 
 const FORMAT_ICONS: Record<OutputFormat, typeof BookOpenTextIcon> = {
@@ -271,13 +272,36 @@ function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
   }
 
   const [query, setQuery] = useState("")
+  const shares = useAccountShares()
+  const [linksOpen, setLinksOpen] = useState(false)
   const now = useNow()
   const shown = missions.filter((m) => matches(m, query))
   const groups = missionGroups(shown, now)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      {!ask && <ChatHeader pinned heading showBot={false} title="Research" />}
+      {!ask && (
+        <ChatHeader
+          pinned
+          heading
+          showBot={false}
+          title="Research"
+          actions={
+            shares && shares.length > 0 ? (
+              <Button
+                variant="outline"
+                size="icon-lg"
+                className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
+                onClick={() => setLinksOpen(true)}
+                aria-label="Shared links"
+              >
+                <LinkIcon />
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+      <SharedLinksSheet open={linksOpen} onOpenChange={setLinksOpen} />
 
       <div
         className={cn(

@@ -1,5 +1,5 @@
 import { Component, useEffect, useState, type ReactNode } from "react"
-import { BookMarkedIcon } from "lucide-react"
+import { BookMarkedIcon, RotateCwIcon } from "lucide-react"
 
 import { Banner } from "@/components/banner"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -170,13 +170,28 @@ export function SharePage({ load = loadShare }: { load?: typeof loadShare }) {
     )
   if (loaded.kind === "failed")
     return (
-      <main className={cn(PAGE_BODY, "flex min-h-dvh flex-col justify-center gap-6 py-8")}>
+      <main
+        className={cn(
+          PAGE_BODY,
+          "flex min-h-dvh flex-col justify-center gap-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]",
+        )}
+      >
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">This share can't be shown</h1>
           <p data-reason className="text-muted-foreground">
             {loaded.reason}
           </p>
         </div>
+        {loaded.retry && (
+          <Button
+            variant="outline"
+            className="h-11 self-start rounded-full"
+            onClick={() => location.reload()}
+          >
+            <RotateCwIcon data-icon="inline-start" />
+            Try again
+          </Button>
+        )}
         <MadeWithGots />
       </main>
     )

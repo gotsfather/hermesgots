@@ -1466,6 +1466,8 @@ export interface MissionShareRow {
   id: string
   missionId: string
   profileId: string
+  /** The mission's title when the link was made, which Research's list of links names it by. */
+  title?: string
   /** The whole link, its key in the fragment. */
   link: string
   deleteToken: string

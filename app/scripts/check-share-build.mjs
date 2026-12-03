@@ -29,8 +29,25 @@ if (!/^\/api\/share\s+https:\/\/\S+\/\.netlify\/functions\/share\s+200$/m.test(r
   fail("/api/share must proxy to the app site's share function")
 if (!/^\/r\/\*\s+\/share\.html\s+200$/m.test(redirects)) fail("/r/* must serve share.html")
 
-const html = readFileSync(join(OUT, "share.html"), "utf8")
-if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html)) fail("share.html carries an inline script")
+// A link names its type for its preview, `/r/<type>/<id>`: each type has a page of its own, served
+// ahead of the catch-all, whose head says what kind of research the link opens and nothing more.
+const TYPES = ["learn", "compare", "verify", "literature", "visit"]
+for (const type of TYPES) {
+  const rule = new RegExp(`^/r/${type}/\\*\\s+/${type}\\.html\\s+200$`, "m")
+  const at = redirects.search(rule)
+  if (at < 0) fail(`/r/${type}/* must serve ${type}.html`)
+  if (at > redirects.search(/^\/r\/\*/m)) fail(`/r/${type}/* must come before /r/*`)
+  if (!existsSync(join(OUT, `previews/${type}.jpg`))) fail(`previews/${type}.jpg is missing`)
+}
+
+for (const page of ["share", ...TYPES]) {
+  const html = readFileSync(join(OUT, `${page}.html`), "utf8")
+  if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html)) fail(`${page}.html carries an inline script`)
+  if (!/<meta property="og:image" content="https:\/\/[^"]+\/previews\/\w+\.jpg" \/>/.test(html))
+    fail(`${page}.html has no preview picture`)
+  if (!/<meta name="robots" content="noindex, nofollow" \/>/.test(html))
+    fail(`${page}.html must not be indexed`)
+}
 
 const FORBIDDEN = ["indexedDB", "Dexie", "netlify-identity", "/.netlify/identity", "gots-sync"]
 const assets = join(OUT, "assets")

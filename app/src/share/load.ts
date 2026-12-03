@@ -5,15 +5,17 @@
  * Every failure is one sentence the page shows.
  */
 import { MAX_SEALED_BYTES, openShare, ShareOpenError } from "@/lib/share-crypto"
-import { readShare, ShareReadError, type SharedMission } from "@/lib/share-format"
+import { readShare, ShareNewerError, ShareReadError, type SharedMission } from "@/lib/share-format"
 
 export type Loaded =
-  { kind: "ready"; shared: SharedMission; expiresAt?: number } | { kind: "failed"; reason: string }
+  | { kind: "ready"; shared: SharedMission; expiresAt?: number }
+  | { kind: "failed"; reason: string; retry?: boolean }
 
 /** How long the page waits for the sealed bytes before it says so. */
 export const FETCH_MS = 20_000
 
-const ID = /^\/r\/([A-Za-z0-9_-]{22})\/?$/
+/** `/r/<id>`, or `/r/<type>/<id>`: the type is only there for a link's preview, and is ignored. */
+const ID = /^\/r\/(?:[a-z]+\/)?([A-Za-z0-9_-]{22})\/?$/
 
 /** The share's id and key out of a page address, or nothing where the link is cut short. */
 export function linkParts(path: string, hash: string) {
@@ -36,22 +38,30 @@ export async function loadShare(
       signal: AbortSignal.timeout(FETCH_MS),
     })
   } catch {
-    return { kind: "failed", reason: "The share couldn't be fetched. Check your connection." }
+    return {
+      kind: "failed",
+      reason: "The share couldn't be fetched. Check your connection.",
+      retry: true,
+    }
   }
   if (response.status === 404)
     return { kind: "failed", reason: "This share has expired or was deleted." }
-  if (!response.ok) return { kind: "failed", reason: "The share couldn't be fetched. Try again." }
+  if (!response.ok)
+    return { kind: "failed", reason: "The share couldn't be fetched. Try again.", retry: true }
   let bytes: Uint8Array
   try {
     bytes = await boundedBytes(response)
-  } catch {
-    return { kind: "failed", reason: "The share couldn't be fetched. Try again." }
+  } catch (error) {
+    if (error instanceof TooLarge) return { kind: "failed", reason: "This share is damaged." }
+    return { kind: "failed", reason: "The share couldn't be fetched. Try again.", retry: true }
   }
   try {
     const shared = readShare(await openShare(bytes, parts.key))
     const expiresAt = Number(response.headers.get("x-gots-expires")) || undefined
     return { kind: "ready", shared, expiresAt }
   } catch (error) {
+    if (error instanceof ShareNewerError)
+      return { kind: "failed", reason: error.message, retry: true }
     if (error instanceof ShareOpenError || error instanceof ShareReadError)
       return { kind: "failed", reason: error.message }
     return { kind: "failed", reason: "This share is damaged." }

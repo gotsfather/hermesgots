@@ -153,6 +153,9 @@ export function shareEnvelope(raw: Raw, options: ShareOptions, now = Date.now())
 /** Why an opened envelope can't be drawn, in words the page shows. */
 export class ShareReadError extends Error {}
 
+/** A share made by a newer Gots than the page reading it: the page catches up, so it can be retried. */
+export class ShareNewerError extends ShareReadError {}
+
 const MAX_NODES = 60_000
 const MAX_DEPTH = 24
 const MAX_TEXT = 20_000
@@ -223,11 +226,15 @@ export interface SharedMission {
 export function readShare(value: unknown): SharedMission {
   if (!isRaw(value)) throw new ShareReadError("This share is damaged.")
   if (typeof value.v === "number" && value.v > SHARE_VERSION)
-    throw new ShareReadError("This share was made by a newer Gots than this page.")
+    throw new ShareNewerError(
+      "This share was made by a newer Gots than this page. The page catches up on its own, so try again later.",
+    )
   if (value.v !== SHARE_VERSION) throw new ShareReadError("This share is damaged.")
   const type = value.type as MissionType
   if (!SHAREABLE.includes(type))
-    throw new ShareReadError("This share is a kind of mission this page can't show.")
+    throw new ShareNewerError(
+      "This share is a kind of mission this page can't show yet. The page catches up on its own, so try again later.",
+    )
   const raw = value.mission
   if (!isRaw(raw) || raw.type !== type) throw new ShareReadError("This share is damaged.")
   bounded(raw)

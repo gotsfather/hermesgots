@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
+
+import { SHARE_PREVIEWS } from "./share-previews/previews.mjs"
 
 /**
  * The share page's build: `share.html` and nothing of the app's, built into `dist-share/` for the
@@ -13,6 +15,42 @@ import { defineConfig, type Plugin } from "vite"
  * proxies `/api/share` to it, so the page's policy can allow connections to itself alone.
  */
 const API = process.env.SHARE_API_ORIGIN ?? "https://app.hermesgots.dev"
+
+/** The share site's own address, which a preview's picture is named by: a crawler wants it whole. */
+const SITE = (process.env.SHARE_SITE_URL ?? "https://share.hermesgots.dev").replace(/\/+$/, "")
+
+/** The types a link's path can name, each with a page of its own whose preview says what it is. */
+const TYPES = Object.keys(SHARE_PREVIEWS).filter((type) => type !== "research")
+
+const escape = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
+
+/**
+ * The page's head with one type's preview in it: its title, description and Open Graph card. The
+ * content behind a link is sealed, so a crawler sees the type its path names and nothing more.
+ */
+export function withPreview(html: string, type: keyof typeof SHARE_PREVIEWS) {
+  const preview = SHARE_PREVIEWS[type]
+  const title = escape(preview.title)
+  const description = escape(preview.description)
+  const tags = [
+    `<meta property="og:type" content="article" />`,
+    `<meta property="og:site_name" content="Gots" />`,
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${description}" />`,
+    `<meta property="og:image" content="${SITE}/previews/${type}.jpg" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="${title}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+  ].join("\n    ")
+  return html
+    .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+    .replace(
+      /<meta name="description" content="[^"]*" \/>/,
+      `<meta name="description" content="${description}" />\n    ${tags}`,
+    )
+}
 
 /** The page's policy: its own scripts and styles, Commons's pictures, and nothing else. */
 export const SHARE_CSP = [
@@ -37,11 +75,18 @@ function netlifyRules(): Plugin {
         fileName: "favicon.png",
         source: readFileSync(path.resolve(import.meta.dirname, "public/favicon.png")),
       })
+      for (const type of Object.keys(SHARE_PREVIEWS))
+        this.emitFile({
+          type: "asset",
+          fileName: `previews/${type}.jpg`,
+          source: readFileSync(path.resolve(import.meta.dirname, `share-previews/${type}.jpg`)),
+        })
       this.emitFile({
         type: "asset",
         fileName: "_redirects",
         source: [
           `/api/share  ${API}/.netlify/functions/share  200`,
+          ...TYPES.map((type) => `/r/${type}/*  /${type}.html  200`),
           "/r/*  /share.html  200",
           "/  https://hermesgots.dev  302",
           "",
@@ -57,11 +102,23 @@ function netlifyRules(): Plugin {
           "  X-Content-Type-Options: nosniff",
           "  X-Robots-Tag: noindex, nofollow",
           "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
+          "/previews/*",
+          "  Cache-Control: public, max-age=86400",
           "/assets/*",
           "  Cache-Control: public, max-age=31536000, immutable",
           "",
         ].join("\n"),
       })
+    },
+    writeBundle(options) {
+      const dir = options.dir ?? "dist-share"
+      const page = readFileSync(path.join(dir, "share.html"), "utf8")
+      writeFileSync(path.join(dir, "share.html"), withPreview(page, "research"))
+      for (const type of TYPES)
+        writeFileSync(
+          path.join(dir, `${type}.html`),
+          withPreview(page, type as keyof typeof SHARE_PREVIEWS),
+        )
     },
   }
 }

@@ -25,6 +25,13 @@ export function expiresLine(expiresAt: number, now = Date.now()) {
   return `Expires in ${days} days`
 }
 
+/**
+ * A share's link. The type rides in the path so the link's preview can say what it is: a preview is
+ * fetched without the fragment, so the path is all a messenger's crawler ever sees.
+ */
+export const shareLink = (type: string, id: string, key: string) =>
+  `${SHARE_SITE}/r/${type}/${id}#${key}`
+
 /** Whether a mission can be shared: delivered, and of a type the share page draws. */
 export const canShare = (mission: Mission) =>
   mission.stage === "delivered" && SHAREABLE.includes(mission.type)
@@ -54,7 +61,8 @@ export async function shareMission(
     id: answer.id,
     missionId: mission.id,
     profileId: mission.profileId,
-    link: `${SHARE_SITE}/r/${answer.id}#${key}`,
+    title: mission.title,
+    link: shareLink(mission.type, answer.id, key),
     deleteToken: answer.deleteToken,
     createdAt: now,
     expiresAt: answer.expiresAt,
@@ -93,13 +101,20 @@ export async function takeDownShares(missionId: string) {
   )
 }
 
+const live = (rows: MissionShareRow[], now = Date.now()) =>
+  rows
+    .filter((row) => !row.deletedAt && row.expiresAt > now)
+    .sort((a, b) => b.createdAt - a.createdAt)
+
 /** The account's live links to one mission, newest first. A lapsed or deleted one is left out. */
 export function useMissionShares(missionId: string) {
-  return useLiveQuery(async () => {
-    const now = Date.now()
-    const rows = await db.missionShares.where("missionId").equals(missionId).toArray()
-    return rows
-      .filter((row) => !row.deletedAt && row.expiresAt > now)
-      .sort((a, b) => b.createdAt - a.createdAt)
-  }, [missionId])
+  return useLiveQuery(
+    async () => live(await db.missionShares.where("missionId").equals(missionId).toArray()),
+    [missionId],
+  )
+}
+
+/** Every live link the account made, to any mission, newest first. */
+export function useAccountShares() {
+  return useLiveQuery(async () => live(await db.missionShares.toArray()), [])
 }
