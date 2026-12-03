@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import Dexie from "dexie"
 import { useLiveQuery } from "dexie-react-hooks"
 
@@ -22,16 +22,22 @@ import {
   TAIL_MS,
 } from "@/lib/freshness"
 import { awaitsStream, useAllLive, useAnyChange } from "@/lib/live"
-import { useAllLiveRuns, useWaiting } from "@/lib/waiting"
+import { useAllLiveRuns, useLiveSubagents, useLiveWaking, useWaiting } from "@/lib/waiting"
 import { usePoll } from "@/lib/poll"
 import { useReadPoint } from "@/lib/read-point"
-import { closedSession, lastActivityAt } from "@/lib/session-work"
+import {
+  closedSession,
+  lastActivityAt,
+  sessionGroup,
+  type LocalTurn,
+  type SessionClaim,
+} from "@/lib/session-work"
 import { newsOf } from "@/lib/sidebar-news"
 import { quietly } from "@/lib/report"
 import { prChecksPending, refreshPrsOf, refreshWorkspaces } from "@/lib/workspace"
 import { cachedTail, needsTailRead, rememberTail } from "@/lib/session-tail"
-import { projectKey } from "@/lib/project-list"
-import type { LocalTurn } from "@/lib/session-work"
+import { projectKey, rowsOf } from "@/lib/project-list"
+import { syncProjects, useProjectsCopy } from "@/lib/projects"
 
 /**
  * The two halves of a project key: the connection it stands on (`connectionKey`), and the project's
@@ -124,6 +130,98 @@ export function useProjectSessions(only?: string, { tails: readTails = true } = 
     (c) => c.draftAt || c.updatedAt > c.createdAt || Boolean(turns[c.id]),
   )
   return { rows: listed.rows, sessions, local: turns, profiles: listed.profiles, now: listed.now }
+}
+
+/**
+ * One row of a session list: the session, the project it belongs to and its key, and where the
+ * session itself stands (`sessionGroup`).
+ */
+export interface SessionRow extends SessionClaim {
+  c: Conversation
+  project?: HermesProject
+  key: string
+}
+
+/**
+ * The rows a session list draws: every listed session's claim — its live run, its wait, its
+ * subagents and its wakes — under the project it belongs to, so two screens compose one row the
+ * same way. `only` narrows the list to one project's key.
+ *
+ * The project map comes with the rows because a row names its project and reads its repositories
+ * off it; it is this device's copy, kept fresh here, so a cold open has its names before a host
+ * answers.
+ */
+export function useSessionRows(only?: string) {
+  const listed = useProjectSessions(only)
+  const live = useAllLiveRuns()
+  const subagents = useLiveSubagents()
+  const wakes = useLiveWaking()
+  const waits = useWaiting()
+  const changes = useAnyChange("projects")
+
+  const sessions = listed?.sessions
+  const profiles = listed?.profiles
+  // Each server once, by the first bot on it, which keeps its projects as the Projects list does.
+  const servers = useMemo(() => {
+    const unique = new Map<string, Profile>()
+    for (const profile of profiles?.values() ?? [])
+      if (profile.apiKey && !unique.has(connectionKey(profile)))
+        unique.set(connectionKey(profile), profile)
+    return unique
+  }, [profiles])
+  // The servers, not the bots: their rows change far more often than which server they're on.
+  const serverList = useMemo(
+    () => [...servers.values()].map(({ baseUrl, apiKey }) => ({ baseUrl, apiKey })),
+    [servers],
+  )
+  const toRead = JSON.stringify(serverList)
+  // What this device kept, read before a host answers, so a cold open has its projects.
+  const lists = useProjectsCopy(serverList)
+  // Read as the screen opens, when a server says its projects changed, and as the page comes back to
+  // the foreground: a server that isn't streaming has no other way to say a project moved.
+  usePoll(
+    () => {
+      void syncProjects(JSON.parse(toRead))
+    },
+    false,
+    [toRead, changes],
+  )
+
+  // One composition of projects for these rows and the Projects list itself, so two bots over one
+  // connection cannot be named by one screen and not the other.
+  const projects = useMemo(() => {
+    const byKey = new Map<string, { profile: Profile; project: HermesProject }>()
+    for (const row of rowsOf([...(profiles?.values() ?? [])], lists))
+      if (row.project.status === "ready")
+        byKey.set(row.key, { profile: row.profile, project: row.project })
+    return byKey
+  }, [profiles, lists])
+
+  const serverWaits = (c: Conversation) => Boolean(waits[c.hermesSessionId])
+  const rows: SessionRow[] = (sessions ?? []).flatMap((c) => {
+    const profile = profiles?.get(c.profileId)
+    if (!profile) return []
+    const key = projectKey(profile, c.projectId!)
+    return [
+      {
+        c,
+        key,
+        project: projects.get(key)?.project,
+        ...sessionGroup(
+          c,
+          live[c.hermesSessionId],
+          {
+            ...listed?.local[c.id],
+            waiting: listed?.local[c.id]?.waiting || serverWaits(c),
+          },
+          subagents[c.hermesSessionId],
+          wakes[c.hermesSessionId],
+        ),
+      },
+    ]
+  })
+
+  return { rows, sessions, profiles, projects, waits, now: listed?.now ?? 0 }
 }
 
 /**
