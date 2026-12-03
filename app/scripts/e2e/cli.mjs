@@ -489,7 +489,8 @@ export const FLOWS = {
   },
   onboarding: {
     script: "e2e/onboarding.mjs",
-    about: "The setup wizard's Join the leaderboard step: on by default, and Continue joins or not",
+    about:
+      "Setup's leaderboard and link steps wear the one frame: a headline, a card saying what the step publishes or promises with the sharing notes inside it, and the dots saying which step this is; the switch is on by default and Continue joins or not",
   },
   "recovery-code": {
     script: "e2e/recovery-code.mjs",

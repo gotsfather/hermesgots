@@ -1,15 +1,21 @@
 /**
- * The words of the first run, one entry per state (ADR 0196): a step's headline, the line under it,
- * and the consequence its nested card states. Every state has an entry, and no step borrows another's
- * words — a card that repeats its own headline, or an eyebrow shared by two steps, is what this fails.
+ * The words of the first run, one entry per state (ADR 0196): every state has one, and no step
+ * borrows another's words.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
 import { SETUP_COPY } from "../src/lib/setup-copy.ts"
 
-/** The six states setup is in, in the order the flow reaches them. */
-const STATES = ["sign-in", "turn-on", "unlock", "recovery-code", "leaderboard", "link"]
+const STATES = [
+  "sign-in",
+  "turn-on",
+  "unlock",
+  "sync-error",
+  "recovery-code",
+  "leaderboard",
+  "link",
+]
 
 const FIELDS = ["title", "support", "eyebrow", "card title", "card body"]
 

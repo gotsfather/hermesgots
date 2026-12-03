@@ -1,11 +1,8 @@
 /**
- * One step of the first run, drawn one way (ADR 0196): a band taken from the character's own art, one
- * headline, one support line, a card nested inside that states what the step does to you, the step's
- * own control, one full-width action, and the dots that say which step this is. A step brings its
- * words and its control; the band, the words' frame, the card and the action are this file's.
+ * One step of the first run, drawn one way (ADR 0196): a step brings its words and its control, and
+ * this file owns the band, the frame around the words, the consequence card and the action.
  *
- * The card's own `overflow-hidden` is what gives the band the card's top radius once the frame is a
- * card. `SetupWaiting` is the same frame with nothing to say yet, which is the gate's first paint.
+ * `md:overflow-hidden` on the card is what makes the band share its top corners.
  */
 import type { ReactNode } from "react"
 
@@ -17,7 +14,7 @@ import type { RefusalHold } from "@/lib/refusal"
 import type { SetupCopy } from "@/lib/setup-copy"
 import { cn } from "@/lib/utils"
 
-/** What every step shares: the page the frame stands on, and the band drawn over it. */
+/** The page the frame stands on, and the band drawn over it. */
 function SetupShell({ character, children }: { character?: string; children: ReactNode }) {
   return (
     // A phone gets the frame edge to edge; from `md` up it is a card centred on the app's background,
@@ -46,14 +43,14 @@ export function SetupStep({
   /** Where this step is in the flow, 1-based, as the dots announce it. */
   step: number
   of?: number
-  /** The character the band is drawn from: the active bot's, which is the reader's own. */
+  /** The bot id the band draws, which is the reader's own. */
   character?: string
-  /** The step's words, its consequence card included, so a step cannot be drawn without them. */
+  /** Required, so a step cannot be drawn without saying what it does to the reader. */
   copy: SetupCopy
   /** A consequence that is a list rather than a sentence — the leaderboard's sharing notes. */
   cardBody?: ReactNode
   /** A refusal the step holds, said above the headline rather than over its control. */
-  hold?: RefusalHold
+  hold?: Pick<RefusalHold, "words" | "dismiss">
   action?: { label: string; icon?: ReactNode; disabled?: boolean; onClick: () => void }
   /** The step's own control, between the consequence card and the action. */
   children?: ReactNode
@@ -110,9 +107,9 @@ export function SetupStep({
 }
 
 /** The gate's first paint: the frame, with a loader where the words go. */
-export function SetupWaiting() {
+export function SetupWaiting({ character }: { character?: string }) {
   return (
-    <SetupShell>
+    <SetupShell character={character}>
       <div className="flex flex-col items-center pt-10 pb-[max(2rem,env(safe-area-inset-bottom))]">
         <Spinner className="size-6" />
       </div>
@@ -121,7 +118,7 @@ export function SetupWaiting() {
 }
 
 /** Where in the flow the reader is: the steps passed and the one they are on, in the app's colour. */
-export function StepDots({ step, of }: { step: number; of: number }) {
+function StepDots({ step, of }: { step: number; of: number }) {
   return (
     <ol className="flex justify-center gap-2" aria-label={`Step ${step} of ${of}`}>
       {Array.from({ length: of }, (_, i) => (

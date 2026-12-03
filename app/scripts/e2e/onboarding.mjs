@@ -1,15 +1,14 @@
-// The setup wizard's leaderboard and link steps, which wear the one frame every step of the first
-// run is drawn in (ADR 0196): a headline, a card stating what the step does to you, and the dots
-// saying which step it is. The leaderboard is on by default, Continue joins the board, and a user
-// who switches it off goes on to link bots without joining.
+// Setup's leaderboard and link steps, which wear the one frame every step of the first run is drawn
+// in (ADR 0196): a headline, a card stating what the step does to you, and the dots saying which
+// step it is. The leaderboard is on by default, Continue joins the board, and a user who switches it
+// off goes on to link bots without joining.
 import { app, assert, pass, signedIn } from "./lib.mjs"
 
 const CARD = '[data-slot="setup-card"]'
 
 /**
- * The frame one step is drawn in: its one headline, and the card that states its consequence. Both
- * are read by what the design guarantees — the step's own words, and the card the frame draws — not
- * by a class a restyle would move.
+ * The frame one step is drawn in: its one headline, and the card that states its consequence. Read
+ * by the step's own words and the frame's own card, never by a class a restyle would move.
  */
 async function frame(page, { heading, eyebrow, sentence }) {
   const title = page.getByRole("heading", { level: 1 })
@@ -27,7 +26,6 @@ async function frame(page, { heading, eyebrow, sentence }) {
   return card
 }
 
-/** Where the reader is in the flow, in the words the dots announce. */
 async function stepDots(page, words) {
   const dots = page.locator('ol[aria-label^="Step "]')
   assert.equal(await dots.count(), 1, "the frame draws one row of dots")
@@ -35,7 +33,7 @@ async function stepDots(page, words) {
 }
 
 async function scenario(name, { width, dark, joinOn }) {
-  // A signed-in user with an unlocked vault, so the wizard is the first thing on screen.
+  // A signed-in user with an unlocked vault, so setup is the first thing on screen.
   const { browser, page, session, joins, errors, shot } = await signedIn({ width, dark })
   try {
     await page.goto(app)
@@ -79,7 +77,7 @@ async function scenario(name, { width, dark, joinOn }) {
     await frame(page, {
       heading: "Link your bots",
       eyebrow: "How a bot arrives",
-      sentence: "It appears once its host answers",
+      sentence: "It lands here once its host is linked",
     })
     await stepDots(page, "Step 4 of 4")
     await shot(`${name}-link`)

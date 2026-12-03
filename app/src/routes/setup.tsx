@@ -1,20 +1,18 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useNavigate } from "react-router"
-import { FingerprintIcon, LogInIcon, TrophyIcon } from "lucide-react"
+import { FingerprintIcon, LogInIcon } from "lucide-react"
 
 import { RecoveryCode, UnlockSync } from "@/components/account-settings"
 import { useCopiedCode } from "@/components/copied-code"
-import { SharingNotes } from "@/components/community-settings"
+import { LeaderboardRow, SharingNotes } from "@/components/community-settings"
 import { LinkBots } from "@/components/link-bots"
 import { SetupStep, SetupWaiting } from "@/components/setup-step"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
-import { Switch } from "@/components/ui/switch"
 import { signIn } from "@/lib/account"
 import { joinCommunity, leaveCommunity, useCommunity } from "@/lib/community"
 import { db, getActiveProfile, getSettings, saveSettings } from "@/lib/db"
-import { SETUP_COPY } from "@/lib/setup-copy"
+import { SETUP_COPY, type SetupState } from "@/lib/setup-copy"
 import {
   needsBotSetup,
   setUpSync,
@@ -65,7 +63,10 @@ export function SetupGate({ children }: { children: ReactNode }) {
   return <SetupPage setup={setup} setSetup={setSetup} />
 }
 
-/** First-run setup: sign in, unlock sync, join the leaderboard, then link a bot from its Hermes host. */
+/**
+ * First-run setup: sign in, turn on or unlock sync, save the recovery code, choose the leaderboard,
+ * then link a bot from its Hermes host.
+ */
 function SetupPage({
   setup,
   setSetup,
@@ -81,8 +82,8 @@ function SetupPage({
   const { copied, noteCopied } = useCopiedCode(setup?.recoveryCode)
   const [reachable, setReachable] = useState(false)
   const onReachable = useCallback((ok: boolean) => setReachable(ok), [])
-  // Setup's own writes — turning sync on, a passkey, the code itself — are answered where the reader
-  // is in the flow, above the step they are on.
+  // Setup's own writes — turning sync on, a passkey, the code itself — are answered by the step the
+  // reader is on, above its headline.
   const refusal = useRefusal("setup")
 
   const { account } = sync
@@ -150,9 +151,7 @@ function SetupPage({
     navigate("/", { replace: true })
   }
 
-  // The gate's first paint and the moment between signing in and knowing what's left are the frame
-  // waiting, not a blank screen with a loader dropped into an older one.
-  if (step === "checking") return <SetupWaiting />
+  if (step === "checking") return <SetupWaiting character={profile?.botId} />
 
   if (step === "sign-in") {
     return (
@@ -170,10 +169,13 @@ function SetupPage({
     )
   }
 
-  // Sync is one step with four faces — the device still finding out, sync off, sync locked, and the
-  // recovery code turning it on issues — and each wears the frame with its own consequence. The step
-  // is the same one throughout, so the dots stay on step 2 whichever face it is showing.
+  // Sync is one step with four faces — still finding out, off, locked, and the recovery code it
+  // issues — and the dots stay on step 2 whichever one it shows. The gate holds the loader while the
+  // device is still finding out, so a reachable `unknown` here is a vault read that failed: that is
+  // said in its own words, with a way to ask again, rather than wearing the turn-on step's.
   if (step === "sync") {
+    const face: SetupState =
+      sync.vault === "missing" ? "turn-on" : sync.vault === "locked" ? "unlock" : "sync-error"
     if (setup) {
       return (
         <SetupStep
@@ -203,23 +205,24 @@ function SetupPage({
       <SetupStep
         step={2}
         character={profile?.botId}
-        copy={sync.vault === "locked" ? SETUP_COPY.unlock : SETUP_COPY["turn-on"]}
+        copy={SETUP_COPY[face]}
         hold={refusal}
         action={
-          sync.vault === "missing"
+          face === "turn-on"
             ? {
                 label: "Turn on sync",
                 icon: <FingerprintIcon data-icon="inline-start" />,
                 disabled: busy,
                 onClick: turnOn,
               }
-            : undefined
+            : face === "sync-error"
+              ? { label: "Try again", disabled: busy, onClick: () => void syncNow() }
+              : undefined
         }
       >
-        {sync.vault === "unknown" && !sync.error && <Spinner className="self-center" />}
-        {sync.vault === "locked" && (
+        {face === "unlock" && (
           <div className="flex flex-col gap-3">
-            <UnlockSync />
+            <UnlockSync wide />
           </div>
         )}
         {sync.error && (
@@ -231,15 +234,12 @@ function SetupPage({
     )
   }
 
-  // The leaderboard is the third step: its switch is the step's own control, and what joining
-  // publishes is the consequence its card states.
   if (step === "community") {
     return (
       <CommunityStep character={profile?.botId} hold={refusal} onDone={() => setLinkStep("link")} />
     )
   }
 
-  // The link step is the last of the four.
   return (
     <SetupStep
       step={4}
@@ -257,8 +257,8 @@ function SetupPage({
  * Joining the leaderboard is on by default, so a new user is counted unless they turn it off here.
  * Settings > Community can still leave it later.
  *
- * The write is the page's, through the hold the page draws: a host that refused said so above the
- * steps, and the step stays where it is rather than advancing over a choice that was never saved.
+ * The write is the page's, through the hold the step draws: a host that refused says so above the
+ * headline, and the step stays where it is rather than advancing over a choice that was never saved.
  */
 function CommunityStep({
   character,
@@ -277,7 +277,8 @@ function CommunityStep({
   const next = async () => {
     setBusy(true)
     const landed = await hold.write("change the leaderboard", async () => {
-      // A read that failed leaves nothing to compare, so the choice is sent as it stands.
+      // Nothing is sent before this device has read its standing (`undefined`); a read that failed
+      // (`null`) is compared as not-joined, so the switch's position is what is sent.
       if (me !== undefined && on !== joined) {
         setMe(on ? await joinCommunity() : await leaveCommunity())
       }
@@ -295,24 +296,13 @@ function CommunityStep({
       hold={hold}
       action={{ label: "Continue", disabled: busy, onClick: next }}
     >
-      <label
-        htmlFor="community-setup"
-        className="flex min-h-14 cursor-pointer items-center gap-4 rounded-3xl bg-card px-5 py-3 text-card-foreground ring-1 ring-foreground/10"
-      >
-        <TrophyIcon className="size-5 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-base">Join the leaderboard</span>
-          {joined && me.login && (
-            <span className="truncate text-sm text-muted-foreground">Shown as @{me.login}</span>
-          )}
-        </span>
-        <Switch
-          id="community-setup"
-          checked={on}
-          disabled={busy}
-          onCheckedChange={(checked) => setOn(checked)}
-        />
-      </label>
+      <LeaderboardRow
+        id="community-setup"
+        checked={on}
+        disabled={busy}
+        shownAs={joined ? me.login : undefined}
+        onCheckedChange={setOn}
+      />
     </SetupStep>
   )
 }

@@ -1,19 +1,18 @@
 /**
- * One frame for every step of the first run (ADR 0196): a band drawn from the character's own art,
- * one headline, one support line, a nested card stating what the step does to you, the step's own
- * control, one full-width action, and the dots that say which step this is. The sign-in step wears
- * it, and the gate's first paint is the same frame with a loader where the words go.
+ * One frame for every step of the first run (ADR 0196), over a step drawn without a browser: the
+ * heading, the consequence card, the action and the dots, and the gate's first paint as the same
+ * frame waiting.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
 import { findBot } from "@/components/bot"
 import { SetupStep, SetupWaiting } from "@/components/setup-step"
-import { SETUP_COPY } from "@/lib/setup-copy"
+import { SETUP_COPY, type SetupState } from "@/lib/setup-copy"
 
 import { click, find, findAll, missing, mount, text, wordsOf } from "./component-kit.tsx"
 
-const copy = SETUP_COPY["sign-in"]!
+const copy = SETUP_COPY["sign-in"]
 const card = copy.card
 const CONSEQUENCE = '[data-slot="setup-card"]'
 const ACTION = "Sign in with GitHub"
@@ -104,14 +103,23 @@ test("the band is drawn from the character the device has, under the character's
   })
 })
 
-test("a refusal the step holds is said above the headline", async () => {
-  const hold = {
-    words: "The host didn't answer.",
-    refuse: () => {},
-    write: async () => true,
-    clear: () => {},
-    dismiss: () => {},
+test("every state's words are the ones the frame draws", async () => {
+  for (const state of Object.keys(SETUP_COPY) as SetupState[]) {
+    const entry = SETUP_COPY[state]
+    await mount(<SetupStep step={1} copy={entry} />, async () => {
+      assert.equal(wordsOf(find("h1")!), entry.title, `${state}: the headline is its own`)
+      assert.ok(text().includes(entry.support), `${state}: its support line is on screen`)
+      assert.deepEqual(
+        [...find(CONSEQUENCE)!.children].map((part) => wordsOf(part)),
+        [entry.card.eyebrow, entry.card.title, entry.card.body],
+        `${state}: the card is its own consequence`,
+      )
+    })
   }
+})
+
+test("a refusal the step holds is said above the headline", async () => {
+  const hold = { words: "The host didn't answer.", dismiss: () => {} }
   await mount(<SetupStep step={1} copy={copy} hold={hold} />, async () => {
     const said = find('[role="alert"]')
     assert.ok(said, "the refusal is on screen")
