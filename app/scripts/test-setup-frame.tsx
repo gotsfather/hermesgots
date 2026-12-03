@@ -13,7 +13,8 @@ import { SETUP_COPY, type SetupState } from "@/lib/setup-copy"
 import { click, find, findAll, missing, mount, text, wordsOf } from "./component-kit.tsx"
 
 const copy = SETUP_COPY["sign-in"]
-const card = copy.card
+const consequential = SETUP_COPY["turn-on"]
+const card = consequential.card
 const CONSEQUENCE = '[data-slot="setup-card"]'
 const ACTION = "Sign in with GitHub"
 
@@ -27,8 +28,8 @@ test("a step draws its headline as the one heading, with the support line under 
   })
 })
 
-test("a step states its consequence in one nested card, from its own words", async () => {
-  await mount(<SetupStep step={1} copy={copy} />, async () => {
+test("a step that states a consequence draws it in one nested card, from its own words", async () => {
+  await mount(<SetupStep step={1} copy={consequential} />, async () => {
     const consequence = find(CONSEQUENCE)
     assert.ok(consequence, "the step draws its consequence card")
     assert.deepEqual(
@@ -39,9 +40,16 @@ test("a step states its consequence in one nested card, from its own words", asy
   })
 })
 
+test("a step with nothing to state says its one fact under the headline and draws no card", async () => {
+  await mount(<SetupStep step={1} copy={copy} />, async () => {
+    assert.ok(missing(CONSEQUENCE), "no card is drawn")
+    assert.ok(text().includes(copy.support), "and its fact is in the support line")
+  })
+})
+
 test("a step whose consequence is a list draws the list under the sentence", async () => {
   const notes = "Never shared: your messages."
-  await mount(<SetupStep step={1} copy={copy} cardBody={<p>{notes}</p>} />, async () => {
+  await mount(<SetupStep step={1} copy={consequential} cardBody={<p>{notes}</p>} />, async () => {
     const consequence = find(CONSEQUENCE)!
     assert.ok(wordsOf(consequence).includes(card.body), "the sentence still stands")
     assert.ok(text().includes(notes), "and the step's own list follows it")
@@ -109,9 +117,13 @@ test("every state's words are the ones the frame draws", async () => {
     await mount(<SetupStep step={1} copy={entry} />, async () => {
       assert.equal(wordsOf(find("h1")!), entry.title, `${state}: the headline is its own`)
       assert.ok(text().includes(entry.support), `${state}: its support line is on screen`)
+      if (!entry.card) {
+        assert.ok(missing(CONSEQUENCE), `${state}: a step with no consequence draws no card`)
+        return
+      }
       assert.deepEqual(
         [...find(CONSEQUENCE)!.children].map((part) => wordsOf(part)),
-        [entry.card.eyebrow, entry.card.title, entry.card.body],
+        [entry.card.eyebrow, entry.card.title, ...(entry.card.body ? [entry.card.body] : [])],
         `${state}: the card is its own consequence`,
       )
     })

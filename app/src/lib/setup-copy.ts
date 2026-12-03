@@ -3,11 +3,15 @@
  * without words and a new state cannot be added without saying what it does to the reader.
  * `scripts/test-setup-copy.mjs` holds the table to that.
  *
- * Every card is a promise about what the app does, so each is checked against the code it describes:
- * signing in proves the account and stores nothing (`account.ts`), sync seals the bots and their keys
- * but not the chat lists, which stay on each bot's host (`sync.ts`), and a passkey exists only where
- * the platform has one, which Android does not (`vault.ts`, ADR 0005). The code that always opens a
- * vault is the recovery code, so that is the one every card names.
+ * One idea per step, said once: either the support line carries it or the card does, never both.
+ * A card is for a consequence a reader could not guess — what leaves the device, what survives losing
+ * it, what a public board publishes — so sign-in, unlock and link have none and say their one fact
+ * under the headline.
+ *
+ * Every promise is checked against the code it describes: signing in proves the account and stores
+ * nothing (`account.ts`), sync seals the bots and their keys but not the chat lists, which stay on
+ * each bot's host (`sync.ts`), and a passkey exists only where the platform has one, which Android
+ * does not (`vault.ts`, ADR 0005).
  */
 export type SetupState =
   | "sign-in"
@@ -21,22 +25,18 @@ export type SetupState =
 export interface SetupCopy {
   title: string
   support: string
-  card: { eyebrow: string; title: string; body: string }
+  /** The consequence, where the step has one worth a card. Its words are the step's own. */
+  card?: { eyebrow: string; title: string; body?: string }
 }
 
 export const SETUP_COPY: Record<SetupState, SetupCopy> = {
   "sign-in": {
     title: "Welcome to Gots",
-    support: "Sign in to get started.",
-    card: {
-      eyebrow: "What signing in does",
-      title: "It proves the account is yours",
-      body: "Nothing is sealed or sent yet. Signing in ties this device to your account, and your bots and chats are held in the vault that comes next — the one your recovery code opens.",
-    },
+    support: "One tap with GitHub, and you're in.",
   },
   "turn-on": {
     title: "Turn on sync",
-    support: "Your bots and keys, sealed here and copied to your account.",
+    support: "Locked here first, then copied to your account.",
     card: {
       eyebrow: "What sync does",
       title: "Sealed on this device, before it leaves",
@@ -45,47 +45,36 @@ export const SETUP_COPY: Record<SetupState, SetupCopy> = {
   },
   unlock: {
     title: "Unlock sync",
-    support: "This device needs the key to open your bots.",
-    card: {
-      eyebrow: "Why it's locked",
-      title: "This device holds no key yet",
-      body: "It is new, or it signed out and cleared what it held. Open it with the recovery code you saved, or with a passkey if you added one here.",
-    },
+    support: "This device doesn't have the key yet.",
   },
   "sync-error": {
     title: "Sync didn't answer",
-    support: "Gots couldn't read your vault on this account.",
+    support: "The vault didn't answer. Nothing is lost.",
     card: {
       eyebrow: "What this means",
       title: "Nothing has been lost",
-      body: "Your vault is still on the server, and nothing here is written until it answers. Check the connection, then try again.",
+      body: "Your vault is still on the server, and nothing here is written until it answers.",
     },
   },
   "recovery-code": {
     title: "Your recovery code",
-    support: "Save it before you go on.",
+    support: "Copy it now. It's the only way back on a new phone.",
     card: {
-      eyebrow: "Why it matters",
-      title: "The only way into your chats on a new device",
-      body: "A passkey, if you add one, unlocks this device alone and goes when the device does. This code opens your chats anywhere, so keep it somewhere that is not this phone.",
+      eyebrow: "About passkeys",
+      title: "A passkey only opens this phone",
+      body: "Lose the phone and the passkey goes with it. The code is the thing that comes back.",
     },
   },
   leaderboard: {
     title: "The leaderboard",
-    support: "Climb the public board with your token counts.",
+    support: "Nobody sees your counts unless you leave this on.",
     card: {
       eyebrow: "What's published",
       title: "Your counts, and nothing you write",
-      body: "Only if you leave the switch on. Turn it off and the board never hears from you.",
     },
   },
   link: {
     title: "Link your bots",
-    support: "A bot is a Hermes host, answering for you.",
-    card: {
-      eyebrow: "How a bot arrives",
-      title: "It lands here once its host is linked",
-      body: "Run the command on the machine that runs Hermes. This screen keeps asking the registry, so the bot lands here on its own.",
-    },
+    support: "Run one command on the machine that runs Hermes.",
   },
 }

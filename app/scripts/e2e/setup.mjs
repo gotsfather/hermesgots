@@ -7,23 +7,28 @@ import { app, assert, pass, signedIn } from "./lib.mjs"
 const CARD = '[data-slot="setup-card"]'
 
 /**
- * The frame one step is drawn in: its one headline, and the card that states its consequence. Read
- * by the step's own words and the frame's own card, never by a class a restyle would move.
+ * The frame one step is drawn in: its one headline, and — where the step states a consequence — the
+ * card that says it. Read by the step's own words and the frame's own card, never by a class a
+ * restyle would move.
  */
-async function frame(page, { heading, eyebrow, sentence }) {
+async function frame(page, { heading, card }) {
   const title = page.getByRole("heading", { level: 1 })
   await title.waitFor({ timeout: 15_000 })
   assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1, "one headline per step")
   assert.equal(await title.innerText(), heading, `${heading}: the step's headline`)
 
-  const card = page.locator(CARD)
-  assert.equal(await card.count(), 1, `${heading}: one consequence card`)
+  const drawn = page.locator(CARD)
+  if (!card) {
+    assert.equal(await drawn.count(), 0, `${heading}: the step states its one fact, and no card`)
+    return undefined
+  }
+  assert.equal(await drawn.count(), 1, `${heading}: one consequence card`)
   // The card's words as the step states them: its eyebrow is drawn in caps, which is the style
   // rather than the claim.
-  const said = await card.textContent()
-  assert.ok(said.includes(eyebrow), `${heading}: the card says what it does, under "${eyebrow}"`)
-  assert.ok(said.includes(sentence), `${heading}: the card states "${sentence}"`)
-  return card
+  const said = await drawn.textContent()
+  assert.ok(said.includes(card.eyebrow), `${heading}: the card says what it does, under "${card.eyebrow}"`)
+  assert.ok(said.includes(card.title), `${heading}: the card states "${card.title}"`)
+  return drawn
 }
 
 async function stepDots(page, words) {
@@ -59,8 +64,7 @@ async function scenario(name, { width, dark, joinOn }) {
     // the card that states the consequence rather than beside it.
     const board = await frame(page, {
       heading: "The leaderboard",
-      eyebrow: "What's published",
-      sentence: "Your counts, and nothing you write",
+      card: { eyebrow: "What's published", title: "Your counts, and nothing you write" },
     })
     assert.equal(
       await board.getByText("Never shared:", { exact: false }).count(),
@@ -73,12 +77,8 @@ async function scenario(name, { width, dark, joinOn }) {
     if (!joinOn) await toggle.click()
     await page.getByRole("button", { name: "Continue" }).click()
 
-    // The link step is the fourth and last, drawn the same way.
-    await frame(page, {
-      heading: "Link your bots",
-      eyebrow: "How a bot arrives",
-      sentence: "It lands here once its host is linked",
-    })
+    // The link step is the fourth and last: its one fact is the command, and it draws no card.
+    await frame(page, { heading: "Link your bots" })
     await stepDots(page, "Step 4 of 4")
     await shot(`${name}-link`)
     assert.deepEqual(joins, joinOn ? ["POST"] : [], `join calls for ${name}`)

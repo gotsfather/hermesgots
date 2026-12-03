@@ -18,13 +18,17 @@ one full-width button. The band, headline, support, nested card and button are o
 component; a step brings its words and its control, and nothing else. Six steps drawn six ways is what
 this replaces.
 
-**The nested card is the consequence, not a preview.** It is the one place a step says what happens to
-you when you press the button — what signing in proves and what it does not yet store, what sync seals
-and where the key stays, why the code is the only way back on a platform without passkeys, what the
-board publishes and what it never shares, how a bot arrives once its host answers. It wears the app's
-own card: `bg-muted`, a hairline ring, the left-aligned eyebrow, title and body the reference draws. The
-reference's near-black panel is not copied, because Gots has one card language and a second dark panel
-would invent another.
+**One idea per step, said once.** A card is for a consequence a reader could not guess — what leaves
+the device, what survives losing it, what a public board publishes — so four steps have one and three
+do not: sign-in, unlock and link say their single fact under the headline instead. A step that states
+its consequence twice, once in the support line and again in a card, is saying neither.
+
+**The nested card is the consequence, not a preview.** Where a step has one, it is the place that says
+what happens to you when you press the button — what sync seals and where the key stays, that a failed
+read lost nothing, what a passkey can and cannot open, what the board publishes and what it never
+shares. It wears the app's own card: `bg-muted`, a hairline ring, the left-aligned eyebrow, title and
+body the reference draws. The reference's near-black panel is not copied, because Gots has one card
+language and a second dark panel would invent another.
 
 **A step that cannot read its facts says so, and offers the read again.** The sync step's guarded
 failure — a vault the device cannot read — is a state of its own with its own words and a Try again,

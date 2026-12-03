@@ -21,8 +21,32 @@ function SetupShell({ character, children }: { character?: string; children: Rea
     // sized to what it holds. `my-auto` centres it without clipping a card taller than the screen.
     <div className="flex h-dvh flex-col overflow-y-auto bg-background md:p-6">
       <div className="flex w-full flex-1 flex-col bg-background md:mx-auto md:my-auto md:max-w-md md:flex-none md:overflow-hidden md:rounded-3xl md:bg-card md:shadow-xl md:ring-1 md:ring-foreground/10">
-        <div className="flex shrink-0 items-center justify-center bg-primary/5 pt-[max(3rem,env(safe-area-inset-top))] pb-10 md:pt-9 md:pb-8 dark:bg-primary/10">
-          <Bot id={character} animate className="size-24" />
+        {/* The band, drawn entirely in index.css — the masks there are the whole trick, and they read
+            better beside the keyframes that move the fields. */}
+        <div className="setup-band">
+          <div className="setup-venue">
+            <i className="setup-field setup-field-a" />
+            <i className="setup-field setup-field-b" />
+            <i className="setup-field setup-field-c" />
+          </div>
+          <div className="setup-floor" />
+          <div className="setup-spill" />
+          <div className="setup-contact" />
+          <span className="setup-character">
+            <Bot id={character} animate className="size-full" />
+          </span>
+          <svg className="setup-grain" aria-hidden="true">
+            <filter id="setup-grain-noise">
+              <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.9"
+                numOctaves="4"
+                stitchTiles="stitch"
+              />
+              <feColorMatrix type="saturate" values="0" />
+            </filter>
+            <rect width="100%" height="100%" filter="url(#setup-grain-noise)" />
+          </svg>
         </div>
         {children}
       </div>
@@ -67,20 +91,24 @@ export function SetupStep({
           </p>
         </div>
 
-        <div
-          data-slot="setup-card"
-          className="rounded-2xl bg-muted p-4 text-left ring-1 ring-foreground/10"
-        >
-          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {copy.card.eyebrow}
-          </p>
-          <p className="mt-1 text-base font-medium">{copy.card.title}</p>
-          {/* A `div`, not a `p`: a step may put a list under the sentence — the leaderboard's notes. */}
-          <div className="mt-1 text-sm text-muted-foreground">
-            {copy.card.body}
-            {cardBody}
+        {copy.card && (
+          <div
+            data-slot="setup-card"
+            className="rounded-2xl bg-muted p-4 text-left ring-1 ring-foreground/10"
+          >
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              {copy.card.eyebrow}
+            </p>
+            <p className="mt-1 text-base font-medium">{copy.card.title}</p>
+            {(copy.card.body || cardBody) && (
+              // A `div`, not a `p`: a step may put a list under the sentence — the leaderboard's notes.
+              <div className="mt-1 text-sm text-muted-foreground">
+                {copy.card.body}
+                {cardBody}
+              </div>
+            )}
           </div>
-        </div>
+        )}
 
         {children}
 
