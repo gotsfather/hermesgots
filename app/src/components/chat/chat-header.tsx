@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { BellOffIcon, MenuIcon } from "lucide-react"
+import { BellOffIcon, FolderKanbanIcon, MenuIcon } from "lucide-react"
 
 import { useOpenDrawer } from "@/components/drawer-context"
 import { Bot } from "@/components/bot"
@@ -29,9 +29,9 @@ export function SidebarButton({ className }: { className?: string }) {
 }
 
 /**
- * Floating header, read from the left: the drawer button (or `leading`), the picture `head` names,
- * then the title with its line under it, both cut with an ellipsis; actions right. The muted mark
- * sits beside the title, in the same middle block.
+ * Floating header, read from the left: the drawer button (or `leading`), the picture `head` names (a
+ * bot's face, or a project's glyph), then the title with its line under it, both cut with an ellipsis;
+ * actions right. The muted mark sits beside the title, in the same middle block.
  * The picture is one 40px box, and only a screen with no list beside it draws one: a list already
  * draws the bot's face, so `head` is the caller's to pass where the bar stands alone, and a caller
  * with a list beside it passes nothing.
@@ -70,10 +70,11 @@ export function ChatHeader({
   title: ReactNode
   /**
    * The picture at the row's start: a bot, with the mood it is drawn in where the caller has one
-   * (sleepy where the host is away). No `head` is a bar with no picture — a bot's list beside the
-   * screen already draws the bot's face.
+   * (sleepy where the host is away), or `"project"` for a project's own bar, which draws the app's
+   * Projects glyph in a muted 40px disc. No `head` is a bar with no picture — a list beside the
+   * screen already draws the face or the project.
    */
-  head?: { botId: string; mood?: BotMood }
+  head?: { botId: string; mood?: BotMood } | "project"
   muted?: boolean
   heading?: boolean
   /** Whether the screen is a lab feature, whose title carries the Labs badge the Bar draws. */
@@ -119,9 +120,18 @@ export function ChatHeader({
         ) : (
           <SidebarButton className="md:hidden" />
         )}
-        {head && (
+        {head === "project" ? (
+          <span
+            data-slot="header-head"
+            data-head="project"
+            aria-hidden
+            className="pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+          >
+            <FolderKanbanIcon className="size-5" />
+          </span>
+        ) : head ? (
           <Bot id={head.botId} animate mood={head.mood} className="pointer-events-auto size-10" />
-        )}
+        ) : null}
         <div
           data-slot="header-middle"
           className="pointer-events-auto flex min-w-0 flex-1 items-center gap-1.5"

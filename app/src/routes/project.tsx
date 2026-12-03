@@ -17,8 +17,8 @@ import { useLocation, useParams } from "react-router"
 import { HOST_WORK_MS, SAFETY_MS } from "@/lib/freshness"
 import { quietly } from "@/lib/report"
 import { AfkPopup, AFK_FEATURE } from "@/components/afk"
+import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { HeaderMenu } from "@/components/header-menu"
 import { PR_GROUPS } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { PrRow } from "@/components/pr-row"
@@ -29,7 +29,6 @@ import { RepoChips } from "@/components/repos"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { stopMessage } from "@/lib/chat"
 import { useProjectSessions, useSessionFollowUps } from "@/lib/code"
@@ -162,62 +161,54 @@ export function ProjectPage() {
 
   const ready = profile && project?.status === "ready"
 
+  // The bar's `…`, in the one order there is: Edit and AFK above, then Pin and Archive, then the
+  // ending under its own rule (G7). AFK is offered only where the plugin can read a project's tasks.
+  const menu = ready && (
+    <BarMenu
+      label="Project options"
+      above={[
+        { id: "edit", label: "Edit", icon: PencilIcon, onSelect: () => setSettingsOpen(true) },
+        ...(afk
+          ? [{ id: "afk", label: "AFK", icon: MoonStarIcon, onSelect: () => setAfkOpen(true) }]
+          : []),
+      ]}
+      marks={[
+        {
+          id: "pin",
+          label: project.pinnedAt ? "Unpin" : "Pin",
+          icon: project.pinnedAt ? PinOffIcon : PinIcon,
+          onSelect: () =>
+            void act(
+              () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
+              "Couldn't pin the project.",
+            ),
+        },
+        {
+          id: "archive",
+          label: project.archived ? "Unarchive" : "Archive",
+          icon: project.archived ? ArchiveRestoreIcon : ArchiveIcon,
+          onSelect: () =>
+            void act(
+              () => updateProject(profile, projectId, { archived: !project.archived }),
+              "Couldn't archive the project.",
+            ),
+        },
+      ]}
+      danger={[
+        { id: "delete", label: "Delete", icon: Trash2Icon, onSelect: () => setDeleting(true) },
+      ]}
+    />
+  )
+
   return (
     <div className={cn(PAGE, "flex min-h-0 flex-1 flex-col")}>
       <ChatHeader
         className="relative pb-2"
         title={project?.name ?? ""}
         subtitle={subtitle}
+        head={beside ? undefined : "project"}
         leading={beside ? null : <BackButton label="Back to Projects" onClick={leave} />}
-        actions={
-          ready && (
-            <HeaderMenu label="Project options">
-              <DropdownMenuItem className="min-h-11" onClick={() => setSettingsOpen(true)}>
-                <PencilIcon />
-                Edit
-              </DropdownMenuItem>
-              {afk && (
-                <DropdownMenuItem className="min-h-11" onClick={() => setAfkOpen(true)}>
-                  <MoonStarIcon />
-                  AFK
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                className="min-h-11"
-                onClick={() =>
-                  void act(
-                    () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
-                    "Couldn't pin the project.",
-                  )
-                }
-              >
-                {project.pinnedAt ? <PinOffIcon /> : <PinIcon />}
-                {project.pinnedAt ? "Unpin" : "Pin"}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="min-h-11"
-                onClick={() =>
-                  void act(
-                    () => updateProject(profile, projectId, { archived: !project.archived }),
-                    "Couldn't archive the project.",
-                  )
-                }
-              >
-                {project.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-                {project.archived ? "Unarchive" : "Archive"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                className="min-h-11"
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2Icon />
-                Delete
-              </DropdownMenuItem>
-            </HeaderMenu>
-          )
-        }
+        actions={menu}
       />
       {project && (project.description || repos.length > 0 || project.archived) && (
         <div className="flex flex-col gap-3 px-4 pb-4">
