@@ -20,10 +20,10 @@ chat already open keeps the words it was started with.
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
-logger = logging.getLogger(__name__)
+from . import prompt_section
+
 
 SECTION = "gots_replies"
 
@@ -44,17 +44,5 @@ def content(_session: Any = None) -> str:
 
 
 def register_section(ctx: Any) -> bool:
-    """Tells a new session's prompt how a reply is written, on a host that takes a section.
-
-    Hermes may predate ``register_system_prompt_section``, or refuse this section, and neither may
-    take a route down with it: a host without it answers False and runs as it did.
-    """
-    register = getattr(ctx, "register_system_prompt_section", None)
-    if not callable(register):
-        return False
-    try:
-        register(SECTION, content, position="after_memory")
-    except Exception:
-        logger.warning("gots: couldn't tell the model how a reply is written", exc_info=True)
-        return False
-    return True
+    """Tells a new session's prompt how a reply is written, on a host that takes a section."""
+    return prompt_section.register(ctx, SECTION, content, "how a reply is written")

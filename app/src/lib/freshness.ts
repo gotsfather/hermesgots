@@ -40,6 +40,8 @@ export const PROMPT_RETRY_MS = 600
 /** A write the host hasn't answered by now is given up on as well: a screen waiting on it (the bot
  * editor's fallback rows grey out with a save) has to come back, answer or not. */
 export const WRITE_TIMEOUT_MS = 15_000
+/** A password manager's CLI is given up to 30 s to unlock on the host, so its request waits past that. */
+export const VAULT_UNLOCK_MS = 45_000
 
 /**
  * How long a host is given to time its own hearing (ADR 0075). It decodes a three-second recording

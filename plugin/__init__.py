@@ -96,6 +96,7 @@ from . import (
     tasks,
     todos,
     usage,
+    vault,
 )
 from .store import current_path, db_path, home_of
 
@@ -685,6 +686,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # gate's Host RPC asks the gateway of the profile this request is for (see store_path); a
         # host that can't name one still answers this read, with the gate asking where it stands.
         rooms_features, seatable = await asyncio.to_thread(rooms.offered, rooms_home())
+        # A password manager unlocked from the app the way the Desktop's Settings unlock one
+        # (vault.py): advertised only where this Hermes has its vault backends.
+        vault_features = await asyncio.to_thread(_advertised, vault.FEATURES)
         return web.json_response(
             {
                 "name": "gots",
@@ -802,6 +806,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # discarded from it — the TUI's `/discard`, which the app otherwise needs the
                     # terminal for.
                     *pending_features,
+                    *vault_features,
                     *answers_features,
                     "dictation",
                     # A bot's dictation log: the durable copy of the words a take landed, with the
@@ -1347,6 +1352,53 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except Exception:
             return _error(web, "Couldn't save this bot's model timeout.", 503)
         return web.json_response(model_timeout.record(held))
+
+    def vault_route(work: Callable[[Dict[str, Any]], Any], answer: Callable[[Any], Dict[str, Any]], failed: str):
+        """One of the vault's routes: the key, this bot's profile, the work off the loop, and an
+        answer in words for every way it can end — a refusal with its code, and anything else as
+        ``failed`` (502), so a broken backend never reads as a wrong master password."""
+
+        async def handler(request: "web.Request") -> "web.Response":
+            denied = unauthorized(request)
+            if denied is not None:
+                return denied
+            body = await json_body(request) if request.method == "POST" else None
+            scope = profile_scope()
+
+            def run() -> Any:
+                with scope():
+                    return work(body or {})
+
+            try:
+                found = await asyncio.to_thread(run)
+            except vault.Refusal as refusal:
+                return _error(web, str(refusal), refusal.status, refusal.code)
+            except Exception:
+                logger.warning(f"gots: {failed[:-1].lower()}", exc_info=True)
+                return _error(web, failed, 502, "vault_failed")
+            finally:
+                # Nothing here keeps the body past the request. Python can't wipe a string, so this
+                # only drops the handler's own reference; the claim is "never stored", not "erased".
+                body = None
+            return web.json_response(answer(found))
+
+        return handler
+
+    get_vault = vault_route(
+        lambda _body: vault.sources(),
+        lambda rows: {"object": "gots.vault", "sources": rows},
+        "Couldn't read this bot's password managers.",
+    )
+    unlock_vault = vault_route(
+        lambda body: vault.unlock(body.get("name"), body.get("password")),
+        lambda unlocked: {"object": "gots.vault_unlock", **unlocked},
+        "Couldn't reach this bot's password manager.",
+    )
+    lock_vault = vault_route(
+        lambda body: vault.lock(body.get("name")),
+        lambda rows: {"object": "gots.vault_lock", "locked": True, "sources": rows},
+        "Couldn't lock this bot's password manager.",
+    )
 
     async def set_openui(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -3235,6 +3287,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/openui", get_openui)
     app.router.add_get(f"{PREFIX}/reminders", get_reminders)
     app.router.add_get(f"{PREFIX}/model-timeout", get_model_timeout)
+    app.router.add_get(f"{PREFIX}/vault", get_vault)
+    app.router.add_post(f"{PREFIX}/vault/unlock", unlock_vault)
+    app.router.add_post(f"{PREFIX}/vault/lock", lock_vault)
     app.router.add_get(f"{PREFIX}/skills", list_skills)
     # The list's writes and one skill's read, in the `skills/{name}` space the list answers for. The
     # word `skills` itself is a static segment above, so it is registered first; no static sibling
@@ -5224,6 +5279,8 @@ def register(ctx) -> None:
     # A reply is read in the app's markdown, and the host's plain-text default is wrong here
     # (replies.py, ADR 0122).
     replies.register_section(ctx)
+    # A locked password manager is unlocked from the app, never through the chat (vault.py).
+    vault.register_section(ctx)
     register_handler = getattr(ctx, "register_platform_handler", None)
     if register_handler is None:
         logger.warning("gots: this Hermes version can't add API server routes; update Hermes")

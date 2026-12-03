@@ -2063,7 +2063,7 @@ async function lookAtTheDisk(req, out, call) {
         type: "function",
         function: {
           name: call.tool,
-          arguments: JSON.stringify({ command: call.label }),
+          arguments: JSON.stringify(call.args ?? { command: call.label }),
         },
       },
     ],
@@ -2100,6 +2100,7 @@ function failedTurn(req, said) {
  * reply, `status` a status line, `tool` a tool's progress, and `approve` asks and resolves to a choice.
  */
 async function playTurn(req, body, last, out) {
+  const fillsLogin = /\bfill my login\b/i.test(last)
   let pieces = 0
   let spoken = ""
   const say = async (text, pace = 25) => {
@@ -2589,6 +2590,8 @@ async function playTurn(req, body, last, out) {
   }
   await writeTodos(0)
 
+  // A turn that fills a login makes only its browser_vault call (below), none of the disk work.
+  if (!fillsLogin) {
   const toolCallId = `call_${randomUUID().slice(0, 8)}`
   out.tool({
     tool: "terminal",
@@ -2887,6 +2890,7 @@ async function playTurn(req, body, last, out) {
       "- `postgres/*.log` — 1.4 GB, the oldest from March\n" +
       "- `app/debug.log.*` — 0.7 GB, left over from the verbose-logging experiment\n\n",
   )
+  }
 
   const attached = [...last.matchAll(/^<attachment name="([^"]*)"/gm)].map((m) => m[1])
   if (attached.length) {
@@ -3175,6 +3179,20 @@ async function playTurn(req, body, last, out) {
     // stood while more words were still coming rather than after them.
     await diagramGate()
     await say(DIAGRAM_OUTRO, 40)
+  } else if (fillsLogin) {
+    await lookAtTheDisk(req, out, {
+      tool: "browser_vault",
+      emoji: "🔐",
+      label: "unlock",
+      args: { action: "unlock" },
+      result: JSON.stringify({
+        success: false,
+        error_type: "unlock_unavailable",
+        error:
+          "Bitwarden is locked and this session cannot prompt for the master password (headless/cron/API).",
+      }),
+    })
+    await say("Bitwarden is locked. Unlock it from the card above, then tell me and I'll sign you in.")
   } else if (/image|chart/i.test(last)) {
     await say(
       "Here's the chart:\n\n" +
@@ -3678,6 +3696,9 @@ const LEGACY_REMINDER_LEVELS = { frequent: "chatty" }
 const reminderLevels = new Map()
 // A bot's model-call timeout, as `model_timeout.py` holds it: whole seconds from 30 to 1800.
 const modelTimeouts = new Map()
+// The profiles whose mock Bitwarden holds a session (vault.py), and the one password it takes.
+const vaultUnlocked = new Set()
+const MASTER_PASSWORD = "correct horse"
 // What the host runs when a turn asks for no model: the one picked for this profile, else the model
 // its endpoint is configured with. The plugin's hook records a call either way, so a chat whose turns
 // were never picked for still has rows to read.
@@ -4500,6 +4521,8 @@ http
           "pending",
           "progress_reminders",
           "model_timeout",
+          // A password manager unlocked from the app, as the Desktop's Settings unlock one (vault.py).
+          "vault_unlock",
           // The Dashboard's General tab, as a plugin that carries it advertises it (general.py).
           "general_page",
           // The bot's API-key providers, each key as the mask the host makes of it
@@ -5243,6 +5266,32 @@ http
         min: 30,
         max: 1800,
       })
+    }
+    if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/vault")) {
+      const key = pluginProfile ?? ""
+      const route = url.pathname.slice("/api/plugins/gots/vault".length)
+      const refuse = (message, code, status = 400) => json(res, status, { error: { message, code } })
+      const manager = (name, display_name, on) => ({ name, display_name, enabled: on, installed: on })
+      const rows = () => [
+        { ...manager("onepassword", "1Password", false), unlocked: false },
+        { ...manager("bitwarden", "Bitwarden", true), unlocked: vaultUnlocked.has(key) },
+      ]
+      if (req.method === "POST" && route === "/unlock") {
+        const { name, password } = await readBody(req)
+        if (name !== "bitwarden")
+          return refuse(`${name || "That"} is not a password manager turned on for this bot.`, "vault_not_enabled")
+        if (!password) return refuse("Type the master password to unlock it.", "vault_password_required")
+        if (password !== MASTER_PASSWORD)
+          return refuse("Bitwarden unlock failed: Invalid master password.", "vault_unlock_failed")
+        vaultUnlocked.add(key)
+        return json(res, 200, { object: "gots.vault_unlock", name, display_name: "Bitwarden", unlocked: true })
+      }
+      if (req.method === "POST" && route === "/lock") {
+        vaultUnlocked.delete(key)
+        return json(res, 200, { object: "gots.vault_lock", locked: true, sources: rows() })
+      }
+      if (req.method === "GET" && route === "") return json(res, 200, { object: "gots.vault", sources: rows() })
+      return refuse(`No route ${url.pathname}`, "not_found", 404)
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/general") {
       // The bot's own General page: the keys this mock's Hermes holds, the defaults behind them, and
