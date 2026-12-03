@@ -549,15 +549,38 @@ export interface RoomEvent {
 }
 
 /** How much a project session may do without asking. */
-export type SessionMode = "accept_edits" | "auto" | "plan"
+export const MODES = ["accept_edits", "auto", "plan"] as const
+
+export type SessionMode = (typeof MODES)[number]
 
 /**
- * A session's mode as the app works with it. An unset mode is Accept edits, Hermes's own behaviour;
- * sessions made before 0.42 stored Theseus as a mode of its own, and those read as Auto.
+ * The mode a session runs in when its record names none: Auto, the mode that grants the agent its
+ * autonomy without a prompt. A screen shows Accept edits in Auto's place where the plugin cannot
+ * answer for it, and an unrecognised mode stays Accept edits; neither is this constant.
  */
-export function sessionMode(mode: SessionMode | "theseus" | undefined): SessionMode {
+export const DEFAULT_MODE: SessionMode = "auto"
+
+/**
+ * A session's mode as the app works with it, from whatever its record holds. An absent mode takes
+ * `DEFAULT_MODE`, Auto, which grants autonomy; a value the app does not recognise is Accept edits,
+ * since an unknown mode must never grant it; sessions made before 0.42 stored Theseus as a mode of
+ * its own, and those read as Auto. This is the raw-record reader: a record may hold what another
+ * plugin version wrote, so a mode the app cannot read is treated as no grant rather than trusted.
+ */
+export function sessionMode(mode: unknown): SessionMode {
   if (mode === "theseus") return "auto"
-  return mode === "auto" || mode === "plan" ? mode : "accept_edits"
+  if (mode === "auto" || mode === "plan") return mode
+  return mode == null ? DEFAULT_MODE : "accept_edits"
+}
+
+/**
+ * The mode a screen shows for a session: the record's mode read the way the app reads it, so a name
+ * older builds wrote shows as Auto and one nothing knows shows as Accept edits, and Auto shows as
+ * Accept edits where nothing answers for it. Screens pass what the record holds; this settles it.
+ */
+export function shownMode(mode: unknown, autoAvailable: boolean): SessionMode {
+  const settled = sessionMode(mode)
+  return settled === "auto" && !autoAvailable ? "accept_edits" : settled
 }
 
 export type PrState = "open" | "draft" | "merged" | "closed"

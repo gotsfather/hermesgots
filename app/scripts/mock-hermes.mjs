@@ -7084,7 +7084,7 @@ http
           record = workspaceRecord(project, {
             sessionId: id,
             slug,
-            mode: mode ?? "accept_edits",
+            mode: mode ?? "auto",
             repos: chosen.map((f) => f.path),
           })
           projectSessions.set(id, record)
