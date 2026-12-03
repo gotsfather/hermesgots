@@ -179,7 +179,7 @@ test(
       assert.equal(store.uploads[0].days, "30")
       const [row] = await db.missionShares.toArray()
       assert.equal(copied[0], row.link)
-      const match = /^https:\/\/share\.hermesgots\.dev\/r\/learn\/([^#]+)#(.+)$/.exec(row.link)
+      const match = /^https:\/\/share\.example\/r\/learn\/([^#]+)#(.+)$/.exec(row.link)
       assert.ok(match, "the link is the share site's, its type in the path and its key after the #")
       assert.equal(row.title, MISSION.title, "the row keeps the title Research's list names it by")
       assert.equal(match[1], row.id)
@@ -256,6 +256,22 @@ test(
       await click(findText("[data-share-mission] button", "Create link"))
       await until(async () => Boolean(find('[data-share-mission] [role="alert"]')), "the failure")
       assert.match(wordsOf(find('[data-share-mission] [role="alert"]')), /didn't answer/)
+      assert.equal(store.uploads.length, 0, "no bytes for a link that can't be built")
+      assert.equal(await db.missionShares.count(), 0)
+    })
+  }),
+)
+
+test(
+  "a deploy built with no address of its own makes no link, rather than production's",
+  atWidth(390, async () => {
+    await seed()
+    const store = world({ published: false })
+    await mount(screen(), async () => {
+      await openShareSheet()
+      await click(findText("[data-share-mission] button", "Create link"))
+      await until(async () => Boolean(find('[data-share-mission] [role="alert"]')), "the failure")
+      assert.match(wordsOf(find('[data-share-mission] [role="alert"]')), /no share site/)
       assert.equal(store.uploads.length, 0, "no bytes for a link that can't be built")
       assert.equal(await db.missionShares.count(), 0)
     })

@@ -12,7 +12,7 @@ name: Deploy App
 # `app/dist` is the exact build the Tests workflow gated, uploaded as an artifact and downloaded again
 # below, so a candidate and a promotion both carry the tested bytes.
 # docs/adr/0003-deploys-are-built-in-github-actions-and-promoted-by-hand.md has the decision.
-# The share page (share.hermesgots.dev) is published by the same promotion, to its own site: it
+# The share page (at the `SHARE_URL` repository variable's address) is published by the same promotion, to its own site: it
 # reads the sealed bytes through the app site's `share` function, so it ships with the production
 # that serves that function and never ahead of it. A merge also stages it: the share site's own
 # `candidate` alias, proxying to the app's candidate, whose shares live in a store of their own.
@@ -152,9 +152,14 @@ jobs:
         if: steps.needs.outputs.ready == 'true'
         env:
           PRODUCTION_APP: ${{ vars.MEMENTO_SITE_URL }}
+          PRODUCTION_SHARE: ${{ vars.SHARE_URL }}
         run: |
           if [ "$SHARE_API_ORIGIN" = "$PRODUCTION_APP" ]; then
             echo "::error::MEMENTO_CANDIDATE_URL is production's app address, so a page built from it would read production's shares."
+            exit 1
+          fi
+          if [ "$VITE_SHARE_URL" = "$PRODUCTION_SHARE" ]; then
+            echo "::error::SHARE_CANDIDATE_URL is production's share address, so staging would deploy over production's page."
             exit 1
           fi
 

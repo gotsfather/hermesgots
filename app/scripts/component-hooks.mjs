@@ -78,6 +78,8 @@ globalThis.__HERMES_ENV__ = {
   BASE_URL: "/",
   VITE_SITE_URL: "",
   VITE_FIREBASE: undefined,
+  // The share site a published deploy links to: a test build is given one, as CI gives the real one.
+  VITE_SHARE_URL: "https://share.example",
 }
 
 // The screens under test draw a sheet only where the viewport is a phone's: jsdom has no layout,

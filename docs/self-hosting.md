@@ -20,7 +20,7 @@ The site and the sync server are the same Netlify deploy: `netlify.toml` at the 
 1. In Netlify, **Add new site → Import an existing project**, pick your fork. The build settings come from `netlify.toml`; leave them alone.
 2. Let the site deploy once. Note its address — everything below uses it.
 
-> **Two ways to deploy.** This is how a fork works with nothing set up. The upstream project instead builds in GitHub Actions and publishes by hand (`.github/workflows/deploy.yml`), with Netlify's own Git builds switched off for its site; that path needs `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` as repository secrets. Staging the share page beside a merge's candidate adds three more: the `NETLIFY_SHARE_SITE_ID` secret names the share page's own site, and the `MEMENTO_CANDIDATE_URL` and `SHARE_CANDIDATE_URL` variables name the app's candidate and that staging page — with either variable unset, a merge stages no share page. Either is fine — pick one and keep it.
+> **Two ways to deploy.** This is how a fork works with nothing set up. The upstream project instead builds in GitHub Actions and publishes by hand (`.github/workflows/deploy.yml`), with Netlify's own Git builds switched off for its site; that path needs `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` as repository secrets. Sharing a mission needs the `SHARE_URL` variable, the share page's own address: the app gates build that page, and it doesn't build without it. Staging the share page beside a merge's candidate adds three more: the `NETLIFY_SHARE_SITE_ID` secret names the share page's own site, and the `MEMENTO_CANDIDATE_URL` and `SHARE_CANDIDATE_URL` variables name the app's candidate and that staging page — with either variable unset, a merge stages no share page. Either is fine — pick one and keep it.
 
 ### Turn on Identity
 
@@ -145,6 +145,7 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
 | `MEMENTO_SITE_URL` | variable | your site's address, passed to the build as `VITE_SITE_URL` (the name predates Gots; it is still what the workflows read) |
 | `FIREBASE_APP_ID`, `FIREBASE_TESTER_GROUPS` | variables | which Firebase app both channels distribute to — a fork that sets this instead of the optional `google-services` secret still distributes — and which group a merge's build reaches (default `testers`, filled in by `android.yml`'s own `env:`) |
 | `FIREBASE_RELEASE_TESTER_GROUPS` | variable | the testers group a release tag's signed APK reaches; the group must already exist in the Firebase project, since CI never creates one, and unset it means a release reaches no testers — the step still runs, and the distribution script says so and exits 0 |
+| `SHARE_URL` | variable | your share page's address — the app links shared missions to it and the share page's build names its pictures by it; the page doesn't build without it |
 | `SENTRY_DSN` | variable | optional, crash reports |
 
 ## 4. Push notifications

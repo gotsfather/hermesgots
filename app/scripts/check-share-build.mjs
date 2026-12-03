@@ -1,4 +1,4 @@
-// The share page is built for share.hermesgots.dev from `vite.share.config.ts`, and it shows a
+// The share page is built for its own site from `vite.share.config.ts`, and it shows a
 // stranger's data, so its build is held to what it promises: its own page and rules are there, its
 // policy allows no other script or connection, and none of its chunks carries the app's storage, its
 // keys or its sign-in — the import-graph test guards the source, this guards what was emitted.
@@ -44,7 +44,8 @@ for (const [name, value] of Object.entries({ ...POLICY, ...directives }))
 if (!/Referrer-Policy: no-referrer/.test(headers)) fail("the page must send no referrer")
 
 const redirects = readFileSync(join(OUT, "_redirects"), "utf8")
-const API = process.env.SHARE_API_ORIGIN ?? "https://app.hermesgots.dev"
+const API = shareSite(process.env.SHARE_API_ORIGIN)
+if (!API) fail("SHARE_API_ORIGIN is not set, so there is no proxy address to hold the build to")
 if (!redirects.split("\n").includes(`/api/share  ${API}/.netlify/functions/share  200`))
   fail(`/api/share must proxy to ${API}'s share function`)
 if (!/^\/r\/\*\s+\/share\.html\s+200$/m.test(redirects)) fail("/r/* must serve share.html")
@@ -53,6 +54,7 @@ const TYPED_PREVIEW_PAGES = Object.keys(SHARE_PREVIEWS)
 // The address the page was built to name itself by, read from the same variable the build read:
 // a staging build that named production's host would ship links and cards to the wrong site.
 const SITE = shareSite(process.env.VITE_SHARE_URL)
+if (!SITE) fail("VITE_SHARE_URL is not set, so there is no address to hold the pictures to")
 for (const type of TYPED_PREVIEW_PAGES) {
   const rule = new RegExp(`^/r/${type}/\\*\\s+/${type}\\.html\\s+200$`, "m")
   const at = redirects.search(rule)

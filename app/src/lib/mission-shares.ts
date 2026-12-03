@@ -20,11 +20,13 @@ async function siteForThisDeploy() {
   const response = await callFunction("GET", functionUrl("share", { route: "site" }))
   if (!response.ok) throw await failure(response)
   const { published } = (await response.json()) as { published?: unknown }
-  return shareSiteFor(
+  const site = shareSiteFor(
     published === true,
     import.meta.env.VITE_SHARE_URL,
     import.meta.env.VITE_SHARE_CANDIDATE_URL,
   )
+  if (!site) throw new Error("This build of Gots has no share site to make a link on.")
+  return site
 }
 
 const DAY_MS = 86_400_000
