@@ -28,7 +28,9 @@ export function SharingNotes() {
           <li key={line}>{line}</li>
         ))}
       </ul>
-      <p>{NEVER}</p>
+      {/* The promise, set off from the list and in the page's own ink: it is the line a reader is
+          deciding on, not one more bullet. */}
+      <p className="border-t border-border pt-3 text-foreground">{NEVER}</p>
     </div>
   )
 }

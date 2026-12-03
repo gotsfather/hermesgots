@@ -11,7 +11,7 @@ import { findBot } from "@/components/bot"
 import { SetupStep, SetupWaiting } from "@/components/setup-step"
 import { SETUP_COPY } from "@/lib/setup-copy"
 
-import { click, find, findAll, mount, text, wordsOf } from "./component-kit.tsx"
+import { click, find, findAll, missing, mount, text, wordsOf } from "./component-kit.tsx"
 
 const copy = SETUP_COPY["sign-in"]!
 const card = copy.card
@@ -127,8 +127,8 @@ test("a refusal the step holds is said above the headline", async () => {
 test("the gate's first paint is the same frame, waiting", async () => {
   await mount(<SetupWaiting />, async () => {
     assert.ok(find('[data-slot="spinner"]'), "a loader stands where the words go")
-    assert.equal(find("h1"), null, "a frame with nothing to say draws no headline")
-    assert.equal(find(CONSEQUENCE), null, "and no consequence card")
-    assert.equal(find('[aria-label^="Step "]'), null, "and no dots")
+    assert.ok(missing("h1"), "a frame with nothing to say draws no headline")
+    assert.ok(missing(CONSEQUENCE), "and no consequence card")
+    assert.ok(missing('[aria-label^="Step "]'), "and no dots")
   })
 })

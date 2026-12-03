@@ -1,6 +1,38 @@
-// The setup wizard's Join the leaderboard step: on by default, Continue joins the board, and a user
+// The setup wizard's leaderboard and link steps, which wear the one frame every step of the first
+// run is drawn in (ADR 0196): a headline, a card stating what the step does to you, and the dots
+// saying which step it is. The leaderboard is on by default, Continue joins the board, and a user
 // who switches it off goes on to link bots without joining.
 import { app, assert, pass, signedIn } from "./lib.mjs"
+
+const CARD = '[data-slot="setup-card"]'
+
+/**
+ * The frame one step is drawn in: its one headline, and the card that states its consequence. Both
+ * are read by what the design guarantees — the step's own words, and the card the frame draws — not
+ * by a class a restyle would move.
+ */
+async function frame(page, { heading, eyebrow, sentence }) {
+  const title = page.getByRole("heading", { level: 1 })
+  await title.waitFor({ timeout: 15_000 })
+  assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1, "one headline per step")
+  assert.equal(await title.innerText(), heading, `${heading}: the step's headline`)
+
+  const card = page.locator(CARD)
+  assert.equal(await card.count(), 1, `${heading}: one consequence card`)
+  // The card's words as the step states them: its eyebrow is drawn in caps, which is the style
+  // rather than the claim.
+  const said = await card.textContent()
+  assert.ok(said.includes(eyebrow), `${heading}: the card says what it does, under "${eyebrow}"`)
+  assert.ok(said.includes(sentence), `${heading}: the card states "${sentence}"`)
+  return card
+}
+
+/** Where the reader is in the flow, in the words the dots announce. */
+async function stepDots(page, words) {
+  const dots = page.locator('ol[aria-label^="Step "]')
+  assert.equal(await dots.count(), 1, "the frame draws one row of dots")
+  assert.equal(await dots.getAttribute("aria-label"), words, "the dots announce the step")
+}
 
 async function scenario(name, { width, dark, joinOn }) {
   // A signed-in user with an unlocked vault, so the wizard is the first thing on screen.
@@ -24,10 +56,32 @@ async function scenario(name, { width, dark, joinOn }) {
     const toggle = page.getByRole("switch")
     await toggle.waitFor({ timeout: 15_000 })
     assert.equal(await toggle.getAttribute("aria-checked"), "true", "the switch starts on")
+
+    // The leaderboard is the third step, and it says what it publishes — the notes included, inside
+    // the card that states the consequence rather than beside it.
+    const board = await frame(page, {
+      heading: "The leaderboard",
+      eyebrow: "What's published",
+      sentence: "Your counts, and nothing you write",
+    })
+    assert.equal(
+      await board.getByText("Never shared:", { exact: false }).count(),
+      1,
+      "the sharing notes stand inside the consequence card",
+    )
+    await stepDots(page, "Step 3 of 4")
     await shot(`${name}-community`)
+
     if (!joinOn) await toggle.click()
     await page.getByRole("button", { name: "Continue" }).click()
-    await page.getByRole("heading", { name: "Link your bots" }).waitFor({ timeout: 15_000 })
+
+    // The link step is the fourth and last, drawn the same way.
+    await frame(page, {
+      heading: "Link your bots",
+      eyebrow: "How a bot arrives",
+      sentence: "It appears once its host answers",
+    })
+    await stepDots(page, "Step 4 of 4")
     await shot(`${name}-link`)
     assert.deepEqual(joins, joinOn ? ["POST"] : [], `join calls for ${name}`)
     assert.deepEqual(errors, [], `page errors for ${name}`)

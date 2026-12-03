@@ -4,12 +4,10 @@ import { useNavigate } from "react-router"
 import { FingerprintIcon, LogInIcon, TrophyIcon } from "lucide-react"
 
 import { RecoveryCode, UnlockSync } from "@/components/account-settings"
-import { Refusal } from "@/components/banner"
 import { useCopiedCode } from "@/components/copied-code"
-import { Bot } from "@/components/bot"
 import { SharingNotes } from "@/components/community-settings"
 import { LinkBots } from "@/components/link-bots"
-import { SetupStep, SetupWaiting, StepDots } from "@/components/setup-step"
+import { SetupStep, SetupWaiting } from "@/components/setup-step"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
@@ -152,8 +150,6 @@ function SetupPage({
     navigate("/", { replace: true })
   }
 
-  const steps: Step[] = ["sign-in", "sync", "community", "link"]
-
   // The gate's first paint and the moment between signing in and knowing what's left are the frame
   // waiting, not a blank screen with a loader dropped into an older one.
   if (step === "checking") return <SetupWaiting />
@@ -235,30 +231,25 @@ function SetupPage({
     )
   }
 
+  // The leaderboard is the third step: its switch is the step's own control, and what joining
+  // publishes is the consequence its card states.
+  if (step === "community") {
+    return (
+      <CommunityStep character={profile?.botId} hold={refusal} onDone={() => setLinkStep("link")} />
+    )
+  }
+
+  // The link step is the last of the four.
   return (
-    <div className="flex h-dvh flex-col overflow-y-auto bg-background">
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <Bot id={profile?.botId} animate className="size-20" />
-          <StepDots step={steps.indexOf(step) + 1} of={steps.length} />
-        </div>
-
-        <Refusal hold={refusal} />
-
-        {step === "community" && (
-          <CommunityStep hold={refusal} onDone={() => setLinkStep("link")} />
-        )}
-
-        {step === "link" && (
-          <Section title="Link your bots">
-            <LinkBots onReachable={onReachable} />
-            <Button size="lg" className="h-11" disabled={!reachable} onClick={finish}>
-              Start chatting
-            </Button>
-          </Section>
-        )}
-      </div>
-    </div>
+    <SetupStep
+      step={4}
+      character={profile?.botId}
+      copy={SETUP_COPY.link}
+      hold={refusal}
+      action={{ label: "Start chatting", disabled: !reachable, onClick: finish }}
+    >
+      <LinkBots onReachable={onReachable} />
+    </SetupStep>
   )
 }
 
@@ -269,7 +260,15 @@ function SetupPage({
  * The write is the page's, through the hold the page draws: a host that refused said so above the
  * steps, and the step stays where it is rather than advancing over a choice that was never saved.
  */
-function CommunityStep({ hold, onDone }: { hold: RefusalHold; onDone: () => void }) {
+function CommunityStep({
+  character,
+  hold,
+  onDone,
+}: {
+  character?: string
+  hold: RefusalHold
+  onDone: () => void
+}) {
   const { me, setMe } = useCommunity()
   const [on, setOn] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -288,9 +287,13 @@ function CommunityStep({ hold, onDone }: { hold: RefusalHold; onDone: () => void
   }
 
   return (
-    <Section
-      title="Join the leaderboard"
-      description="Climb the public board with your token counts."
+    <SetupStep
+      step={3}
+      character={character}
+      copy={SETUP_COPY.leaderboard}
+      cardBody={<SharingNotes />}
+      hold={hold}
+      action={{ label: "Continue", disabled: busy, onClick: next }}
     >
       <label
         htmlFor="community-setup"
@@ -310,30 +313,6 @@ function CommunityStep({ hold, onDone }: { hold: RefusalHold; onDone: () => void
           onCheckedChange={(checked) => setOn(checked)}
         />
       </label>
-      <SharingNotes />
-      <Button size="lg" className="h-11" disabled={busy} onClick={next}>
-        Continue
-      </Button>
-    </Section>
-  )
-}
-
-function Section({
-  title,
-  description,
-  children,
-}: {
-  title: string
-  description?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <section className="flex flex-col gap-5">
-      <div className="space-y-1.5 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
-      </div>
-      {children}
-    </section>
+    </SetupStep>
   )
 }
