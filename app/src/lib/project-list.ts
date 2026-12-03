@@ -10,9 +10,9 @@
  */
 import type { Profile } from "./db.ts"
 import type { HermesProject, HermesProjectFolder } from "./hermes.ts"
-import { botLabels, labelOf } from "./bot-name.ts"
+import { labelOf } from "./bot-name.ts"
 import { keptBy } from "./chat-list.ts"
-import { connectionKey } from "./connection.ts"
+import { connectionKey, hostTargets } from "./connection.ts"
 import { filterByFuzzy } from "./fuzzy.ts"
 
 /** A project by its server and id: bots on one server share its projects. */
@@ -30,12 +30,6 @@ export interface ProjectRow {
   profile: Profile
   project: HermesProject
   at: number
-  /**
-   * What this device calls the project's bot (ADR 0149). A project's row draws no bot name, as a
-   * chat's row doesn't (ADR 0182), so the label is the one word a search has to find a project's bot
-   * by — the same field a chat's row carries for the same reason (`chat-rows.ts`).
-   */
-  botLabel: string
 }
 
 function foldersOn(project: HermesProject) {
@@ -51,30 +45,22 @@ export function reposOf(project: HermesProject) {
 
 /**
  * Every answered connection's projects as rows: bots that share a server see the same projects, so the
- * first bot of a connection keeps them and a twin bot adds nothing. Each row is labelled with its bot
- * here, where the rows are composed and a peer set is in hand — a label read against the projects of
- * one connection could name a bot another way than the pickers do.
+ * first bot of a connection keeps them and a twin bot adds nothing — `hostTargets`' rule, asked here
+ * so this list and every screen that merges one across bots cannot disagree about who a twin is.
  */
 export function rowsOf(
   profiles: readonly Profile[],
   lists: ReadonlyMap<string, HermesProject[]>,
 ): ProjectRow[] {
-  const labels = botLabels([...profiles])
   const rows = new Map<string, ProjectRow>()
-  const answered = new Set<string>()
-  for (const profile of profiles) {
-    if (profile.disabled) continue
-    const connection = connectionKey(profile)
-    if (answered.has(connection)) continue
-    answered.add(connection)
-    for (const project of lists.get(connection) ?? []) {
+  for (const profile of hostTargets(profiles.filter((bot) => !bot.disabled))) {
+    for (const project of lists.get(connectionKey(profile)) ?? []) {
       const key = projectKey(profile, project.id)
       rows.set(key, {
         key,
         profile,
         project,
         at: project.lastActiveAt ?? project.createdAt,
-        botLabel: labelOf(labels, profile),
       })
     }
   }
@@ -130,22 +116,35 @@ export function emptyProjects(filter: ProjectFilter) {
 
 /**
  * A row's words, as the search reads them: the project's name, its description, the repos its own line
- * names — the git ones, else every folder — and the bot's label, which the row draws nowhere and so is
- * the only way to find a project by the bot that holds it (`chat-rows.ts` says the same of a chat).
+ * names — the git ones, else every folder — and, where the screen drew a map of them, the bot's label,
+ * which the row says nowhere and so is the only way to find a project by the bot that holds it
+ * (`chat-rows.ts` says the same of a chat).
  */
-function wordsIn(row: ProjectRow) {
+function wordsIn(row: ProjectRow, labels: Map<string, string> | undefined) {
   const { folders } = foldersOn(row.project)
-  return [row.project.name, row.project.description ?? "", ...folders.map(folderName), row.botLabel]
+  return [
+    row.project.name,
+    row.project.description ?? "",
+    ...folders.map(folderName),
+    labels ? labelOf(labels, row.profile) : undefined,
+  ]
 }
 
 /**
  * The band narrowed by the reader's words (G1), in the band's own order: `filterByFuzzy` over what each
- * row says — its name, its description, its repos and its bot — so a project is found by any of them.
+ * row says — its name, its description, its repos and, where `labels` is passed, its bot — so a project
+ * is found by any of them. A caller with no labels to hand searches the project's own facts only,
+ * which is what a row composed without a peer set can honestly be found by.
+ *
  * It narrows the band it is handed and never re-orders it: the screen has already put it in order, and
  * the ranks `filterByFuzzy` answers with are folded back onto that one (ADR 0097's matcher, this
  * list's rule).
  */
-export function projectList(rows: readonly ProjectRow[], query: string) {
-  const kept = new Set(filterByFuzzy(rows, query, wordsIn))
+export function projectList(
+  rows: readonly ProjectRow[],
+  query: string,
+  labels?: Map<string, string>,
+) {
+  const kept = new Set(filterByFuzzy(rows, query, (row) => wordsIn(row, labels)))
   return rows.filter((row) => kept.has(row))
 }

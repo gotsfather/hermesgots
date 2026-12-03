@@ -22,8 +22,11 @@ export const hostKey = (server: { baseUrl: string }) => {
 /**
  * The bots whose lists are read once each: two bots on one server and profile share one list, so the
  * first of them keeps it. Every screen that merges a list across bots reads this, not the raw list.
+ *
+ * Synchronous, since the dedupe reads only what it was handed: a caller that goes on to read a host
+ * awaits its own read, and one that awaited this awaits a value, which is harmless.
  */
-export const hostTargets = async <T extends { baseUrl: string; apiKey?: string }>(profiles: T[]) => {
+export const hostTargets = <T extends { baseUrl: string; apiKey?: string }>(profiles: T[]) => {
   const seen = new Set<string>()
   return profiles.filter((profile) => {
     const key = connectionKey({ baseUrl: profile.baseUrl, apiKey: profile.apiKey ?? "" })

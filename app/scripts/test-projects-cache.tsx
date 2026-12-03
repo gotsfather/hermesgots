@@ -137,6 +137,36 @@ test("a bot that leaves takes its copy with it", async () => {
   })
 })
 
+test("a bot re-added on a connection this device held opens on the host, not the memory", async () => {
+  const back = botProfile("projects-back", { id: "bot-back", name: "Back" })
+  await seedDevice([back])
+  await keep(back, [project("p-back", "The remembered project")])
+  refuseAll()
+
+  await mount(listScreen(), async () => {
+    await until(() => text().includes("The remembered project"), "the kept project's row")
+    await act(async () => {
+      await deleteProfile(back.id, { last: true })
+    })
+    await until(() => !text().includes("The remembered project"), "the row to go with its bot")
+  })
+
+  // The same bot added again: its kept copy went with the delete, so only a host could answer this
+  // connection now — and the store must not answer instead, from the list it still held for it.
+  await act(async () => {
+    await db.profiles.put(back)
+  })
+  await mount(listScreen(), async () => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    assert.ok(
+      !text().includes("The remembered project"),
+      "the list it left is not drawn for the bot that came back",
+    )
+  })
+})
+
 test("a project's page draws the kept project with the host away", async () => {
   const bot = botProfile("projects-page", { id: "bot-page", name: "Pager" })
   const NAME = "The page's kept project"

@@ -20,7 +20,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { startBlocked, useCloseReports, useProjectSessions, useSessionFollowUps } from "@/lib/code"
-import { connectionKey } from "@/lib/connection"
+import { CODE_PATH } from "@/lib/chat-layout"
+import { connectionKey, hostTargets } from "@/lib/connection"
 import { createConversation, saveChatFilter, type Conversation, type Profile } from "@/lib/db"
 import { useDraft } from "@/lib/drafts"
 import { formatDate, formatRelative } from "@/lib/format"
@@ -62,7 +63,6 @@ import { cn } from "@/lib/utils"
 
 const DAY_MS = 86_400_000
 const LAST_PROJECT = "gots:last-session-project"
-const CODE_PATH = "/code"
 
 /** Asks the list to open the New session sheet, from the empty pane beside it. */
 const newSessionAsked = createSignal()
@@ -187,21 +187,20 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   // A close asked for on any device is told here when it ends, whether or not this screen asked.
   useCloseReports()
 
-  // Each server once, by the first bot on it, which keeps its projects as the Projects list does.
-  const servers = useMemo(() => {
-    const unique = new Map<string, Profile>()
-    for (const profile of profiles?.values() ?? [])
-      if (profile.apiKey && !unique.has(connectionKey(profile)))
-        unique.set(connectionKey(profile), profile)
-    return unique
-  }, [profiles])
+  // Each server once, by the first bot on it — `hostTargets`, the rule the Projects list reads too, so
+  // a twin bot keeps one list on both screens.
+  const servers = useMemo(
+    () =>
+      hostTargets([...(profiles?.values() ?? [])].filter((profile) => profile.apiKey)).map(
+        ({ baseUrl, apiKey }) => ({ baseUrl, apiKey }),
+      ),
+    [profiles],
+  )
   // The chips draw the same copy the Projects list keeps, so a cold open has them before a host
   // answers.
-  const lists = useProjectsCopy([...servers.values()])
+  const lists = useProjectsCopy(servers)
   // The servers, not the bots: their rows change far more often than which server they're on.
-  const toRead = JSON.stringify(
-    [...servers.values()].map(({ baseUrl, apiKey }) => ({ baseUrl, apiKey })),
-  )
+  const toRead = JSON.stringify(servers)
   // Read as the screen opens, when a server says its projects changed, and as the page comes back to
   // the foreground: a server that isn't streaming has no other way to say a project moved.
   usePoll(

@@ -12,10 +12,11 @@ import { ProjectRowItem } from "@/components/project-row"
 import { SearchField } from "@/components/search-field"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { connectionKey } from "@/lib/connection"
+import { botLabels } from "@/lib/bot-name"
+import { PROJECTS_PATH } from "@/lib/chat-layout"
+import { connectionKey, hostTargets } from "@/lib/connection"
 import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
 import { usePluginFeatureByServer } from "@/lib/features"
-import type { HermesConfig } from "@/lib/hermes"
 import { PAGE_BODY } from "@/lib/layout"
 import { useAllLive, useAnyChange } from "@/lib/live"
 import { useXLarge } from "@/lib/media"
@@ -35,8 +36,6 @@ import { createSignal, createStore } from "@/lib/store"
 import { tell } from "@/lib/tell"
 import { useChatFilter } from "@/lib/use-chat-filter"
 import { cn } from "@/lib/utils"
-
-const PROJECTS_PATH = "/projects"
 
 /** How long a wait runs before it is drawn as Loading: a kept list lands in a frame or two. */
 const LOADING_MS = 150
@@ -90,16 +89,20 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     .map((profile) => [profile.id, profile.name, profile.botId, connectionKey(profile)].join("\n"))
     .join("\n\n")
 
-  // One server per connection, from the first enabled bot on it: a twin bot reads the same list.
-  const servers = useMemo(() => {
-    const unique = new Map<string, HermesConfig>()
-    for (const profile of profiles ?? [])
-      if (profile.apiKey && !unique.has(connectionKey(profile)))
-        unique.set(connectionKey(profile), { baseUrl: profile.baseUrl, apiKey: profile.apiKey })
-    return [...unique.values()]
+  // One server per connection, from the first enabled bot on it — `hostTargets`, the one rule for who a
+  // twin is: a twin bot reads the same list.
+  const servers = useMemo(
+    () =>
+      hostTargets((profiles ?? []).filter((profile) => profile.apiKey)).map(
+        ({ baseUrl, apiKey }) => ({
+          baseUrl,
+          apiKey,
+        }),
+      ),
     // `profiles` is read here, but `connectionsKey` is what it is read for.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connectionsKey])
+    [connectionsKey],
+  )
 
   const lists = useProjectsCopy(servers)
   // A list this device holds for one of this screen's own connections is an answer already; one
@@ -120,10 +123,18 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [profilesKey, lists],
   )
+  // The labels the search reads a project by its bot with: a project's row draws no bot name (ADR
+  // 0182), so the word a project is found by only exists where the screen hands the map over — built on
+  // the fields a label reads, since a sync rewriting a profile row is no change to what it is called.
+  const labels = useMemo(
+    () => botLabels(profiles ?? []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profilesKey],
+  )
   // One flat band, narrowed by the pill first and then by the words: the pill's rows are what a search
   // finds in, so a word can never reach a project the reader put away.
   const kept = filterProjectRows(all, filter)
-  const shown = projectList(kept, query)
+  const shown = projectList(kept, query, labels)
   // Show all is the one press that undoes both narrowings: the words and the pill, so a miss never
   // leaves the reader one press from the rows the words hid.
   const showAll = () => {

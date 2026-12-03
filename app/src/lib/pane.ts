@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { matchPath, useLocation } from "react-router"
 
 import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
-import { CHATS_PATH, listPathOf, useChatLayout } from "@/lib/chat-layout"
+import { CHATS_PATH, CODE_PATH, listPathOf, PROJECTS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
 import { db } from "@/lib/db"
 import { listsAsChat } from "@/lib/lists-as-chat"
@@ -55,8 +55,8 @@ export function useProjectsPane(): FeaturePane | undefined {
   const split = useSplit()
   const { pathname } = useLocation()
   if (!split) return undefined
-  if (matchPath("/projects", pathname)) return { open: true }
-  const project = matchPath("/projects/:profileId/:projectId", pathname)?.params
+  if (matchPath(PROJECTS_PATH, pathname)) return { open: true }
+  const project = matchPath(`${PROJECTS_PATH}/:profileId/:projectId`, pathname)?.params
   return project ? { open: true, selected: `${project.profileId}/${project.projectId}` } : undefined
 }
 
@@ -75,7 +75,7 @@ export function useCodePane(): FeaturePane | undefined {
     [chat],
   )
   if (!split) return undefined
-  if (matchPath("/code", pathname)) return { open: true }
+  if (matchPath(CODE_PATH, pathname)) return { open: true }
   if (!chat) return undefined
   const found = read?.chat === chat ? read.found : undefined
   const hint = Boolean((state as { code?: boolean } | null)?.code)

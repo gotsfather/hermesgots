@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react"
 
 import { connectionKey } from "@/lib/connection"
+import { listEnabledProfiles } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { cachedHost, keepHost } from "@/lib/host-cache"
 import { listProjects, type HermesConfig, type HermesProject } from "@/lib/hermes"
@@ -100,11 +101,29 @@ async function hydrate(servers: HermesConfig[]) {
   notify()
 }
 
+/**
+ * Drops every connection this device's enabled bots no longer name. The store never forgets a key by
+ * itself, and `deleteProfile` has already taken the kept copy, so a bot re-added on the same
+ * connection would otherwise open on the list it left behind while the host's answer was still out.
+ *
+ * The profiles are read rather than the screen's servers: a screen that has not answered yet names
+ * none, and composing with nothing must not empty a store its own bots still hold.
+ */
+async function forgetDeparted() {
+  const named = new Set((await listEnabledProfiles()).map((profile) => connectionKey(profile)))
+  const kept = new Map(lists)
+  for (const key of kept.keys()) if (!named.has(key)) kept.delete(key)
+  if (kept.size === lists.size) return
+  lists = kept
+  notify()
+}
+
 /** Fills the store from what this device kept, once per connection, and answers every list. */
 export function useProjectsCopy(servers: HermesConfig[]) {
   const keys = servers.map((server) => connectionKey(server)).join("\n")
   useEffect(() => {
-    void hydrate(servers)
+    // Hydrated first: what this composition names is kept, and only what it does not name goes.
+    void hydrate(servers).then(forgetDeparted)
     // The connections, not the array a screen happened to build them in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys])
