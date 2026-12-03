@@ -997,7 +997,10 @@ test("the composer carries the chat's model pill, which names the model the chat
   const { host } = await onChatNext("c-pill", {}, { settings: { composerModelPicker: true } })
   await mount(chatScreen("c-pill"), async () => {
     await until(() => Boolean(composerField()), "the composer is drawn")
-    assert.ok(find('button[aria-label^="Model:"]'), "the model pill is in the composer")
+    await until(
+      () => Boolean(find('button[aria-label^="Model:"]')),
+      "the model pill is in the composer",
+    )
     await sendFromComposer("Why is the sky blue?")
     await until(() => host.asked.runs === 1, "the turn was sent")
     await until(
