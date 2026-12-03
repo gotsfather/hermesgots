@@ -62,11 +62,11 @@ export const SETUP_COPY: Record<SetupState, SetupCopy> = {
     card: {
       eyebrow: "About passkeys",
       title: "A passkey only opens this phone",
-      body: "Lose the phone and the passkey goes with it. The code is the thing that comes back.",
+      body: "It stays on the phone it was made on. The code is the only thing that travels.",
     },
   },
   leaderboard: {
-    title: "The leaderboard",
+    title: "Leaderboard",
     support: "Nobody sees your counts unless you leave this on.",
     card: {
       eyebrow: "What's published",

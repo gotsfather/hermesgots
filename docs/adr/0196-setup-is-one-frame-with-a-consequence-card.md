@@ -53,7 +53,7 @@ phone column marooned on a wide page.
 thing that can be wrong on its own: it must be checked against the behaviour it describes (ADR 0005 for
 the recovery code, `SharingNotes` for the board, `LinkBots` for a bot arriving, `account.ts` for what
 signing in does, `sync.ts` for what actually syncs) whenever that behaviour moves. The leaderboard's
-headline changes from "Join the leaderboard" to "The leaderboard", because the switch it turns on
+headline changes from "Join the leaderboard" to "Leaderboard", because the switch it turns on
 already says the first thing and the screen never said which one joins. The unlock step is the one whose
 action is not the frame's own button: its code field's submit is the action, made full-width by the
 control that owns it, and the frame draws no second one. And the frame wraps controls it does not own —

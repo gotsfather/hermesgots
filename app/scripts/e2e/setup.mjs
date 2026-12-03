@@ -63,7 +63,7 @@ async function scenario(name, { width, dark, joinOn }) {
     // The leaderboard is the third step, and it says what it publishes — the notes included, inside
     // the card that states the consequence rather than beside it.
     const board = await frame(page, {
-      heading: "The leaderboard",
+      heading: "Leaderboard",
       card: { eyebrow: "What's published", title: "Your counts, and nothing you write" },
     })
     assert.equal(

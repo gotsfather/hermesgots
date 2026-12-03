@@ -226,7 +226,7 @@ function SetupPage({
           </div>
         )}
         {sync.error && (
-          <p className="text-sm text-destructive" role="alert">
+          <p className="text-center text-sm text-destructive" role="alert">
             {sync.error}
           </p>
         )}
