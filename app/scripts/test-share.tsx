@@ -274,3 +274,22 @@ test("the page opens a sealed share from its link, and says why one can't be ope
     assert.ok(find("[data-cta]"))
   })
 })
+
+test("a share made by a newer Gots offers Try again, and a damaged one does not", async () => {
+  const id = "C".repeat(22)
+  const serve = (bytes: Uint8Array) => (async () => new Response(bytes)) as unknown as typeof fetch
+  const newer = await sealShare({ ...fixture("learn"), v: 2 })
+  const later = await loadShare(`/r/${id}`, `#${newer.key}`, serve(newer.bytes))
+  assert.equal(later.kind === "failed" && later.retry, true)
+  await mount(<SharePage load={() => Promise.resolve(later)} />, async () => {
+    await settle()
+    assert.ok(findText("[data-reason]", "newer Gots"))
+    assert.ok(findText("button", "Try again"))
+  })
+  const damaged = await loadShare(`/r/${id}`, `#${newer.key}`, serve(new Uint8Array(40)))
+  assert.equal(damaged.kind === "failed" && damaged.retry, undefined)
+  await mount(<SharePage load={() => Promise.resolve(damaged)} />, async () => {
+    await settle()
+    assert.ok(!findText("button", "Try again"))
+  })
+})
