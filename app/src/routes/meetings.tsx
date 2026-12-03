@@ -1103,8 +1103,6 @@ function MeetingMenu({ meeting, onRemoved }: { meeting: Meeting; onRemoved: () =
     <>
       <BarMenu
         label="Meeting options"
-        variant="ghost"
-        className="size-11 shrink-0 rounded-full"
         above={
           meeting.notes
             ? [

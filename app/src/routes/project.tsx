@@ -2,12 +2,10 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArchiveIcon,
-  ArchiveRestoreIcon,
   ChevronUpIcon,
+  FolderKanbanIcon,
   MoonStarIcon,
   PencilIcon,
-  PinIcon,
-  PinOffIcon,
   RotateCcwIcon,
   Trash2Icon,
   TriangleAlertIcon,
@@ -17,7 +15,7 @@ import { useLocation, useParams } from "react-router"
 import { HOST_WORK_MS, SAFETY_MS } from "@/lib/freshness"
 import { quietly } from "@/lib/report"
 import { AfkPopup, AFK_FEATURE } from "@/components/afk"
-import { BarMenu } from "@/components/chat/bar-menu"
+import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { PR_GROUPS } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
@@ -173,26 +171,18 @@ export function ProjectPage() {
           : []),
       ]}
       marks={[
-        {
-          id: "pin",
-          label: project.pinnedAt ? "Unpin" : "Pin",
-          icon: project.pinnedAt ? PinOffIcon : PinIcon,
-          onSelect: () =>
-            void act(
-              () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
-              "Couldn't pin the project.",
-            ),
-        },
-        {
-          id: "archive",
-          label: project.archived ? "Unarchive" : "Archive",
-          icon: project.archived ? ArchiveRestoreIcon : ArchiveIcon,
-          onSelect: () =>
-            void act(
-              () => updateProject(profile, projectId, { archived: !project.archived }),
-              "Couldn't archive the project.",
-            ),
-        },
+        pinItem(Boolean(project.pinnedAt), () =>
+          void act(
+            () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
+            "Couldn't pin the project.",
+          ),
+        ),
+        archiveItem(project.archived, () =>
+          void act(
+            () => updateProject(profile, projectId, { archived: !project.archived }),
+            "Couldn't archive the project.",
+          ),
+        ),
       ]}
       danger={[
         { id: "delete", label: "Delete", icon: Trash2Icon, onSelect: () => setDeleting(true) },
@@ -206,7 +196,17 @@ export function ProjectPage() {
         className="relative pb-2"
         title={project?.name ?? ""}
         subtitle={subtitle}
-        head={beside ? undefined : "project"}
+        head={
+          beside ? undefined : (
+            <span
+              data-head="project"
+              aria-hidden
+              className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
+            >
+              <FolderKanbanIcon className="size-5" />
+            </span>
+          )
+        }
         leading={beside ? null : <BackButton label="Back to Projects" onClick={leave} />}
         actions={menu}
       />

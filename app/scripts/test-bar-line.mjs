@@ -24,8 +24,11 @@ const at = (over) => barLine({ away: false, online: true, ...over })
 
 test("away is the whole line, and the device's own answer is the one it uses", () => {
   const live = { thread: line(WRITING_ACTIVITY), rest: "Online" }
-  assert.deepEqual(at({ away: true, online: true, ...live }), { words: "Host unreachable" })
-  assert.deepEqual(at({ away: true, online: false, ...live }), { words: "You're offline" })
+  assert.deepEqual(at({ away: true, online: true, ...live }), {
+    words: "Host unreachable",
+    away: true,
+  })
+  assert.deepEqual(at({ away: true, online: false, ...live }), { words: "You're offline", away: true })
 })
 
 test("the thread's word is the line while it has words, dressed as the reply's foot dresses it", () => {

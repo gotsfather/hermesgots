@@ -627,10 +627,10 @@ test(
     await seedKeptCopy("canvas-missed-once", KEPT.id, KEPT)
     const reads = serveAfterMisses(1)
     await mount(screen, async () => {
-      await until(() => Boolean(find("[data-canvas-offline]")), "the header to say the bot is away")
+      await until(() => Boolean(find("[data-away]")), "the header to say the bot is away")
       const missed = Date.now()
       const before = reads.length
-      await until(() => !find("[data-canvas-offline]"), "the next read to take the words back", 8_000)
+      await until(() => !find("[data-away]"), "the next read to take the words back", 8_000)
       assert.ok(Date.now() - missed < 8_000, "asked again within seconds, not at the minute's poll")
       assert.equal(reads.length - before, 1, "one more read after the miss, not a burst")
     })
@@ -652,10 +652,10 @@ test(
         serveAfterMisses(2, reads)
         await act(() => refreshCanvas(KEPT.id).catch(() => undefined))
         assert.equal(reads.length, settled + 1, "one read went out")
-        assert.ok(!find("[data-canvas-offline]"), "and one miss is a slow read")
-        await until(() => Boolean(find("[data-canvas-offline]")), "the retry to miss too", 8_000)
+        assert.ok(!find("[data-away]"), "and one miss is a slow read")
+        await until(() => Boolean(find("[data-away]")), "the retry to miss too", 8_000)
         assert.equal(reads.length, settled + 2, "the words come with the second miss")
-        await until(() => !find("[data-canvas-offline]"), "the third read to land", 8_000)
+        await until(() => !find("[data-away]"), "the third read to land", 8_000)
       })
     } finally {
       release()
@@ -683,8 +683,8 @@ test(
       // The copy draws although every request to the host has failed.
       await until(() => drawn().includes("<h1>Tip</h1>"), "the device's copy to draw")
       assert.ok(asked.length > 0, "the host was asked, and answered nothing")
-      await until(() => Boolean(find("[data-canvas-offline]")), "the header to say the bot is away")
-      assert.equal(find("[data-canvas-offline]")!.textContent, awayLine(true, true))
+      await until(() => Boolean(find("[data-away]")), "the header to say the bot is away")
+      assert.equal(find("[data-away]")!.textContent, awayLine(true, true))
 
       // A write with the bot away is kept on this device at once, marked pending: the page's promise
       // is kept and it reads back the document it wrote rather than the one the host last answered.

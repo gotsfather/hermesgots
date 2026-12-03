@@ -10,6 +10,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { Bot } from "@/components/bot"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { find, missing, mount } from "./component-kit.tsx"
 
@@ -32,7 +33,7 @@ test("a chat's header reads left: drawer, picture, title over its status, action
     <ChatHeader
       title="A title long enough to need cutting"
       subtitle="Working"
-      head={{ botId: "bubble" }}
+      head={<Bot id="bubble" />}
       muted
       actions={options}
     />,
@@ -105,7 +106,7 @@ test("a session's bar reads left: back control, picture, title over its line, ac
     <ChatHeader
       title="Give a session a head"
       subtitle="Gots · hermesgots, gots-app +1"
-      head={{ botId: "bubble", mood: "sleepy" }}
+      head={<Bot id="bubble" mood="sleepy" />}
       muted
       leading={back}
       actions={options}

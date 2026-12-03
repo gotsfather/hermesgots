@@ -11,15 +11,11 @@ import {
 } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
   CrosshairIcon,
   FrameIcon,
   ImportIcon,
   LayoutGridIcon,
   PencilIcon,
-  PinIcon,
-  PinOffIcon,
   Trash2Icon,
 } from "lucide-react"
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router"
@@ -39,7 +35,8 @@ import { EmptyPane } from "@/components/empty-pane"
 import { Gated } from "@/components/gated"
 import { Refusal } from "@/components/banner"
 import { CanvasPointsProvider, type CanvasPoints } from "@/components/chat/canvas-points"
-import { BarMenu } from "@/components/chat/bar-menu"
+import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
+import { BarLineNode } from "@/components/chat/bar-line"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { useChatSurface } from "@/components/chat/chat-actions"
 import { BotPicker } from "@/components/chat/bot-picker"
@@ -58,6 +55,7 @@ import { quietly } from "@/lib/report"
 import { useRefusal, useSaidRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { awayLine } from "@/lib/away"
+import { barLine } from "@/lib/bar-line"
 import { hostAnswered } from "@/lib/hermes"
 import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
 import { openCanvas } from "@/lib/canvas-open"
@@ -477,7 +475,7 @@ function ReadingMark() {
 function useAway(away: boolean) {
   const online = useOnline()
   const awayNow = away || !online
-  return { awayNow, words: awayLine(awayNow, online) }
+  return { awayNow, online, words: awayLine(awayNow, online) }
 }
 
 /**
@@ -569,7 +567,8 @@ function useCanvasManagement(id: string, hold: RefusalHold) {
 function CanvasHead({
   canvas,
   profile,
-  awayWords,
+  away,
+  online,
   reading,
   missing,
   optionsOpen,
@@ -578,8 +577,10 @@ function CanvasHead({
 }: {
   canvas: Canvas | undefined
   profile: Profile | undefined
-  /** What a host this device can't reach is said in, from `useAway`. */
-  awayWords: string | undefined
+  /** The host could not be reached: the line is that sentence, and nothing else (G5). */
+  away: boolean
+  /** The device has a network, which is what tells a dead host from a dead device. */
+  online: boolean
   /** Whether a read for this canvas is out, from `useCanvas` or `useCanvasRecord`. */
   reading: boolean
   /** Whether the canvas is one no bot holds, where there is nothing left to read. */
@@ -594,7 +595,28 @@ function CanvasHead({
   const leadsBack = depth() > 0
   // A mark for a read that is genuinely slow: a canvas that is gone has nothing to read, and a bot
   // that is away already says so in its own words.
-  const marked = reading && !missing && !awayWords
+  const marked = reading && !missing && !away
+  const said = profile || hasVersion(canvas) || marked
+  const line = barLine({
+    away,
+    online,
+    rest: said ? (
+      <>
+        {profile && <span className="truncate">{profile.name}</span>}
+        {/* The first version is what makes there be a page, so it is also what the line can name. */}
+        {hasVersion(canvas) ? (
+          <>
+            <span aria-hidden>·</span>
+            <span className="shrink-0">v{canvas?.version}</span>
+          </>
+        ) : null}
+        {/* A read over a page this device's copy already drew is no reason to say the canvas is
+            loading: it is a quiet mark in the line, shown only once the read has been out long
+            enough to mean it. */}
+        {marked ? <ReadingMark /> : null}
+      </>
+    ) : undefined,
+  })
   return (
     <ChatHeader
       className="relative pb-2"
@@ -622,30 +644,19 @@ function CanvasHead({
           "Canvas"
         )
       }
-      // While the host is away the line is the away sentence and nothing else: no bot name, no
-      // version, no reading mark (G5). The span that carries it is the one a reader's live region
-      // and the tests both find, so it stays the same element either way.
+      // The canvas's line is asked of the bar's one rule (ADR 0196): away first, then the name,
+      // version and quiet read mark this screen says when nothing is live. A node, because words
+      // alone cannot carry the three parts; the rule's away arm is still the bar's, not a copy.
       subtitle={
-        awayWords ? (
-          <span role="status" data-canvas-offline className="min-w-0 truncate">
-            {awayWords}
-          </span>
-        ) : (
-          <>
-            {profile && <span className="truncate">{profile.name}</span>}
-            {/* The first version is what makes there be a page, so it is also what the line can name. */}
-            {hasVersion(canvas) ? (
-              <>
-                <span aria-hidden>·</span>
-                <span className="shrink-0">v{canvas?.version}</span>
-              </>
-            ) : null}
-            {/* A read over a page this device's copy already drew is no reason to say the canvas is
-                loading: it is a quiet mark in the line, shown only once the read has been out long
-                enough to mean it. */}
-            {marked ? <ReadingMark /> : null}
-          </>
-        )
+        line ? (
+          <BarLineNode
+            words={line.words}
+            kind={line.kind}
+            node={line.node}
+            away={line.away}
+            seed=""
+          />
+        ) : undefined
       }
       heading
       actions={actions}
@@ -807,7 +818,7 @@ export function CanvasView() {
   useEffect(() => setBackGuard(back()), [back])
   const { canvas, profile, missing, elsewhere, loaded, away, reading } = useCanvas(id)
   useLeftElsewhere(id, canvas, elsewhere)
-  const { awayNow, words: awayWords } = useAway(away)
+  const { awayNow, online } = useAway(away)
   // Whether this bot's host keeps a vault, which is what its options sheet offers the backup switch
   // on: a host from before it writes no notes, and a switch that writes nothing is a promise broken.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
@@ -1113,7 +1124,8 @@ export function CanvasView() {
         <CanvasHead
           canvas={canvas}
           profile={profile}
-          awayWords={awayWords}
+          away={awayNow}
+          online={online}
           reading={reading}
           missing={missing}
           optionsOpen={optionsOpen}
@@ -1233,7 +1245,7 @@ export function CanvasEdit() {
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
   const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
   useLeftElsewhere(id, canvas, elsewhere)
-  const { awayNow, words: awayWords } = useAway(away)
+  const { awayNow, online } = useAway(away)
   // The same read the preview makes: a canvas's options are the same sheet on both screens.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
   const exportable = usePluginFeatureOn(profile, "canvas_transfer")
@@ -1298,7 +1310,8 @@ export function CanvasEdit() {
       <CanvasHead
         canvas={canvas}
         profile={profile}
-        awayWords={awayWords}
+        away={awayNow}
+        online={online}
         reading={reading}
         missing={missing}
         optionsOpen={optionsOpen}
@@ -1325,18 +1338,8 @@ export function CanvasEdit() {
                 label="Canvas options"
                 // The two marks it can wear, then the act that ends it: the menu's one order (G7, G9).
                 marks={[
-                  {
-                    id: "pin",
-                    label: canvas.pinned ? "Unpin" : "Pin",
-                    icon: canvas.pinned ? PinOffIcon : PinIcon,
-                    onSelect: () => mark({ pinned: !canvas.pinned }),
-                  },
-                  {
-                    id: "archive",
-                    label: canvas.archived ? "Unarchive" : "Archive",
-                    icon: canvas.archived ? ArchiveRestoreIcon : ArchiveIcon,
-                    onSelect: () => mark({ archived: !canvas.archived }),
-                  },
+                  pinItem(canvas.pinned, () => mark({ pinned: !canvas.pinned })),
+                  archiveItem(canvas.archived, () => mark({ archived: !canvas.archived })),
                 ]}
                 danger={[
                   {

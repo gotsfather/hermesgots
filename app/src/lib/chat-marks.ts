@@ -14,6 +14,7 @@
  * switch that offers one.
  */
 import { useLiveQuery } from "dexie-react-hooks"
+import { useCallback, useEffect, useRef } from "react"
 
 import { chatRowOf, PIN_LIMIT, pinsOf, type ChatListRow } from "./chat-list"
 import { listingChats, readBotsChats, seatedRoomRows } from "./chat-rows"
@@ -27,7 +28,7 @@ import {
   type Room,
 } from "./db"
 import { hasPluginFeature, hostAnswered, setSessionArchived } from "./hermes"
-import { noteFailure } from "./report"
+import { noteFailure, quietly } from "./report"
 import { readRoomNeeds, useRoomNeeds, type RoomNeedsRow } from "./room"
 import { seatingBots } from "./rooms"
 import { syncChatsOf } from "./sync"
@@ -122,6 +123,45 @@ export async function setArchived(id: string, on: boolean): Promise<boolean> {
     return false
   }
   return true
+}
+
+/**
+ * The Archive press a conversation's surfaces share: one latch while the write is out, one write,
+ * and the step back only once the mark stood — a row that was never put away is no way out of the
+ * conversation (ADR 0154). A chat's `…` and the Edit sheet that keeps a room's or a run's mark both
+ * draw it, so neither can write twice or step back on a refusal.
+ *
+ * `resetWhen` is the sheet's opening, which hands the latch back for the next visit; a menu that
+ * unmounts on its press names none.
+ */
+export function useArchivePress(onArchived?: () => void, resetWhen = false) {
+  const pressed = useRef(false)
+  useEffect(() => {
+    if (resetWhen) pressed.current = false
+  }, [resetWhen])
+  return useCallback(
+    (chat: Pick<Conversation, "id" | "archived">) => {
+      const on = !chat.archived
+      // One press is one write and one step back, even while the menu or sheet stays interactive.
+      if (on) {
+        if (pressed.current) return
+        pressed.current = true
+      }
+      // The mark is written at once and the host's flag asked for behind it (ADR 0159); the step
+      // back waits for the write's answer.
+      void setArchived(chat.id, on)
+        .catch(quietly("Archiving a chat"))
+        .then((stood) => {
+          if (!on) return
+          if (!stood) {
+            pressed.current = false
+            return
+          }
+          onArchived?.()
+        })
+    },
+    [onArchived],
+  )
 }
 
 /**

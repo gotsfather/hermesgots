@@ -700,10 +700,10 @@ test(
     serveCanvases({ version: 3, undos: 0, failAll: true })
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(
-        () => Boolean(find("[data-canvas-offline]")),
+        () => Boolean(find("[data-away]")),
         "the header to say its bot can't be reached",
       )
-      const away = wordsOf(find("[data-canvas-offline]"))
+      const away = wordsOf(find("[data-away]"))
       const control = find("[data-canvas-options-open]")
       assert.equal(away, awayLine(true, true), "the line says the host is unreachable")
       assert.equal(
@@ -1781,8 +1781,8 @@ test(
     // A record-only screen never asks for the page, so the away bot is a list that didn't answer.
     serveCanvases({ version: 3, undos: 0, failList: true })
     await drawCanvas(["/canvas/c2/edit"], async () => {
-      await until(() => Boolean(find("[data-canvas-offline]")), "the header to say its bot is away")
-      assert.equal(find("[data-canvas-offline]")!.textContent, awayLine(true, true))
+      await until(() => Boolean(find("[data-away]")), "the header to say its bot is away")
+      assert.equal(find("[data-away]")!.textContent, awayLine(true, true))
     })
     // Leave the host answering for the rest of the file, which opens c2 on its own page.
     serveCanvases({ version: 3, undos: 0 })

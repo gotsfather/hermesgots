@@ -27,6 +27,7 @@ import {
   findAll,
   json,
   labelled,
+  missing,
   mount,
   seedSettings,
   text,
@@ -338,7 +339,7 @@ test("a project's bar draws its own glyph alone, and no head beside a list", asy
   await atWidth(1440, async () => {
     await mount(projectScreen(bot.id, "p-head"), async () => {
       await until(() => text().includes("The headed project"), "the project beside its list")
-      assert.equal(find('[data-head="project"]'), null, "no head where a list stands beside it")
+      assert.equal(missing('[data-head="project"]'), true, "no head where a list stands beside it")
     })
   })()
 })

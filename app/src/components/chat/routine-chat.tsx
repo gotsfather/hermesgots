@@ -13,6 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { useChatSurface } from "@/components/chat/chat-actions"
+import { Bot } from "@/components/bot"
 import { ChatSettings, ChatTitlePress } from "@/components/chat/chat-settings"
 import { ContextRing, UsageSheet } from "@/components/chat/usage-sheet"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -104,7 +105,9 @@ export function RoutineChat({ id, slot }: { id: string; slot: HoldSlot }) {
             onTitlePress={() => setSettingsOpen(true)}
             subtitle={`Ran ${ranOn(chat.updatedAt)}`}
             // The bot's list beside this run already names the bot with its face.
-            head={lead.besideList ? undefined : { botId: bot.botId }}
+            head={
+              lead.besideList ? undefined : <Bot id={bot.botId} animate className="size-10" />
+            }
             muted={Boolean(chat.muted || bot.muted)}
             actions={actions}
             leading={lead.leading}

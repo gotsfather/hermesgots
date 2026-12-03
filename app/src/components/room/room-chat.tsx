@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { Bot } from "@/components/bot"
-import { DEFAULT_BOT_ID } from "@/components/bots"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { ChatSettings, ChatTitlePress } from "@/components/chat/chat-settings"
 import { Composer } from "@/components/chat/composer"
@@ -164,7 +163,11 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
         subtitle={chat?.room ? roomMembersLine({ ...chat.room, members: live.members }) : undefined}
         // The bot's list beside this room already names the bot with its face; with no answerer
         // read yet, the picture stays the app's default face, as `Bot`'s own fallback had it.
-        head={lead.besideList ? undefined : { botId: answerer?.botId ?? DEFAULT_BOT_ID }}
+        head={
+          lead.besideList ? undefined : (
+            <Bot id={answerer?.botId} animate className="size-10" />
+          )
+        }
         leading={lead.leading}
       />
       <MessageScrollerProvider autoScroll defaultScrollPosition="end">

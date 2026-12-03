@@ -204,6 +204,15 @@ export function useSyncState() {
   return useSyncExternalStore(stateSignal.subscribe, () => state)
 }
 
+/**
+ * One bot's chat-store answer, and nothing else of the sync state: a bar that draws presence asks
+ * for its bot's answer alone, so a pass that changed another bot's does not redraw it (ADR 0196).
+ * A screen with no bot to ask about — a session's bar — passes `undefined` and reads nothing.
+ */
+export function useChatStore(id: string | undefined): ChatStore | undefined {
+  return useSyncExternalStore(stateSignal.subscribe, () => (id ? state.chatStores[id] : undefined))
+}
+
 let remoteVault: { vault: Vault; etag?: string } | null = null
 /** The extractable data key, held in memory only right after an unlock, to add more passkeys. */
 let sessionKey: CryptoKey | undefined

@@ -7,6 +7,7 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
+import { Bot } from "@/components/bot"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Button } from "@/components/ui/button"
 
@@ -30,14 +31,14 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** A conversation: the drawer, the bot's picture, the title over its status, the actions right. */
-export const Chat: Story = { args: { head: { botId: "nova" }, actions: options } }
+export const Chat: Story = { args: { head: <Bot id="nova" animate />, actions: options } }
 
 /** A session: the way back, the bot's picture, the title over its repositories, the actions right. */
 export const Session: Story = {
   args: {
     title: "Add a shared header",
     subtitle: "Gots · hermesgots +1",
-    head: { botId: "nova" },
+    head: <Bot id="nova" animate />,
     leading: back,
     actions: options,
   },

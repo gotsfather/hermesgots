@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { ArchiveIcon, BellOffIcon, GitForkIcon, PinIcon } from "lucide-react"
 
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { ChatDeleteConfirm } from "@/components/chat/delete-chat"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import {
   DestructiveButton,
@@ -13,13 +14,11 @@ import {
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupInput } from "@/components/ui/input-group"
 import { mayArchive, pinSwitchOf } from "@/lib/chat-list"
-import { setArchived, setPinned, usePinsInApp } from "@/lib/chat-marks"
-import { deleteConversation, updateConversation, type Conversation, type Profile } from "@/lib/db"
+import { setPinned, useArchivePress, usePinsInApp } from "@/lib/chat-marks"
+import { updateConversation, type Conversation, type Profile } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
 import { setThreadMuted } from "@/lib/push"
 import { disbandRoomNow, renameRoomTo } from "@/lib/room-writes"
-import { stopMessage } from "@/lib/chat"
-import { quietly } from "@/lib/report"
 import { randomId } from "@/lib/utils"
 
 /**
@@ -159,12 +158,8 @@ export function ChatSettings({
   const roomHost = room && canWrite && answerer ? answerer : undefined
   const [deleting, setDeleting] = useState(false)
   const [disbanding, setDisbanding] = useState(false)
-  /** Whether this sheet's Archive has been pressed, while the sheet stands through its exit. */
-  const pressed = useRef(false)
   // A sheet opened again asks its own question: the latch held the exit window, not the record.
-  useEffect(() => {
-    if (open) pressed.current = false
-  }, [open])
+  const archive = useArchivePress(onArchived, open)
   // One id per opening of each question: a name saved again after a dropped answer is the same
   // rename, and a Disband the same stop, which is the whole of what makes a retry safe (ADR 0123).
   // A question is opened by the sheet it is asked in, so both are let go when that closes and the
@@ -299,31 +294,7 @@ export function ChatSettings({
                   variant="outline"
                   data-chat-archive
                   className="h-11 rounded-full"
-                  onClick={() => {
-                    const on = !chat.archived
-                    // The sheet stays interactive while the write is out, so the archive press
-                    // latches: one press is one write and one step back, and a second tap would
-                    // write the mark twice and step back twice.
-                    if (on) {
-                      if (pressed.current) return
-                      pressed.current = true
-                    }
-                    // The mark is written at once, as it always was, and the host's flag is asked
-                    // for behind it (ADR 0159); the step back waits for the write's answer, since
-                    // a row that was never put away is no way out of the conversation.
-                    void setArchived(chat.id, on)
-                      .catch(quietly("Archiving a chat"))
-                      .then((stood) => {
-                        if (!on) return
-                        if (!stood) {
-                          // A refused write is visible as the row simply not archived: the row is
-                          // back as it was, so the sheet stands and the press may be made again.
-                          pressed.current = false
-                          return
-                        }
-                        onArchived?.()
-                      })
-                  }}
+                  onClick={() => archive(chat)}
                 >
                   <ArchiveIcon data-icon="inline-start" />
                   {chat.archived ? "Unarchive" : "Archive"}
@@ -360,19 +331,11 @@ export function ChatSettings({
       )}
 
       {keepsOwnDelete && (
-        <ConfirmDestructive
+        <ChatDeleteConfirm
+          chat={chat}
           open={deleting}
           onOpenChange={setDeleting}
-          title="Delete this chat?"
-          description="It's removed from this device. Hermes keeps its own copy of the session."
-          confirmLabel="Delete"
-          onConfirm={async () => {
-            // The row goes now, not when the host has finished: it is already closed, and the close
-            // reports a kept worktree or a refusal when it ends (ADR 0080).
-            stopMessage(chat.id)
-            await deleteConversation(chat.id)
-            onDeleted?.()
-          }}
+          onDeleted={onDeleted}
         />
       )}
     </>

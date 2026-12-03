@@ -223,6 +223,12 @@ test(
     // With notes: the copy above, the rule between it and the ending.
     await mount(screen("/meetings/m-notes"), async () => {
       await until(async () => Boolean(labelled("button", "Meeting options")), "the meeting's menu")
+      // The menu is the bar's own control, never a caller's class string that replaces it: one of
+      // the five menus is not the only unfrosted one (ADR 0196).
+      assert.ok(
+        labelled("button", "Meeting options")!.className.includes("backdrop-blur"),
+        "the meeting's menu draws the bar's frosted trigger",
+      )
       await click(labelled("button", "Meeting options"))
       await until(async () => Boolean(find('[role="menuitem"]')), "the menu open")
       assert.deepEqual(

@@ -10,12 +10,8 @@ import {
 } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
   ArchiveXIcon,
   CheckIcon,
-  PinIcon,
-  PinOffIcon,
   RotateCcwIcon,
   Trash2Icon,
 } from "lucide-react"
@@ -37,23 +33,23 @@ import { pausedQueue, type PendingQueue } from "@/lib/pending"
 import { COLUMN, COMPOSER_SLOT, THREAD_GUTTER } from "@/lib/layout"
 import { opensOnBlank, opensOnChatNext } from "@/chat-next/route"
 import { noteFailure, quietly } from "@/lib/report"
-import { barLine, type ThreadLine } from "@/lib/bar-line"
+import type { ThreadLine } from "@/lib/bar-line"
 import { presenceLine } from "@/lib/presence"
-import { useSyncState } from "@/lib/sync"
+import { useChatStore } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
 import { useOnline } from "@/lib/online"
 import { repoLine } from "@/lib/repo-line"
 import { Refusal } from "@/components/banner"
-import { DEFAULT_BOT_ID } from "@/components/bots"
+import { Bot } from "@/components/bot"
 import { useBreakReminderEligibility } from "@/components/break-reminder-context"
 import { ApprovalCard } from "@/components/chat/approval-card"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { BarLineNode } from "@/components/chat/bar-line"
 import { useChatBar } from "@/components/chat/chat-bar"
 import { ChatSettings } from "@/components/chat/chat-settings"
-import { BarMenu, type BarMenuItem } from "@/components/chat/bar-menu"
+import { ChatDeleteConfirm } from "@/components/chat/delete-chat"
+import { BarMenu, archiveItem, pinItem, type BarMenuItem } from "@/components/chat/bar-menu"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { ContextRing, UsageSheet } from "@/components/chat/usage-sheet"
+import { UsageSheet } from "@/components/chat/usage-sheet"
 import { CODE_FACE, CodeFaceProvider } from "@/components/chat/code-face"
 import { LimitNotice, useChatSurface, useChatUsage } from "@/components/chat/chat-actions"
 import { FollowAfterApproval, FollowOnSend } from "@/components/chat/follow"
@@ -117,7 +113,6 @@ import {
 } from "@/lib/db"
 import { compactionMarks } from "@/lib/compactions"
 import { serverConfig } from "@/lib/connection"
-import { replyActivity } from "@/lib/format"
 import { supportsSteer, type DelegatedAgent, type HermesProject } from "@/lib/hermes"
 import { readProjects, useProjects } from "@/lib/projects"
 import { caughtUpWithin, loadEarlierHistory, reconcileHistory } from "@/lib/history"
@@ -158,8 +153,8 @@ import { ChatBody } from "@/chat-next/chat-body"
 import { isUnsent } from "@/chat-next/unsent"
 import { useSessionLeave } from "@/components/chat/session-leave"
 import { chatFlow } from "@/lib/chat-flow"
-import { hasStarted, mayArchive, PIN_FULL_SUBTITLE, pinSwitchOf } from "@/lib/chat-list"
-import { setArchived, setPinned } from "@/lib/chat-marks"
+import { hasStarted, mayArchive, PIN_FULL_SUBTITLE, pinMarkOf } from "@/lib/chat-list"
+import { setPinned, useArchivePress } from "@/lib/chat-marks"
 import { drawsMain, useChatLayout } from "@/lib/chat-layout"
 import { useChatLead } from "@/lib/chat-lead"
 
@@ -168,7 +163,8 @@ import { dictationHint } from "@/lib/dictation-hint"
 import { draftKey } from "@/lib/drafts"
 import { AgentsContext, runningAgents, stopSubagents, useSessionAgents } from "@/lib/agents"
 import { spawnInFlight } from "@/lib/spawn"
-import { carriesCount, replyFacts, threadLineOf } from "@/lib/thinking"
+import { carriesCount } from "@/lib/thinking"
+import { threadLineFor } from "@/lib/bar-line"
 import { usePluginFeature, usePluginFeatureOn } from "@/lib/features"
 import { AgentPopup } from "@/components/chat/agent-card"
 import { StatusLine } from "@/components/chat/status-line"
@@ -381,33 +377,26 @@ export function ChatPage(props: ChatPageProps) {
 }
 
 /**
- * The pin a conversation's `…` offers, or nothing where `pinSwitchOf` offers none — a chat's, a
+ * The pin a conversation's `…` offers, or nothing where `pinMarkOf` offers none — a chat's, a
  * session's: one rule, read the same way in both menus.
  *
- * `Pin` is offered exactly where `pinSwitchOf` offers a switch — not on Main, and not on an archived
- * chat, whose mark no list would draw — and the press is the writer's (`setPinned`): the app's cap is
- * not read here, because reading it mounts a live query over every room's row and its Host's log on
- * every bar, and a menu that never unmounts cannot afford what a sheet could. So a full book is not a
- * shut row but a refused write, answered with the app's own sentence for it (`PIN_FULL_SUBTITLE`),
+ * `Pin` is offered exactly where the row's own mark is — not on Main, and not on an archived chat,
+ * whose mark no list would draw — and the press is the writer's (`setPinned`): the app's cap is not
+ * read here, because reading it mounts a live query over every room's row and its Host's log on
+ * every bar, and a menu that never unmounts cannot afford what a sheet could. So a full book is not
+ * a shut row but a refused write, answered with the app's own sentence for it (`PIN_FULL_SUBTITLE`),
  * and the pin stays off.
  */
-function pinItem(chat: Conversation): BarMenuItem | undefined {
-  // The cap is passed as unread on purpose: only `offered` is asked of it, which is the chat's own
-  // marks, and the writer holds the cap (ADR 0196).
-  const pin = pinSwitchOf(chat, undefined)
+function pinAction(chat: Conversation): BarMenuItem | undefined {
+  const pin = pinMarkOf(chat)
   if (!pin.offered) return undefined
-  return {
-    id: "pin",
-    label: pin.checked ? "Unpin" : "Pin",
-    icon: pin.checked ? PinOffIcon : PinIcon,
-    onSelect: () => {
-      void setPinned(chat.id, !pin.checked).then((written) => {
-        // A refused pin is a sentence about the app's book, not about this chat: the write answered
-        // that it made nothing, and the mark stays off.
-        if (!written) tell.error(PIN_FULL_SUBTITLE)
-      })
-    },
-  }
+  return pinItem(pin.checked, () => {
+    void setPinned(chat.id, !pin.checked).then((written) => {
+      // A refused pin is a sentence about the app's book, not about this chat: the write answered
+      // that it made nothing, and the mark stays off.
+      if (!written) tell.error(PIN_FULL_SUBTITLE)
+    })
+  })
 }
 
 /**
@@ -431,38 +420,12 @@ function ChatMenu({
   onArchived: () => void
 }) {
   const [deleting, setDeleting] = useState(false)
-  /** Whether this menu's Archive has been pressed while its write is out. */
-  const pressed = useRef(false)
+  const archive = useArchivePress(onArchived)
   const marks: BarMenuItem[] = []
-  const pin = pinItem(chat)
+  const pin = pinAction(chat)
   if (pin) marks.push(pin)
   if (mayArchive(chat)) {
-    marks.push({
-      id: "archive",
-      label: chat.archived ? "Unarchive" : "Archive",
-      icon: chat.archived ? ArchiveRestoreIcon : ArchiveIcon,
-      onSelect: () => {
-        const on = !chat.archived
-        // The menu closes on the press but the screen stays: a second press while the write is out
-        // would write the mark twice and step back twice.
-        if (on) {
-          if (pressed.current) return
-          pressed.current = true
-        }
-        // The mark is written at once and the host's flag asked for behind it (ADR 0159); the step
-        // back waits for the write's answer, since a row that was never put away is no way out.
-        void setArchived(chat.id, on)
-          .catch(quietly("Archiving a chat"))
-          .then((stood) => {
-            if (!on) return
-            if (!stood) {
-              pressed.current = false
-              return
-            }
-            onArchived()
-          })
-      },
-    })
+    marks.push(archiveItem(chat.archived, () => archive(chat)))
   }
   return (
     <>
@@ -478,17 +441,11 @@ function ChatMenu({
           },
         ]}
       />
-      <ConfirmDestructive
+      <ChatDeleteConfirm
+        chat={chat}
         open={deleting}
         onOpenChange={setDeleting}
-        title="Delete this chat?"
-        description="It's removed from this device. Hermes keeps its own copy of the session."
-        confirmLabel="Delete"
-        onConfirm={async () => {
-          stopMessage(chat.id)
-          await deleteConversation(chat.id)
-          onDeleted()
-        }}
+        onDeleted={onDeleted}
       />
     </>
   )
@@ -530,7 +487,7 @@ function SessionMenu({
   const [deleting, setDeleting] = useState(false)
   const [discarding, setDiscarding] = useState(false)
   const marks: BarMenuItem[] = []
-  const pin = pinItem(chat)
+  const pin = pinAction(chat)
   if (pin) marks.push(pin)
   if (!chat.discardedAt) {
     marks.push({
@@ -673,13 +630,42 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // What the thread's own row is saying, reported by the view below; the bar repeats it (ADR 0196).
   const [threadLine, setThreadLine] = useState<ThreadLine>()
   const online = useOnline()
-  const now = useNow()
-  const answers = useSyncState().chatStores
+  // Whether the line falls through to presence at all: a live reply's words and a session's
+  // repositories answer before it, so neither the clock nor this bot's store is read for them.
+  const threadText = session ? undefined : threadLine?.line.text
+  const needsPresence = !session && !away && !threadText
+  const now = useNow(needsPresence)
+  const answer = useChatStore(needsPresence ? bot?.id : undefined)
   // A chat is edited from its bar, and so is a session; a chat not yet started is not.
   const editable = Boolean(chat) && !(session && unstarted)
-  // A title opens the sheet, and the bar trails the ring and then the chat's `…` (ADR 0196);
-  // a session's bar keeps the ring alone at this step. Main is no chat's settings at all: the ring
-  // becomes the way to its side chats, and no usage sheet is mounted to open.
+  // A chat's and a session's bar trails its context ring and then its `…` (ADR 0196, G7): a chat's
+  // Pin, Archive and Delete, a session's Pin, Resolve, Discard and Delete. Main keeps its way to the
+  // bot's side chats and no menu at all. Held, so a streamed token does not rebuild the menu.
+  const menu = useMemo(
+    () =>
+      chat && bot && bot.baseUrl.trim() && editable && !chat.main ? (
+        session ? (
+          <SessionMenu chat={session} profile={bot} onDeleted={() => up("/code")} />
+        ) : (
+          <ChatMenu chat={chat} onDeleted={() => root("/")} onArchived={lead.stepBack} />
+        )
+      ) : undefined,
+    [chat, bot, editable, session, up, root, lead.stepBack],
+  )
+  // The bar's one line (ADR 0196, G3, G4): away; else the words the thread's own row is showing;
+  // else what the screen says when nothing is live — the bot's presence, or a session's repositories,
+  // which are all its line says. Built only for the arm that answers, so a live reply never reads
+  // presence.
+  const rest =
+    away || threadText
+      ? undefined
+      : session
+        ? repoLine(sessionRepos.map((repo) => repo.name)) || undefined
+        : bot
+          ? presenceLine(bot, now, answer)
+          : undefined
+  // One answer for the title, the ring and menu, the line and the head, so the two screens cannot
+  // drift (ADR 0196); `away` is this screen's own, and a session's rest is its repositories'.
   const bar = useChatBar({
     main,
     botId: chat && bot && bot.baseUrl.trim() ? bot.id : undefined,
@@ -689,38 +675,17 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     usage,
     onOpenUsage: () => setUsageOpen(true),
     onEdit: () => setSettingsOpen(true),
+    menu,
+    away,
+    online,
+    thread: session ? undefined : threadLine,
+    rest,
+    seed: chat?.id ?? "",
+    head:
+      lead.besideList || beside || !bot ? undefined : (
+        <Bot id={bot.botId} animate mood={away ? "sleepy" : undefined} className="size-10" />
+      ),
   })
-  // A chat's and a session's bar trails its context ring and then its `…` (ADR 0196, G7): a chat's
-  // Pin, Archive and Delete, a session's Pin, Resolve, Discard and Delete. Main keeps its way to the
-  // bot's side chats and no menu at all.
-  const actions =
-    chat && bot && bot.baseUrl.trim() ? (
-      main ? (
-        bar.actions
-      ) : (
-        <>
-          <ContextRing usage={usage} onClick={() => setUsageOpen(true)} />
-          {editable &&
-            !chat.main &&
-            (session ? (
-              <SessionMenu chat={session} profile={bot} onDeleted={() => up("/code")} />
-            ) : (
-              <ChatMenu chat={chat} onDeleted={() => root("/")} onArchived={lead.stepBack} />
-            ))}
-        </>
-      )
-    ) : undefined
-  // The bar's one line (ADR 0196, G3, G4): away; else the words the thread's own row is showing;
-  // else what the screen says when nothing is live — the bot's presence, or a session's repositories,
-  // which are all its line says.
-  const rest = session
-    ? unstarted
-      ? undefined
-      : repoLine(sessionRepos.map((repo) => repo.name))
-    : bot
-      ? presenceLine(bot, now, answers[bot.id])
-      : undefined
-  const line = barLine({ away, online, thread: session ? undefined : threadLine, rest })
   return (
     <div
       data-slot="chat-pane"
@@ -735,17 +700,10 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
           <ChatHeader
             title={bar.title}
             onTitlePress={bar.onTitlePress}
-            // The same words the thread's own row is showing, worded once (ADR 0196).
-            subtitle={
-              line ? <BarLineNode line={line} seed={threadLine?.seed ?? chat.id} /> : undefined
-            }
-            head={
-              lead.besideList || beside
-                ? undefined
-                : { botId: bot.botId, mood: away ? "sleepy" : undefined }
-            }
+            subtitle={bar.subtitle}
+            head={bar.head}
             muted={Boolean(chat.muted || bot.muted)}
-            actions={actions}
+            actions={bar.actions}
             leading={lead.leading}
           />
           <ChatBody
@@ -794,8 +752,6 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   // The bar's line, read the way every bar reads one (ADR 0196): this device's network and the
   // chat-list pass's own answer for the bot, as presence words them.
   const online = useOnline()
-  const now = useNow()
-  const answers = useSyncState().chatStores
   // The chat's own refusal: what the host said about a write made from this thread, drawn above the
   // composer for a send and where a card or a row asked for the rest. Keyed by the chat, since a
   // screen can turn from one chat to the next and nothing said about the first is about the second.
@@ -1153,15 +1109,10 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   // What the reply's own foot is saying, read by the same two rules the row reads it by — so the bar
   // above the thread repeats its words rather than wording a second line (ADR 0196). The count rides
   // the line here as it does there; the bar asks only for its words.
-  const threadLine = useMemo((): ThreadLine | undefined => {
-    const reply = thread?.at(-1)
-    if (!reply || !carriesCount(reply)) return undefined
-    const line = threadLineOf({
-      running: subagentsRunning,
-      reply: replyFacts(reply, replyActivity(reply)),
-    })
-    return line && { line, seed: reply.id }
-  }, [thread, subagentsRunning])
+  const threadLine = useMemo(
+    () => threadLineFor(thread, subagentsRunning),
+    [thread, subagentsRunning],
+  )
   const [agentView, setAgentView] = useState<DelegatedAgent>()
   const [agentsOpen, setAgentsOpen] = useState(false)
   const showSubagents = useCallback(() => setAgentsOpen(true), [setAgentsOpen])
@@ -1313,6 +1264,39 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   const headerTitle = gone ? "" : unstarted ? "" : (conversation?.title ?? NEW_CHAT_TITLE)
   // A bot's own chat is edited from its bar; a session and a chat this device cannot draw are not.
   const editable = Boolean(conversation) && !unstarted && !gone
+  // A chat's `…` after the ring: its marks and endings, or a session's. Held, so a streamed token
+  // does not rebuild the menu; Main keeps its way to the bot's side chats with no menu at all, and a
+  // session whose bot this device cannot name keeps none, as it did when they stood in its sheet.
+  const menu = useMemo(
+    () =>
+      conversation && editable && !conversation.main ? (
+        session ? (
+          profile && (
+            <SessionMenu chat={session} profile={profile} onDeleted={() => up("/code")} />
+          )
+        ) : (
+          <ChatMenu chat={conversation} onDeleted={() => root("/")} onArchived={lead.stepBack} />
+        )
+      ) : undefined,
+    [conversation, editable, session, profile, up, root, lead.stepBack],
+  )
+
+  // The bar's one line (ADR 0196, G3, G4): the thread's own word while a reply is live, else what the
+  // screen says when nothing is — the bot's presence, or a session's repositories, which are all its
+  // line says. This screen reads no away words of its own, so the host's sentence is the chat-next
+  // screen's to say. Built only for the arm that answers.
+  const threadText = session ? undefined : threadLine?.line.text
+  const needsPresence = !session && !gone && !threadText
+  const now = useNow(needsPresence)
+  const answer = useChatStore(needsPresence ? profile?.id : undefined)
+  const rest =
+    gone || threadText
+      ? undefined
+      : session
+      ? repoLine(sessionRepos.map((repo) => repo.name)) || undefined
+      : profile
+        ? presenceLine(profile, now, answer)
+        : undefined
   const bar = useChatBar({
     main,
     botId: conversation && configured ? conversation.profileId : undefined,
@@ -1322,63 +1306,28 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     usage,
     onOpenUsage: () => setUsageOpen(true),
     onEdit: () => setSettingsOpen(true),
+    menu,
+    online,
+    thread: gone ? undefined : session ? undefined : threadLine,
+    rest,
+    seed: id ?? "",
+    // A chat whose bot this device has not read yet keeps the app's default face, which is what
+    // `Bot` draws for an id it held none for. A bar with a list beside it draws no picture.
+    head:
+      lead.besideList || beside ? undefined : (
+        <Bot id={profile?.botId} animate className="size-10" />
+      ),
   })
-  // Every chat opens its sheet from the title, and its bar trails the ring and then its `…` (ADR
-  // 0196, G7): a chat's Pin, Archive and Delete, a session's Pin, Resolve, Discard and Delete. Main
-  // keeps its way to the bot's side chats with no menu at all, and a session whose bot this device
-  // cannot name keeps no actions, as it did when they stood in its sheet.
-  const actions = conversation ? (
-    main ? (
-      bar.actions
-    ) : (
-      <>
-        {configured && <ContextRing usage={usage} onClick={() => setUsageOpen(true)} />}
-        {editable &&
-          !conversation.main &&
-          (session ? (
-            profile && (
-              <SessionMenu chat={session} profile={profile} onDeleted={() => up("/code")} />
-            )
-          ) : (
-            <ChatMenu chat={conversation} onDeleted={() => root("/")} onArchived={lead.stepBack} />
-          ))}
-      </>
-    )
-  ) : undefined
-
-  // The bar's one line (ADR 0196, G3, G4): the thread's own word while a reply is live, else what the
-  // screen says when nothing is — the bot's presence, or a session's repositories, which are all its
-  // line says. This screen reads no away words of its own, so the host's sentence is the chat-next
-  // screen's to say.
-  const rest =
-    session && !unstarted
-      ? repoLine(sessionRepos.map((repo) => repo.name))
-      : profile
-        ? presenceLine(profile, now, answers[profile.id])
-        : undefined
-  const line =
-    unstarted || gone
-      ? undefined
-      : barLine({
-          away: false,
-          online,
-          thread: session ? undefined : threadLine,
-          rest,
-        })
 
   const frame = ready ? (
     <>
       <ChatHeader
         title={bar.title}
         onTitlePress={bar.onTitlePress}
-        subtitle={
-          line ? <BarLineNode line={line} seed={threadLine?.seed ?? id ?? ""} /> : undefined
-        }
-        // A chat whose bot this device has not read yet keeps the app's default face, which is what
-        // `Bot` drew for an id it held none for. A bar with a list beside it draws no picture.
-        head={lead.besideList || beside ? undefined : { botId: profile?.botId ?? DEFAULT_BOT_ID }}
+        subtitle={bar.subtitle}
+        head={bar.head}
         muted={Boolean(conversation?.muted || profile?.muted)}
-        actions={actions}
+        actions={bar.actions}
         leading={lead.leading}
       />
 

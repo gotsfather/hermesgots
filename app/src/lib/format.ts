@@ -95,7 +95,8 @@ export const WAITING_ON_ANSWER = "The bot is waiting on your answer"
 export const subagentCountLabel = (count: number) =>
   `${count} subagent${count === 1 ? "" : "s"} running`
 
-/** The two activity lines the status line dresses in a rotating word (`busy-words.ts`). */
+/** The two activity lines the status line dresses in a rotating word (`busy-words.ts`). Declared
+ * here, where every caller words a line, so the pool's module imports them rather than the reverse. */
 export const THINKING_ACTIVITY = "Thinking…"
 export const WRITING_ACTIVITY = "Writing…"
 

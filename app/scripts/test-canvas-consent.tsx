@@ -717,9 +717,8 @@ test(
       // them and nothing writes one of their marks (G7, G9).
       assert.equal(missing('[data-canvas-options] [id="canvas-pinned"]'), true, "no pin row")
       assert.equal(missing('[data-canvas-options] [id="canvas-archived"]'), true, "no archive row")
-      assert.equal(
-        findText("[data-canvas-options] button", "Delete canvas"),
-        null,
+      assert.ok(
+        !findText("[data-canvas-options] button", "Delete canvas"),
         "and no Delete",
       )
       await settle()
@@ -852,9 +851,8 @@ test(
       assert.match(words, /Export/, "with Export, where the host saves one")
       assert.equal(missing('[id="canvas-pinned"]'), true, "Pin has left the sheet")
       assert.equal(missing('[id="canvas-archived"]'), true, "Archive has left the sheet")
-      assert.equal(
-        findText("[data-canvas-options] button", "Delete canvas"),
-        null,
+      assert.ok(
+        !findText("[data-canvas-options] button", "Delete canvas"),
         "Delete has left the sheet",
       )
       assert.doesNotMatch(words, /Pin to sidebar/, "and no row of the sheet says it")

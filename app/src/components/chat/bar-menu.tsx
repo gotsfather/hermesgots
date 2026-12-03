@@ -16,7 +16,13 @@
  * What a press writes is the caller's: a menu is what the screen offers, and the record belongs to
  * the screen that knows it.
  */
-import type { LucideIcon } from "lucide-react"
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  PinIcon,
+  PinOffIcon,
+  type LucideIcon,
+} from "lucide-react"
 import { Fragment } from "react"
 
 import { HeaderMenu } from "@/components/header-menu"
@@ -31,6 +37,28 @@ export interface BarMenuItem {
   label: string
   icon: LucideIcon
   onSelect: () => void
+}
+
+/** The Pin row a `…` offers on anything it can mark: `Pin`, or `Unpin` where the mark is on. The
+ * row's press is the screen's — this is only the words and the mark, so no screen invents its own. */
+export function pinItem(pinned: boolean | undefined, onSelect: () => void): BarMenuItem {
+  return {
+    id: "pin",
+    label: pinned ? "Unpin" : "Pin",
+    icon: pinned ? PinOffIcon : PinIcon,
+    onSelect,
+  }
+}
+
+/** The Archive row a `…` offers, and the way back: `Archive`, or `Unarchive` where the row is put
+ * away. One builder for a chat, a session, a project and a canvas, so the four cannot drift. */
+export function archiveItem(archived: boolean | undefined, onSelect: () => void): BarMenuItem {
+  return {
+    id: "archive",
+    label: archived ? "Unarchive" : "Archive",
+    icon: archived ? ArchiveRestoreIcon : ArchiveIcon,
+    onSelect,
+  }
 }
 
 function Rows({

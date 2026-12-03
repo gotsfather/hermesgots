@@ -236,7 +236,11 @@ test("a host that can't be reached is the header's word, and the composer stays"
     await mount(chatScreen("c-away"), async () => {
       await until(() => headerLine() === "Host unreachable", "the header to name the host")
       assert.ok(find('textarea[aria-label="Message"]'), "the composer is still drawn")
-      assert.ok(missing("[data-chat-next] [data-away]"), "and no notice in the thread")
+      // The bar's own line carries the away marker now, so the thread is asked by its own region.
+      assert.ok(
+        missing('[data-chat-next] [aria-label="Messages"] [data-away]'),
+        "and no notice in the thread",
+      )
       assert.ok(missing('[data-chat-next] [role="alert"]'), "nor a banner about the host")
 
       Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => false })

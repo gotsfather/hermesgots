@@ -1,9 +1,7 @@
 import type { ReactNode } from "react"
-import { BellOffIcon, FolderKanbanIcon, MenuIcon } from "lucide-react"
+import { BellOffIcon, MenuIcon } from "lucide-react"
 
 import { useOpenDrawer } from "@/components/drawer-context"
-import { Bot } from "@/components/bot"
-import type { BotMood } from "@/components/bots"
 import { LabLabel } from "@/components/lab-badge"
 import { Button } from "@/components/ui/button"
 import { COLUMN, HEADER_BUTTON } from "@/lib/layout"
@@ -69,12 +67,11 @@ export function ChatHeader({
 }: {
   title: ReactNode
   /**
-   * The picture at the row's start: a bot, with the mood it is drawn in where the caller has one
-   * (sleepy where the host is away), or `"project"` for a project's own bar, which draws the app's
-   * Projects glyph in a muted 40px disc. No `head` is a bar with no picture — a list beside the
-   * screen already draws the face or the project.
+   * The picture at the row's start, as a slot the caller fills: a bot's face, a project's glyph. The
+   * bar gives it the one 40px box and knows nothing about what it is (ADR 0196). No `head` is a bar
+   * with no picture — a list beside the screen already draws the face or the project.
    */
-  head?: { botId: string; mood?: BotMood } | "project"
+  head?: ReactNode
   muted?: boolean
   heading?: boolean
   /** Whether the screen is a lab feature, whose title carries the Labs badge the Bar draws. */
@@ -120,17 +117,13 @@ export function ChatHeader({
         ) : (
           <SidebarButton className="md:hidden" />
         )}
-        {head === "project" ? (
+        {head ? (
           <span
             data-slot="header-head"
-            data-head="project"
-            aria-hidden
-            className="pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+            className="pointer-events-auto flex size-10 shrink-0 items-center justify-center"
           >
-            <FolderKanbanIcon className="size-5" />
+            {head}
           </span>
-        ) : head ? (
-          <Bot id={head.botId} animate mood={head.mood} className="pointer-events-auto size-10" />
         ) : null}
         <div
           data-slot="header-middle"
