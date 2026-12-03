@@ -759,7 +759,7 @@ The state a charm's firmware sits in between being published and being sent: the
 _Avoid_: update prompt, pending update, available update, update banner
 
 **Bot page**:
-The screen Settings > Bot opens onto: what the bot is — its switches (Enabled where it is linked, Mute notifications), then _Plugin_ (the version its host runs), then _Bot Profile_ (name, image, Progress updates), then _Hermes_ (its server's address and key, drawn only where the bot is unlinked) — and every setting page behind it in one card under _Settings_. It is the page a withheld page lands on, and it asks its host nothing of its own: the version it reports rides the **Gate read** every page of that bot's settings already makes.
+The screen Settings > Bot opens onto: what the bot is — its switches (Enabled where it is linked, Mute notifications), then _Plugin_ (the version its host runs), then _Bot Profile_ (name, image), then _Hermes_ (its server's address and key, drawn only where the bot is unlinked) — and every setting page behind it in one card under _Settings_. It is the page a withheld page lands on, and it asks its host nothing of its own: the version it reports rides the **Gate read** every page of that bot's settings already makes.
 _Avoid_: bot settings list, general old, bot overview
 
 **Delegation**:

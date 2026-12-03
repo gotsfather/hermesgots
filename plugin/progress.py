@@ -74,8 +74,7 @@ _lock = threading.Lock()
 _calls: Dict[str, Dict[str, int]] = {}
 # session -> turn -> refusals spent asking in this stretch.
 _refusals: Dict[str, Dict[str, int]] = {}
-# session -> whether the chat has a list. Read once from its transcript, then kept: a write in this
-# process updates it, and a chat's plan outlives the run that wrote it.
+# session -> whether the chat has a list; absent until first read.
 _has_list: Dict[str, bool] = {}
 
 

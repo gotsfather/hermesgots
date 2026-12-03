@@ -44,8 +44,6 @@ class ReminderTest(unittest.TestCase):
         self.home = temp_hermes_home(self)
         self.store = db_path(self.home)
 
-    # The chat's own plan ---------------------------------------------------
-
     def tables(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.home / "state.db")
         conn.execute(
@@ -81,8 +79,6 @@ class ReminderTest(unittest.TestCase):
         conn.commit()
         conn.close()
 
-    # One call --------------------------------------------------------------
-
     def call(
         self, tool: str = "read_file", session: str = SESSION, turn: str = TURN,
         result: Any = None, status: Optional[str] = None,
@@ -107,8 +103,6 @@ class ReminderTest(unittest.TestCase):
             tool="todo_list", session=session, turn=turn,
             result=json.dumps({"revision": 2, "todos": todos}),
         )
-
-    # The stretch -----------------------------------------------------------
 
     def test_a_run_with_a_list_is_refused_after_the_interval(self) -> None:
         self.plant()
@@ -234,8 +228,6 @@ class ReminderTest(unittest.TestCase):
         self.assertIn(progress.after_tool, context.hooks["post_tool_call"])
         self.assertIn(progress.turn_started, context.hooks["pre_llm_call"])
         self.assertNotIn(progress.after_tool, context.hooks["post_api_request"])
-
-    # The note --------------------------------------------------------------
 
     def test_the_note_opens_with_the_pinned_header(self) -> None:
         # The app draws nothing for the call a reminder refuses by this opening alone, so the header

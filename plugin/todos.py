@@ -149,8 +149,8 @@ def read(db: Any, session_id: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-# The chat's own lineage, newest answer first: a compression continuation copies its ancestors'
-# rows into itself, and one written before a compaction lives in the parent, so the walk matters.
+# The chat's own lineage, newest answer first: a list written before a compaction lives in the
+# parent, so the walk matters.
 _NEWEST_LIST_SQL = """
     WITH RECURSIVE chain(id) AS (
         SELECT ?
