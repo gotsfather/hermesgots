@@ -81,7 +81,10 @@ export function SetupStep({
 }) {
   return (
     <SetupShell character={character}>
-      <div className="flex flex-1 flex-col gap-6 px-4 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6 md:pb-8">
+      <div
+        key={copy.title}
+        className="setup-step-in flex flex-1 flex-col gap-6 px-4 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6 md:pb-8"
+      >
         {hold && <Refusal hold={hold} />}
 
         <div className="space-y-1.5 text-center">

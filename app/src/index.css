@@ -88,6 +88,7 @@
   --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1); /* open + close, page slide, resize */
   --ease-in-out: ease-in-out; /* icon swap, text swap, text reveal, skeleton reveal */
   /* Distances */
+  --distance-base: 8px; /* page slide */
   --distance-medium: 12px; /* text reveal */
   /* Blur */
   --blur-small: 2px; /* panel reveal, icon swap, text swap, skeleton reveal, number pop-in */
@@ -105,6 +106,12 @@
   --stagger-stagger: var(--duration-stagger);
   --stagger-blur: var(--blur-medium);
   --stagger-ease: var(--ease-smooth-out);
+
+  /* Setup steps — each step's blocks arriving under a band that stays put. */
+  --setup-in-dur: var(--duration-fast);
+  --setup-in-distance: var(--distance-base);
+  --setup-in-blur: var(--blur-small);
+  --setup-in-ease: var(--ease-smooth-out);
 
   /* Like button — a posed bot's poof: the squash its body gives as the pose swaps, and the puff of
      smoke thrown out around it. The pop and the particle duration have no token whose usage matches,
@@ -267,6 +274,42 @@
   .t-icon-swap .t-icon,
   .t-stagger-line {
     transition: none !important;
+  }
+  .setup-step-in > * {
+    animation: none !important;
+  }
+}
+
+/*
+  Setup steps: everything under the band arrives in the order it is read — a short rise out of a soft
+  blur, each block a stagger behind the one before it, so the eye lands on the headline last drawn
+  rather than the whole screen at once. Enter only: the next step replaces this one in place, so
+  nothing waits on an exit before it can be read. The band is not animated — its colour fields are
+  already drifting, and restarting them on every step would jolt.
+*/
+.setup-step-in > * {
+  animation: setup-step-in var(--setup-in-dur) var(--setup-in-ease) both;
+}
+.setup-step-in > *:nth-child(2) {
+  animation-delay: var(--duration-stagger);
+}
+.setup-step-in > *:nth-child(3) {
+  animation-delay: calc(var(--duration-stagger) * 2);
+}
+.setup-step-in > *:nth-child(n + 4) {
+  animation-delay: calc(var(--duration-stagger) * 3);
+}
+
+@keyframes setup-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--setup-in-distance));
+    filter: blur(var(--setup-in-blur));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
   }
 }
 
