@@ -54,7 +54,10 @@ const reply = (tools: ToolEvent[]): Message => ({
   tools,
 })
 
-function host({ features = ["vault_unlock"] }: { features?: string[] } = {}) {
+function host({
+  features = ["vault_unlock"],
+  unlock,
+}: { features?: string[]; unlock?: () => never } = {}) {
   const calls: Call[] = []
   const state = { unlocked: false }
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -65,6 +68,7 @@ function host({ features = ["vault_unlock"] }: { features?: string[] } = {}) {
     if (url.pathname.endsWith("/api/plugins/gots/info"))
       return json({ name: "gots", version: "0.137.0", features })
     if (url.pathname.endsWith("/api/plugins/gots/vault/unlock")) {
+      if (unlock) unlock()
       if (body?.password !== "correct horse")
         return json(
           {
@@ -117,23 +121,26 @@ const button = (words: string) =>
   [...document.querySelectorAll("button")].find((one) => one.textContent?.includes(words)) ?? null
 const field = () => find("input[type='password']") as HTMLInputElement | null
 
-test("a locked manager is unlocked from the card, the password going only to the plugin", async () => {
+const submit = () =>
+  click(document.querySelector("[data-slot='vault-unlock-card'] button[type='submit']"))
+
+test("a locked manager is unlocked in the card itself, the password going only to the plugin", async () => {
   const fake = host()
   globalThis.fetch = fake.fetch
   await drawn(connection("vault-unlock"), [vaultCall(LOCKED)], async () => {
-    await until(async () => button("Unlock Bitwarden") !== null, "the locked manager's button")
+    await until(async () => field() !== null, "the card's masked field")
+    assert.match(card()?.textContent ?? "", /Bitwarden master password/)
     assert.doesNotMatch(text(), /1Password/, "a manager that isn't turned on is not offered")
-    await click(button("Unlock Bitwarden"))
-    await until(async () => field() !== null, "the masked field")
     assert.equal(field()?.getAttribute("autocomplete"), "off")
+    assert.ok(card()?.contains(field()), "the field is the card's own, not a sheet's")
 
     await type(field(), "wrong")
-    await click([...document.querySelectorAll("button[type='submit']")][0])
+    await submit()
     await until(async () => /Invalid master password/.test(text()), "the host's refusal")
     assert.equal(field()?.value, "", "the field is emptied after a try")
 
     await type(field(), "correct horse")
-    await click([...document.querySelectorAll("button[type='submit']")][0])
+    await submit()
     await until(
       async () => /Password manager unlocked/.test(card()?.textContent ?? ""),
       "the card's new state",
@@ -154,6 +161,36 @@ test("a locked manager is unlocked from the card, the password going only to the
       "the password rode the one unlock request and nothing else",
     )
     assert.doesNotMatch(text(), /correct horse/, "and is drawn nowhere")
+  })
+})
+
+test("an unlock that times out says so and offers to try again", async () => {
+  globalThis.fetch = host({
+    unlock: () => {
+      throw new DOMException("The operation timed out.", "TimeoutError")
+    },
+  }).fetch
+  await drawn(connection("vault-timeout"), [vaultCall(LOCKED)], async () => {
+    await until(async () => field() !== null, "the card's masked field")
+    await type(field(), "correct horse")
+    await submit()
+    await until(async () => /timed out/.test(card()?.textContent ?? ""), "the timeout")
+    assert.ok(missing("input[type='password']"), "the form gives way to the timeout")
+    await click(button("Try again"))
+    await until(async () => field() !== null, "the form again")
+    assert.equal(field()?.value, "", "nothing typed is kept for the retry")
+  })
+})
+
+test("Not now puts the form away and says the manager was left locked", async () => {
+  const fake = host()
+  globalThis.fetch = fake.fetch
+  await drawn(connection("vault-decline"), [vaultCall(LOCKED)], async () => {
+    await until(async () => field() !== null, "the card's masked field")
+    await click(button("Not now"))
+    await until(async () => /Left locked/.test(card()?.textContent ?? ""), "the declined card")
+    assert.ok(missing("input[type='password']"))
+    assert.equal(fake.calls.filter((call) => call.path.endsWith("/vault/unlock")).length, 0)
   })
 })
 

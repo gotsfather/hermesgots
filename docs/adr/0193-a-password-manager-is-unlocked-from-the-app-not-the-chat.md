@@ -22,9 +22,12 @@ unlock from the Desktop.
 In the thread, a `browser_vault` call whose result carries one of the tool's lock words
 (`unlock_unavailable`, `prompt_unavailable` for the unlock prompt, `unlock_required`) or a non-empty
 `locked` list draws one card under it (`app/src/lib/vault-unlock.ts`, matched by the word, never the
-sentence). The card reads which managers are locked from the host, and its Unlock opens a sheet with
-a masked field whose value rides one request to the bot's plugin and is let go of when it settles:
-never a message, never the transcript, never a device row or a log line. A system-prompt section
+sentence). The card reads which managers are locked from the host and holds the form itself, one per
+locked manager: a masked field whose value rides one request to the bot's plugin and is let go of
+the moment it is sent, never a message, never the transcript, never a device row or a log line.
+Beside Unlock is Not now, which puts the form away on this screen and tells the bot nothing, since
+no turn waits on the card. A refusal is the host's own words under the field; an unlock that timed
+out or a host that didn't answer replaces the form with that sentence and Try again. A system-prompt section
 (`gots_vault`) tells the agent the user unlocks from the app and never in chat, since the tool's own
 words point at the Desktop app.
 

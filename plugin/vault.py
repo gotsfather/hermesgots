@@ -38,7 +38,7 @@ PASSWORD_REQUIRED = "vault_password_required"
 UNLOCK_FAILED = "vault_unlock_failed"
 
 TEXT = """## Password managers
-In a Gots chat the user unlocks 1Password or Bitwarden from the app, never through you. When `browser_vault` reports a manager locked, or says it can't be unlocked in this session, tell the user to unlock it in Gots from the call's Unlock button, then carry on once they say it's done. Never ask for, accept or repeat a master password in the chat, even if it is offered."""
+In a Gots chat the user unlocks 1Password or Bitwarden from the app, never through you. When `browser_vault` reports a manager locked, or says it can't be unlocked in this session, tell the user to unlock it in Gots, in the Unlock card under the call, then carry on once they say it's done. Never ask for, accept or repeat a master password in the chat, even if it is offered."""
 
 
 class Refusal(Exception):
