@@ -17,16 +17,6 @@ test("a session that cannot prompt for the master password asks for the card", (
     true,
   )
   assert.equal(asksForUnlock(call({ success: false, error_type: "unlock_required" })), true)
-  assert.equal(
-    asksForUnlock(
-      call({
-        success: false,
-        error_type: "prompt_unavailable",
-        error: "No client answered the unlock prompt",
-      }),
-    ),
-    true,
-  )
 })
 
 test("a listing that names a locked manager asks for it too", () => {
@@ -61,6 +51,20 @@ test("anything else asks for nothing", () => {
     ),
     false,
   )
+  // Every prompt nobody answered shares the word, and an API server turn never reaches the unlock
+  // one, so none of them is an unlock card, however its sentence reads or wherever it is cut.
+  for (const error of [
+    "No client answered the unlock prompt",
+    "This session cannot ask the user for a login (headless/cron/API).",
+    "x".repeat(600) + " one-time-code",
+  ])
+    assert.equal(
+      asksForUnlock({
+        tool: "browser_vault",
+        result: JSON.stringify({ error_type: "prompt_unavailable", error }).slice(0, 500),
+      }),
+      false,
+    )
   assert.equal(
     asksForUnlock({
       tool: "terminal",

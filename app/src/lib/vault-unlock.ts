@@ -3,16 +3,19 @@
  * it draws the card that unlocks one from the app (`plugin/vault.py`). Hermes asks for a master
  * password only through a surface's own masked prompt, and an API server run has none, so the tool
  * answers with a word rather than a question: `unlock_unavailable` (this session cannot prompt),
- * `prompt_unavailable` (nobody answered one), `unlock_required` (a manager that locked again), or a
- * listing whose `locked` names managers it could not read. Matched by the word, never the sentence.
- * Import-free but for the envelope reader, so `scripts/test-vault-unlock.mjs` runs it as a pure rule.
+ * `unlock_required` (a manager that locked again), or a listing whose `locked` names managers it
+ * could not read. Matched by the word alone, never the sentence. `prompt_unavailable` is left out on
+ * purpose: Hermes uses it for every prompt nobody answered (a one-time code, a login to save, an
+ * unlock) and says which only in its sentence, while an API server turn that needs an unlock is
+ * told `unlock_unavailable` before a prompt is ever tried. Import-free but for the envelope reader,
+ * so `scripts/test-vault-unlock.mjs` runs it as a pure rule.
  */
 import { readEnvelope } from "./json-envelope.ts"
 
-export const VAULT_TOOL = "browser_vault"
+const VAULT_TOOL = "browser_vault"
 
 /** The tool's words for a manager nobody could unlock from this session. */
-const LOCKED_WORDS = new Set(["unlock_unavailable", "prompt_unavailable", "unlock_required"])
+const LOCKED_WORDS = new Set(["unlock_unavailable", "unlock_required"])
 
 /** A manager as the host's `GET vault` names it. */
 export interface VaultSource {
@@ -27,14 +30,7 @@ export function asksForUnlock(tool: { tool: string; result?: string }): boolean 
   if (tool.tool !== VAULT_TOOL || !tool.result) return false
   const fields = readEnvelope(tool.result)?.fields
   if (!fields) return false
-  if (typeof fields.error_type === "string" && LOCKED_WORDS.has(fields.error_type)) {
-    // A one-time code nobody answered is not a lock: Hermes words it `prompt_unavailable` too, but
-    // names the prompt it was in its sentence, which an unlock card would not help.
-    return !(
-      fields.error_type === "prompt_unavailable" &&
-      /one-time-code|save-login/.test(String(fields.error ?? ""))
-    )
-  }
+  if (typeof fields.error_type === "string") return LOCKED_WORDS.has(fields.error_type)
   return Array.isArray(fields.locked) && fields.locked.length > 0
 }
 

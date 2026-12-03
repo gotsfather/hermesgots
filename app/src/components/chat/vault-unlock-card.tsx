@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from "react"
-import { KeyRoundIcon, LockIcon, LockOpenIcon, RotateCwIcon } from "lucide-react"
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react"
+import { KeyRoundIcon, LockIcon, LockOpenIcon, RotateCwIcon, type LucideIcon } from "lucide-react"
 import { FLAT_CARD } from "@/components/chat/session-cards"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { useAgentsSource } from "@/lib/agents"
 import { usePluginFeature } from "@/lib/features"
+import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { getVaultSources, hostAnswered, unlockVault, type HermesConfig } from "@/lib/hermes"
 import { tell } from "@/lib/tell"
 import { lockedSources, type VaultSource } from "@/lib/vault-unlock"
@@ -18,80 +19,153 @@ import { lockedSources, type VaultSource } from "@/lib/vault-unlock"
  * is that surface — the way Hermes's Desktop unlocks one from Settings (`plugin/vault.py`). The
  * card reads which managers are locked from the bot's host, never from the call's words, and holds
  * the form itself: the password is typed into the card's own masked field and sent on one request
- * to the bot's plugin. It is never a message, and it is let go of the moment the request is sent.
- * Not now puts the card away on this screen; the bot is told nothing, since no turn waits on it.
+ * to the bot's plugin. It is never a message, and the field is emptied the moment it is sent.
+ *
+ * What the card says is about the managers its first read found locked, so it never claims an
+ * unlock it didn't see. Not now puts one manager's form away on this screen; the bot is told
+ * nothing, since no turn waits on it.
  */
 export function VaultUnlockCard() {
   const server = useAgentsSource()?.server
   const offered = usePluginFeature(server, "vault_unlock")
-  const [sources, setSources] = useState<VaultSource[]>()
-  const [read, setRead] = useState(0)
-  const [declined, setDeclined] = useState(false)
+  const [read, setRead] = useState<Read>({ kind: "reading" })
+  const [attempt, setAttempt] = useState(0)
+  const [asked, setAsked] = useState<string[]>()
+  const [declined, setDeclined] = useState<ReadonlySet<string>>(new Set())
 
   useEffect(() => {
     if (!server || offered !== "yes") return
-    let live = true
-    getVaultSources(server)
-      .then((rows) => live && setSources(rows))
-      .catch(() => live && setSources([]))
-    return () => {
-      live = false
-    }
-  }, [server, offered, read])
+    const controller = new AbortController()
+    getVaultSources(
+      server,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
+    )
+      .then((sources) => {
+        setRead({ kind: "read", sources })
+        setAsked((held) => held ?? lockedSources(sources).map((source) => source.name))
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        // The host's own words where it answered; a host that didn't is said in the app's.
+        setRead({ kind: "failed", words: hostAnswered(error) ? error.message : AWAY })
+      })
+    return () => controller.abort()
+  }, [server, offered, attempt])
 
   if (!server || offered === "unknown") return null
-  const locked = sources ? lockedSources(sources) : []
-  const done = sources !== undefined && locked.length === 0 && sources.some((s) => s.enabled)
-  const asking = offered === "yes" && !declined && locked.length > 0
+  const view = viewOf(offered, read, asked, declined)
+  const sources = read.kind === "read" ? read.sources : []
+  const Icon = view.icon
   return (
     <Card size="sm" className={FLAT_CARD} data-slot="vault-unlock-card">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-          {done ? (
-            <LockOpenIcon className="size-4" />
-          ) : declined ? (
-            <LockIcon className="size-4" />
-          ) : (
-            <KeyRoundIcon className="size-4" />
-          )}
-          {done ? "Password manager unlocked" : "Password manager locked"}
+          <Icon className="size-4" />
+          {view.title}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-[15px]">
-        {offered === "no" ? (
-          <p>Update this bot's Gots plugin to unlock a password manager from here.</p>
-        ) : sources === undefined ? (
-          <Spinner />
-        ) : done ? (
-          <p>{unlockedLine(sources)}</p>
-        ) : locked.length === 0 ? (
-          <p>This bot has no password manager turned on.</p>
-        ) : declined ? (
-          <p>Left locked.</p>
-        ) : null}
-        {asking &&
-          locked.map((source) => (
-            <UnlockForm
-              key={source.name}
-              server={server}
-              source={source}
-              onDecline={() => setDeclined(true)}
-              onUnlocked={() => setRead((n) => n + 1)}
-            />
-          ))}
+        {view.body !== undefined && <p>{view.body}</p>}
+        {read.kind === "reading" && offered === "yes" && <Spinner />}
+        {read.kind === "failed" && (
+          <Button
+            size="lg"
+            className="h-11"
+            onClick={() => {
+              setRead({ kind: "reading" })
+              setAttempt((n) => n + 1)
+            }}
+          >
+            <RotateCwIcon data-icon="inline-start" />
+            Try again
+          </Button>
+        )}
+        {view.rows &&
+          asked?.map((name) => {
+            const source = sources.find((s) => s.name === name)
+            if (!source) return null
+            if (source.unlocked) return <p key={name}>{source.displayName} is unlocked.</p>
+            if (declined.has(name)) return <p key={name}>{source.displayName} left locked.</p>
+            if (!source.installed)
+              return (
+                <p key={name}>
+                  {source.displayName} isn't installed on the bot's host, so it can't be unlocked
+                  from here.
+                </p>
+              )
+            return (
+              <UnlockForm
+                key={name}
+                server={server}
+                source={source}
+                onDecline={() => setDeclined((held) => new Set(held).add(name))}
+                onUnlocked={() =>
+                  setRead((now) =>
+                    now.kind === "read"
+                      ? {
+                          kind: "read",
+                          sources: now.sources.map((s) =>
+                            s.name === name ? { ...s, unlocked: true } : s,
+                          ),
+                        }
+                      : now,
+                  )
+                }
+              />
+            )
+          })}
       </CardContent>
     </Card>
   )
 }
 
-/** The managers that stand unlocked, said as one sentence: "Bitwarden is unlocked." */
-function unlockedLine(sources: VaultSource[]) {
-  const names = sources.filter((s) => s.enabled && s.unlocked).map((s) => s.displayName)
-  if (names.length === 0) return "Your password manager is unlocked."
-  const list =
-    names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
-  return `${list} ${names.length === 1 ? "is" : "are"} unlocked.`
+const AWAY = "The bot's host didn't answer."
+
+/** What the host said about its managers, as far as this card knows. */
+type Read =
+  { kind: "reading" } | { kind: "failed"; words: string } | { kind: "read"; sources: VaultSource[] }
+
+/** The card's head and its one line, from one state; `rows` draws a line or a form per manager asked. */
+type View = { icon: LucideIcon; title: string; body?: string; rows?: true }
+
+const LOCKED = "Password manager locked"
+const UNLOCKED = "Password manager unlocked"
+
+function viewOf(
+  offered: string,
+  read: Read,
+  asked: string[] | undefined,
+  declined: ReadonlySet<string>,
+): View {
+  if (offered === "no")
+    return {
+      icon: KeyRoundIcon,
+      title: LOCKED,
+      body: "Update this bot's Gots plugin to unlock a password manager from here.",
+    }
+  if (read.kind === "reading") return { icon: KeyRoundIcon, title: LOCKED }
+  if (read.kind === "failed")
+    return { icon: KeyRoundIcon, title: "Couldn't read the password managers", body: read.words }
+  if (!asked || asked.length === 0) {
+    // The first read found nothing locked: unlocked elsewhere before the card drew, or never on.
+    const open = read.sources.filter((s) => s.enabled && s.unlocked).map((s) => s.displayName)
+    return open.length > 0
+      ? {
+          icon: LockOpenIcon,
+          title: UNLOCKED,
+          body: `${listed(open)} ${open.length === 1 ? "is" : "are"} already unlocked.`,
+        }
+      : { icon: LockIcon, title: LOCKED, body: "This bot has no password manager turned on." }
+  }
+  const state = (name: string) => read.sources.find((s) => s.name === name)
+  if (asked.every((name) => state(name)?.unlocked))
+    return { icon: LockOpenIcon, title: UNLOCKED, rows: true }
+  const waiting = asked.some((name) => !state(name)?.unlocked && !declined.has(name))
+  return { icon: waiting ? KeyRoundIcon : LockIcon, title: LOCKED, rows: true }
 }
+
+const listed = (names: string[]) =>
+  names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 
 /** How the last try ended where it didn't unlock: the host's refusal, or no answer at all. */
 type Outcome = { kind: "refused"; words: string } | { kind: "timeout" } | { kind: "away" }
@@ -138,20 +212,17 @@ function UnlockForm({
   if (outcome?.kind === "timeout" || outcome?.kind === "away")
     return (
       <div className="space-y-3">
-        <p className="text-destructive">
+        <Problem>
           {outcome.kind === "timeout"
             ? `The unlock timed out before ${source.displayName} answered.`
-            : "The bot's host didn't answer."}
-        </p>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" size="lg" className="h-11" onClick={onDecline}>
-            Not now
-          </Button>
+            : AWAY}
+        </Problem>
+        <Actions onDecline={onDecline}>
           <Button size="lg" className="h-11" onClick={() => setOutcome(undefined)}>
             <RotateCwIcon data-icon="inline-start" />
             Try again
           </Button>
-        </div>
+        </Actions>
       </div>
     )
 
@@ -171,23 +242,44 @@ function UnlockForm({
           onChange={(event) => setPassword(event.target.value)}
         />
       </Field>
-      {outcome?.kind === "refused" && <p className="text-sm text-destructive">{outcome.words}</p>}
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          className="h-11"
-          disabled={busy}
-          onClick={onDecline}
-        >
-          Not now
-        </Button>
+      {outcome?.kind === "refused" && <Problem>{outcome.words}</Problem>}
+      <Actions onDecline={onDecline} busy={busy}>
         <Button type="submit" size="lg" className="h-11" disabled={!password || busy}>
           {busy && <Spinner data-icon="inline-start" />}
           Unlock
         </Button>
-      </div>
+      </Actions>
     </form>
+  )
+}
+
+function Problem({ children }: { children: ReactNode }) {
+  return <p className="text-sm text-destructive">{children}</p>
+}
+
+/** Not now beside the one thing the form does next. */
+function Actions({
+  onDecline,
+  busy = false,
+  children,
+}: {
+  onDecline: () => void
+  busy?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        className="h-11"
+        disabled={busy}
+        onClick={onDecline}
+      >
+        Not now
+      </Button>
+      {children}
+    </div>
   )
 }

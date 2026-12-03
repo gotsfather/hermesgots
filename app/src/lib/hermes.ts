@@ -4,7 +4,7 @@ import { heardOf } from "@/lib/dictation-log"
 import { namedLevel, type CleanupLevel } from "@/lib/speech"
 import { readHeardBy, type HeardBy, type SpeechPatch } from "@/lib/speech"
 import { pluginRoot, serverRoot } from "@/lib/host-url"
-import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, VAULT_UNLOCK_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import type {
   ApprovalChoice,
   Attachment,
@@ -1562,9 +1562,6 @@ export async function getVaultSources(config: HermesConfig, signal?: AbortSignal
   })
   return vaultSources(await response.json())
 }
-
-/** A manager's CLI is given up to 30 s to unlock on the host, so the request waits past that. */
-const VAULT_UNLOCK_MS = 45_000
 
 /**
  * Unlocks one of the bot's password managers with the master password the user typed. It travels on

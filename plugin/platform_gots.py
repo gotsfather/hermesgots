@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from . import chats, link, push
+from . import chats, link, prompt_section, push
 from .store import connect, current_path, db_path, home_of
 
 logger = logging.getLogger(__name__)
@@ -577,15 +577,7 @@ def content(_session: Any = None) -> str:
 
 def register_section(ctx: Any) -> bool:
     """Tells a new session's prompt where a routine's answer is delivered."""
-    register = getattr(ctx, "register_system_prompt_section", None)
-    if not callable(register):
-        return False
-    try:
-        register(SECTION, content, position="after_memory")
-    except Exception:
-        logger.warning("gots: couldn't tell the model where routines deliver", exc_info=True)
-        return False
-    return True
+    return prompt_section.register(ctx, SECTION, content, "where routines deliver")
 
 
 def fill_deliver(**kwargs: Any) -> Optional[Dict[str, Any]]:

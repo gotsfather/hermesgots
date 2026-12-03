@@ -24,6 +24,8 @@ class FakeBackend:
         self.display_name = display_name
         self.fails = fails
         self.unlocked = False
+        self.noop = False  # a CLI that answers without unlocking anything
+        self.sticky = False  # a session Hermes's lock doesn't own, like a BW_SESSION in the env
         self.given: List[str] = []
 
     def is_unlocked(self) -> bool:
@@ -33,7 +35,7 @@ class FakeBackend:
         self.given.append(master_password)
         if self.fails:
             raise RuntimeError(self.fails.format(password=master_password))
-        self.unlocked = True
+        self.unlocked = not self.noop
 
 
 class FakeHermes:
@@ -44,6 +46,12 @@ class FakeHermes:
         self.installed = installed
         self.locked: List[Optional[str]] = []
         self.saved: Dict[str, Any] = {}
+
+    def lock(self, name: Optional[str] = None) -> None:
+        self.locked.append(name)
+        for backend in self.backends:
+            if name in (None, backend.name) and not backend.sticky:
+                backend.unlocked = False
 
     def __enter__(self) -> "FakeHermes":
         package = types.ModuleType("agent.vault_backends")
@@ -56,7 +64,7 @@ class FakeHermes:
         base.external_backend_classes = lambda: classes
         base.is_installed = lambda name: self.installed.get(name, False)
         unlock = types.ModuleType("agent.vault_backends.unlock")
-        unlock.lock = lambda name=None: self.locked.append(name)
+        unlock.lock = self.lock
         agent = sys.modules.get("agent") or types.ModuleType("agent")
         for name, module in {
             "agent": agent,
@@ -98,7 +106,7 @@ class SourcesTest(unittest.TestCase):
         blocker = types.ModuleType("agent.vault_backends")  # a package with none of the names
         sys.modules["agent.vault_backends"] = blocker
         try:
-            self.assertFalse(vault.available())
+            self.assertEqual(vault.available(), vault.NO_VAULT)
             with self.assertRaises(vault.Refusal) as caught:
                 vault.sources()
             self.assertEqual(caught.exception.status, 501)
@@ -146,12 +154,40 @@ class UnlockTest(unittest.TestCase):
         self.assertIsNone(refusal.__cause__, "the CLI's own exception, and its text, is not chained")
 
 
+    def test_an_unlock_that_leaves_the_manager_locked_is_no_success(self) -> None:
+        bitwarden = FakeBackend("bitwarden", "Bitwarden")
+        bitwarden.noop = True
+        with FakeHermes([bitwarden], {}):
+            with self.assertRaises(vault.Refusal) as caught:
+                vault.unlock("bitwarden", "correct horse")
+        self.assertEqual(caught.exception.code, vault.UNLOCK_FAILED)
+        self.assertIn("still reports itself locked", str(caught.exception))
+
+
 class LockTest(unittest.TestCase):
-    def test_lock_names_one_manager_or_every_one(self) -> None:
-        with FakeHermes([], {}) as hermes:
-            vault.lock("bitwarden")
+    def test_lock_names_one_manager_or_every_one_and_answers_the_rows_after(self) -> None:
+        bitwarden = FakeBackend("bitwarden", "Bitwarden")
+        bitwarden.unlocked = True
+        with FakeHermes([bitwarden], {}) as hermes:
+            rows = vault.lock("bitwarden")
             vault.lock(None)
         self.assertEqual(hermes.locked, ["bitwarden", None])
+        self.assertFalse(next(r for r in rows if r["name"] == "bitwarden")["unlocked"])
+
+    def test_a_name_hermes_does_not_know_is_refused_rather_than_reported_locked(self) -> None:
+        with FakeHermes([], {}) as hermes:
+            with self.assertRaises(vault.Refusal) as caught:
+                vault.lock("lastpass")
+        self.assertEqual(caught.exception.code, vault.NOT_ENABLED)
+        self.assertEqual(hermes.locked, [])
+
+    def test_a_manager_still_unlocked_after_the_lock_says_so(self) -> None:
+        bitwarden = FakeBackend("bitwarden", "Bitwarden")
+        bitwarden.unlocked = bitwarden.sticky = True
+        with FakeHermes([bitwarden], {}):
+            with self.assertRaises(vault.Refusal) as caught:
+                vault.lock("bitwarden")
+        self.assertEqual(caught.exception.code, vault.LOCK_FAILED)
 
 
 class SectionTest(unittest.TestCase):

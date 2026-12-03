@@ -57,9 +57,18 @@ const reply = (tools: ToolEvent[]): Message => ({
 function host({
   features = ["vault_unlock"],
   unlock,
-}: { features?: string[]; unlock?: () => never } = {}) {
+  unlocked = false,
+  installed = true,
+  readFails = 0,
+}: {
+  features?: string[]
+  unlock?: () => never
+  unlocked?: boolean
+  installed?: boolean
+  readFails?: number
+} = {}) {
   const calls: Call[] = []
-  const state = { unlocked: false }
+  const state = { unlocked, readFails }
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     const method = (init?.method ?? "GET").toUpperCase()
@@ -82,6 +91,11 @@ function host({
       state.unlocked = true
       return json({ object: "gots.vault_unlock", name: "bitwarden", unlocked: true })
     }
+    if (url.pathname.endsWith("/api/plugins/gots/vault") && state.readFails-- > 0)
+      return json(
+        { error: { message: "Couldn't read this bot's password managers.", code: "vault_failed" } },
+        502,
+      )
     if (url.pathname.endsWith("/api/plugins/gots/vault"))
       return json({
         object: "gots.vault",
@@ -97,7 +111,7 @@ function host({
             name: "bitwarden",
             display_name: "Bitwarden",
             enabled: true,
-            installed: true,
+            installed,
             unlocked: state.unlocked,
           },
         ],
@@ -188,9 +202,44 @@ test("Not now puts the form away and says the manager was left locked", async ()
   await drawn(connection("vault-decline"), [vaultCall(LOCKED)], async () => {
     await until(async () => field() !== null, "the card's masked field")
     await click(button("Not now"))
-    await until(async () => /Left locked/.test(card()?.textContent ?? ""), "the declined card")
+    await until(
+      async () => /Bitwarden left locked\./.test(card()?.textContent ?? ""),
+      "the declined card",
+    )
     assert.ok(missing("input[type='password']"))
     assert.equal(fake.calls.filter((call) => call.path.endsWith("/vault/unlock")).length, 0)
+  })
+})
+
+test("a read that fails says the host's words and is never drawn as no manager turned on", async () => {
+  globalThis.fetch = host({ readFails: 1 }).fetch
+  await drawn(connection("vault-read-fails"), [vaultCall(LOCKED)], async () => {
+    await until(
+      async () => /Couldn't read this bot's password managers/.test(card()?.textContent ?? ""),
+      "the host's words",
+    )
+    assert.doesNotMatch(card()?.textContent ?? "", /no password manager turned on/)
+    await click(button("Try again"))
+    await until(async () => field() !== null, "the form once the read answers")
+  })
+})
+
+test("a manager already unlocked when the card first reads says so, not that it was just unlocked", async () => {
+  globalThis.fetch = host({ unlocked: true }).fetch
+  await drawn(connection("vault-already"), [vaultCall(LOCKED)], async () => {
+    await until(
+      async () => /Bitwarden is already unlocked\./.test(card()?.textContent ?? ""),
+      "the card's line",
+    )
+    assert.ok(missing("input[type='password']"))
+  })
+})
+
+test("a manager whose tool isn't on the host is not offered a password field", async () => {
+  globalThis.fetch = host({ installed: false }).fetch
+  await drawn(connection("vault-not-installed"), [vaultCall(LOCKED)], async () => {
+    await until(async () => /isn't installed/.test(card()?.textContent ?? ""), "the card's line")
+    assert.ok(missing("input[type='password']"))
   })
 })
 

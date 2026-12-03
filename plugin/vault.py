@@ -24,18 +24,21 @@ unadvertised rather than a route that fails.
 
 from __future__ import annotations
 
-import logging
 from typing import Any, Dict, List, Optional
 
-logger = logging.getLogger(__name__)
+from . import prompt_section
 
 FEATURE = "vault_unlock"
 SECTION = "gots_vault"
 
 # The refusals a client acts on, each a word rather than a sentence (`HermesError.code` in the app).
+UNAVAILABLE = "vault_unavailable"
 NOT_ENABLED = "vault_not_enabled"
 PASSWORD_REQUIRED = "vault_password_required"
 UNLOCK_FAILED = "vault_unlock_failed"
+LOCK_FAILED = "vault_lock_failed"
+
+NO_VAULT = "This Hermes version has no password managers."
 
 TEXT = """## Password managers
 In a Gots chat the user unlocks 1Password or Bitwarden from the app, never through you. When `browser_vault` reports a manager locked, or says it can't be unlocked in this session, tell the user to unlock it in Gots, in the Unlock card under the call, then carry on once they say it's done. Never ask for, accept or repeat a master password in the chat, even if it is offered."""
@@ -66,9 +69,19 @@ def _hermes() -> Optional[Dict[str, Any]]:
     }
 
 
-def available() -> bool:
-    """Whether this Hermes can unlock a manager from here: what ``info`` advertises."""
-    return _hermes() is not None
+def _machinery() -> Dict[str, Any]:
+    hermes = _hermes()
+    if hermes is None:
+        raise Refusal(UNAVAILABLE, NO_VAULT, 501)
+    return hermes
+
+
+def available() -> Optional[str]:
+    """Why this Hermes can't unlock a manager from here, or None where it can: the feature gate."""
+    return None if _hermes() is not None else NO_VAULT
+
+
+FEATURES = ((FEATURE, available),)
 
 
 def sources() -> List[Dict[str, Any]]:
@@ -77,9 +90,7 @@ def sources() -> List[Dict[str, Any]]:
     The local Hermes vault needs no unlock, so it is not a row here. Only metadata: whether a
     manager is turned on, whether its CLI is installed and whether this profile holds a session.
     """
-    hermes = _hermes()
-    if hermes is None:
-        raise Refusal("vault_unavailable", "This Hermes version has no password managers.", 501)
+    hermes = _machinery()
     enabled = {backend.name: backend for backend in hermes["enabled_backends"]()}
     rows = []
     for cls in hermes["external_backend_classes"]():
@@ -96,45 +107,44 @@ def sources() -> List[Dict[str, Any]]:
     return rows
 
 
-def _scrubbed(text: str, secret: str) -> str:
-    # A manager's CLI may echo what it was given; the password never leaves in an answer.
-    return text.replace(secret, "[REDACTED]") if secret else text
-
-
 def unlock(name: Any, password: Any) -> Dict[str, Any]:
     """Unlocks one enabled manager with the master password the user typed in the app.
 
-    The password goes to the manager's CLI through Hermes's own non-interactive channel and is
-    dropped here; a failure's words are scrubbed of it before they can reach an answer or a log.
+    The password goes to the manager's CLI through Hermes's own non-interactive channel. It is
+    never stored or logged here, and a failure's words are scrubbed of it before they can reach an
+    answer. The answer says what the manager reports afterwards, not that nothing threw.
     """
-    hermes = _hermes()
-    if hermes is None:
-        raise Refusal("vault_unavailable", "This Hermes version has no password managers.", 501)
     name = str(name or "")
     backend = next(
-        (b for b in hermes["enabled_backends"]() if b.name == name and b.needs_unlock), None
+        (b for b in _machinery()["enabled_backends"]() if b.name == name and b.needs_unlock), None
     )
     if backend is None:
         raise Refusal(NOT_ENABLED, f"{name or 'That'} is not a password manager turned on for this bot.")
-    secret = password if isinstance(password, str) else ""
-    if not secret:
+    if not isinstance(password, str) or not password:
         raise Refusal(PASSWORD_REQUIRED, "Type the master password to unlock it.")
     try:
-        backend.unlock(secret)
+        backend.unlock(password)
     except Exception as error:
-        # The CLI's own words (wrong password, not logged in) are what the user can act on.
-        raise Refusal(UNLOCK_FAILED, _scrubbed(str(error), secret)[:300] or "The unlock failed.") from None
-    finally:
-        del secret
+        # The CLI's own words (wrong password, not logged in) are what the user can act on; a CLI
+        # may echo what it was given, so the password never leaves in them.
+        words = str(error).replace(password, "[REDACTED]")[:300]
+        raise Refusal(UNLOCK_FAILED, words or "The unlock failed.") from None
+    if not backend.is_unlocked():
+        raise Refusal(UNLOCK_FAILED, f"{backend.display_name} still reports itself locked.")
     return {"name": backend.name, "display_name": backend.display_name, "unlocked": True}
 
 
-def lock(name: Any = None) -> None:
-    """Forgets this profile's session for one manager, or for every one when no name is given."""
-    hermes = _hermes()
-    if hermes is None:
-        raise Refusal("vault_unavailable", "This Hermes version has no password managers.", 501)
+def lock(name: Any = None) -> List[Dict[str, Any]]:
+    """Forgets this profile's session for one manager, or every one with no name: the rows after."""
+    hermes = _machinery()
+    if name and not any(cls.name == name for cls in hermes["external_backend_classes"]()):
+        raise Refusal(NOT_ENABLED, f"{name} is not a password manager this Hermes knows.")
     hermes["lock"](str(name) if name else None)
+    rows = sources()
+    still = [row["display_name"] for row in rows if row["unlocked"] and (not name or row["name"] == name)]
+    if still:
+        raise Refusal(LOCK_FAILED, f"{', '.join(still)} still reports itself unlocked.", 502)
+    return rows
 
 
 def content(_session: Any = None) -> str:
@@ -147,14 +157,6 @@ def register_section(ctx: Any) -> bool:
     The tool's own words point at the Desktop app, which a Gots user may not have; without the
     section the agent relays that and the user is left with no way in.
     """
-    if not available():
+    if available() is not None:
         return False
-    register = getattr(ctx, "register_system_prompt_section", None)
-    if not callable(register):
-        return False
-    try:
-        register(SECTION, content, position="after_memory")
-    except Exception:
-        logger.warning("gots: couldn't tell the model where a password manager is unlocked", exc_info=True)
-        return False
-    return True
+    return prompt_section.register(ctx, SECTION, content, "where a password manager is unlocked")

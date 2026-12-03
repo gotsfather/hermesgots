@@ -17,16 +17,23 @@ agent's prompt.** The Desktop's `vault.sources`, `vault.unlock` and `vault.lock`
 request's profile scope, so the token the manager's CLI mints lives where Hermes keeps every unlock —
 process memory, keyed by the profile's home and the backend, dropped at its idle TTL — and the
 agent's next `browser_vault` call in that process finds the manager unlocked, exactly as after an
-unlock from the Desktop.
+unlock from the Desktop. An unlock answers success only once the manager reports itself unlocked,
+and a lock answers the managers as they stand afterwards, so neither route claims what it didn't
+see; anything other than a refusal is a `vault_failed` 502 in words, never a bare 500 a screen would
+read as a wrong password.
 
 In the thread, a `browser_vault` call whose result carries one of the tool's lock words
-(`unlock_unavailable`, `prompt_unavailable` for the unlock prompt, `unlock_required`) or a non-empty
-`locked` list draws one card under it (`app/src/lib/vault-unlock.ts`, matched by the word, never the
-sentence). The card reads which managers are locked from the host and holds the form itself, one per
+(`unlock_unavailable`, `unlock_required`) or a non-empty `locked` list draws one card under it
+(`app/src/lib/vault-unlock.ts`, matched by the word, never the sentence). `prompt_unavailable` draws
+none: Hermes uses it for every prompt nobody answered and names which only in its sentence, and an
+API server turn that needs an unlock is told `unlock_unavailable` before any prompt is tried. The card reads which managers are locked from the host and holds the form itself, one per
 locked manager: a masked field whose value rides one request to the bot's plugin and is let go of
 the moment it is sent, never a message, never the transcript, never a device row or a log line.
-Beside Unlock is Not now, which puts the form away on this screen and tells the bot nothing, since
-no turn waits on the card. A refusal is the host's own words under the field; an unlock that timed
+What the card says is about the managers its first read found locked: one already unlocked by then
+says so, a manager whose CLI isn't on the host is offered no field, and a read that failed shows the
+host's words (or that it didn't answer) with Try again rather than claiming no manager is on.
+Beside Unlock is Not now, which puts that manager's form away on this screen and tells the bot
+nothing, since no turn waits on the card. A refusal is the host's own words under the field; an unlock that timed
 out or a host that didn't answer replaces the form with that sentence and Try again. A system-prompt section
 (`gots_vault`) tells the agent the user unlocks from the app and never in chat, since the tool's own
 words point at the Desktop app.

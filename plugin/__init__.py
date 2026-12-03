@@ -688,7 +688,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         rooms_features, seatable = await asyncio.to_thread(rooms.offered, rooms_home())
         # A password manager unlocked from the app the way the Desktop's Settings unlock one
         # (vault.py): advertised only where this Hermes has its vault backends.
-        vault_features = [vault.FEATURE] if await asyncio.to_thread(vault.available) else []
+        vault_features = await asyncio.to_thread(_advertised, vault.FEATURES)
         return web.json_response(
             {
                 "name": "gots",
@@ -1351,63 +1351,52 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, "Couldn't save this bot's model timeout.", 503)
         return web.json_response(model_timeout.record(held))
 
-    def vault_answer(refusal: "vault.Refusal"):
-        return _error(web, str(refusal), refusal.status, refusal.code)
+    def vault_route(work: Callable[[Dict[str, Any]], Any], answer: Callable[[Any], Dict[str, Any]], failed: str):
+        """One of the vault's routes: the key, this bot's profile, the work off the loop, and an
+        answer in words for every way it can end — a refusal with its code, and anything else as
+        ``failed`` (502), so a broken backend never reads as a wrong master password."""
 
-    async def get_vault(request: "web.Request") -> "web.Response":
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        scope = profile_scope()
+        async def handler(request: "web.Request") -> "web.Response":
+            denied = unauthorized(request)
+            if denied is not None:
+                return denied
+            body = await json_body(request) if request.method == "POST" else None
+            scope = profile_scope()
 
-        def run() -> List[Dict[str, Any]]:
-            with scope():
-                return vault.sources()
+            def run() -> Any:
+                with scope():
+                    return work(body or {})
 
-        try:
-            rows = await asyncio.to_thread(run)
-        except vault.Refusal as refusal:
-            return vault_answer(refusal)
-        except Exception:
-            logger.warning("gots: couldn't read the password managers", exc_info=True)
-            return _error(web, "Couldn't read this bot's password managers.", 502)
-        return web.json_response({"object": "gots.vault", "sources": rows})
+            try:
+                found = await asyncio.to_thread(run)
+            except vault.Refusal as refusal:
+                return _error(web, str(refusal), refusal.status, refusal.code)
+            except Exception:
+                logger.warning(f"gots: {failed[:-1].lower()}", exc_info=True)
+                return _error(web, failed, 502, "vault_failed")
+            finally:
+                # Nothing here keeps the body past the request. Python can't wipe a string, so this
+                # only drops the handler's own reference; the claim is "never stored", not "erased".
+                body = None
+            return web.json_response(answer(found))
 
-    async def unlock_vault(request: "web.Request") -> "web.Response":
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        body = await json_body(request) or {}
-        scope = profile_scope()
-        name, password = body.get("name"), body.get("password")
-        body.clear()  # the master password lives only as long as the unlock it is for
+        return handler
 
-        def run() -> Dict[str, Any]:
-            with scope():
-                return vault.unlock(name, password)
-
-        try:
-            unlocked = await asyncio.to_thread(run)
-        except vault.Refusal as refusal:
-            return vault_answer(refusal)
-        return web.json_response({"object": "gots.vault_unlock", **unlocked})
-
-    async def lock_vault(request: "web.Request") -> "web.Response":
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        body = await json_body(request) or {}
-        scope = profile_scope()
-
-        def run() -> None:
-            with scope():
-                vault.lock(body.get("name"))
-
-        try:
-            await asyncio.to_thread(run)
-        except vault.Refusal as refusal:
-            return vault_answer(refusal)
-        return web.json_response({"object": "gots.vault_lock", "locked": True})
+    get_vault = vault_route(
+        lambda _body: vault.sources(),
+        lambda rows: {"object": "gots.vault", "sources": rows},
+        "Couldn't read this bot's password managers.",
+    )
+    unlock_vault = vault_route(
+        lambda body: vault.unlock(body.get("name"), body.get("password")),
+        lambda unlocked: {"object": "gots.vault_unlock", **unlocked},
+        "Couldn't reach this bot's password manager.",
+    )
+    lock_vault = vault_route(
+        lambda body: vault.lock(body.get("name")),
+        lambda rows: {"object": "gots.vault_lock", "locked": True, "sources": rows},
+        "Couldn't lock this bot's password manager.",
+    )
 
     async def set_openui(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)

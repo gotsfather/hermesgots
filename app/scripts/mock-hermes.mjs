@@ -2095,6 +2095,7 @@ function failedTurn(req, said) {
  * reply, `status` a status line, `tool` a tool's progress, and `approve` asks and resolves to a choice.
  */
 async function playTurn(req, body, last, out) {
+  const fillsLogin = /\bfill my login\b/i.test(last)
   let pieces = 0
   let spoken = ""
   const say = async (text, pace = 25) => {
@@ -2585,8 +2586,7 @@ async function playTurn(req, body, last, out) {
   await writeTodos(0)
 
   // A turn that fills a login makes only its browser_vault call (below), none of the disk work.
-  diskWork: {
-  if (/\bfill my login\b/i.test(last)) break diskWork
+  if (!fillsLogin) {
   const toolCallId = `call_${randomUUID().slice(0, 8)}`
   out.tool({
     tool: "terminal",
@@ -3174,7 +3174,7 @@ async function playTurn(req, body, last, out) {
     // stood while more words were still coming rather than after them.
     await diagramGate()
     await say(DIAGRAM_OUTRO, 40)
-  } else if (/\bfill my login\b/i.test(last)) {
+  } else if (fillsLogin) {
     // A browser_vault call that finds the manager locked, the way Hermes answers on an api_server
     // turn: the app draws its Unlock card under the call.
     await lookAtTheDisk(req, out, {
@@ -5267,7 +5267,12 @@ http
       // the CLI's own refusal, and a lock forgets it — the master password is never kept.
       const key = pluginProfile ?? ""
       const route = url.pathname.slice("/api/plugins/gots/vault".length)
-      const refuse = (message, code) => json(res, 400, { error: { message, code } })
+      const refuse = (message, code, status = 400) => json(res, status, { error: { message, code } })
+      const manager = (name, display_name, on) => ({ name, display_name, enabled: on, installed: on })
+      const rows = () => [
+        { ...manager("onepassword", "1Password", false), unlocked: false },
+        { ...manager("bitwarden", "Bitwarden", true), unlocked: vaultUnlocked.has(key) },
+      ]
       if (req.method === "POST" && route === "/unlock") {
         const { name, password } = await readBody(req)
         if (name !== "bitwarden")
@@ -5280,16 +5285,10 @@ http
       }
       if (req.method === "POST" && route === "/lock") {
         vaultUnlocked.delete(key)
-        return json(res, 200, { object: "gots.vault_lock", locked: true })
+        return json(res, 200, { object: "gots.vault_lock", locked: true, sources: rows() })
       }
-      const manager = (name, display_name, on) => ({ name, display_name, enabled: on, installed: on })
-      return json(res, 200, {
-        object: "gots.vault",
-        sources: [
-          { ...manager("onepassword", "1Password", false), unlocked: false },
-          { ...manager("bitwarden", "Bitwarden", true), unlocked: vaultUnlocked.has(key) },
-        ],
-      })
+      if (req.method === "GET" && route === "") return json(res, 200, { object: "gots.vault", sources: rows() })
+      return refuse(`No route ${url.pathname}`, "not_found", 404)
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/general") {
       // The bot's own General page: the keys this mock's Hermes holds, the defaults behind them, and
