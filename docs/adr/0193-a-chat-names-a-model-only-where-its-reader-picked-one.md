@@ -6,9 +6,8 @@ its first send, and leaves its plugin-side read-back standing.**
 The composer's model pill had no switch: every chat and code session offered a pick, and a chat that
 was never picked still had one written for it at its first send — the model in effect then, pinned so a
 Default model changed later left the chat where it was. That made the app's own idea of a chat's model
-one nobody had chosen, and it left every run naming a model, which is a turn that no longer benefits
-from the bot's `fallback_providers` chain. The reader who wanted a bot's own model and its fallbacks to
-run, unchanged, had no state that said so.
+one nobody had chosen, and it sent a model on every run, so the reader who wanted Hermes's own
+configured model to run — the one every other surface of the profile runs — had no state that said so.
 
 **The decision: the picker is a Developer setting, off by default, and a chat's turns name a model only
 where its reader picked one.** Off, the composer draws no pill, a chat's stored pick is dormant — kept
