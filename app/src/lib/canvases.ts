@@ -102,6 +102,7 @@ import { quietly } from "@/lib/report"
 import { AppWords } from "@/lib/refusal"
 import { formatBytes, MAX_FILE_BYTES } from "@/lib/attachment-caps"
 import { fileName } from "@/lib/canvas-transfer"
+import { composerModelPickerShown } from "@/lib/composer-model-picker"
 import { saveBlob } from "@/lib/save-file"
 import { uploadAttachments } from "@/lib/send-turn"
 import { createStore } from "@/lib/store"
@@ -1817,6 +1818,10 @@ export async function startCanvas(
 ) {
   const chatId = randomId()
   const session = `gots-${chatId}`
+  // A start's choice is the bot's Default model, never a pick its reader made, so the switch that
+  // silences a chat's pick silences this one at the seam no caller can pass a model through: off,
+  // the run names nothing and Hermes runs the model it is configured with (ADR 0193).
+  const pick = choice && composerModelPickerShown(await getSettings()) ? choice : undefined
   const saved = await uploadAttachments(
     serverConfig(profile),
     session,
@@ -1828,7 +1833,7 @@ export async function startCanvas(
   )
   const body = runRequest(profile, {
     messages: [{ role: "user", content: await wireContent(prompt, saved) }],
-    ...(choice ? { model: choice.model, provider: choice.provider } : {}),
+    ...(pick ? { model: pick.model, provider: pick.provider } : {}),
   })
   // Asked before anything is written, so a host that can't hold a build spends nothing on one.
   const builds = await hasPluginFeature(serverConfig(profile), "canvas_builds")
