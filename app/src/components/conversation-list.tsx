@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, matchPath, NavLink, useLocation, type NavLinkProps } from "react-router"
 import {
   BellOffIcon,
+  CheckIcon,
   ListChecksIcon,
   MessageCircleQuestionMarkIcon,
   PanelLeftCloseIcon,
@@ -32,6 +33,7 @@ import { useCodeUnread } from "@/lib/code"
 import { db } from "@/lib/db"
 import { formatRelative } from "@/lib/format"
 import { useMeetingsEnabled, useMeetingsUnread } from "@/lib/meetings"
+import { MODE_MS } from "@/lib/motion"
 import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
 import { useResearchUnread } from "@/lib/research"
 import {
@@ -51,9 +53,8 @@ import { BOT_SORTS, sortBots, useBotSort, useBotSummaries, useNow } from "@/lib/
 import { cn } from "@/lib/utils"
 import { reasonText, useWaitingSessions, type WaitingReason } from "@/lib/waiting"
 
-/** The column's own transition, in the mode: how long the sidebar waits before the resting
- * rows replace the mode's, so the two meet at the same geometry. */
-const COLUMN_MS = 300
+/** The rule a section draws above itself, shared so two sections cannot draw two hairlines. */
+const SECTION_RULE = "mx-1 my-3 data-horizontal:w-auto"
 
 const rowClass = ({ isActive }: { isActive: boolean }) =>
   cn(
@@ -294,6 +295,9 @@ function Waiting({
 
   return (
     <>
+      {/* The rule above is the waiting section's own: with no row waiting, the list runs on into
+          whatever follows without a line to cross (a Decision). */}
+      <Separator className={SECTION_RULE} />
       <nav
         className="flex flex-col gap-0.5"
         aria-labelledby={collapsed ? undefined : "waiting-heading"}
@@ -345,7 +349,6 @@ function Waiting({
           })}
         </ul>
       </nav>
-      <Separator className="mx-1 my-3 data-horizontal:w-auto" />
     </>
   )
 }
@@ -449,7 +452,7 @@ export function ConversationList({
   /**
    * Whether the mode is on its way out. It stays mounted while its column closes, because at zero the
    * column is the resting row's spacing: the list that replaces it lands exactly where the motion
-   * left off, so leaving is not a jump. `COLUMN_MS` is the column's own transition.
+   * left off, so leaving is not a jump. `MODE_MS` is the column's own transition.
    */
   const [leaving, setLeaving] = useState(false)
   const closing = useRef<number | undefined>(undefined)
@@ -467,7 +470,7 @@ export function ConversationList({
       closing.current = undefined
       setLeaving(false)
       setEditing(false)
-    }, COLUMN_MS)
+    }, MODE_MS)
   }, [])
 
   return (
@@ -481,28 +484,23 @@ export function ConversationList({
         {!collapsed && (
           <span className="flex-1 pl-1 text-xl font-semibold tracking-tight">Gots</span>
         )}
-        {onToggleCollapsed && (
+        {onToggleCollapsed && !editing && (
           <Button
             variant="ghost"
             size="icon-lg"
             className={cn("size-11 rounded-full", collapsed && "text-muted-foreground")}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!collapsed}
-            // Collapsing leaves the mode before it collapses (a Decision): the rail has no switch to
-            // come back through, so the control that took the reader there keeps the focus.
-            onClick={() => {
-              // The sidebar is folding, so the mode has no list to linger over: it goes at once.
-              window.clearTimeout(closing.current)
-              closing.current = undefined
-              setLeaving(false)
-              setEditing(false)
-              onToggleCollapsed()
-            }}
+            // The control is not drawn while the rows are being arranged (below), so there is no
+            // mode to leave on the way to the rail: the press is the fold, and nothing else.
+            onClick={onToggleCollapsed}
           >
             {collapsed ? <PanelLeftOpenIcon className="size-5" /> : <PanelLeftCloseIcon />}
           </Button>
         )}
-        {/* The rail keeps no edit button, so a collapsed sidebar draws none at all. */}
+        {/* The rail keeps no edit button, so a collapsed sidebar draws none at all. The switch's
+            glyph is the mode's too: sliders while the list is a list, a check while it is being
+            arranged, so the press that leaves reads as the press that keeps the order. */}
         {!collapsed && (
           <Button
             ref={editButton}
@@ -513,7 +511,11 @@ export function ConversationList({
             aria-pressed={editing}
             onClick={() => (editing ? leaveEdit() : setEditing(true))}
           >
-            <SlidersHorizontalIcon className="size-5" />
+            {editing ? (
+              <CheckIcon className="size-5" />
+            ) : (
+              <SlidersHorizontalIcon className="size-5" />
+            )}
           </Button>
         )}
       </div>
@@ -562,11 +564,17 @@ export function ConversationList({
             ))
           )}
         </nav>
-        <Separator className="mx-1 my-3 data-horizontal:w-auto" />
         <Waiting onNavigate={onNavigate} collapsed={collapsed} />
         {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
-            through Settings alone (ADR 0182), so the section is drawn under the frozen layout only. */}
-        {appLayout === "v1" && <Bots onNavigate={onNavigate} collapsed={collapsed} />}
+            through Settings alone (ADR 0182), so the section is drawn under the frozen layout only.
+            Bots' rule is drawn here, by the list that composes it: the frozen layout keeps the
+            break even when nothing waits, and a list with no section after it draws no rule. */}
+        {appLayout === "v1" && (
+          <>
+            <Separator className={SECTION_RULE} />
+            <Bots onNavigate={onNavigate} collapsed={collapsed} />
+          </>
+        )}
       </div>
 
       <div
