@@ -8,7 +8,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { CompareBriefForm, MemoCanvas } from "@/components/compare"
+import { CompareBriefForm } from "@/components/compare"
+import { MemoCanvas } from "@/components/research-view/memo"
 import { db } from "@/lib/db"
 import type { Cell, Mission } from "@/lib/research"
 import {

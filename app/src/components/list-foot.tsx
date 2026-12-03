@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { MessageCircleIcon, PlusIcon, UsersIcon, XIcon } from "lucide-react"
 
-import { FootSearch } from "@/components/foot-search"
+import { FootSearch, FootSearchClose } from "@/components/foot-search"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { COLUMN } from "@/lib/layout"
@@ -24,8 +24,11 @@ const PICKS_ID = "new-picks"
  * **The search is the foot's, at every width.** The circle becomes a field as tall as the button
  * beside it, in the same row, so nothing above the foot moves when it opens, and its ways out are
  * Escape and the muted X the button wears while the field is up — a press outside does not close it,
- * because the reader is typing in it. The surface itself is `FootSearch`'s, which the Skills tab wears
- * too; what is here is the button that closes it and what the words narrow, both the screen's.
+ * because the reader is typing in it. A foot that starts nothing has no button to wear that X, so the
+ * field is given a close circle of its own beside it (`FootSearchClose`, which the Skills tab draws
+ * too): a search is never trapped with only a key to leave it by. The surface itself is
+ * `FootSearch`'s, which the Skills tab wears too; what is here is the button that closes it and what
+ * the words narrow, both the screen's.
  *
  * **The button at the right is the pick itself** (ADR 0141): a `+` while it is closed, an X while its
  * two actions stand above it as pills — one line each, New chat nearest the thumb and New room above it
@@ -74,7 +77,7 @@ export function ListFoot({
   // left for the button to be at all.
   const starts = Boolean(onNew || onNewChat || (onNewRoom && canMakeRoom))
   const open = surface === "picks" && !onNew && starts
-  const searching = searchable && surface === "search"
+  const searching = searchable && (surface === "search" || query.trim() !== "")
   // The exit is one quiet fade, played while the pills are already inert: the class is what starts it,
   // and it is taken off again once it has run.
   const [hiding, setHiding] = useState(false)
@@ -86,8 +89,13 @@ export function ListFoot({
   }
   const togglePicks = () => (onNew ? onNew() : open ? closePicks() : setSurface("picks"))
   // Putting the field away is all this does: `FootSearch` returns the focus to the circle and lets the
-  // words go, so closing by Escape and closing by this button are one path.
-  const closeSearch = () => setSurface("closed")
+  // words go, so closing by Escape and closing by this button are one path. The words are let go here
+  // too, because the field is up wherever they are: clearing the surface alone would leave them
+  // narrowing a list whose field is still standing.
+  const closeSearch = () => {
+    setSurface("closed")
+    onQueryChange("")
+  }
 
   useEffect(() => {
     if (open) {
@@ -124,10 +132,10 @@ export function ListFoot({
       >
         {searchable && (
           <FootSearch
-            // The field's own state rather than whether this width offers one, so a reader who widens
-            // the window mid-search gets their words back on the way down: ADR 0145's move clears
-            // nothing of its own, and this component is unmounted while the bar holds the field.
-            open={surface === "search"}
+            // The field is up wherever words are narrowing the list, even if this width's field was
+            // never opened: a reader who narrows in the bar and then narrows the window must not be
+            // left with a list missing rows and no field to clear (ADR 0145's move clears nothing).
+            open={searching}
             onOpen={() => setSurface("search")}
             onClose={closeSearch}
             query={query}
@@ -136,6 +144,7 @@ export function ListFoot({
             fieldId={CHATS_SEARCH_FIELD_ID}
           />
         )}
+        {searching && !starts && <FootSearchClose onClose={closeSearch} />}
 
         <div className="relative flex shrink-0 flex-col items-end">
           {/*

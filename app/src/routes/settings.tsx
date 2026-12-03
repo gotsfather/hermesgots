@@ -10,6 +10,7 @@ import {
   BellIcon,
   BellRingIcon,
   BookOpenCheckIcon,
+  BrainIcon,
   CalendarXIcon,
   ClipboardCheckIcon,
   CircleAlertIcon,
@@ -792,6 +793,19 @@ export function DeveloperSettings() {
           subtitle="Each reminder a thread hides, as a row of its own"
           checked={Boolean(settings?.showProgressReminders)}
           onCheckedChange={(checked) => saveSettings({ showProgressReminders: checked })}
+        />
+        {/*
+          Whether a model is picked in the composer at all, and so whether a chat's runs name one.
+          Local, like the pair above it: which models a device offers to pick from is that device's
+          own answer, so it never rides the account's appearance record.
+        */}
+        <SwitchRow
+          id="composer-model-picker"
+          icon={BrainIcon}
+          title="Composer Model Picker"
+          subtitle="Pick the model a chat runs on, from the composer"
+          checked={Boolean(settings?.composerModelPicker)}
+          onCheckedChange={(checked) => saveSettings({ composerModelPicker: checked })}
         />
       </Group>
       <TestPushRow />

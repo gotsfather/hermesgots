@@ -11,6 +11,8 @@ import { AppShell } from "@/components/app-shell"
 import { db } from "@/lib/db"
 import { useNav } from "@/lib/nav"
 import { answerBackPress, pressBack, setBackGuard, setMenuOpener } from "@/lib/native"
+import { NewChatScreen } from "@/components/chat/new-chat-screen"
+import { NewSessionScreen } from "@/components/new-session-screen"
 import { SideChatsPage } from "@/routes/side-chats"
 import { ChatPage } from "@/routes/chat"
 import { SettingsPage } from "@/routes/settings"
@@ -23,6 +25,7 @@ import {
   botProfile,
   find,
   findAll,
+  findText,
   GENERAL,
   json,
   mediaHost,
@@ -35,6 +38,9 @@ import {
 
 /** The state the address on screen carries, as the chat's way back and the guard both read it. */
 const State = () => <p data-state>{JSON.stringify(useLocation().state ?? null)}</p>
+
+/** The address on screen, for a press whose whole point is where it lands. */
+const Where = () => <p data-where>{useLocation().pathname}</p>
 
 function Stepping() {
   const { back } = useNav()
@@ -457,3 +463,61 @@ test("Main is the app's edge: the press there arms the exit and then leaves", as
     disarm()
   }
 })
+
+test(
+  "a new session answers the press with Code's list, never the app's leave",
+  async () => {
+    await seedSettings()
+    await db.profiles.clear()
+    await db.profiles.put(botProfile("code-start"))
+    const history = atDepth(0)
+    try {
+      await mount(
+        <MemoryRouter initialEntries={["/code/new"]}>
+          <Where />
+          <Routes>
+            <Route path="/code/new" element={<NewSessionScreen slot="route" />} />
+            <Route path="/code" element={<Where />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(() => Boolean(find("[data-new-session]")), "the screen")
+          assert.equal(pressBack(), "screen", "the screen takes the press, so the app does not leave")
+          await until(
+            () => Boolean(findText("[data-where]", "/code")),
+            "Code's list",
+          )
+        },
+      )
+    } finally {
+      history.restore()
+    }
+  },
+)
+
+test(
+  "a new chat answers the press with the Chat list, never the app's leave",
+  async () => {
+    await seedSettings()
+    await db.profiles.clear()
+    await db.profiles.put(botProfile("chat-start"))
+    const history = atDepth(0)
+    try {
+      await mount(
+        <MemoryRouter initialEntries={["/new-chat"]}>
+          <Where />
+          <Routes>
+            <Route path="/new-chat" element={<NewChatScreen slot="route" />} />
+            <Route path="/chat" element={<Where />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          assert.equal(pressBack(), "screen", "the screen takes the press, so the app does not leave")
+          await until(() => Boolean(findText("[data-where]", "/chat")), "the Chat list")
+        },
+      )
+    } finally {
+      history.restore()
+    }
+  },
+)

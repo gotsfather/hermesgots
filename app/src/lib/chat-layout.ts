@@ -25,6 +25,15 @@ export type ChatLayout = "chats" | "v1"
 export const CHATS_PATH = "/chat"
 
 /**
+ * Code's and Projects' own addresses, named once: each list keeps its pill under its address
+ * (`saveChatFilter`, ADR 0193), so the string a screen names in a stored key is the same string the
+ * pane matches and a link opens — a screen reading a literal of its own would silently leave every
+ * kept pill behind the day the address moved.
+ */
+export const CODE_PATH = "/code"
+export const PROJECTS_PATH = "/projects"
+
+/**
  * New chat: the address the Chat list's foot opens, where the bot is picked above the composer and the
  * first send makes the chat (`components/chat/new-chat-screen.tsx`). A screen of its own rather than a
  * sheet over the list, so a reader can reload it and back is the list it came from.

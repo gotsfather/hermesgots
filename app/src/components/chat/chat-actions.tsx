@@ -5,11 +5,11 @@ import { Banner } from "@/components/banner"
 import type { ContextUsage } from "@/components/chat/usage-sheet"
 import { summaryKeyOf, summaryRowsOfKey } from "@/lib/compaction-seam"
 import { useWide } from "@/lib/media"
-import { chosenOf } from "@/lib/model-pick"
 import { useNow } from "@/lib/threads"
 import { contextWindow } from "@/lib/context"
-import { db, type Conversation, type ModelChoice, type Profile } from "@/lib/db"
-import { botModel, fullModel, useModelInfo } from "@/lib/model-info"
+import { db, type Conversation, type Profile } from "@/lib/db"
+import { pickIfOffered, useComposerModelPicker } from "@/lib/composer-model-picker"
+import { fullModel, shownModel, useModelInfo } from "@/lib/model-info"
 import { syncContextWindow, useModelCatalog } from "@/lib/models"
 import {
   effectiveProvider,
@@ -22,21 +22,24 @@ import { quietly } from "@/lib/report"
 
 /**
  * What a chat's header and the box above its composer say about its context and its provider's
- * limits, for the model it runs next: the chat's own pick, the bot's default, else what the host
- * last reported. It also keeps both reads fresh: the model's window when the connection changes,
- * and the provider's limits when the chat opens and when its provider changes (the chat's other
- * follow-up reads do the rest).
+ * limits, for the model its screens name: the chat's pick while the switch offers it, else the
+ * host's last read, else the host model the bot's row keeps. It also keeps both reads fresh: the
+ * model's window when the connection changes, and the provider's limits when the chat opens and
+ * when its provider changes (the chat's other follow-up reads do the rest).
  */
 export function useChatUsage(
   chat: Conversation | undefined | null,
   profile: Profile | undefined | null,
-  pick: ModelChoice | undefined,
 ) {
   const tracked = Boolean(profile?.apiKey && !profile.disabled)
   const live = chat?.liveContext
+  // The switch makes a row's pick dormant: off, this screen names the model Hermes runs instead, as
+  // no pill is there to change it (ADR 0193). Read here, where the model the next turn runs is
+  // answered, so no caller hands in a pick it had to gate itself.
+  const picker = useComposerModelPicker()
   const hostInfo = useModelInfo(profile)
   const catalog = useModelCatalog()
-  const currentModel = pick ?? (profile ? botModel(profile, hostInfo) : undefined)
+  const currentModel = shownModel(chat ? pickIfOffered(chat, picker) : undefined, profile, hostInfo)
   const usage: ContextUsage = {
     tracked,
     tokens: tracked ? live?.tokens : undefined,
@@ -45,7 +48,7 @@ export function useChatUsage(
     window: contextWindow(live, profile ?? undefined, currentModel, catalog),
     model: currentModel ? fullModel(currentModel) : undefined,
   }
-  const provider = effectiveProvider(chat ?? undefined, profile ?? undefined)
+  const provider = effectiveProvider(currentModel, profile ?? undefined)
   const providerUsage =
     profile?.providerUsage && profile.providerUsage.provider === provider
       ? profile.providerUsage
@@ -73,10 +76,10 @@ export function useChatUsage(
 
 /**
  * What a chat's screen reads of its surface, in one place: the rows its thread keeps for the
- * compactions its record names, the context and provider-limit usage of the model it runs next, and
- * the value the composer's limit notice is handed. The usage sheet's open state stays each screen's
- * own — a chat's sheet is drawn by `ChatActions`, a canvas's beside its page — so the screen passes
- * the `onView` that opens it.
+ * compactions its record names, the context and provider-limit usage of the model its screens name,
+ * and the value the composer's limit notice is handed. The usage sheet's open state stays each
+ * screen's own — a chat's sheet is drawn by `ChatActions`, a canvas's beside its page — so the screen
+ * passes the `onView` that opens it.
  */
 export function useChatSurface(
   chat: Conversation | undefined | null,
@@ -87,11 +90,7 @@ export function useChatSurface(
   // the record names rather than on the array that carried them.
   const summaryKey = summaryKeyOf(chat?.compactions)
   const summaries = useMemo(() => summaryRowsOfKey(summaryKey), [summaryKey])
-  const { usage, providerUsage, notice, provider, noticeDismissed } = useChatUsage(
-    chat,
-    profile,
-    chosenOf(chat?.modelChoice),
-  )
+  const { usage, providerUsage, notice, provider, noticeDismissed } = useChatUsage(chat, profile)
   // The limit value keeps its identity while the notice does, since the composer is one component for
   // the chat's life: `onView` is read through a ref so a fresh closure doesn't rebuild it.
   const view = useRef(onView)

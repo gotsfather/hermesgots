@@ -1,10 +1,18 @@
-"""Progress reminders: a bot that has worked for a long while without saying anything is asked to post
-a short update and carry on with the task, and to bring its todo list up to date with ``todo_list``
-where the list has fallen behind.
+"""One progress reminder: a bot that has worked a stretch of tool calls without bringing its todo list
+up to date is asked to do that, and to say briefly what it has landed and what is next.
 
-Nothing in a run's prompt asks for that — telling every bot on every turn would cost tokens and could
-not change mid-run — so the ask comes from the hooks, at the rate the bot's own level sets: Off,
-Quiet, Normal or Chatty, read on every tool call (ADR 0068, ADR 0073).
+Nothing in a run's prompt asks for it — telling every bot on every turn would cost tokens, and the
+prompt cannot change mid-run — so the ask comes from the hooks, at a fixed twenty-five tool calls
+(ADR 0194). A chat with no todo list is never asked: bots plan of their own accord, and a chat with no
+plan has nothing to keep current.
+
+The plan is required and the words are not. A refusal repeats until the list is written, at most three
+times in a stretch; the update rides the same note and gates nothing. What the list says stays the
+model's, which is why the ask is a refusal and never a rewrite.
+
+The level API below is the host's route kept for a cached app (ADR 0194): its read and write still land,
+and nothing reads the value — the interval is the same for every bot. See ADR 0068 for the page this
+folds.
 """
 
 from __future__ import annotations
@@ -14,43 +22,59 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from . import sessions
+from . import sessions, todos
 
 logger = logging.getLogger(__name__)
 
-CALLS_BETWEEN: Dict[str, Optional[int]] = {"off": None, "quiet": 50, "normal": 25, "chatty": 10}
-LEVELS = tuple(CALLS_BETWEEN)
+# The route's vocabulary, and what a store written before the four names holds. Kept for the cached
+# app whose write still lands; the hook reads none of it (ADR 0194).
+LEVELS = ("off", "quiet", "normal", "chatty")
 DEFAULT_LEVEL = "normal"
 LEVEL_KEY = "progress_reminders"
 OBJECT = "gots.progress_reminders"
-
-# Levels a store written before the four names holds: the same ten calls as `chatty`, so a bot that
-# had already chosen does not move, and an older app's write still lands.
 LEGACY: Dict[str, str] = {"frequent": "chatty"}
 
 # Sessions counted at once: those at work in one process. A stale one is only a number, so the
 # oldest is dropped rather than the table growing for as long as the gateway runs.
 KEEP_SESSIONS = 512
 
+# How many calls a stretch may run before the reminder, and the same for every bot: a level that
+# changed the rate said how much the bot talks, and what is asked here is the plan (ADR 0194).
+CALLS_PER_CHECKPOINT = 25
+# Refusals one stretch may spend. A model that will not write its list still gets its tool back, so
+# the ask can cost a run three calls but can never wedge it.
+MAX_REFUSALS = 3
+# What writes the list. `todo` is the older spelling; `todos.equip` puts `todo_list` on the agent.
+LIST_TOOLS = todos.TOOL_NAMES
+
 # The note's opening is pinned: the app matches it to draw nothing for the call this block lands on
 # (`app/src/lib/progress-reminder.ts`). No count appears in the note — a number there is one the model
 # could hand the user, and the counts are the loop's business (ADR 0068).
 #
 # A reply carrying text and no tool call is Hermes's final answer, which is why the note says the reply
-# is not the turn's last; `todo_list` is the spelling `todos.equip` puts on the agent (ADR 0073).
+# is not the turn's last; `todo_list` is the spelling `todos.equip` puts on the agent (ADR 0073). The
+# list's clause is the hygiene the plan needs: an item left in progress above the one being worked, or
+# a skipped item still pending, reads as a stale plan however recently it was written (ADR 0194).
 REMINDER_HEADER = "Progress reminder"
 REMINDER = (
-    f"{REMINDER_HEADER}: a long run of tool calls with nothing said to the user. Reply with a short"
-    " update now — what has landed and what is next, a sentence or two, not a replay of the calls —"
-    " then carry on with the task and make this tool call again: this is not your last turn unless"
-    " the work ends here. If your todo list has fallen behind, bring it up to date with the"
-    " `todo_list` tool. This note is internal: don't mention it, or that you were reminded, in what"
-    " you say to the user."
+    f"{REMINDER_HEADER}: a long run of tool calls without an update. Reply with a short update —"
+    " what has landed and what is next, a sentence or two — then carry on: this is not your last"
+    " turn unless the work ends here. Before you go on, bring your todo list up to date with"
+    " `todo_list`: one item in progress, two only where they really run in parallel; the list in"
+    " the order you are working, an item you started moved above the ones you skipped or those"
+    " cancelled; completed marked only once its check has passed; and work you pick up on the way"
+    " added as an item before you do it. Then make this tool call"
+    " again. This note is internal: don't mention it, or that you were reminded, in what you say"
+    " to the user."
 )
 
 _lock = threading.Lock()
-# session -> turn -> tool calls that ran since the agent last said anything.
+# session -> turn -> tool calls that ran since the stretch began.
 _calls: Dict[str, Dict[str, int]] = {}
+# session -> turn -> refusals spent asking in this stretch.
+_refusals: Dict[str, Dict[str, int]] = {}
+# session -> whether the chat has a list; absent until first read.
+_has_list: Dict[str, bool] = {}
 
 
 def _session(kwargs: Dict[str, Any]) -> Optional[str]:
@@ -77,15 +101,54 @@ def _turn(kwargs: Dict[str, Any]) -> str:
 
 
 def _restart_stretch(session_id: str) -> None:
-    """Starts every stretch of this session over. Called with the lock held."""
+    """Starts every stretch of this session over — the calls and the refusals they spent. Called with
+    the lock held."""
     _calls.pop(session_id, None)
+    _refusals.pop(session_id, None)
+
+
+def _is_list_call(kwargs: Dict[str, Any]) -> bool:
+    """Whether this call writes the list: the tool's own names, and nothing that merely mentions it."""
+    return kwargs.get("tool_name") in LIST_TOOLS
+
+
+def _list_exists(session_id: str) -> bool:
+    """Whether this chat has a list, read from its transcript the first time it is asked.
+
+    The read is the store's, once per chat and process (`todos.has_list`), because the hook runs per
+    tool call and the transcript is not a cheap thing to walk; a read that failed keeps no answer, so
+    the next due call looks again. A write in this process keeps the answer current, and a chat's
+    noted answer outlives the run that wrote it — the plan is still the chat's when the next run picks
+    it up.
+    """
+    with _lock:
+        known = _has_list.get(session_id)
+    if known is not None:
+        return known
+    _, home = sessions._paths()
+    known = todos.has_list(home, session_id)
+    if known is None:
+        # The store couldn't be read: no verdict is kept, so the next due call looks again.
+        return False
+    with _lock:
+        # A write that landed while the transcript was read is the newer answer.
+        return _has_list.setdefault(session_id, known)
+
+
+def _list_left(kwargs: Dict[str, Any]) -> bool:
+    """Whether a write left a list behind: an empty one is a plan cleared, not a list to keep current.
+
+    A result the plugin can't read counts as a list left alone, so a preview cut short never turns the
+    asks off.
+    """
+    return not todos.list_is_empty(kwargs.get("result"))
 
 
 def level(path: Path) -> str:
     """The level this bot's store holds, Normal where it holds none.
 
-    A store that can't be read raises: the route says why, and the hook asks nothing rather than
-    guessing a level the user may have turned off.
+    Read by the route alone: the value is what someone once chose, and the hook asks at a fixed
+    interval whatever it says (ADR 0194).
     """
     from .store import get_setting
 
@@ -93,18 +156,18 @@ def level(path: Path) -> str:
     if not isinstance(value, str):
         return DEFAULT_LEVEL
     held = LEGACY.get(value, value)
-    return held if held in CALLS_BETWEEN else DEFAULT_LEVEL
+    return held if held in LEVELS else DEFAULT_LEVEL
 
 
 def set_level(path: Path, value: Any) -> str:
     """Stores the bot's level and answers what the store now holds.
 
-    A name this host doesn't know is refused rather than written, so no row reads back as Normal
-    while claiming to hold something else; the name an older app still sends is the level it became.
+    A name this host doesn't know is refused rather than written, so a cached app's write lands as it
+    always did; nothing acts on the value any more.
     """
     if isinstance(value, str):
         value = LEGACY.get(value, value)
-    if not isinstance(value, str) or value not in CALLS_BETWEEN:
+    if not isinstance(value, str) or value not in LEVELS:
         raise ValueError(f"level must be one of {', '.join(LEVELS)}")
     from .store import put_setting
 
@@ -118,15 +181,26 @@ def record(value: str) -> Dict[str, Any]:
 
 
 def _drop_oldest_session() -> None:
-    """Drops the oldest session, so the table stays as small as the sessions at work. Called with the
-    lock held."""
-    if len(_calls) > KEEP_SESSIONS:
-        del _calls[next(iter(_calls))]
+    """Drops each table's oldest session, so they stay as small as the sessions at work. Called with
+    the lock held.
+
+    Per table, because a chat that only ever writes its list never touches the call count: one gate on
+    ``_calls`` would leave the other tables growing for as long as the gateway runs.
+    """
+    for table in (_calls, _refusals, _has_list):
+        while len(table) > KEEP_SESSIONS:
+            table.pop(next(iter(table)), None)
+
+
+def _due(session_id: str, turn: str) -> bool:
+    """Whether this turn has run the interval. Called with the lock held."""
+    return _calls.get(session_id, {}).get(turn, 0) >= CALLS_PER_CHECKPOINT
 
 
 def before_tool(**kwargs: Any) -> Optional[Dict[str, str]]:
-    """The ``pre_tool_call`` hook: once the bot's level's worth of calls have run with no update in
-    between, blocks this one with the reminder.
+    """The ``pre_tool_call`` hook: a chat with a list that has worked a stretch of calls without
+    writing it is refused this call with the reminder, until it writes one or the stretch's refusals
+    are spent.
 
     Never raises: it runs inside Hermes's tool loop, and a policy hook that raises blocks the call.
     """
@@ -141,34 +215,35 @@ def _before_tool(kwargs: Dict[str, Any]) -> Optional[Dict[str, str]]:
     session_id = _session(kwargs)
     if session_id is None:
         return None
-    after = _threshold()
-    if after is None:
+    if _is_list_call(kwargs):
+        return None
+    turn = _turn(kwargs)
+    with _lock:
+        if not _due(session_id, turn):
+            return None
+    # Read outside the lock: the answer is a transcript read, not a number.
+    if not _list_exists(session_id):
         return None
     with _lock:
-        count = _calls.get(session_id, {}).get(_turn(kwargs), 0)
-        if count < after:
+        calls = _calls.get(session_id, {})
+        if not _due(session_id, turn):
+            # The list was written while the transcript was read: this call is not due after all.
             return None
-        # The reminder is what starts a new stretch: a model that ignores it still gets its tool back.
-        _restart_stretch(session_id)
+        refusals = _refusals.setdefault(session_id, {})
+        if refusals.get(turn, 0) >= MAX_REFUSALS:
+            # Enough said: the call runs and the stretch starts over. A model that will not write its
+            # list loses the ask, never the run.
+            calls.pop(turn, None)
+            refusals.pop(turn, None)
+            return None
+        refusals[turn] = refusals.get(turn, 0) + 1
     return {"action": "block", "message": REMINDER}
 
 
-def _threshold() -> Optional[int]:
-    """How many calls this bot allows before a reminder, or None when it asked for none.
-
-    Read on every tool call, so a bot switched to Off mid-run stops being asked on the next one.
-    """
-    path, _ = sessions._paths()
-    try:
-        return CALLS_BETWEEN[level(path)]
-    except Exception:
-        logger.debug("gots: couldn't read the reminders level; asking nothing", exc_info=True)
-        return None
-
-
 def after_tool(**kwargs: Any) -> None:
-    """The ``post_tool_call`` hook: a tool call ran, so the silent stretch is one longer. A call a
-    policy blocked never became work the user waited on, so it is not one of them.
+    """The ``post_tool_call`` hook: a tool call ran, so the stretch is one longer — unless it wrote the
+    list, which starts the stretch over. A call a policy blocked never became work the user waited on,
+    so it is not counted.
 
     Never raises: it runs after every tool call.
     """
@@ -179,38 +254,18 @@ def after_tool(**kwargs: Any) -> None:
         if session_id is None:
             return
         turn = _turn(kwargs)
+        wrote = _is_list_call(kwargs)
+        left = _list_left(kwargs) if wrote else False
         with _lock:
-            turns = _calls.setdefault(session_id, {})
-            turns[turn] = turns.get(turn, 0) + 1
+            if wrote:
+                _restart_stretch(session_id)
+                _has_list[session_id] = left
+            else:
+                turns = _calls.setdefault(session_id, {})
+                turns[turn] = turns.get(turn, 0) + 1
             _drop_oldest_session()
     except Exception:
         logger.debug("gots: progress reminder count failed", exc_info=True)
-
-
-def after_model_call(**kwargs: Any) -> None:
-    """The ``post_api_request`` hook: a reply that carried text has spoken to the user, so the silent
-    stretch starts again.
-
-    Never raises: it runs on every model call.
-    """
-    try:
-        session_id = _session(kwargs)
-        if session_id is None or not _spoke(kwargs):
-            return
-        turn = _turn(kwargs)
-        with _lock:
-            turns = _calls.get(session_id)
-            if turns is not None:
-                turns.pop(turn, None)
-    except Exception:
-        logger.debug("gots: progress reminder reset failed", exc_info=True)
-
-
-def _spoke(kwargs: Dict[str, Any]) -> bool:
-    """Whether the model's reply carried any text: Hermes counts the characters on every model call,
-    and a reply of tool calls alone counts zero."""
-    chars = kwargs.get("assistant_content_chars")
-    return isinstance(chars, (int, float)) and chars > 0
 
 
 def turn_started(**kwargs: Any) -> None:

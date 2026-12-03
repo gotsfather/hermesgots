@@ -22,7 +22,7 @@ export interface ContextUsage {
   /** Prompt tokens of the session's latest model call. */
   tokens?: number
   window?: number
-  /** The model the window is for: the one the chat runs next, as `provider/model`. */
+  /** The model the window is for: the one the chat's screens name, as `provider/model`. */
   model?: string
 }
 

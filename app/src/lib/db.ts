@@ -11,6 +11,9 @@ import type { CanvasDoc } from "@/lib/canvas-bridge"
 import type { CheckReport } from "@/lib/check-report"
 import type { ChatFilter } from "@/lib/chat-list"
 import type { HeldForm } from "@/lib/clarify-form"
+import type { CodeChoiceRow } from "@/lib/code-choice"
+import type { CodePill } from "@/lib/code-filter"
+import type { ProjectFilter } from "./project-list"
 import { connectionKey, hasServer } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { mediaKeyPrefix } from "@/lib/media-key"
@@ -36,6 +39,8 @@ import type { BotSection } from "@/lib/section-bot"
 export type BotSort = "recent" | "waiting" | "name" | "added"
 
 export type LibrarySort = "date" | "name"
+
+export type KeptPill = ChatFilter | CodePill | ProjectFilter
 
 export interface Settings {
   id: "settings"
@@ -102,6 +107,14 @@ export interface Settings {
    */
   showProgressReminders?: boolean
   /**
+   * Offers the model picker in the composer, and lets a chat's pick name the model its runs use
+   * (`composer-model-picker.ts`, ADR 0193). Developer, local, off by default: off, a composer draws
+   * no picker and every run names no model, so Hermes runs the one it is configured with. Local and
+   * never in `APPEARANCE_FIELDS`: whether picking is offered is this device's own answer, so a phone
+   * and a laptop answer the switch separately.
+   */
+  composerModelPicker?: boolean
+  /**
    * Records this device's own requests to each bot's host — how long each took, what it answered and
    * how it ended — for the Network log screen (`net-log.ts`, ADR 0086). Developer, local, off by
    * default: nothing is measured or written until it is on.
@@ -126,14 +139,15 @@ export interface Settings {
   librarySort?: LibrarySort
   librarySortDir?: SortDir
   /**
-   * The pill each bot's list narrows its rows by, as `chat-list.ts`'s own key, keyed by `Profile.id`;
-   * a bot with no entry is All. Local, like the sorts beside it: a filter is how this device is being
-   * read, not a fact about the account (ADR 0145). Per bot, because a pill pressed in one list says
-   * nothing about another — and on the settings row rather than in a record of its own because sync
-   * carries an appearance record named by hand from `APPEARANCE_FIELDS`, so nothing else on this row
-   * can reach another device.
+   * The pill each list narrows its rows by, as that list's own key — a bot's id, or the list's own
+   * address (`/chat`, `/code`, `/projects`) — with a key that has no entry reading as the list's first
+   * pill. Local, like the sorts beside it: a filter is how this device is being read, not a fact about
+   * the account (ADR 0145). Per list, because a pill pressed in one list says nothing about another —
+   * and on the settings row rather than in a record of its own because sync carries an appearance
+   * record named by hand from `APPEARANCE_FIELDS`, so nothing else on this row can reach another
+   * device.
    */
-  chatFilters?: Record<string, ChatFilter>
+  chatFilters?: Record<string, KeptPill>
   /**
    * The bot each section's own picker last picked (Research, Meetings, Canvas), keyed by `BotSection`; a
    * section with no entry, or whose bot is gone or turned off, opens on the first bot its picker
@@ -398,6 +412,12 @@ export interface Conversation {
   main?: boolean
   /** Permission mode. The plugin holds it live; the user's saved pick also travels in the chat record. */
   mode?: SessionMode
+  /**
+   * The project folder paths chosen when the session was started: carried to its first workspace
+   * call and asked for until the host has made a worktree, since the trees it made are the
+   * session's set from then on. Local only; never synced.
+   */
+  startRepos?: string[]
   /**
    * The session's worktrees (one per repo of the project, all on `branch`), from the plugin, and
    * the line that tells the agent where they are. Local only; no path reaches the UI.
@@ -1437,6 +1457,7 @@ export const db = new Dexie("gots") as Dexie & {
   skills: EntityTable<CachedSkills, "id">
   meetingRecordings: EntityTable<SavedMeetingRecording, "id">
   prompts: EntityTable<PromptEntry, "id">
+  codeChoices: EntityTable<CodeChoiceRow, "id">
   sessionRows: SessionDb["sessionRows"]
   sessionStates: SessionDb["sessionStates"]
   sentFiles: SessionDb["sentFiles"]
@@ -1451,6 +1472,32 @@ export const db = new Dexie("gots") as Dexie & {
   canvasDocs: EntityTable<CanvasDocRow, "key">
   canvasSweeps: EntityTable<CanvasSweepRow, "key">
   canvasOutbox: EntityTable<CanvasOutboxRow, "id">
+  missionShares: EntityTable<MissionShareRow, "id">
+}
+
+/**
+ * A link made to a delivered mission (`mission-shares.ts`). The key after the `#` and the token that
+ * deletes it exist nowhere but the account, so the rows travel in the sealed `shares` document: any of
+ * the account's devices can copy a link again or take it down early, and a link lapses by itself
+ * either way. A link taken down stays as a row with `deletedAt` until it lapses, so the deletion
+ * reaches the other devices rather than the link coming back from them.
+ */
+export interface MissionShareRow {
+  /** The share's id on the share store. */
+  id: string
+  missionId: string
+  profileId: string
+  /** The mission's title when the link was made, which Research's list of links names it by. */
+  title?: string
+  /** The whole link, its key in the fragment. */
+  link: string
+  deleteToken: string
+  createdAt: number
+  expiresAt: number
+  /** The row's change clock: when it was made, or taken down. */
+  updatedAt: number
+  /** When the link was taken down, where it was. */
+  deletedAt?: number
 }
 
 /** The messages store as this device declares it, so a test can stand a database up at an old version. */
@@ -2130,6 +2177,25 @@ db.version(58).upgrade((tx) =>
     }),
 )
 
+/** v59: the account's links to delivered missions, read by mission. */
+db.version(59).stores({ missionShares: "id, missionId" })
+
+/** v60: the account's links read by when they lapse, so a list reads only the live ones. */
+db.version(60).stores({ missionShares: "id, missionId, expiresAt" })
+
+/** A lapsed link's row has nothing left to do, a taken-down one's included. */
+export const pruneMissionShares = (now = Date.now()) =>
+  db.missionShares.where("expiresAt").belowOrEqual(now).delete()
+
+/**
+ * v59: the remembered coding choice — the last project a session was started in on a bot, and that
+ * project's last set of repositories — is a store of its own, the record's key its id. It is one
+ * store rather than a field on the settings row because it syncs as the `code` document, record by
+ * record, and a row a later build writes there is one this build cannot name and must leave alone.
+ * Nothing about the conversations row changes.
+ */
+db.version(59).stores({ codeChoices: "id" })
+
 /**
  * How many rows of one room's log this device keeps: the page a reader can scroll back through.
  * A room's log lives on its Host and is read by sequence, so a page is what a screen needs and no
@@ -2220,22 +2286,27 @@ export async function bumpClock(field: SettingsClock, at: number) {
   })
 }
 
-/** The pill this device keeps for one bot's list, or undefined where it has never pressed one. */
-export async function chatFilterOf(profileId: string) {
+/** The pill this device keeps for one list, or undefined where it has never pressed one. */
+export async function chatFilterOf(key: string) {
   const { chatFilters = {} } = await getSettings()
-  return chatFilters[profileId]
+  return chatFilters[key]
 }
 
 /**
- * Keeps the pill pressed in one bot's list, and only that bot's: the map is read and put back inside
- * one transaction, so two lists pressed at the same moment cannot lose each other's entry. A filter is
- * this device's reading of a list, never a fact about the account, so nothing here is named in sync's
- * `settings` document (ADR 0145).
+ * Keeps the pill pressed in one list, and only that list's: the map is read and put back inside one
+ * transaction, so two lists pressed at the same moment cannot lose each other's entry. `key` is the
+ * list's own address — a bot's id, or `/chat`, `/code`, `/projects` — and what is stored there is only
+ * ever read back against the pills that list draws. A filter is this device's reading of a list, never
+ * a fact about the account, so nothing here is named in sync's `settings` document (ADR 0145).
+ *
+ * Pressing the pill already kept writes nothing: every screen reads settings live, and a value that
+ * cannot change is no reason to redraw them all.
  */
-export async function saveChatFilter(profileId: string, filter: ChatFilter) {
+export async function saveChatFilter(key: string, filter: KeptPill) {
   await db.transaction("rw", db.settings, async () => {
     const { chatFilters = {} } = await getSettings()
-    await saveSettings({ chatFilters: { ...chatFilters, [profileId]: filter } })
+    if (chatFilters[key] === filter) return
+    await saveSettings({ chatFilters: { ...chatFilters, [key]: filter } })
   })
 }
 
@@ -2392,8 +2463,24 @@ export async function updateProfile(id: string, patch: Partial<Omit<Profile, "id
   // A bot moved to another address or key can't reach the canvases kept under the old one, and nothing
   // would ever prune them: they go, and the next read fills the new connection's rows.
   const after = await db.profiles.get(id)
-  if (before && after && connectionKey(before) !== connectionKey(after))
+  if (before && after && connectionKey(before) !== connectionKey(after)) {
     await forgetCanvases(connectionKey(before), id)
+    // The host's answers — its info and its projects — are keyed by the connection the bot was
+    // reached at, and nothing would ever prune the old one: they go the same way, for the same reason.
+    await forgetHostCache(connectionKey(before), id)
+  }
+}
+
+/**
+ * Drops what this device kept of a connection's host answers, unless another bot still reads them:
+ * `hostCache`'s keys are the connection's, so two bots on one server and key share every row.
+ */
+async function forgetHostCache(key: string, except: string) {
+  const twins = await db.profiles
+    .filter((other) => other.id !== except && connectionKey(other) === key)
+    .count()
+  if (twins) return
+  await db.hostCache.where("key").startsWith(`${key}\n`).delete()
 }
 
 /**
@@ -2483,7 +2570,9 @@ export async function deleteProfile(id: string, { remote = false, last = false }
       await db.dictationStats.delete(key)
       await db.mediaCache.where("key").startsWith(mediaKeyPrefix(profile.baseUrl)).delete()
       await db.speechCache.delete(key)
-      await db.hostCache.where("key").startsWith(`${key}\n`).delete()
+      // The answers this device kept under the connection go with it — unless a twin bot on the same
+      // server and key still reads them, since the rows are the connection's rather than the bot's.
+      await forgetHostCache(key, id)
       // The pages it answered go with it, unless a twin on the same connection is still here.
       await forgetCanvases(key, id)
       // Its requests go with it: every row that names this bot, including the ones a twin on the same
@@ -2531,7 +2620,9 @@ export const NEW_CHAT_TITLE = "New chat"
 
 export async function createConversation(
   profileId: string,
-  fields: Partial<Pick<Conversation, "title" | "projectId" | "mode" | "modelChoice">> = {},
+  fields: Partial<
+    Pick<Conversation, "title" | "projectId" | "mode" | "modelChoice" | "startRepos">
+  > = {},
 ): Promise<Conversation> {
   const now = Date.now()
   const conversation: Conversation = {
@@ -2796,6 +2887,7 @@ export async function clearAllData() {
     db.canvasDocs,
     db.canvasSweeps,
     db.canvasOutbox,
+    db.codeChoices,
   ]
   await db.transaction("rw", tables, async () => {
     await Promise.all(tables.map((table) => table.clear()))

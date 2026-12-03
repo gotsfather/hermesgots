@@ -21,6 +21,12 @@ half done (ADR 0073). What this page decides is unchanged: the rate is the bot's
 what ask for an update, and the prompt still asks for none — its Do rule says only that an update is not
 the end of the run.
 
+**Amended 2026-12-03**: the level and the optional list clause both leave this page's decision. One
+reminder now stands at a fixed twenty-five tool calls; its note asks for the update and requires the
+todo list, and a chat without a list is never asked at all. The per-bot setting leaves the app, and the
+host's route and stored level stay inert. Where this page says the rate is the bot's setting, or that
+the list is asked and not enforced, ADR 0194 is the decision.
+
 **The prompt stops asking, and the hooks are the only enforcement.** Two things asking for the same
 behaviour have to be changed together or they drift, and they answer to different clocks: the prompt
 is fixed when a session starts, so a bot's level could not change it mid-run, while the hook reads

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextvars
 import json
 import re
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -418,6 +419,44 @@ def subscribed(path: Path, categories: str) -> None:
         " created_at, categories) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         ("https://push.example/1", "phone-1", "key", "auth", "vapid", "mailto:a@b.c", 1, categories),
     )
+    conn.close()
+
+
+def plant_list(
+    home: Path,
+    session: str,
+    todos: Optional[List[Dict[str, Any]]] = None,
+    tool_name: str = "todo_list",
+) -> None:
+    """A chat that already has a list, as Hermes stores one: the row a todo call leaves, and the
+    lineage the plugin walks to find it. Committed, so the plugin's own read-only connection sees it."""
+    conn = sqlite3.connect(home / "state.db")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, parent_session_id TEXT,"
+        " end_reason TEXT, model_config TEXT, source TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " session_id TEXT, role TEXT, content TEXT, tool_name TEXT)"
+    )
+    conn.execute("INSERT OR IGNORE INTO sessions (id) VALUES (?)", (session,))
+    conn.execute(
+        "INSERT INTO messages (session_id, role, content, tool_name)"
+        " VALUES (?, 'tool', ?, ?)",
+        (
+            session,
+            json.dumps(
+                {
+                    "revision": 1,
+                    "todos": todos
+                    if todos is not None
+                    else [{"id": "1", "content": "x", "status": "in_progress"}],
+                }
+            ),
+            tool_name,
+        ),
+    )
+    conn.commit()
     conn.close()
 
 

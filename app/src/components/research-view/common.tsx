@@ -26,7 +26,7 @@ import {
   type QuizQuestion,
   type Source,
   type Span,
-} from "@/lib/research"
+} from "@/lib/research-model"
 import { useHover } from "@/lib/media"
 import { cn } from "@/lib/utils"
 
@@ -464,3 +464,4 @@ export function StageStrip({ mission }: { mission: Mission }) {
     </div>
   )
 }
+

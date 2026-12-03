@@ -127,6 +127,11 @@ test("a failed project's row opens its page and carries no buttons", async () =>
     const row = findText("a", NAME)
     assert.ok(row, "the row is a link")
     assert.equal(row?.querySelectorAll("button").length, 0, "the row carries no control of its own")
+    assert.equal(
+      document.querySelectorAll('[data-slot="row-when"]').length,
+      0,
+      "the list gives a project no time: when it was last worked on says nothing to a reader",
+    )
 
     await click(row)
     await until(() => text().includes("the project"), "the project the row opens")

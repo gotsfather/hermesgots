@@ -17,8 +17,20 @@
  */
 import { fileURLToPath } from "node:url"
 
-/** The stores the app writes, each one `getStore({ name, consistency: "strong" })` in a function. */
-export const STORES = ["gots-sync", "gots-registry", "gots-community", "gots-rankings"]
+import { SHARE_STORES } from "../netlify/lib/share.ts"
+
+/**
+ * The stores the app writes, each one `getStore({ name, consistency: "strong" })` in a function.
+ * The share stores are the function's own list, so a store it writes can't be one this table has
+ * never heard of.
+ */
+export const STORES = [
+  "gots-sync",
+  "gots-registry",
+  "gots-community",
+  "gots-rankings",
+  ...SHARE_STORES,
+]
 
 /**
  * The key spaces that survive, per store, as a pattern over the key's segments: a `<name>` segment
@@ -27,7 +39,14 @@ export const STORES = ["gots-sync", "gots-registry", "gots-community", "gots-ran
  * proving that the table and the code agree.
  */
 export const SPACES = {
-  "gots-sync": ["<userId>/vault", "<userId>/bots", "<userId>/prompts", "<userId>/settings"],
+  "gots-sync": [
+    "<userId>/vault",
+    "<userId>/bots",
+    "<userId>/prompts",
+    "<userId>/settings",
+    "<userId>/reads",
+    "<userId>/shares",
+  ],
   "gots-registry": [
     "codes/<codeId>",
     "tokens/<sha256>",
@@ -40,6 +59,13 @@ export const SPACES = {
   ],
   "gots-community": ["users/<login>", "board"],
   "gots-rankings": [],
+  // Production's store and the candidate's hold the same three spaces: one function writes both.
+  ...Object.fromEntries(
+    SHARE_STORES.map((name) => [
+      name,
+      ["shares/<id>", "expiry/<day>/<id>", "limits/<day>/<sha256>"],
+    ]),
+  ),
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   FileTextIcon,
   HistoryIcon,
   LibraryBigIcon,
+  LinkIcon,
   ListChecksIcon,
   MapPinnedIcon,
   MessageCircleQuestionIcon,
@@ -20,6 +21,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
   ScaleIcon,
+  Share2Icon,
   SparklesIcon,
   Trash2Icon,
   XIcon,
@@ -30,10 +32,14 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { HeaderMenu } from "@/components/header-menu"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
-import { CompareBriefForm, CompareScopeForm, MemoCanvas, SourceKinds } from "@/components/compare"
-import { VerdictCanvas, VerifyBriefForm, VerifyScopeForm } from "@/components/verify"
-import { LiteratureBriefForm, LiteratureScopeForm, ReviewCanvas } from "@/components/literature"
-import { VisitBriefForm, VisitCanvas, VisitScopeForm } from "@/components/visit"
+import { MemoCanvas } from "@/components/research-view/memo"
+import { ReviewCanvas } from "@/components/research-view/review"
+import { VerdictCanvas } from "@/components/research-view/verdict"
+import { VisitCanvas } from "@/components/research-view/visit"
+import { CompareBriefForm, CompareScopeForm, SourceKinds } from "@/components/compare"
+import { VerifyBriefForm, VerifyScopeForm } from "@/components/verify"
+import { LiteratureBriefForm, LiteratureScopeForm } from "@/components/literature"
+import { VisitBriefForm, VisitScopeForm } from "@/components/visit"
 import { BotPicker } from "@/components/chat/bot-picker"
 import { ModelPicker, PICKER_HEIGHT } from "@/components/chat/model-picker"
 import { ItemGroup, ItemRow, ItemSearch } from "@/components/item-list"
@@ -42,6 +48,9 @@ import { useRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ReadingStats } from "@/components/reading-stats"
+import { HEADER_ICON_BUTTON } from "@/components/header-menu"
+import { SharedLinksSheet, ShareMissionSheet } from "@/components/share-mission"
+import { canShare, useAccountShares } from "@/lib/mission-shares"
 import {
   Evidence,
   GlossaryCanvas,
@@ -51,7 +60,7 @@ import {
   NowReading,
   QuizCanvas,
   StageStrip,
-} from "@/components/research"
+} from "@/components/research-view/common"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -264,13 +273,37 @@ function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
   }
 
   const [query, setQuery] = useState("")
+  const shares = useAccountShares()
+  const [linksOpen, setLinksOpen] = useState(false)
   const now = useNow()
   const shown = missions.filter((m) => matches(m, query))
   const groups = missionGroups(shown, now)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      {!ask && <ChatHeader pinned heading showBot={false} title="Research" />}
+      {!ask && (
+        <ChatHeader
+          pinned
+          heading
+          showBot={false}
+          title="Research"
+          actions={
+            shares && shares.length > 0 ? (
+              <button
+                type="button"
+                className={HEADER_ICON_BUTTON}
+                onClick={() => setLinksOpen(true)}
+                aria-label="Shared links"
+              >
+                <LinkIcon />
+              </button>
+            ) : undefined
+          }
+        />
+      )}
+      {!ask && shares && shares.length > 0 && (
+        <SharedLinksSheet links={shares} open={linksOpen} onOpenChange={setLinksOpen} />
+      )}
 
       <div
         className={cn(
@@ -627,7 +660,9 @@ function MissionMenu({
   const [asking, setAsking] = useState(false)
   const [rewriting, setRewriting] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const made = format && mission.formats.includes(format)
+  const shareable = canShare(mission)
   const { reworks } = typeOf(mission.type)
   const canAsk =
     reworks &&
@@ -674,6 +709,15 @@ function MissionMenu({
             <DropdownMenuSeparator />
           </>
         )}
+        {shareable && (
+          <>
+            <DropdownMenuItem className="min-h-11" onClick={() => setSharing(true)}>
+              <Share2Icon />
+              Share
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {hasReadingStats(mission) && (
           <>
             <DropdownMenuItem className="min-h-11" onClick={() => setStatsOpen(true)}>
@@ -714,6 +758,9 @@ function MissionMenu({
           Delete
         </DropdownMenuItem>
       </HeaderMenu>
+      {shareable && (
+        <ShareMissionSheet mission={mission} open={sharing} onOpenChange={setSharing} />
+      )}
       <Popup open={asking && canAsk} onOpenChange={setAsking}>
         <PopupContent>
           <PopupHeader>

@@ -69,7 +69,9 @@ function host(missions: Record<string, unknown>[], refusal?: string) {
     const one = /\/research\/([^/]+)$/.exec(url.pathname)
     if (one && method === "GET") {
       const found = missions.find((row) => row.id === decodeURIComponent(one[1]))
-      return found ? json({ mission: found }) : json({ error: { message: "No such mission." } }, 404)
+      return found
+        ? json({ mission: found })
+        : json({ error: { message: "No such mission." } }, 404)
     }
     return json({ error: { message: `no route for ${url.pathname}` } }, 404)
   }

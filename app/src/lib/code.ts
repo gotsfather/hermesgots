@@ -30,11 +30,16 @@ import { newsOf } from "@/lib/sidebar-news"
 import { quietly } from "@/lib/report"
 import { prChecksPending, refreshPrsOf, refreshWorkspaces } from "@/lib/workspace"
 import { cachedTail, needsTailRead, rememberTail } from "@/lib/session-tail"
+import { projectKey } from "@/lib/project-list"
 import type { LocalTurn } from "@/lib/session-work"
 
-/** A project by its server and id: bots on one server share its projects. */
-export const projectKey = (server: { baseUrl: string; apiKey: string }, projectId: string) =>
-  `${connectionKey(server)}\n${projectId}`
+/**
+ * The two halves of a project key: the connection it stands on (`connectionKey`), and the project's
+ * id. The id is the key's last line, since a connection key has one of its own — the base URL, then
+ * the key.
+ */
+export const projectHost = (key: string) => key.slice(0, key.lastIndexOf("\n"))
+export const projectIdOf = (key: string) => key.slice(key.lastIndexOf("\n") + 1)
 
 /**
  * One read of every listed session's row, and the bots those rows belong to. The rows and their

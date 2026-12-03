@@ -1,9 +1,9 @@
 // An empty chat's first words: a session not started greets on the first chat of the hour and names
-// the branch it starts from, and every empty chat after it in that hour says one of the bot's five
-// lines in turn, with nothing to press. A session not started names neither a bot nor a title in its
-// header; a chat that already exists wears its own, empty as it is. Each chat is seeded as its own
-// record and opened at `/c/<id>`: a chat is made by its first send now, so the bot's list is no
-// longer where an empty one is reached.
+// the repositories it will work in as a list of names, and every empty chat after it in that hour says
+// one of the bot's five lines in turn, with nothing to press. A session not started names neither a
+// bot nor a title in its header; a chat that already exists wears its own, empty as it is. Each chat
+// is seeded as its own record and opened at `/c/<id>`: a chat is made by its first send now, so the
+// bot's list is no longer where an empty one is reached.
 import { app, assert, flow, pass, runId } from "./lib.mjs"
 
 await flow(
@@ -11,7 +11,8 @@ await flow(
   async ({ page, seed, shot }) => {
     // A project session nothing has been said in: its record's clocks are one, so the screen reads it
     // as not started rather than as a session that has moved since it was made, and its worktree names
-    // the one repository this session will work in.
+    // the one repository this session will work in — its branch and base carried on the record so the
+    // list proves it never draws them.
     await seed([
       {
         id: "e2e-empty",
@@ -70,14 +71,17 @@ await flow(
       "no title before it starts",
     )
     assert.equal(await page.locator("header img").count(), 0, "no bot in the header")
-    const chip = page.locator("li").filter({ hasText: "mock-user/gots" })
-    assert.equal(await chip.count(), 1, "the session names the repository it will work in")
+    const repos = page.locator('[aria-label="Repositories"]')
+    assert.equal(await repos.count(), 1, "the session names its repositories as one list")
+    const rows = repos.locator("li")
+    assert.equal(await rows.count(), 1, "one row for the one repository")
+    assert.equal((await rows.first().innerText()).trim(), "mock-user/gots", "named by itself")
     assert.equal(
-      await chip.getByText("new branch from", { exact: true }).count(),
-      1,
-      "and says it starts a branch",
+      await repos.getByText("new branch from", { exact: true }).count(),
+      0,
+      "and never says it starts a branch",
     )
-    assert.equal(await chip.getByText("main", { exact: true }).count(), 1, "from main")
+    assert.equal(await repos.getByText("main", { exact: true }).count(), 0, "nor names a branch")
     // The header names no chat: no title of its own in it, and no bot beside it. The usage ring in
     // its corner says how much of the hour's allowance is left, which is not this chat's name.
     const head = page.locator("header")
@@ -104,7 +108,9 @@ await flow(
     )
     assert.equal(await chatHead.locator("[role=img]").count(), 1, "and wears its bot")
     await shot("chat")
-    pass("a new chat says the next line, with no greeting inside the hour, and offers nothing to press")
+    pass(
+      "a new chat says the next line, with no greeting inside the hour, and offers nothing to press",
+    )
 
     // The lines turn over and come round again after five. The turn is the bot's, so each new chat
     // takes the next line.

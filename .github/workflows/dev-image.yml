@@ -150,12 +150,16 @@ jobs:
       # The app's gates, the plugin's tests and the website's build, run inside the image against the
       # checkout: an image that cannot run them is not worth publishing. `.github/scripts/checks.sh`
       # owns that set and `tests.yml` runs the same script, so a gate added for the runner reaches
-      # the image's verification too.
+      # the image's verification too. The checkout is mounted with the runner's owner, not the
+      # container's, so git is told to trust it. The share page builds only with its addresses, and
+      # this build is published nowhere, so it is given addresses that name no real site.
       - name: Verify the image
         if: github.event_name != 'pull_request' || needs.changes.outputs.image == 'true'
         run: |
           docker run --rm -v "$PWD:/workspace" -w /workspace -e ASTRO_TELEMETRY_DISABLED=1 \
-            "${{ steps.subject.outputs.tag }}" bash .github/scripts/checks.sh all
+            -e VITE_SHARE_URL=https://share.example -e SHARE_API_ORIGIN=https://app.example \
+            "${{ steps.subject.outputs.tag }}" \
+            bash -c 'git config --global --add safe.directory /workspace && bash .github/scripts/checks.sh all'
 
       - name: Publish the image
         id: publish

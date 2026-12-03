@@ -127,11 +127,12 @@ test("the body draws a seeded chat in a plain container and a send runs a turn",
     await click(find('button[aria-label="Send"]'))
     await until(() => host.asked.runs === 1, "the host was asked to run the message")
     assert.equal(host.latest.body!.session_id, "gots-c-body", "the chat's own session")
-    assert.deepEqual(
-      { provider: host.latest.body!.provider, model: host.latest.body!.model },
-      defaultPick,
-      "on the bot's pick",
+    assert.equal(
+      host.latest.body!.model,
+      undefined,
+      "naming no model, so the host runs its own and its fallbacks behind it",
     )
+    assert.equal(host.latest.body!.provider, undefined, "and no provider with it")
     host.latest.run!.finish("Rayleigh scattering.")
     await until(() => replies().includes("Rayleigh scattering."), "the reply lands in the thread")
     assert.ok(

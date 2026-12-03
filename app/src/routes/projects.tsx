@@ -1,90 +1,44 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import {
-  FolderGit2Icon,
-  FolderIcon,
-  FolderKanbanIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  XIcon,
-} from "lucide-react"
+import { FolderKanbanIcon, PlusIcon } from "lucide-react"
 import { Navigate } from "react-router"
 
 import { HOST_WORK_MS, LIST_MS, SAFETY_MS } from "@/lib/freshness"
-import { Banner, Dismiss } from "@/components/banner"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { ItemGroup, ItemRow, pinnedLine } from "@/components/item-list"
+import { Chip, ChipRow } from "@/components/chip"
+import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { NewProjectPopup } from "@/components/new-project"
+import { ProjectItem } from "@/components/project-row"
+import { SearchField } from "@/components/search-field"
 import { Button } from "@/components/ui/button"
-import { HEADER_BUTTON } from "@/lib/layout"
 import { Spinner } from "@/components/ui/spinner"
-import { projectKey } from "@/lib/code"
-import { listEnabledProfiles, type Profile } from "@/lib/db"
-import { formatDate, formatRelative } from "@/lib/format"
+import { botLabels } from "@/lib/bot-name"
+import { PROJECTS_PATH } from "@/lib/chat-layout"
+import { connectionKey, hostTargets } from "@/lib/connection"
+import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
+import { usePluginFeatureByServer } from "@/lib/features"
+import { PAGE_BODY } from "@/lib/layout"
 import { useAllLive, useAnyChange } from "@/lib/live"
+import { useXLarge } from "@/lib/media"
 import { itemToOpen, useProjectsPane, type FeaturePane } from "@/lib/pane"
-import { readProjects, makingProject, cloneLine, CLONE_FAILED } from "@/lib/projects"
 import { usePoll } from "@/lib/poll"
+import {
+  emptyProjects,
+  filterProjectRows,
+  orderProjects,
+  PROJECT_FILTERS,
+  projectList,
+  rowsOf,
+} from "@/lib/project-list"
+import { makingProject, syncProjects, useProjectsCopy } from "@/lib/projects"
+import { quietly } from "@/lib/report"
 import { createSignal, createStore } from "@/lib/store"
-import { HermesError, deleteProject, type HermesConfig, type HermesProject } from "@/lib/hermes"
 import { tell } from "@/lib/tell"
-import { folderName } from "@/lib/workspace"
-import { PAGE_BODY, COLUMN } from "@/lib/layout"
+import { useChatFilter } from "@/lib/use-chat-filter"
 import { cn } from "@/lib/utils"
 
-const DAY_MS = 86_400_000
-
-interface ProjectRow {
-  key: string
-  profile: Profile
-  project: HermesProject
-  at: number
-}
-
-interface Target extends HermesConfig {
-  id: string
-}
-
-type BotResult =
-  | { profileId: string; projects: HermesProject[] }
-  | { profileId: string; error: string; pluginMissing: boolean }
-
-function toRows(results: BotResult[], profiles: Map<string, Profile>) {
-  const rows = new Map<string, ProjectRow>()
-  for (const result of results) {
-    const profile = profiles.get(result.profileId)
-    if (!profile || !("projects" in result)) continue
-    for (const project of result.projects) {
-      // Bots that share a server see the same projects; the first bot keeps them.
-      const key = projectKey(profile, project.id)
-      if (rows.has(key)) continue
-      rows.set(key, { key, profile, project, at: project.lastActiveAt ?? project.createdAt })
-    }
-  }
-  // Pinned first, the most recently pinned on top.
-  return [...rows.values()].sort(
-    (a, b) => (b.project.pinnedAt ?? 0) - (a.project.pinnedAt ?? 0) || b.at - a.at,
-  )
-}
-
-function describeError(error: unknown) {
-  if (error instanceof HermesError) {
-    if (error.status === 501) return "This Hermes version has no Projects."
-    return error.message
-  }
-  return error instanceof Error ? error.message : "Couldn't load projects."
-}
-
-async function loadBot({ id: profileId, ...config }: Target): Promise<BotResult> {
-  try {
-    return { profileId, projects: await readProjects(config) }
-  } catch (reason) {
-    // Hermes's 404 for an unknown route has no CORS headers, so a missing plugin can also fail with
-    // no status at all.
-    const pluginMissing = reason instanceof HermesError && (reason.status === 404 || !reason.status)
-    return { profileId, error: describeError(reason), pluginMissing }
-  }
-}
+/** How long a wait runs before it is drawn as Loading: a kept list lands in a frame or two. */
+const LOADING_MS = 150
 
 /** Asks the list to open the New project sheet, from the empty pane beside it. */
 const newProjectAsked = createSignal()
@@ -118,82 +72,138 @@ export function ProjectsPane({ pane }: { pane: FeaturePane }) {
   return <ProjectsList pane={pane} />
 }
 
-/** Hermes Projects from every bot, pinned ones and then the most recently worked on first. */
 function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const profiles = useLiveQuery(listEnabledProfiles, [])
-  const [results, setResults] = useState<BotResult[]>()
-  const [now, setNow] = useState(() => Date.now())
   const [tick, setTick] = useState(0)
-  const [loading, setLoading] = useState(false)
-  const refresh = useCallback(() => {
-    setLoading(true)
-    setTick((n) => n + 1)
-  }, [])
+  const [settled, setSettled] = useState(false)
+  // The list's own beat: the bar holds no refresh of its own.
+  const refresh = useCallback(() => setTick((n) => n + 1), [])
 
+  // The connections, so a sync rewriting a profile row doesn't build the servers again and read
+  // them again: only a bot's address or key changing is a change to what is asked.
+  const connectionsKey = (profiles ?? []).map((profile) => connectionKey(profile)).join("\n")
+  // The bots' own fields, for the same reason: a row is labelled again when a name or a face moves,
+  // without asking the host anything.
+  const profilesKey = (profiles ?? [])
+    .map((profile) => [profile.id, profile.name, profile.botId, connectionKey(profile)].join("\n"))
+    .join("\n\n")
+
+  // One server per connection, from the first enabled bot on it — `hostTargets`, the one rule for who a
+  // twin is: a twin bot reads the same list.
+  const servers = useMemo(
+    () =>
+      hostTargets((profiles ?? []).filter((profile) => profile.apiKey)).map(
+        ({ baseUrl, apiKey }) => ({
+          baseUrl,
+          apiKey,
+        }),
+      ),
+    // `profiles` is read here, but `connectionsKey` is what it is read for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [connectionsKey],
+  )
+
+  const lists = useProjectsCopy(servers)
+  // A list this device holds for one of this screen's own connections is an answer already; one
+  // another bot left behind, under a key none of these servers has, answers nothing here.
+  const answered = servers.some((server) => lists.has(connectionKey(server)))
+  const features = usePluginFeatureByServer(servers, "projects")
   const streaming = useAllLive(profiles)
   const changes = useAnyChange("projects")
+  const [query, setQuery] = useState("")
+  const wide = useXLarge()
+  const filter = useChatFilter(PROJECTS_PATH, PROJECT_FILTERS)
 
   usePoll(refresh, streaming ? SAFETY_MS : LIST_MS, [], { immediate: false })
 
-  const cloning = results?.some(
-    (result) => "projects" in result && result.projects.some(makingProject),
+  const all = useMemo(
+    () => (profiles ? orderProjects(rowsOf(profiles, lists)) : []),
+    // The bots' own fields, not the live query's object: `profilesKey` is what the rows read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profilesKey, lists],
   )
+  // The labels the search reads a project by its bot with: a project's row draws no bot name (ADR
+  // 0182), so the word a project is found by only exists where the screen hands the map over — built on
+  // the fields a label reads, since a sync rewriting a profile row is no change to what it is called.
+  const labels = useMemo(
+    () => botLabels(profiles ?? []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profilesKey],
+  )
+  // One flat band, narrowed by the pill first and then by the words: the pill's rows are what a search
+  // finds in, so a word can never reach a project the reader put away.
+  const kept = filterProjectRows(all, filter)
+  // A band narrowed to nothing by a press the reader made, so Show all has something to undo.
+  const filtering = query.trim() !== "" || filter !== "all"
+  const shown = projectList(kept, query, labels)
+  // Show all is the one press that undoes both narrowings: the words and the pill, so a miss never
+  // leaves the reader one press from the rows the words hid.
+  const showAll = () => {
+    setQuery("")
+    void saveChatFilter(PROJECTS_PATH, "all").catch(quietly("Saving the filter"))
+  }
+  const cloning = all.some((row) => makingProject(row.project))
   usePoll(() => setTick((n) => n + 1), HOST_WORK_MS, [], {
     active: Boolean(cloning && !streaming),
     immediate: false,
     onShow: false,
   })
 
-  // Sync rewrites profile rows often; only a change to what's fetched should fetch again.
-  const targetsKey = JSON.stringify(
-    profiles?.map(({ id, baseUrl, apiKey }): Target => ({ id, baseUrl, apiKey })) ?? null,
-  )
+  // A change a row or the New project sheet hands back: the read is sent now and is not joined to
+  // one on its way, since that read was sent before the change and answers with the list it left.
+  const refreshNow = useCallback(() => {
+    if (!servers.length) return
+    void syncProjects(servers, true).then(() => {
+      setSettled(true)
+    })
+  }, [servers])
 
   useEffect(() => {
-    const targets: Target[] | null = JSON.parse(targetsKey)
-    if (!targets) return
-    let cancelled = false
-    Promise.all(targets.map(loadBot)).then((next) => {
-      if (cancelled) return
-      setResults(next)
-      setNow(Date.now())
-      setLoading(false)
+    if (!servers.length) return
+    let live = true
+    void syncProjects(servers).then(() => {
+      if (!live) return
+      setSettled(true)
     })
     return () => {
-      cancelled = true
+      live = false
     }
-  }, [targetsKey, tick, changes])
+  }, [servers, tick, changes])
 
-  const byId = new Map(profiles?.map((profile) => [profile.id, profile]))
-  const all = results ? toRows(results, byId) : []
-  const rows = all.filter((row) => !row.project.archived)
-  const archived = all.filter((row) => row.project.archived)
-  const failed = (results ?? []).flatMap((result) => {
-    const profile = byId.get(result.profileId)
-    return profile && "error" in result ? [{ ...result, profile }] : []
-  })
-  const missing = failed.filter((result) => result.pluginMissing)
-  const unreachable = failed.filter((result) => !result.pluginMissing)
-  const [dismissed, dismiss] = useDismissedBots()
-  const unseen = missing.some((result) => !dismissed.has(result.profileId))
+  // A bot can make a project where its connection answered that its plugin has them — there are no
+  // per-bot results left to read that from — which is what the foot's circle is offered on.
+  const withPlugin = (profiles ?? []).filter(
+    (profile) => Boolean(profile.apiKey) && features[connectionKey(profile)] === "yes",
+  )
   const [creating, setCreating] = useState(false)
-  const withPlugin = (results ?? []).flatMap((result) => {
-    const profile = byId.get(result.profileId)
-    return profile && "projects" in result ? [profile] : []
-  })
 
-  // The detail pane opens the one opened last, else the top one; it waits for the first answer.
-  // Everything that opens counts, a failed project's page included: only one still cloning has none.
-  const keys = results
-    ? rows
-        .filter((row) => row.project.status !== "cloning")
-        .map((row) => `${row.profile.id}/${row.project.id}`)
-    : undefined
+  // The detail pane opens the one opened last, else the top one — of what the band draws, so a press
+  // never lands on a project the reader cannot see (an archived one is openable under Archived, and
+  // only there). One still cloning has no page yet.
+  const keys =
+    profiles && answered
+      ? kept
+          .filter((row) => row.project.status !== "cloning")
+          .map((row) => `${row.profile.id}/${row.project.id}`)
+      : undefined
   const joined = keys?.join("\n")
   useEffect(() => {
     openable.set(joined === undefined ? undefined : joined ? joined.split("\n") : [])
   }, [joined])
   useEffect(() => newProjectAsked.subscribe(() => setCreating(true)), [])
+
+  // "Loading" is the truth while the screen has a server to read, the read hasn't settled and none of
+  // those servers has a list; once it has settled, an empty band is a fact (or, with no list, nothing
+  // to say) rather than a spinner that never stops.
+  const waiting = servers.length > 0 && !settled && !answered
+  // The wait is drawn only once it is real: a kept list lands in a frame or two, and a line for that
+  // frame is a flash nobody read. The flag never needs clearing, since `settled` never goes back.
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    if (!waiting || waited) return
+    const timer = window.setTimeout(() => setWaited(true), LOADING_MS)
+    return () => window.clearTimeout(timer)
+  }, [waiting, waited])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -202,239 +212,85 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
         heading
         showBot={false}
         title="Projects"
-        actions={
-          <Button
-            variant="outline"
-            size="icon-lg"
-            className={HEADER_BUTTON}
-            onClick={refresh}
-            disabled={loading}
-            aria-label="Refresh"
-          >
-            {loading ? <Spinner /> : <RefreshCwIcon />}
-          </Button>
+        // The pills stand pinned under the bar, as Code's list draws them: All, and the one pill that
+        // reaches what the reader put away — with the search above them from the laptop width up,
+        // where the bar has the room for a field (ADR 0145).
+        below={
+          <div className="flex flex-col gap-2">
+            {wide && (
+              <SearchField
+                id={CHATS_SEARCH_FIELD_ID}
+                value={query}
+                onChange={setQuery}
+                label="Search projects"
+              />
+            )}
+            <ChipRow label="Filter projects">
+              {PROJECT_FILTERS.map(({ key, label }) => (
+                <Chip
+                  key={key}
+                  active={filter === key}
+                  onClick={() =>
+                    void saveChatFilter(PROJECTS_PATH, key).catch(quietly("Saving the filter"))
+                  }
+                >
+                  {label}
+                </Chip>
+              ))}
+            </ChipRow>
+          </div>
         }
       />
 
       <div
         className={cn(PAGE_BODY, "flex flex-col gap-4 pb-[max(2rem,env(safe-area-inset-bottom))]")}
       >
-        {unreachable.map(({ profile, error }) => (
-          <Banner key={profile.id} tone="error">
-            {profile.name}: {error}
-          </Banner>
-        ))}
-        {unseen && (
-          <PluginNotice
-            names={missing.map((result) => result.profile.name)}
-            onDismiss={() => dismiss(missing.map((result) => result.profileId))}
-          />
-        )}
-
-        {!results ? (
+        {waiting && waited ? (
           <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
             <Spinner className="size-4" /> Loading projects…
           </p>
-        ) : rows.length > 0 ? (
-          <ul className="flex flex-col">
-            {rows.map((row) => (
+        ) : shown.length > 0 ? (
+          <ul data-slot="project-rows" className="flex flex-col">
+            {shown.map((row) => (
               <li key={row.key}>
-                <ProjectItem row={row} now={now} pane={pane} onChanged={refresh} />
+                <ProjectItem row={row} pane={pane} onChanged={refreshNow} />
               </li>
             ))}
           </ul>
-        ) : failed.length < results.length ? (
-          <p className="px-1 text-sm text-muted-foreground">No projects yet.</p>
-        ) : null}
-        {archived.length > 0 && (
-          <ItemGroup group={{ key: "closed", label: "Archived", items: archived, folded: true }}>
-            {archived.map((row) => (
-              <li key={row.key}>
-                <ProjectItem row={row} now={now} pane={pane} onChanged={refresh} />
-              </li>
-            ))}
-          </ItemGroup>
+        ) : (
+          answered && (
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <p className="text-sm text-muted-foreground">
+                {query.trim() ? "No projects match." : emptyProjects(filter)}
+              </p>
+              {filtering && (
+                <Button variant="outline" className="h-11 rounded-full" onClick={showAll}>
+                  Show all
+                </Button>
+              )}
+            </div>
+          )
         )}
       </div>
 
-      {withPlugin.length > 0 && (
-        <div className="pointer-events-none sticky bottom-0 mt-auto flex justify-end px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className={cn(COLUMN, "flex justify-end")}>
-            <Button
-              data-toast-above
-              size="lg"
-              className="pointer-events-auto h-12 rounded-full px-5 shadow-lg"
-              onClick={() => setCreating(true)}
-            >
-              <PlusIcon /> New project
-            </Button>
-          </div>
-        </div>
-      )}
+      <ListFoot
+        searchable={!wide}
+        query={query}
+        onQueryChange={setQuery}
+        searchLabel="Search projects"
+        onNew={withPlugin.length > 0 ? () => setCreating(true) : undefined}
+        newLabel="New project"
+      />
+
       <NewProjectPopup
         open={creating}
         onOpenChange={setCreating}
         profiles={withPlugin}
         onCreated={(profile, name) => {
           tell.success(`Creating ${name} on ${profile.name}`)
-          refresh()
+          refreshNow()
         }}
       />
     </div>
-  )
-}
-
-const DISMISSED_KEY = "gots:code:plugin-notice"
-
-/**
- * Bots whose missing plugin the user has already been told about; a bot missing it later brings the
- * notice back. A per-device convenience, so localStorage is enough.
- */
-function useDismissedBots() {
-  const [dismissed, setDismissed] = useState(() => {
-    try {
-      const stored: unknown = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? "[]")
-      return new Set(Array.isArray(stored) ? stored.filter((id) => typeof id === "string") : [])
-    } catch {
-      return new Set<string>()
-    }
-  })
-  const dismiss = useCallback((profileIds: string[]) => {
-    setDismissed((current) => {
-      const next = new Set([...current, ...profileIds])
-      try {
-        localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next]))
-      } catch {
-        // Private mode or blocked storage: it just won't be remembered.
-      }
-      return next
-    })
-  }, [])
-  return [dismissed, dismiss] as const
-}
-
-const names = new Intl.ListFormat(undefined, { type: "conjunction" })
-
-function PluginNotice({ names: bots, onDismiss }: { names: string[]; onDismiss: () => void }) {
-  return (
-    <Banner
-      action={<Dismiss onDismiss={onDismiss} />}
-    >
-      Projects need the Gots plugin, installed on the bot's Hermes server and turned on in its
-      settings. It's missing for {names.format(bots)}, so {bots.length === 1 ? "its" : "their"}{" "}
-      projects aren't listed here.
-    </Banner>
-  )
-}
-
-/** The project's git repos (its folders when none is a repo). */
-function repoLine(project: HermesProject) {
-  const repos = project.folders.filter((folder) => folder.git)
-  return {
-    git: repos.length > 0,
-    names: (repos.length ? repos : project.folders).map(folderName).join(", "),
-  }
-}
-
-function formatWhen(at: number, now: number) {
-  if (now - at < DAY_MS) return formatRelative(at, now)
-  return formatDate(at)
-}
-
-function CloneItem({
-  row,
-  pane,
-  onChanged,
-}: {
-  row: ProjectRow
-  pane?: FeaturePane
-  onChanged: () => void
-}) {
-  const { profile, project } = row
-  const [busy, setBusy] = useState(false)
-  const failed = project.status === "failed"
-  const cancel = async () => {
-    setBusy(true)
-    try {
-      await deleteProject(profile, project.id)
-    } catch (reason) {
-      tell.error(reason instanceof Error ? reason.message : "Couldn't update the project.")
-    }
-    setBusy(false)
-    onChanged()
-  }
-  if (failed) {
-    const key = `${profile.id}/${project.id}`
-    return (
-      <ItemRow
-        icon={<FolderGit2Icon />}
-        tone="warning"
-        botId={profile.botId}
-        title={project.name}
-        warn
-        line={<span className="truncate">{project.error ?? CLONE_FAILED}</span>}
-        selected={pane?.selected === key}
-        link={{
-          to: `/projects/${key}`,
-          replace: Boolean(pane?.open),
-          state: { project },
-        }}
-      />
-    )
-  }
-  return (
-    <div className="flex items-center gap-1">
-      <div className="min-w-0 flex-1">
-        <ItemRow
-          icon={<Spinner />}
-          tone="success"
-          botId={profile.botId}
-          title={project.name}
-          line={<span className="truncate">{cloneLine(project)}</span>}
-        />
-      </div>
-      <Button
-        variant="ghost"
-        size="icon-lg"
-        className="size-11 rounded-full"
-        disabled={busy}
-        onClick={() => void cancel()}
-        aria-label={`Cancel ${project.name}`}
-      >
-        <XIcon />
-      </Button>
-    </div>
-  )
-}
-
-function ProjectItem({
-  row,
-  now,
-  pane,
-  onChanged,
-}: {
-  row: ProjectRow
-  now: number
-  pane?: FeaturePane
-  onChanged: () => void
-}) {
-  const { profile, project, at } = row
-  if (project.status !== "ready") return <CloneItem row={row} pane={pane} onChanged={onChanged} />
-  const repos = repoLine(project)
-  const key = `${profile.id}/${project.id}`
-  return (
-    <ItemRow
-      icon={repos.git ? <FolderGit2Icon /> : <FolderIcon />}
-      botId={profile.botId}
-      title={project.name}
-      when={at > 0 ? formatWhen(at, now) : undefined}
-      line={pinnedLine(Boolean(project.pinnedAt), repos.names)}
-      selected={pane?.selected === key}
-      link={{ to: `/projects/${key}`, replace: Boolean(pane?.open), state: { project } }}
-    >
-      {project.description && (
-        <span className="mt-1 truncate text-sm text-muted-foreground">{project.description}</span>
-      )}
-    </ItemRow>
   )
 }

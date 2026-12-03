@@ -328,17 +328,12 @@ The permission an MCP server needs from the service it talks to. Gots starts the
 _Avoid_: authorization, OAuth, sign in, connect
 
 **Model pick**:
-The model a chat sends its turns with: its own pick where the user made one, else its bot's default, else the host's model. It is fixed at the chat's first send — the model in effect then is written into the chat's own pick — so a Default model changed later leaves a chat already under way where it was, Main is the exception, following the default for as long as it lives. Gots' own setting, sent with the turn and still the host's to run.
+The model a chat's turns name: its own pick where the reader made one, and nothing at all otherwise, so Hermes runs the model it is configured with and the fallback chain behind it. The composer's pill is behind the Developer switch **Composer Model Picker**, off by default: off, no chat or code session offers a pick, and a pick already made waits on the chat's row — dormant, naming nothing — until the switch is on again; on, a pick belongs to that chat or code session from then on. Gots' own setting, sent with the turn and still the host's to run (ADR 0193).
 _Avoid_: model choice, selected model, current model
 
 **Default model**:
-The model a bot's next turns run on, set in its Chat settings: the host's own main model where the plugin can write it, else a default the bot holds itself, synced with the bot. It chooses a model for chats to come, never one already under way — a chat keeps the pick its first send fixed, and Main is the exception, following the default live. Tapping Default on a chat writes that choice down as a marker with no model in it, which is how a started chat is told to follow the default from its next send; a chat that never had it tapped pins the model in effect at its first send instead.
+The model a bot's next turns run on, set in its Chat settings: the host's own main model where the plugin can write it, else a default the bot holds itself, synced with the bot. As the host's main model, it reaches a chat by that chat naming no model, so a change made here reaches every chat whose reader has not picked one, and a chat whose reader has picked one keeps it. Tapping Default on a chat writes that choice down as a marker with no model in it: the one way a cleared pick travels between devices, and the state that names no model, so the host's configured model and its fallback chain run.
 _Avoid_: bot model, base model, default pick
-
-**Pin**:
-The model a chat keeps, fixed at its first send: the model in effect then — the bot's default, else the host's main model — written into the chat's own pick and read back by every turn after it, so a Default model changed later leaves that chat where it was. Once written it follows nothing: not the default, not the bot's fallback chain, and a synced record that names no model leaves it as it is. Main carries none, following the default for as long as it lives, and the plugin reads a pin back to run a session's own turns with the app closed — an AFK task's, and a wake's. It is the model that is pinned, not the session's place: a session placed at the top of a list is **Pinned**, a different thing.
-_Avoid_: lock, freeze, sticky model
-
 **Pinned**:
 A session held above the Code list's status groups, in a band of its own: positional and personal, it changes nothing about the session — not its state, not the model it runs, not whether anything sweeps it — and it leaves the group its claim would put it in rather than being drawn twice. It outlives the session changing state, it is ordered by the list's own sort, and a search or a project chip drops the band with the other headers. A project carries the same word in the project list, where it means the same thing — a place above the list rather than a claim about the item — though that list orders its pins by when they were pinned and the Code list orders them by last activity. A chat carries the word on its own record, so a pin travels to every device and lifts that chat above the newer ones in its bot's list — and in the app's one list — where the pinned group reads the order the pins were made, and the five it holds is one book for the app rather than five per list; a room and a routine's run carry it too, a room's through a record of its own in the bot's chat store (ADR 0157).
 _Avoid_: favourite, star, bookmark, sticky
@@ -764,7 +759,7 @@ The state a charm's firmware sits in between being published and being sent: the
 _Avoid_: update prompt, pending update, available update, update banner
 
 **Bot page**:
-The screen Settings > Bot opens onto: what the bot is — its switches (Enabled where it is linked, Mute notifications), then _Plugin_ (the version its host runs), then _Bot Profile_ (name, image, Progress updates), then _Hermes_ (its server's address and key, drawn only where the bot is unlinked) — and every setting page behind it in one card under _Settings_. It is the page a withheld page lands on, and it asks its host nothing of its own: the version it reports rides the **Gate read** every page of that bot's settings already makes.
+The screen Settings > Bot opens onto: what the bot is — its switches (Enabled where it is linked, Mute notifications), then _Plugin_ (the version its host runs), then _Bot Profile_ (name, image), then _Hermes_ (its server's address and key, drawn only where the bot is unlinked) — and every setting page behind it in one card under _Settings_. It is the page a withheld page lands on, and it asks its host nothing of its own: the version it reports rides the **Gate read** every page of that bot's settings already makes.
 _Avoid_: bot settings list, general old, bot overview
 
 **Delegation**:
@@ -775,7 +770,7 @@ The address `/settings/bots/<id>/general-old` and nothing more: the page Setting
 _Avoid_: legacy settings, old general tab, deprecated page
 
 **Progress reminder**:
-A note Gots puts in front of the bot asking it to say, briefly, what it has done and what is next, then to carry on with the work rather than end there: a reply of words and no tool call ends the run. Where the list has fallen behind it also asks for it, naming `todo_list`. A bot's reminders are set per bot, on its **Bot page** under Progress updates, as Off, Quiet, Normal or Chatty — and none of them promise the bot will speak: how much it says is the model's own choice. A thread draws nothing for the note, since it is the host talking to the model; the one place it is drawn is the device's own developer view, behind **Show progress reminders** in Developer settings, where it stands as a row of its own with the note behind a tap.
+A note Gots puts in front of the bot when a chat that has a todo list has worked twenty-five tool calls without writing it: a short update if the bot has one, and — required — the list brought up to date, naming `todo_list` and how the list should read (one item in progress, the order the bot is working in, completed only once its check has passed). The note says to carry on with the work rather than end there, since a reply of words and no tool call ends the run. A chat with no list is never asked, and no setting changes the interval or turns the note down. A thread draws nothing for the note, since it is the host talking to the model; the one place it is drawn is the device's own developer view, behind **Show progress reminders** in Developer settings, where it stands as a row of its own with the note behind a tap.
 _Avoid_: nudge, check-in, status ping, verbosity, quiet mode
 
 **LLM provider**:
@@ -935,6 +930,14 @@ The records and pages of a bot's canvases that this device holds, written by eve
 gives, so the lists draw and a canvas opens before the host is asked. It is a copy and never a
 claim: only a listing the bot answered may drop a row from it.
 _Avoid_: cache, offline cache, local store, snapshot
+
+**Kept list**:
+A bot's projects as this device last read them, written by every answer its host gives and drawn
+before the host is asked, so the Projects list opens with rows on it and a host that is away costs
+the list nothing. One list per connection, since bots on one server share their projects; it is a
+copy and never a claim, so only an answer from that host may take a project out of it. A bot's
+departure takes its connection's kept list with it.
+_Avoid_: cache, project cache, snapshot, stale rows
 
 **Sweep**:
 A device reading a canvas's documents a page at a time to fill its own copy. It is a *completed* sweep only once the last page of the last collection has landed, and only a completed sweep may treat a document it did not see as gone, so only a completed sweep prunes.
@@ -1156,3 +1159,22 @@ _Avoid_: Airbnb listing, rental card, booking link
 **Picture credit**:
 Who took a picture in a visit's guide and under what licence, drawn with it and linking to the page it was found on. The plugin keeps a picture only where Wikimedia Commons names both, and never looks one up for a venue or a hotel, since a search by name finds another business as readily.
 _Avoid_: photo caption, attribution line, source
+
+**Start screen**:
+The screen a Code session begins on, at `/code/new`: the bot and the project chosen in two pills above
+one composer, and the project's repositories beneath the bot's face. It writes nothing until the first
+message, so leaving it leaves no session behind.
+_Avoid_: new session sheet, session picker, start dialog
+
+**Repository set**:
+The repositories a session works in, chosen when it starts and held by the host from the first turn
+on. It is the session's, not the project's: a repository added to the project later does not join it,
+and one left out is never given a worktree.
+_Avoid_: session repos, project repos, folder list
+
+**Coding choice**:
+What the account remembers of a start: the project last started on a bot, and the repositories last
+chosen for a project. Kept in the `code` document, one record per choice, so a device that does not
+know a record leaves it alone.
+_Avoid_: last session, recent project, start defaults
+

@@ -128,6 +128,14 @@ jobs:
         env:
           # Crash reports land in tha-org/gots-app. Unset, the app reports nothing.
           VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          # The share site's two addresses, which nothing in the code supplies: production's, which
+          # the app links to and the share page names its pictures by, and the candidate's. Unset,
+          # the share page doesn't build, and a deploy with no address of its own makes no links.
+          VITE_SHARE_URL: ${{ vars.SHARE_URL }}
+          VITE_SHARE_CANDIDATE_URL: ${{ vars.SHARE_CANDIDATE_URL }}
+          # The app site the tested share page proxies `/api/share` to: production's, since this is
+          # the page a promotion publishes.
+          SHARE_API_ORIGIN: ${{ vars.MEMENTO_SITE_URL }}
           # Set, the build uploads the source maps a stack needs and drops them from dist. Unset,
           # the build is what it was before Sentry.
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -141,6 +149,15 @@ jobs:
         with:
           name: app-dist
           path: app/dist
+          if-no-files-found: error
+
+      # Deploy's promotion publishes this exact share page build.
+      - name: Upload the share page for the deploy
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: share-dist
+          path: app/dist-share
           if-no-files-found: error
 
   # The CI's own logic: the release decision `.github/workflows/release.yml` calls. `.github/**` answers

@@ -95,7 +95,9 @@
 // scroll a phone's thread past the map, so a scroll gesture has somewhere to go.
 // Project sessions get a worktree in each of the project's repos on
 // POST /api/plugins/gots/sessions/{id}/workspace (GET reads it back, POST …/mode changes the
-// permission mode, POST …/workspace/remove removes the trees unless a turn mentioned "commit"). In
+// permission mode, POST …/workspace/remove removes the trees unless a turn mentioned "commit"). A
+// POST may name the project's folder paths in `repos`; the record is narrowed to those repositories,
+// a list naming none of them is refused, and a later POST keeps the record the first one made.
 // plan mode the agent reads a little, writes a structured plan, leaves it pending and the workspace
 // names the file the plugin would have saved it to (plan_file). Every session also gets a library
 // folder (files_dir) the instructions tell the agent to file its generated files in, with the
@@ -1243,7 +1245,7 @@ const GOTS_OPENING = "You're a bot running on Hermes Agent, working in a project
 // carries the work and what it holds back from, told once for every session.
 // test_library.py matches these lines word for word, so they stay one line each.
 // prettier-ignore
-const DO_RULES = "- Work in checkpoints: the smallest piece whose behaviour can be seen, its checks finished before the next one starts.\n- Keep your todo list current with the `todo_list` tool — the user's view of where the work is: mark each item as it lands, and only rewrite the plan where it has moved.\n- A progress update is not the end of the turn: if work remains, carry on with the work.\n- Say what you tried when something keeps failing, before you try again.\n- Read your own diff as someone who didn't write it, before you commit it.\n- Say where you stopped and what blocks you, if you can't finish."
+const DO_RULES = "- Work in checkpoints: the smallest piece whose behaviour can be seen, its checks finished before the next one starts.\n- Keep your todo list current with the `todo_list` tool — the user's view of where the work is: one item in progress, two only where they really run in parallel; the list in the order you are working, an item you start moved above the ones you skipped or those cancelled; completed marked only once its check has passed; and work you pick up on the way added before you do it.\n- A progress update is not the end of the turn: if work remains, carry on with the work.\n- Say what you tried when something keeps failing, before you try again.\n- Read your own diff as someone who didn't write it, before you commit it.\n- Say where you stopped and what blocks you, if you can't finish."
 // prettier-ignore
 const DONT_RULES = "- Don't ask before shipping, and never close a pull request: closing throws away work. A merge is the user's too, unless they ask you to deliver the work \u2014 or, with nobody watching, the project's Prompt does.\n- Don't push or open anything with git or gh; the pull_request tool is the only way out, and it never touches the default branch.\n- Don't leave TODOs, commented-out code, debug prints or secrets in what you commit.\n- Don't write outside the worktree, and don't leave in it the files you made for the user.\n- Don't narrate each edit, read or command \u2014 the calls already show those.\n- Don't repeat the pull request url or the commit message unless the user asks."
 // The plugin's media rule (prompt_builder._MEDIA_RULES), word for word: how a reply names a
@@ -1536,15 +1538,18 @@ const mockTask = (repo, number, title, extra = {}) => ({
   blockers: [],
   ...extra,
 })
-const workspaceRecord = (project, { sessionId, slug, mode }) => {
-  const repos = project.folders
-    .filter((folder) => folder.git)
-    .map((folder) => ({
-      name: folder.repo,
-      repo_root: folder.path,
-      path: `${folder.path}/.worktrees/${slug}`,
-      branch: `hermes/${slug}`,
-    }))
+// A session's workspace: one worktree per repository it was given, every git folder when the call
+// names none (`repos` is the project folder paths the first POST chose).
+const workspaceRecord = (project, { sessionId, slug, mode, repos: chosen }) => {
+  const folders = project.folders.filter(
+    (folder) => folder.git && (!chosen || chosen.includes(folder.path)),
+  )
+  const repos = folders.map((folder) => ({
+    name: folder.repo,
+    repo_root: folder.path,
+    path: `${folder.path}/.worktrees/${slug}`,
+    branch: `hermes/${slug}`,
+  }))
   return {
     session_id: sessionId,
     project_id: project.id,
@@ -7035,7 +7040,7 @@ http
             : null,
         })
       if (route === "workspace" && req.method === "POST") {
-        const { project_id, mode } = await readBody(req)
+        const { project_id, mode, repos } = await readBody(req)
         const project = mockProjects().find((p) => p.id === String(project_id ?? ""))
         if (!project) return json(res, 400, { error: { message: "No such project." } })
         const reason = blockedReason(project, workspace)
@@ -7049,15 +7054,38 @@ http
           return json(res, 400, { error: { message: "This project has no git repository." } })
         if (mode !== undefined && !MODES.includes(mode))
           return json(res, 400, { error: { message: "mode must be accept_edits, auto or plan." } })
+        if (
+          repos !== undefined &&
+          (!Array.isArray(repos) || repos.some((p) => typeof p !== "string" || !p.trim()))
+        )
+          return json(res, 400, { error: { message: "repos must be a list of folder paths." } })
+        // A first call's selection bounds the record; a later call is answered with the record it
+        // already has, so a repository left out never gets a tree. A chosen folder the project no
+        // longer has is refused, as the plugin refuses it, rather than dropped in silence.
+        const known = new Set(gitFolders.map((f) => f.path))
+        const gone = (repos ?? []).filter((path) => !known.has(path))
+        if (gone.length)
+          return json(res, 400, {
+            error: {
+              message: `${gone.map((path) => path.split("/").filter(Boolean).at(-1)).join(" and ")} is not a repository of this project.`,
+            },
+          })
+        const chosen =
+          repos === undefined ? gitFolders : gitFolders.filter((f) => repos.includes(f.path))
+        if (!chosen.length)
+          return json(res, 400, {
+            error: { message: "None of the chosen folders is a repository of this project." },
+          })
         let record = workspace
         if (!record) {
-          await sleep(800 * gitFolders.length)
+          await sleep(800 * chosen.length)
           const pick = (words) => words[Math.floor(Math.random() * words.length)]
           const slug = `${pick(["jazzy", "cosmic", "fuzzy", "zesty", "nimble"])}-${pick(["hopper", "otter", "comet", "waffle", "quokka"])}-${randomUUID().slice(0, 4)}`
           record = workspaceRecord(project, {
             sessionId: id,
             slug,
             mode: mode ?? "accept_edits",
+            repos: chosen.map((f) => f.path),
           })
           projectSessions.set(id, record)
         } else if (mode && mode !== record.mode) {

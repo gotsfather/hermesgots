@@ -29,6 +29,7 @@ import {
   missing,
   mount,
   paste,
+  sendFromComposer,
   sendPress,
   seedChats,
   settle,
@@ -111,7 +112,6 @@ test("a bot served at /p/<profile> reaches its plugin inside the plugin's own pr
   ])
 })
 
-/** The chat seeded on chat-next, its host, and its bot's default pick: what the next sends run on. */
 async function onChatNext(
   id: string,
   patch: Partial<Profile> = {},
@@ -132,27 +132,45 @@ async function onChatNext(
     bots: [{ ...bot, baseUrl: `http://${id}.test/v1`, modelChoice: defaultPick, ...patch }],
     settings,
   })
-  return { host: fakeHost(`gots-${id}`, { ...hostOptions, plugin }), defaultPick }
+  return { host: fakeHost(`gots-${id}`, { ...hostOptions, plugin }) }
 }
 
-async function sendFromComposer(text: string) {
-  await until(() => Boolean(composerField()), "the app's composer is drawn")
-  await type(composerField(), text)
-  await click(find('button[aria-label="Send"]'))
-}
+test("a chat's first send leaves its row unpicked", async () => {
+  const { host } = await onChatNext("c-unpicked")
+  await mount(chatScreen("c-unpicked"), async () => {
+    await sendFromComposer("Why is the sky blue?")
+    await until(() => host.asked.runs === 1, "the host was asked to run the message")
+    assert.equal(host.latest.body?.model, undefined, "the run names no model")
+    assert.equal(host.latest.body?.provider, undefined, "and no provider")
+    const chat = await db.conversations.get("c-unpicked")
+    assert.equal(chat?.modelChoice, undefined, "and the chat's row keeps no pick of its own")
+  })
+})
 
-test("the app's composer sends a turn the way every send goes, and pins the chat's model", async () => {
-  const { host, defaultPick } = await onChatNext("c-send")
+test("Default leaves the chat naming no model", async () => {
+  // The switch is on, so `pickForRun` asks the row rather than short-circuiting: what this proves
+  // is the marker naming nothing, not the gate hiding it.
+  const { host } = await onChatNext("c-default", {}, { settings: { composerModelPicker: true } })
+  // The pill's Default row, as the chat's record keeps it: a pick with no model in it, which says
+  // the reader chose Hermes's model rather than that nobody chose.
+  await db.conversations.update("c-default", { modelChoice: { provider: "", model: "" } })
+  await mount(chatScreen("c-default"), async () => {
+    await sendFromComposer("Why is the sky blue?")
+    await until(() => host.asked.runs === 1, "the host was asked to run the message")
+    assert.equal(host.latest.body?.model, undefined, "the run names no model")
+    assert.equal(host.latest.body?.provider, undefined, "and no provider")
+  })
+})
+
+test("the app's composer sends a turn the way every send goes", async () => {
+  const { host } = await onChatNext("c-send")
   await mount(chatScreen("c-send"), async () => {
     await sendFromComposer("Why is the sky blue?")
     await until(() => host.asked.runs === 1, "the host was asked to run the message")
     const body = host.latest.body!
     assert.equal(body.session_id, "gots-c-send", "the chat's own session")
-    assert.deepEqual(
-      { provider: body.provider, model: body.model },
-      defaultPick,
-      "on the bot's default, which the chat had not picked away from",
-    )
+    assert.equal(body.model, undefined, "naming no model, so Hermes's own model runs")
+    assert.equal(body.provider, undefined, "and no provider with it")
     assert.deepEqual(body.input, [{ role: "user", content: "Why is the sky blue?" }])
     assert.match(String(body.instructions), /todo_list/, "with the instructions every send carries")
     assert.ok(host.latest.key, "under a key, so a retried post can't start a second run")
@@ -160,8 +178,6 @@ test("the app's composer sends a turn the way every send goes, and pins the chat
       () => requests()[0] === "Why is the sky blue?",
       "the message is drawn as the turn's request",
     )
-    const chat = await db.conversations.get("c-send")
-    assert.deepEqual(chat?.modelChoice, defaultPick, "the first send fixes the chat's model")
     host.latest.run!.finish("Rayleigh scattering.")
     await until(() => replies().includes("Rayleigh scattering."), "the reply lands")
   })
@@ -978,15 +994,18 @@ test("a missed question's Ask again sends through the thread's own send", async 
 })
 
 test("the composer carries the chat's model pill, which names the model the chat runs on", async () => {
-  const { host } = await onChatNext("c-pill")
+  const { host } = await onChatNext("c-pill", {}, { settings: { composerModelPicker: true } })
   await mount(chatScreen("c-pill"), async () => {
     await until(() => Boolean(composerField()), "the composer is drawn")
-    assert.ok(find('button[aria-label^="Model:"]'), "the model pill is in the composer")
+    await until(
+      () => Boolean(find('button[aria-label^="Model:"]')),
+      "the model pill is in the composer",
+    )
     await sendFromComposer("Why is the sky blue?")
     await until(() => host.asked.runs === 1, "the turn was sent")
     await until(
       () => /claude-sonnet-5-5/.test(find('button[aria-label^="Model:"]')?.textContent ?? ""),
-      "the pill names the pinned model",
+      "the pill names the model the chat runs on",
     )
   })
 })
