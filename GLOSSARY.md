@@ -52,6 +52,10 @@ _Avoid_: biometric login, fingerprint login, WebAuthn credential
 The account session is intact but this device holds no vault key, so sync stays off until it is unlocked (the step Gots shows as "Unlock sync").
 _Avoid_: signed out, re-login, locked account
 
+**Setup**:
+The first run, one step at a time: sign in, turn on or unlock sync, save the recovery code, choose the leaderboard, then link a bot. Its last step writes `onboarded`, which is what stops the app asking again; a device that was set up before opens straight into its chats. A host with no Identity has no sign-in and no sync to do, so its setup is the seed bot linked by hand in Settings.
+_Avoid_: onboarding, wizard, first-run flow
+
 **Derived fact**:
 Something worked out about a bot's data rather than read straight from it — how many tasks are done, what a context is measured against, what usage cost, why a tool call failed.
 _Avoid_: calculated value, computed field, aggregate
