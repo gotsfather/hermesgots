@@ -24,13 +24,19 @@ export interface ModeSettings {
   autoAvailable: boolean
 }
 
-/** The session's permission modes, as rows in the Add context sheet. */
+/** The session's permission modes, as rows in the Add context sheet. `mode` is settled already: the
+ * row it names is ticked. */
 export function ModeOptions({
   mode,
   autoAvailable,
   disabled,
   onPick,
-}: Omit<ModeSettings, "onMode"> & { disabled?: boolean; onPick: (mode: SessionMode) => void }) {
+}: {
+  mode: SessionMode
+  autoAvailable: boolean
+  disabled?: boolean
+  onPick: (mode: SessionMode) => void
+}) {
   const off = (option: SessionMode) => Boolean(disabled) || (option === "auto" && !autoAvailable)
   return (
     <PickGroup mode="choose" surface="plate" label="Mode">

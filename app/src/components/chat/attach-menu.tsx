@@ -103,7 +103,7 @@ export function AttachMenu({
     point?.onArm()
   }
 
-  const marked = Boolean(displayMode && displayMode !== sessionDefault)
+  const mark = displayMode && displayMode !== sessionDefault ? displayMode : undefined
 
   return (
     <>
@@ -116,18 +116,18 @@ export function AttachMenu({
         aria-label={
           point?.armed
             ? "Add context, pointing at the page"
-            : marked && displayMode
-              ? `Add context, mode: ${MODE_LABELS[displayMode]}`
+            : mark
+              ? `Add context, mode: ${MODE_LABELS[mark]}`
               : "Add context"
         }
         disabled={disabled}
         onClick={() => setOpen(true)}
       >
         <PlusIcon />
-        {(marked && displayMode) || point?.armed ? (
+        {mark || point?.armed ? (
           <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background">
-            {marked && displayMode ? (
-              <ModeIcon mode={displayMode} className="size-2.5!" />
+            {mark ? (
+              <ModeIcon mode={mark} className="size-2.5!" />
             ) : (
               <CrosshairIcon className="size-2.5!" />
             )}

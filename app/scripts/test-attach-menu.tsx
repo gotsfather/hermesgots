@@ -65,6 +65,13 @@ const shut = (label: string) => source(label)?.getAttribute("aria-disabled") ===
 
 const modeRows = () => findAll('[role="radiogroup"][aria-label="Mode"] [role="radio"]')
 const modeRow = (name: string) => modeRows().find((row) => row.textContent?.trim() === name) ?? null
+/** Each row's text is its name and nothing else, in the order the modes are listed. */
+const namesOnly = () =>
+  assert.deepEqual(
+    modeRows().map((row) => row.textContent?.trim()),
+    ["Accept edits", "Auto", "Plan"],
+    "each row is its name and nothing else",
+  )
 const badge = () => plus()?.querySelector(":scope > span") ?? null
 
 function ProjectMenu({
@@ -173,15 +180,7 @@ test("a project session's three modes read as one list of rows", async () => {
   await mount(<ProjectMenu autoAvailable onMode={(mode) => picked.push(mode)} />, async () => {
     await openMenu(plus)
     await until(async () => modeRows().length === 3, "the Mode group")
-    const names = ["Accept edits", "Auto", "Plan"]
-    assert.deepEqual(
-      modeRows().map((row) => row.textContent?.trim()),
-      names,
-      "each row is its name and nothing else",
-    )
-    modeRows().forEach((row, at) =>
-      assert.equal(row.textContent?.trim(), names[at], "no row carries a line under it"),
-    )
+    namesOnly()
     assert.equal(modeRow("Auto")?.getAttribute("aria-checked"), "true", "Auto is the mode")
     assert.equal(badge(), null, "and the + needs no badge for the default")
 
@@ -195,20 +194,23 @@ test("a project session's three modes read as one list of rows", async () => {
   })
 })
 
+test("a record holding a name older builds wrote still draws, as Auto", async () => {
+  // The wire can put any word on a record: sync copies what a host sends. The sheet reads it.
+  await mount(<ProjectMenu initial={"theseus" as unknown as SessionMode} autoAvailable />, async () => {
+    await openMenu(plus)
+    await until(async () => modeRows().length === 3, "the Mode group")
+    namesOnly()
+    assert.equal(modeRow("Auto")?.getAttribute("aria-checked"), "true", "the sheet reads it as Auto")
+    assert.equal(badge(), null, "and the + needs no badge for it")
+  })
+})
+
 test("a bot without the plugin has Auto out of reach, Accept edits chosen, and no row saying why", async () => {
   const picked: SessionMode[] = []
   await mount(<ProjectMenu autoAvailable={false} onMode={(mode) => picked.push(mode)} />, async () => {
     await openMenu(plus)
     await until(async () => modeRows().length === 3, "the Mode group")
-    const names = ["Accept edits", "Auto", "Plan"]
-    assert.deepEqual(
-      modeRows().map((row) => row.textContent?.trim()),
-      names,
-      "the rows are names still",
-    )
-    modeRows().forEach((row, at) =>
-      assert.equal(row.textContent?.trim(), names[at], "no row carries a line under it"),
-    )
+    namesOnly()
     assert.equal(modeRow("Auto")?.hasAttribute("disabled"), true, "Auto cannot be picked")
     assert.equal(
       modeRow("Auto")?.getAttribute("aria-checked"),

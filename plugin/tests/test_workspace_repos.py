@@ -9,7 +9,7 @@ Run: python3 -m unittest plugin.tests.test_workspace_repos -v
 from __future__ import annotations
 
 import os
-import re
+import shutil
 import tempfile
 import unittest
 from contextlib import closing
@@ -168,24 +168,40 @@ class WorkspaceReposTest(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(stored, "auto")
 
+    def test_a_row_older_builds_wrote_reads_as_auto(self) -> None:
+        self.ensure("gots-1", mode="auto")
+        with closing(connect(self.db)) as conn:
+            conn.execute(
+                "UPDATE project_sessions SET mode = 'theseus' WHERE session_id = ?", ("gots-1",)
+            )
+        self.assertEqual(sessions.read(self.db, "gots-1")["mode"], "auto")
 
-class ModeVocabulary(unittest.TestCase):
-    """One vocabulary for a session's modes: the plugin's, and the app's copy of it."""
+    def test_a_mode_the_plugin_cannot_read_is_kept_not_promoted(self) -> None:
+        self.ensure("gots-1", mode="plan")
+        with closing(connect(self.db)) as conn:
+            conn.execute("UPDATE project_sessions SET mode = '' WHERE session_id = ?", ("gots-1",))
+        # A later start in a session whose tree went missing rebuilds it and writes the mode back.
+        for tree in Path(self.made[0]).glob(".worktrees/*"):
+            shutil.rmtree(tree)
+        self.ensure("gots-1")
+        with closing(connect(self.db)) as conn:
+            stored = conn.execute(
+                "SELECT mode FROM project_sessions WHERE session_id = ?", ("gots-1",)
+            ).fetchone()[0]
+        self.assertEqual(stored, "", "the row keeps what it held; nothing turns it into Auto")
 
-    def db_ts(self) -> str:
-        app = Path(__file__).resolve().parents[2] / "app"
-        return (app / "src" / "lib" / "db.ts").read_text()
+    def test_a_fresh_table_starts_at_the_shared_default(self) -> None:
+        with closing(connect(self.db)) as conn:
+            ddl = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE name = 'project_sessions'"
+            ).fetchone()[0]
+        self.assertIn(f"DEFAULT '{sessions.DEFAULT_MODE}'", ddl)
 
-    def test_the_default_is_a_mode(self) -> None:
-        self.assertIn(sessions.DEFAULT_MODE, sessions.MODES)
-
-    def test_the_app_and_the_plugin_share_the_default(self) -> None:
-        literal = re.search(r'export const DEFAULT_MODE[^=]*= "(\w+)"', self.db_ts()).group(1)
-        self.assertEqual(literal, sessions.DEFAULT_MODE)
-
-    def test_the_app_and_the_plugin_share_every_mode(self) -> None:
-        modes = re.search(r"export const MODES = \[(.*?)\]", self.db_ts(), re.S).group(1)
-        self.assertEqual(set(re.findall(r'"(\w+)"', modes)), set(sessions.MODES))
+    def test_a_mode_that_is_not_a_word_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            self.ensure("gots-1", mode=["auto"])
+        with self.assertRaises(ValueError):
+            sessions.set_mode(self.db, "gots-1", {"m": "auto"})
 
 
 if __name__ == "__main__":

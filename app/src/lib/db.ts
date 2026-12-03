@@ -564,8 +564,8 @@ export const DEFAULT_MODE: SessionMode = "auto"
  * A session's mode as the app works with it, from whatever its record holds. An absent mode takes
  * `DEFAULT_MODE`, Auto, which grants autonomy; a value the app does not recognise is Accept edits,
  * since an unknown mode must never grant it; sessions made before 0.42 stored Theseus as a mode of
- * its own, and those read as Auto. This is the raw-record reader: the plugin normalises a mode as
- * it reads one, so a value that reaches here unrecognised really is one to reject.
+ * its own, and those read as Auto. This is the raw-record reader: a record may hold what another
+ * plugin version wrote, so a mode the app cannot read is treated as no grant rather than trusted.
  */
 export function sessionMode(mode: unknown): SessionMode {
   if (mode === "theseus") return "auto"
@@ -574,12 +574,12 @@ export function sessionMode(mode: unknown): SessionMode {
 }
 
 /**
- * The mode a screen shows for a session: Auto runs only where the plugin answers for it, so a
- * session in Auto on a bot without one shows as Accept edits, the mode it runs in when nothing
- * answers for Auto.
+ * The mode a screen shows for a session: the record's mode read the way the app reads it, so a name
+ * older builds wrote shows as Auto and one nothing knows shows as Accept edits, and Auto shows as
+ * Accept edits where nothing answers for it. Screens pass what the record holds; this settles it.
  */
-export function shownMode(mode: SessionMode | undefined, autoAvailable: boolean): SessionMode {
-  const settled = mode ?? DEFAULT_MODE
+export function shownMode(mode: unknown, autoAvailable: boolean): SessionMode {
+  const settled = sessionMode(mode)
   return settled === "auto" && !autoAvailable ? "accept_edits" : settled
 }
 
