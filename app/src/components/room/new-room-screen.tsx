@@ -194,7 +194,6 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
             ? chosen.map((bot) => labelOf(labels, bot)).join(", ")
             : "No bots picked yet"
         }
-        centered
         leading={lead.leading}
       />
       <div className="flex min-h-0 flex-1 items-center justify-center px-6">

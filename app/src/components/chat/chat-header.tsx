@@ -30,12 +30,11 @@ export function SidebarButton({ className }: { className?: string }) {
 
 /**
  * Floating header, read from the left: the drawer button (or `leading`), the picture `head` names,
- * then the title with its status under it, both cut with an ellipsis; actions right.
- * `centered` gives the arrangement of a place rather than a conversation with a bot — a coding
- * session, or a bot's thread open beside its Main: the same leading control, then the title centred
- * over its subtitle. The muted mark moves into the actions, so it cannot pull the title off centre.
- * A session is a place in a project and a thread open beside Main is already somewhere, so both pass
- * no `head`: the picture stays a caller's decision, and the arrangement doesn't second-guess it.
+ * then the title with its line under it, both cut with an ellipsis; actions right. The muted mark
+ * sits beside the title, in the same middle block.
+ * The picture is one 40px box, and only a screen with no list beside it draws one: a list already
+ * draws the bot's face, so `head` is the caller's to pass where the bar stands alone, and a caller
+ * with a list beside it passes nothing.
  * `heading` draws the title as the screen's `<h1>` rather than a conversation's span, for a screen
  * whose whole page is one thing — a canvas — while every other caller keeps the span.
  * `lab` is a lab feature's bar: the Bar itself draws the Labs badge beside the title, so no screen
@@ -59,7 +58,6 @@ export function ChatHeader({
   subtitle,
   head,
   muted,
-  centered = false,
   heading = false,
   lab = false,
   pinned = false,
@@ -77,7 +75,6 @@ export function ChatHeader({
    */
   head?: { botId: string; mood?: BotMood }
   muted?: boolean
-  centered?: boolean
   heading?: boolean
   /** Whether the screen is a lab feature, whose title carries the Labs badge the Bar draws. */
   lab?: boolean
@@ -103,7 +100,6 @@ export function ChatHeader({
       : pinned
         ? "truncate text-base font-semibold tracking-tight"
         : "truncate text-sm font-semibold",
-    centered && "max-w-full",
   )
 
   return (
@@ -115,42 +111,24 @@ export function ChatHeader({
         className,
       )}
     >
-      <div
-        data-slot="header-row"
-        className={cn(
-          COLUMN,
-          centered
-            ? "grid grid-cols-[1fr_minmax(0,2fr)_1fr] items-center gap-3"
-            : "flex items-center gap-3",
-        )}
-      >
+      <div data-slot="header-row" className={cn(COLUMN, "flex items-center gap-3")}>
         {leading ? (
           <div data-slot="header-leading" className="pointer-events-auto shrink-0">
             {leading}
           </div>
         ) : (
-          <>
-            <SidebarButton className="md:hidden" />
-            {/* The centred arrangement holds the row's centre by both flanks sharing it, so where
-                nothing leads the row — a coding session drawn beside Code's list — the leading
-                track still takes a box. Below `md` the drawer above is that box. */}
-            {centered && <div aria-hidden className="hidden size-11 md:block" />}
-          </>
+          <SidebarButton className="md:hidden" />
         )}
         {head && (
-          <Bot id={head.botId} animate mood={head.mood} className="pointer-events-auto size-11" />
+          <Bot id={head.botId} animate mood={head.mood} className="pointer-events-auto size-10" />
         )}
         <div
           data-slot="header-middle"
-          className={cn(
-            "pointer-events-auto flex min-w-0 flex-1 items-center gap-1.5",
-            centered && "justify-center",
-          )}
+          className="pointer-events-auto flex min-w-0 flex-1 items-center gap-1.5"
         >
           <div
             className={cn(
               "flex min-w-0 flex-1 flex-col",
-              centered && "items-center",
               // The block is the press, so it is the thumb's: 44px whatever its two lines come to,
               // with the free space above and below them rather than between, so the line sits as
               // tight under the title as in a head that draws no control at all. The ring lives here,
@@ -174,10 +152,7 @@ export function ChatHeader({
             {subtitle && (
               <span
                 data-slot="header-line"
-                className={cn(
-                  "flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted-foreground",
-                  centered && "max-w-full",
-                )}
+                className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted-foreground"
               >
                 {typeof subtitle === "string" ? (
                   <span className="min-w-0 truncate">{subtitle}</span>
@@ -187,16 +162,12 @@ export function ChatHeader({
               </span>
             )}
           </div>
-          {!centered && mark}
+          {mark}
         </div>
         <div
           data-slot="header-actions"
-          className={cn(
-            "pointer-events-auto flex shrink-0 items-center gap-2",
-            centered && "justify-self-end",
-          )}
+          className="pointer-events-auto flex shrink-0 items-center gap-2"
         >
-          {centered && mark}
           {actions}
         </div>
       </div>

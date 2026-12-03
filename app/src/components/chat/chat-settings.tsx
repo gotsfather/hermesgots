@@ -39,27 +39,14 @@ const CLOSE_WORDS =
  * answers the whole block, and this button is what a reader, a tab stop and a keyboard press, its
  * own clicks bubbling to that block.
  */
-export function ChatTitlePress({
-  title,
-  open,
-  centered = false,
-}: {
-  title: string
-  open: boolean
-  /** A session's bar is centred, so its title is too. */
-  centered?: boolean
-}) {
+export function ChatTitlePress({ title, open }: { title: string; open: boolean }) {
   return (
     <button
       type="button"
       aria-haspopup="dialog"
       aria-expanded={open}
       data-chat-settings-open
-      className={
-        centered
-          ? "flex w-full min-w-0 items-center justify-center outline-none"
-          : "flex w-full min-w-0 items-center text-left outline-none"
-      }
+      className="flex w-full min-w-0 items-center text-left outline-none"
     >
       <span className="min-w-0 truncate">{title}</span>
     </button>

@@ -439,7 +439,7 @@ export const FLOWS = {
   screens: {
     script: "e2e/screens.mjs",
     about:
-      "Projects, a project, Code, a bot's routines opened from its list's control, a chat and a started session load at 390 and 1024px, light and dark, the session's header centred with its repositories and no bot picture",
+      "Projects, a project, Code, a bot's routines opened from its list's control, a chat and a started session load at 390 and 1024px, light and dark, the session's bar reading from the left with its bot's picture where it stands alone and none beside Code's list, its repositories under the title and its actions on the row's right edge",
   },
   "sidebar-collapse": {
     script: "e2e/sidebar-collapse.mjs",

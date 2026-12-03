@@ -1,6 +1,7 @@
 /**
  * The **Bar** — the app's one header (GLOSSARY "Bar"): a conversation's floating form and the pinned
- * form a list's scroll flow holds, in two arrangements — a chat's, read left, and a place's, centred.
+ * form a list's scroll flow holds, all read from the left — the leading control, the picture `head`
+ * names, the title over its line, the actions last.
  * Every feature's list draws this one, at the list's own step (`heading`), and a lab feature's bar
  * wears the Labs mark the Bar itself draws (`lab`), so no screen hand-wraps its heading (ADR 0187).
  */
@@ -31,12 +32,12 @@ type Story = StoryObj<typeof meta>
 /** A conversation: the drawer, the bot's picture, the title over its status, the actions right. */
 export const Chat: Story = { args: { head: { botId: "nova" }, actions: options } }
 
-/** A place rather than a conversation: the way back, then the title centred over its subtitle. */
+/** A session: the way back, the bot's picture, the title over its repositories, the actions right. */
 export const Session: Story = {
   args: {
-    centered: true,
     title: "Add a shared header",
     subtitle: "Gots · hermesgots +1",
+    head: { botId: "nova" },
     leading: back,
     actions: options,
   },

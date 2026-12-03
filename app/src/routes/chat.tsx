@@ -453,7 +453,6 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     usage,
     onOpenUsage: () => setUsageOpen(true),
     onEdit: () => setSettingsOpen(true),
-    centered: Boolean(session),
   })
   const actions =
     chat && bot && session ? (
@@ -488,12 +487,11 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
                 : undefined)
             }
             head={
-              session || lead.besideList
+              lead.besideList || beside
                 ? undefined
                 : { botId: bot.botId, mood: away ? "sleepy" : undefined }
             }
             muted={Boolean(chat.muted || bot.muted)}
-            centered={Boolean(session)}
             actions={actions}
             leading={lead.leading}
           />
@@ -1046,8 +1044,6 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     await sendMessage(id, text, { attachments, at })
   }
 
-  // A session is a place in a project, so it is centred; a chat's own face reads from the left.
-  const centered = Boolean(session)
   // Nothing started has no title yet, and its bot is the big one in the middle. A chat gone from this
   // device draws no title: it is never drawn as a new one, and a header standing empty is the honest
   // answer.
@@ -1063,7 +1059,6 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     usage,
     onOpenUsage: () => setUsageOpen(true),
     onEdit: () => setSettingsOpen(true),
-    centered: Boolean(session),
   })
   // Every chat opens its sheet from the title. A bot's own chat keeps its context in the bar as the
   // ring at every width (ADR 0153); a session's bar keeps it as the ring too.
@@ -1093,10 +1088,9 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
         onTitlePress={bar.onTitlePress}
         subtitle={subtitle}
         // A chat whose bot this device has not read yet keeps the app's default face, which is what
-        // `Bot` drew for an id it held none for.
-        head={session || lead.besideList ? undefined : { botId: profile?.botId ?? DEFAULT_BOT_ID }}
+        // `Bot` drew for an id it held none for. A bar with a list beside it draws no picture.
+        head={lead.besideList || beside ? undefined : { botId: profile?.botId ?? DEFAULT_BOT_ID }}
         muted={Boolean(conversation?.muted || profile?.muted)}
-        centered={centered}
         actions={actions}
         leading={lead.leading}
       />
