@@ -600,7 +600,7 @@ async function syncPrompts(key: CryptoKey) {
 
 const DAY_MS = 86_400_000
 
-/** A mission link as the `shares` document holds it: the row, less its id and change clock. */
+/** A mission link as the `shares` document holds it: the row, less its id, change clock and deletion. */
 type ShareValue = Omit<MissionShareRow, "id" | "updatedAt" | "deletedAt">
 
 async function localShares(): Promise<Doc<ShareValue>> {

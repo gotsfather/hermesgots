@@ -55,8 +55,8 @@ export function ShareMissionSheet({
   )
 }
 
-/** The sheet's body, drawn on its own so a test mounts it without the pop-up around it. */
-export function ShareMission({ mission }: { mission: Mission }) {
+/** The sheet's body. */
+function ShareMission({ mission }: { mission: Mission }) {
   const links = useMissionShares(mission.id)
   const [options, setOptions] = useState<ShareOptions>(DEFAULT_SHARE_OPTIONS)
   const [days, setDays] = useState<ShareDays>(7)
