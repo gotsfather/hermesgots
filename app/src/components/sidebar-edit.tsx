@@ -237,7 +237,7 @@ function FeatureModeRow<Pin extends SidebarPin>({
       foot={wiring.foot}
     >
       <RowHandle row={row} handle={wiring.handle} />
-      <SidebarRowBody row={row} mode />
+      <SidebarRowBody row={row} />
       {/* The eye reads the muted row; a reader who hears the list needs the word. */}
       {hidden && <span className="sr-only">Hidden</span>}
       <button
@@ -324,7 +324,7 @@ function PinModeRow<Pin extends SidebarPin>({
       }
     >
       <RowHandle row={row} handle={wiring.handle} />
-      <SidebarRowBody row={row} mode />
+      <SidebarRowBody row={row} />
       <button
         type="button"
         data-sidebar-unpin=""
