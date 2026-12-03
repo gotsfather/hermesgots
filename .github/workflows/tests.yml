@@ -143,6 +143,15 @@ jobs:
           path: app/dist
           if-no-files-found: error
 
+      # Deploy's promotion publishes this exact share page build.
+      - name: Upload the share page for the deploy
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: share-dist
+          path: app/dist-share
+          if-no-files-found: error
+
   # The CI's own logic: the release decision `.github/workflows/release.yml` calls. `.github/**` answers
   # every area, so this runs on any pull request that can have touched it.
   ci:

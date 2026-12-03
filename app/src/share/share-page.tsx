@@ -1,5 +1,5 @@
 import { Component, useEffect, useState, type ReactNode } from "react"
-import { BookMarkedIcon } from "lucide-react"
+import { BookMarkedIcon, RotateCwIcon } from "lucide-react"
 
 import { Banner } from "@/components/banner"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -23,7 +23,6 @@ import { sharedFormat, type SharedMission } from "@/lib/share-format"
 import { cn } from "@/lib/utils"
 import { loadShare, type Loaded } from "./load"
 
-/** Where the page's call to action leads: the product's own site. */
 export const SITE_URL = "https://hermesgots.dev"
 
 /** A share that reads but won't draw is a damaged share, not a blank page. */
@@ -118,7 +117,6 @@ export function SharedView({ shared, expiresAt }: { shared: SharedMission; expir
             )}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{mission.title}</h1>
-          {mission.input && <p className="text-muted-foreground">“{mission.input}”</p>}
           <p data-dates className="text-sm text-muted-foreground">
             {[
               sharedAt > 0 && `Shared ${formatDate(sharedAt)}`,
@@ -139,7 +137,9 @@ export function SharedView({ shared, expiresAt }: { shared: SharedMission; expir
             <PopupTitle>Sources</PopupTitle>
           </PopupHeader>
           <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <Evidence ledger={mission.ledger} active={cited} />
+            <DrawBoundary>
+              <Evidence ledger={mission.ledger} active={cited} />
+            </DrawBoundary>
           </div>
         </PopupContent>
       </Popup>
@@ -147,7 +147,7 @@ export function SharedView({ shared, expiresAt }: { shared: SharedMission; expir
   )
 }
 
-/** The page at `share.hermesgots.dev/r/<id>#<key>`: one shared mission, or why it can't be shown. */
+/** The page at `share.hermesgots.dev/r/<type>/<id>#<key>`: one shared mission, or why it can't be shown. */
 export function SharePage({ load = loadShare }: { load?: typeof loadShare }) {
   const [loaded, setLoaded] = useState<Loaded>()
   useEffect(() => {
@@ -170,13 +170,28 @@ export function SharePage({ load = loadShare }: { load?: typeof loadShare }) {
     )
   if (loaded.kind === "failed")
     return (
-      <main className={cn(PAGE_BODY, "flex min-h-dvh flex-col justify-center gap-6 py-8")}>
+      <main
+        className={cn(
+          PAGE_BODY,
+          "flex min-h-dvh flex-col justify-center gap-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]",
+        )}
+      >
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">This share can't be shown</h1>
           <p data-reason className="text-muted-foreground">
             {loaded.reason}
           </p>
         </div>
+        {loaded.retry && (
+          <Button
+            variant="outline"
+            className="h-11 self-start rounded-full"
+            onClick={() => location.reload()}
+          >
+            <RotateCwIcon data-icon="inline-start" />
+            Try again
+          </Button>
+        )}
         <MadeWithGots />
       </main>
     )

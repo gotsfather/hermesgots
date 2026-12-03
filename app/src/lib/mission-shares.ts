@@ -3,16 +3,14 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { callFunction, failure, functionUrl } from "@/lib/account"
 import { db, pruneMissionShares, type MissionShareRow } from "@/lib/db"
 import { getResearch } from "@/lib/hermes"
-import type { Mission } from "@/lib/research-model"
+import type { Mission, MissionType } from "@/lib/research-model"
 import { sealShare, toBase64Url, type ShareDays } from "@/lib/share-crypto"
 import { SHAREABLE, shareEnvelope, type ShareOptions } from "@/lib/share-format"
+import { shareSite } from "@/lib/share-site"
 
 export { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
 
-const SHARE_SITE = (import.meta.env.VITE_SHARE_URL ?? "https://share.hermesgots.dev").replace(
-  /\/+$/,
-  "",
-)
+const SHARE_SITE = shareSite(import.meta.env.VITE_SHARE_URL)
 
 const DAY_MS = 86_400_000
 
@@ -23,6 +21,13 @@ export function expiresLine(expiresAt: number, now = Date.now()) {
   if (days === 1) return "Expires within a day"
   return `Expires in ${days} days`
 }
+
+/**
+ * A share's link. The type rides in the path so the link's preview can say what it is: a preview is
+ * fetched without the fragment, so the path is all a messenger's crawler ever sees.
+ */
+export const shareLink = (type: MissionType, id: string, key: string) =>
+  `${SHARE_SITE}/r/${type}/${id}#${key}`
 
 /** Whether a mission can be shared: delivered, and of a type the share page draws. */
 export const canShare = (mission: Mission) =>
@@ -53,7 +58,8 @@ export async function shareMission(
     id: answer.id,
     missionId: mission.id,
     profileId: mission.profileId,
-    link: `${SHARE_SITE}/r/${answer.id}#${key}`,
+    title: mission.title,
+    link: shareLink(mission.type, answer.id, key),
     deleteToken: answer.deleteToken,
     createdAt: now,
     expiresAt: answer.expiresAt,
@@ -90,7 +96,8 @@ export async function deleteShare(row: MissionShareRow) {
 
 /**
  * Takes down every link to a mission, best effort. One the store refused stays a live row, since the
- * store still serves it: it is never marked gone while it isn't, and lapses by itself.
+ * store still serves it: it is never marked gone while it isn't, stays in Research's Shared links
+ * to be taken down from there, and otherwise lapses by itself.
  */
 export async function takeDownShares(missionId: string) {
   const rows = await db.missionShares.where("missionId").equals(missionId).toArray()
@@ -99,13 +106,27 @@ export async function takeDownShares(missionId: string) {
   )
 }
 
+const live = (rows: MissionShareRow[], now = Date.now()) =>
+  rows
+    .filter((row) => !row.deletedAt && row.expiresAt > now)
+    .sort((a, b) => b.createdAt - a.createdAt)
+
 /** The account's live links to one mission, newest first. A lapsed or deleted one is left out. */
 export function useMissionShares(missionId: string) {
+  return useLiveQuery(
+    async () => live(await db.missionShares.where("missionId").equals(missionId).toArray()),
+    [missionId],
+  )
+}
+
+/**
+ * Every live link the account made, to any mission, newest first. Read through `expiresAt`, so a
+ * device that kept every row it ever made (a deletion stays until it would have lapsed) reads only
+ * the ones not yet lapsed.
+ */
+export function useAccountShares() {
   return useLiveQuery(async () => {
     const now = Date.now()
-    const rows = await db.missionShares.where("missionId").equals(missionId).toArray()
-    return rows
-      .filter((row) => !row.deletedAt && row.expiresAt > now)
-      .sort((a, b) => b.createdAt - a.createdAt)
-  }, [missionId])
+    return live(await db.missionShares.where("expiresAt").above(now).toArray(), now)
+  }, [])
 }

@@ -15,8 +15,13 @@ import {
 } from "../../src/lib/share-crypto.ts"
 import { sha256, type RegistryStore } from "./registry.ts"
 
-/** The share store is a Blobs store of the registry's shape. */
-export type ShareStore = RegistryStore
+/** The share store is a Blobs store of the registry's shape, listed a folder at a time. */
+export interface ShareStore extends RegistryStore {
+  list(options: { prefix: string; directories?: boolean }): Promise<{
+    blobs: { key: string }[]
+    directories?: string[]
+  }>
+}
 
 /** The lifetimes a sharer can pick, in days. */
 export { SHARE_DAYS }
@@ -92,6 +97,25 @@ async function spend(store: ShareStore, key: string): Promise<"ok" | "spent" | "
   return "busy"
 }
 
+/** The body as text, read no further than `max` bytes, or null past it: a length isn't promised. */
+async function boundedText(req: Request, max: number) {
+  if (!req.body) return ""
+  const reader = req.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > max) {
+      void reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks).toString("utf8")
+}
+
 async function upload(req: Request, env: ShareEnv) {
   if (!env.caller) return fail(401, "Sign in first")
   const limit = await limitKey(env.caller, env.now)
@@ -104,8 +128,8 @@ async function upload(req: Request, env: ShareEnv) {
   // ride as base64url: a third more than the bytes, which the declared length is held to first.
   const declared = Number(req.headers.get("content-length"))
   if (declared > MAX_BODY_CHARS) return fail(413, "This mission is too large to share.")
-  const text = await req.text()
-  if (text.length > MAX_BODY_CHARS) return fail(413, "This mission is too large to share.")
+  const text = await boundedText(req, MAX_BODY_CHARS)
+  if (text === null) return fail(413, "This mission is too large to share.")
   const data = bodyOf(text).data
   if (typeof data !== "string" || !/^[A-Za-z0-9_-]*$/.test(data))
     return fail(400, "That isn't a sealed share.")
@@ -179,23 +203,30 @@ async function inBatches<T>(items: T[], each: (item: T) => Promise<void>) {
     await Promise.all(items.slice(at, at + SWEEP_BATCH).map(each))
 }
 
-/** Deletes every share whose day has passed, and the daily counts from before yesterday. */
 export async function sweepShares(store: ShareStore, now: number) {
   const today = dayOf(now)
   const yesterday = dayOf(now - DAY_MS)
-  // A share expiring today may still have hours left; the next sweep takes it.
-  const expired = (await store.list({ prefix: "expiry/" })).blobs
-    .map(({ key }) => ({ key, day: key.split("/")[1], id: key.split("/")[2] }))
-    .filter(({ day, id }) => day && id && day < today)
-  // The share before its marker, so a sweep cut short leaves a marker the next one finds again.
-  await inBatches(expired, async ({ key, id }) => {
-    await store.delete(`shares/${id}`)
-    await store.delete(key)
-  })
+  // One day's markers at a time, so the sweep never holds the live ones. A share expiring today may
+  // still have hours left; the next sweep takes it.
+  const days = ((await store.list({ prefix: "expiry/", directories: true })).directories ?? [])
+    .map((prefix) => prefix.split("/")[1])
+    .filter((day) => day && day < today)
+  let shares = 0
+  for (const day of days) {
+    const expired = (await store.list({ prefix: `expiry/${day}/` })).blobs
+      .map(({ key }) => ({ key, id: key.split("/")[2] }))
+      .filter(({ id }) => id)
+    // The share before its marker, so a sweep cut short leaves a marker the next one finds again.
+    await inBatches(expired, async ({ key, id }) => {
+      await store.delete(`shares/${id}`)
+      await store.delete(key)
+    })
+    shares += expired.length
+  }
   const stale = (await store.list({ prefix: "limits/" })).blobs.filter(({ key }) => {
     const day = key.split("/")[1]
     return day && day < yesterday
   })
   await inBatches(stale, ({ key }) => store.delete(key))
-  return { shares: expired.length, limits: stale.length }
+  return { shares, limits: stale.length }
 }

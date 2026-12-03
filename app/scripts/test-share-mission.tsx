@@ -8,7 +8,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { MissionPage } from "@/routes/research"
+import { MissionPage, ResearchPage } from "@/routes/research"
 import { db } from "@/lib/db"
 import { expiresLine, takeDownShares } from "@/lib/mission-shares"
 import { fromBase64Url, openShare } from "@/lib/share-crypto"
@@ -156,8 +156,9 @@ test(
       assert.equal(store.uploads[0].days, "30")
       const [row] = await db.missionShares.toArray()
       assert.equal(copied[0], row.link)
-      const match = /^https:\/\/share\.hermesgots\.dev\/r\/([^#]+)#(.+)$/.exec(row.link)
-      assert.ok(match, "the link is the share site's, its key after the #")
+      const match = /^https:\/\/share\.hermesgots\.dev\/r\/learn\/([^#]+)#(.+)$/.exec(row.link)
+      assert.ok(match, "the link is the share site's, its type in the path and its key after the #")
+      assert.equal(row.title, MISSION.title, "the row keeps the title Research's list names it by")
       assert.equal(match[1], row.id)
       assert.ok(!store.uploads[0].data.includes(match[2]), "the key never reaches the store")
 
@@ -218,6 +219,68 @@ test(
         assert.equal(copied.length, 0)
         assert.equal(await db.missionShares.count(), 0)
       })
+    })
+  }),
+)
+
+const shareRow = (id: string, title: string, at: number, extra: object = {}) => ({
+  id: id.padEnd(22, "x"),
+  missionId: `r_${id}`,
+  profileId: "bot-1",
+  title,
+  link: `https://share.hermesgots.dev/r/learn/${id.padEnd(22, "x")}#key-${id}`,
+  deleteToken: "t".repeat(43),
+  createdAt: at,
+  expiresAt: Date.now() + 3 * 86_400_000,
+  updatedAt: at,
+  ...extra,
+})
+
+const home = () => (
+  <MemoryRouter initialEntries={["/research"]}>
+    <Routes>
+      <Route path="research" element={<ResearchPage />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+test(
+  "Research lists every live link the account made, by its mission, and copies one with a tap",
+  atWidth(390, async () => {
+    await seed()
+    world()
+    await db.missionShares.bulkPut([
+      shareRow("a", "Worktrees, explained", Date.UTC(2026, 11, 1)),
+      shareRow("b", "Bun or Deno", Date.UTC(2026, 11, 2)),
+      shareRow("c", "Taken down", Date.UTC(2026, 11, 2), { deletedAt: Date.now() }),
+      shareRow("d", "Lapsed", Date.UTC(2026, 10, 1), { expiresAt: Date.now() - 1 }),
+    ])
+    await mount(home(), async () => {
+      await until(async () => Boolean(labelled("button", "Shared links")), "the header's button")
+      await click(labelled("button", "Shared links"))
+      await until(
+        async () => findAll("[data-shared-links] [data-share-link]").length > 0,
+        "the list",
+      )
+      const rows = findAll("[data-shared-links] [data-share-link]").map(wordsOf)
+      assert.equal(rows.length, 2, "a deleted or lapsed link is left out")
+      assert.match(rows[0], /^Bun or Deno.*December 2, 2026 · Expires in \d+ days/)
+      assert.match(rows[1], /^Worktrees, explained/)
+      await click(labelled("button", "Copy link to Bun or Deno"))
+      await until(async () => copied.length === 1, "copied")
+      assert.equal(copied[0], shareRow("b", "", 0).link)
+    })
+  }),
+)
+
+test(
+  "Research offers no list of links before the account made one",
+  atWidth(390, async () => {
+    await seed()
+    world()
+    await mount(home(), async () => {
+      await until(async () => Boolean(find("h2")), "the screen")
+      assert.ok(!labelled("button", "Shared links"))
     })
   }),
 )

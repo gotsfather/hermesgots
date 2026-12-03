@@ -15,6 +15,7 @@ import { sealShare } from "@/lib/share-crypto"
 import {
   DEFAULT_SHARE_OPTIONS,
   readShare,
+  SHAREABLE,
   shareEnvelope,
   type ShareEnvelope,
 } from "@/lib/share-format"
@@ -31,6 +32,7 @@ import {
   text,
   until,
 } from "./component-kit.tsx"
+import { SHARE_PREVIEWS } from "../share-previews/previews.mjs"
 
 const TYPES = ["learn", "compare", "verify", "literature", "visit"] as const
 const fixture = (type: (typeof TYPES)[number]): ShareEnvelope =>
@@ -44,6 +46,13 @@ const DRAWS: Record<(typeof TYPES)[number], string> = {
   literature: "What a night without sleep does to working memory",
   visit: "El Mina Mosque",
 }
+
+test("every shareable type has a preview, and only those types do", () => {
+  // The share build, its check and the cards read the type list off the previews: a type shared
+  // without one would have no page of its own and a link no messenger could describe.
+  assert.deepEqual(Object.keys(SHARE_PREVIEWS).sort(), [...SHAREABLE].sort())
+  assert.deepEqual([...TYPES].sort(), [...SHAREABLE].sort())
+})
 
 for (const type of TYPES) {
   test(`a frozen v1 ${type} share reads and draws`, async () => {
@@ -262,13 +271,35 @@ test("the page opens a sealed share from its link, and says why one can't be ope
   const huge = (async () => new Response(new Uint8Array(600 * 1024))) as unknown as typeof fetch
   assert.deepEqual(await loadShare(`/r/${id}`, `#${key}`, huge), {
     kind: "failed",
-    reason: "The share couldn't be fetched. Try again.",
+    reason: "This share is damaged.",
   })
+  assert.equal((await loadShare(`/r/stress-test/${id}`, `#${key}`, fetcher)).kind, "ready")
+  const typed = await loadShare(`/r/compare/${id}`, `#${key}`, fetcher)
+  assert.equal(typed.kind, "ready", "a link's type is for its preview, and the page ignores it")
   const wrong = await loadShare(`/r/${id}`, `#${(await sealShare({})).key}`, fetcher)
   assert.deepEqual(wrong, { kind: "failed", reason: "This link's key doesn't open this share." })
   await mount(<SharePage load={() => Promise.resolve(wrong)} />, async () => {
     await settle()
     assert.ok(findText("[data-reason]", "doesn't open"))
     assert.ok(find("[data-cta]"))
+  })
+})
+
+test("a share made by a newer Gots offers Try again, and a damaged one does not", async () => {
+  const id = "C".repeat(22)
+  const serve = (bytes: Uint8Array) => (async () => new Response(bytes)) as unknown as typeof fetch
+  const newer = await sealShare({ ...fixture("learn"), v: 2 })
+  const later = await loadShare(`/r/${id}`, `#${newer.key}`, serve(newer.bytes))
+  assert.equal(later.kind === "failed" && later.retry, true)
+  await mount(<SharePage load={() => Promise.resolve(later)} />, async () => {
+    await settle()
+    assert.ok(findText("[data-reason]", "newer Gots"))
+    assert.ok(findText("button", "Try again"))
+  })
+  const damaged = await loadShare(`/r/${id}`, `#${newer.key}`, serve(new Uint8Array(40)))
+  assert.equal(damaged.kind === "failed" && damaged.retry, undefined)
+  await mount(<SharePage load={() => Promise.resolve(damaged)} />, async () => {
+    await settle()
+    assert.ok(!findText("button", "Try again"))
   })
 })

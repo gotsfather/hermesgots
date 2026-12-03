@@ -13,6 +13,7 @@ import {
   FileTextIcon,
   HistoryIcon,
   LibraryBigIcon,
+  LinkIcon,
   ListChecksIcon,
   MapPinnedIcon,
   MessageCircleQuestionIcon,
@@ -47,8 +48,9 @@ import { useRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ReadingStats } from "@/components/reading-stats"
-import { ShareMissionSheet } from "@/components/share-mission"
-import { canShare } from "@/lib/mission-shares"
+import { HEADER_ICON_BUTTON } from "@/components/header-menu"
+import { SharedLinksSheet, ShareMissionSheet } from "@/components/share-mission"
+import { canShare, useAccountShares } from "@/lib/mission-shares"
 import {
   Evidence,
   GlossaryCanvas,
@@ -271,13 +273,37 @@ function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
   }
 
   const [query, setQuery] = useState("")
+  const shares = useAccountShares()
+  const [linksOpen, setLinksOpen] = useState(false)
   const now = useNow()
   const shown = missions.filter((m) => matches(m, query))
   const groups = missionGroups(shown, now)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      {!ask && <ChatHeader pinned heading showBot={false} title="Research" />}
+      {!ask && (
+        <ChatHeader
+          pinned
+          heading
+          showBot={false}
+          title="Research"
+          actions={
+            shares && shares.length > 0 ? (
+              <button
+                type="button"
+                className={HEADER_ICON_BUTTON}
+                onClick={() => setLinksOpen(true)}
+                aria-label="Shared links"
+              >
+                <LinkIcon />
+              </button>
+            ) : undefined
+          }
+        />
+      )}
+      {!ask && shares && shares.length > 0 && (
+        <SharedLinksSheet links={shares} open={linksOpen} onOpenChange={setLinksOpen} />
+      )}
 
       <div
         className={cn(

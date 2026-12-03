@@ -61,8 +61,6 @@ function ShareMission({ mission }: { mission: Mission }) {
   const [days, setDays] = useState<ShareDays>(7)
   const [busy, setBusy] = useState(false)
   const refusal = useRefusal(mission.id)
-  const [removing, setRemoving] = useState<MissionShareRow>()
-
   const set = (key: keyof ShareOptions) => (checked: boolean) =>
     setOptions((current) => ({ ...current, [key]: checked }))
 
@@ -82,37 +80,7 @@ function ShareMission({ mission }: { mission: Mission }) {
       {links && links.length > 0 && (
         <div className="flex flex-col gap-2">
           <Caption>Links</Caption>
-          <Group>
-            {links.map((row) => (
-              <div
-                key={row.id}
-                data-share-link={row.id}
-                className="flex min-h-14 items-center bg-card pr-2 text-card-foreground"
-              >
-                <button
-                  type="button"
-                  className="flex min-w-0 flex-1 items-center gap-4 self-stretch py-3 pl-5 text-left transition-colors hover:bg-muted"
-                  aria-label={`Copy link from ${formatLongDate(row.createdAt)}`}
-                  onClick={() => copy(row.link)}
-                >
-                  <LinkIcon className="size-5 shrink-0 text-muted-foreground" />
-                  <RowText
-                    title={formatLongDate(row.createdAt)}
-                    subtitle={expiresLine(row.expiresAt)}
-                  />
-                </button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 shrink-0 text-destructive"
-                  aria-label="Delete link"
-                  onClick={() => setRemoving(row)}
-                >
-                  <Trash2Icon />
-                </Button>
-              </div>
-            ))}
-          </Group>
+          <ShareLinks links={links} />
         </div>
       )}
 
@@ -160,7 +128,61 @@ function ShareMission({ mission }: { mission: Mission }) {
         {busy ? <Spinner /> : <LinkIcon />}
         Create link
       </Button>
+    </div>
+  )
+}
 
+/** A link row's words: its title, its line and the name a reader hears, from one choice. */
+function shareRowText(row: MissionShareRow, titledByMission?: boolean) {
+  const made = formatLongDate(row.createdAt)
+  const expires = expiresLine(row.expiresAt)
+  if (!titledByMission) return { title: made, subtitle: expires, label: `Copy link from ${made}` }
+  const title = row.title || "A mission"
+  return { title, subtitle: `${made} · ${expires}`, label: `Copy link to ${title}` }
+}
+
+/** Links as rows: a tap copies one again, and Delete takes it down after asking. */
+export function ShareLinks({
+  links,
+  titledByMission,
+}: {
+  links: MissionShareRow[]
+  titledByMission?: boolean
+}) {
+  const [removing, setRemoving] = useState<MissionShareRow>()
+  return (
+    <>
+      <Group>
+        {links.map((row) => {
+          const { title, subtitle, label } = shareRowText(row, titledByMission)
+          return (
+            <div
+              key={row.id}
+              data-share-link={row.id}
+              className="flex min-h-14 items-center bg-card pr-2 text-card-foreground"
+            >
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 items-center gap-4 self-stretch py-3 pl-5 text-left transition-colors hover:bg-muted"
+                aria-label={label}
+                onClick={() => copy(row.link)}
+              >
+                <LinkIcon className="size-5 shrink-0 text-muted-foreground" />
+                <RowText title={title} subtitle={subtitle} />
+              </button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11 shrink-0 text-destructive"
+                aria-label="Delete link"
+                onClick={() => setRemoving(row)}
+              >
+                <Trash2Icon />
+              </Button>
+            </div>
+          )
+        })}
+      </Group>
       <ConfirmDestructive
         open={Boolean(removing)}
         onOpenChange={(next) => !next && setRemoving(undefined)}
@@ -172,6 +194,33 @@ function ShareMission({ mission }: { mission: Mission }) {
           setRemoving(undefined)
         }}
       />
-    </div>
+    </>
+  )
+}
+
+/** Every link the account made, opened from Research's header. */
+export function SharedLinksSheet({
+  links,
+  open,
+  onOpenChange,
+}: {
+  links: MissionShareRow[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  return (
+    <Popup open={open} onOpenChange={onOpenChange}>
+      <PopupContent>
+        <PopupHeader>
+          <PopupTitle>Shared links</PopupTitle>
+        </PopupHeader>
+        <div
+          data-shared-links
+          className="flex flex-col gap-4 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        >
+          <ShareLinks links={links} titledByMission />
+        </div>
+      </PopupContent>
+    </Popup>
   )
 }
