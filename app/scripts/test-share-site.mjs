@@ -3,10 +3,11 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { CANDIDATE_SHARE_SITE, shareSiteFor } from "../src/lib/share-site.ts"
+import { shareSiteFor } from "../src/lib/share-site.ts"
 
 test("the candidate links to the share site's candidate, and production to its own", () => {
-  assert.equal(shareSiteFor("https://candidate--hermesgots.netlify.app"), CANDIDATE_SHARE_SITE)
+  const stage = "https://candidate--share.example"
+  assert.equal(shareSiteFor("https://candidate--app.example", undefined, stage), stage)
   assert.equal(shareSiteFor("https://app.hermesgots.dev"), "https://share.hermesgots.dev")
   assert.equal(shareSiteFor("https://localhost"), "https://share.hermesgots.dev")
 })
@@ -18,4 +19,12 @@ test("either address can be configured, and a bad app address falls to productio
   )
   assert.equal(shareSiteFor("https://app.example", "https://s.example/"), "https://s.example")
   assert.equal(shareSiteFor(""), "https://share.hermesgots.dev")
+})
+
+test("a build given no candidate share site links the candidate to the configured one", () => {
+  assert.equal(shareSiteFor("https://candidate--app.example"), "https://share.hermesgots.dev")
+  assert.equal(
+    shareSiteFor("https://candidate--app.example", "https://s.example"),
+    "https://s.example",
+  )
 })

@@ -121,24 +121,44 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SHARE_API_ORIGIN: ${{ vars.MEMENTO_CANDIDATE_URL || 'https://candidate--hermesgots.netlify.app' }}
-      VITE_SHARE_URL: ${{ vars.SHARE_CANDIDATE_URL || 'https://candidate--hermesgots-share.netlify.app' }}
+      SHARE_API_ORIGIN: ${{ vars.MEMENTO_CANDIDATE_URL }}
+      VITE_SHARE_URL: ${{ vars.SHARE_CANDIDATE_URL }}
       NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
       NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SHARE_SITE_ID }}
     steps:
+      # Both addresses come from the repository's variables and nothing in the code supplies them,
+      # so a repository missing one stages nothing rather than a page pointing somewhere wrong.
+      - name: Check what staging needs
+        id: needs
+        run: |
+          missing=""
+          [ -n "$SHARE_API_ORIGIN" ] || missing="$missing MEMENTO_CANDIDATE_URL"
+          [ -n "$VITE_SHARE_URL" ] || missing="$missing SHARE_CANDIDATE_URL"
+          [ -n "$NETLIFY_SITE_ID" ] || missing="$missing NETLIFY_SHARE_SITE_ID"
+          if [ -n "$missing" ]; then
+            echo "::warning::Not set:$missing, so there is no share page candidate to stage."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v7
+        if: steps.needs.outputs.ready == 'true'
 
       - uses: pnpm/action-setup@v6
+        if: steps.needs.outputs.ready == 'true'
         with:
           version: 10
 
       - uses: actions/setup-node@v7
+        if: steps.needs.outputs.ready == 'true'
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
 
       - name: Build the share page for the candidate
+        if: steps.needs.outputs.ready == 'true'
         working-directory: app
         run: |
           pnpm install --frozen-lockfile
@@ -148,13 +168,10 @@ jobs:
           mv dist-share "$RUNNER_TEMP/share/dist"
 
       - name: Deploy the share page's candidate
+        if: steps.needs.outputs.ready == 'true'
         # Outside the checkout, so the CLI doesn't pick up the app site's netlify.toml.
         working-directory: ${{ runner.temp }}/share
         run: |
-          if [ -z "$NETLIFY_SITE_ID" ]; then
-            echo "::warning::The NETLIFY_SHARE_SITE_ID secret is not set, so there is no share site to stage."
-            exit 0
-          fi
           npx --yes netlify-cli@27.12.0 deploy \
             --dir=dist \
             --no-build \
@@ -162,7 +179,7 @@ jobs:
             --message "${GITHUB_SHA} share page candidate"
 
       - name: What the run made
-        if: env.NETLIFY_SITE_ID != ''
+        if: steps.needs.outputs.ready == 'true'
         run: .github/scripts/deploy-summary.sh candidate
 
   promote:
