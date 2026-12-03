@@ -26,6 +26,7 @@ import { useDraft } from "@/lib/drafts"
 import { formatWhen } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
 import type { FeaturePane } from "@/lib/pane"
+import { folderName } from "@/lib/project-list"
 import { hasNews, lastActivityAt, rowTone, type SessionState } from "@/lib/session-work"
 import { reasonText, type WaitingReason } from "@/lib/waiting"
 
@@ -42,10 +43,8 @@ function StateIcon({ state }: { state: SessionState }) {
 /** The repos a session works in that were removed from its project, which makes it read-only. */
 function removedRepos(c: Conversation, project: HermesProject | undefined) {
   if (project?.status !== "ready") return []
-  // Named as the plugin names a session's repos: by GitHub origin, else by folder.
-  const current = new Set(
-    project.folders.filter((f) => f.git).map((f) => f.repo ?? f.path.split(/[\\/]/).at(-1)),
-  )
+  // Named as the plugin names a folder: by GitHub origin, else by label, else by the folder's name.
+  const current = new Set(project.folders.filter((f) => f.git).map(folderName))
   return (c.worktree?.repos ?? []).map((r) => r.name).filter((name) => !current.has(name))
 }
 

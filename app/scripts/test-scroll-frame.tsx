@@ -12,7 +12,7 @@ import test from "node:test"
 
 import { ScrollFrame } from "@/components/scroll-frame"
 
-import { find, mount } from "./component-kit.tsx"
+import { carries, find, mount } from "./component-kit.tsx"
 
 const frame = () => find('[data-slot="scroll-frame"]')
 const scroller = () => find('[data-slot="scroll-frame-list"]')
@@ -64,12 +64,16 @@ test("the frame wears the radius and clips, and the scroller inside wears neithe
         "the frame carries the radius, so the corner the bar reaches is the frame's own arc",
       )
       assert.ok(
-        classes(frame()).includes("overflow-hidden"),
+        carries(frame(), "overflow-hidden"),
         "the frame clips what it holds, so the engine's bar is cut by the arc instead of painted across it",
       )
       assert.ok(
-        classes(scroller()).includes("overflow-y-auto"),
+        carries(scroller(), "overflow-y-auto"),
         "the inner list is the scroller, so the scrolling is the list's and not the frame's",
+      )
+      assert.ok(
+        carries(scroller(), "flex-1"),
+        "and it is the frame's flex part, so a box given a room to fill is filled by its rows rather than leaving dead space under them",
       )
       assert.deepEqual(
         radius(scroller()),

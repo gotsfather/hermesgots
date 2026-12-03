@@ -1,10 +1,10 @@
 // Projects, a project, Code, a bot's routines, a chat and a coding session load their data at phone
 // and tablet widths, in light and dark mode, with no errors in the console; the New project sheet's
-// cards are a strip on a phone and a grid from 768px, with its repository list the height its box
-// has, and the Edit sheet's picker scrolls inside a frame whose corners cut its bar; a project's
-// header draws no repository pills, its strip runs to the reading column's edges with each panel's
-// rows inset and Sessions first; and the session's header is centred, with its bot and its
-// repositories under the title rather than a picture beside it.
+// cards are a strip on a phone and a grid from 768px, with its repository list a box hugging its rows
+// and filled by its scroller, and the Edit sheet's picker scrolls inside a frame whose corners cut
+// its bar; a project's header draws no repository pills, its strip runs to the reading column's edges
+// with each panel's rows inset and Sessions first; and the session's header is centred, with its bot
+// and its repositories under the title rather than a picture beside it.
 import {
   addBot,
   app,
@@ -104,9 +104,10 @@ for (const width of [390, 1024]) {
         await page.getByText("Smart Home", { exact: true }).first().waitFor({ timeout: 15_000 })
         await shot("projects")
 
-        // The New project sheet as one bot draws it — no cards, and the repository list the height
-        // its box has: 16rem on a phone, and from 1024px, where the sheet is a side drawer, the room
-        // from its search field down to Create.
+        // The New project sheet as one bot draws it — no cards, and the repository list a box that
+        // hugs its rows: 16rem on a phone, and from 1024px, where the sheet is a side drawer, the
+        // rows' own height under a ceiling of the room the fields leave. The list inside fills the
+        // box, so no dead space stands between the last row and the border.
         await page.getByRole("button", { name: "New project" }).first().click()
         await page
           .locator('[role="dialog"] [data-slot="scroll-frame-list"] li button')
@@ -133,13 +134,15 @@ for (const width of [390, 1024]) {
           await shot("new-project-list-end")
         } else {
           const create = await rectOf(page, '[role="dialog"] button[type="submit"]')
+          // The box is the rows' height, and the list is all of it: a stretched frame would hold
+          // the drawer's whole height with the bar spanning only the rows, which is what shipped.
           assert.ok(
-            frame.height > 258,
-            `the drawer's list takes the room under its fields (${Math.round(frame.height)}px)`,
+            Math.abs(scroller.height - (frame.height - 2)) <= 1,
+            `the list fills its frame, with no dead space inside the border at ${look} (${Math.round(scroller.height)}px in ${Math.round(frame.height)}px)`,
           )
           assert.ok(
-            Math.abs(frame.bottom - create.top) <= 40,
-            `and runs from its search down to Create at ${look} (${Math.round(frame.bottom)} against ${Math.round(create.top)})`,
+            frame.bottom <= create.top + 1,
+            `and the box hugs its rows rather than stretching down to Create at ${look} (${Math.round(frame.bottom)} against ${Math.round(create.top)})`,
           )
         }
         await page.keyboard.press("Escape")

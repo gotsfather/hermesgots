@@ -8,10 +8,11 @@ import { cn } from "@/lib/utils"
  * a `max-h-*`, and a radius where its sheet's boxes are rounder — and its own rows, which keep their
  * tick, their plus or their one line.
  *
- * A caller whose box has a height to fill gives the frame `flex-1` and a `min-h-*` floor instead, so
- * it takes the room its column leaves and still never comes down past that floor: New Project does
- * this from `lg`, where its sheet is a side drawer, while the phone's sheet below it keeps the
- * `max-h-*` that is its size.
+ * The scroller is the frame's flex part, so the box is only ever as tall as its rows: a caller whose
+ * rows have a room to fill gives the frame that room as a ceiling (`max-h-full`) and its floor
+ * (`min-h-*`), and the list grows into it and scrolls there — the border hugs the rows rather than
+ * enclosing the dead space a stretched box would leave under them. New Project does this from `lg`,
+ * where its sheet is a side drawer; the phone's sheet below it keeps the `max-h-*` that is its size.
  *
  * The padding rides the scroller rather than the frame: it is the list's own room around its rows,
  * it travels with what scrolls, and it is what keeps the bar against the box's edge, where the
@@ -28,7 +29,7 @@ export function ScrollFrame({
   className,
 }: {
   children: ReactNode
-  /** The height the list is given, and a radius where the caller's box is rounder than this one. */
+  /** The room the list is given — a ceiling, and a floor — and a radius rounder than this one. */
   className?: string
 }) {
   return (
@@ -36,7 +37,10 @@ export function ScrollFrame({
       data-slot="scroll-frame"
       className={cn("flex flex-col overflow-hidden rounded-2xl border", className)}
     >
-      <ul data-slot="scroll-frame-list" className="flex min-h-0 flex-col overflow-y-auto p-1">
+      <ul
+        data-slot="scroll-frame-list"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1"
+      >
         {children}
       </ul>
     </div>

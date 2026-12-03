@@ -19,6 +19,7 @@ import { db, type Profile } from "@/lib/db"
 
 import {
   botProfile,
+  carries,
   click,
   findAll,
   find,
@@ -36,7 +37,9 @@ import {
 
 const HOST = "new-project"
 const ALPHA = botProfile(HOST, { id: "bot-alpha", botId: "bot-1", name: "Alpha", createdAt: 1 })
-const BETA = botProfile(HOST, { id: "bot-beta", botId: "bot-2", name: "Beta", createdAt: 2 })
+// On its own host — still answered by the one fake, whose filter passes a prefix — so a case can say
+// which bot a read went to and not only that another read arrived.
+const BETA = botProfile(`${HOST}-beta`, { id: "bot-beta", botId: "bot-2", name: "Beta", createdAt: 2 })
 
 const REPOS = [
   { fullName: "mock-user/maze", description: "A maze to solve" },
@@ -162,14 +165,17 @@ test("a bot switch keeps the name and description and clears the picks", async (
     // While a repository is held, the sheet says what a switch costs.
     assert.ok(text().includes(SWITCH_LINE), "the sheet says a switch clears the picks")
 
-    const reads = (part: string) => asked.filter((one) => one.path.endsWith(part)).length
-    const statusReads = reads("/plugins/gots/github")
-    const repoReads = reads("/plugins/gots/github/repos")
+    const readsOn = (botHost: string, part: string) =>
+      asked.filter((one) => one.host === botHost && one.path.endsWith(part)).length
+    const statusReads = readsOn("new-project.test", "/plugins/gots/github")
 
     // Another bot's card: the words are the draft's, and only the repositories are the bot's.
     await click(cards()[1])
     await until(() => cards()[1]?.getAttribute("aria-checked") === "true", "the other bot checked")
-    await until(() => reads("/plugins/gots/github/repos") > repoReads, "the new bot's repositories")
+    await until(
+      () => readsOn("new-project-beta.test", "/plugins/gots/github/repos") === 1,
+      "the new bot's repositories",
+    )
 
     assert.equal(
       (find("#project-name") as HTMLInputElement).value,
@@ -195,8 +201,21 @@ test("a bot switch keeps the name and description and clears the picks", async (
       "the count goes with the picks",
     )
     assert.ok(!text().includes(SWITCH_LINE), "the line leaves with the last pick")
-    assert.equal(reads("/plugins/gots/github"), statusReads + 1, "the new bot's status was read")
-    assert.equal(reads("/plugins/gots/github/repos"), repoReads + 1, "its repositories were read")
+    assert.equal(
+      readsOn("new-project-beta.test", "/plugins/gots/github"),
+      1,
+      "the new bot's status was read, once",
+    )
+    assert.equal(
+      readsOn("new-project-beta.test", "/plugins/gots/github/repos"),
+      1,
+      "and its repositories, once",
+    )
+    assert.equal(
+      readsOn("new-project.test", "/plugins/gots/github"),
+      statusReads,
+      "the bot before it was not read again",
+    )
   })
 })
 
@@ -252,13 +271,6 @@ test("Create posts the name, the description and the picked repositories", async
   )
 })
 
-/**
- * Whether an element carries a class token exactly. Splitting on whitespace is the token boundary: a
- * regex for `flex-1` is also satisfied by `lg:flex-1`, `max-h-64` by `lg:max-h-64`.
- */
-const carries = (node: Element | null | undefined, token: string) =>
-  (node?.getAttribute("class") ?? "").split(/\s+/).includes(token)
-
 test("in the drawer the repository list takes the room the fields leave", async () => {
   await seed()
   projectHost({ host: HOST, repos: REPOS })
@@ -302,11 +314,19 @@ test("in the drawer the repository list takes the room the fields leave", async 
       "at a phone's width the form is its content's height, as before",
     )
 
-    // The list: the 16rem that capped the sheet is the drawer's floor, and the ceiling is lifted there
-    // so flex-1 can grow past it.
-    assert.ok(carries(frame, "lg:flex-1"), "the list fills the room left above Create")
+    // The list: from lg the drawer's room is the box's ceiling and the 16rem it had is its floor, so
+    // the border hugs the rows it holds instead of stretching to the drawer's foot with dead space
+    // under them. The list inside is the frame's flex part (`test-scroll-frame.tsx`), which is what
+    // fills it when the rows are shorter than the floor.
+    assert.ok(
+      carries(frame, "lg:max-h-full"),
+      "the drawer's room is the box's ceiling, not the height it is stretched to",
+    )
     assert.ok(carries(frame, "lg:min-h-64"), "and is never shorter than the 16rem it had")
-    assert.ok(carries(frame, "lg:max-h-none"), "with that ceiling lifted where it is a floor")
+    assert.ok(
+      !carries(frame, "lg:flex-1"),
+      "it hugs its rows rather than growing to the drawer's foot",
+    )
     assert.ok(carries(frame, "max-h-64"), "while the phone's sheet keeps its 16rem ceiling")
     assert.ok(
       !carries(frame, "flex-1"),

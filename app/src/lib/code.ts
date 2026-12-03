@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react"
 import Dexie from "dexie"
 import { useLiveQuery } from "dexie-react-hooks"
 
-import { connectionKey } from "@/lib/connection"
+import { connectionKey, hostTargets } from "@/lib/connection"
 import {
   db,
   listEnabledProfiles,
@@ -38,6 +38,7 @@ import { prChecksPending, refreshPrsOf, refreshWorkspaces } from "@/lib/workspac
 import { cachedTail, needsTailRead, rememberTail } from "@/lib/session-tail"
 import { projectKey, rowsOf } from "@/lib/project-list"
 import { syncProjects, useProjectsCopy } from "@/lib/projects"
+import type { WaitingReason } from "@/lib/waiting"
 
 /**
  * The two halves of a project key: the connection it stands on (`connectionKey`), and the project's
@@ -133,13 +134,15 @@ export function useProjectSessions(only?: string, { tails: readTails = true } = 
 }
 
 /**
- * One row of a session list: the session, the project it belongs to and its key, and where the
- * session itself stands (`sessionGroup`).
+ * One row of a session list: the session, the project it belongs to and its key, where the session
+ * itself stands (`sessionGroup`), and why the server says it waits on the reader, if it does.
  */
 export interface SessionRow extends SessionClaim {
   c: Conversation
   project?: HermesProject
   key: string
+  /** The host's own reason the session waits on the user — the row's line while it waits. */
+  waiting?: WaitingReason
 }
 
 /**
@@ -149,8 +152,8 @@ export interface SessionRow extends SessionClaim {
  *
  * The project map comes with the rows because a row names its project and reads its repositories
  * off it; it is this device's copy, kept fresh here, so a cold open has its names before a host
- * answers. The read point comes with them too, so a screen that draws a row needs nothing composed
- * beside this: the waiting words and the read point are both answers the row is drawn from.
+ * answers. The read point and the host's waiting reason come with them too, so a screen that draws
+ * a row needs nothing composed beside this: the row carries the words it says and the dot it wears.
  */
 export function useSessionRows(only?: string) {
   const listed = useProjectSessions(only)
@@ -163,18 +166,18 @@ export function useSessionRows(only?: string) {
 
   const sessions = listed?.sessions
   const profiles = listed?.profiles
-  // Each server once, by the first bot on it, which keeps its projects as the Projects list does.
-  const servers = useMemo(() => {
-    const unique = new Map<string, Profile>()
-    for (const profile of profiles?.values() ?? [])
-      if (profile.apiKey && !unique.has(connectionKey(profile)))
-        unique.set(connectionKey(profile), profile)
-    return unique
-  }, [profiles])
+  // One bot per server, by `hostTargets`' rule — and, where the caller names one project, only the
+  // server its key stands on: a project's page reads its own project's rows, not every other bot's
+  // list as well.
+  const targets = useMemo(() => {
+    const read = [...(profiles?.values() ?? [])].filter((profile) => profile.apiKey)
+    const host = only ? projectHost(only) : undefined
+    return hostTargets(host ? read.filter((profile) => connectionKey(profile) === host) : read)
+  }, [profiles, only])
   // The servers, not the bots: their rows change far more often than which server they're on.
   const serverList = useMemo(
-    () => [...servers.values()].map(({ baseUrl, apiKey }) => ({ baseUrl, apiKey })),
-    [servers],
+    () => targets.map(({ baseUrl, apiKey }) => ({ baseUrl, apiKey })),
+    [targets],
   )
   const toRead = JSON.stringify(serverList)
   // What this device kept, read before a host answers, so a cold open has its projects.
@@ -199,31 +202,41 @@ export function useSessionRows(only?: string) {
     return byKey
   }, [profiles, lists])
 
-  const serverWaits = (c: Conversation) => Boolean(waits[c.hermesSessionId])
-  const rows: SessionRow[] = (sessions ?? []).flatMap((c) => {
-    const profile = profiles?.get(c.profileId)
-    if (!profile) return []
-    const key = projectKey(profile, c.projectId!)
-    return [
-      {
-        c,
-        key,
-        project: projects.get(key)?.project,
-        ...sessionGroup(
-          c,
-          live[c.hermesSessionId],
+  // One composition per change of what it reads rather than one per render: a screen re-renders for
+  // a search keystroke, and none of these facts moved with it.
+  const rows = useMemo<SessionRow[]>(
+    () =>
+      (sessions ?? []).flatMap((c) => {
+        const profile = profiles?.get(c.profileId)
+        if (!profile) return []
+        const key = projectKey(profile, c.projectId!)
+        const local = listed?.local[c.id]
+        return [
           {
-            ...listed?.local[c.id],
-            waiting: listed?.local[c.id]?.waiting || serverWaits(c),
+            c,
+            key,
+            project: projects.get(key)?.project,
+            // The host's own reason rides the row, so a screen that draws it never indexes the
+            // waiting map a second time.
+            waiting: waits[c.hermesSessionId],
+            ...sessionGroup(
+              c,
+              live[c.hermesSessionId],
+              {
+                ...local,
+                // This device's wait and the host's are one fact: either says the reader is asked.
+                waiting: local?.waiting || Boolean(waits[c.hermesSessionId]),
+              },
+              subagents[c.hermesSessionId],
+              wakes[c.hermesSessionId],
+            ),
           },
-          subagents[c.hermesSessionId],
-          wakes[c.hermesSessionId],
-        ),
-      },
-    ]
-  })
+        ]
+      }),
+    [sessions, profiles, projects, listed?.local, live, subagents, wakes, waits],
+  )
 
-  return { rows, sessions, profiles, projects, waits, readPoint, now: listed?.now ?? 0 }
+  return { rows, sessions, profiles, projects, readPoint, now: listed?.now ?? 0 }
 }
 
 /**

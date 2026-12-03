@@ -1,8 +1,8 @@
 import { SearchField } from "@/components/search-field"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react"
 import { CheckIcon, CircleAlertIcon, LockIcon, PlusIcon, XIcon } from "lucide-react"
 
-import { BotCards } from "@/components/chat/bot-picker"
+import { BotCards } from "@/components/bot-cards"
 import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ScrollFrame } from "@/components/scroll-frame"
@@ -18,11 +18,18 @@ import {
   listGitHubRepos,
   type GitHubRepo,
   type GitHubStatus,
+  type HermesConfig,
 } from "@/lib/hermes"
 import { cn } from "@/lib/utils"
 
 const REPO_RE = /^[\w-]+\/[\w.-]+$/
 const CONNECT_GITHUB = "gh auth login"
+
+/** The words the sheet keeps across a bot: its name and its description. */
+interface Draft {
+  name: string
+  description: string
+}
 
 /** Creates a Hermes Project on a bot's server, with the chosen GitHub repos cloned into it. */
 export function NewProjectPopup({
@@ -62,6 +69,11 @@ export function NewProjectPopup({
   )
 }
 
+/**
+ * The sheet's draft, and the bot it is being written for. The draft is this component's state, so it
+ * outlives a bot switch; everything that is a read of the bot lives in `BotFields`, keyed by the
+ * bot's id, so pressing another card rebuilds it before the paint rather than after it.
+ */
 function ProjectForm({
   profile,
   profiles,
@@ -73,31 +85,70 @@ function ProjectForm({
   onPickBot: (profileId: string) => void
   onCreated: (name: string) => void
 }) {
+  const [draft, setDraft] = useState<Draft>({ name: "", description: "" })
+  // The bot's connection alone, so a sync rewriting the bots table with a new object for the same
+  // bot neither empties the picks nor reads its repositories again.
+  const server = useMemo(
+    () => ({ baseUrl: profile.baseUrl, apiKey: profile.apiKey }),
+    [profile.baseUrl, profile.apiKey],
+  )
+
+  return (
+    <BotFields
+      key={profile.id}
+      server={server}
+      botName={profile.name}
+      currentId={profile.id}
+      profiles={profiles}
+      onPickBot={onPickBot}
+      draft={draft}
+      onDraft={setDraft}
+      onCreated={onCreated}
+    />
+  )
+}
+
+/**
+ * The bot's half of New project: its cards, its GitHub account and repositories, the search over
+ * them, the picks and Create. Every piece of state here is a read of the bot, so one key on its id
+ * empties all of it — including the picks, which name that bot's repositories — while the draft
+ * beside it, which is the sheet's own, stays.
+ */
+function BotFields({
+  server,
+  botName,
+  currentId,
+  profiles,
+  onPickBot,
+  draft,
+  onDraft,
+  onCreated,
+}: {
+  /** The bot's connection, memoised by its URL and key: the same bot as a new object reads nothing. */
+  server: HermesConfig
+  botName: string
+  currentId: string
+  profiles: Profile[]
+  onPickBot: (profileId: string) => void
+  draft: Draft
+  onDraft: Dispatch<SetStateAction<Draft>>
+  onCreated: (name: string) => void
+}) {
   const [github, setGitHub] = useState<GitHubStatus>()
   const [repos, setRepos] = useState<GitHubRepo[]>()
-  const [name, setName] = useState("")
-  const [description, setDescription] = useState("")
   const [picked, setPicked] = useState<string[]>([])
   const [query, setQuery] = useState("")
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    // The GitHub account, its repositories and the search are a read of the bot, so a switch
-    // empties them — keyed on the id, since a sync may rewrite the bots table with new objects
-    // that are the same bot. The name and the description are the draft's and stay.
-    setGitHub(undefined)
-    setRepos(undefined)
-    setPicked([])
-    setQuery("")
-    setError(null)
     let cancelled = false
-    getGitHubStatus(profile)
+    getGitHubStatus(server)
       .then(async (status) => {
         if (cancelled) return
         setGitHub(status)
         if (!status.connected) return
-        const list = await listGitHubRepos(profile)
+        const list = await listGitHubRepos(server)
         if (!cancelled) setRepos(list)
       })
       .catch((reason) => {
@@ -107,10 +158,7 @@ function ProjectForm({
     return () => {
       cancelled = true
     }
-    // `profile.id` is the bot: a sync may rewrite the profile object for the same bot, and that
-    // must neither empty the draft nor re-read its repositories.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile.id])
+  }, [server])
 
   const toggle = (repo: string) => {
     setError(null)
@@ -127,19 +175,19 @@ function ProjectForm({
     setQuery("")
   }
 
-  const valid = name.trim() !== ""
+  const valid = draft.name.trim() !== ""
 
   const submit = async () => {
     if (!valid || creating) return
     setCreating(true)
     setError(null)
     try {
-      await createProject(profile, {
-        name: name.trim(),
-        description: description.trim() || undefined,
+      await createProject(server, {
+        name: draft.name.trim(),
+        description: draft.description.trim() || undefined,
         repos: picked,
       })
-      onCreated(name.trim())
+      onCreated(draft.name.trim())
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn't create the project.")
       setCreating(false)
@@ -168,7 +216,7 @@ function ProjectForm({
             <FieldLabel>Bot</FieldLabel>
             <BotCards
               profiles={profiles}
-              value={profile.id}
+              value={currentId}
               onPick={(picked) => onPickBot(picked.id)}
             />
             {picked.length > 0 && (
@@ -185,8 +233,8 @@ function ProjectForm({
             id="project-name"
             className="h-11"
             autoComplete="off"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
+            value={draft.name}
+            onChange={(event) => onDraft((current) => ({ ...current, name: event.target.value }))}
           />
         </Field>
 
@@ -196,8 +244,10 @@ function ProjectForm({
             id="project-description"
             placeholder="Optional"
             rows={2}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
+            value={draft.description}
+            onChange={(event) =>
+              onDraft((current) => ({ ...current, description: event.target.value }))
+            }
           />
         </Field>
 
@@ -242,7 +292,7 @@ function ProjectForm({
                 value={query}
                 onChange={setQuery}
               />
-              <ScrollFrame className="max-h-64 lg:max-h-none lg:min-h-64 lg:flex-1">
+              <ScrollFrame className="max-h-64 lg:max-h-full lg:min-h-64">
                 {!repos ? (
                   <li className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground">
                     <Spinner className="size-4" /> Loading repositories…
@@ -321,8 +371,8 @@ function ProjectForm({
               </div>
               <div className="flex flex-col gap-2 rounded-2xl bg-muted/60 p-3 text-sm">
                 <p>
-                  {github.error ?? `No GitHub account on ${profile.name}'s server.`} Sign in there
-                  to pick from your repositories and clone private ones:
+                  {github.error ?? `No GitHub account on ${botName}'s server.`} Sign in there to
+                  pick from your repositories and clone private ones:
                 </p>
                 <CopyBlock label="Copy sign-in command" text={CONNECT_GITHUB} />
               </div>

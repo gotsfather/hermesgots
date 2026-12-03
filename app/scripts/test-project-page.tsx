@@ -23,6 +23,7 @@ import { markRead } from "@/lib/read-marks"
 import {
   absent,
   botProfile,
+  carries,
   click,
   find,
   findAll,
@@ -221,14 +222,6 @@ test("the strip runs Sessions, Library and Pull requests, and a project opens on
   })
 })
 
-/**
- * A class token, matched at its own boundary: `px-3` must not pass for `sm:px-4`, and `px-4` must
- * not pass because `-mx-4` is somewhere in the string. A DOM with no stylesheet applies no rule, so
- * the class *is* the rule here; the pixels are the sweep's at 390 and 1024.
- */
-const carries = (element: Element | null, token: string) =>
-  new RegExp(`(^|\\s)${token}(\\s|$)`).test(element?.getAttribute("class") ?? "")
-
 test("the strip keeps no gutter of its own, and every panel carries its own", async () => {
   const bot = await standUp("gutters")
 
@@ -379,6 +372,23 @@ test("a project opens on Sessions and lists its own sessions as Code does", asyn
       )
     })
   }
+})
+
+test("a project whose bot is missing says it has no sessions rather than drawing nothing", async () => {
+  const bot = await standUp("gone")
+  // The bot's row is gone — its account was signed out, say — while the sessions it held here are
+  // not. The panel is the list's, so its empty words are decided by the list: the page used to read
+  // the hook's `sessions` instead, which is no read at all without a server, and drew a blank panel.
+  await db.profiles.clear()
+
+  await mount(at(bot), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+    await until(() => text().includes("No sessions yet."), "the panel saying what it has")
+    assert.ok(
+      text().includes("No sessions yet."),
+      "the sessions panel says it has none, as the list drawn from the rows says",
+    )
+  })
 })
 
 test("the menu holds Usage, AFK, Pin, Archive and Delete, and no Edit", async () => {

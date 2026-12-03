@@ -96,8 +96,9 @@ const byActivity = (a: SessionRow, b: SessionRow) => lastActivityAt(b.c) - lastA
 function CodeList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
   // Every listed session's row, composed where a session row is composed, and the projects those
-  // rows are named by and chipped with. Its read point comes with them, as the dot's own answer.
-  const { rows, sessions, profiles, projects, waits, readPoint, now } = useSessionRows()
+  // rows are named by and chipped with. Its read point and its waiting reason come with it, as the
+  // dot's and the line's own answers.
+  const { rows, sessions, profiles, projects, readPoint, now } = useSessionRows()
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
   const wide = useXLarge()
@@ -169,7 +170,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         showProject={!inProject}
         pane={pane}
         now={now}
-        waiting={waits[row.c.hermesSessionId]}
+        waiting={row.waiting}
         readPoint={readPoint(row.c.id)}
       />
     </li>
@@ -297,7 +298,3 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
     </div>
   )
 }
-
-// The row is drawn from its own module now (`components/session-row.tsx`), beside the other rows; it
-// stays exported here for its component test, which mounts it from the route it lived on.
-export { SessionItem }

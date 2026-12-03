@@ -6,7 +6,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState, type ReactNode } from "react"
 
-import { BotCards } from "@/components/chat/bot-picker"
+import { BotCards } from "@/components/bot-cards"
 import { Field, FieldLabel } from "@/components/ui/field"
 import type { Profile } from "@/lib/db"
 

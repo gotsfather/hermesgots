@@ -271,7 +271,7 @@ export function ProjectPage() {
             ))}
           </TabsList>
           <TabsContent value="sessions" className="overflow-y-auto px-4">
-            {sessions?.length === 0 && (
+            {sessionRows.rows.length === 0 && (
               <p className="py-6 text-sm text-muted-foreground">No sessions yet.</p>
             )}
             {sessionRows.rows.length > 0 && (
@@ -284,7 +284,7 @@ export function ProjectPage() {
                       row={row}
                       showProject={false}
                       now={sessionRows.now}
-                      waiting={sessionRows.waits[row.c.hermesSessionId]}
+                      waiting={row.waiting}
                       readPoint={sessionRows.readPoint(row.c.id)}
                     />
                   </li>
@@ -342,11 +342,11 @@ export function ProjectPage() {
       )}
 
       {ready && afk && server && (
-        // Keyed by project — and by which sheet, since both stand as siblings under one parent: the
-        // sheet holds that project's reading, so another project's must never stand in for it — not
-        // for a frame, and not as a write.
+        // Keyed by project, since both sheets stand as siblings under one parent: the sheet holds
+        // that project's reading, so another project's must never stand in for it — not for a frame,
+        // and not as a write.
         <AfkPopup
-          key={`afk-${projectId}`}
+          key={projectId}
           open={afkOpen}
           onOpenChange={setAfkOpen}
           config={server}
@@ -355,11 +355,9 @@ export function ProjectPage() {
       )}
 
       {ready && server && (
-        // Keyed by project, and by its own name for the reason above: the sheet holds that project's
-        // reading, so another project's must never stand in for it — not for a frame, and not on the
-        // next open.
+        // Not keyed: the view re-reads on every open, and it is the only one of the two sheets that
+        // is a read of its own project — nothing of it can be left standing for another project.
         <ProjectUsagePopup
-          key={`usage-${projectId}`}
           open={usageOpen}
           onOpenChange={setUsageOpen}
           config={server}

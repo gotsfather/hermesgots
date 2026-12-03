@@ -104,7 +104,11 @@ export function projectHost({
     const request = input instanceof Request ? input : null
     const url = new URL(String(request ? request.url : input))
     const method = ((init?.method ?? request?.method) ?? "GET").toUpperCase()
+    // Every ask is recorded before the host filter below, and with the host it was sent to: a host
+    // that answers one bot refuses nothing to another, so a filter placed above this line would
+    // make a stray read on the wrong bot invisible — and a count a case reads could pass on it.
     asked.push({
+      host: url.host,
       method,
       path: url.pathname,
       body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
@@ -797,6 +801,14 @@ export const text = () => document.body.textContent ?? ""
 /** An element's words as a row reads them: its text, whitespace collapsed to single spaces. */
 export const wordsOf = (element: Element | null) =>
   (element?.textContent ?? "").replace(/\s+/g, " ").trim()
+/**
+ * Whether an element carries a class token exactly. Splitting on whitespace is the token boundary: a
+ * regex for `flex-1` is also satisfied by `lg:flex-1`, and one for `px-4` by `-mx-4`. A DOM without
+ * layout applies no stylesheet, so where a breakpoint's class is the rule, the class is what a case
+ * can read.
+ */
+export const carries = (node: Element | null | undefined, token: string) =>
+  (node?.getAttribute("class") ?? "").split(/\s+/).includes(token)
 export const find = (selector: string) => document.querySelector(selector)
 export const findAll = (selector: string) => [...document.querySelectorAll(selector)]
 export const requests = () =>
@@ -991,7 +1003,13 @@ export const saysThinking = (text: string) => text === THINKING_WORD
 
 export const expanded = (line: Element) => line.getAttribute("aria-expanded")
 
-export type Call = { method: string; path: string; body: Record<string, unknown> | null }
+export type Call = {
+  method: string
+  path: string
+  body: Record<string, unknown> | null
+  /** The host the ask went to, where a fake records it: two bots on one fake are told apart by this. */
+  host?: string
+}
 
 export const DEFAULT_AFK_PROMPT =
   "# Work in checkpoints\n\nSmall slices of the issue, one at a time."

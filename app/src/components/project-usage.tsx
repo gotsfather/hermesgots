@@ -47,8 +47,9 @@ function formatCost({ usd: value, partial }: { usd: number; partial: boolean }) 
 
 /**
  * A project's usage as the "…" menu opens it: a read, not a place, so it is a sheet rather than a
- * tab. The view is mounted only while the sheet is open — it reads the host as it mounts, so a
- * closed sheet holds no reading of another project's numbers and every open asks afresh.
+ * tab. The pop-up mounts its body only while it is open, so a closed sheet holds no reading of
+ * another project's numbers and every open asks afresh. Gating the view on `open` here as well would
+ * take it off the sheet the moment the flag flips, and the sheet would slide away empty.
  */
 export function ProjectUsagePopup({
   open,
@@ -67,7 +68,7 @@ export function ProjectUsagePopup({
         <PopupHeader>
           <PopupTitle>Usage</PopupTitle>
         </PopupHeader>
-        {open && <ProjectUsageView config={config} project={project} />}
+        <ProjectUsageView config={config} project={project} />
       </PopupContent>
     </Popup>
   )
