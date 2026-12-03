@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useLayoutEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react"
 import { ChevronDownIcon, FolderKanbanIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate } from "react-router"
 
@@ -33,7 +33,10 @@ import { chosenOf, storedPick } from "@/lib/model-pick"
 import { useCodePane } from "@/lib/pane"
 import { readProjects, useProjects } from "@/lib/projects"
 import { attempt } from "@/lib/attempt"
+import { setBackGuard } from "@/lib/native"
+import { useNav } from "@/lib/nav"
 import { quietly } from "@/lib/report"
+import { tell } from "@/lib/tell"
 import { beginSession } from "@/lib/threads"
 import { useBotOptions } from "@/lib/use-bot-options"
 import { useRefusal } from "@/lib/use-refusal"
@@ -67,6 +70,15 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   // null once a switch to another server empties it. A key names its host as well as its id, so a
   // switch between two bots on one server keeps it.
   const [chosenKey, setChosenKey] = useState<string | null>()
+  // Back from a screen that starts a session is Code's list: the press a reader makes to think again
+  // is the press that returns them, and never the one that leaves the app. A screen opened cold
+  // takes the list's place rather than exiting from under itself.
+  const { up } = useNav()
+  const step = useCallback(() => {
+    up("/code")
+    return true
+  }, [up])
+  useEffect(() => setBackGuard(step), [step])
   const [sheet, setSheet] = useState(false)
   // The model pill's pick has no record to be written to yet: it is held here and rides into the
   // session the first send makes, as a new chat's does.
@@ -185,10 +197,13 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   }
   const toggle = (path: string) => {
     if (!project) return
-    setSelection({
-      project,
-      paths: selected.includes(path) ? selected.filter((one) => one !== path) : [...selected, path],
-    })
+    const next = selected.includes(path)
+      ? selected.filter((one) => one !== path)
+      : [...selected, path]
+    setSelection({ project, paths: next })
+    // The list can be switched empty, and a session started in nothing is no session: the field says
+    // so once, in passing, and Send stays shut until a repository is back.
+    if (!next.length) tell.note("Select a repository to start a session.")
   }
   // The first send makes the session in the chosen folders and hands the words to its own screen,
   // which sends the first turn — the call that asks the host for a tree in each chosen repository.
@@ -239,7 +254,6 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
             // With no project, or no repository still chosen, there is no session to start: Send is
             // shut and the field keeps the words until there is.
             sendBlocked={!chosen || selected.length === 0}
-            notice={chosen && selected.length === 0 ? "Pick at least one repository." : undefined}
             busy={false}
             canSteer={false}
             subagents={0}
@@ -278,7 +292,7 @@ function ProjectPill({ name, onOpen }: { name?: string; onOpen: () => void }) {
     <Button
       type="button"
       variant="secondary"
-      className={cn(PILL, "min-w-0 shrink pr-2.5 pl-2")}
+      className={cn(PILL, "min-w-0 shrink px-2.5")}
       aria-label={name ? `Project: ${name}` : "Project"}
       onClick={onOpen}
     >

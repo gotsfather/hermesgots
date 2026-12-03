@@ -1,11 +1,13 @@
+import { FolderGit2Icon } from "lucide-react"
+
 import { cn } from "@/lib/utils"
 import { repoKey, type RepoRef } from "@/lib/workspace"
 
 /**
- * A session's repositories, one row each: its name, never the branch it works on or starts from. A
- * chosen row keeps the chip's grey and a row switched off takes the dashed outline the Edit project
- * sheet's suggestions draw. Rows are presses only where the caller gives `onToggle`, which switches
- * one by its `repoKey`; without one the list is the same rows read.
+ * A session's repositories, one row each: its mark and its name, never the branch it works on or
+ * starts from. A chosen row keeps the chip's grey and a row switched off takes the dashed outline
+ * the Edit project sheet's suggestions draw. Rows are presses only where the caller gives
+ * `onToggle`, which switches one by its `repoKey`; without one the list is the same rows read.
  */
 export function RepoChoice({
   repos,
@@ -42,10 +44,14 @@ export function RepoChoice({
                 onClick={() => onToggle(key)}
                 className="flex w-full min-w-0 items-center rounded-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
+                <FolderGit2Icon className="mr-2 size-4 shrink-0 opacity-70" aria-hidden />
                 <span className="min-w-0 truncate">{repo.name}</span>
               </button>
             ) : (
-              <span className="min-w-0 truncate">{repo.name}</span>
+              <span className="flex w-full min-w-0 items-center">
+                <FolderGit2Icon className="mr-2 size-4 shrink-0 opacity-70" aria-hidden />
+                <span className="min-w-0 truncate">{repo.name}</span>
+              </span>
             )}
           </li>
         )
