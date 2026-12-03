@@ -1,24 +1,16 @@
 import { SearchField } from "@/components/search-field"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { CheckIcon, CircleAlertIcon, LockIcon, PlusIcon, XIcon } from "lucide-react"
 
-import { Bot } from "@/components/bot"
+import { BotCards } from "@/components/chat/bot-picker"
 import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ScrollFrame } from "@/components/scroll-frame"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
 import type { Profile } from "@/lib/db"
 import {
   createProject,
@@ -27,7 +19,6 @@ import {
   type GitHubRepo,
   type GitHubStatus,
 } from "@/lib/hermes"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { cn } from "@/lib/utils"
 
 const REPO_RE = /^[\w-]+\/[\w.-]+$/
@@ -92,8 +83,6 @@ function ProjectForm({
   const [query, setQuery] = useState("")
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const labels = useBotLabels()
-  const listed = useMemo(() => botsByLabel(profiles, labels), [profiles, labels])
 
   useEffect(() => {
     let cancelled = false
@@ -162,24 +151,12 @@ function ProjectForm({
       <fieldset className="flex min-w-0 flex-col gap-5" disabled={creating}>
         {profiles.length > 1 && (
           <Field>
-            <FieldLabel htmlFor="project-bot">Bot</FieldLabel>
-            <Select
+            <FieldLabel>Bot</FieldLabel>
+            <BotCards
+              profiles={profiles}
               value={profile.id}
-              items={listed.map((p) => ({ value: p.id, label: labelOf(labels, p) }))}
-              onValueChange={(value) => value && onPickBot(value)}
-            >
-              <SelectTrigger id="project-bot" className="h-11 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {listed.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    <Bot id={p.botId} className="size-5" />
-                    {labelOf(labels, p)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onPick={(picked) => onPickBot(picked.id)}
+            />
           </Field>
         )}
 

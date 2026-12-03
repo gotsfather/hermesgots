@@ -1,11 +1,11 @@
 /**
  * New project, mounted on its own: the bot control, the host's repositories under it, the search over
- * them, a picked repo's chip, and the project a Create posts. These are today's behaviour, pinned
- * before the sheet's bot control becomes a row of cards and a bot switch starts keeping the draft —
- * so a later step reads as a change to a sheet that was already said out loud.
+ * them, a picked repo's chip, and the project a Create posts.
  *
- * Behaviour only: a DOM without layout measures nothing, so the list's 16rem height, its scroll and
- * the sheet's own size are the sweep's.
+ * Behaviour only: a DOM without layout measures nothing, so the list's 16rem height, its scroll, the
+ * cards' row-becoming-a-grid and the sheet's own size are the sweep's. A card's Enter and Space are
+ * the browser's own default action on a button and are not reachable here either; what this tier
+ * pins is that every card is a real tab stop (`tabIndex` 0) and that a press picks it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -21,6 +21,7 @@ import {
   find,
   findText,
   labelled,
+  missing,
   mount,
   projectHost,
   seedSettings,
@@ -46,7 +47,7 @@ async function seed(profiles: Profile[] = [ALPHA, BETA]) {
 }
 
 const sheet = () => find('[role="dialog"]')
-const bot = () => find("#project-bot")
+const cards = () => findAll('[role="dialog"] [role="radio"]')
 const repoRows = () => findAll('[role="dialog"] button[role="checkbox"]')
 const search = () => find('[role="dialog"] input[type="search"]')
 const createButton = () => findText('button[type="submit"]', "Create project")
@@ -55,36 +56,24 @@ const newProject = (onCreated: (profile: Profile, name: string) => void = () => 
   <NewProjectPopup open onOpenChange={() => {}} profiles={[ALPHA, BETA]} onCreated={onCreated} />
 )
 
-test("the bot is a Select with one item per bot, and the host's repositories list under it", async () => {
+test("the host's repositories list under the bot field, and the search narrows them", async () => {
   await seed()
   projectHost({ host: HOST, repos: REPOS })
 
   await mount(newProject(), async () => {
     await until(() => Boolean(sheet()), "the New project sheet")
 
-    // The bot control is the app's Select: a combobox the Bot label names, one item per bot.
-    const control = bot()
-    assert.ok(control, "the sheet draws the Bot control")
-    assert.equal(control.getAttribute("role"), "combobox", "the app's Select, not a bare field")
-    assert.equal(
-      wordsOf(find('#project-bot [data-slot="select-value"]')),
-      "Alpha",
-      "and it reads the bot the form opened on",
-    )
-
-    await click(control)
-    await until(() => findAll('[role="option"]').length === 2, "one item per bot")
-    assert.deepEqual(
-      findAll('[role="option"]').map(wordsOf),
-      ["Alpha", "Beta"],
-      "each bot by the label a list gives it",
-    )
+    // The Bot field is still there, above the repositories.
+    assert.ok(findText('[data-slot="field-label"]', "Bot"), "the sheet keeps the Bot label")
 
     // The repositories are the ones the host answered with.
     await until(() => repoRows().length === REPOS.length, "the host's repositories")
     const rows = repoRows().map(wordsOf)
     for (const repo of REPOS)
-      assert.ok(rows.some((row) => row.includes(repo.fullName)), `the list holds ${repo.fullName}`)
+      assert.ok(
+        rows.some((row) => row.includes(repo.fullName)),
+        `the list holds ${repo.fullName}`,
+      )
 
     // The search narrows the list to the repos it matches.
     assert.equal(
@@ -106,6 +95,48 @@ test("the bot is a Select with one item per bot, and the host's repositories lis
       "the pressed row is drawn as picked",
     )
     assert.ok(labelled("button", "Remove mock-user/maze"), "and the pick is a chip of its own")
+  })
+})
+
+test("the bot is a radiogroup of cards, one per bot, and a press moves the choice", async () => {
+  await seed()
+  projectHost({ host: HOST, repos: REPOS })
+
+  await mount(newProject(), async () => {
+    await until(() => cards().length === 2, "a card per bot")
+
+    const group = find('[role="dialog"] [role="radiogroup"]')
+    assert.ok(Boolean(group), "the bots are drawn as a group")
+    assert.equal(group?.getAttribute("aria-label"), "Bot", "named for what it picks")
+
+    // Each card is its bot's face over its name, and every one is a tab stop of its own.
+    const drawn = cards()
+    for (const [index, name] of ["Alpha", "Beta"].entries()) {
+      const card = drawn[index]
+      assert.equal(wordsOf(card), name, `${name}'s card names it`)
+      const picture = card.querySelector('[role="img"]')
+      assert.ok(Boolean(picture), `${name}'s card draws its picture`)
+      assert.ok(Boolean(picture?.querySelector("img")), "the picture is a face, not a glyph")
+      assert.equal((card as HTMLElement).tabIndex, 0, `${name}'s card is a tab stop`)
+    }
+
+    // The form opened on Alpha: its card is checked, and a radio says checked rather than pressed.
+    assert.equal(drawn[0].getAttribute("aria-checked"), "true", "the open bot is the checked card")
+    assert.equal(drawn[1].getAttribute("aria-checked"), "false", "and the other is not")
+    assert.ok(!drawn[0].hasAttribute("aria-pressed"), "a radio never also says pressed")
+
+    // A press picks the other bot, and the first stops being picked.
+    await click(drawn[1])
+    await until(
+      () => cards()[1]?.getAttribute("aria-checked") === "true",
+      "the pressed card checked",
+    )
+    assert.equal(cards()[0].getAttribute("aria-checked"), "false", "the one before it unchecked")
+
+    // Nothing of the Select is left in the sheet.
+    assert.equal(findAll('[role="combobox"]').length, 0, "no combobox")
+    assert.ok(missing('[data-slot="select-trigger"]'), "no Select trigger")
+    assert.equal(findAll('[role="option"]').length, 0, "no option list")
   })
 })
 
@@ -131,11 +162,14 @@ test("Create posts the name, the description and the picked repositories", async
       assert.ok(!create.hasAttribute("disabled"), "and a name is all it waits on")
       // The form's own submit, since a DOM without a browser does not submit on the button's click.
       await act(async () => {
-        create.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+        create
+          .closest("form")
+          ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
       })
 
       await until(
-        () => asked.some((one) => one.method === "POST" && one.path.endsWith("/plugins/gots/projects")),
+        () =>
+          asked.some((one) => one.method === "POST" && one.path.endsWith("/plugins/gots/projects")),
         "the project Create posts",
       )
       const post = asked.find(
