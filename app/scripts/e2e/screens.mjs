@@ -1,8 +1,14 @@
 // Projects, a project, Code, a bot's routines, a chat and a coding session load their data at phone
-// and tablet widths, in light and dark mode, with no errors in the console; the session's header is
-// centred, with its bot and its repositories under the title rather than a picture beside it.
+// and tablet widths, in light and dark mode, with no errors in the console; the New project sheet's
+// cards are a strip on a phone and a grid from 768px, with its repository list the height its box
+// has, and the Edit sheet's picker scrolls inside a frame whose corners cut its bar; a project's
+// header draws no repository pills, its strip runs to the reading column's edges with each panel's
+// rows inset and Sessions first; and the session's header is centred, with its bot and its
+// repositories under the title rather than a picture beside it.
 import {
+  addBot,
   app,
+  botHost,
   assert,
   assertOneLine,
   centred,
@@ -17,6 +23,70 @@ import {
 const SESSION_TITLE =
   "Give a coding session's screen the centred header it was promised, with every repository named"
 const BRANCH = "hermes/sunny-biscuit-03af"
+const PROJECT = "p_1a2b3c4d"
+
+/** One element's box, in the page's own px: an edge claim names both numbers it compares. */
+const rectOf = (page, selector) =>
+  page.evaluate((sel) => {
+    const node = document.querySelector(sel)
+    if (!node) throw new Error(`no element for ${sel}`)
+    const { x, y, width, height } = node.getBoundingClientRect()
+    return { left: x, top: y, width, height, right: x + width, bottom: y + height }
+  }, selector)
+
+/**
+ * The New project sheet's card strip: the group's own box and whether it scrolls, its cards' boxes,
+ * and the form's box — the two gutters the strip is read against at each width.
+ */
+const cardStrip = (page) =>
+  page.evaluate(() => {
+    const sheet = document.querySelector('[role="dialog"]')
+    const group = sheet.querySelector('[role="radiogroup"][aria-label="Bot"]')
+    const form = sheet.querySelector("form")
+    if (!group || !form) throw new Error("the New project sheet draws no card strip")
+    const box = group.getBoundingClientRect()
+    const outer = form.getBoundingClientRect()
+    const frame = sheet.getBoundingClientRect()
+    return {
+      group: { left: box.x, right: box.x + box.width },
+      form: { left: outer.x, right: outer.x + outer.width },
+      sheet: { left: frame.x, right: frame.x + frame.width },
+      cards: [...group.querySelectorAll('[role="radio"]')].length,
+      scroll: group.scrollWidth,
+      client: group.clientWidth,
+    }
+  })
+
+/**
+ * A project's strip, its open panel and that panel's first row, read in one pass so no two boxes are
+ * a reflow apart: the column the strip spans, the hairline itself, the gutter its rows stand in, the
+ * active tab's words, and the item pane it must stay inside where the list stands beside it.
+ */
+const stripBoxes = (page) =>
+  page.evaluate(() => {
+    const box = (node) => {
+      if (!node) return null
+      const { x, y, width, height } = node.getBoundingClientRect()
+      return { left: x, top: y, width, height, right: x + width, bottom: y + height }
+    }
+    const panel = [...document.querySelectorAll('[data-slot="tabs-content"]')].find(
+      (one) => one.offsetParent !== null,
+    )
+    const active = [...document.querySelectorAll('[data-slot="tabs-trigger"]')].find(
+      (one) => one.getAttribute("aria-selected") === "true",
+    )
+    return {
+      column: box(document.querySelector('[data-slot="tabs"]')),
+      list: box(document.querySelector('[data-slot="tabs-list"]')),
+      panel: box(panel),
+      // The first row's own mark — the icon its content starts at, past the row's own -mx-2 — or
+      // the empty panel's line where the project has no sessions.
+      row: box(panel?.querySelector('[data-slot="session-rows"] a [data-slot="row-mark"], p')),
+      pane: box(document.querySelector('[data-slot="item-lane"]')),
+      active: active?.textContent?.trim() ?? null,
+      width: window.innerWidth,
+    }
+  })
 
 const errors = []
 for (const width of [390, 1024]) {
@@ -33,41 +103,153 @@ for (const width of [390, 1024]) {
         await page.goto(`${app}/projects`)
         await page.getByText("Smart Home", { exact: true }).first().waitFor({ timeout: 15_000 })
         await shot("projects")
-        await page.goto(`${app}/projects/${profileId}/p_1a2b3c4d`)
-        await page.getByRole("tab", { name: "Pull requests" }).waitFor({ timeout: 15_000 })
-        await shot("project")
-        await page.goto(`${app}/code`)
-        await page.getByRole("button", { name: "New session" }).first().waitFor({ timeout: 15_000 })
-        await shot("code")
-        // A bot's routines are the bot's own screen: its list's control opens it, at both widths. The
-        // control is the link it is, not a button wearing a link's clothes. Under the app's front door a
-        // bot's address lands the Chat list, which draws no bot's list; the list with the control is
-        // Bot Chat v1's, so this leg turns that layout on for the bot it is about, then turns it back.
-        await page.evaluate(async () => {
-          const { saveSettings } = await import("/src/lib/db.ts")
-          await saveSettings({ botChatV1: true })
-        })
-        await page.goto(`${app}/b/${profileId}`)
-        await page.getByRole("link", { name: "Routines" }).first().waitFor({ timeout: 15_000 })
-        await shot("bot-chats")
-        await page.getByRole("link", { name: "Routines" }).first().click()
-        await page.waitForURL(`**/b/${profileId}/routines`, { timeout: 15_000 })
-        await page.getByText("Inbox triage").first().waitFor({ timeout: 15_000 })
-        await shot("routines")
-        // Back to the front door: the session below is drawn beside Code's list, as every chat is.
-        await page.evaluate(async () => {
-          const { saveSettings } = await import("/src/lib/db.ts")
-          await saveSettings({ botChatV1: false })
-        })
 
-        // Nothing is sent from it — the host's workspace answer would replace the worktree seeded here.
+        // The New project sheet as one bot draws it — no cards, and the repository list the height
+        // its box has: 16rem on a phone, and from 1024px, where the sheet is a side drawer, the room
+        // from its search field down to Create.
+        await page.getByRole("button", { name: "New project" }).first().click()
+        await page
+          .locator('[role="dialog"] [data-slot="scroll-frame-list"] li button')
+          .first()
+          .waitFor({ timeout: 15_000 })
+        await settled(page)
+        await shot("new-project-list")
+        const frame = await rectOf(page, '[role="dialog"] [data-slot="scroll-frame"]')
+        const scroller = await rectOf(page, '[role="dialog"] [data-slot="scroll-frame-list"]')
+        assert.ok(
+          frame.left <= scroller.left && frame.right >= scroller.right - 1,
+          `the list scrolls inside its frame's corners at ${look} (${Math.round(frame.left)}–${Math.round(frame.right)} holding ${Math.round(scroller.left)}–${Math.round(scroller.right)})`,
+        )
+        if (width === 390) {
+          assert.ok(
+            frame.height <= 258,
+            `the repository list keeps its 16rem ceiling on a phone (${Math.round(frame.height)}px)`,
+          )
+          // Scrolled to its end, so the bar runs down to the corner the frame cuts.
+          await page
+            .locator('[role="dialog"] [data-slot="scroll-frame-list"]')
+            .evaluate((element) => (element.scrollTop = element.scrollHeight))
+          await settled(page)
+          await shot("new-project-list-end")
+        } else {
+          const create = await rectOf(page, '[role="dialog"] button[type="submit"]')
+          assert.ok(
+            frame.height > 258,
+            `the drawer's list takes the room under its fields (${Math.round(frame.height)}px)`,
+          )
+          assert.ok(
+            Math.abs(frame.bottom - create.top) <= 40,
+            `and runs from its search down to Create at ${look} (${Math.round(frame.bottom)} against ${Math.round(create.top)})`,
+          )
+        }
+        await page.keyboard.press("Escape")
+        await until(
+          async () => (await page.locator('[role="dialog"]').count()) === 0,
+          15_000,
+          "the New project sheet to close",
+        )
+
+        // Then with one more bot per card: five, since one bot draws none and two fit a phone's
+        // sheet without scrolling. They are profiles of the first bot's host, so the Projects list
+        // reads one set of projects rather than the same set through a second connection, and they
+        // are put back afterwards, so nothing below reads them.
+        const extra = [
+          await addBot(page, { name: "Second bot", messages: [] }),
+          await addBot(page, { name: "Third bot", messages: [] }),
+          await addBot(page, { name: "Fourth bot", messages: [] }),
+          await addBot(page, { name: "Fifth bot", messages: [] }),
+        ]
+        await page.evaluate(
+          async ({ ids, host }) => {
+            const { db } = await import("/src/lib/db.ts")
+            for (const id of ids) await db.profiles.update(id, { baseUrl: `${host}/v1` })
+          },
+          { ids: extra, host: botHost },
+        )
+        await page.getByRole("button", { name: "New project" }).first().click()
+        const sheet = page.getByRole("dialog")
+        await sheet.getByRole("heading", { name: "New project" }).waitFor({ timeout: 15_000 })
+        await until(
+          async () => (await sheet.getByRole("radio").count()) === 5,
+          15_000,
+          "a card per bot",
+        )
+        await settled(page)
+        await shot("new-project")
+
+        // G1: a sideways strip on a phone, a grid from the tablet step up.
+        const cards = await cardStrip(page)
+        assert.equal(cards.cards, 5, `a card per bot at ${look}`)
+        if (width === 390) {
+          assert.ok(
+            cards.scroll > cards.client,
+            `the cards scroll sideways on a phone at ${look} (${cards.scroll}px of ${cards.client}px)`,
+          )
+          assert.ok(
+            cards.group.left <= cards.sheet.left + 1,
+            `the strip runs to the sheet's edge at ${look} (${Math.round(cards.group.left)} in ${Math.round(cards.sheet.left)})`,
+          )
+        } else {
+          assert.ok(
+            cards.scroll <= cards.client + 1,
+            `the cards are a grid from 768px, not a strip (${look})`,
+          )
+          assert.ok(
+            cards.group.left >= cards.form.left + 16,
+            `the grid stands on the fields' gutter at ${look} (${cards.group.left} against ${cards.form.left})`,
+          )
+        }
+        await page.keyboard.press("Escape")
+        await until(
+          async () => (await page.locator('[role="dialog"]').count()) === 0,
+          15_000,
+          "the New project sheet to close",
+        )
+        // 768px's own look at the grid, inside the tablet leg: the step the cards stop scrolling at.
+        // The sheet is closed and opened again across the resize, so the pop-up is never re-formed
+        // from a drawer into a sheet while it is open.
+        if (width === 1024) {
+          await page.setViewportSize({ width: 768, height: 900 })
+          await page.getByRole("button", { name: "New project" }).first().click()
+          await page
+            .locator('[role="dialog"] [role="radiogroup"][aria-label="Bot"]')
+            .waitFor({ timeout: 15_000 })
+          await until(
+            async () => (await page.locator('[role="dialog"] [role="radio"]').count()) === 5,
+            15_000,
+            "a card per bot at 768px",
+          )
+          await settled(page)
+          await shot("new-project-grid")
+          const grid = await cardStrip(page)
+          assert.ok(
+            grid.scroll <= grid.client + 1 && grid.group.left >= grid.form.left + 16,
+            `the cards are a grid at exactly 768px (${grid.scroll}px of ${grid.client}px, at ${grid.group.left} against ${grid.form.left})`,
+          )
+          await page.keyboard.press("Escape")
+          await until(
+            async () => (await page.locator('[role="dialog"]').count()) === 0,
+            15_000,
+            "the sheet at 768px to close",
+          )
+          await page.setViewportSize({ width: 1024, height: 900 })
+          await settled(page)
+        }
+        await page.evaluate(async (ids) => {
+          const { db } = await import("/src/lib/db.ts")
+          for (const id of ids) await db.profiles.delete(id)
+        }, extra)
+
+        // A session of the project's own, seeded before its page is read: the Sessions panel lists
+        // a row of the project's, which is what the strip's gutter is measured against. Nothing is
+        // sent from it — the host's workspace answer would replace the worktree seeded here.
         const sessionId = `e2e-header-${runId()}`
         await seed([
           {
             id: sessionId,
             hermesSessionId: sessionId,
             title: SESSION_TITLE,
-            projectId: "p_1a2b3c4d",
+            projectId: PROJECT,
             mode: "auto",
             worktree: {
               branch: BRANCH,
@@ -92,6 +274,182 @@ for (const width of [390, 1024]) {
             createdAt: Date.now() - 900,
           })
         }, sessionId)
+
+        await page.goto(`${app}/projects/${profileId}/${PROJECT}`)
+        await page.getByRole("tab", { name: "Pull requests" }).waitFor({ timeout: 15_000 })
+        await until(
+          async () => (await page.locator('[data-slot="session-rows"] a').count()) > 0,
+          15_000,
+          "the project's sessions on its first panel",
+        )
+        await settled(page)
+        await shot("project")
+
+        // G5: the header has no repository pills, and its line still names the bot and how many
+        // repositories the project holds — the fact the chips used to carry one by one.
+        const banner = page
+          .locator("header")
+          .filter({ has: page.locator('[data-slot="header-title"]', { hasText: "Gots" }) })
+          .first()
+        await banner.waitFor({ timeout: 15_000 })
+        assert.equal(
+          await banner.locator("li").count(),
+          0,
+          `the header draws no repository pills at ${look}`,
+        )
+        assert.equal(
+          (await banner.locator('[data-slot="header-line"]').innerText()).trim(),
+          "Test bot · 4 repositories",
+          `the line under the title still names the bot and its repositories at ${look}`,
+        )
+
+        // G6, G8: the strip meets the reading column's edges — the screen's on a phone, the column's
+        // own where a single pane leaves margins outside — with each panel's rows standing its
+        // gutter inside, and Sessions first.
+        const strip = await stripBoxes(page)
+        assert.equal(strip.active, "Sessions", `a project opens on its sessions at ${look}`)
+        const span =
+          Math.abs(strip.list.left - strip.column.left) + Math.abs(strip.list.right - strip.column.right)
+        assert.ok(
+          span <= 2,
+          `the strip's hairline spans the reading column at ${look} (${span.toFixed(1)}px off)`,
+        )
+        assert.ok(
+          strip.row && strip.row.left >= strip.panel.left + 15,
+          `the panel's first row stands inside its gutter at ${look} (${strip.row ? Math.round(strip.row.left - strip.panel.left) : "no row"}px of it)`,
+        )
+        if (width === 390) {
+          assert.ok(
+            strip.column.left <= 0.5 && strip.column.right >= strip.width - 0.5,
+            `the strip meets both screen edges on a phone at ${look} (${Math.round(strip.column.left)}–${Math.round(strip.column.right)} of ${strip.width})`,
+          )
+        } else {
+          // At this width the reading column fills the item pane exactly, so the strip's edges are
+          // the pane's: what is asserted here is that it never crosses them — no gutter adding a
+          // margin of its own, and no overflow into the sidebar or the screen's own edge.
+          assert.ok(
+            strip.pane &&
+              strip.list.left >= strip.pane.left - 1 &&
+              strip.list.right <= strip.pane.right + 1,
+            `the strip stays inside the item pane at ${look} (${Math.round(strip.list.left)}–${Math.round(strip.list.right)} in ${Math.round(strip.pane?.left)}–${Math.round(strip.pane?.right)})`,
+          )
+        }
+
+        // G3: the Edit sheet's picker is the same frame, opened on the project that holds no
+        // repositories — so its list holds all five of the account's and overflows, which is what
+        // draws the bar at the frame's corner. The sheet's own scroll is taken to the list first:
+        // below the fields, it starts out of sight.
+        await page.goto(`${app}/projects/${profileId}/p_3a4b5c6d`)
+        await page.locator("[data-chat-settings-open]").waitFor({ timeout: 15_000 })
+        await page.locator("[data-chat-settings-open]").click()
+        const edit = page.getByRole("dialog")
+        await edit.getByRole("heading", { name: "Edit project" }).waitFor({ timeout: 15_000 })
+        await edit.getByRole("button", { name: "Add context" }).click()
+        const picker = edit.locator('[data-slot="scroll-frame"]')
+        await picker.waitFor({ timeout: 15_000 })
+        const pickerList = picker.locator('[data-slot="scroll-frame-list"]')
+        await pickerList.locator("li button").first().waitFor({ timeout: 15_000 })
+        await picker.scrollIntoViewIfNeeded()
+        await settled(page)
+        await shot("edit-picker")
+        const pickerRows = await pickerList.evaluate((element) => ({
+          scroll: element.scrollHeight,
+          client: element.clientHeight,
+        }))
+        assert.ok(
+          pickerRows.scroll > pickerRows.client,
+          `the picker's list scrolls at ${look} (${pickerRows.scroll}px of ${pickerRows.client}px)`,
+        )
+        await pickerList.evaluate((element) => (element.scrollTop = element.scrollHeight))
+        await settled(page)
+        await shot("edit-picker-end")
+        const pickerFrame = await rectOf(page, '[role="dialog"] [data-slot="scroll-frame"]')
+        const pickerBox = await rectOf(page, '[role="dialog"] [data-slot="scroll-frame-list"]')
+        assert.ok(
+          pickerBox.left > pickerFrame.left && pickerBox.right <= pickerFrame.right + 0.5,
+          `the picker's bar rides inside the frame's corners at ${look} (${Math.round(pickerBox.left)}–${Math.round(pickerBox.right)} in ${Math.round(pickerFrame.left)}–${Math.round(pickerFrame.right)})`,
+        )
+        const clip = await page.evaluate(() => {
+          const element = document.querySelector('[role="dialog"] [data-slot="scroll-frame"]')
+          const style = getComputedStyle(element)
+          return { overflow: style.overflow, radius: parseFloat(style.borderTopLeftRadius) }
+        })
+        assert.equal(clip.overflow, "hidden", `the frame clips its list at ${look}`)
+        assert.ok(clip.radius > 0, `and its corner is round at ${look} (${clip.radius}px)`)
+        await page.keyboard.press("Escape")
+        await until(
+          async () => (await page.locator('[role="dialog"]').count()) === 0,
+          15_000,
+          "the Edit sheet to close",
+        )
+
+        // G6: with the sidebar a rail at 1024px the list stands beside the project, and the strip
+        // meets the item pane's column — never the lane, and never the margins outside the column.
+        if (width === 1024) {
+          await page.evaluate(
+            async () => (await import("/src/lib/db.ts")).saveSettings({ sidebarCollapsed: true }),
+          )
+          await page.goto(`${app}/projects/${profileId}/${PROJECT}`)
+          await page.locator('[data-slot="list-lane"]').waitFor({ timeout: 15_000 })
+          await until(
+            async () =>
+              (await page.locator('[data-slot="list-lane"]').evaluate(
+                (element) => element.getBoundingClientRect().width,
+              )) < 600,
+            15_000,
+            "the list in its lane",
+          )
+          await until(
+            async () => (await page.locator('[data-slot="session-rows"] a').count()) > 0,
+            15_000,
+            "the project beside its list",
+          )
+          await settled(page)
+          await shot("project-beside")
+          const beside = await stripBoxes(page)
+          assert.ok(beside.pane, "the project is drawn inside an item pane")
+          assert.ok(
+            beside.list.left >= beside.pane.left - 1 && beside.list.right <= beside.pane.right + 1,
+            `the strip stays inside the item pane at ${look} (${Math.round(beside.list.left)}–${Math.round(beside.list.right)} in ${Math.round(beside.pane.left)}–${Math.round(beside.pane.right)})`,
+          )
+          assert.ok(
+            Math.abs(beside.list.left - beside.column.left) <= 1,
+            `and meets the column's edge beside the list at ${look}`,
+          )
+          assert.ok(
+            beside.row && beside.row.left >= beside.panel.left + 15,
+            `its panel's first row stands inside its gutter beside the list at ${look}`,
+          )
+          await page.evaluate(
+            async () => (await import("/src/lib/db.ts")).saveSettings({ sidebarCollapsed: false }),
+          )
+        }
+
+        await page.goto(`${app}/code`)
+        await page.getByRole("button", { name: "New session" }).first().waitFor({ timeout: 15_000 })
+        await shot("code")
+        // A bot's routines are the bot's own screen: its list's control opens it, at both widths. The
+        // control is the link it is, not a button wearing a link's clothes. Under the app's front door a
+        // bot's address lands the Chat list, which draws no bot's list; the list with the control is
+        // Bot Chat v1's, so this leg turns that layout on for the bot it is about, then turns it back.
+        await page.evaluate(async () => {
+          const { saveSettings } = await import("/src/lib/db.ts")
+          await saveSettings({ botChatV1: true })
+        })
+        await page.goto(`${app}/b/${profileId}`)
+        await page.getByRole("link", { name: "Routines" }).first().waitFor({ timeout: 15_000 })
+        await shot("bot-chats")
+        await page.getByRole("link", { name: "Routines" }).first().click()
+        await page.waitForURL(`**/b/${profileId}/routines`, { timeout: 15_000 })
+        await page.getByText("Inbox triage").first().waitFor({ timeout: 15_000 })
+        await shot("routines")
+        // Back to the front door: the session below is drawn beside Code's list, as every chat is.
+        await page.evaluate(async () => {
+          const { saveSettings } = await import("/src/lib/db.ts")
+          await saveSettings({ botChatV1: false })
+        })
+
+        // The session seeded above is drawn beside Code's list, as every chat is.
         await page.goto(`${app}/c/${sessionId}`)
         // The app shell's own header is in the page too, so the session's is the one with its title.
         const header = page.locator("header").filter({ hasText: SESSION_TITLE })
@@ -167,10 +525,10 @@ for (const width of [390, 1024]) {
           }
         }
         pass(
-          `Projects, a project, Code, a bot's routines, a chat and a session's centred header load at ${look}`,
+          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, a bot's routines, a chat and a session's centred header hold at ${look}`,
         )
       },
-      { viewport: { width, height: width < 768 ? 844 : 768 }, dark },
+      { viewport: { width, height: width < 768 ? 844 : 900 }, dark },
     )
   }
 }

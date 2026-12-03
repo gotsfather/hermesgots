@@ -250,6 +250,10 @@ export function ProjectPage() {
           )}
         </div>
       )}
+      {/* The strip has no gutter of its own, so its hairline spans the reading column — the whole
+          screen on a phone, the column's own edge where a split view leaves margins around it — and
+          each panel draws the gutter its rows stand inside. Library's is the tree's own
+          (`px-3 sm:px-4`), which is the one it already drew. */}
       {project && project.status !== "ready" ? (
         <ProjectClone
           project={project}
@@ -258,7 +262,7 @@ export function ProjectPage() {
           onDelete={() => setDeleting(true)}
         />
       ) : (
-        <Tabs value={tab} onValueChange={(id) => setTab(openedTab(id))} className="flex-1 px-4">
+        <Tabs value={tab} onValueChange={(id) => setTab(openedTab(id))} className="flex-1">
           <TabsList>
             {PROJECT_TABS.map((one) => (
               <TabsTrigger key={one.id} value={one.id}>
@@ -266,7 +270,7 @@ export function ProjectPage() {
               </TabsTrigger>
             ))}
           </TabsList>
-          <TabsContent value="sessions" className="overflow-y-auto">
+          <TabsContent value="sessions" className="overflow-y-auto px-4">
             {sessions?.length === 0 && (
               <p className="py-6 text-sm text-muted-foreground">No sessions yet.</p>
             )}
@@ -298,7 +302,7 @@ export function ProjectPage() {
               />
             )}
           </TabsContent>
-          <TabsContent value="prs" className="overflow-y-auto">
+          <TabsContent value="prs" className="overflow-y-auto px-4">
             <div className="py-6">
               {sessions && prs.length === 0 ? (
                 <p className="px-1 text-sm text-muted-foreground">No pull requests yet.</p>
@@ -338,10 +342,11 @@ export function ProjectPage() {
       )}
 
       {ready && afk && server && (
-        // Keyed by project: the sheet holds that project's reading, so another project's must never
-        // stand in for it — not for a frame, and not as a write.
+        // Keyed by project — and by which sheet, since both stand as siblings under one parent: the
+        // sheet holds that project's reading, so another project's must never stand in for it — not
+        // for a frame, and not as a write.
         <AfkPopup
-          key={projectId}
+          key={`afk-${projectId}`}
           open={afkOpen}
           onOpenChange={setAfkOpen}
           config={server}
@@ -350,10 +355,11 @@ export function ProjectPage() {
       )}
 
       {ready && server && (
-        // Keyed by project: the sheet holds that project's reading, so another project's must never
-        // stand in for it — not for a frame, and not on the next open.
+        // Keyed by project, and by its own name for the reason above: the sheet holds that project's
+        // reading, so another project's must never stand in for it — not for a frame, and not on the
+        // next open.
         <ProjectUsagePopup
-          key={projectId}
+          key={`usage-${projectId}`}
           open={usageOpen}
           onOpenChange={setUsageOpen}
           config={server}

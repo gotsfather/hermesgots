@@ -221,6 +221,53 @@ test("the strip runs Sessions, Library and Pull requests, and a project opens on
   })
 })
 
+/**
+ * A class token, matched at its own boundary: `px-3` must not pass for `sm:px-4`, and `px-4` must
+ * not pass because `-mx-4` is somewhere in the string. A DOM with no stylesheet applies no rule, so
+ * the class *is* the rule here; the pixels are the sweep's at 390 and 1024.
+ */
+const carries = (element: Element | null, token: string) =>
+  new RegExp(`(^|\\s)${token}(\\s|$)`).test(element?.getAttribute("class") ?? "")
+
+test("the strip keeps no gutter of its own, and every panel carries its own", async () => {
+  const bot = await standUp("gutters")
+
+  await mount(at(bot), async () => {
+    await until(() => Boolean(find('[data-slot="tabs"]')), "the tab strip")
+
+    // The strip spans the reading column, so its hairline reaches both of the column's edges: any
+    // padding of its own would inset the line the panels' rows are measured against.
+    const column = find('[data-slot="tabs"]')
+    assert.ok(
+      !/(^|\s)(p|px|pl|pr)-/.test(column?.getAttribute("class") ?? ""),
+      "the strip carries no gutter of its own, so its hairline spans the reading column",
+    )
+
+    // Sessions and Pull requests take `px-4`; Library keeps the `px-3 sm:px-4` its tree draws.
+    assert.ok(
+      carries(find('[data-slot="tabs-content"]'), "px-4"),
+      "the Sessions panel carries the gutter its rows stand inside",
+    )
+
+    await click(strip()[1])
+    await until(() => text().includes("No files yet."), "the Library panel")
+    // Library's gutter is its tree's, not the panel's: the panel hands the whole column to the tree,
+    // which has drawn `px-3 sm:px-4` since before the strip lost its own.
+    const library = find('[data-slot="tabs-content"]')
+    assert.ok(
+      [...(library?.querySelectorAll("*") ?? [])].some((one) => carries(one, "px-3")),
+      "the Library panel keeps the gutter its own tree draws",
+    )
+
+    await click(strip()[2])
+    await until(() => text().includes("No pull requests yet."), "the Pull requests panel")
+    assert.ok(
+      carries(find('[data-slot="tabs-content"]'), "px-4"),
+      "the Pull requests panel carries the gutter its rows stand inside",
+    )
+  })
+})
+
 test("a project opens on Sessions and lists its own sessions as Code does", async () => {
   const bot = await standUp("rows")
   // Two sessions of this project's and one of another's, seeded where the case chose them.
