@@ -17,13 +17,19 @@
  */
 import { fileURLToPath } from "node:url"
 
-/** The stores the app writes, each one `getStore({ name, consistency: "strong" })` in a function. */
+import { SHARE_STORES } from "../netlify/lib/share.ts"
+
+/**
+ * The stores the app writes, each one `getStore({ name, consistency: "strong" })` in a function.
+ * The share stores are the function's own list, so a store it writes can't be one this table has
+ * never heard of.
+ */
 export const STORES = [
   "gots-sync",
   "gots-registry",
   "gots-community",
   "gots-rankings",
-  "gots-shares",
+  ...SHARE_STORES,
 ]
 
 /**
@@ -53,7 +59,13 @@ export const SPACES = {
   ],
   "gots-community": ["users/<login>", "board"],
   "gots-rankings": [],
-  "gots-shares": ["shares/<id>", "expiry/<day>/<id>", "limits/<day>/<sha256>"],
+  // Production's store and the candidate's hold the same three spaces: one function writes both.
+  ...Object.fromEntries(
+    SHARE_STORES.map((name) => [
+      name,
+      ["shares/<id>", "expiry/<day>/<id>", "limits/<day>/<sha256>"],
+    ]),
+  ),
 }
 
 /**

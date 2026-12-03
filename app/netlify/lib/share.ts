@@ -23,6 +23,25 @@ export interface ShareStore extends RegistryStore {
   }>
 }
 
+/**
+ * The stores a share can be in, by whether the deploy it was made on is published. Named literally,
+ * because they are what a live store is called: a rename here moves where new shares land, and
+ * `scripts/inventory.mjs` lists both by name.
+ */
+const PRODUCTION_STORE = "gots-shares"
+const CANDIDATE_STORE = "gots-shares-candidate"
+
+/**
+ * The store a deploy keeps its shares in. Production's published deploy keeps the real ones; the
+ * candidate, an unpublished branch deploy, keeps its own, so a staging link never lands among them
+ * and production never serves one.
+ */
+export const shareStoreName = (published: boolean) =>
+  published ? PRODUCTION_STORE : CANDIDATE_STORE
+
+/** Every store a share can be in, which the sweep, run on production alone, keeps clean. */
+export const SHARE_STORES = [PRODUCTION_STORE, CANDIDATE_STORE]
+
 /** The lifetimes a sharer can pick, in days. */
 export { SHARE_DAYS }
 /** The sealing's own cap, so the app and the store can't disagree about what fits. */
@@ -48,6 +67,8 @@ export interface ShareEnv {
   /** The signed-in account a write is made by, or null for a read. */
   caller: string | null
   now: number
+  /** Whether the deploy this runs on is published: the fact the store is picked by, and the site. */
+  published: boolean
 }
 
 const b64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url")
@@ -186,10 +207,14 @@ async function remove(req: Request, id: string, env: ShareEnv) {
 /**
  * `POST ?days=` uploads `{ data }`, `GET ?id=` reads, and `POST ?route=delete&id=` deletes with
  * `{ deleteToken }`: both writes are the app's signed-in JSON call, which can't send a raw body or a
- * header of its own from the Android app.
+ * header of its own from the Android app. `GET ?route=site` answers `{ published }`, which the app
+ * needs before it makes a link: a candidate's shares are in a store of their own, so its link must
+ * name the staging page that reads them, and only this function asks Netlify which deploy it is.
  */
 export async function handleShare(req: Request, env: ShareEnv): Promise<Response> {
   const query = new URL(req.url).searchParams
+  if (req.method === "GET" && query.get("route") === "site")
+    return Response.json({ published: env.published }, { headers: { "Cache-Control": "no-store" } })
   if (req.method === "POST" && query.get("route") !== "delete") return upload(req, env)
   const id = query.get("id") ?? ""
   if (!ID.test(id)) return fail(404, "This share has expired or was deleted.")

@@ -81,14 +81,36 @@ const MISSION = {
 
 const EXPIRES = Date.UTC(2026, 11, 9)
 
-/** The bot's plugin and the app site's share store, side by side, recording what each was sent. */
-function world({ refuse, refuseDelete }: { refuse?: string; refuseDelete?: boolean } = {}) {
-  const uploads: { days: string | null; data: string }[] = []
-  const deletes: { id: string | null; deleteToken: string }[] = []
+/**
+ * The bot's plugin and the app site's share store, side by side, recording what each was sent. The
+ * `share` function also answers which deploy it runs on, which a share asks before it uploads.
+ */
+function world({
+  refuse,
+  refuseDelete,
+  published = true,
+  refuseSite,
+}: {
+  refuse?: string
+  refuseDelete?: boolean
+  published?: boolean
+  refuseSite?: string
+} = {}) {
+  const store = {
+    uploads: [] as { days: string | null; data: string }[],
+    deletes: [] as { id: string | null; deleteToken: string }[],
+    siteAsks: 0,
+  }
+  const { uploads, deletes } = store
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost")
     const method = (init?.method ?? "GET").toUpperCase()
     if (url.pathname.endsWith("/functions/share")) {
+      if (method === "GET" && url.searchParams.get("route") === "site") {
+        store.siteAsks += 1
+        if (refuseSite) return json({ error: refuseSite }, 503)
+        return json({ published })
+      }
       const body = JSON.parse(String(init?.body ?? "{}"))
       if (url.searchParams.get("route") === "delete") {
         if (refuseDelete) return json({ error: "The store is away." }, 503)
@@ -113,7 +135,7 @@ function world({ refuse, refuseDelete }: { refuse?: string; refuseDelete?: boole
     if (/\/research\/r_1$/.test(url.pathname)) return json({ mission: MISSION })
     return json({ error: { message: `no route for ${url.pathname}` } }, 404)
   }) as unknown as typeof fetch
-  return { uploads, deletes }
+  return store
 }
 
 async function seed() {
@@ -153,10 +175,11 @@ test(
       await until(async () => Boolean(find("[data-share-link]")), "the link listed")
 
       assert.equal(store.uploads.length, 1)
+      assert.equal(store.siteAsks, 1, "the link asks which deploy it is before it uploads")
       assert.equal(store.uploads[0].days, "30")
       const [row] = await db.missionShares.toArray()
       assert.equal(copied[0], row.link)
-      const match = /^https:\/\/share\.hermesgots\.dev\/r\/learn\/([^#]+)#(.+)$/.exec(row.link)
+      const match = /^https:\/\/share\.example\/r\/learn\/([^#]+)#(.+)$/.exec(row.link)
       assert.ok(match, "the link is the share site's, its type in the path and its key after the #")
       assert.equal(row.title, MISSION.title, "the row keeps the title Research's list names it by")
       assert.equal(match[1], row.id)
@@ -219,6 +242,38 @@ test(
         assert.equal(copied.length, 0)
         assert.equal(await db.missionShares.count(), 0)
       })
+    })
+  }),
+)
+
+test(
+  "a deploy that can't say whether it is published refuses the link, and stores nothing",
+  atWidth(390, async () => {
+    await seed()
+    const store = world({ refuseSite: "The site didn't answer. Try again." })
+    await mount(screen(), async () => {
+      await openShareSheet()
+      await click(findText("[data-share-mission] button", "Create link"))
+      await until(async () => Boolean(find('[data-share-mission] [role="alert"]')), "the failure")
+      assert.match(wordsOf(find('[data-share-mission] [role="alert"]')), /didn't answer/)
+      assert.equal(store.uploads.length, 0, "no bytes for a link that can't be built")
+      assert.equal(await db.missionShares.count(), 0)
+    })
+  }),
+)
+
+test(
+  "a deploy built with no address of its own makes no link, rather than production's",
+  atWidth(390, async () => {
+    await seed()
+    const store = world({ published: false })
+    await mount(screen(), async () => {
+      await openShareSheet()
+      await click(findText("[data-share-mission] button", "Create link"))
+      await until(async () => Boolean(find('[data-share-mission] [role="alert"]')), "the failure")
+      assert.match(wordsOf(find('[data-share-mission] [role="alert"]')), /no share site/)
+      assert.equal(store.uploads.length, 0, "no bytes for a link that can't be built")
+      assert.equal(await db.missionShares.count(), 0)
     })
   }),
 )

@@ -9,16 +9,25 @@ import { shareSite } from "./src/lib/share-site.ts"
 
 /**
  * The share page's build: `share.html` and nothing of the app's, built into `dist-share/` for the
- * share site (share.hermesgots.dev). It has no service worker, no Sentry and no sign-in, and its
+ * share site. It has no service worker, no Sentry and no sign-in, and its
  * Netlify rules are written into the build so the site needs no config of its own.
  *
  * `SHARE_API_ORIGIN` is the app site whose `share` function holds the sealed bytes; the share site
  * proxies `/api/share` to it, so the page's policy can allow connections to itself alone.
+ * Neither address has a default: a page built without them would proxy and name its pictures
+ * somewhere nothing chose, so the build stops instead.
  */
-const API = process.env.SHARE_API_ORIGIN ?? "https://app.hermesgots.dev"
+const API = shareSite(process.env.SHARE_API_ORIGIN)
 
 /** The share site's own address, which a preview's picture is named by: a crawler wants it whole. */
 const SITE = shareSite(process.env.VITE_SHARE_URL)
+
+const unset = [!API && "SHARE_API_ORIGIN", !SITE && "VITE_SHARE_URL"].filter(Boolean)
+if (unset.length)
+  throw new Error(
+    `The share page needs ${unset.join(" and ")}: the app site its /api/share proxies to, and the ` +
+      "share site's own address (the MEMENTO_SITE_URL and SHARE_URL repository variables in CI).",
+  )
 
 /** The types a link's path can name, each with a page of its own whose preview says what it is. */
 const TYPED_PREVIEW_PAGES = Object.keys(SHARE_PREVIEWS)

@@ -6,11 +6,28 @@ import { getResearch } from "@/lib/hermes"
 import type { Mission, MissionType } from "@/lib/research-model"
 import { sealShare, toBase64Url, type ShareDays } from "@/lib/share-crypto"
 import { SHAREABLE, shareEnvelope, type ShareOptions } from "@/lib/share-format"
-import { shareSite } from "@/lib/share-site"
+import { shareSiteFor } from "@/lib/share-site"
 
 export { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
 
-const SHARE_SITE = shareSite(import.meta.env.VITE_SHARE_URL)
+/**
+ * The share site this deploy's links are built on, asked of the `share` function: it asks Netlify
+ * whether the deploy it runs on is published, which is the fact its store is picked by too, so a
+ * link and the bytes it names can never land on different pairs. Asked per share rather than kept:
+ * the answer belongs to the deploy, and nothing in a page lives through a new one.
+ */
+async function siteForThisDeploy() {
+  const response = await callFunction("GET", functionUrl("share", { route: "site" }))
+  if (!response.ok) throw await failure(response)
+  const { published } = (await response.json()) as { published?: unknown }
+  const site = shareSiteFor(
+    published === true,
+    import.meta.env.VITE_SHARE_URL,
+    import.meta.env.VITE_SHARE_CANDIDATE_URL,
+  )
+  if (!site) throw new Error("This build of Gots has no share site to make a link on.")
+  return site
+}
 
 const DAY_MS = 86_400_000
 
@@ -23,11 +40,12 @@ export function expiresLine(expiresAt: number, now = Date.now()) {
 }
 
 /**
- * A share's link. The type rides in the path so the link's preview can say what it is: a preview is
- * fetched without the fragment, so the path is all a messenger's crawler ever sees.
+ * A share's link, on the share site it was made for. The type rides in the path so the link's
+ * preview can say what it is: a preview is fetched without the fragment, so the path is all a
+ * messenger's crawler ever sees.
  */
-export const shareLink = (type: MissionType, id: string, key: string) =>
-  `${SHARE_SITE}/r/${type}/${id}#${key}`
+export const shareLink = (site: string, type: MissionType, id: string, key: string) =>
+  `${site}/r/${type}/${id}#${key}`
 
 /** Whether a mission can be shared: delivered, and of a type the share page draws. */
 export const canShare = (mission: Mission) =>
@@ -48,6 +66,8 @@ export async function shareMission(
   const raw = await getResearch(profile, mission.id)
   if (!raw) throw new Error("This mission couldn't be read from its bot.")
   const { bytes, key } = await sealShare(shareEnvelope(raw, options))
+  // Before the upload, not after: a link that can't be built must not leave bytes nothing names.
+  const site = await siteForThisDeploy()
   const response = await callFunction("POST", functionUrl("share", { days: String(days) }), {
     data: toBase64Url(bytes),
   })
@@ -59,7 +79,7 @@ export async function shareMission(
     missionId: mission.id,
     profileId: mission.profileId,
     title: mission.title,
-    link: shareLink(mission.type, answer.id, key),
+    link: shareLink(site, mission.type, answer.id, key),
     deleteToken: answer.deleteToken,
     createdAt: now,
     expiresAt: answer.expiresAt,
