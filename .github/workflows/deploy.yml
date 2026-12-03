@@ -113,8 +113,9 @@ jobs:
     # The share page's staging copy, beside the app's candidate: built here to proxy to the app's
     # candidate and name its pictures by its own address, then deployed as the share site's own
     # `candidate` alias. The app's candidate links to it and keeps its shares in a store of its own
-    # (`shareStoreName`), so a link made in staging never reaches production. The bytes differ from
-    # the tested page only in those two addresses, which `check-share-build.mjs` holds.
+    # (`shareStoreName`), so a link made in staging never reaches production. Both addresses are
+    # asserted — this run's, and the page's own — and the page's build is held to the same gates as
+    # the tested one (`checks.sh share-candidate`).
     name: Deploy the share page's candidate
     if: github.event_name == 'push'
     needs: deploy
@@ -127,7 +128,8 @@ jobs:
       NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SHARE_SITE_ID }}
     steps:
       # Both addresses come from the repository's variables and nothing in the code supplies them,
-      # so a repository missing one stages nothing rather than a page pointing somewhere wrong.
+      # so a repository missing one stages nothing rather than a page pointing somewhere wrong. It
+      # is the first step and it costs nothing: every step below is skipped when it says no.
       - name: Check what staging needs
         id: needs
         run: |
@@ -140,6 +142,20 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A staging page that proxied to production would read production's shares through a page
+      # nothing meant to be production's, and `check-share-build.mjs` can't see it: it compares the
+      # build against the address the build was given. The comparison is made where the value is
+      # chosen instead.
+      - name: Refuse a staging page that names production
+        if: steps.needs.outputs.ready == 'true'
+        env:
+          PRODUCTION_APP: ${{ vars.MEMENTO_SITE_URL }}
+        run: |
+          if [ "$SHARE_API_ORIGIN" = "$PRODUCTION_APP" ]; then
+            echo "::error::MEMENTO_CANDIDATE_URL is production's app address, so a page built from it would read production's shares."
+            exit 1
           fi
 
       - uses: actions/checkout@v7
@@ -157,26 +173,21 @@ jobs:
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
 
+      # The gates are `checks.sh`'s, given this run's two addresses: the same build and the same
+      # check the app area runs, so how the page is built is written in one place.
       - name: Build the share page for the candidate
         if: steps.needs.outputs.ready == 'true'
-        working-directory: app
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build:share
-          node scripts/check-share-build.mjs
-          mkdir -p "$RUNNER_TEMP/share"
-          mv dist-share "$RUNNER_TEMP/share/dist"
+        run: bash .github/scripts/checks.sh share-candidate
 
-      - name: Deploy the share page's candidate
+      - name: Move the built page outside the checkout
         if: steps.needs.outputs.ready == 'true'
-        # Outside the checkout, so the CLI doesn't pick up the app site's netlify.toml.
-        working-directory: ${{ runner.temp }}/share
         run: |
-          npx --yes netlify-cli@27.12.0 deploy \
-            --dir=dist \
-            --no-build \
-            --alias candidate \
-            --message "${GITHUB_SHA} share page candidate"
+          mkdir -p "$RUNNER_TEMP/share"
+          mv app/dist-share "$RUNNER_TEMP/share/dist"
+
+      - name: Stage the share page
+        if: steps.needs.outputs.ready == 'true'
+        run: .github/scripts/share-page-deploy.sh candidate "$RUNNER_TEMP/share/dist"
 
       - name: What the run made
         if: steps.needs.outputs.ready == 'true'
@@ -256,17 +267,7 @@ jobs:
           path: ${{ runner.temp }}/share/dist
 
       - name: Publish the share page
-        working-directory: ${{ runner.temp }}/share
-        run: |
-          if [ -z "$NETLIFY_SITE_ID" ]; then
-            echo "::error::The NETLIFY_SHARE_SITE_ID secret is not set, so there is no share site to publish to."
-            exit 1
-          fi
-          npx --yes netlify-cli@27.12.0 deploy \
-            --dir=dist \
-            --no-build \
-            --prod \
-            --message "${GITHUB_SHA} share page"
+        run: .github/scripts/share-page-deploy.sh production "$RUNNER_TEMP/share/dist"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SHARE_SITE_ID }}

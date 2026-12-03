@@ -2,7 +2,7 @@
 # The check set, in one place: the app's gates, the plugin's tests, the website's build and the CI's
 # own tests.
 #
-#   usage: checks.sh app|plugin|website|ci|all         (from the repository root)
+#   usage: checks.sh app|share-candidate|plugin|website|ci|all         (from the repository root)
 #
 # `tests.yml` runs one area per job and the development image runs `all`, to prove the image can run
 # what CI runs. A gate added here reaches both callers; the list used to exist in two places, and had
@@ -202,7 +202,19 @@ app() {
 
   # The share page's build: its own entry, its policy and proxy written into it, and none of the
   # app's storage or sign-in in any of its chunks. Reads the share build above.
-  gate node scripts/check-share-build.mjs
+  gate node --experimental-strip-types scripts/check-share-build.mjs
+}
+
+# The share page's staging build, for Deploy's `share-candidate` job: the same two gates as the app
+# area's `share` one, given the two addresses only a staging page is built with — its proxy to the
+# app's candidate and its own address. It is an area here rather than a third listing of those gates
+# in `deploy.yml`, so how the page is built is still written once; `all` leaves it out, since a
+# staging page exists only for a run that has the addresses.
+share_candidate() {
+  cd app
+  gate pnpm install --frozen-lockfile
+  gate pnpm build:share
+  gate node --experimental-strip-types scripts/check-share-build.mjs
 }
 
 plugin() {
@@ -237,6 +249,7 @@ area() {
 # app's directory.
 case "${1:-}" in
   app) (AREA=app; area app) ;;
+  share-candidate) (AREA=share-candidate; area share_candidate) ;;
   plugin) (AREA=plugin; area plugin) ;;
   website) (AREA=website; area website) ;;
   ci) (AREA=ci; area ci) ;;
@@ -247,7 +260,7 @@ case "${1:-}" in
     (AREA=ci; area ci)
     ;;
   *)
-    echo "usage: checks.sh app|plugin|website|ci|all" >&2
+    echo "usage: checks.sh app|share-candidate|plugin|website|ci|all" >&2
     exit 2
     ;;
 esac
