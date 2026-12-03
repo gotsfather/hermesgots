@@ -16,6 +16,7 @@
  * the screen that knows it.
  */
 import type { LucideIcon } from "lucide-react"
+import { Fragment } from "react"
 
 import { HeaderMenu } from "@/components/header-menu"
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
@@ -63,6 +64,8 @@ export function BarMenu({
   above = [],
   marks = [],
   danger = [],
+  variant = "outline",
+  className = cn(HEADER_BUTTON, "shrink-0 text-muted-foreground"),
 }: {
   /** What the menu's options are for, in words: `Chat options`. */
   label: string
@@ -72,14 +75,27 @@ export function BarMenu({
   marks?: readonly BarMenuItem[]
   /** The actions that end or put away what the screen is showing: Discard, Delete. */
   danger?: readonly BarMenuItem[]
+  /** The trigger's fill: the bar's frosted `outline`, or `ghost` over a page already bare. */
+  variant?: "outline" | "ghost"
+  /** The trigger's whole class where a bar holds its own measure — a meeting's round control. */
+  className?: string
 }) {
+  // A group holding nothing is absent, and the rule is drawn wherever two groups are left meeting
+  // — so a menu with no marks still separates what stands above it from what ends it.
+  const groups = [
+    { items: above },
+    { items: marks },
+    { items: danger, danger: true },
+  ].filter((group) => group.items.length > 0)
+
   return (
-    <HeaderMenu label={label} className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}>
-      <Rows items={above} />
-      {above.length > 0 && marks.length > 0 && <DropdownMenuSeparator />}
-      <Rows items={marks} />
-      {marks.length > 0 && danger.length > 0 && <DropdownMenuSeparator />}
-      <Rows items={danger} danger />
+    <HeaderMenu label={label} variant={variant} className={className}>
+      {groups.map((group, index) => (
+        <Fragment key={index}>
+          {index > 0 && <DropdownMenuSeparator />}
+          <Rows items={group.items} danger={group.danger} />
+        </Fragment>
+      ))}
     </HeaderMenu>
   )
 }

@@ -26,8 +26,8 @@ import {
 } from "lucide-react"
 
 import { Banner, Refusal } from "@/components/banner"
+import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { HeaderMenu } from "@/components/header-menu"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { ItemGroup, ItemRow, ItemSearch } from "@/components/item-list"
@@ -44,7 +44,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Field, FieldLabel } from "@/components/ui/field"
 import {
   Select,
@@ -1102,30 +1101,35 @@ function MeetingMenu({ meeting, onRemoved }: { meeting: Meeting; onRemoved: () =
   const [confirming, setConfirming] = useState(false)
   return (
     <>
-      <HeaderMenu label="Meeting options" variant="ghost" className="size-11 shrink-0 rounded-full">
-        {meeting.notes && (
-          <DropdownMenuItem
-            className="min-h-11"
-            onClick={() =>
-              navigator.clipboard
-                .writeText(toMarkdown(meeting))
-                .then(() => tell.note("Notes copied"))
-                .catch(() => tell.error("Couldn't copy the notes."))
-            }
-          >
-            <ClipboardCopyIcon />
-            Copy notes
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          variant="destructive"
-          className="min-h-11"
-          onClick={() => setConfirming(true)}
-        >
-          <Trash2Icon />
-          Delete
-        </DropdownMenuItem>
-      </HeaderMenu>
+      <BarMenu
+        label="Meeting options"
+        variant="ghost"
+        className="size-11 shrink-0 rounded-full"
+        above={
+          meeting.notes
+            ? [
+                {
+                  id: "copy-notes",
+                  label: "Copy notes",
+                  icon: ClipboardCopyIcon,
+                  onSelect: () =>
+                    navigator.clipboard
+                      .writeText(toMarkdown(meeting))
+                      .then(() => tell.note("Notes copied"))
+                      .catch(() => tell.error("Couldn't copy the notes.")),
+                },
+              ]
+            : []
+        }
+        danger={[
+          {
+            id: "delete",
+            label: "Delete",
+            icon: Trash2Icon,
+            onSelect: () => setConfirming(true),
+          },
+        ]}
+      />
       <ConfirmDestructive
         open={confirming}
         onOpenChange={setConfirming}

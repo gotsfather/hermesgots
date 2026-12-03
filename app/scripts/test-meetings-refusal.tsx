@@ -76,7 +76,7 @@ function host(rows: Record<string, unknown>[], refusal?: string) {
     if (one && method === "GET") {
       const found = rows.find((meeting) => meeting.id === decodeURIComponent(one[1]))
       return found
-        ? json({ meeting: { ...found, transcript: [], notes: null, chat: [] } })
+        ? json({ meeting: { ...found, transcript: [], notes: found.notes ?? null, chat: [] } })
         : json({ error: { message: "No such meeting." } }, 404)
     }
     return json({ error: { message: `no route for ${url.pathname}` } }, 404)
@@ -104,6 +104,12 @@ const screen = (at: string) => (
 const notice = () =>
   findAll('[role="alert"]').find((one) => one.querySelector('button[aria-label="Dismiss"]')) ?? null
 const sheet = () => find('[role="dialog"]')
+
+/** The menu's children in the order they are drawn, a rule between groups drawn as its own mark. */
+const drawn = () =>
+  [...(find('[data-slot="dropdown-menu-content"]')?.children ?? [])].map((child) =>
+    child.getAttribute("data-slot") === "dropdown-menu-separator" ? "—" : wordsOf(child),
+  )
 
 test(
   "a refused add says so in the sheet",
@@ -201,6 +207,40 @@ test(
         )
         assert.deepEqual(said, [], "and nothing said in passing")
       })
+    })
+  }),
+)
+
+test(
+  "a meeting's menu separates its Delete, and Copy notes stands above it",
+  atWidth(390, async () => {
+    const plugin = host([
+      row("m-notes", "Weekly retro", { notes: { summary: "We shipped the retro." } }),
+      row("m-bare", "Standup", { kind: "audio" }),
+    ])
+    await seed(plugin)
+
+    // With notes: the copy above, the rule between it and the ending.
+    await mount(screen("/meetings/m-notes"), async () => {
+      await until(async () => Boolean(labelled("button", "Meeting options")), "the meeting's menu")
+      await click(labelled("button", "Meeting options"))
+      await until(async () => Boolean(find('[role="menuitem"]')), "the menu open")
+      assert.deepEqual(
+        drawn(),
+        ["Copy notes", "—", "Delete"],
+        "copy above, the ending under the component's own rule",
+      )
+    })
+
+    // Without notes there is nothing above the ending, so no rule is drawn.
+    await mount(screen("/meetings/m-bare"), async () => {
+      await until(
+        async () => Boolean(labelled("button", "Meeting options")),
+        "the bare meeting's menu",
+      )
+      await click(labelled("button", "Meeting options"))
+      await until(async () => Boolean(find('[role="menuitem"]')), "the menu open")
+      assert.deepEqual(drawn(), ["Delete"], "one group, and no rule over it")
     })
   }),
 )
