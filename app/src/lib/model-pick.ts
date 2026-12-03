@@ -2,20 +2,24 @@
  * The model a send names.
  *
  * One answer serves every send path and both places a turn is labelled with the model it ran on:
- * `pickOf`, the chat's own pick else the bot's default, or nothing where neither can be sent. So a
- * run body names exactly the model its turn's divider does, and no call site decides for itself.
+ * `pickOf`, the chat's own pick, or nothing where it names none. So a run body names exactly the
+ * model its turn's divider does, and no call site decides for itself.
  *
  * A chat holds a model of its own only where its reader picked one: a send writes nothing to the
- * chat's row, so the pick is the reader's and nothing else's. The Default row's marker stays as it
- * is — a pick with no model in it, which `chosenOf` reads back as no pick at all — because the row
- * has to say the reader chose, where an absent pick is also what a chat nobody chose for looks like.
+ * chat's row, so the pick is the reader's and nothing else's. Nothing is read in its place: the
+ * bot's Default model is no fallback here, because a run that names a model satisfies its own
+ * request and loses the host's `fallback_providers` chain, while a run naming none gets the host's
+ * main model with every fallback behind it.
+ *
+ * The Default row's marker stays as it is — a pick with no model in it, which `chosenOf` reads back
+ * as no pick at all — because the row has to say the reader chose, where an absent pick is also
+ * what a chat nobody chose for looks like.
  *
  * No runtime imports: the rule is held on its own, without a database or a host.
  */
-import type { Conversation, ModelChoice, Profile } from "@/lib/db"
+import type { Conversation, ModelChoice } from "@/lib/db"
 
 type Chat = Pick<Conversation, "modelChoice">
-type BotPick = Pick<Profile, "modelChoice">
 /** The host's main model as a read of it leaves it: no model until the host names one. */
 export type HostModel = { provider?: string; model?: string } | null | undefined
 
@@ -54,11 +58,11 @@ export function pickFields(pick?: Partial<ModelChoice>) {
 }
 
 /**
- * Which model this send names, if any: the chat's own pick, else the bot's default. Nothing where
- * neither names one, and nothing for a pick that couldn't be sent — a run names no model rather
- * than one the request would silently drop, so a turn's label and its run body always agree.
+ * The model a send names, if any: the chat's own pick, and nothing where the chat has none or
+ * picked Default — the one answer every send path and both of a turn's labels read. A pick that
+ * couldn't be sent names nothing too, so a turn's label and its run body always agree.
  */
-export function pickOf(chat: Chat, bot: BotPick): ModelChoice | undefined {
-  const pick = chosenOf(chat.modelChoice) ?? bot.modelChoice
+export function pickOf(chat: Chat): ModelChoice | undefined {
+  const pick = chosenOf(chat.modelChoice)
   return sendable(pick) ? pick : undefined
 }

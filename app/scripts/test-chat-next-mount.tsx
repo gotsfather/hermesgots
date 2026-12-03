@@ -111,7 +111,10 @@ test("a bot served at /p/<profile> reaches its plugin inside the plugin's own pr
   ])
 })
 
-/** The chat seeded on chat-next, its host, and its bot's default pick: what the next sends run on. */
+/**
+ * The chat seeded on chat-next, its host, and the bot's Default model — which no chat's run names
+ * in its place, so a send that leaves the body bare is what a chat with no pick looks like.
+ */
 async function onChatNext(
   id: string,
   patch: Partial<Profile> = {},
@@ -132,7 +135,7 @@ async function onChatNext(
     bots: [{ ...bot, baseUrl: `http://${id}.test/v1`, modelChoice: defaultPick, ...patch }],
     settings,
   })
-  return { host: fakeHost(`gots-${id}`, { ...hostOptions, plugin }), defaultPick }
+  return { host: fakeHost(`gots-${id}`, { ...hostOptions, plugin }) }
 }
 
 async function sendFromComposer(text: string) {
@@ -142,32 +145,39 @@ async function sendFromComposer(text: string) {
 }
 
 test("a chat's first send leaves its row unpicked", async () => {
-  const { host, defaultPick } = await onChatNext("c-unpicked")
+  const { host } = await onChatNext("c-unpicked")
   await mount(chatScreen("c-unpicked"), async () => {
     await sendFromComposer("Why is the sky blue?")
     await until(() => host.asked.runs === 1, "the host was asked to run the message")
-    assert.deepEqual(
-      { provider: host.latest.body?.provider, model: host.latest.body?.model },
-      defaultPick,
-      "the run names the bot's default, as a chat with no pick does",
-    )
+    assert.equal(host.latest.body?.model, undefined, "the run names no model")
+    assert.equal(host.latest.body?.provider, undefined, "and no provider")
     const chat = await db.conversations.get("c-unpicked")
     assert.equal(chat?.modelChoice, undefined, "and the chat's row keeps no pick of its own")
   })
 })
 
+test("Default leaves the chat naming no model", async () => {
+  const { host } = await onChatNext("c-default")
+  // The pill's Default row, as the chat's record keeps it: a pick with no model in it, which says
+  // the reader chose Hermes's model rather than that nobody chose.
+  await db.conversations.update("c-default", { modelChoice: { provider: "", model: "" } })
+  await mount(chatScreen("c-default"), async () => {
+    await sendFromComposer("Why is the sky blue?")
+    await until(() => host.asked.runs === 1, "the host was asked to run the message")
+    assert.equal(host.latest.body?.model, undefined, "the run names no model")
+    assert.equal(host.latest.body?.provider, undefined, "and no provider")
+  })
+})
+
 test("the app's composer sends a turn the way every send goes", async () => {
-  const { host, defaultPick } = await onChatNext("c-send")
+  const { host } = await onChatNext("c-send")
   await mount(chatScreen("c-send"), async () => {
     await sendFromComposer("Why is the sky blue?")
     await until(() => host.asked.runs === 1, "the host was asked to run the message")
     const body = host.latest.body!
     assert.equal(body.session_id, "gots-c-send", "the chat's own session")
-    assert.deepEqual(
-      { provider: body.provider, model: body.model },
-      defaultPick,
-      "on the bot's default, which the chat had not picked away from",
-    )
+    assert.equal(body.model, undefined, "naming no model, so Hermes's own model runs")
+    assert.equal(body.provider, undefined, "and no provider with it")
     assert.deepEqual(body.input, [{ role: "user", content: "Why is the sky blue?" }])
     assert.match(String(body.instructions), /todo_list/, "with the instructions every send carries")
     assert.ok(host.latest.key, "under a key, so a retried post can't start a second run")

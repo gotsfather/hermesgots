@@ -1100,7 +1100,7 @@ async function prepareSend(
   if (!profile) return undefined
   // The model this send names, if any: a chat holds one only where its reader picked one, so this
   // send writes nothing to the chat's row and has nothing to take back.
-  const pick = pickOf(conversation, profile)
+  const pick = pickOf(conversation)
   const history = await getMessages(conversationId)
   // A thread opened on a message typed a moment before it draws there: its own time, unless rows the
   // chat already holds would run past it.
@@ -1144,7 +1144,7 @@ async function prepareSend(
     history,
     userMessage,
     reply,
-    /** The model this send names, if any: the chat's own pick, else the bot's default. */
+    /** The model this send names, if any: the chat's own pick, or nothing where it names none. */
     pick,
   }
 }
@@ -1391,14 +1391,12 @@ async function hostOf(conversationId: string) {
   const conversation = await db.conversations.get(conversationId)
   const profile = await profileFor(conversation?.profileId)
   if (!conversation || !profile) return undefined
-  const config = serverConfig(profile)
-  return { conversation, profile, config }
+  return { conversation, config: serverConfig(profile) }
 }
 
 /** Saves the attachments on the host and hands the plugin the turn it will start. */
 async function queueOnHost(
   conversation: Conversation,
-  profile: Profile,
   config: HermesConfig,
   content: string,
   attachments: Attachment[],
@@ -1407,7 +1405,7 @@ async function queueOnHost(
   // A queued turn is often a chat's first send, so it takes the model the chat names here, where
   // the plugin's run is built: a chat names one only where its reader picked it, and nothing is
   // written to the row.
-  const pick = pickOf(conversation, profile)
+  const pick = pickOf(conversation)
   const workspace = await ensureSessionWorkspace(conversation.id, content || attachments[0].name)
   const sent = attachments.length
     ? await uploadAttachments(config, sessionId, attachments, true)
@@ -1446,13 +1444,7 @@ export async function queueMessage(
   }
   if (host && (await hostQueue(host.config))) {
     try {
-      const { item, sent } = await queueOnHost(
-        host.conversation,
-        host.profile,
-        host.config,
-        content,
-        attachments,
-      )
+      const { item, sent } = await queueOnHost(host.conversation, host.config, content, attachments)
       await db.messages.add({
         ...message,
         id: item.id,

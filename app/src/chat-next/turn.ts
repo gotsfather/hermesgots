@@ -64,7 +64,7 @@ async function built(
   // The model this turn names, if any, taken from the one rule every send takes it from (ADR 0010:
   // that is what the thread names the running turn by until the host's record reaches it). A chat
   // holds a model only where its reader picked one, so a send writes nothing to its row.
-  const pick = pickOf(chat, bot)
+  const pick = pickOf(chat)
   const config = serverConfig(bot)
   const words = text.trim()
   // What the message says in a title or a card: a point's or a mention's marker line is what the
