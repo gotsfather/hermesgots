@@ -136,6 +136,12 @@
   justify-content: center;
 }
 
+/* The heading sits the same distance from what follows it — the legend where a board has one, the
+ * list itself where it has not, so the room a legend takes is still there. */
+.board h2 + .rows {
+  margin-top: 2.75rem;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
