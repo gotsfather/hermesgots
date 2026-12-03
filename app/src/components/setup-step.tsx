@@ -1,5 +1,5 @@
 /**
- * One step of the first run, drawn one way (ADR 0196): a step brings its words and its control, and
+ * One step of the first run, drawn one way (ADR 0197): a step brings its words and its control, and
  * this file owns the band, the frame around the words, the consequence card and the action.
  *
  * `md:overflow-hidden` on the card is what makes the band share its top corners.

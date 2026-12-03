@@ -1,5 +1,5 @@
 // Setup's leaderboard and link steps, which wear the one frame every step of the first run is drawn
-// in (ADR 0196): a headline, a card stating what the step does to you, and the dots saying which
+// in (ADR 0197): a headline, a card stating what the step does to you, and the dots saying which
 // step it is. The leaderboard is on by default, Continue joins the board, and a user who switches it
 // off goes on to link bots without joining.
 import { app, assert, pass, signedIn } from "./lib.mjs"

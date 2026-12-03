@@ -1,5 +1,5 @@
 /**
- * One frame for every step of the first run (ADR 0196), over a step drawn without a browser: the
+ * One frame for every step of the first run (ADR 0197), over a step drawn without a browser: the
  * heading, the consequence card, the action and the dots, and the gate's first paint as the same
  * frame waiting.
  */

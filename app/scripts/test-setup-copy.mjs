@@ -1,5 +1,5 @@
 /**
- * The words of the first run, one entry per state (ADR 0196): every state has one, no step borrows
+ * The words of the first run, one entry per state (ADR 0197): every state has one, no step borrows
  * another's words, and a card belongs to the four steps that state a consequence a reader could not
  * guess rather than to every step.
  */

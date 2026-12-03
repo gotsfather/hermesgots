@@ -1,5 +1,5 @@
 /**
- * The words of the first run, in one table (ADR 0196): one entry per state, so a step cannot be drawn
+ * The words of the first run, in one table (ADR 0197): one entry per state, so a step cannot be drawn
  * without words and a new state cannot be added without saying what it does to the reader.
  * `scripts/test-setup-copy.mjs` holds the table to that.
  *
