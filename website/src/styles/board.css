@@ -22,12 +22,18 @@
   font-weight: 600;
 }
 
+/* The hero reads as a title with its description beside it, and stacks when there is no room. */
 .board-page .hero {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
+  display: grid;
+  gap: 0.5rem 1.75rem;
+  align-items: end;
   margin-top: 1.25rem;
+}
+
+@media (min-width: 620px) {
+  .board-page .hero {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
 }
 
 .board-page h1 {
@@ -110,23 +116,24 @@
   outline-offset: 2px;
 }
 
-/* A board sits on its own panel, with its heading and legend close to the list it names. */
+/* A board sits on its own panel: as much room above its heading as below its list. */
 .board {
-  margin-top: 1.25rem;
-  padding: 1rem 0.25rem 0.25rem;
+  margin-top: 1rem;
+  padding: 1.25rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: calc(var(--radius) * 1.4);
   background: var(--card);
 }
 
+/* The heading and the labels under it are the card's own, so they sit in its middle. */
 .board h2 {
   margin: 0;
-  padding-inline: 0.75rem;
+  text-align: center;
 }
 
-.board .legend {
+.board > .legend {
   margin: 0.5rem 0 1rem;
-  padding-inline: 0.75rem;
+  justify-content: center;
 }
 
 .legend {
@@ -204,7 +211,6 @@
 }
 
 .board-page h2 {
-  margin: 2rem 0 0;
   font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: -0.01em;
