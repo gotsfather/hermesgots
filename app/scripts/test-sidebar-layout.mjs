@@ -6,6 +6,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { MODE_MS, MODE_REVEAL } from "../src/lib/motion.ts"
 import {
   DEFAULT_SIDEBAR_LAYOUT,
   isDefaultLayout,
@@ -31,9 +32,8 @@ const resting = (record, pins = []) =>
   restingSidebarRows(sidebarRows(pins), record).map((row) => row.id)
 
 test("today's order is the catalogue's, and a pin stands under the last of it", () => {
-  // `TODAY` is the literal order the suite reads everywhere, so this pins the rule rather than a
-  // second copy of the list: no record draws the catalogue, and a pin the record does not name
-  // lands at its foot.
+  // The literal order the suite reads everywhere: no record draws the catalogue, and a pin the
+  // record does not name lands at its foot.
   assert.deepEqual(resting(undefined), TODAY, "no record draws the catalogue's order")
   assert.deepEqual(resting(undefined, [PIN]), todayWithPin, "and a pinned canvas under the last row")
 })
@@ -143,8 +143,8 @@ test("a record this build does not know is today's list, and resolving it writes
 
 test("the rows a record does not name follow it in catalogue order", () => {
   // A record written before Research shipped: the rows it names stand in its order, and every row it
-  // does not name stands after the nearest catalogue row already placed — the pin last, since a pin
-  // follows the rows the table draws.
+  // does not name stands after the nearest catalogue row already placed — which is why the pin lands
+  // after Charm here, with rows below it, rather than at the foot.
   const record = { version: 1, order: ["meetings", "projects"], hidden: [] }
   assert.deepEqual(
     resting(record, [PIN]),
@@ -552,4 +552,14 @@ test("a record this build cannot read is today's list, and never a throw", () =>
     "and so is an arrangement with a row put away",
   )
   assert.equal(isSidebarLayoutRecord(undefined), false, "and an absent value is no record at all")
+})
+
+
+test("the mode's duration and its class name cannot drift apart", () => {
+  // The close timer reads MODE_MS while Tailwind reads the class's literal `duration-300`, so the two
+  // are one fact written twice with nothing but this case holding them together.
+  assert.ok(
+    MODE_REVEAL.includes(`duration-${MODE_MS}`),
+    "the reveal's duration is the timer's number",
+  )
 })

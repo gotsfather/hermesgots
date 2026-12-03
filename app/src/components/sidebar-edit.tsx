@@ -237,7 +237,7 @@ function FeatureModeRow<Pin extends SidebarPin>({
         // that is put away.
         aria-label={`${hidden ? "Show" : "Hide"} ${row.label}`}
         onClick={() => void onSetHidden(!hidden)}
-        // The eye rides the column's own 300ms, so the mode arrives as one motion.
+        // The eye rides the mode's own motion, so it arrives with the column.
         className={cn(ICON_REVEAL, wiring.open ? "opacity-100" : "opacity-0")}
       >
         {hidden ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
@@ -253,8 +253,8 @@ function FeatureModeRow<Pin extends SidebarPin>({
  *
  * The press is drawn as the eye beside it is drawn: a struck pin in the same 44px box, with no word in
  * it, since the mode's row has room for one control's worth of width and the name the reader hears is
- * the whole of what the glyph says. The glyph is the state drawn — an unpinned canvas is one press
- * away, whether the row is at rest or holding a refusal — and the name follows what the press does.
+ * the whole of what the glyph says. The glyph never changes — the press always means letting the pin
+ * go — and only its name follows what that press is doing: Unpin, Unpinning, or Try again.
  *
  * A canvas's record is the host's, so this write is no part of the layout: nothing here touches
  * `sidebarLayout`. An answer folds the host's record into the store, and the row leaves with the
@@ -320,7 +320,7 @@ function PinModeRow<Pin extends SidebarPin>({
         aria-label={name}
         disabled={writing}
         onClick={unpin}
-        // The pin rides the column's own 300ms, as the eye does, so the mode arrives as one motion.
+        // The pin rides the mode's own motion, as the eye does.
         className={cn(ICON_REVEAL, wiring.open ? "opacity-100" : "opacity-0")}
       >
         <PinOffIcon className="size-4" />

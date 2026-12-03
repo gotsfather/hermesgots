@@ -63,9 +63,8 @@ const sidebar = () => (
 const editButton = () => find('button[aria-label="Edit sidebar"]')
 const doneButton = () => find('button[aria-label="Done editing sidebar"]')
 const group = () => find('[role="group"][aria-label="Sidebar layout"]')
-/** A row's own words, before the control the mode puts beside them. */
-const labelOf = (row: Element | null) =>
-  wordsOf(row).replace(/(?:Hide|Show|Unpin|Unpinning|Try again)$/, "")
+/** A row's own words, before the icon control the mode puts beside them. */
+const labelOf = (row: Element | null) => wordsOf(row).replace(/(?:Hide|Show)$/, "")
 /** The mode's row, by the id the account's record files it under. */
 const modeRow = (id: string) => find(`[data-sidebar-row="${id}"]`)
 /** A row's grip: the narrow column's handle, which both the pointer's drag and the keys work. */
@@ -104,8 +103,8 @@ test("the header's button is the mode's switch", async () => {
   await seed()
   await mount(sidebar(), async () => {
     await until(async () => Boolean(find('a[href="/projects"]')), "the nav")
-    // With no section after the features, nothing divides the list: the rule belongs to a section,
-    // and this layout draws none under Chat (Bot Chat v1's Bots is the frozen layout's alone).
+    // With nothing waiting and no Bots, nothing follows the features, so nothing divides the list:
+    // the rule belongs to a section, and this sidebar composes none after Chat.
     assert.equal(
       find('nav[aria-label="Main"]')?.nextElementSibling,
       null,

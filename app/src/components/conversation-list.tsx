@@ -564,9 +564,8 @@ export function ConversationList({
         <Waiting onNavigate={onNavigate} collapsed={collapsed} />
         {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
             through Settings alone (ADR 0182), so the section is drawn under the frozen layout only.
-            Its rule is the list's, drawn above every section it composes: the frozen layout keeps
-            its break whether or not a session waits above it, and a list with no section after it
-            draws no rule at all. */}
+            Bots' rule is drawn here, by the list that composes it: the frozen layout keeps the
+            break even when nothing waits, and a list with no section after it draws no rule. */}
         {appLayout === "v1" && (
           <>
             <Separator className="mx-1 my-3 data-horizontal:w-auto" />
