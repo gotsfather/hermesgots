@@ -109,6 +109,17 @@ export const BUILDING_ACTIVITY = "Canvas is building…"
 /** What a thread this device holds nothing of says while its first read is out (ADR 0084). */
 export const LOADING_ACTIVITY = "Loading the thread…"
 
+/**
+ * What a turn is doing, as its own line words it: the wait words while a prompt holds it, else the
+ * activity its words come from — and nothing once it has stopped working. One rule, because a bar
+ * over the thread says the same words the reply's foot says (ADR 0196).
+ */
+export function replyActivity(message: Message) {
+  if (message.status !== "streaming") return undefined
+  if (message.approval && !message.approval.resolved) return WAITING_FOR_APPROVAL
+  return describeActivity(message)
+}
+
 /** One line saying what the bot is doing right now. */
 export function describeActivity(message: Message) {
   if (message.clarify && !message.clarify.resolved) return WAITING_FOR_ANSWER

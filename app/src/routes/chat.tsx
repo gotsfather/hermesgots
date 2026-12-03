@@ -27,7 +27,10 @@ import { pausedQueue, type PendingQueue } from "@/lib/pending"
 import { COLUMN, COMPOSER_SLOT, THREAD_GUTTER } from "@/lib/layout"
 import { opensOnBlank, opensOnChatNext } from "@/chat-next/route"
 import { noteFailure, quietly } from "@/lib/report"
-import { awayLine } from "@/lib/away"
+import { barLine, type ThreadLine } from "@/lib/bar-line"
+import { presenceLine } from "@/lib/presence"
+import { useSyncState } from "@/lib/sync"
+import { useNow } from "@/lib/threads"
 import { useOnline } from "@/lib/online"
 import { labelOf } from "@/lib/bot-name"
 import { sessionSubtitle } from "@/lib/repo-line"
@@ -37,6 +40,7 @@ import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBreakReminderEligibility } from "@/components/break-reminder-context"
 import { ApprovalCard } from "@/components/chat/approval-card"
 import { ChatHeader } from "@/components/chat/chat-header"
+import { BarLineNode } from "@/components/chat/bar-line"
 import { useChatBar } from "@/components/chat/chat-bar"
 import { ChatSettings } from "@/components/chat/chat-settings"
 import { ContextRing, UsageSheet } from "@/components/chat/usage-sheet"
@@ -101,7 +105,7 @@ import {
 } from "@/lib/db"
 import { compactionMarks } from "@/lib/compactions"
 import { serverConfig } from "@/lib/connection"
-import { describeActivity } from "@/lib/format"
+import { replyActivity } from "@/lib/format"
 import { supportsSteer, type DelegatedAgent, type HermesProject } from "@/lib/hermes"
 import { readProjects, useProjects } from "@/lib/projects"
 import { caughtUpWithin, loadEarlierHistory, reconcileHistory } from "@/lib/history"
@@ -149,7 +153,7 @@ import { dictationHint } from "@/lib/dictation-hint"
 import { draftKey } from "@/lib/drafts"
 import { AgentsContext, runningAgents, stopSubagents, useSessionAgents } from "@/lib/agents"
 import { spawnInFlight } from "@/lib/spawn"
-import { carriesCount } from "@/lib/thinking"
+import { carriesCount, replyFacts, threadLineOf } from "@/lib/thinking"
 import { usePluginFeature, usePluginFeatureOn } from "@/lib/features"
 import { AgentPopup } from "@/components/chat/agent-card"
 import { StatusLine } from "@/components/chat/status-line"
@@ -438,7 +442,11 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     setUsageOpen(true),
   )
   const [away, setAway] = useState(false)
+  // What the thread's own row is saying, reported by the view below; the bar repeats it (ADR 0196).
+  const [threadLine, setThreadLine] = useState<ThreadLine>()
   const online = useOnline()
+  const now = useNow()
+  const answers = useSyncState().chatStores
   // A chat is edited from its bar, and so is a session; a chat not yet started is not.
   const editable = Boolean(chat) && !(session && unstarted)
   // Nothing here has a menu: a title opens the sheet. A bot's own chat keeps its context in the bar as
@@ -462,6 +470,20 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     ) : chat && bot && bot.baseUrl.trim() ? (
       bar.actions
     ) : undefined
+  // The bar's one line (ADR 0196, G3): away; else the words the thread's own row is showing; else
+  // what the screen says when nothing is live — the bot's presence, or a session's repositories,
+  // which are still all it says until the repositories have a rule of their own (G4).
+  const rest = session
+    ? unstarted
+      ? undefined
+      : sessionSubtitle({
+          botName: bot ? labelOf(labels, bot) : undefined,
+          names: sessionRepos.map((repo) => repo.name),
+        })
+    : bot
+      ? presenceLine(bot, now, answers[bot.id])
+      : undefined
+  const line = barLine({ away, online, thread: session ? undefined : threadLine, rest })
   return (
     <div
       data-slot="chat-pane"
@@ -476,15 +498,9 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
           <ChatHeader
             title={bar.title}
             onTitlePress={bar.onTitlePress}
-            // The header never follows the reply: what the thread is doing is drawn in the thread.
+            // The same words the thread's own row is showing, worded once (ADR 0196).
             subtitle={
-              awayLine(away, online) ??
-              (session && !unstarted
-                ? sessionSubtitle({
-                    botName: labelOf(labels, bot),
-                    names: sessionRepos.map((repo) => repo.name),
-                  })
-                : undefined)
+              line ? <BarLineNode line={line} seed={threadLine?.seed ?? chat.id} /> : undefined
             }
             head={
               lead.besideList || beside
@@ -501,6 +517,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
             summaries={summaries}
             blank={unstarted ? { botId: bot.botId, repos: sessionRepos } : undefined}
             onAway={setAway}
+            onLine={session ? undefined : setThreadLine}
             limit={limit}
           />
           {editable && !main && (
@@ -547,6 +564,11 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   const params = useParams()
   const { state: address } = useLocation()
   const id = named ?? params.id
+  // The bar's line, read the way every bar reads one (ADR 0196): this device's network and the
+  // chat-list pass's own answer for the bot, as presence words them.
+  const online = useOnline()
+  const now = useNow()
+  const answers = useSyncState().chatStores
   // The chat's own refusal: what the host said about a write made from this thread, drawn above the
   // composer for a send and where a card or a row asked for the rest. Keyed by the chat, since a
   // screen can turn from one chat to the next and nothing said about the first is about the second.
@@ -751,7 +773,6 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   }
   const awaitingApproval = messages?.find((m) => m.approval && !m.approval.resolved)
   const awaitingClarify = messages?.find((m) => m.clarify && !m.clarify.resolved)
-  const activity = streaming && describeActivity(streaming)
   // Only the plugin sees each model call; Hermes's API sums a turn's calls, so nothing else is exact.
   const tracked = Boolean(profile?.apiKey && !profile.disabled)
   const todos = (tracked && conversation?.todos?.items) || []
@@ -899,6 +920,18 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   // none. This screen draws no catch-up line, so it has no second row to keep it off.
   const drawsInline =
     subagentsRunning > 0 && Boolean(thread?.at(-1) && carriesCount(thread.at(-1)!))
+  // What the reply's own foot is saying, read by the same two rules the row reads it by — so the bar
+  // above the thread repeats its words rather than wording a second line (ADR 0196). The count rides
+  // the line here as it does there; the bar asks only for its words.
+  const threadLine = useMemo((): ThreadLine | undefined => {
+    const reply = thread?.at(-1)
+    if (!reply || !carriesCount(reply)) return undefined
+    const line = threadLineOf({
+      running: subagentsRunning,
+      reply: replyFacts(reply, replyActivity(reply)),
+    })
+    return line && { line, seed: reply.id }
+  }, [thread, subagentsRunning])
   const [agentView, setAgentView] = useState<DelegatedAgent>()
   const [agentsOpen, setAgentsOpen] = useState(false)
   const showSubagents = useCallback(() => setAgentsOpen(true), [setAgentsOpen])
@@ -1071,22 +1104,34 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
       bar.actions
     ) : undefined
 
-  let subtitle: string | undefined
-  if (!unstarted)
-    subtitle = session
+  // The bar's one line (ADR 0196, G3): the thread's own word while a reply is live, else what the
+  // screen says when nothing is — the bot's presence, or a session's repositories. This screen reads
+  // no away words of its own, so the host's sentence is the chat-next screen's to say.
+  const rest =
+    session && !unstarted
       ? sessionSubtitle({
-          activity,
           botName: profile ? labelOf(labels, profile) : undefined,
           names: sessionRepos.map((repo) => repo.name),
         })
-      : activity
+      : profile
+        ? presenceLine(profile, now, answers[profile.id])
+        : undefined
+  const line =
+    unstarted || gone
+      ? undefined
+      : barLine({
+          away: false,
+          online,
+          thread: session ? undefined : threadLine,
+          rest,
+        })
 
   const frame = ready ? (
     <>
       <ChatHeader
         title={bar.title}
         onTitlePress={bar.onTitlePress}
-        subtitle={subtitle}
+        subtitle={line ? <BarLineNode line={line} seed={threadLine?.seed ?? id ?? ""} /> : undefined}
         // A chat whose bot this device has not read yet keeps the app's default face, which is what
         // `Bot` drew for an id it held none for. A bar with a list beside it draws no picture.
         head={lead.besideList || beside ? undefined : { botId: profile?.botId ?? DEFAULT_BOT_ID }}

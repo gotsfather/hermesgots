@@ -3,25 +3,11 @@ import type { ReactNode } from "react"
 import { useCodeFace } from "@/components/chat/code-face"
 import { SubagentCount } from "@/components/chat/subagent-count"
 import { WORK_ROW_CLASS, WorkSign } from "@/components/chat/work-row"
-import { THINKING_ACTIVITY, WRITING_ACTIVITY } from "@/lib/format"
-import type { BusyKind } from "@/lib/busy-words"
+import { kindOf, PLAIN_STATE } from "@/lib/busy-words"
 import type { FootLine } from "@/lib/thinking"
 import { REPLY_EDGE } from "@/lib/layout"
 import { useBusyWord } from "@/lib/use-busy-word"
 import { cn } from "@/lib/utils"
-
-/** The activity lines that are dressed in a rotating word; any other line stands as written. */
-const KIND_OF = new Map<string, BusyKind>([
-  [THINKING_ACTIVITY, "thinking"],
-  [WRITING_ACTIVITY, "writing"],
-])
-
-/**
- * What a reader who can't see the rotation is told instead: the plain state, once per state. The
- * rotating word is flavour for the eye — announcing a fresh one every four seconds would turn a
- * personality into a stammer (ADR 0087).
- */
-const PLAIN_STATE: Record<BusyKind, string> = { thinking: "Thinking", writing: "Writing" }
 
 /**
  * What a reply is doing, in one line under it: the chat's own activity line, and the line a
@@ -47,7 +33,7 @@ export function StatusLine({
   className?: string
   children?: ReactNode
 }) {
-  const kind = text ? KIND_OF.get(text) : undefined
+  const kind = kindOf(text)
   const word = useBusyWord(kind, seed) ?? text
   const face = useCodeFace()
   return (

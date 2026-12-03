@@ -1163,16 +1163,41 @@ test("an interface a reply wrote draws as the app's own card, not as its code", 
   })
 })
 
-test("the header's line stays put while a reply works; the thread says what it is doing", async () => {
-  const host = await sessionOnChatNext("c-activity")
-  await mount(chatScreen("c-activity"), async () => {
-    const line = () => find('[data-slot="header-line"]')?.textContent ?? ""
+test("a chat's line is the host's, then the thread's word, then the bot's", async () => {
+  // A bot this device heard from a moment ago, so a quiet chat has a line to draw: presence answers
+  // it, and it is what the bar says when nothing is live (ADR 0196).
+  const { host } = await onChatNext("c-line", { seenAt: Date.now() })
+  await mount(chatScreen("c-line"), async () => {
+    await until(() => headerLine() === "Online", "the header to say the bot is online")
+    assert.equal(
+      find('[data-slot="header-line"] [data-slot="bar-line"]')?.getAttribute("role"),
+      "status",
+      "and the line is a live region of its own",
+    )
+
     await sendFromComposer("Look around")
     await until(() => host.asked.runs === 1, "the turn is running")
     host.latest.run!.say("Looking.")
-    await until(() => writing(text()), "the thread says the reply is being written")
-    await until(() => line().includes("repo"), "the header names the bot and its repos")
-    assert.ok(!writing(line()), "and never what the reply is doing")
+    await until(() => writing(headerLine()), "the header to say what the thread says")
+    assert.ok(!headerLine().includes("Online"), "and not the bot's presence over a live reply")
+    assert.match(headerLine(), /Writing/, "the state is what a reader is told, in the rotation's place")
+    // One word, not two: the bar's word is the reply's own foot's, drawn from the same seed.
+    const footWord = () => find('[data-slot="status-words"]')?.textContent ?? ""
+    await until(
+      () => Boolean(footWord()) && footWord() === find('[data-slot="bar-word"]')?.textContent,
+      "the bar to draw the word the reply's foot draws",
+    )
+
+    const up = hostDown()
+    try {
+      await act(async () => void document.dispatchEvent(new Event("visibilitychange")))
+      await until(
+        () => headerLine() === "Host unreachable",
+        "the header to name the host, and nothing else",
+      )
+    } finally {
+      up()
+    }
     host.latest.run!.finish("Looking.")
   })
 })

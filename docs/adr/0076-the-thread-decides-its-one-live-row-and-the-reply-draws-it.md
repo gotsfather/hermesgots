@@ -1,5 +1,10 @@
 # The thread decides its one live row, and the reply draws it
 
+**Amended by [ADR 0196](0196-a-conversations-bar-is-one-head-and-one-line.md): the thread's decided
+line is also what the chat's bar says under its title. The decision is still made here once — the bar
+is handed it, and the seed its word rotates from, rather than deciding a second time — so a screen two
+places over cannot word or colour the row differently.**
+
 **Superseded in its catch-up clause by [ADR 0084](0084-a-thread-the-device-holds-opens-ready.md)
 (2026-11-03):** a thread the device holds opens ready, so no row of it stands for a catch-up and the
 thread's one live row is always the reply's. Everything else here stands: the row is decided by the

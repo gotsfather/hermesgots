@@ -3,6 +3,10 @@
 **Amended by [ADR 0190](0190-code-ranks-by-last-activity-and-holds-no-sort-control.md): the band's
 order is last activity, newest first, and the sort menu it names is gone from the bar.**
 
+**Amended by [ADR 0196](0196-a-conversations-bar-is-one-head-and-one-line.md): a session's bar reads
+from the left like every other, its `centred` arrangement gone, and it draws the bot's 40px picture
+where it stands beside no list.**
+
 Code's list and a project session were built before the bot's chat list and its chats, and had drifted
 from them: a list grouped by state under its own header, a floating New session pill, a search behind a
 bar button, and a session whose header carried a `…` menu where a chat's title opens a sheet.
