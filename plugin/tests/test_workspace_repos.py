@@ -9,14 +9,16 @@ Run: python3 -m unittest plugin.tests.test_workspace_repos -v
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from plugin import sessions
-from plugin.store import db_path
+from plugin.store import connect, db_path
 from plugin.tests._helpers import stub_projects_db
 
 
@@ -56,9 +58,9 @@ class WorkspaceReposTest(unittest.TestCase):
         self.made.append(root)
         return {"path": str(tree), "branch": f"hermes/{name}"}
 
-    def ensure(self, session_id: str, repos: list[str] | None = None) -> dict:
+    def ensure(self, session_id: str, repos: list[str] | None = None, mode: object = None) -> dict:
         return sessions.ensure(
-            self.db, self.home, session_id, "p1", None, None, repos=repos
+            self.db, self.home, session_id, "p1", None, mode, repos=repos
         )
 
     def repository_roots(self, session_id: str) -> list[str]:
@@ -149,6 +151,42 @@ class WorkspaceReposTest(unittest.TestCase):
         )
         self.assertIsNone(sessions.read(self.db, "gots-1"))
         self.assertEqual(self.made, [])
+
+    def test_a_session_started_with_no_mode_records_auto(self) -> None:
+        record = self.ensure("gots-1")
+        self.assertEqual(record["mode"], "auto")
+
+    def test_a_start_that_names_a_mode_keeps_it(self) -> None:
+        record = self.ensure("gots-1", mode="accept_edits")
+        self.assertEqual(record["mode"], "accept_edits")
+
+    def test_a_legacy_mode_is_stored_as_the_one_it_reads_as(self) -> None:
+        # A start may still name the mode older builds sent; the row says Auto, not the old word.
+        self.ensure("gots-1", mode="theseus")
+        with closing(connect(self.db)) as conn:
+            stored = conn.execute(
+                "SELECT mode FROM project_sessions WHERE session_id = ?", ("gots-1",)
+            ).fetchone()[0]
+        self.assertEqual(stored, "auto")
+
+
+class ModeVocabulary(unittest.TestCase):
+    """One vocabulary for a session's modes: the plugin's, and the app's copy of it."""
+
+    def db_ts(self) -> str:
+        app = Path(__file__).resolve().parents[2] / "app"
+        return (app / "src" / "lib" / "db.ts").read_text()
+
+    def test_the_default_is_a_mode(self) -> None:
+        self.assertIn(sessions.DEFAULT_MODE, sessions.MODES)
+
+    def test_the_app_and_the_plugin_share_the_default(self) -> None:
+        literal = re.search(r'export const DEFAULT_MODE[^=]*= "(\w+)"', self.db_ts()).group(1)
+        self.assertEqual(literal, sessions.DEFAULT_MODE)
+
+    def test_the_app_and_the_plugin_share_every_mode(self) -> None:
+        modes = re.search(r"export const MODES = \[(.*?)\]", self.db_ts(), re.S).group(1)
+        self.assertEqual(set(re.findall(r'"(\w+)"', modes)), set(sessions.MODES))
 
 
 if __name__ == "__main__":

@@ -23,7 +23,6 @@ import {
   DEFAULT_MODE,
   getOpeningBot,
   setActiveProfile,
-  shownMode,
   type Attachment,
   type ModelChoice,
   type Profile,
@@ -164,7 +163,9 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
     const session = await beginSession(bot!.id, {
       projectId: chosen!.id,
       startRepos: selected,
-      mode: shownMode(mode, tracked),
+      // The pick, not the mode a bot without the plugin shows in its place: the fallback is a fact
+      // of the screen, and a session recorded as Accept edits could never open in Auto again.
+      mode,
       modelChoice: chosenOf(modelChoice),
     })
     // What a start remembers, not what a tap picked: the next visit opens here, in these. Nothing
@@ -253,7 +254,7 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
             modelChoice={modelChoice}
             onChooseModel={(choice) => setModelChoice(storedPick(choice))}
             dictationHint={dictationHint({})}
-            session={{ mode: shownMode(mode, tracked), onMode: setMode, autoAvailable: tracked }}
+            session={{ mode, onMode: setMode, autoAvailable: tracked }}
             // With no project, or no repository still chosen, there is no session to start: Send is
             // shut and the field keeps the words until there is.
             sendBlocked={!chosen || selected.length === 0}

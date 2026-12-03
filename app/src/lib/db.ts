@@ -549,7 +549,9 @@ export interface RoomEvent {
 }
 
 /** How much a project session may do without asking. */
-export type SessionMode = "accept_edits" | "auto" | "plan"
+export const MODES = ["accept_edits", "auto", "plan"] as const
+
+export type SessionMode = (typeof MODES)[number]
 
 /**
  * The mode a session runs in when its record names none: Auto, the mode that grants the agent its
@@ -562,7 +564,8 @@ export const DEFAULT_MODE: SessionMode = "auto"
  * A session's mode as the app works with it, from whatever its record holds. An absent mode takes
  * `DEFAULT_MODE`, Auto, which grants autonomy; a value the app does not recognise is Accept edits,
  * since an unknown mode must never grant it; sessions made before 0.42 stored Theseus as a mode of
- * its own, and those read as Auto.
+ * its own, and those read as Auto. This is the raw-record reader: the plugin normalises a mode as
+ * it reads one, so a value that reaches here unrecognised really is one to reject.
  */
 export function sessionMode(mode: unknown): SessionMode {
   if (mode === "theseus") return "auto"
@@ -575,8 +578,8 @@ export function sessionMode(mode: unknown): SessionMode {
  * session in Auto on a bot without one shows as Accept edits, the mode it runs in when nothing
  * answers for Auto.
  */
-export function shownMode(mode: unknown, autoAvailable: boolean): SessionMode {
-  const settled = sessionMode(mode)
+export function shownMode(mode: SessionMode | undefined, autoAvailable: boolean): SessionMode {
+  const settled = mode ?? DEFAULT_MODE
   return settled === "auto" && !autoAvailable ? "accept_edits" : settled
 }
 

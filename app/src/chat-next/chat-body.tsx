@@ -39,7 +39,6 @@ import {
   type Profile,
   db,
   getSettings,
-  shownMode,
   updateConversation,
 } from "@/lib/db"
 import { dictationHint } from "@/lib/dictation-hint"
@@ -402,7 +401,7 @@ function NextComposerBody({
         session={
           session
             ? {
-                mode: shownMode(session.mode, tracked),
+                mode: session.mode,
                 autoAvailable: tracked,
                 onMode: (mode) =>
                   setSessionMode(session.id, mode).catch((error) =>

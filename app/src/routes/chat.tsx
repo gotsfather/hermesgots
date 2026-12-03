@@ -96,7 +96,6 @@ import {
   getMessages,
   NEW_CHAT_TITLE,
   setActiveProfile,
-  shownMode,
   updateConversation,
 } from "@/lib/db"
 import { compactionMarks } from "@/lib/compactions"
@@ -1301,7 +1300,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
             })}
             session={
               session && {
-                mode: shownMode(session.mode, tracked),
+                mode: session.mode,
                 autoAvailable: tracked,
                 onMode: (mode) => {
                   // The sheet closes as the mode is picked, so the words land on the chat's notice.

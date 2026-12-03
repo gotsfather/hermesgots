@@ -11,7 +11,7 @@ import test from "node:test"
 import { useState } from "react"
 
 import { AttachMenu } from "@/components/chat/attach-menu"
-import type { SessionMode } from "@/lib/db"
+import { DEFAULT_MODE, type SessionMode } from "@/lib/db"
 
 import { fakeHost } from "./chat-next-host.ts"
 import {
@@ -54,7 +54,11 @@ const infoReads = (asked: string[]) => asked.filter((path) => path.endsWith("/in
 const seed = (name: string) =>
   seedChat({ id: CHAT, profile: botProfile(name, { id: "bot-1", apiKey: "test-key" }) })
 
-const addContext = () => document.querySelector('[aria-label="Add context"]')
+const CONTEXT_LABEL = "Add context"
+/** The + as its label starts: a session whose mode marks it names the mode after a comma. */
+const plus = () => document.querySelector(`[aria-label^="${CONTEXT_LABEL}"]`)
+/** The + when it says only that, which is the unremarkable case. */
+const addContext = () => document.querySelector(`[aria-label="${CONTEXT_LABEL}"]`)
 const source = (label: string) =>
   findAll("button").find((button) => button.textContent?.trim() === label) ?? null
 
@@ -63,17 +67,15 @@ const shut = (label: string) => source(label)?.getAttribute("aria-disabled") ===
 
 const modeRows = () => findAll('[role="radiogroup"][aria-label="Mode"] [role="radio"]')
 const modeRow = (name: string) => modeRows().find((row) => row.textContent?.trim() === name) ?? null
-/** A name is a row's only line of text: a subtext would be a second span in the row's column. */
-const sublines = (row: Element | null) => row?.querySelectorAll(":scope > span > span").length ?? 0
-const plus = () => document.querySelector('[aria-label^="Add context"]')
 const badge = () => plus()?.querySelector(":scope > span") ?? null
 
 /**
- * The `+` a project session's composer draws, with the mode held as the screen holds it: a pick
- * hands the next mode back, so the button can wear the mark the sheet left off.
+ * The `+` a project session's composer draws, holding the mode the record holds: a pick hands the
+ * next mode back, so the button can wear the mark the sheet left off. The mode goes in raw, as a
+ * screen passes it; the sheet settles what it shows.
  */
 function ProjectMenu({
-  initial = "auto",
+  initial = DEFAULT_MODE,
   autoAvailable,
   onMode,
 }: {
@@ -99,9 +101,9 @@ function ProjectMenu({
   )
 }
 
-async function openMenu() {
-  await until(async () => Boolean(addContext()), "the + button")
-  await click(addContext())
+async function openMenu(button = addContext) {
+  await until(async () => Boolean(button()), "the + button")
+  await click(button())
   await until(async () => Boolean(source("Files")), "the menu's sources")
 }
 
@@ -176,14 +178,17 @@ test("the gallery picker offers clips as well as photos, and the camera stays a 
 test("a project session's three modes read as one list of rows", async () => {
   const picked: SessionMode[] = []
   await mount(<ProjectMenu autoAvailable onMode={(mode) => picked.push(mode)} />, async () => {
-    await openMenu()
+    await openMenu(plus)
     await until(async () => modeRows().length === 3, "the Mode group")
+    const names = ["Accept edits", "Auto", "Plan"]
     assert.deepEqual(
       modeRows().map((row) => row.textContent?.trim()),
-      ["Accept edits", "Auto", "Plan"],
+      names,
       "each row is its name and nothing else",
     )
-    for (const row of modeRows()) assert.equal(sublines(row), 1, "no row carries a line under it")
+    modeRows().forEach((row, at) =>
+      assert.equal(row.textContent?.trim(), names[at], "no row carries a line under it"),
+    )
     assert.equal(modeRow("Auto")?.getAttribute("aria-checked"), "true", "Auto is the mode")
     assert.equal(badge(), null, "and the + needs no badge for the default")
 
@@ -199,14 +204,17 @@ test("a project session's three modes read as one list of rows", async () => {
 
 test("a bot without the plugin has Auto out of reach, Accept edits chosen, and no row saying why", async () => {
   await mount(<ProjectMenu autoAvailable={false} />, async () => {
-    await openMenu()
+    await openMenu(plus)
     await until(async () => modeRows().length === 3, "the Mode group")
+    const names = ["Accept edits", "Auto", "Plan"]
     assert.deepEqual(
       modeRows().map((row) => row.textContent?.trim()),
-      ["Accept edits", "Auto", "Plan"],
+      names,
       "the rows are names still",
     )
-    for (const row of modeRows()) assert.equal(sublines(row), 1, "no row carries a line under it")
+    modeRows().forEach((row, at) =>
+      assert.equal(row.textContent?.trim(), names[at], "no row carries a line under it"),
+    )
     assert.equal(modeRow("Auto")?.hasAttribute("disabled"), true, "Auto cannot be picked")
     assert.equal(
       modeRow("Auto")?.getAttribute("aria-checked"),
@@ -218,5 +226,8 @@ test("a bot without the plugin has Auto out of reach, Accept edits chosen, and n
       "true",
       "the mode the session runs in shows instead",
     )
+    // The mode nobody chose is the one this bot opens a session in, so the + says nothing about it.
+    assert.equal(badge(), null, "the + wears no badge for it")
+    assert.equal(plus()?.getAttribute("aria-label"), "Add context", "and its label is plain")
   })
 })

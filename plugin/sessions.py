@@ -32,13 +32,11 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from . import approvals, chats, events, push
-from .store import connect
+from .store import DEFAULT_MODE, connect
 
 logger = logging.getLogger(__name__)
 
 MODES = ("accept_edits", "auto", "plan")
-# The mode a session records when the start names none: Auto, the same default the app opens in.
-DEFAULT_MODE = "auto"
 # What earlier versions wrote for a mode of their own; a session left in one reads as Auto.
 LEGACY_MODES = {"theseus": "auto"}
 FIELDS = (
@@ -472,6 +470,9 @@ def ensure(
         raise ValueError("project_id is required.")
     if mode is not None and LEGACY_MODES.get(mode, mode) not in MODES:
         raise ValueError("mode must be accept_edits, auto or plan.")
+    # Stored as the mode it reads as, so the row never keeps a word the hook would have to know.
+    if mode is not None:
+        mode = LEGACY_MODES.get(mode, mode)
     if task is not None and not isinstance(task, str):
         raise ValueError("task must be a string.")
     chosen: Optional[List[str]] = None

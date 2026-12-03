@@ -22,6 +22,10 @@ from typing import Any, Dict, Iterable, Optional
 # claim_add refused and the pages it couldn't read again. research.py writes them.
 READING_COUNTS = ("searched", "refused", "unreadable")
 
+# The mode a session records when the start names none, and the one every table storing a session
+# starts it at: Auto, the same default the app opens in. sessions.py reads this.
+DEFAULT_MODE = "auto"
+
 logger = logging.getLogger(__name__)
 
 # 43 is not a change of its own: it is v42's block, reached again. That block shipped as v42 on this
@@ -344,13 +348,13 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                )"""
         )
         conn.execute(
-            """CREATE TABLE IF NOT EXISTS project_sessions (
+            f"""CREATE TABLE IF NOT EXISTS project_sessions (
                    session_id TEXT PRIMARY KEY,
                    project_id TEXT NOT NULL,
                    repo_root TEXT NOT NULL,
                    path TEXT,
                    branch TEXT,
-                   mode TEXT NOT NULL DEFAULT 'auto',
+                   mode TEXT NOT NULL DEFAULT '{DEFAULT_MODE}',
                    plan_pending INTEGER NOT NULL DEFAULT 0,
                    created_at INTEGER NOT NULL,
                    repos TEXT,
@@ -1058,13 +1062,13 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         if "pipeline" in session_columns:
             conn.execute("ALTER TABLE project_sessions RENAME TO project_sessions_v57")
             conn.execute(
-                """CREATE TABLE project_sessions (
+                f"""CREATE TABLE project_sessions (
                        session_id TEXT PRIMARY KEY,
                        project_id TEXT NOT NULL,
                        repo_root TEXT NOT NULL,
                        path TEXT,
                        branch TEXT,
-                       mode TEXT NOT NULL DEFAULT 'auto',
+                       mode TEXT NOT NULL DEFAULT '{DEFAULT_MODE}',
                        plan_pending INTEGER NOT NULL DEFAULT 0,
                        created_at INTEGER NOT NULL,
                        repos TEXT,
