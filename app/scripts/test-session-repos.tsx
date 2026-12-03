@@ -33,6 +33,12 @@ test("one row per repository, in order, named without its branch", async () => {
       rows().every((row) => row.querySelector("svg[aria-hidden]")),
       "every row keeps the repository's own mark beside its name",
     )
+    assert.ok(!list.className.includes("w-full"), "the list is not the width of its column")
+    assert.ok(list.className.includes("w-fit"), "it is as wide as its widest pill")
+    assert.ok(
+      rows().every((row) => row.className.includes("w-fit")),
+      "and each pill is as wide as its own name rather than the list's",
+    )
     assert.ok(!text().includes("main"), "no row names a branch")
     assert.ok(!text().includes("release/2.0"), "no row names the branch it starts from")
   })

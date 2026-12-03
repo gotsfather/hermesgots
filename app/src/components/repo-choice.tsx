@@ -6,8 +6,10 @@ import { repoKey, type RepoRef } from "@/lib/workspace"
 /**
  * A session's repositories, one row each: its mark and its name, never the branch it works on or
  * starts from. A chosen row keeps the chip's grey and a row switched off takes the dashed outline
- * the Edit project sheet's suggestions draw. Rows are presses only where the caller gives
- * `onToggle`, which switches one by its `repoKey`; without one the list is the same rows read.
+ * the Edit project sheet's suggestions draw. Each pill is as wide as what it holds — a list of short
+ * names is a column of short pills, not a stack of bars — and only a name longer than the list's
+ * width is cut. Rows are presses only where the caller gives `onToggle`, which switches one by its
+ * `repoKey`; without one the list is the same rows read.
  */
 export function RepoChoice({
   repos,
@@ -25,7 +27,10 @@ export function RepoChoice({
   if (!repos.length) return null
   const chosen = new Set(selected)
   return (
-    <ul aria-label="Repositories" className={cn("flex w-full max-w-xs flex-col gap-2", className)}>
+    <ul
+      aria-label="Repositories"
+      className={cn("flex w-fit max-w-xs flex-col items-start gap-2", className)}
+    >
       {repos.map((repo) => {
         const key = repoKey(repo)
         const on = chosen.has(key)
@@ -33,7 +38,7 @@ export function RepoChoice({
           <li
             key={key}
             className={cn(
-              "flex min-h-11 w-full min-w-0 items-center rounded-full px-4 text-sm",
+              "flex min-h-11 w-fit max-w-full min-w-0 items-center rounded-full px-4 text-sm",
               on ? "bg-muted" : "border border-dashed text-muted-foreground",
             )}
           >
