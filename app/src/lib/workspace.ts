@@ -1,6 +1,7 @@
 import { LIBRARY_MS, PR_QUIET_MS, PR_MS, PR_PENDING_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 import { noteFailure } from "@/lib/report"
 import { connectionKey, hasServer } from "@/lib/connection"
+import { folderName } from "@/lib/project-list"
 import { closedSession } from "@/lib/session-work"
 import { cooldown, lacksRoute } from "@/lib/cooldown"
 import {
@@ -29,7 +30,6 @@ import {
   setWorkspaceMode,
   startSessionClose,
   type HermesProject,
-  type HermesProjectFolder,
   type PullRequest,
   type SessionClose,
   type SessionWorkspace,
@@ -655,13 +655,6 @@ export interface RepoRef {
  * too — while a session already started is answered by the plugin with names alone.
  */
 export const repoKey = (repo: RepoRef) => repo.path ?? repo.name
-
-/** A repo as `user/repo`; any other folder by its label or name, never its path. */
-export function folderName(folder: HermesProjectFolder) {
-  return (
-    folder.repo ?? folder.label ?? folder.path.split(/[\\/]/).filter(Boolean).at(-1) ?? folder.path
-  )
-}
 
 /**
  * The repos a session of the project works in, primary first; not ones being added or removed.

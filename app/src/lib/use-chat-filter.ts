@@ -1,20 +1,22 @@
 /**
- * The pill one bot's list keeps on this device, narrowed to the pills the screen drawing it holds.
+ * The pill one list keeps on this device, read against the pills the screen drawing it holds.
  *
- * The stored key is read as the key itself rather than the settings row, since a live query answering
- * a fresh object would re-render the list on every sync write (the reason `useStoredSort` records).
- * A key the screen has not got — Routines, on a list that holds no runs — reads as All, so a device
- * that has kept a pill from a screen it no longer draws cannot land on a pill this one does not hold.
+ * `key` is the list's own: an app list's address (`/chat`, `/code`, `/projects`), which no profile id
+ * can be, or a bot's id for that bot's own Side Chat List, which is that bot's and is keyed by it. The
+ * filter map holds one pill per list. It is read as the key itself rather than the settings row, since
+ * a live query answering a fresh object would re-render the list on every sync write (the reason
+ * `useStoredSort` records).
+ *
+ * The answer is the pill the screen actually holds: a kept key it offers is that pill, and a key it
+ * has not got — a pill from a screen this one no longer draws, or one another list keeps there —
+ * falls to the first pill. So every list asks one question, and no list needs a validator of its own.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 
-import { isChatFilter, type ChatFilter } from "@/lib/chat-list"
 import { chatFilterOf } from "@/lib/db"
 
-export function useChatFilter(
-  profileId: string,
-  pills: readonly { key: ChatFilter }[],
-): ChatFilter {
-  const kept = useLiveQuery(async () => (await chatFilterOf(profileId)) ?? null, [profileId])
-  return isChatFilter(kept) && pills.some((pill) => pill.key === kept) ? kept : "all"
+export function useChatFilter<K extends string>(key: string, pills: readonly { key: K }[]): K {
+  const kept = useLiveQuery(async () => (await chatFilterOf(key)) ?? null, [key])
+  const held = kept === null ? undefined : pills.find((pill) => pill.key === (kept as string))
+  return (held ?? pills[0]).key
 }

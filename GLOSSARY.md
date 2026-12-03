@@ -931,6 +931,14 @@ gives, so the lists draw and a canvas opens before the host is asked. It is a co
 claim: only a listing the bot answered may drop a row from it.
 _Avoid_: cache, offline cache, local store, snapshot
 
+**Kept list**:
+A bot's projects as this device last read them, written by every answer its host gives and drawn
+before the host is asked, so the Projects list opens with rows on it and a host that is away costs
+the list nothing. One list per connection, since bots on one server share their projects; it is a
+copy and never a claim, so only an answer from that host may take a project out of it. A bot's
+departure takes its connection's kept list with it.
+_Avoid_: cache, project cache, snapshot, stale rows
+
 **Sweep**:
 A device reading a canvas's documents a page at a time to fill its own copy. It is a *completed* sweep only once the last page of the last collection has landed, and only a completed sweep may treat a document it did not see as gone, so only a completed sweep prunes.
 _Avoid_: sync, pull, refresh, download

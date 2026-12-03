@@ -577,11 +577,6 @@ export function shownRuns<T extends Pick<ChatListRow, "routine">>(
   return runs ? rows : rows.filter((row) => !row.routine)
 }
 
-/** Whether a stored value is one of the pills, for a setting read off a device an older build wrote. */
-export function isChatFilter(value: unknown): value is ChatFilter {
-  return CHAT_FILTERS.some((entry) => entry.key === value)
-}
-
 /** What a pill says when it keeps nothing, by its key. */
 export function emptyOf(filter: ChatFilter): string {
   return (CHAT_FILTERS.find((entry) => entry.key === filter) ?? CHAT_FILTERS[0]).empty

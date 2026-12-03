@@ -12,6 +12,8 @@ import type { CheckReport } from "@/lib/check-report"
 import type { ChatFilter } from "@/lib/chat-list"
 import type { HeldForm } from "@/lib/clarify-form"
 import type { CodeChoiceRow } from "@/lib/code-choice"
+import type { CodePill } from "@/lib/code-filter"
+import type { ProjectFilter } from "./project-list"
 import { connectionKey, hasServer } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { mediaKeyPrefix } from "@/lib/media-key"
@@ -37,6 +39,8 @@ import type { BotSection } from "@/lib/section-bot"
 export type BotSort = "recent" | "waiting" | "name" | "added"
 
 export type LibrarySort = "date" | "name"
+
+export type KeptPill = ChatFilter | CodePill | ProjectFilter
 
 export interface Settings {
   id: "settings"
@@ -135,14 +139,15 @@ export interface Settings {
   librarySort?: LibrarySort
   librarySortDir?: SortDir
   /**
-   * The pill each bot's list narrows its rows by, as `chat-list.ts`'s own key, keyed by `Profile.id`;
-   * a bot with no entry is All. Local, like the sorts beside it: a filter is how this device is being
-   * read, not a fact about the account (ADR 0145). Per bot, because a pill pressed in one list says
-   * nothing about another — and on the settings row rather than in a record of its own because sync
-   * carries an appearance record named by hand from `APPEARANCE_FIELDS`, so nothing else on this row
-   * can reach another device.
+   * The pill each list narrows its rows by, as that list's own key — a bot's id, or the list's own
+   * address (`/chat`, `/code`, `/projects`) — with a key that has no entry reading as the list's first
+   * pill. Local, like the sorts beside it: a filter is how this device is being read, not a fact about
+   * the account (ADR 0145). Per list, because a pill pressed in one list says nothing about another —
+   * and on the settings row rather than in a record of its own because sync carries an appearance
+   * record named by hand from `APPEARANCE_FIELDS`, so nothing else on this row can reach another
+   * device.
    */
-  chatFilters?: Record<string, ChatFilter>
+  chatFilters?: Record<string, KeptPill>
   /**
    * The bot each section's own picker last picked (Research, Meetings, Canvas), keyed by `BotSection`; a
    * section with no entry, or whose bot is gone or turned off, opens on the first bot its picker
@@ -2281,22 +2286,27 @@ export async function bumpClock(field: SettingsClock, at: number) {
   })
 }
 
-/** The pill this device keeps for one bot's list, or undefined where it has never pressed one. */
-export async function chatFilterOf(profileId: string) {
+/** The pill this device keeps for one list, or undefined where it has never pressed one. */
+export async function chatFilterOf(key: string) {
   const { chatFilters = {} } = await getSettings()
-  return chatFilters[profileId]
+  return chatFilters[key]
 }
 
 /**
- * Keeps the pill pressed in one bot's list, and only that bot's: the map is read and put back inside
- * one transaction, so two lists pressed at the same moment cannot lose each other's entry. A filter is
- * this device's reading of a list, never a fact about the account, so nothing here is named in sync's
- * `settings` document (ADR 0145).
+ * Keeps the pill pressed in one list, and only that list's: the map is read and put back inside one
+ * transaction, so two lists pressed at the same moment cannot lose each other's entry. `key` is the
+ * list's own address — a bot's id, or `/chat`, `/code`, `/projects` — and what is stored there is only
+ * ever read back against the pills that list draws. A filter is this device's reading of a list, never
+ * a fact about the account, so nothing here is named in sync's `settings` document (ADR 0145).
+ *
+ * Pressing the pill already kept writes nothing: every screen reads settings live, and a value that
+ * cannot change is no reason to redraw them all.
  */
-export async function saveChatFilter(profileId: string, filter: ChatFilter) {
+export async function saveChatFilter(key: string, filter: KeptPill) {
   await db.transaction("rw", db.settings, async () => {
     const { chatFilters = {} } = await getSettings()
-    await saveSettings({ chatFilters: { ...chatFilters, [profileId]: filter } })
+    if (chatFilters[key] === filter) return
+    await saveSettings({ chatFilters: { ...chatFilters, [key]: filter } })
   })
 }
 
@@ -2453,8 +2463,24 @@ export async function updateProfile(id: string, patch: Partial<Omit<Profile, "id
   // A bot moved to another address or key can't reach the canvases kept under the old one, and nothing
   // would ever prune them: they go, and the next read fills the new connection's rows.
   const after = await db.profiles.get(id)
-  if (before && after && connectionKey(before) !== connectionKey(after))
+  if (before && after && connectionKey(before) !== connectionKey(after)) {
     await forgetCanvases(connectionKey(before), id)
+    // The host's answers — its info and its projects — are keyed by the connection the bot was
+    // reached at, and nothing would ever prune the old one: they go the same way, for the same reason.
+    await forgetHostCache(connectionKey(before), id)
+  }
+}
+
+/**
+ * Drops what this device kept of a connection's host answers, unless another bot still reads them:
+ * `hostCache`'s keys are the connection's, so two bots on one server and key share every row.
+ */
+async function forgetHostCache(key: string, except: string) {
+  const twins = await db.profiles
+    .filter((other) => other.id !== except && connectionKey(other) === key)
+    .count()
+  if (twins) return
+  await db.hostCache.where("key").startsWith(`${key}\n`).delete()
 }
 
 /**
@@ -2544,7 +2570,9 @@ export async function deleteProfile(id: string, { remote = false, last = false }
       await db.dictationStats.delete(key)
       await db.mediaCache.where("key").startsWith(mediaKeyPrefix(profile.baseUrl)).delete()
       await db.speechCache.delete(key)
-      await db.hostCache.where("key").startsWith(`${key}\n`).delete()
+      // The answers this device kept under the connection go with it — unless a twin bot on the same
+      // server and key still reads them, since the rows are the connection's rather than the bot's.
+      await forgetHostCache(key, id)
       // The pages it answered go with it, unless a twin on the same connection is still here.
       await forgetCanvases(key, id)
       // Its requests go with it: every row that names this bot, including the ones a twin on the same

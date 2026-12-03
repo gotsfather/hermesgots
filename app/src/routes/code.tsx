@@ -18,17 +18,20 @@ import { SearchField } from "@/components/search-field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { projectKey, useCloseReports, useProjectSessions, useSessionFollowUps } from "@/lib/code"
+import { CODE_PATH } from "@/lib/chat-layout"
+import { useCloseReports, useProjectSessions, useSessionFollowUps } from "@/lib/code"
 import { connectionKey } from "@/lib/connection"
-import { type Conversation, type Profile } from "@/lib/db"
+import { saveChatFilter, type Conversation, type Profile } from "@/lib/db"
 import { useDraft } from "@/lib/drafts"
 import { formatWhen } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
 import { useXLarge } from "@/lib/media"
+import { useChatFilter } from "@/lib/use-chat-filter"
 import { useAnyChange } from "@/lib/live"
 import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
-import { readProjects, useAllProjects } from "@/lib/projects"
+import { projectKey, rowsOf } from "@/lib/project-list"
+import { syncProjects, useProjectsCopy } from "@/lib/projects"
 import { quietly } from "@/lib/report"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
@@ -50,7 +53,7 @@ import {
   type SessionState,
 } from "@/lib/session-work"
 import { useReadPoint } from "@/lib/read-point"
-import { closedAs, emptyLine, keeps, type CodeFilter } from "@/lib/code-filter"
+import { closedAs, emptyLine, keeps, type CodeFilter, type CodePill } from "@/lib/code-filter"
 import { filterByFuzzy } from "@/lib/fuzzy"
 import { PAGE_BODY } from "@/lib/layout"
 import { cn } from "@/lib/utils"
@@ -111,11 +114,11 @@ interface Row extends SessionClaim {
 }
 
 /** The pills before the projects', in the order the bar draws them. */
-const FILTERS: readonly { filter: "all" | "afk" | "resolved" | "discarded"; label: string }[] = [
-  { filter: "all", label: "All" },
-  { filter: "afk", label: "AFK" },
-  { filter: "resolved", label: "Resolved" },
-  { filter: "discarded", label: "Discarded" },
+const FILTERS: readonly { key: CodePill; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "afk", label: "AFK" },
+  { key: "resolved", label: "Resolved" },
+  { key: "discarded", label: "Discarded" },
 ]
 
 /**
@@ -131,13 +134,17 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   const subagents = useLiveSubagents()
   const wakes = useLiveWaking()
   const waits = useWaiting()
-  const lists = useAllProjects()
   const changes = useAnyChange("projects")
   const readPoint = useReadPoint()
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
   const wide = useXLarge()
-  const [filter, setFilter] = useState<CodeFilter>("all")
+  // The pill this device keeps for this list, read against the four pills it draws, and the project
+  // chip pressed beside it: a chip narrows the band for this visit alone and writes nothing, so the
+  // next open is on the kept pill (G6).
+  const pill = useChatFilter(CODE_PATH, FILTERS)
+  const [chip, setChip] = useState<string>()
+  const filter: CodeFilter = chip === undefined ? pill : { project: chip }
 
   const sessions = listed?.sessions
   const profiles = listed?.profiles
@@ -179,28 +186,32 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
     return unique
   }, [profiles])
   // The servers, not the bots: their rows change far more often than which server they're on.
-  const toRead = JSON.stringify(
-    [...servers.values()].map(({ baseUrl, apiKey }) => ({ baseUrl, apiKey })),
+  const serverList = useMemo(
+    () => [...servers.values()].map(({ baseUrl, apiKey }) => ({ baseUrl, apiKey })),
+    [servers],
   )
+  const toRead = JSON.stringify(serverList)
+  // What this device kept, read before a host answers, so a cold open has its chips.
+  const lists = useProjectsCopy(serverList)
   // Read as the screen opens, when a server says its projects changed, and as the page comes back to
   // the foreground: a server that isn't streaming has no other way to say a project moved.
   usePoll(
     () => {
-      for (const server of JSON.parse(toRead) as { baseUrl: string; apiKey: string }[])
-        readProjects(server).catch(quietly("Reading projects"))
+      void syncProjects(JSON.parse(toRead))
     },
     false,
     [toRead, changes],
   )
 
+  // One composition of rows for this list's chips and the Projects list itself, so two bots over one
+  // connection cannot be named by one screen and not the other.
   const projects = useMemo(() => {
     const byKey = new Map<string, { profile: Profile; project: HermesProject }>()
-    for (const [key, profile] of servers)
-      for (const project of lists.get(key) ?? [])
-        if (project.status === "ready")
-          byKey.set(projectKey(profile, project.id), { profile, project })
+    for (const row of rowsOf([...(profiles?.values() ?? [])], lists))
+      if (row.project.status === "ready")
+        byKey.set(row.key, { profile: row.profile, project: row.project })
     return byKey
-  }, [servers, lists])
+  }, [profiles, lists])
 
   const serverWaits = (c: Conversation) => Boolean(waits[c.hermesSessionId])
   const rows: Row[] = (sessions ?? []).flatMap((c) => {
@@ -286,8 +297,15 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
               )}
               {showChips && (
                 <ChipRow label="Filter sessions">
-                  {FILTERS.map(({ filter: one, label }) => (
-                    <Chip key={one} active={filter === one} onClick={() => setFilter(one)}>
+                  {FILTERS.map(({ key: one, label }) => (
+                    <Chip
+                      key={one}
+                      active={filter === one}
+                      onClick={() => {
+                        setChip(undefined)
+                        void saveChatFilter(CODE_PATH, one).catch(quietly("Saving the filter"))
+                      }}
+                    >
                       {label}
                     </Chip>
                   ))}
@@ -297,7 +315,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
                       <Chip
                         key={key}
                         active={active}
-                        onClick={() => setFilter(active ? "all" : { project: key })}
+                        onClick={() => setChip(active ? undefined : key)}
                       >
                         {project.name}
                       </Chip>
@@ -332,7 +350,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
                 className="h-11 rounded-full"
                 onClick={() => {
                   setQuery("")
-                  setFilter("all")
+                  setChip(undefined)
                 }}
               >
                 Show all

@@ -10,7 +10,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { NewSessionScreen } from "@/components/new-session-screen"
-import { projectKey } from "@/lib/code"
+import { projectKey } from "@/lib/project-list"
 import { projectRecordKey, reposRecordKey } from "@/lib/code-choice"
 import { db, type Conversation } from "@/lib/db"
 import {
