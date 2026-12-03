@@ -7,8 +7,11 @@
  * not one of them: in `tools/browser_vault_tool.py` it is the word for any prompt nobody could
  * answer — a login to save, a one-time code, an unlock on a surface that prompts — and names which
  * only in its sentence, while an API server turn that needs an unlock is told `unlock_unavailable`
- * before any prompt is tried. Import-free but for the envelope reader,
- * so `scripts/test-vault-unlock.mjs` runs it as a pure rule.
+ * before any prompt is tried. A listing writes `locked` after `items`, so the stream's 500-character
+ * preview of a listing with any items is usually cut before it: the preview is read for the start
+ * of a `locked` list it reached, and otherwise the card waits for the transcript's whole result,
+ * which every chat reads at the turn's end. Import-free but for the envelope reader, so
+ * `scripts/test-vault-unlock.mjs` runs it as a pure rule.
  */
 import { readEnvelope } from "./json-envelope.ts"
 
@@ -27,11 +30,16 @@ export interface VaultSource {
 
 export function asksForUnlock(tool: { tool: string; result?: string }): boolean {
   if (tool.tool !== VAULT_TOOL || !tool.result) return false
-  const fields = readEnvelope(tool.result)?.fields
-  if (!fields) return false
+  const envelope = readEnvelope(tool.result)
+  if (!envelope) return false
+  const { fields, cut } = envelope
   if (typeof fields.error_type === "string") return LOCKED_WORDS.has(fields.error_type)
-  return Array.isArray(fields.locked) && fields.locked.length > 0
+  if (Array.isArray(fields.locked)) return fields.locked.length > 0
+  return cut && fields.success === true && LOCKED_LIST.test(tool.result)
 }
+
+/** The opening of a non-empty `locked` list, which a cut preview may reach without finishing. */
+const LOCKED_LIST = /"locked"\s*:\s*\[\s*\{/
 
 /** The host's sources, read field by field so a row it can't vouch for is no row. */
 export function vaultSources(body: unknown): VaultSource[] {

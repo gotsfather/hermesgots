@@ -29,7 +29,37 @@ test("a listing that names a locked manager asks for it too", () => {
   assert.equal(asksForUnlock(call({ success: true, items: [], locked: [] })), false)
 })
 
-test("a result cut short by the stream's preview is still read", () => {
+// A listing as Hermes writes it (`browser_vault_list`): `items` first, `locked` after them.
+const listing = (count) =>
+  JSON.stringify({
+    success: true,
+    items: Array.from({ length: count }, (_, n) => ({
+      handle: `vault:bitwarden:item-${n}`,
+      kind: "login",
+      title: `Login ${n}`,
+      origins: [`https://site-${n}.example.com`],
+      identifier: `user${n}@example.com`,
+      identifier_type: "email",
+    })),
+    locked: [{ backend: "bitwarden", display_name: "Bitwarden", reason: "locked" }],
+  })
+
+test("a listing cut before its locked list waits for the whole result", () => {
+  const whole = listing(6)
+  assert.ok(whole.length > 1000)
+  assert.equal(asksForUnlock({ tool: "browser_vault", result: whole }), true)
+  assert.equal(asksForUnlock({ tool: "browser_vault", result: whole.slice(0, 500) }), false)
+})
+
+test("a listing cut inside its locked list is read", () => {
+  const whole = listing(1)
+  const at = whole.indexOf('"locked"')
+  assert.equal(asksForUnlock({ tool: "browser_vault", result: whole.slice(0, at + 20) }), true)
+  const empty = JSON.stringify({ success: true, items: [{ title: "x".repeat(600) }], locked: [] })
+  assert.equal(asksForUnlock({ tool: "browser_vault", result: empty.slice(0, 500) }), false)
+})
+
+test("an error cut short by the stream's preview is still read", () => {
   const whole = JSON.stringify({
     success: false,
     error_type: "unlock_unavailable",

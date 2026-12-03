@@ -142,6 +142,7 @@ type Read =
 type View = { icon: LucideIcon; title: string; body?: string; rows?: true }
 
 const LOCKED = "Password manager locked"
+const NONE_ON = "This bot has no password manager turned on."
 const UNLOCKED = "Password manager unlocked"
 
 function viewOf(
@@ -168,7 +169,7 @@ function viewOf(
           title: UNLOCKED,
           body: `${listed(open)} ${open.length === 1 ? "is" : "are"} already unlocked.`,
         }
-      : { icon: LockIcon, title: LOCKED, body: "This bot has no password manager turned on." }
+      : { icon: LockIcon, title: "No password manager turned on", body: NONE_ON }
   }
   const state = (name: string) => read.sources.find((s) => s.name === name)
   if (asked.every((name) => state(name)?.unlocked))
