@@ -616,29 +616,30 @@ function CanvasHead({
           "Canvas"
         )
       }
+      // While the host is away the line is the away sentence and nothing else: no bot name, no
+      // version, no reading mark (G5). The span that carries it is the one a reader's live region
+      // and the tests both find, so it stays the same element either way.
       subtitle={
-        <>
-          {profile && <span className="truncate">{profile.name}</span>}
-          {/* The first version is what makes there be a page, so it is also what the line can name. */}
-          {hasVersion(canvas) ? (
-            <>
-              <span aria-hidden>·</span>
-              <span className="shrink-0">v{canvas?.version}</span>
-            </>
-          ) : null}
-          {/* A read over a page this device's copy already drew is no reason to say the canvas is
-              loading: it is a quiet mark in the line, shown only once the read has been out long
-              enough to mean it. */}
-          {marked ? <ReadingMark /> : null}
-          {awayWords ? (
-            <>
-              <span aria-hidden>·</span>
-              <span role="status" data-canvas-offline className="shrink-0">
-                {awayWords}
-              </span>
-            </>
-          ) : null}
-        </>
+        awayWords ? (
+          <span role="status" data-canvas-offline className="min-w-0 truncate">
+            {awayWords}
+          </span>
+        ) : (
+          <>
+            {profile && <span className="truncate">{profile.name}</span>}
+            {/* The first version is what makes there be a page, so it is also what the line can name. */}
+            {hasVersion(canvas) ? (
+              <>
+                <span aria-hidden>·</span>
+                <span className="shrink-0">v{canvas?.version}</span>
+              </>
+            ) : null}
+            {/* A read over a page this device's copy already drew is no reason to say the canvas is
+                loading: it is a quiet mark in the line, shown only once the read has been out long
+                enough to mean it. */}
+            {marked ? <ReadingMark /> : null}
+          </>
+        )
       }
       heading
       actions={actions}

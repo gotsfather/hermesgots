@@ -228,12 +228,12 @@ function hostDown() {
   }
 }
 
-test("a host that isn't answering is the header's word, and the composer stays", async () => {
+test("a host that can't be reached is the header's word, and the composer stays", async () => {
   await onChatNext("c-away")
   const up = hostDown()
   try {
     await mount(chatScreen("c-away"), async () => {
-      await until(() => headerLine() === "This host isn't answering", "the header to name the host")
+      await until(() => headerLine() === "Host unreachable", "the header to name the host")
       assert.ok(find('textarea[aria-label="Message"]'), "the composer is still drawn")
       assert.ok(missing("[data-chat-next] [data-away]"), "and no notice in the thread")
       assert.ok(missing('[data-chat-next] [role="alert"]'), "nor a banner about the host")
@@ -253,12 +253,12 @@ test("the away words go on their own once the host answers, with no reopen to fo
   const up = hostDown()
   try {
     await mount(chatScreen("c-back"), async () => {
-      await until(() => headerLine() === "This host isn't answering", "the header to name the host")
+      await until(() => headerLine() === "Host unreachable", "the header to name the host")
       up()
       // No nudge here: the page's own next read takes the words back. This harness has no stream
       // open, so `test-away.mjs` is what pins the five-minute branch behind one.
       await until(
-        () => headerLine() !== "This host isn't answering",
+        () => headerLine() !== "Host unreachable",
         "the header to stop naming a host that has answered",
       )
     })
@@ -295,7 +295,7 @@ async function whileAwayFollowing(
     try {
       // The run keeps streaming; a read the page makes anyway is the one that goes away.
       await act(async () => void document.dispatchEvent(new Event("visibilitychange")))
-      await until(() => headerLine() === "This host isn't answering", "the header to name the host")
+      await until(() => headerLine() === "Host unreachable", "the header to name the host")
       await run(host, up)
     } finally {
       up()
@@ -307,7 +307,7 @@ test("a run's own events take the away words back while the transcript read stil
   await whileAwayFollowing("c-run-events", async (host) => {
     host.latest.run!.say("Here.")
     await until(
-      () => headerLine() !== "This host isn't answering",
+      () => headerLine() !== "Host unreachable",
       "the run's own event to take the words back, with the transcript read still failing",
     )
   })
@@ -318,7 +318,7 @@ test("an away page still reads the transcript while it follows a run that says n
     // The host answers again and the run stays silent, so only a read can say the host is back.
     restore()
     await until(
-      () => headerLine() !== "This host isn't answering",
+      () => headerLine() !== "Host unreachable",
       "the page to read the transcript while it follows a silent run",
     )
   })

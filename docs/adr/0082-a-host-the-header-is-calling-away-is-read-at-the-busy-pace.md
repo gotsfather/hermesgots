@@ -1,6 +1,6 @@
 # A host the header is calling away is read at the busy pace
 
-A chat left saying "This host isn't answering" over a host that had answered seconds earlier. The
+A chat left saying "Host unreachable" over a host that had answered seconds earlier. The
 report: opening a code session says it, and opening the session two or three times clears it. The
 reopen is the diagnosis — it is the only thing in the app that forces the read.
 
@@ -74,7 +74,7 @@ that is a sweep of its own, recorded in `fixes.md`.
 - **Reading again on the stream's own word.** Rejected: the stream has nothing to say about a session
   that has not moved, which is the case the report comes from.
 - **Waiting for the device's `online` event alone.** Rejected: the host can be away with the device's
-  network perfectly fine, which is the whole state the header's "isn't answering" names.
+  network perfectly fine, which is the whole state the header's "Host unreachable" names.
 - **Stopping the periodic read while away.** Rejected when away was designed, and still: the header
   could never clear itself.
 

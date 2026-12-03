@@ -594,9 +594,9 @@ test(
       await until(() => Boolean(composerField()), "the edit screen to draw")
       for (const part of parts) await press("the edit screen's", part)
     })
-    // A host this device can't reach says so in the line. The record is read first, so the header has
-    // a title for the name to be compared against — and the line is longest in this state, so it is
-    // the one to press as well.
+    // A host this device can't reach says so in the line, and says nothing else there. The record is
+    // read first, so the header has a title for the name to be compared against — and the line is a
+    // short one that a thumb can still press, which is what opens the options.
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(find("[data-canvas-options-open]")), "the record to land")
     })
@@ -604,11 +604,16 @@ test(
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(
         () => Boolean(find("[data-canvas-offline]")),
-        "the header to say its bot isn't answering",
+        "the header to say its bot can't be reached",
       )
       const away = wordsOf(find("[data-canvas-offline]"))
       const control = find("[data-canvas-options-open]")
-      assert.equal(away, awayLine(true, true), "the line says the host isn't answering")
+      assert.equal(away, awayLine(true, true), "the line says the host is unreachable")
+      assert.equal(
+        wordsOf(find('[data-slot="header-line"]')),
+        away,
+        "and the line is the away sentence alone: no bot name, no version, no reading mark",
+      )
       saysTitleAlone(control, CANVAS.title)
       assert.equal(
         wordsOf(control).includes(away),
@@ -957,7 +962,7 @@ test(
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
         await until(
-          () => /isn't answering/.test(find("header")?.textContent ?? ""),
+          () => /Host unreachable/.test(find("header")?.textContent ?? ""),
           "the header's away words",
         )
         assert.doesNotMatch(
@@ -1586,7 +1591,7 @@ test(
     serveCanvases({ version: 3, undos: 0, failList: true })
     await drawCanvas(["/canvas/c2/edit"], async () => {
       await until(() => Boolean(find("[data-canvas-offline]")), "the header to say its bot is away")
-      assert.match(find("[data-canvas-offline]")!.textContent ?? "", /isn't answering/)
+      assert.equal(find("[data-canvas-offline]")!.textContent, awayLine(true, true))
     })
     // Leave the host answering for the rest of the file, which opens c2 on its own page.
     serveCanvases({ version: 3, undos: 0 })
@@ -2183,7 +2188,7 @@ test(
     await drawCanvas(["/canvas/c11"], async () => {
       await until(() => /Loading…/.test(text()), "the loading sentence")
       assert.ok(
-        !/isn't answering/.test(text()),
+        !/Host unreachable|You're offline/.test(text()),
         "and never that its bot is away, since nothing was asked of it",
       )
       assert.ok(!/This canvas is gone/.test(text()), "nor that the canvas is gone")

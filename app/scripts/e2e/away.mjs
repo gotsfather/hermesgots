@@ -1,8 +1,11 @@
-import { assert, flow, mock, openChatNext, pass } from "./lib.mjs"
+import { assert, botHost, flow, mock, openChatNext, pass } from "./lib.mjs"
 
 async function body({ page, seed, send, shot, until }) {
   await openChatNext({ page, seed }, { id: "e2e-away", title: "Away" })
-  const host = new URL(mock).origin
+  // The bot's host as the app calls it: a `.test` name that `flow` answers with the mock, so the
+  // block has to stand in front of that name rather than in front of the mock's own address — a
+  // route that rewrote the address has already been past its own handler by the time it lands.
+  const host = botHost
   const thread = page.locator('[aria-label="Messages"]')
   const header = () =>
     page.evaluate(
@@ -20,9 +23,9 @@ async function body({ page, seed, send, shot, until }) {
   await page.route(`${host}/**`, (route) => route.abort("failed"))
   await nudge()
   await until(
-    async () => (await header()) === "This host isn't answering",
+    async () => (await header()) === "Host unreachable",
     20_000,
-    "the header to say the host isn't answering",
+    "the header to name an unreachable host",
   )
   assert.equal(
     await thread.getByText("Can't reach this host right now.").count(),
@@ -44,7 +47,7 @@ async function body({ page, seed, send, shot, until }) {
   await page.evaluate(() => window.dispatchEvent(new Event("online")))
   await nudge()
   await until(
-    async () => (await header()) === "This host isn't answering",
+    async () => (await header()) === "Host unreachable",
     20_000,
     "the header to name the host again",
   )
@@ -57,8 +60,10 @@ async function body({ page, seed, send, shot, until }) {
   // the away state with it.
   await page.route(`${host}/**`, (route) => {
     const request = route.request()
-    if (request.method() === "POST" && /\/v1\/runs$/.test(request.url()))
-      return route.continue()
+    if (request.method() === "POST" && /\/v1\/runs$/.test(request.url())) {
+      const url = new URL(request.url())
+      return route.continue({ url: `${mock}${url.pathname}${url.search}` })
+    }
     return route.abort("failed")
   })
   const started = Date.now()
@@ -128,9 +133,9 @@ async function body({ page, seed, send, shot, until }) {
   await page.route(`${host}/**`, (route) => route.abort("failed"))
   await nudge()
   await until(
-    async () => (await header()) === "This host isn't answering",
+    async () => (await header()) === "Host unreachable",
     20_000,
-    "the header to say the host is away again",
+    "the header to name the host away again",
   )
   await send("and this one is taken back")
   await unsent("and this one is taken back").waitFor({ timeout: 10_000 })
