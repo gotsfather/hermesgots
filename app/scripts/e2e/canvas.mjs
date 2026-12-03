@@ -603,8 +603,21 @@ await flow(
     await settled(page)
     const canvasHead = await headGap()
     // A chat in a project draws the code session's head: a seeded one is read as unread rather than
-    // unstarted, so its title and its line are drawn with no turn behind them.
-    await seed([{ id: "gap-session", title: "A session in a project", projectId: "p_1a2b3c4d" }])
+    // unstarted, so its title and the repositories it names are drawn with no turn behind them. A
+    // session names its repositories and nothing else on that line (ADR 0196), so the one it works in
+    // is seeded with it — without one there is no line to compare against.
+    await seed([
+      {
+        id: "gap-session",
+        title: "A session in a project",
+        projectId: "p_1a2b3c4d",
+        worktree: {
+          branch: "hermes/gap-session",
+          instructions: "",
+          repos: [{ name: "mock-user/gots", branch: "hermes/gap-session" }],
+        },
+      },
+    ])
     await page.goto(`${app}/c/gap-session`)
     await until(
       async () =>
