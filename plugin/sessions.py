@@ -493,14 +493,16 @@ def ensure(
     project_roots = _git_folders(project)
     if not project_roots:
         raise ValueError("This project has no git repository.")
-    # A list is checked against the project even on a later call, so a bad choice is refused the
-    # same way everywhere; only a first call is narrowed by it.
-    picked = _narrowed(project_roots, chosen) if chosen is not None else None
+    # The list is the start's: it narrows the first call, and a call after the record is answered by
+    # the record alone. A list arriving late — a device that kept it, a session whose row the app no
+    # longer holds — is neither checked nor obeyed, so it can neither refuse nor widen the set.
+    picked = _narrowed(project_roots, chosen) if chosen is not None and not record else None
+    known_roots = set(project_roots)
     if record:
         roots = [
             repo["repo_root"]
             for repo in record.get("repos", [])
-            if repo["repo_root"] in set(project_roots)
+            if repo["repo_root"] in known_roots
         ]
     else:
         roots = picked if picked is not None else project_roots

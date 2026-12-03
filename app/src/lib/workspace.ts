@@ -48,7 +48,6 @@ import { tell } from "@/lib/tell"
 export { sessionState, type SessionState }
 
 /** What a session's first workspace call asks for, from the pure rule in `src/lib/session-start.ts`. */
-export { startReposOf }
 
 /**
  * A project session's workspace: the worktrees the Gots plugin made for it on the Hermes host

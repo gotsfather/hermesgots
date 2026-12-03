@@ -124,6 +124,22 @@ class WorkspaceReposTest(unittest.TestCase):
         self.assertIsNone(sessions.read(self.db, "gots-1"))
         self.assertEqual(self.made, [])
 
+    def test_a_later_list_naming_an_unknown_folder_is_inert(self) -> None:
+        # The app keeps asking with its own copy of the set on every turn; a copy that names a folder
+        # this project never had must not refuse a turn the record has already answered. Only a first
+        # call is checked, because only a first call is the one that decides.
+        self.ensure("gots-1", repos=[self.app.path])
+        made = list(self.made)
+        elsewhere = str(self.home / "elsewhere")
+        (self.home / "elsewhere" / ".git").mkdir(parents=True)
+        record = self.ensure("gots-1", repos=[self.app.path, elsewhere])
+        self.assertEqual(
+            [repo["repo_root"] for repo in record["repos"]],
+            [str(self.app.path)],
+            "the record's set stands",
+        )
+        self.assertEqual(self.made, made, "and no tree was made for the unknown folder")
+
     def test_an_empty_list_is_refused(self) -> None:
         with self.assertRaises(ValueError) as raised:
             self.ensure("gots-1", repos=[])

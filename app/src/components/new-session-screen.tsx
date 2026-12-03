@@ -109,9 +109,20 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
       })
     : undefined
   // A project chip's filter wins over the remembered one: it is the reader's stated intent, and the
-  // memory is only where they left off.
-  const openingKey =
-    carriedBot && carried ? carried : bot && lastProject ? projectKey(bot, lastProject) : undefined
+  // memory is only where they left off. Carried is still a pick the screen has to be able to honour —
+  // a chip keeps a project that is archived, or one still adding a repository, while an open session
+  // of it is listed — so a project that cannot start one is no opening pick either.
+  const carriedUsable =
+    carriedBot && carried && projects
+      ? projects.find(
+          (one) => projectKey(carriedBot, one.id) === carried && startBlocked(one) === undefined,
+        )
+      : undefined
+  const openingKey = carriedUsable
+    ? carried
+    : bot && lastProject
+      ? projectKey(bot, lastProject)
+      : undefined
   const project = chosenKey === undefined ? openingKey : (chosenKey ?? undefined)
   // A new session gives its id without a fade: there is no session it left behind.
   useLayoutEffect(() => {

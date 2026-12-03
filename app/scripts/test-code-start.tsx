@@ -63,12 +63,15 @@ const ATLAS = {
   folders: [{ ...folder("atlas"), is_primary: true }],
 }
 
+/** A project a chip keeps because a session of it is open, though it can take no new one. */
+const OLD = { ...MAZE, id: "p_old", name: "Old", archived: true }
+
 /** The bot's host, answering its projects where the sheet reads them and nothing else. */
 function serve() {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith("/plugins/gots/projects"))
-      return json({ object: "gots.projects", projects: [MAZE, ATLAS] })
+      return json({ object: "gots.projects", projects: [MAZE, ATLAS, OLD] })
     return json({})
   }) as typeof fetch
 }
@@ -282,6 +285,22 @@ test("a project carried on the route wins over the remembered one", async () => 
     )
     await until(async () => rows().length === 1, "its repositories")
     assert.deepEqual(rows().map(wordsOf), ["mock-user/atlas"], "not the remembered project's")
+  })
+})
+
+test("a carried project that cannot take a session opens on nothing", async () => {
+  await seeded()
+  // An archived project is still a chip while a session of it is open, and the chip carries it here
+  // as if the reader had filtered to it. It must not open as one to start in: the send would write a
+  // session the host refuses on every turn, with every repository chosen and no line saying why.
+  await mount(screen({ project: projectKey(bot, "p_old") }), async () => {
+    await until(() => Boolean(pill()), "the project pill")
+    assert.equal(pill()?.getAttribute("aria-label"), "Project", "the pill names no project")
+    assert.equal(rows().length, 0, "and no repository stands under the face")
+    const field = composerField()
+    assert.ok(field, "the composer")
+    await type(field, "Fix the flaky test")
+    assert.ok(sendButton()?.hasAttribute("disabled"), "and there is nothing to send")
   })
 })
 
