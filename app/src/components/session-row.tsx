@@ -43,7 +43,6 @@ function StateIcon({ state }: { state: SessionState }) {
 /** The repos a session works in that were removed from its project, which makes it read-only. */
 function removedRepos(c: Conversation, project: HermesProject | undefined) {
   if (project?.status !== "ready") return []
-  // Named as the plugin names a folder: by GitHub origin, else by label, else by the folder's name.
   const current = new Set(project.folders.filter((f) => f.git).map(folderName))
   return (c.worktree?.repos ?? []).map((r) => r.name).filter((name) => !current.has(name))
 }
@@ -64,7 +63,7 @@ export function SessionItem({
   showProject: boolean
   pane?: FeaturePane
   now: number
-  /** Why the server says the session waits on the user, if it does. */
+  /** The row's wait's reason, as its claim carries it: set only while that claim waits. */
   waiting?: WaitingReason
   /**
    * The item's read point: newer activity dots the row, and one read nowhere
@@ -76,9 +75,7 @@ export function SessionItem({
   const activity = lastActivityAt(session)
   const removed = removedRepos(session, project)
   const draft = useDraft(session.id)
-  // The line says why the row waits only while its claim is a wait: a run the host reports as
-  // working has moved past whatever a poll said before it started.
-  const wait = state === "waiting" && waiting ? reasonText(waiting) : undefined
+  const wait = waiting ? reasonText(waiting) : undefined
   const detail = removed.length
     ? `${names.format(removed)} removed`
     : (wait ?? session.worktree?.branch ?? draft)

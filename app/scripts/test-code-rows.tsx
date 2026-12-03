@@ -157,7 +157,9 @@ test("the glyph says why: alert, pull request arrow, spinner, code, check, archi
   }
 })
 
-test("the second line says why the row waits only while the row waits", async () => {
+test("the second line says the wait's reason the row carries", async () => {
+  // Which rows are handed a reason is the composer's rule (`useSessionRows`, held by
+  // `test-code-list.tsx`); the row says what it is given.
   const plan: WaitingReason = { kind: "plan" }
   await drawRow(conversation("wait-plan", { planPending: true }), {
     waiting: plan,
@@ -166,17 +168,6 @@ test("the second line says why the row waits only while the row waits", async ()
         document.body.textContent ?? "",
         /Plan ready for review/,
         "nothing runs, so the plan is what waits",
-      )
-    },
-  })
-  await drawRow(conversation("runs-plan", { planPending: true }), {
-    live: "running",
-    waiting: plan,
-    body: async () => {
-      assert.doesNotMatch(
-        document.body.textContent ?? "",
-        /Plan ready for review/,
-        "the run the host reports has moved past the plan a poll still carries",
       )
     },
   })
@@ -272,9 +263,6 @@ test("a pin write moves the sync clock and leaves the row's time alone", async (
 })
 
 test("a folder labelled apart from its path is not a repo the session lost", async () => {
-  // The plugin names a session's repo by the folder's GitHub origin, else by its label, else by the
-  // folder's own name — one rule (`folderName`). A folder whose path ends in something else than its
-  // label read as a removed repo when the row hand-rolled the naming.
   const project: HermesProject = {
     id: "p_labelled",
     name: "Maze",

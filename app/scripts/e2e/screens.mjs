@@ -104,10 +104,6 @@ for (const width of [390, 1024]) {
         await page.getByText("Smart Home", { exact: true }).first().waitFor({ timeout: 15_000 })
         await shot("projects")
 
-        // The New project sheet as one bot draws it — no cards, and the repository list a box that
-        // hugs its rows: 16rem on a phone, and from 1024px, where the sheet is a side drawer, the
-        // rows' own height under a ceiling of the room the fields leave. The list inside fills the
-        // box, so no dead space stands between the last row and the border.
         await page.getByRole("button", { name: "New project" }).first().click()
         await page
           .locator('[role="dialog"] [data-slot="scroll-frame-list"] li button')
@@ -134,8 +130,6 @@ for (const width of [390, 1024]) {
           await shot("new-project-list-end")
         } else {
           const create = await rectOf(page, '[role="dialog"] button[type="submit"]')
-          // The box is the rows' height, and the list is all of it: a stretched frame would hold
-          // the drawer's whole height with the bar spanning only the rows, which is what shipped.
           assert.ok(
             Math.abs(scroller.height - (frame.height - 2)) <= 1,
             `the list fills its frame, with no dead space inside the border at ${look} (${Math.round(scroller.height)}px in ${Math.round(frame.height)}px)`,
@@ -180,7 +174,6 @@ for (const width of [390, 1024]) {
         await settled(page)
         await shot("new-project")
 
-        // G1: a sideways strip on a phone, a grid from the tablet step up.
         const cards = await cardStrip(page)
         assert.equal(cards.cards, 5, `a card per bot at ${look}`)
         if (width === 390) {
@@ -288,8 +281,6 @@ for (const width of [390, 1024]) {
         await settled(page)
         await shot("project")
 
-        // G5: the header has no repository pills, and its line still names the bot and how many
-        // repositories the project holds — the fact the chips used to carry one by one.
         const banner = page
           .locator("header")
           .filter({ has: page.locator('[data-slot="header-title"]', { hasText: "Gots" }) })
@@ -306,9 +297,6 @@ for (const width of [390, 1024]) {
           `the line under the title still names the bot and its repositories at ${look}`,
         )
 
-        // G6, G8: the strip meets the reading column's edges — the screen's on a phone, the column's
-        // own where a single pane leaves margins outside — with each panel's rows standing its
-        // gutter inside, and Sessions first.
         const strip = await stripBoxes(page)
         assert.equal(strip.active, "Sessions", `a project opens on its sessions at ${look}`)
         const span =
@@ -338,10 +326,6 @@ for (const width of [390, 1024]) {
           )
         }
 
-        // G3: the Edit sheet's picker is the same frame, opened on the project that holds no
-        // repositories — so its list holds all five of the account's and overflows, which is what
-        // draws the bar at the frame's corner. The sheet's own scroll is taken to the list first:
-        // below the fields, it starts out of sight.
         await page.goto(`${app}/projects/${profileId}/p_3a4b5c6d`)
         await page.locator("[data-chat-settings-open]").waitFor({ timeout: 15_000 })
         await page.locator("[data-chat-settings-open]").click()
@@ -386,8 +370,6 @@ for (const width of [390, 1024]) {
           "the Edit sheet to close",
         )
 
-        // G6: with the sidebar a rail at 1024px the list stands beside the project, and the strip
-        // meets the item pane's column — never the lane, and never the margins outside the column.
         if (width === 1024) {
           await page.evaluate(
             async () => (await import("/src/lib/db.ts")).saveSettings({ sidebarCollapsed: true }),
@@ -446,7 +428,6 @@ for (const width of [390, 1024]) {
         await page.waitForURL(`**/b/${profileId}/routines`, { timeout: 15_000 })
         await page.getByText("Inbox triage").first().waitFor({ timeout: 15_000 })
         await shot("routines")
-        // Back to the front door: the session below is drawn beside Code's list, as every chat is.
         await page.evaluate(async () => {
           const { saveSettings } = await import("/src/lib/db.ts")
           await saveSettings({ botChatV1: false })

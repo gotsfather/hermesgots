@@ -41,6 +41,7 @@ import {
   deleteConversation,
   prKey,
   type Conversation,
+  type Profile,
   type PullRequestRef,
 } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
@@ -83,6 +84,41 @@ export function ProjectPage() {
   // The list hands the project over, so it shows at once; it's read again here regardless.
   const project = fetched ?? (passed?.id === projectId ? passed : undefined)
   useRememberOpened("projects", project ? `${profileId}/${projectId}` : undefined)
+  // The screen below is keyed by the project it stands for: its tab and every sheet's open flag
+  // belong to that project, so a project opened after another starts on Sessions with nothing
+  // inherited from the one before.
+  return (
+    <ProjectView
+      key={projectId}
+      projectId={projectId}
+      profile={profile}
+      server={server}
+      project={project}
+      beside={beside}
+      onLeave={leave}
+    />
+  )
+}
+
+/**
+ * One project's screen — its bar, its strip, its panels and its sheets — rendered keyed by the
+ * project's id (see `ProjectPage`), so every piece of state below is that project's own.
+ */
+function ProjectView({
+  projectId,
+  profile,
+  server,
+  project,
+  beside,
+  onLeave,
+}: {
+  projectId: string
+  profile: Profile | undefined
+  server: { baseUrl: string; apiKey: string } | undefined
+  project: HermesProject | undefined
+  beside: boolean
+  onLeave: () => void
+}) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [afkOpen, setAfkOpen] = useState(false)
   const [usageOpen, setUsageOpen] = useState(false)
@@ -111,9 +147,11 @@ export function ProjectPage() {
   })
 
   // This project's sessions, composed where Code composes them: the same rows, the same read
-  // point and the same waiting words, so the panel and Code's list cannot disagree.
-  const sessionRows = useSessionRows(server ? projectKey(server, projectId) : undefined)
-  const sessions = server ? sessionRows.sessions : undefined
+  // point and the same waiting words, so the panel and Code's list cannot disagree. A project
+  // this device cannot name — its bot is gone — reads no rows at all: `null` is the hook's "no
+  // key", where `undefined` would ask for every project on the device.
+  const sessionRows = useSessionRows(server ? projectKey(server, projectId) : null)
+  const sessions = sessionRows.sessions
   useSessionFollowUps(sessions)
   // Each session's title by its worktree's name, so a library file can say which filed it.
   const titles = useMemo(
@@ -158,7 +196,7 @@ export function ProjectPage() {
         await deleteConversation(c.id)
       }
       setDeleting(false)
-      leave()
+      onLeave()
     } finally {
       setBusy(false)
     }
@@ -187,7 +225,7 @@ export function ProjectPage() {
         onTitlePress={ready ? () => setSettingsOpen(true) : undefined}
         subtitle={subtitle}
         showBot={false}
-        leading={beside ? null : <BackButton label="Back to Projects" onClick={leave} />}
+        leading={beside ? null : <BackButton label="Back to Projects" onClick={onLeave} />}
         actions={
           ready && (
             <HeaderMenu label="Project options">
@@ -271,26 +309,27 @@ export function ProjectPage() {
             ))}
           </TabsList>
           <TabsContent value="sessions" className="overflow-y-auto px-4">
-            {sessionRows.rows.length === 0 && (
-              <p className="py-6 text-sm text-muted-foreground">No sessions yet.</p>
-            )}
-            {sessionRows.rows.length > 0 && (
-              // Code's own rows, drawn as Code draws them: the project's name is left off the line,
-              // since every row here is this project's, and each row's link opens its own chat.
-              <ul data-slot="session-rows" className="flex flex-col">
-                {sessionRows.rows.map((row) => (
-                  <li key={row.c.id}>
-                    <SessionItem
-                      row={row}
-                      showProject={false}
-                      now={sessionRows.now}
-                      waiting={row.waiting}
-                      readPoint={sessionRows.readPoint(row.c.id)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
+            {sessions !== undefined &&
+              (sessionRows.rows.length === 0 ? (
+                <p className="py-6 text-sm text-muted-foreground">No sessions yet.</p>
+              ) : (
+                // Code's own rows, drawn as Code draws them: the project's name is left off the
+                // line, since every row here is this project's, and each row's link opens its own
+                // chat.
+                <ul data-slot="session-rows" className="flex flex-col">
+                  {sessionRows.rows.map((row) => (
+                    <li key={row.c.id}>
+                      <SessionItem
+                        row={row}
+                        showProject={false}
+                        now={sessionRows.now}
+                        waiting={row.waiting}
+                        readPoint={sessionRows.readPoint(row.c.id)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ))}
           </TabsContent>
           <TabsContent value="library" className="flex-1 overflow-y-auto">
             {server && (
@@ -342,21 +381,10 @@ export function ProjectPage() {
       )}
 
       {ready && afk && server && (
-        // Keyed by project, since both sheets stand as siblings under one parent: the sheet holds
-        // that project's reading, so another project's must never stand in for it — not for a frame,
-        // and not as a write.
-        <AfkPopup
-          key={projectId}
-          open={afkOpen}
-          onOpenChange={setAfkOpen}
-          config={server}
-          projectId={projectId}
-        />
+        <AfkPopup open={afkOpen} onOpenChange={setAfkOpen} config={server} projectId={projectId} />
       )}
 
       {ready && server && (
-        // Not keyed: the view re-reads on every open, and it is the only one of the two sheets that
-        // is a read of its own project — nothing of it can be left standing for another project.
         <ProjectUsagePopup
           open={usageOpen}
           onOpenChange={setUsageOpen}

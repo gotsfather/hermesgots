@@ -14,10 +14,6 @@ import { cn } from "@/lib/utils"
  * enclosing the dead space a stretched box would leave under them. New Project does this from `lg`,
  * where its sheet is a side drawer; the phone's sheet below it keeps the `max-h-*` that is its size.
  *
- * The padding rides the scroller rather than the frame: it is the list's own room around its rows,
- * it travels with what scrolls, and it is what keeps the bar against the box's edge, where the
- * frame's corner can cut it.
- *
  * The frame wears the radius and clips what it holds, and the scroller inside wears neither, so the
  * bar is cut by the corner rather than painted across it. The clip is here rather than an inset on
  * the bar: the bar is the engine's own — `scrollbar-width: thin`, ADR 0184 — and there is no

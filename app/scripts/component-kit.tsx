@@ -81,6 +81,7 @@ export function projectHost({
   projects = [],
   features = [],
   usage = {},
+  running = {},
   waiting = {},
 }: {
   /** The bot whose address this answers; every host when it is left empty. */
@@ -96,6 +97,8 @@ export function projectHost({
   /** What `GET projects/{id}/usage` answers, in the plugin's own shape; empty is a project that
    * used nothing. */
   usage?: unknown
+  /** What `runs/live` says runs in flight, by Hermes session id, in the plugin's own shape. */
+  running?: Record<string, unknown>
   /** What `runs/live` says waits on the user, by Hermes session id, in the plugin's own shape. */
   waiting?: Record<string, unknown>
 } = {}) {
@@ -128,7 +131,8 @@ export function projectHost({
       })
     if (url.pathname.endsWith("/plugins/gots/projects") && method === "GET")
       return json({ object: "gots.projects", projects })
-    if (url.pathname.endsWith("/plugins/gots/runs/live")) return json({ waiting })
+    if (url.pathname.endsWith("/plugins/gots/runs/live"))
+      return json({ sessions: running, waiting })
     if (url.pathname.endsWith("/usage")) return json(usage)
 
     // The sheet reads nothing a project write answers with, so any project shape will do.

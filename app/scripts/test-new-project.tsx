@@ -73,10 +73,8 @@ test("the host's repositories list under the bot field, and the search narrows t
   await mount(newProject(), async () => {
     await until(() => Boolean(sheet()), "the New project sheet")
 
-    // The Bot field is still there, above the repositories.
     assert.ok(findText('[data-slot="field-label"]', "Bot"), "the sheet keeps the Bot label")
 
-    // The repositories are the ones the host answered with.
     await until(() => repoRows().length === REPOS.length, "the host's repositories")
     const rows = repoRows().map(wordsOf)
     for (const repo of REPOS)
@@ -85,7 +83,6 @@ test("the host's repositories list under the bot field, and the search narrows t
         `the list holds ${repo.fullName}`,
       )
 
-    // The search narrows the list to the repos it matches.
     assert.equal(
       search()?.getAttribute("aria-label"),
       "Search mock-user's repositories",
@@ -97,7 +94,6 @@ test("the host's repositories list under the bot field, and the search narrows t
     await type(search(), "")
     await until(() => repoRows().length === REPOS.length, "every repo again")
 
-    // A press picks the repo: the row says so and a chip carries it.
     await click(repoRows()[0])
     assert.equal(
       repoRows()[0].getAttribute("aria-checked"),
@@ -119,7 +115,6 @@ test("the bot is a radiogroup of cards, one per bot, and a press moves the choic
     assert.ok(Boolean(group), "the bots are drawn as a group")
     assert.equal(group?.getAttribute("aria-label"), "Bot", "named for what it picks")
 
-    // Each card is its bot's face over its name, and every one is a tab stop of its own.
     const drawn = cards()
     for (const [index, name] of ["Alpha", "Beta"].entries()) {
       const card = drawn[index]
@@ -130,12 +125,10 @@ test("the bot is a radiogroup of cards, one per bot, and a press moves the choic
       assert.equal((card as HTMLElement).tabIndex, 0, `${name}'s card is a tab stop`)
     }
 
-    // The form opened on Alpha: its card is checked, and a radio says checked rather than pressed.
     assert.equal(drawn[0].getAttribute("aria-checked"), "true", "the open bot is the checked card")
     assert.equal(drawn[1].getAttribute("aria-checked"), "false", "and the other is not")
     assert.ok(!drawn[0].hasAttribute("aria-pressed"), "a radio never also says pressed")
 
-    // A press picks the other bot, and the first stops being picked.
     await click(drawn[1])
     await until(
       () => cards()[1]?.getAttribute("aria-checked") === "true",
@@ -143,7 +136,6 @@ test("the bot is a radiogroup of cards, one per bot, and a press moves the choic
     )
     assert.equal(cards()[0].getAttribute("aria-checked"), "false", "the one before it unchecked")
 
-    // Nothing of the Select is left in the sheet.
     assert.equal(findAll('[role="combobox"]').length, 0, "no combobox")
     assert.ok(missing('[data-slot="select-trigger"]'), "no Select trigger")
     assert.equal(findAll('[role="option"]').length, 0, "no option list")
@@ -162,14 +154,12 @@ test("a bot switch keeps the name and description and clears the picks", async (
     await click(findText('button[role="checkbox"]', "mock-user/maze"))
     await click(findText('button[role="checkbox"]', "mock-user/engine"))
 
-    // While a repository is held, the sheet says what a switch costs.
     assert.ok(text().includes(SWITCH_LINE), "the sheet says a switch clears the picks")
 
     const readsOn = (botHost: string, part: string) =>
       asked.filter((one) => one.host === botHost && one.path.endsWith(part)).length
     const statusReads = readsOn("new-project.test", "/plugins/gots/github")
 
-    // Another bot's card: the words are the draft's, and only the repositories are the bot's.
     await click(cards()[1])
     await until(() => cards()[1]?.getAttribute("aria-checked") === "true", "the other bot checked")
     await until(

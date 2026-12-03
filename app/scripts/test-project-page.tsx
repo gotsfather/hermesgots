@@ -12,8 +12,10 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
+import { createRoot } from "react-dom/client"
 
-import { MemoryRouter, Route, Routes, useLocation } from "react-router"
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { ProjectPage } from "@/routes/project"
 import { db, type Conversation, type Profile } from "@/lib/db"
@@ -85,13 +87,32 @@ async function standUp(name: string, patch: Partial<HermesProject> = {}) {
   return bot
 }
 
-const at = (bot: Profile) => (
+/**
+ * The page over its own connection, with a way to the project whose id is `to` beside it: the list
+ * beside a project moves from one to another at one address, without the route itself leaving.
+ */
+const at = (bot: Profile, to?: string) => (
   <MemoryRouter initialEntries={[`/projects/${bot.id}/${PROJECT_ID}`]}>
     <Path />
+    {to && <Link to={`/projects/${bot.id}/${to}`}>Open {to}</Link>}
     <Routes>
       <Route path="/projects/:profileId/:projectId" element={<ProjectPage />} />
       <Route path="/projects" element={<p>the projects list</p>} />
       <Route path="/c/:id" element={<LandedChat />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/** The page opened from the list, which hands it the project it already read. */
+const handedOver = (bot: Profile) => (
+  <MemoryRouter
+    initialEntries={[
+      { pathname: `/projects/${bot.id}/${PROJECT_ID}`, state: { project: project() } },
+    ]}
+  >
+    <Path />
+    <Routes>
+      <Route path="/projects/:profileId/:projectId" element={<ProjectPage />} />
     </Routes>
   </MemoryRouter>
 )
@@ -148,8 +169,6 @@ test("the header draws the description and the archived line, and no repository 
     await until(() => text().includes("A maze to solve"), "the project's description")
 
     assert.ok(text().includes("Archived"), "the archived line still stands")
-    // The line under the title still names the bot and its repository, which is what narrowing the
-    // block's guard had to keep.
     const line = wordsOf(find('[data-slot="header-line"]'))
     assert.ok(line.includes("Page bot"), "the line names the bot")
     assert.ok(line.includes(REPO), "and the repository")
@@ -228,15 +247,12 @@ test("the strip keeps no gutter of its own, and every panel carries its own", as
   await mount(at(bot), async () => {
     await until(() => Boolean(find('[data-slot="tabs"]')), "the tab strip")
 
-    // The strip spans the reading column, so its hairline reaches both of the column's edges: any
-    // padding of its own would inset the line the panels' rows are measured against.
     const column = find('[data-slot="tabs"]')
     assert.ok(
       !/(^|\s)(p|px|pl|pr)-/.test(column?.getAttribute("class") ?? ""),
       "the strip carries no gutter of its own, so its hairline spans the reading column",
     )
 
-    // Sessions and Pull requests take `px-4`; Library keeps the `px-3 sm:px-4` its tree draws.
     assert.ok(
       carries(find('[data-slot="tabs-content"]'), "px-4"),
       "the Sessions panel carries the gutter its rows stand inside",
@@ -244,8 +260,6 @@ test("the strip keeps no gutter of its own, and every panel carries its own", as
 
     await click(strip()[1])
     await until(() => text().includes("No files yet."), "the Library panel")
-    // Library's gutter is its tree's, not the panel's: the panel hands the whole column to the tree,
-    // which has drawn `px-3 sm:px-4` since before the strip lost its own.
     const library = find('[data-slot="tabs-content"]')
     assert.ok(
       [...(library?.querySelectorAll("*") ?? [])].some((one) => carries(one, "px-3")),
@@ -263,7 +277,6 @@ test("the strip keeps no gutter of its own, and every panel carries its own", as
 
 test("a project opens on Sessions and lists its own sessions as Code does", async () => {
   const bot = await standUp("rows")
-  // Two sessions of this project's and one of another's, seeded where the case chose them.
   await db.conversations.clear()
   await db.conversations.bulkPut([
     sessionRow({
@@ -294,7 +307,6 @@ test("a project opens on Sessions and lists its own sessions as Code does", asyn
       updatedAt: 20,
     }),
   ])
-  // This device read the second at 25 and its activity has moved since: that is the dot's rule.
   markRead("s-rows-read", 25)
   // The first waits on a plan, as the host's own `runs/live` says.
   projectHost({
@@ -323,7 +335,6 @@ test("a project opens on Sessions and lists its own sessions as Code does", asyn
       "another project's session is not",
     )
 
-    // Each row is Code's own link: the address it opens, the state that says it came from Code.
     assert.equal(
       rowSaying("The one that waits")?.querySelector("a")?.getAttribute("href"),
       "/c/s-rows-wait",
@@ -335,7 +346,6 @@ test("a project opens on Sessions and lists its own sessions as Code does", asyn
       "and the idle row its own",
     )
 
-    // The wait's word is the one Code says, and only a row that waits says it.
     await until(
       () =>
         Boolean(rowSaying("The one that waits")?.textContent?.includes("Plan ready for review")),
@@ -346,8 +356,6 @@ test("a project opens on Sessions and lists its own sessions as Code does", asyn
       "a row that waits on nothing says no reason",
     )
 
-    // The dot is the read point's: the one read here has moved since, and the never-read row has no
-    // point for a dot to measure against.
     assert.ok(
       Boolean(rowSaying("The one read here")?.querySelector("[data-unread]")),
       "activity since the mark dots the row",
@@ -358,7 +366,6 @@ test("a project opens on Sessions and lists its own sessions as Code does", asyn
     )
   })
 
-  // Each row opens its own chat, with Code's state on the press, as Code's own list does.
   for (const id of ["s-rows-wait", "s-rows-read"]) {
     await mount(at(bot), async () => {
       const link = () => find(`[data-slot="session-rows"] a[href="/c/${id}"]`)
@@ -374,11 +381,137 @@ test("a project opens on Sessions and lists its own sessions as Code does", asyn
   }
 })
 
+test("a project opened after another opens on Sessions, with the last one's sheet shut", async () => {
+  const bot = await standUp("identity")
+  const beta = "p_identity_beta"
+  // Beta's own session, and Beta beside the project the page first stands on.
+  await db.conversations.put(
+    sessionRow({
+      id: "s-identity-beta",
+      profileId: bot.id,
+      projectId: beta,
+      title: "Beta's own session",
+      hermesSessionId: "h-identity-beta",
+      createdAt: 10,
+      updatedAt: 20,
+    }),
+  )
+  projectHost({
+    host: "project-page-identity",
+    projects: [project(), project({ id: beta, name: "Beta" })],
+    features: ["afk"],
+  })
+
+  await mount(at(bot, beta), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+    await click(strip()[2])
+    await until(
+      () => wordsOf(activeTab()) === "Pull requests",
+      "Pull requests open on the first project",
+    )
+
+    // A sheet open over the first project, so the next one has one to inherit.
+    await click(optionsButton())
+    await until(() => menuRows().includes("Usage"), "the menu")
+    await click(findText('[role="menuitem"]', "Usage"))
+    await until(() => Boolean(sheet()), "the Usage sheet on the first project")
+
+    await click(findText("a", `Open ${beta}`))
+    await until(() => path() === `/projects/${bot.id}/${beta}`, "the next project's address")
+    assert.equal(wordsOf(activeTab()), "Sessions", "the next project opens on its sessions")
+    await until(() => missing('[role="dialog"]'), "the last project's sheet shut with it", 3_000)
+    await until(() => text().includes("Beta's own session"), "and the next project's own row")
+  })
+})
+
+test("a project whose bot has left the device draws no other bot's sessions", async () => {
+  const bot = await standUp("orphan")
+  // Another bot, with a session in the same project's id: the page has no server of its own to read,
+  // and every server's sessions would answer for it.
+  const other = botProfile("project-page-orphan-other", {
+    id: "bot-orphan-other",
+    name: "Other bot",
+  })
+  await db.profiles.put(other)
+  await db.conversations.put(
+    sessionRow({
+      id: "s-orphan-other",
+      profileId: other.id,
+      projectId: PROJECT_ID,
+      title: "Another bot's session",
+      hermesSessionId: "h-orphan-other",
+      createdAt: 10,
+      updatedAt: 20,
+    }),
+  )
+  await db.profiles.delete(bot.id)
+
+  await mount(at(bot), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+    const panel = () => find('[data-slot="tabs-content"]')?.textContent ?? ""
+    await until(
+      () => panel().includes("No sessions yet.") || panel().includes("Another bot's session"),
+      "the panel's read",
+    )
+    assert.ok(!panel().includes("Another bot's session"), "another bot's session is not drawn here")
+    assert.ok(panel().includes("No sessions yet."), "the panel says the project has none")
+  })
+})
+
+test("the panel never says it has no sessions while its own are being read", async () => {
+  const bot = await standUp("flash")
+  // The list hands the project over, so the strip is drawn before the sessions read answers — the
+  // paint the reader would see an empty line in. Every committed state is read as it lands.
+  const said: string[] = []
+  const watch = new MutationObserver(() => {
+    const words = document.body.textContent ?? ""
+    if (words.includes("No sessions yet.")) said.push(words.slice(-120))
+  })
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+  try {
+    await mount(handedOver(bot), async () => {
+      await until(
+        () => findAll('[data-slot="session-rows"] li').length === 1,
+        "the project's session",
+      )
+    })
+  } finally {
+    watch.disconnect()
+  }
+  assert.deepEqual(
+    said,
+    [],
+    `the panel said it had no sessions ${said.length} time(s) before its read`,
+  )
+})
+
+test("the panel leads with what the reader pinned, as Code does", async () => {
+  const bot = await standUp("pinned")
+  // The pinned one moved last at 20; the unpinned one at 40, so last activity alone would lead it.
+  await db.conversations.update(`s-pinned`, { pinned: true })
+  await db.conversations.put(
+    sessionRow({
+      id: "s-pinned-newer",
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "The newer session",
+      hermesSessionId: "h-pinned-newer",
+      createdAt: 30,
+      updatedAt: 40,
+    }),
+  )
+
+  await mount(at(bot), async () => {
+    await until(() => findAll('[data-slot="session-rows"] li').length === 2, "both sessions")
+    const first = wordsOf(findAll('[data-slot="session-rows"] li')[0])
+    assert.ok(first.includes("A session in the project"), "the pinned session leads")
+  })
+})
+
 test("a project whose bot is missing says it has no sessions rather than drawing nothing", async () => {
   const bot = await standUp("gone")
   // The bot's row is gone — its account was signed out, say — while the sessions it held here are
-  // not. The panel is the list's, so its empty words are decided by the list: the page used to read
-  // the hook's `sessions` instead, which is no read at all without a server, and drew a blank panel.
+  // not.
   await db.profiles.clear()
 
   await mount(at(bot), async () => {

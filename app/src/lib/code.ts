@@ -78,15 +78,17 @@ async function readTail(id: string): Promise<LocalTurn | undefined> {
 
 /**
  * Project sessions across every bot that isn't turned off (or one project's, by its key), newest
- * first, with what this device sees of their turns. Only a reply in flight can carry an approval or
- * question (a finished turn expires them), and it's the newest reply, so each session's messages are
- * read back only as far as that, past any queued after it — and only while its tail can still move
- * (`needsTailRead`).
+ * first, with what this device sees of their turns. `only` is that key; `null` is a screen that
+ * cannot name one — a project whose bot has left the device — and it lists no rows at all, where
+ * leaving it `undefined` asks for every project there is. Only a reply in flight can carry an
+ * approval or question (a finished turn expires them), and it's the newest reply, so each session's
+ * messages are read back only as far as that, past any queued after it — and only while its tail
+ * can still move (`needsTailRead`).
  *
  * `tails` is off for a screen that wants the rows alone: the pane deciding which session to open
  * reads no transcripts, since the list beside it reads those for the rows it draws.
  */
-export function useProjectSessions(only?: string, { tails: readTails = true } = {}) {
+export function useProjectSessions(only?: string | null, { tails: readTails = true } = {}) {
   const listed = useLiveQuery(async (): Promise<Listed> => {
     // Neither read needs the other, and both stand between the screen and its first row.
     const [profiles, conversations] = await Promise.all([
@@ -96,8 +98,10 @@ export function useProjectSessions(only?: string, { tails: readTails = true } = 
     const enabled = new Map(profiles.filter((p) => !p.disabled).map((p) => [p.id, p]))
     const rows = conversations
       .filter((c) => {
+        if (only === null) return false
         const profile = enabled.get(c.profileId)
-        return profile && (!only || projectKey(profile, c.projectId!) === only)
+        if (!profile) return false
+        return !only || projectKey(profile, c.projectId!) === only
       })
       .sort((a, b) => b.updatedAt - a.updatedAt)
     return { rows, profiles: enabled, now: Date.now() }
@@ -141,21 +145,23 @@ export interface SessionRow extends SessionClaim {
   c: Conversation
   project?: HermesProject
   key: string
-  /** The host's own reason the session waits on the user — the row's line while it waits. */
+  /** The host's own reason the session waits on the user — carried only while the claim waits. */
   waiting?: WaitingReason
 }
 
 /**
  * The rows a session list draws: every listed session's claim — its live run, its wait, its
- * subagents and its wakes — under the project it belongs to, so two screens compose one row the
- * same way. `only` narrows the list to one project's key.
+ * subagents and its wakes — under the project it belongs to, in the one order both lists draw
+ * (pinned first, then by last activity), so two screens compose one row the same way. `only`
+ * narrows the list to one project's key; `null` is a key that cannot be named, so there are no
+ * rows.
  *
  * The project map comes with the rows because a row names its project and reads its repositories
  * off it; it is this device's copy, kept fresh here, so a cold open has its names before a host
  * answers. The read point and the host's waiting reason come with them too, so a screen that draws
  * a row needs nothing composed beside this: the row carries the words it says and the dot it wears.
  */
-export function useSessionRows(only?: string) {
+export function useSessionRows(only?: string | null) {
   const listed = useProjectSessions(only)
   const live = useAllLiveRuns()
   const subagents = useLiveSubagents()
@@ -168,8 +174,9 @@ export function useSessionRows(only?: string) {
   const profiles = listed?.profiles
   // One bot per server, by `hostTargets`' rule — and, where the caller names one project, only the
   // server its key stands on: a project's page reads its own project's rows, not every other bot's
-  // list as well.
+  // list as well. A key that cannot be named asks no server at all.
   const targets = useMemo(() => {
+    if (only === null) return []
     const read = [...(profiles?.values() ?? [])].filter((profile) => profile.apiKey)
     const host = only ? projectHost(only) : undefined
     return hostTargets(host ? read.filter((profile) => connectionKey(profile) === host) : read)
@@ -203,38 +210,44 @@ export function useSessionRows(only?: string) {
   }, [profiles, lists])
 
   // One composition per change of what it reads rather than one per render: a screen re-renders for
-  // a search keystroke, and none of these facts moved with it.
-  const rows = useMemo<SessionRow[]>(
-    () =>
-      (sessions ?? []).flatMap((c) => {
-        const profile = profiles?.get(c.profileId)
-        if (!profile) return []
-        const key = projectKey(profile, c.projectId!)
-        const local = listed?.local[c.id]
-        return [
-          {
-            c,
-            key,
-            project: projects.get(key)?.project,
-            // The host's own reason rides the row, so a screen that draws it never indexes the
-            // waiting map a second time.
-            waiting: waits[c.hermesSessionId],
-            ...sessionGroup(
-              c,
-              live[c.hermesSessionId],
-              {
-                ...local,
-                // This device's wait and the host's are one fact: either says the reader is asked.
-                waiting: local?.waiting || Boolean(waits[c.hermesSessionId]),
-              },
-              subagents[c.hermesSessionId],
-              wakes[c.hermesSessionId],
-            ),
-          },
-        ]
-      }),
-    [sessions, profiles, projects, listed?.local, live, subagents, wakes, waits],
-  )
+  // a search keystroke, and none of these facts moved with it. One order too — pinned first, then
+  // the last activity, newest first (ADR 0190) — so Code's list and a project's panel draw the same
+  // order from this one place.
+  const rows = useMemo<SessionRow[]>(() => {
+    const composed = (sessions ?? []).flatMap((c) => {
+      const profile = profiles?.get(c.profileId)
+      if (!profile) return []
+      const key = projectKey(profile, c.projectId!)
+      const local = listed?.local[c.id]
+      const claim = sessionGroup(
+        c,
+        live[c.hermesSessionId],
+        {
+          ...local,
+          // This device's wait and the host's are one fact: either says the reader is asked.
+          waiting: local?.waiting || Boolean(waits[c.hermesSessionId]),
+        },
+        subagents[c.hermesSessionId],
+        wakes[c.hermesSessionId],
+      )
+      return [
+        {
+          c,
+          key,
+          project: projects.get(key)?.project,
+          ...claim,
+          // The host's own reason rides the row only while the claim says it waits, so a screen
+          // that draws it needs no rule of its own about when a reason may be said.
+          waiting: claim.state === "waiting" ? waits[c.hermesSessionId] : undefined,
+        },
+      ]
+    })
+    return composed.sort(
+      (a, b) =>
+        Number(Boolean(b.c.pinned)) - Number(Boolean(a.c.pinned)) ||
+        lastActivityAt(b.c) - lastActivityAt(a.c),
+    )
+  }, [sessions, profiles, projects, listed?.local, live, subagents, wakes, waits])
 
   return { rows, sessions, profiles, projects, readPoint, now: listed?.now ?? 0 }
 }

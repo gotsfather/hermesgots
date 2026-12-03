@@ -24,7 +24,6 @@ import { PAGE_BODY } from "@/lib/layout"
 import { useXLarge } from "@/lib/media"
 import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
 import { quietly } from "@/lib/report"
-import { lastActivityAt } from "@/lib/session-work"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { useChatFilter } from "@/lib/use-chat-filter"
@@ -87,17 +86,8 @@ const FILTERS: readonly { key: CodePill; label: string }[] = [
   { key: "discarded", label: "Discarded" },
 ]
 
-/**
- * The Code list's one order: last activity, newest first, over every row (ADR 0190). Nothing chooses
- * it — the bar offers no sort control — so it is the rule itself rather than a value a device holds.
- */
-const byActivity = (a: SessionRow, b: SessionRow) => lastActivityAt(b.c) - lastActivityAt(a.c)
-
 function CodeList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
-  // Every listed session's row, composed where a session row is composed, and the projects those
-  // rows are named by and chipped with. Its read point and its waiting reason come with it, as the
-  // dot's and the line's own answers.
   const { rows, sessions, profiles, projects, readPoint, now } = useSessionRows()
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
@@ -152,15 +142,18 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   // was already looking at it, and the screen should open on it.
   const chipped = typeof filter === "object" ? filter.project : undefined
   const filtering = Boolean(query.trim() || filter !== "all")
-  // One flat band in one order, what the reader pinned first: a session's state is on its row, as a
-  // chat's is on the bot's list (ADR 0190).
-  const shown = useMemo(() => {
-    const kept = rows.filter((r) => keeps(filter, r))
-    const ordered = [...kept].sort(
-      (a, b) => Number(Boolean(b.c.pinned)) - Number(Boolean(a.c.pinned)) || byActivity(a, b),
-    )
-    return filterByFuzzy(ordered, query, (r) => [r.c.title, r.project?.name, r.c.worktree?.branch])
-  }, [rows, filter, query])
+  // One flat band: the pill, a chip and the search narrow it, and its order is the rows' own
+  // (`useSessionRows`) — a session's state is on its row, as a chat's is on the bot's list
+  // (ADR 0190).
+  const shown = useMemo(
+    () =>
+      filterByFuzzy(
+        rows.filter((r) => keeps(filter, r)),
+        query,
+        (r) => [r.c.title, r.project?.name, r.c.worktree?.branch],
+      ),
+    [rows, filter, query],
+  )
 
   const draw = (row: SessionRow) => (
     <li key={row.c.id}>

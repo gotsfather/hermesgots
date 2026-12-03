@@ -1,7 +1,6 @@
 /**
  * The Edit project sheet, mounted on its own: the project's repositories, the picker that stages
- * another, and the write Save makes of the staged pick. Pinned before the sheet's list comes to wear
- * the shared scroll frame, so that change reads against what the sheet already did.
+ * another, and the write Save makes of the staged pick.
  *
  * Behaviour only: a DOM without layout measures nothing, so the picker's 15rem height and its scroll
  * are the sweep's.
@@ -88,7 +87,6 @@ test("the sheet lists the project's repos, and the picker stages a repo without 
     await until(() => Boolean(sheet()), "the Edit project sheet")
     assert.equal(wordsOf(find('[role="dialog"] h2')), "Edit project", "the sheet names what it edits")
 
-    // The project's own repos are its list, each with the control that takes it out.
     assert.ok(labelled("button", "Remove mock-user/maze"), "a repo the project holds")
     assert.ok(labelled("button", "Remove mock-user/engine"), "and the other")
     assert.ok(!labelled("button", "Remove mock-user/api"), "never one it does not")
@@ -96,7 +94,6 @@ test("the sheet lists the project's repos, and the picker stages a repo without 
     const save = saveButton()
     assert.ok(save?.hasAttribute("disabled"), "nothing has changed, so Save writes nothing")
 
-    // Add context opens the host's repos, and a pick joins the list in place: it is staged, not sent.
     await click(findText("button", "Add context"))
     await until(() => Boolean(find('[role="dialog"] input[type="search"]')), "the picker's search")
     const pick = findText("button", "mock-user/api")
