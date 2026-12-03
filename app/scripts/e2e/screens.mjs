@@ -11,6 +11,7 @@ import {
   botHost,
   assert,
   assertOneLine,
+  boxOf,
   centred,
   environmentNoise,
   flow,
@@ -25,68 +26,61 @@ const SESSION_TITLE =
 const BRANCH = "hermes/sunny-biscuit-03af"
 const PROJECT = "p_1a2b3c4d"
 
-/** One element's box, in the page's own px: an edge claim names both numbers it compares. */
-const rectOf = (page, selector) =>
-  page.evaluate((sel) => {
-    const node = document.querySelector(sel)
-    if (!node) throw new Error(`no element for ${sel}`)
-    const { x, y, width, height } = node.getBoundingClientRect()
-    return { left: x, top: y, width, height, right: x + width, bottom: y + height }
-  }, selector)
-
 /**
  * The New project sheet's card strip: the group's own box and whether it scrolls, its cards' boxes,
- * and the form's box — the two gutters the strip is read against at each width.
+ * and the form's box — the two gutters the strip is read against at each width. The group and the
+ * cards' sideways room are one read, so the card count and the scroll it reports belong to the box
+ * measured beside them.
  */
-const cardStrip = (page) =>
-  page.evaluate(() => {
-    const sheet = document.querySelector('[role="dialog"]')
-    const group = sheet.querySelector('[role="radiogroup"][aria-label="Bot"]')
-    const form = sheet.querySelector("form")
-    if (!group || !form) throw new Error("the New project sheet draws no card strip")
-    const box = group.getBoundingClientRect()
-    const outer = form.getBoundingClientRect()
-    const frame = sheet.getBoundingClientRect()
+const cardStrip = async (page) => {
+  const selector = '[role="dialog"] [role="radiogroup"][aria-label="Bot"]'
+  const group = await boxOf(page, selector)
+  const form = await boxOf(page, '[role="dialog"] form')
+  const sheet = await boxOf(page, '[role="dialog"]')
+  const measured = await page.evaluate((sel) => {
+    const node = document.querySelector(sel)
+    if (!node) throw new Error(`no element for ${sel}`)
     return {
-      group: { left: box.x, right: box.x + box.width },
-      form: { left: outer.x, right: outer.x + outer.width },
-      sheet: { left: frame.x, right: frame.x + frame.width },
-      cards: [...group.querySelectorAll('[role="radio"]')].length,
-      scroll: group.scrollWidth,
-      client: group.clientWidth,
+      cards: [...node.querySelectorAll('[role="radio"]')].length,
+      scroll: node.scrollWidth,
+      client: node.clientWidth,
     }
-  })
+  }, selector)
+  if (!group || !form || !sheet) throw new Error("the New project sheet draws no card strip")
+  return {
+    group: { left: group.left, right: group.right },
+    form: { left: form.left, right: form.right },
+    sheet: { left: sheet.left, right: sheet.right },
+    ...measured,
+  }
+}
 
 /**
- * A project's strip, its open panel and that panel's first row, read in one pass so no two boxes are
- * a reflow apart: the column the strip spans, the hairline itself, the gutter its rows stand in, the
- * active tab's words, and the item pane it must stay inside where the list stands beside it.
+ * A project's strip, its open panel and that panel's first row, read after the screen has settled:
+ * the column the strip spans, the hairline itself, the gutter its rows stand in, the active tab's
+ * words, and the item pane it must stay inside where the list stands beside it.
  */
-const stripBoxes = (page) =>
-  page.evaluate(() => {
-    const box = (node) => {
-      if (!node) return null
-      const { x, y, width, height } = node.getBoundingClientRect()
-      return { left: x, top: y, width, height, right: x + width, bottom: y + height }
-    }
-    const panel = [...document.querySelectorAll('[data-slot="tabs-content"]')].find(
-      (one) => one.offsetParent !== null,
-    )
-    const active = [...document.querySelectorAll('[data-slot="tabs-trigger"]')].find(
-      (one) => one.getAttribute("aria-selected") === "true",
-    )
-    return {
-      column: box(document.querySelector('[data-slot="tabs"]')),
-      list: box(document.querySelector('[data-slot="tabs-list"]')),
-      panel: box(panel),
-      // The first row's own mark — the icon its content starts at, past the row's own -mx-2 — or
-      // the empty panel's line where the project has no sessions.
-      row: box(panel?.querySelector('[data-slot="session-rows"] a [data-slot="row-mark"], p')),
-      pane: box(document.querySelector('[data-slot="item-lane"]')),
-      active: active?.textContent?.trim() ?? null,
-      width: window.innerWidth,
-    }
-  })
+const PANEL = '[data-slot="tabs-content"]:not([hidden])'
+
+const stripBoxes = async (page) => {
+  const [column, list, panel, row, pane] = await Promise.all([
+    boxOf(page, '[data-slot="tabs"]'),
+    boxOf(page, '[data-slot="tabs-list"]'),
+    boxOf(page, PANEL),
+    // The first row's own mark — the icon its content starts at, past the row's own -mx-2 — or the
+    // empty panel's line where the project has no sessions.
+    boxOf(page, `${PANEL} :is([data-slot="session-rows"] a [data-slot="row-mark"], p)`),
+    boxOf(page, '[data-slot="item-lane"]'),
+  ])
+  const { active, width } = await page.evaluate(() => ({
+    active:
+      document
+        .querySelector('[data-slot="tabs-trigger"][aria-selected="true"]')
+        ?.textContent?.trim() ?? null,
+    width: window.innerWidth,
+  }))
+  return { column, list, panel, row, pane, active, width }
+}
 
 const errors = []
 for (const width of [390, 1024]) {
@@ -111,8 +105,8 @@ for (const width of [390, 1024]) {
           .waitFor({ timeout: 15_000 })
         await settled(page)
         await shot("new-project-list")
-        const frame = await rectOf(page, '[role="dialog"] [data-slot="scroll-frame"]')
-        const scroller = await rectOf(page, '[role="dialog"] [data-slot="scroll-frame-list"]')
+        const frame = await boxOf(page, '[role="dialog"] [data-slot="scroll-frame"]')
+        const scroller = await boxOf(page, '[role="dialog"] [data-slot="scroll-frame-list"]')
         assert.ok(
           frame.left <= scroller.left && frame.right >= scroller.right - 1,
           `the list scrolls inside its frame's corners at ${look} (${Math.round(frame.left)}–${Math.round(frame.right)} holding ${Math.round(scroller.left)}–${Math.round(scroller.right)})`,
@@ -129,7 +123,7 @@ for (const width of [390, 1024]) {
           await settled(page)
           await shot("new-project-list-end")
         } else {
-          const create = await rectOf(page, '[role="dialog"] button[type="submit"]')
+          const create = await boxOf(page, '[role="dialog"] button[type="submit"]')
           assert.ok(
             Math.abs(scroller.height - (frame.height - 2)) <= 1,
             `the list fills its frame, with no dead space inside the border at ${look} (${Math.round(scroller.height)}px in ${Math.round(frame.height)}px)`,
@@ -350,8 +344,8 @@ for (const width of [390, 1024]) {
         await pickerList.evaluate((element) => (element.scrollTop = element.scrollHeight))
         await settled(page)
         await shot("edit-picker-end")
-        const pickerFrame = await rectOf(page, '[role="dialog"] [data-slot="scroll-frame"]')
-        const pickerBox = await rectOf(page, '[role="dialog"] [data-slot="scroll-frame-list"]')
+        const pickerFrame = await boxOf(page, '[role="dialog"] [data-slot="scroll-frame"]')
+        const pickerBox = await boxOf(page, '[role="dialog"] [data-slot="scroll-frame-list"]')
         assert.ok(
           pickerBox.left > pickerFrame.left && pickerBox.right <= pickerFrame.right + 0.5,
           `the picker's bar rides inside the frame's corners at ${look} (${Math.round(pickerBox.left)}–${Math.round(pickerBox.right)} in ${Math.round(pickerFrame.left)}–${Math.round(pickerFrame.right)})`,

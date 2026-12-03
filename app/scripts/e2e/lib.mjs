@@ -604,6 +604,20 @@ export const centreOf = (page, selector) =>
   }, selector)
 
 /**
+ * One element's box, in the page's own px: its edges and its size, or nothing where the selector
+ * reaches none — so a caller asserts a box it expects and reads `null` for one that may not be
+ * drawn (a pane, a row) without hand-rolling `getBoundingClientRect` around the page again. Every
+ * edge claim in a flow reads a box through this, so two of them cannot measure differently.
+ */
+export const boxOf = (page, selector) =>
+  page.evaluate((sel) => {
+    const node = document.querySelector(sel)
+    if (!node) return null
+    const { x, y, width, height } = node.getBoundingClientRect()
+    return { left: x, top: y, width, height, right: x + width, bottom: y + height }
+  }, selector)
+
+/**
  * How far a row's mark — the picture a row draws for its bot — sits from the row's own centre line,
  * in the page's px: 0 when it hangs on the line. Strict, so a row or a mark the selectors cannot
  * reach fails here rather than measuring nothing and reading as centred.

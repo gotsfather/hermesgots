@@ -11,6 +11,7 @@ import {
   type Profile,
 } from "@/lib/db"
 import { tellCloseReports } from "@/lib/close-reports"
+import { joinWords } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
 import {
   CLOSE_REPORT_GAP_MS,
@@ -374,14 +375,12 @@ export function useSessionFollowUps(sessions: Conversation[] | undefined, open?:
   )
 }
 
-const names = new Intl.ListFormat(undefined, { type: "conjunction" })
-
 /** Why a project can't take a new session right now, if it can't. */
 export function startBlocked(project: HermesProject) {
   if (project.archived) return "Archived"
   // While a repo is still being cloned a session would start without it.
   const adding = project.folders.flatMap((f) => (f.status === "cloning" && f.repo ? [f.repo] : []))
-  if (adding.length) return `Adding ${names.format(adding)}`
+  if (adding.length) return `Adding ${joinWords(adding)}`
   // A session spans every repo of the project; without one there's nowhere for it to work.
   if (!project.folders.some((folder) => folder.git)) return "No repositories"
   return undefined

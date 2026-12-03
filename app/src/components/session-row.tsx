@@ -23,14 +23,12 @@ import type { SessionRow } from "@/lib/code"
 import { closedAs } from "@/lib/code-filter"
 import type { Conversation } from "@/lib/db"
 import { useDraft } from "@/lib/drafts"
-import { formatWhen } from "@/lib/format"
+import { formatWhen, joinWords } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
 import type { FeaturePane } from "@/lib/pane"
 import { folderName } from "@/lib/project-list"
 import { hasNews, lastActivityAt, rowTone, type SessionState } from "@/lib/session-work"
 import { reasonText, type WaitingReason } from "@/lib/waiting"
-
-const names = new Intl.ListFormat(undefined, { type: "conjunction" })
 
 function StateIcon({ state }: { state: SessionState }) {
   if (state === "working") return <Spinner />
@@ -77,7 +75,7 @@ export function SessionItem({
   const draft = useDraft(session.id)
   const wait = waiting ? reasonText(waiting) : undefined
   const detail = removed.length
-    ? `${names.format(removed)} removed`
+    ? `${joinWords(removed)} removed`
     : (wait ?? session.worktree?.branch ?? draft)
   const line = [showProject ? project?.name : undefined, detail].filter(Boolean).join(" · ")
   return (

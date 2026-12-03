@@ -1,20 +1,14 @@
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { SearchField } from "@/components/search-field"
 import { useEffect, useState, type ReactNode } from "react"
-import {
-  CodeXmlIcon,
-  GitForkIcon,
-  LockIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  XIcon,
-} from "lucide-react"
+import { CodeXmlIcon, GitForkIcon, LockIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react"
 
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ScrollFrame } from "@/components/scroll-frame"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import type { Profile } from "@/lib/db"
+import { joinWords } from "@/lib/format"
 import {
   addProjectRepo,
   getGitHubStatus,
@@ -34,8 +28,6 @@ const SUGGESTIONS = 2
 
 const ROW = "flex min-h-14 w-full items-center gap-4 bg-muted px-5 py-3 text-left"
 const ROW_BUTTON = cn(ROW, "transition-colors outline-none hover:bg-accent focus-visible:bg-accent")
-
-const names = new Intl.ListFormat(undefined, { type: "conjunction" })
 
 /** The repos the sheet lists: a project's GitHub repos, with any being added or removed. */
 function projectRepos(project: HermesProject) {
@@ -296,7 +288,7 @@ function SettingsForm({
         title={`Remove ${dropping.length === 1 ? dropping[0] : `${dropping.length} repos`}?`}
         description={
           <>
-            The server deletes its copy of {names.format(dropping)}, with any work in it that isn't
+            The server deletes its copy of {joinWords(dropping)}, with any work in it that isn't
             pushed. Sessions that used it can still be read, but not continued.
           </>
         }

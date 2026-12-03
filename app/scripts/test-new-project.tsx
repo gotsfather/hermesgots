@@ -7,8 +7,9 @@
  * tokens at the end of this file, with each message saying what the token means. The pixels — the
  * list's height, its scroll, the drawer's own box — stay the sweep's (`pnpm e2e screens`), as do the
  * cards' row-becoming-a-grid and the sheet's size. A card's Enter and Space are the browser's own
- * default action on a button and are not reachable here either; what this tier pins is that every
- * card is a real tab stop (`tabIndex` 0) and that a press picks it.
+ * default action on a button and are not reachable here either; what this tier pins is that the
+ * group is one tab stop — the checked card `tabIndex` 0 and the rest −1 — that a press picks a card,
+ * and that an arrow moves both the choice and the focus.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -29,6 +30,7 @@ import {
   mount,
   projectHost,
   seedSettings,
+  settle,
   text,
   type,
   until,
@@ -65,6 +67,16 @@ const createButton = () => findText('button[type="submit"]', "Create project")
 const newProject = (onCreated: (profile: Profile, name: string) => void = () => {}) => (
   <NewProjectPopup open onOpenChange={() => {}} profiles={[ALPHA, BETA]} onCreated={onCreated} />
 )
+
+/** One key on a card, as the group's own handler hears it, answered with the event it dispatched. */
+async function pressKeyOn(element: Element, key: string) {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+  await act(async () => {
+    element.dispatchEvent(event)
+  })
+  await settle()
+  return event
+}
 
 test("the host's repositories list under the bot field, and the search narrows them", async () => {
   await seed()
@@ -122,12 +134,17 @@ test("the bot is a radiogroup of cards, one per bot, and a press moves the choic
       const picture = card.querySelector('[role="img"]')
       assert.ok(Boolean(picture), `${name}'s card draws its picture`)
       assert.ok(Boolean(picture?.querySelector("img")), "the picture is a face, not a glyph")
-      assert.equal((card as HTMLElement).tabIndex, 0, `${name}'s card is a tab stop`)
     }
 
     assert.equal(drawn[0].getAttribute("aria-checked"), "true", "the open bot is the checked card")
     assert.equal(drawn[1].getAttribute("aria-checked"), "false", "and the other is not")
     assert.ok(!drawn[0].hasAttribute("aria-pressed"), "a radio never also says pressed")
+    assert.equal(
+      (drawn[0] as HTMLElement).tabIndex,
+      0,
+      "the checked card is the group's one tab stop",
+    )
+    assert.equal((drawn[1] as HTMLElement).tabIndex, -1, "the other card is out of the tab order")
 
     await click(drawn[1])
     await until(
@@ -135,10 +152,59 @@ test("the bot is a radiogroup of cards, one per bot, and a press moves the choic
       "the pressed card checked",
     )
     assert.equal(cards()[0].getAttribute("aria-checked"), "false", "the one before it unchecked")
+    assert.equal((cards()[1] as HTMLElement).tabIndex, 0, "the pressed card becomes the tab stop")
+    assert.equal((cards()[0] as HTMLElement).tabIndex, -1, "and leaves the one before it out")
 
     assert.equal(findAll('[role="combobox"]').length, 0, "no combobox")
     assert.ok(missing('[data-slot="select-trigger"]'), "no Select trigger")
     assert.equal(findAll('[role="option"]').length, 0, "no option list")
+  })
+})
+
+test("the card group's arrows move the choice and the focus, wrapping at the ends", async () => {
+  await seed()
+  projectHost({ host: HOST, repos: REPOS })
+
+  await mount(newProject(), async () => {
+    await until(() => cards().length === 2, "a card per bot")
+    assert.equal(cards()[0].getAttribute("aria-checked"), "true", "Alpha starts checked")
+
+    cards()[0].focus()
+    const right = await pressKeyOn(cards()[0], "ArrowRight")
+
+    await until(() => cards()[1]?.getAttribute("aria-checked") === "true", "the next card checked")
+    assert.equal(right.defaultPrevented, true, "the arrow is the group's, not the page's scroll")
+    assert.ok(document.activeElement === cards()[1], "focus followed the choice onto Beta")
+    assert.equal((cards()[1] as HTMLElement).tabIndex, 0, "the new choice is the tab stop")
+    assert.equal((cards()[0] as HTMLElement).tabIndex, -1, "the card it left is out of the order")
+
+    await pressKeyOn(cards()[1], "ArrowRight")
+    await until(
+      () => cards()[0]?.getAttribute("aria-checked") === "true",
+      "the choice wrapped to Alpha",
+    )
+    assert.ok(document.activeElement === cards()[0], "focus wrapped with the choice")
+
+    await pressKeyOn(cards()[0], "ArrowLeft")
+    await until(
+      () => cards()[1]?.getAttribute("aria-checked") === "true",
+      "ArrowLeft wrapped back to Beta",
+    )
+    assert.ok(document.activeElement === cards()[1], "focus wrapped back with it")
+
+    await pressKeyOn(cards()[1], "Home")
+    await until(
+      () => cards()[0]?.getAttribute("aria-checked") === "true",
+      "Home went to the first card",
+    )
+    assert.ok(document.activeElement === cards()[0], "and focused it")
+
+    await pressKeyOn(cards()[0], "End")
+    await until(
+      () => cards()[1]?.getAttribute("aria-checked") === "true",
+      "End went to the last card",
+    )
+    assert.ok(document.activeElement === cards()[1], "and focused it")
   })
 })
 
@@ -167,24 +233,14 @@ test("a bot switch keeps the name and description and clears the picks", async (
       "the new bot's repositories",
     )
 
-    assert.equal(
-      (find("#project-name") as HTMLInputElement).value,
-      "Maze runner",
-      "the name stays",
-    )
+    assert.equal((find("#project-name") as HTMLInputElement).value, "Maze runner", "the name stays")
     assert.equal(
       (find("#project-description") as HTMLTextAreaElement).value,
       "A project about a maze",
       "the description stays",
     )
-    assert.ok(
-      missing('button[aria-label="Remove mock-user/maze"]'),
-      "the first pick is cleared",
-    )
-    assert.ok(
-      missing('button[aria-label="Remove mock-user/engine"]'),
-      "the second pick is cleared",
-    )
+    assert.ok(missing('button[aria-label="Remove mock-user/maze"]'), "the first pick is cleared")
+    assert.ok(missing('button[aria-label="Remove mock-user/engine"]'), "the second pick is cleared")
     assert.equal(
       wordsOf(findText('[data-slot="field-label"]', "Repositories")),
       "Repositories",
