@@ -76,4 +76,11 @@ export interface HeldForm {
    * flight, and a page that dies with that in flight cannot vouch for it (`SessionState.clarifyForm`).
    */
   delivered?: string
+  /**
+   * The clarify call the form's answers were handed over for, by id: the plugin's account of them
+   * is written onto this call and no other, since a run may ask another call after it.
+   */
+  call?: string
+  /** The plugin's name for the answers it holds (`plugin/clarify_answers.py`): its account is read by it. */
+  hold?: string
 }
