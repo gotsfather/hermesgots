@@ -67,6 +67,9 @@ test("the Chat row ends at its own address", () => {
 })
 
 test("a row the record does not name takes its default place", () => {
+  // A row the record does not name takes the catalogue's place, even where that is above the record's
+  // first row: Chat leads the catalogue now, so a record naming only Meetings and Projects draws Chat
+  // at its head (a Decision, not a bug).
   const record = { version: 1, order: ["meetings", "projects"], hidden: [] }
   assert.deepEqual(
     resting(record),

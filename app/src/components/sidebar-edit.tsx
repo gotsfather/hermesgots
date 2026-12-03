@@ -28,14 +28,15 @@ import type {
   SidebarPinRow,
   SidebarPlacedRow,
 } from "@/lib/sidebar-layout"
+import { MODE_REVEAL } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { useRefusal } from "@/lib/use-refusal"
 
 /**
  * The palette every quiet control in the mode wears: the muted ink, the hover that lifts it, and the
- * hover a held control keeps off. The disabled dim is the one value the boxes and the word-buttons
- * do not share (40 against 60, since a word is the only thing a held button still says), so each
- * control names its own — and every class here is still written out, so the build keeps them.
+ * hover a held control keeps off. Every one of them is the same 44px icon-box now, so the held dim is
+ * one value (40) and each control names it — every class here is still written out, so the build
+ * keeps them.
  *
  * The pointer is here because these controls stand on a row that wears the grab cursor the whole of
  * it is a handle by: without it, a press on the eye would offer the drag it does not start.
@@ -241,7 +242,8 @@ function FeatureModeRow<Pin extends SidebarPin>({
         // The eye rides the column's own 300ms, so the mode arrives as one motion.
         className={cn(
           ICON_CONTROL,
-          "transition-opacity duration-300 motion-reduce:transition-none",
+          "transition-opacity",
+          MODE_REVEAL,
           wiring.open ? "opacity-100" : "opacity-0",
         )}
       >
@@ -328,7 +330,8 @@ function PinModeRow<Pin extends SidebarPin>({
         // The pin rides the column's own 300ms, as the eye does, so the mode arrives as one motion.
         className={cn(
           ICON_CONTROL,
-          "transition-opacity duration-300 motion-reduce:transition-none",
+          "transition-opacity",
+          MODE_REVEAL,
           wiring.open ? "opacity-100" : "opacity-0",
         )}
       >
@@ -696,7 +699,8 @@ export function SidebarEdit<Pin extends SidebarPin>({
         // so turning reordering on and off is one motion rather than a control appearing on its own.
         className={cn(
           RESET_CONTROL,
-          "transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none",
+          "transition-[opacity,transform,background-color,color]",
+          MODE_REVEAL,
           grown ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0",
         )}
       >

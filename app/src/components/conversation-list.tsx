@@ -33,6 +33,7 @@ import { useCodeUnread } from "@/lib/code"
 import { db } from "@/lib/db"
 import { formatRelative } from "@/lib/format"
 import { useMeetingsEnabled, useMeetingsUnread } from "@/lib/meetings"
+import { MODE_MS } from "@/lib/motion"
 import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
 import { useResearchUnread } from "@/lib/research"
 import {
@@ -51,10 +52,6 @@ import { useSyncState } from "@/lib/sync"
 import { BOT_SORTS, sortBots, useBotSort, useBotSummaries, useNow } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { reasonText, useWaitingSessions, type WaitingReason } from "@/lib/waiting"
-
-/** The column's own transition, in the mode: how long the sidebar waits before the resting
- * rows replace the mode's, so the two meet at the same geometry. */
-const COLUMN_MS = 300
 
 const rowClass = ({ isActive }: { isActive: boolean }) =>
   cn(
@@ -349,7 +346,6 @@ function Waiting({
           })}
         </ul>
       </nav>
-      <Separator className="mx-1 my-3 data-horizontal:w-auto" />
     </>
   )
 }
@@ -453,7 +449,7 @@ export function ConversationList({
   /**
    * Whether the mode is on its way out. It stays mounted while its column closes, because at zero the
    * column is the resting row's spacing: the list that replaces it lands exactly where the motion
-   * left off, so leaving is not a jump. `COLUMN_MS` is the column's own transition.
+   * left off, so leaving is not a jump. `MODE_MS` is the column's own transition.
    */
   const [leaving, setLeaving] = useState(false)
   const closing = useRef<number | undefined>(undefined)
@@ -471,7 +467,7 @@ export function ConversationList({
       closing.current = undefined
       setLeaving(false)
       setEditing(false)
-    }, COLUMN_MS)
+    }, MODE_MS)
   }, [])
 
   return (
@@ -492,16 +488,9 @@ export function ConversationList({
             className={cn("size-11 rounded-full", collapsed && "text-muted-foreground")}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!collapsed}
-            // Collapsing leaves the mode before it collapses (a Decision): the rail has no switch to
-            // come back through, so the control that took the reader there keeps the focus.
-            onClick={() => {
-              // The sidebar is folding, so the mode has no list to linger over: it goes at once.
-              window.clearTimeout(closing.current)
-              closing.current = undefined
-              setLeaving(false)
-              setEditing(false)
-              onToggleCollapsed()
-            }}
+            // The control is not drawn while the rows are being arranged (below), so there is no
+            // mode to leave on the way to the rail: the press is the fold, and nothing else.
+            onClick={onToggleCollapsed}
           >
             {collapsed ? <PanelLeftOpenIcon className="size-5" /> : <PanelLeftCloseIcon />}
           </Button>
@@ -574,8 +563,16 @@ export function ConversationList({
         </nav>
         <Waiting onNavigate={onNavigate} collapsed={collapsed} />
         {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
-            through Settings alone (ADR 0182), so the section is drawn under the frozen layout only. */}
-        {appLayout === "v1" && <Bots onNavigate={onNavigate} collapsed={collapsed} />}
+            through Settings alone (ADR 0182), so the section is drawn under the frozen layout only.
+            Its rule is the list's, drawn above every section it composes: the frozen layout keeps
+            its break whether or not a session waits above it, and a list with no section after it
+            draws no rule at all. */}
+        {appLayout === "v1" && (
+          <>
+            <Separator className="mx-1 my-3 data-horizontal:w-auto" />
+            <Bots onNavigate={onNavigate} collapsed={collapsed} />
+          </>
+        )}
       </div>
 
       <div

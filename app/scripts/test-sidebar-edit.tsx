@@ -259,9 +259,29 @@ test("no Waiting section means no rule under the features", async () => {
   await mount(sidebar(), async () => {
     await until(async () => Boolean(find('a[href="/projects"]')), "the nav")
     assert.equal(
-      findAll('[data-slot="separator"]').length,
-      0,
+      find('nav[aria-label="Main"]')?.nextElementSibling,
+      null,
       "nothing waits on the reader, so nothing divides the list",
+    )
+  })
+})
+
+test("a section that stands keeps its own rule, and Waiting takes none from it", async () => {
+  await seed()
+  // Bot Chat v1 draws the Bots section under the features; that section's rule is its own, so it
+  // stands whether or not a session waits above it.
+  await seedSettings({ activeProfileId: bot.id, meetings: true, botChatV1: true })
+  await mount(sidebar(), async () => {
+    await until(async () => Boolean(find('nav[aria-labelledby="bots-heading"]')), "the bots section")
+    assert.equal(
+      find('nav[aria-labelledby="bots-heading"]')?.previousElementSibling?.getAttribute("data-slot"),
+      "separator",
+      "the section's own rule, with nothing waiting above it",
+    )
+    assert.equal(
+      findAll('[data-slot="separator"]').length,
+      1,
+      "and the only rule the sidebar draws",
     )
   })
 })
@@ -1422,9 +1442,9 @@ test("Reset asks first and leaves every pin alone", async () => {
     // The foot arrives and leaves with the mode rather than snapping: it fades and slides as the
     // column grows, and a reader who asked for less motion gets none of it.
     assert.equal(
-      reset.className.includes("transition-[opacity,transform]"),
+      reset.className.includes("transition-[opacity,transform,background-color,color]"),
       true,
-      "the foot's own transition, so turning reordering on and off is one motion",
+      "the foot's own transition — its arrival, and the button's hover colour",
     )
     assert.equal(
       reset.className.includes("motion-reduce:transition-none"),

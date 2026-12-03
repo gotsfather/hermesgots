@@ -20,6 +20,7 @@ import {
 import { CanvasMark } from "@/components/canvas-mark"
 import { UnreadDot, NEW_ACTIVITY } from "@/components/unread-dot"
 import { LabLabel } from "@/components/lab-badge"
+import { MODE_REVEAL } from "@/lib/motion"
 import type {
   SidebarFeatureId,
   SidebarLab,
@@ -71,7 +72,8 @@ export function RowGutter({
       data-open={open ? "" : undefined}
       className={cn(
         "flex shrink-0 items-center justify-center self-stretch overflow-hidden",
-        "transition-[width,margin] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none",
+        "transition-[width,margin]",
+        MODE_REVEAL,
         // At zero the column is a hairline of nothing, and the gap beside it is paid back so the mark
         // does not stand 8px in on a row that is not being arranged.
         open ? "w-3" : "-mr-2 w-0",
