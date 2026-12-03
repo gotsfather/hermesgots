@@ -7,7 +7,6 @@
  * fetch boundary. The settings behind it — every other page's row — sit in one card under *Settings*,
  * which the list's own test holds.
  */
-import { toast } from "sonner"
 import assert from "node:assert/strict"
 import test from "node:test"
 import { useLiveQuery } from "dexie-react-hooks"
@@ -150,8 +149,6 @@ function host({
   version = "0.81.0" as string | null,
   models = ["own-model", "cheap-model"],
   away = false,
-  level = "normal" as string | null,
-  refuse,
   noDelegation = false,
   customDelegation = false,
   generalRefusals = 0,
@@ -162,10 +159,6 @@ function host({
   models?: string[]
   /** A host that hasn't answered at all: no feature list, so no page has a gate to read. */
   away?: boolean
-  /** The level this host holds — `frequent` from a plugin written before the four names. */
-  level?: string | null
-  /** A level this host won't take, as a plugin from before the four names won't take Quiet. */
-  refuse?: string
   /** A host whose schema carries no delegation category, so its page can't be read. */
   noDelegation?: boolean
   /** A host whose delegation section points at an endpoint written by hand. */
@@ -217,12 +210,6 @@ function host({
           },
         ],
       })
-    if (url.pathname.endsWith("/plugins/gots/reminders")) {
-      // A host older than the four names refuses one it doesn't hold, in its own words (ADR 0068).
-      if (refuse && body?.level === refuse)
-        return json({ error: { message: `level must be one of off, normal, frequent` } }, 400)
-      return json({ object: "gots.progress_reminders", level: body?.level ?? level })
-    }
     // The routines page's own reads: the bot's jobs, and the runs they keep.
     if (url.pathname.endsWith("/api/jobs"))
       return json({
@@ -306,7 +293,7 @@ async function openPick(id: string) {
 }
 
 test("General is the bot's own switches, then Bot Profile over its card, then its Hermes", async () => {
-  await seed("general-old-groups", { hostId: "host-1" }, [...FEATURES, "progress_reminders"])
+  await seed("general-old-groups", { hostId: "host-1" })
   await mount(general(), async () => {
     assert.deepEqual(headings(), [], "no headings: the captions name the cards")
 
@@ -332,8 +319,8 @@ test("General is the bot's own switches, then Bot Profile over its card, then it
     )
     assert.deepEqual(
       rowsIn("Bot Profile"),
-      ["image", "reminders"],
-      "how it looks, and how often it says what it is doing — its name is its host's, and no row edits it",
+      ["image"],
+      "how it looks — its name is its host's, and no row edits it",
     )
     assert.ok(
       !caption("Hermes"),
@@ -794,116 +781,6 @@ test("an address into a page this bot doesn't have draws no edit of it, and writ
       [],
       "and nothing was sent anywhere",
     )
-  })
-})
-
-test("the reminders row is chosen where it sits, and shows no count", async () => {
-  const calls = await seed("general-reminders", { hostId: "host-1" }, [
-    ...FEATURES,
-    "progress_reminders",
-  ])
-  await mount(general(), async () => {
-    await until(() => Boolean(row("reminders")), "the reminders row")
-    assert.match(rowText("reminders"), /Progress updates/, "the row names what the setting is for")
-    assert.match(
-      rowText("reminders"),
-      /How much it says is still the bot's call/,
-      "and says what the levels do not promise",
-    )
-    const pills = findAll('[data-setting="reminders"] [role="radio"]')
-    assert.deepEqual(
-      pills.map((one) => wordsOf(one)),
-      ["Off", "Quiet", "Normal", "Chatty"],
-      "four words, and no numbers",
-    )
-    assert.doesNotMatch(rowText("reminders"), /\d/, "the counts behind them stay on the host")
-
-    const chosen = () =>
-      findAll('[data-setting="reminders"] [aria-checked="true"]').map((one) => wordsOf(one))
-    assert.deepEqual(chosen(), ["Normal"], "the level the host answered is the one that reads on")
-
-    const chatty = pills.find((one) => wordsOf(one) === "Chatty")
-    assert.ok(chatty, "Chatty is a pill the row draws")
-    await click(chatty)
-    await until(
-      () => calls.some((one) => one.method === "POST" && one.path.endsWith("/reminders")),
-      "the level's write",
-    )
-    assert.deepEqual(
-      calls.find((one) => one.method === "POST" && one.path.endsWith("/reminders"))?.body,
-      { level: "chatty" },
-      "choosing a pill writes that level, and the counts stay the host's",
-    )
-    await until(() => chosen()[0] === "Chatty", "the level the host answered back")
-  })
-})
-
-test("an older host's stored level reads as the level this app draws for it", async () => {
-  await seed(
-    "general-legacy-reminders",
-    { hostId: "host-1" },
-    [...FEATURES, "progress_reminders"],
-    {
-      level: "frequent",
-    },
-  )
-  await mount(general(), async () => {
-    await until(() => Boolean(row("reminders")), "the reminders row")
-    const chosen = () =>
-      findAll('[data-setting="reminders"] [aria-checked="true"]').map((one) => wordsOf(one))
-    assert.deepEqual(chosen(), ["Chatty"], "the old name draws as the level it behaves as")
-  })
-})
-
-test("a level the host refuses says so, and the row keeps what the host holds", async () => {
-  const said: unknown[] = []
-  const real = toast.error
-  toast.error = ((message: unknown) => {
-    said.push(message)
-    return ""
-  }) as typeof toast.error
-  try {
-    const calls = await seed(
-      "general-refused-reminder",
-      { hostId: "host-1" },
-      [...FEATURES, "progress_reminders"],
-      { refuse: "quiet" },
-    )
-    await mount(general(), async () => {
-      await until(() => Boolean(row("reminders")), "the reminders row")
-      const quiet = findAll('[data-setting="reminders"] [role="radio"]').find(
-        (one) => wordsOf(one) === "Quiet",
-      )
-      assert.ok(quiet, "the four names are offered whatever the host holds")
-      await click(quiet)
-      await until(
-        () => calls.some((one) => one.method === "POST" && one.path.endsWith("/reminders")),
-        "the level's write",
-      )
-      await until(() => Boolean(find('[role="alert"]')), "the host's refusal")
-      assert.match(
-        wordsOf(find('[role="alert"]')),
-        /level must be one of/,
-        "the host's words reach the reader, at the row",
-      )
-      assert.deepEqual(said, [], "and nothing said in passing")
-      const chosen = () =>
-        findAll('[data-setting="reminders"] [aria-checked="true"]').map((one) => wordsOf(one))
-      assert.deepEqual(chosen(), ["Normal"], "and the row still draws the level the host holds")
-    })
-  } finally {
-    toast.error = real
-  }
-})
-
-test("a plugin that doesn't advertise reminders draws no row", async () => {
-  await seed("general-no-reminders", { hostId: "host-1" })
-  await mount(general(), async () => {
-    assert.ok(
-      missing('[data-setting="reminders"]'),
-      "no row to set a setting this host doesn't have",
-    )
-    assert.doesNotMatch(wordsOf(page()), /Progress updates/)
   })
 })
 

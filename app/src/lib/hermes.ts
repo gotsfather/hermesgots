@@ -1218,46 +1218,6 @@ export async function setDelegationModel(
   return pickOf((await response.json())?.delegation)
 }
 
-/** The levels a bot's reminders may be set to, `off` asking never. The counts behind each are the
- * host's, so a level it learns before this list does reads as Normal here. */
-export const REMINDER_LEVELS = ["off", "quiet", "normal", "chatty"] as const
-export type ReminderLevel = (typeof REMINDER_LEVELS)[number]
-
-/** The name a store written before the four names holds: the same ten calls as Chatty. */
-const LEGACY_LEVELS = new Map<string, ReminderLevel>([["frequent", "chatty"]])
-
-const isLevel = (value: unknown): value is ReminderLevel =>
-  typeof value === "string" && (REMINDER_LEVELS as readonly string[]).includes(value)
-
-/** The level a host's answer names: what it says, else an older host's name, else Normal. */
-const asLevel = (value: unknown): ReminderLevel =>
-  isLevel(value) ? value : (LEGACY_LEVELS.get(String(value)) ?? "normal")
-
-/** How often Gots asks this bot to say what it is doing (`progress.py`, ADR 0068), held per bot on
- * its host, which owns the counts behind the names. */
-export async function getReminderLevel(config: HermesConfig, signal?: AbortSignal) {
-  const response = await request(`${pluginRoot(config.baseUrl)}/reminders`, {
-    headers: headers(config),
-    signal,
-  })
-  return asLevel((await response.json())?.level)
-}
-
-/** Writes the bot's level, and answers the host's record as it now stands. */
-export async function setReminderLevel(
-  config: HermesConfig,
-  level: ReminderLevel,
-  signal?: AbortSignal,
-) {
-  const response = await request(`${pluginRoot(config.baseUrl)}/reminders`, {
-    method: "POST",
-    headers: headers(config),
-    body: JSON.stringify({ level }),
-    signal,
-  })
-  return asLevel((await response.json())?.level ?? level)
-}
-
 /**
  * The host's speech settings (`speech.py`): its speech model, the models a pick can be made from
  * with their size and the host's own measurement of each, the last pick that didn't load, and the
