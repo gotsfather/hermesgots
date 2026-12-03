@@ -163,7 +163,7 @@ function SetupPage({
       <SetupStep
         step={1}
         character={profile?.botId}
-        copy={SETUP_COPY["sign-in"]!}
+        copy={SETUP_COPY["sign-in"]}
         hold={refusal}
         action={{
           label: "Sign in with GitHub",
@@ -171,6 +171,67 @@ function SetupPage({
           onClick: signIn,
         }}
       />
+    )
+  }
+
+  // Sync is one step with four faces — the device still finding out, sync off, sync locked, and the
+  // recovery code turning it on issues — and each wears the frame with its own consequence. The step
+  // is the same one throughout, so the dots stay on step 2 whichever face it is showing.
+  if (step === "sync") {
+    if (setup) {
+      return (
+        <SetupStep
+          step={2}
+          character={profile?.botId}
+          copy={SETUP_COPY["recovery-code"]}
+          hold={refusal}
+          action={{ label: "Continue", disabled: !copied || busy, onClick: save }}
+        >
+          <RecoveryCode code={setup.recoveryCode} copied={copied} onCopied={noteCopied} />
+          {supportsPasskeys() && (
+            <Button
+              variant="outline"
+              size="lg"
+              className="h-11"
+              disabled={busy}
+              onClick={onAddPasskey}
+            >
+              <FingerprintIcon data-icon="inline-start" />
+              Add a passkey
+            </Button>
+          )}
+        </SetupStep>
+      )
+    }
+    return (
+      <SetupStep
+        step={2}
+        character={profile?.botId}
+        copy={sync.vault === "locked" ? SETUP_COPY.unlock : SETUP_COPY["turn-on"]}
+        hold={refusal}
+        action={
+          sync.vault === "missing"
+            ? {
+                label: "Turn on sync",
+                icon: <FingerprintIcon data-icon="inline-start" />,
+                disabled: busy,
+                onClick: turnOn,
+              }
+            : undefined
+        }
+      >
+        {sync.vault === "unknown" && !sync.error && <Spinner className="self-center" />}
+        {sync.vault === "locked" && (
+          <div className="flex flex-col gap-3">
+            <UnlockSync />
+          </div>
+        )}
+        {sync.error && (
+          <p className="text-sm text-destructive" role="alert">
+            {sync.error}
+          </p>
+        )}
+      </SetupStep>
     )
   }
 
@@ -183,55 +244,6 @@ function SetupPage({
         </div>
 
         <Refusal hold={refusal} />
-
-        {step === "sync" && setup && (
-          <Section
-            title="Your recovery code"
-            description="Save it. It's the only way back into your chats on a new device."
-          >
-            <RecoveryCode code={setup.recoveryCode} copied={copied} onCopied={noteCopied} />
-            {supportsPasskeys() && (
-              <Button
-                variant="outline"
-                size="lg"
-                className="h-11"
-                disabled={busy}
-                onClick={onAddPasskey}
-              >
-                <FingerprintIcon data-icon="inline-start" />
-                Add a passkey
-              </Button>
-            )}
-            <Button size="lg" className="h-11" disabled={!copied || busy} onClick={save}>
-              Continue
-            </Button>
-          </Section>
-        )}
-
-        {step === "sync" && !setup && (
-          <Section
-            title={sync.vault === "locked" ? "Unlock sync" : "Turn on sync"}
-            description="Your bots, API keys and chat titles are encrypted on this device before they're stored."
-          >
-            {sync.vault === "unknown" && !sync.error && <Spinner className="self-center" />}
-            {sync.vault === "missing" && (
-              <Button size="lg" className="h-11 self-center" disabled={busy} onClick={turnOn}>
-                <FingerprintIcon data-icon="inline-start" />
-                Turn on sync
-              </Button>
-            )}
-            {sync.vault === "locked" && (
-              <div className="flex flex-col gap-3">
-                <UnlockSync />
-              </div>
-            )}
-            {sync.error && (
-              <p className="text-sm text-destructive" role="alert">
-                {sync.error}
-              </p>
-            )}
-          </Section>
-        )}
 
         {step === "community" && (
           <CommunityStep hold={refusal} onDone={() => setLinkStep("link")} />
