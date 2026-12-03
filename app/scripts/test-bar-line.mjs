@@ -84,3 +84,20 @@ test("a thread with no reply to speak for it still hands the count its own row",
   })
   assert.equal(threadLineFor([], 0, "c-1"), undefined, "and nothing at all when nothing runs")
 })
+
+test("a reply whose own row is saying what it does still words the bar", () => {
+  // A thought row above the reply says it is thinking (ADR 0070), so the thread hands no line up; the
+  // bar says the words the reply would be saying rather than the bot's presence, which reads as idle.
+  const thinking = {
+    id: "m-2",
+    conversationId: "c-1",
+    role: "assistant",
+    content: "",
+    status: "streaming",
+    reasoning: "Let me work this out",
+  }
+  assert.deepEqual(threadLineFor([thinking], 0, "c-1"), {
+    line: { text: THINKING_ACTIVITY, count: "none", countLoader: false },
+    seed: "m-2",
+  })
+})

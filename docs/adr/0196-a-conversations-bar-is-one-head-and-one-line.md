@@ -139,3 +139,21 @@ Project Details keeps its subtitle, and a mission's and a meeting's line carry n
   sentence in a toast rather than a line under a shut row — the price of a bar that reads no pin book.
 - **A chat's actions are one press further than they were**: the sheet's rows stood on the sheet's
   first screen, and the menu is one press to open before one of them can be pressed.
+- **A working reply with no line of its own still says what it is doing in the bar.** A thought row or
+  a call's own row is saying it in the thread (ADR 0070), so the thread hands the bar no line; the bar
+  takes the words the reply would be saying — the call it runs, or the state it is in — rather than
+  falling to the bot's presence, which would read as idle while the thread works.
+- **One clock dresses every row.** `busyWord` is the word for a moment, so `useBusyWord` reads one
+  page-wide moment: two rows with their own timers drift with their mounts, and the bar over a thread
+  would read one word while the foot under it read the next.
+- **The current chat screen reads no away words.** It counts no misses of its own, and it opens only
+  where a bot cannot be called (ADR 0110), so it draws presence where the chat-next screen would draw
+  `Host unreachable`. Making it count misses is its own change, and the screen is on its way out.
+- **A session with no repositories has no line.** Its line is its repositories; a session whose
+  project has none, or whose repositories the plugin has not reported yet, says nothing rather than
+  the bot's name, which the request took away.
+- **A session's `Pin` goes through the app's pin book.** The sheet wrote the flag straight to the
+  record and knew no cap; the menu writes it the way a chat's does, so a sixth pin is refused and a
+  pinned session carries the clock the book orders by.
+- **The head is a rule for a bar, not for every screen.** A screen that draws no bar (New chat, New
+  session) draws no head, and shows its bot in the empty state instead.

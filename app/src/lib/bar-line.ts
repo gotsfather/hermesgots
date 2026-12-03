@@ -65,7 +65,16 @@ export function threadLineFor(
     running,
     ...(holds && reply ? { reply: replyFacts(reply, replyActivity(reply)) } : {}),
   })
-  if (!line) return undefined
+  // A working reply can draw no line of its own — a thought row above it, or a call's row, is saying
+  // what it is doing (ADR 0070) — and the thread then has nothing under it to repeat. The bar still
+  // has to say what the thread is doing rather than fall to the bot's presence, so it takes the words
+  // the reply would be saying: the call it runs, or the state it is in.
+  if (!line) {
+    const working = reply && reply.status === "streaming" ? replyActivity(reply) : undefined
+    return working && reply
+      ? { line: { text: working, count: "none", countLoader: false }, seed: reply.id }
+      : undefined
+  }
   return { line, seed: holds && reply ? reply.id : chatId }
 }
 
