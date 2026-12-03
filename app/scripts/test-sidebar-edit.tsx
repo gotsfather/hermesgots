@@ -182,6 +182,11 @@ test("the header's button is the mode's switch", async () => {
       "A pinned timetable",
       "and the canvas's own title, its one control beside it",
     )
+    assert.equal(
+      find('[data-sidebar-row="canvas:p1"] span.truncate')?.classList.contains("flex-1"),
+      true,
+      "the title takes the row's spare width, so its press stands at the row's end with the eye",
+    )
     await click(row)
     assert.equal(path(), "/", "a row pressed in the mode navigates nowhere")
     await click(doneButton())

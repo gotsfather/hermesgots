@@ -159,7 +159,7 @@ export function SidebarRowBody<Pin extends SidebarPin>({
     return (
       <>
         <CanvasMark mark={row.pin.mark} />
-        {!collapsed && <span className="min-w-0 truncate">{row.label}</span>}
+        {!collapsed && <span className="min-w-0 flex-1 truncate">{row.label}</span>}
       </>
     )
   const placement: RowPlacement = collapsed ? "rail" : "end"
