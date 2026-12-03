@@ -25,6 +25,7 @@ import {
   mount,
   projectHost,
   seedSettings,
+  text,
   type,
   until,
   wordsOf,
@@ -39,6 +40,9 @@ const REPOS = [
   { fullName: "mock-user/engine", description: "The engine under it", private: true },
   { fullName: "mock-user/notes", description: null },
 ]
+
+const SWITCH_LINE =
+  "Changing bot clears the repositories you picked. The name and description stay."
 
 async function seed(profiles: Profile[] = [ALPHA, BETA]) {
   await seedSettings({ developer: true, activeProfileId: profiles[0]?.id })
@@ -137,6 +141,59 @@ test("the bot is a radiogroup of cards, one per bot, and a press moves the choic
     assert.equal(findAll('[role="combobox"]').length, 0, "no combobox")
     assert.ok(missing('[data-slot="select-trigger"]'), "no Select trigger")
     assert.equal(findAll('[role="option"]').length, 0, "no option list")
+  })
+})
+
+test("a bot switch keeps the name and description and clears the picks", async () => {
+  await seed()
+  const asked = projectHost({ host: HOST, repos: REPOS })
+
+  await mount(newProject(), async () => {
+    await until(() => repoRows().length === REPOS.length, "the host's repositories")
+
+    await type(find("#project-name"), "Maze runner")
+    await type(find("#project-description"), "A project about a maze")
+    await click(findText('button[role="checkbox"]', "mock-user/maze"))
+    await click(findText('button[role="checkbox"]', "mock-user/engine"))
+
+    // While a repository is held, the sheet says what a switch costs.
+    assert.ok(text().includes(SWITCH_LINE), "the sheet says a switch clears the picks")
+
+    const reads = (part: string) => asked.filter((one) => one.path.endsWith(part)).length
+    const statusReads = reads("/plugins/gots/github")
+    const repoReads = reads("/plugins/gots/github/repos")
+
+    // Another bot's card: the words are the draft's, and only the repositories are the bot's.
+    await click(cards()[1])
+    await until(() => cards()[1]?.getAttribute("aria-checked") === "true", "the other bot checked")
+    await until(() => reads("/plugins/gots/github/repos") > repoReads, "the new bot's repositories")
+
+    assert.equal(
+      (find("#project-name") as HTMLInputElement).value,
+      "Maze runner",
+      "the name stays",
+    )
+    assert.equal(
+      (find("#project-description") as HTMLTextAreaElement).value,
+      "A project about a maze",
+      "the description stays",
+    )
+    assert.ok(
+      missing('button[aria-label="Remove mock-user/maze"]'),
+      "the first pick is cleared",
+    )
+    assert.ok(
+      missing('button[aria-label="Remove mock-user/engine"]'),
+      "the second pick is cleared",
+    )
+    assert.equal(
+      wordsOf(findText('[data-slot="field-label"]', "Repositories")),
+      "Repositories",
+      "the count goes with the picks",
+    )
+    assert.ok(!text().includes(SWITCH_LINE), "the line leaves with the last pick")
+    assert.equal(reads("/plugins/gots/github"), statusReads + 1, "the new bot's status was read")
+    assert.equal(reads("/plugins/gots/github/repos"), repoReads + 1, "its repositories were read")
   })
 })
 

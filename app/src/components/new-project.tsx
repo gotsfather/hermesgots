@@ -48,8 +48,6 @@ export function NewProjectPopup({
         </PopupHeader>
         {profile && (
           <ProjectForm
-            // A fresh form per bot: its GitHub account and repos are its own.
-            key={profile.id}
             profile={profile}
             profiles={profiles}
             onPickBot={setProfileId}
@@ -85,6 +83,14 @@ function ProjectForm({
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    // The GitHub account, its repositories and the search are a read of the bot, so a switch
+    // empties them — keyed on the id, since a sync may rewrite the bots table with new objects
+    // that are the same bot. The name and the description are the draft's and stay.
+    setGitHub(undefined)
+    setRepos(undefined)
+    setPicked([])
+    setQuery("")
+    setError(null)
     let cancelled = false
     getGitHubStatus(profile)
       .then(async (status) => {
@@ -101,7 +107,10 @@ function ProjectForm({
     return () => {
       cancelled = true
     }
-  }, [profile])
+    // `profile.id` is the bot: a sync may rewrite the profile object for the same bot, and that
+    // must neither empty the draft nor re-read its repositories.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.id])
 
   const toggle = (repo: string) => {
     setError(null)
@@ -157,6 +166,11 @@ function ProjectForm({
               value={profile.id}
               onPick={(picked) => onPickBot(picked.id)}
             />
+            {picked.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                Changing bot clears the repositories you picked. The name and description stay.
+              </p>
+            )}
           </Field>
         )}
 
