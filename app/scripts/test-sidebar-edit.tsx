@@ -1086,7 +1086,17 @@ test("an unpin the host refuses keeps the row, in the host's words", async () =>
     await openMode()
     await until(async () => Boolean(pinRow()), "the pin's row")
     const before = rowIds()
-    assert.equal(wordsOf(unpinControl()), "Unpin", "the control, named for the canvas it lets go")
+    assert.equal(wordsOf(unpinControl()), "", "no word: the icon is the whole of the control")
+    assert.equal(
+      unpinControl()?.querySelector("svg")?.classList.contains("lucide-pin-off"),
+      true,
+      "the struck pin, the one press that lets the canvas go",
+    )
+    assert.equal(
+      unpinControl()?.classList.contains("size-11"),
+      true,
+      "in the 44px box the eye wears",
+    )
     assert.equal(
       unpinControl()?.getAttribute("aria-label"),
       "Unpin A pinned timetable",
@@ -1096,7 +1106,7 @@ test("an unpin the host refuses keeps the row, in the host's words", async () =>
     await withToasts(async (said) => {
       await click(unpinControl())
       // The press holds that one control and leaves the row exactly where it was.
-      assert.equal(wordsOf(unpinControl()), "Unpinning", "the control saying what it is doing")
+      assert.equal(wordsOf(unpinControl()), "", "still no word while the host holds the write")
       assert.equal(
         unpinControl()?.getAttribute("aria-label"),
         "Unpinning A pinned timetable",
@@ -1128,7 +1138,7 @@ test("an unpin the host refuses keeps the row, in the host's words", async () =>
         "canvas:p1",
         "drawn by the row the press was made in, not at the top of the list",
       )
-      assert.equal(wordsOf(unpinControl()), "Try again", "the control, one press from asking again")
+      assert.equal(wordsOf(unpinControl()), "", "still the icon, one press from asking again")
       assert.equal(
         unpinControl()?.getAttribute("aria-label"),
         "Try again: unpin A pinned timetable",
@@ -1192,7 +1202,7 @@ test("an unpin the host refuses keeps the row, in the host's words", async () =>
         "canvas:p1",
         "under the row, where the press was made",
       )
-      assert.equal(wordsOf(unpinControl()), "Try again", "and no spinner left where the answer is")
+      assert.equal(wordsOf(unpinControl()), "", "the icon back, and no spinner where the answer is")
       assert.equal(
         pinRow()?.querySelector('[data-slot="spinner"], [role="progressbar"], [role="status"]'),
         null,
@@ -1369,6 +1379,10 @@ test("Reset asks first and leaves every pin alone", async () => {
   await mount(sidebarAndStore(), async () => {
     await openMode()
     await until(async () => Boolean(pinRow()), "the pin's row")
+    await until(
+      async () => Boolean(resetControl()?.className.includes("opacity-100")),
+      "the foot arrived with the mode",
+    )
     const arranged = rowIds()
     assert.deepEqual(
       arranged,
@@ -1405,6 +1419,19 @@ test("Reset asks first and leaves every pin alone", async () => {
       true,
       "centred in the mode's width, so it stands under the middle of the list",
     )
+    // The foot arrives and leaves with the mode rather than snapping: it fades and slides as the
+    // column grows, and a reader who asked for less motion gets none of it.
+    assert.equal(
+      reset.className.includes("transition-[opacity,transform]"),
+      true,
+      "the foot's own transition, so turning reordering on and off is one motion",
+    )
+    assert.equal(
+      reset.className.includes("motion-reduce:transition-none"),
+      true,
+      "and no motion for the reader who asked for none",
+    )
+    assert.equal(reset.className.includes("opacity-100"), true, "drawn once the mode has opened")
     assert.equal(
       reset.className.includes("bg-secondary"),
       true,

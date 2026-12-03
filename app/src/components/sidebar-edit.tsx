@@ -15,7 +15,7 @@ import {
   type PointerEvent as PointerEventOf,
   type ReactNode,
 } from "react"
-import { EyeIcon, EyeOffIcon, GripVerticalIcon, RotateCcwIcon } from "lucide-react"
+import { EyeIcon, EyeOffIcon, GripVerticalIcon, PinOffIcon, RotateCcwIcon } from "lucide-react"
 
 import { Refusal } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
@@ -45,18 +45,8 @@ const QUIET_CONTROL = cn(
   "disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
 )
 
-/** The one shape a row's word-button takes: the press that lets a canvas go. */
-const WORD_CONTROL = cn(
-  "flex h-11 shrink-0 items-center rounded-2xl px-1.5 text-xs font-medium",
-  QUIET_CONTROL,
-  "disabled:opacity-60",
-)
-
-/**
- * A row's eye: the 44px box a press needs, quiet until it is pressed. It is an icon and no word, since
- * the mode's row is short and the word the row has no room for is still the press's accessible name.
- */
-const EYE_CONTROL = cn(
+/** The one shape a row's icon-button takes: the press that hides a feature, or lets a pin go. */
+const ICON_CONTROL = cn(
   "flex size-11 shrink-0 items-center justify-center rounded-2xl",
   QUIET_CONTROL,
   "disabled:opacity-40",
@@ -250,7 +240,7 @@ function FeatureModeRow<Pin extends SidebarPin>({
         onClick={() => void onSetHidden(!hidden)}
         // The eye rides the column's own 300ms, so the mode arrives as one motion.
         className={cn(
-          EYE_CONTROL,
+          ICON_CONTROL,
           "transition-opacity duration-300 motion-reduce:transition-none",
           wiring.open ? "opacity-100" : "opacity-0",
         )}
@@ -265,6 +255,11 @@ function FeatureModeRow<Pin extends SidebarPin>({
  * The one control a pin carries — the press that lets its canvas go on the host — and, where the host
  * refused or never answered, its own words under the row with the control one press from asking
  * again.
+ *
+ * The press is drawn as the eye beside it is drawn: a struck pin in the same 44px box, with no word in
+ * it, since the mode's row has room for one control's worth of width and the name the reader hears is
+ * the whole of what the glyph says. The glyph is the state drawn — an unpinned canvas is one press
+ * away, whether the row is at rest or holding a refusal — and the name follows what the press does.
  *
  * A canvas's record is the host's, so this write is no part of the layout: nothing here touches
  * `sidebarLayout`. An answer folds the host's record into the store, and the row leaves with the
@@ -287,9 +282,8 @@ function PinModeRow<Pin extends SidebarPin>({
   const [writing, setWriting] = useState(false)
   // A pin's refusal is the pin's: two canvases failing at once are two sentences, each under its row.
   const refusal = useRefusal(row.pin.id)
-  // The control's words and its name both follow what the press does, as Hide and Show's do: a held
-  // control that still read "Unpin" would read as one that never answered.
-  const words = writing ? "Unpinning" : refusal.words ? "Try again" : "Unpin"
+  // The name follows what the press does, as Hide and Show's does: a held control that still said
+  // "Unpin" would read as one that never answered.
   const name = writing
     ? `Unpinning ${row.label}`
     : refusal.words
@@ -331,9 +325,14 @@ function PinModeRow<Pin extends SidebarPin>({
         aria-label={name}
         disabled={writing}
         onClick={unpin}
-        className={WORD_CONTROL}
+        // The pin rides the column's own 300ms, as the eye does, so the mode arrives as one motion.
+        className={cn(
+          ICON_CONTROL,
+          "transition-opacity duration-300 motion-reduce:transition-none",
+          wiring.open ? "opacity-100" : "opacity-0",
+        )}
       >
-        {words}
+        <PinOffIcon className="size-4" />
       </button>
     </RowShell>
   )
@@ -693,7 +692,13 @@ export function SidebarEdit<Pin extends SidebarPin>({
         variant="secondary"
         disabled={atDefault}
         onClick={() => setAsking(true)}
-        className={RESET_CONTROL}
+        // The foot is the mode's too: it arrives with the column's own 300ms, faded and a step low,
+        // so turning reordering on and off is one motion rather than a control appearing on its own.
+        className={cn(
+          RESET_CONTROL,
+          "transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none",
+          grown ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0",
+        )}
       >
         <RotateCcwIcon data-icon="inline-start" />
         Reset to default
