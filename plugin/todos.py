@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -144,6 +147,57 @@ def read(db: Any, session_id: str) -> Optional[Dict[str, Any]]:
             "progress": progress_of(items),
         }
     return None
+
+
+# The chat's own lineage, newest answer first: a compression continuation copies its ancestors'
+# rows into itself, and one written before a compaction lives in the parent, so the walk matters.
+_NEWEST_LIST_SQL = """
+    WITH RECURSIVE chain(id) AS (
+        SELECT ?
+        UNION
+        SELECT parent.id
+          FROM chain
+          JOIN sessions child ON child.id = chain.id
+          JOIN sessions parent ON parent.id = child.parent_session_id
+         WHERE parent.end_reason = 'compression'
+    )
+    SELECT content FROM messages
+     WHERE session_id IN (SELECT id FROM chain)
+       AND role = 'tool' AND tool_name IN ('todo_list', 'todo')
+       AND length(content) <= ?
+     ORDER BY id DESC LIMIT 1
+"""
+
+
+def has_list(home: Path, session_id: str) -> bool:
+    """Whether the chat has a list at all, read straight out of the profile's ``state.db``.
+
+    The hook that keeps a long run's list current (``progress.py``) runs inside Hermes's tool loop,
+    where the ``SessionDB`` the todos route reads through is out of reach, so this asks the store the
+    same question ``read`` asks: the newest todo result in the chat's lineage, empty when the list was
+    cleared. Pairing is skipped on purpose — a row that forges a list buys one ask to write it.
+
+    Anything the store can't answer reads as no list. The ask then waits for a list to appear, which
+    is the soft way to be wrong: no run is interrupted over a read the plugin couldn't make.
+    """
+    from . import sessions
+
+    conn = sessions._open_state(home)
+    if conn is None:
+        return False
+    try:
+        with closing(conn):
+            row = conn.execute(_NEWEST_LIST_SQL, (session_id, MAX_RESULT_CHARS)).fetchone()
+    except sqlite3.Error:
+        logger.debug("gots: couldn't read %s's newest list", session_id, exc_info=True)
+        return False
+    if row is None:
+        return False
+    try:
+        data = json.loads(row["content"])
+    except (TypeError, ValueError):
+        return False
+    return isinstance(data, dict) and bool(data.get("todos"))
 
 
 def wire(adapter: Any) -> bool:

@@ -1,11 +1,13 @@
 """A long silent tool loop is asked for an update at its bot's own level, and what does and does not
-restart the stretch of calls.
+restart the stretch of calls. A run that has a todo list is asked to write it after a stretch of its
+own, whatever the bot's level.
 
 Run: python3 -m unittest plugin.tests.test_progress -v
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import unittest
 from pathlib import Path
@@ -18,9 +20,15 @@ from plugin.tests._helpers import Context, js_constant, temp_hermes_home
 SESSION = "gots-abc"
 TURN = "turn-1"
 AFK_SESSION = "gots-afk-1a2b3c4d5e6f"
+CHILD_SESSION = "sess_c0ffee"
 FIXTURE = (
     Path(__file__).resolve().parents[2] / "app" / "scripts" / "progress-reminder-fixture.ts"
 )
+
+A_LIST = [
+    {"id": "1", "content": "Read the code", "status": "completed"},
+    {"id": "2", "content": "Change it", "status": "in_progress"},
+]
 
 
 class ProgressTest(unittest.TestCase):
@@ -284,6 +292,224 @@ class ProgressTest(unittest.TestCase):
         asked = context.hooks["pre_tool_call"]
         self.assertLess(asked.index(progress.before_tool), asked.index(sessions.before_tool))
         self.assertIn(progress.after_tool, context.hooks["post_tool_call"])
+
+
+class TodoListTest(unittest.TestCase):
+    """A run that has a list is refused its next call once a stretch of calls has gone by without
+    writing it, and only until it writes one (ADR 0194)."""
+
+    def setUp(self) -> None:
+        for table in (progress._calls, progress._list_calls, progress._list_refusals, progress._has_list):
+            table.clear()
+            self.addCleanup(table.clear)
+        self.home = temp_hermes_home(self)
+        self.store = db_path(self.home)
+        # Off, so the words' ask never lands in these cases; the two mechanisms are told apart in
+        # their own case at Normal.
+        progress.set_level(self.store, "off")
+
+    # The chat's own plan ---------------------------------------------------
+
+    def tables(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.home / "state.db")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, parent_session_id TEXT,"
+            " end_reason TEXT, model_config TEXT, source TEXT)"
+        )
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " session_id TEXT, role TEXT, content TEXT, tool_name TEXT)"
+        )
+        return conn
+
+    def plant(self, session: str = SESSION, todos: Optional[List[Dict[str, Any]]] = None) -> None:
+        """A chat that already has a list: the row Hermes writes for a todo call."""
+        conn = self.tables()
+        conn.execute("INSERT OR IGNORE INTO sessions (id) VALUES (?)", (session,))
+        conn.execute(
+            "INSERT INTO messages (session_id, role, content, tool_name)"
+            " VALUES (?, 'tool', ?, 'todo_list')",
+            (session, json.dumps({"revision": 1, "todos": A_LIST if todos is None else todos})),
+        )
+        conn.commit()
+        conn.close()
+
+    def compress(self, parent: str, child: str) -> None:
+        conn = self.tables()
+        conn.execute(
+            "INSERT OR REPLACE INTO sessions (id, end_reason) VALUES (?, 'compression')", (parent,)
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO sessions (id, parent_session_id) VALUES (?, ?)", (child, parent)
+        )
+        conn.commit()
+        conn.close()
+
+    # One call --------------------------------------------------------------
+
+    def call(
+        self, tool: str = "read_file", session: str = SESSION, turn: str = TURN,
+        result: Any = None, status: Optional[str] = None,
+    ) -> Optional[Dict[str, str]]:
+        blocked = progress.before_tool(
+            tool_name=tool, args={}, task_id=session, session_id=session, turn_id=turn
+        )
+        progress.after_tool(
+            tool_name=tool, args={}, result="{}" if result is None else result, task_id=session,
+            session_id=session, turn_id=turn, status="blocked" if blocked else status,
+        )
+        return blocked
+
+    def spend(self, count: int = progress.CALLS_BETWEEN_LIST, session: str = SESSION,
+              turn: str = TURN) -> None:
+        for _ in range(count):
+            self.assertIsNone(self.call(session=session, turn=turn))
+
+    def write(self, todos: List[Dict[str, Any]] = A_LIST, session: str = SESSION,
+              turn: str = TURN) -> Optional[Dict[str, str]]:
+        return self.call(
+            tool="todo_list", session=session, turn=turn,
+            result=json.dumps({"revision": 2, "todos": todos}),
+        )
+
+    # The stretch -----------------------------------------------------------
+
+    def test_a_run_with_a_list_is_asked_to_write_it_after_the_interval(self) -> None:
+        self.plant()
+        self.spend()
+        blocked = self.call()
+        self.assertEqual(blocked, {"action": "block", "message": progress.LIST_REMINDER})
+        self.assertIn("`todo_list`", blocked["message"])
+
+    def test_a_run_with_no_list_is_never_asked(self) -> None:
+        # Nothing to keep current: an unplanned run is not told to invent a plan.
+        for _ in range(progress.CALLS_BETWEEN_LIST + 10):
+            self.assertIsNone(self.call())
+
+    def test_writing_the_list_starts_the_stretch_over(self) -> None:
+        self.plant()
+        self.spend()
+        self.assertIsNotNone(self.call())
+        self.assertIsNone(self.write())
+        self.spend()
+        self.assertIsNotNone(self.call())
+
+    def test_a_list_written_during_the_run_counts_without_the_store(self) -> None:
+        # The write in this process is the answer, whether or not the chat had one before it.
+        self.assertIsNone(self.write())
+        self.spend()
+        self.assertIsNotNone(self.call())
+
+    def test_clearing_the_list_stops_the_ask(self) -> None:
+        # An empty write is a plan cleared, not a list to keep current.
+        self.plant()
+        self.assertIsNone(self.write(todos=[]))
+        for _ in range(progress.CALLS_BETWEEN_LIST + 10):
+            self.assertIsNone(self.call())
+
+    def test_the_ask_gives_the_tool_back_after_three_refusals(self) -> None:
+        # A model that won't write its list loses the ask, never the run.
+        self.plant()
+        self.spend()
+        for _ in range(progress.MAX_LIST_REFUSALS):
+            self.assertIsNotNone(self.call())
+        self.assertIsNone(self.call())
+        # The stretch started over on the call that was let through: it is the first of the new one.
+        self.assertEqual(progress._list_calls[SESSION][TURN], 1)
+        self.spend(progress.CALLS_BETWEEN_LIST - 1)
+        self.assertIsNotNone(self.call())
+
+    def test_a_blocked_call_is_not_counted(self) -> None:
+        # A refusal is not work: the stretch stands still while it is asked.
+        self.plant()
+        self.spend()
+        for _ in range(progress.MAX_LIST_REFUSALS):
+            self.assertIsNotNone(self.call())
+        self.assertEqual(progress._list_calls[SESSION][TURN], progress.CALLS_BETWEEN_LIST)
+
+    def test_the_list_call_itself_is_never_refused(self) -> None:
+        self.plant()
+        self.spend()
+        self.assertIsNone(self.write())
+
+    def test_a_new_turn_starts_at_zero(self) -> None:
+        self.plant()
+        self.spend()
+        progress.turn_started(session_id=SESSION, turn_id="turn-2")
+        self.assertIsNone(self.call(turn="turn-2"))
+
+    def test_a_repeat_turn_start_leaves_a_spent_stretch_alone(self) -> None:
+        self.plant()
+        self.spend()
+        progress.turn_started(session_id=SESSION, turn_id=TURN)
+        self.assertIsNotNone(self.call())
+
+    def test_two_sessions_are_counted_apart(self) -> None:
+        self.plant()
+        self.spend()
+        self.assertIsNone(self.call(session="gots-other"))
+
+    def test_an_afk_run_follows_the_same_rule(self) -> None:
+        self.plant(session=AFK_SESSION)
+        self.spend(session=AFK_SESSION)
+        self.assertIsNotNone(self.call(session=AFK_SESSION))
+
+    def test_a_session_that_is_not_gots_is_left_alone(self) -> None:
+        self.plant(session="20261029_101500_ab12cd")
+        for _ in range(progress.CALLS_BETWEEN_LIST + 1):
+            self.assertIsNone(self.call(session="20261029_101500_ab12cd"))
+
+    def test_a_compressed_chats_list_is_found_through_its_ancestor(self) -> None:
+        # Compression moves the chat onto a child session; the plan written before it is still the
+        # chat's.
+        self.plant()
+        self.compress(SESSION, CHILD_SESSION)
+        self.spend(session=CHILD_SESSION)
+        self.assertIsNotNone(self.call(session=CHILD_SESSION))
+
+    def test_an_unreadable_store_asks_nothing(self) -> None:
+        (self.home / "state.db").mkdir()
+        for _ in range(progress.CALLS_BETWEEN_LIST + 5):
+            self.assertIsNone(self.call())
+
+    def test_a_quiet_bot_is_still_asked_for_its_list(self) -> None:
+        # The level says how much the bot talks; the plan is read at every level (ADR 0194).
+        progress.set_level(self.store, "quiet")
+        self.plant()
+        self.spend()
+        self.assertIsNotNone(self.call())
+
+    def test_at_normal_the_words_ask_comes_before_the_lists(self) -> None:
+        # Two counts land on the same call; the first block wins, and the list's ask is next.
+        progress.set_level(self.store, "normal")
+        self.plant()
+        self.spend()
+        self.assertEqual(self.call(), {"action": "block", "message": progress.REMINDER})
+        self.assertEqual(self.call(), {"action": "block", "message": progress.LIST_REMINDER})
+
+    # The note --------------------------------------------------------------
+
+    def test_the_list_note_opens_with_the_pinned_header(self) -> None:
+        # The app draws nothing for the call a reminder refuses by this opening alone, so the list's
+        # note wears it too (ADR 0194).
+        self.assertTrue(progress.LIST_REMINDER.startswith(f"{progress.REMINDER_HEADER}:"))
+        self.assertNotIn("\n", progress.LIST_REMINDER)
+
+    def test_the_list_note_names_the_tool_and_the_turn(self) -> None:
+        note = progress.LIST_REMINDER
+        self.assertIn("`todo_list`", note)
+        self.assertIn("then make this tool call again", note)
+        self.assertIn("this is not your last turn", note)
+        self.assertIn("internal", note)
+        self.assertIn("don't mention it", note)
+
+    def test_the_list_note_carries_no_count(self) -> None:
+        self.assertNotIn(str(progress.CALLS_BETWEEN_LIST), progress.LIST_REMINDER)
+
+    def test_the_interval_is_the_hosts_and_fixed(self) -> None:
+        # Not a setting: the level is about words, and the list is read at every level.
+        self.assertEqual(progress.CALLS_BETWEEN_LIST, 25)
+        self.assertEqual(progress.MAX_LIST_REFUSALS, 3)
 
 
 class FixtureTest(unittest.TestCase):
