@@ -694,7 +694,7 @@ test(
 )
 
 test(
-  "the canvas's options rename it, pin it and delete it",
+  "the canvas's options rename it, and its actions no longer live there",
   atWidth(390, async () => {
     const host: Host = { tools: [], grants: {}, clock: 0, calls: [], answers: [], changes: [] }
     serve(host, "c9")
@@ -710,30 +710,22 @@ test(
         "the header to wear the new name",
       )
       assert.strictEqual(find("iframe[data-canvas-frame]") !== null, true, "the page stays drawn")
-      assert.notStrictEqual(
-        find('button[aria-label="Undo"]'),
-        null,
-        "Undo survives the rename the host answered",
-      )
       assert.deepStrictEqual(host.changes, [
         { method: "POST", body: { title: "Split the bill" } },
       ])
-      // The sheet disables every control while a write is out; the name's own write has to land
-      // before the next one is taken.
-      await settle()
-
-      await click(find('[data-canvas-options] [id="canvas-pinned"]'))
-      await until(async () => host.changes?.length === 2, "the pin to be posted")
-      assert.deepStrictEqual(host.changes?.[1], { method: "POST", body: { pinned: true } })
-
-      await click(findText("button", "Delete canvas"))
-      await until(
-        async () => find('[role="alertdialog"]') !== null,
-        "the question before the delete",
+      // Pin, Archive and Delete have left for the canvas's chat head, so the sheet holds none of
+      // them and nothing writes one of their marks (G7, G9).
+      assert.equal(missing('[data-canvas-options] [id="canvas-pinned"]'), true, "no pin row")
+      assert.equal(missing('[data-canvas-options] [id="canvas-archived"]'), true, "no archive row")
+      assert.equal(
+        findText("[data-canvas-options] button", "Delete canvas"),
+        null,
+        "and no Delete",
       )
-      await click(findText('[role="alertdialog"] button', "Delete"))
-      await until(async () => host.changes?.[2]?.method === "DELETE", "the delete to be posted")
-      assert.strictEqual(host.removed, true, "the canvas is gone from its host")
+      await settle()
+      assert.deepStrictEqual(host.changes, [
+        { method: "POST", body: { title: "Split the bill" } },
+      ])
     })
   }),
 )
@@ -831,57 +823,52 @@ test(
 )
 
 test(
-  "the options' Delete is the app's destructive pill",
+  "the options hold the name and the tools, and no Pin, Archive or Delete",
   atWidth(390, async () => {
-    const host: Host = { tools: [], grants: {}, clock: 0, calls: [], answers: [], changes: [] }
+    // G9: Canvas Options keeps the mark and name block, the tool grants and — where the host saves
+    // one — Export; a canvas's Pin, Archive and Delete live in its chat head's `…` now, and the
+    // delete's question travelled with the row that opens it.
+    const host: Host = {
+      tools: ["files.search"],
+      grants: {},
+      clock: 0,
+      calls: [],
+      answers: [],
+      changes: [],
+      features: ["canvas", "canvas_transfer"],
+    }
     serve(host, "c10")
-    await seedCanvas()
+    await seedCanvas("canvas-transfer")
     await mount(screen("c10"), async () => {
       await until(async () => find("iframe[data-canvas-frame]") !== null, "the canvas's frame")
       await click(find("[data-canvas-options-open]"))
       await until(() => find("[data-canvas-options]") !== null, "the options to open")
-
-      const control = findText("[data-canvas-options] button", "Delete canvas")
-      assert.ok(control, "the options end on the control that deletes the canvas")
-      assert.equal(
-        control.closest("[data-settings-group]") !== null,
-        false,
-        "it stands under the last group, never inside a group of its own",
-      )
-      // Asked as booleans, never as elements: a failed assertion handed an element makes it inspect
-      // React's fiber graph (`test-component-assertions.mjs`'s rule).
-      const column = find("[data-canvas-options]")
-      assert.equal(
-        control.parentElement === column,
-        true,
-        "it is the options column's own child",
-      )
-      assert.equal(column?.lastElementChild === control, true, "and the last of them")
-
-      const classes = control.classList
-      assert.ok(classes.contains("bg-destructive/10"), "over the 10% tint that act carries")
-      assert.ok(classes.contains("text-destructive-ink"), "in the tone's ink, which reads on its tint")
-      assert.ok(classes.contains("rounded-full"), "as the app's pill, not a red plate")
-      const icon = control.querySelector('svg[data-icon="inline-start"]')
-      assert.ok(icon, "with the trash at its lead")
-      assert.equal(control.firstElementChild, icon, "and nothing in front of it")
-
-      await click(control)
-      await until(() => find('[role="alertdialog"]') !== null, "the question before the delete")
       await settle()
-      assert.equal(host.removed, undefined, "the canvas is still on its host while it asks")
-      await click(findText('[role="alertdialog"] button', "Delete"))
-      await until(() => host.changes?.[0]?.method === "DELETE", "the delete to be posted")
-      assert.equal(host.removed, true, "and the canvas goes once the question is answered")
+
+      const sheet = find("[data-canvas-options]")!
+      const words = wordsOf(sheet)
+      assert.ok(find("[data-canvas-name-block]"), "the mark and the name are still here")
+      assert.match(words, /files\.search/, "and the tool grant is still here")
+      assert.match(words, /Export/, "with Export, where the host saves one")
+      assert.equal(missing('[id="canvas-pinned"]'), true, "Pin has left the sheet")
+      assert.equal(missing('[id="canvas-archived"]'), true, "Archive has left the sheet")
+      assert.equal(
+        findText("[data-canvas-options] button", "Delete canvas"),
+        null,
+        "Delete has left the sheet",
+      )
+      assert.doesNotMatch(words, /Pin to sidebar/, "and no row of the sheet says it")
+      assert.ok(missing('[role="alertdialog"]'), "so no question travels with the sheet")
     })
   }),
 )
 
 test(
-  "a version with no tools and no grants leaves nothing between the switches and Delete",
+  "a version with no tools, vault or export holds only the canvas's name",
   atWidth(390, async () => {
-    // A version that declares no tools holds no answer about one, so the sheet has nothing to say
-    // about them: the sentence that said so and the card that would have held the rows both go.
+    // A version that declares no tools holds no answer about one, and a host that advertises no
+    // vault or export offers neither: with Pin and Archive gone the sheet is the name's block and
+    // nothing else — no empty card where the switches were.
     const host: Host = { tools: [], grants: {}, clock: 0, calls: [], answers: [] }
     serve(host, "c11")
     await seedCanvas()
@@ -895,8 +882,7 @@ test(
         /call any of the bot's tools/,
         "a version with no tools says nothing at all about them",
       )
-      // The name is a block of its own — a project's Edit screen's — so the one card left holds the
-      // switches alone.
+      // The name is a block of its own — a project's Edit screen's — and no group is left under it.
       const block = find("[data-canvas-name-block]")
       assert.ok(block, "the name's own block")
       assert.match(wordsOf(block), /Name/, "the block holds the canvas's name")
@@ -906,13 +892,13 @@ test(
         "and no card is titled for tools a version never declared",
       )
       const groups = findAll("[data-canvas-options] [data-settings-group]")
-      assert.equal(groups.length, 1, "one group: the switches, and no card for the name")
-      assert.match(
-        wordsOf(groups[0]),
-        /Pin to sidebar[\s\S]*Archive/,
-        "which hold its place in the sidebar and its archive",
-      )
+      assert.equal(groups.length, 0, "no group is drawn where nothing stands in one")
       assert.equal(toolSwitches().length, 0, "and no tool row is drawn at all")
+      assert.equal(
+        wordsOf(find("[data-canvas-options]")).includes("Delete canvas"),
+        false,
+        "the sheet ends on the name",
+      )
     })
   }),
 )
@@ -951,13 +937,14 @@ test(
       await until(async () => vaultSwitch() !== null, "the backup switch")
       const row = vaultSwitch()!
       assert.equal(row.getAttribute("aria-checked"), "false", "and it starts off")
-      // It stands with the other switches of the canvas's own record, in the same card.
+      // It stands in the one card the sheet draws for the record, now that Pin and Archive have
+      // left for the canvas's chat head.
       const groups = findAll("[data-canvas-options] [data-settings-group]")
       assert.equal(groups.length, 1, "the backup is no group of its own")
       assert.match(
         wordsOf(groups[0]),
-        /Pin to sidebar[\s\S]*Archive[\s\S]*Back up to a wiki/,
-        "it is drawn beside Pin and Archive",
+        /Back up to a wiki/,
+        "it is drawn in the record's card",
       )
 
       await click(row)

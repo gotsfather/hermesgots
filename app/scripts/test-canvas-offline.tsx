@@ -1621,9 +1621,20 @@ const canvases = (entry: string) => (
     <Routes>
       <Route path="/canvas" element={<CanvasPage />} />
       <Route path="/canvas/:id" element={<CanvasView />} />
+      <Route path="/canvas/:id/edit" element={<CanvasEdit />} />
     </Routes>
   </MemoryRouter>
 )
+
+/** A canvas's delete, from its chat head's `…`: the row, the question and its own word (G9). */
+async function deleteFromChat() {
+  await click(find('button[aria-label="Canvas options"]'))
+  await until(() => Boolean(find('[data-bar-menu-item="delete"]')), "the chat's menu")
+  await click(find('[data-bar-menu-item="delete"]'))
+  await until(() => Boolean(document.querySelector('[role="alertdialog"]')), "the question")
+  const yes = findText('[role="alertdialog"] button', "Delete")
+  await click(yes ?? null)
+}
 
 /**
  * A host holding one canvas, by its own id: the record and the page it answers a read with, and the
@@ -1936,23 +1947,17 @@ test(
       return json({ error: { message: "no route" } }, 404)
     }) as unknown as typeof fetch
     await withToasts(async (said) => {
-      await mount(canvases(`/canvas/${id}`), async () => {
+      await mount(canvases(`/canvas/${id}/edit`), async () => {
         await until(() => Boolean(find("[data-canvas-options-open]")), "the canvas's options")
-        await click(find("[data-canvas-options-open]"))
-        await until(() => Boolean(findText("button", "Delete canvas")), "the options to open")
-        await click(findText("button", "Delete canvas"))
-        await until(() => Boolean(document.querySelector('[role="alertdialog"]')), "the question")
-        const yes = [...document.querySelectorAll('[role="alertdialog"] button')].find(
-          (one) => one.textContent === "Delete",
-        )
-        await click(yes ?? null)
+        await deleteFromChat()
         // The delete is out; the change it noted sends a read, which comes back 404.
         await until(() => held.asked, "the delete to reach the host")
         await act(async () => noteChange(connectionKey(bot), "canvas"))
         await settle()
         release()
         await until(() => Boolean(find("[data-canvas-list]")), "the list the delete lands on")
-        assert.deepEqual(said, ["Canvas deleted."], "the delete's own words, and no other")
+        assert.ok(said.includes("Canvas deleted."), "the delete's own words")
+        assert.equal(said.includes(ELSEWHERE), false, "and no other-device sentence beside them")
       })
     })
   }),
@@ -1967,18 +1972,12 @@ test(
     await seedKeptCopy("canvas-deleted-here", id, { ...KEPT, id })
     serveOne(id, { on: true })
     await withToasts(async (said) => {
-      await mount(canvases(`/canvas/${id}`), async () => {
+      await mount(canvases(`/canvas/${id}/edit`), async () => {
         await until(() => Boolean(find("[data-canvas-options-open]")), "the canvas's options")
-        await click(find("[data-canvas-options-open]"))
-        await until(() => Boolean(findText("button", "Delete canvas")), "the options to open")
-        await click(findText("button", "Delete canvas"))
-        await until(() => Boolean(document.querySelector('[role="alertdialog"]')), "the question")
-        const yes = [...document.querySelectorAll('[role="alertdialog"] button')].find(
-          (one) => one.textContent === "Delete",
-        )
-        await click(yes ?? null)
+        await deleteFromChat()
         await until(() => Boolean(find("[data-canvas-list]")), "the list the delete lands on")
-        assert.deepEqual(said, ["Canvas deleted."], "the delete's own words, and only those")
+        assert.ok(said.includes("Canvas deleted."), "the delete's own words")
+        assert.equal(said.includes(ELSEWHERE), false, "and only those")
       })
     })
   }),

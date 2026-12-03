@@ -11,12 +11,16 @@ import {
 } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
   CrosshairIcon,
   FrameIcon,
   ImportIcon,
   LayoutGridIcon,
   PencilIcon,
-  Undo2Icon,
+  PinIcon,
+  PinOffIcon,
+  Trash2Icon,
 } from "lucide-react"
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router"
 
@@ -35,12 +39,14 @@ import { EmptyPane } from "@/components/empty-pane"
 import { Gated } from "@/components/gated"
 import { Refusal } from "@/components/banner"
 import { CanvasPointsProvider, type CanvasPoints } from "@/components/chat/canvas-points"
+import { BarMenu, type BarMenuItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { useChatSurface } from "@/components/chat/chat-actions"
 import { BotPicker } from "@/components/chat/bot-picker"
 import { Composer } from "@/components/chat/composer"
 import { PreviewerProvider } from "@/components/chat/previewer"
 import { UsageSheet } from "@/components/chat/usage-sheet"
+import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { ItemGroup } from "@/components/item-list"
 import { setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
@@ -77,7 +83,6 @@ import {
   refreshCanvases,
   startCanvas,
   stopBuild,
-  undoCanvas,
   readCanvasVersion,
   restoreCanvas,
   updateCanvas,
@@ -833,8 +838,6 @@ export function CanvasView() {
   // and whether that one redraw was already spent.
   const [escapedFor, setEscapedFor] = useState("")
   const [optionsOpen, setOptionsOpen] = useState(false)
-  // The page's own Undo: the header draws the control, and this screen is what asks the host.
-  const [undoing, setUndoing] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
   // The page's classes compiled, kept with the version they were compiled for: an answer that lands
   // after the screen has moved to another version is no CSS to draw with, and no CSS at all keeps
@@ -935,10 +938,11 @@ export function CanvasView() {
     return () => window.removeEventListener("message", hear)
   }, [id])
 
-  // The reader's answers about the canvas are the same three on either screen, so they are read from
-  // one place: the options sheet, the page's own consent, and the delete.
+  // The reader's answers about the canvas are the same two on either screen, so they are read from
+  // one place: the options sheet and the page's own consent. The delete is the chat head's, on the
+  // chat screen alone (G9).
   const refusal = useRefusal(id)
-  const { grant, update, remove } = useCanvasManagement(id, refusal)
+  const { grant, update } = useCanvasManagement(id, refusal)
   const consent = useCanvasConsent(grant)
   // The banner is the phone's: a wide screen draws the chat beside the page, so nothing needs
   // pointing here (ADR 0130) — and a canvas with no page has nothing to point at.
@@ -1074,15 +1078,6 @@ export function CanvasView() {
     return () => window.removeEventListener("message", hear)
   }, [id, points, foreign])
 
-  // Undo is the page's own: the header draws the control, and this screen asks the host to walk the
-  // record back one version (ADR 0113). The header never writes to a host itself.
-  const undoVersion = async () => {
-    if (!canvas || undoing) return
-    setUndoing(true)
-    await refusal.write("undo the canvas", () => undoCanvas(canvas.id))
-    setUndoing(false)
-  }
-
   // The preview's own Restore: the version on screen copied forward as the next one, and the screen
   // back on the current version, which is now that page (ADR 0177).
   const [restoring, setRestoring] = useState(false)
@@ -1139,19 +1134,6 @@ export function CanvasView() {
                   <PencilIcon />
                 </Button>
               ) : null}
-              {/* A host that isn't answering can't be asked to walk the record back. */}
-              {canvas?.canUndo && !awayNow && !preview ? (
-                <Button
-                  variant="outline"
-                  size="icon-lg"
-                  className={HEADER_BUTTON}
-                  aria-label="Undo"
-                  disabled={undoing}
-                  onClick={() => void undoVersion()}
-                >
-                  <Undo2Icon />
-                </Button>
-              ) : null}
             </>
           }
         />
@@ -1206,7 +1188,6 @@ export function CanvasView() {
         exportable={exportable}
         onGrant={grant}
         onUpdate={update}
-        onDelete={remove}
       />
     </div>
   )
@@ -1228,7 +1209,8 @@ export function CanvasView() {
  * canvas has a page yet.
  *
  * A canvas with no version opens on this screen on a phone — it is the only screen it has — so this
- * one carries the preview's options menu too, or the canvas could never be archived or deleted.
+ * one carries the canvas's actions too, in its head's `…`: Pin, Archive and Delete, or the canvas
+ * could never be put away or deleted (ADR 0130, G9). The page's own head carries no menu.
  *
  * What this screen says in its body are the sentences about a canvas it cannot draw a chat for: a
  * canvas no bot holds is gone, a record that hasn't landed is being read, and a canvas with no version
@@ -1257,10 +1239,35 @@ export function CanvasEdit() {
   const markable = usePluginFeatureOn(profile, "canvas_mark")
   const large = useLarge()
   const [optionsOpen, setOptionsOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   // This screen draws no notice of its own, so the answers its options give are said in passing: the
   // preview beside it holds them over the page they are about.
   const refusal = useSaidRefusal()
   const { grant, update, remove } = useCanvasManagement(id, refusal)
+  /**
+   * A mark the chat's `…` writes — the pin or the archive — answered the way the sheet's switch
+   * answered it: the record the host returns is what redraws, and a refused write leaves the mark
+   * where the record holds it. The menu closes on the press, so nothing here holds a row busy.
+   */
+  const mark = (changes: CanvasChanges) => void update(changes).catch(() => undefined)
+  // The canvas's own actions, in the menu component's one order: the two marks it can wear, then the
+  // act that ends it. The page head holds no menu (G9, Q2), so this screen is where they live.
+  const marks: BarMenuItem[] = canvas
+    ? [
+        {
+          id: "pin",
+          label: canvas.pinned ? "Unpin" : "Pin",
+          icon: canvas.pinned ? PinOffIcon : PinIcon,
+          onSelect: () => mark({ pinned: !canvas.pinned }),
+        },
+        {
+          id: "archive",
+          label: canvas.archived ? "Unarchive" : "Archive",
+          icon: canvas.archived ? ArchiveRestoreIcon : ArchiveIcon,
+          onSelect: () => mark({ archived: !canvas.archived }),
+        },
+      ]
+    : []
   // The first version is what makes there be a page at all, so it is also what the corners follow.
   const versioned = hasVersion(canvas)
   /**
@@ -1328,6 +1335,22 @@ export function CanvasEdit() {
                 <FrameIcon />
               </Button>
             ) : null}
+            {/* The canvas's actions, after the Preview corner (G7, G9): Pin, Archive — Delete. */}
+            {canvas ? (
+              <BarMenu
+                label="Canvas options"
+                marks={marks}
+                danger={[
+                  {
+                    id: "delete",
+                    label: "Delete",
+                    icon: Trash2Icon,
+                    destructive: true,
+                    onSelect: () => setDeleting(true),
+                  },
+                ]}
+              />
+            ) : null}
           </>
         }
       />
@@ -1348,7 +1371,15 @@ export function CanvasEdit() {
         exportable={exportable}
         onGrant={grant}
         onUpdate={update}
-        onDelete={remove}
+      />
+      <ConfirmDestructive
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={`Delete ${canvas?.title ?? "this canvas"}?`}
+        description="Its page, its data and its chat go with it. This can't be undone."
+        confirmLabel="Delete"
+        cancelLabel="Keep it"
+        onConfirm={remove}
       />
     </div>
   )
