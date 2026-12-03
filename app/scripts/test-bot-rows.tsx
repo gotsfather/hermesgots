@@ -424,9 +424,8 @@ test("a thread's render writes its mark, which is the moment the row measures ag
 
 test("the sidebar draws Chat and no Bots under the new default, and Bots under Bot Chat v1", async () => {
   // The app's front door is one list of every bot's chats (G3, ADR 0182): the sidebar's rows are the
-  // app's screens, and a Chat row between Projects and Code opens that list. Bots are the frozen
-  // layout's, drawn under `v1` alone — and the Chat row is the new layout's, so the two never stand
-  // together.
+  // app's screens, and the Chat row leads them. Bots are the frozen layout's, drawn under `v1` alone
+  // — and the Chat row is the new layout's, so the two never stand together.
   await seed({ id: "layout-thread", at: 2 })
   await seedSettings({ developer: true, activeProfileId: bot.id })
   await mount(screen("/"), async () => {
@@ -434,8 +433,8 @@ test("the sidebar draws Chat and no Bots under the new default, and Bots under B
     const rows = findAll('nav[aria-label="Main"] a')
     assert.deepEqual(
       rows.map((row) => row.getAttribute("data-sidebar-row")),
-      ["projects", "chat", "code", "canvas", "research"],
-      "the Chat row stands between Projects and Code, where the reader asked for it",
+      ["chat", "projects", "code", "research", "canvas"],
+      "the Chat row leads the list, as the reader asked for it",
     )
     assert.equal(missing(botRow()), true, "and no Bots section: the bots are Settings' to open")
     assert.equal(findAll("h2").some((one) => wordsOf(one) === "Bots"), false, "not even its heading")
@@ -447,8 +446,8 @@ test("the sidebar draws Chat and no Bots under the new default, and Bots under B
     assert.equal(missing('a[href="/chat"]'), true, "no Chat row under the frozen layout")
     assert.deepEqual(
       findAll('nav[aria-label="Main"] a').map((row) => row.getAttribute("data-sidebar-row")),
-      ["projects", "code", "canvas", "research"],
-      "the rows v1 always drew, in their own order",
+      ["projects", "code", "research", "canvas"],
+      "the rows v1 draws, in the catalogue's order",
     )
   })
 })
