@@ -6,11 +6,17 @@ import { getResearch } from "@/lib/hermes"
 import type { Mission, MissionType } from "@/lib/research-model"
 import { sealShare, toBase64Url, type ShareDays } from "@/lib/share-crypto"
 import { SHAREABLE, shareEnvelope, type ShareOptions } from "@/lib/share-format"
-import { shareSite } from "@/lib/share-site"
+import { SITE_URL } from "@/lib/native"
+import { isNative } from "@/lib/platform"
+import { shareSiteFor } from "@/lib/share-site"
 
 export { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
 
-const SHARE_SITE = shareSite(import.meta.env.VITE_SHARE_URL)
+const SHARE_SITE = shareSiteFor(
+  isNative() ? SITE_URL : location.origin,
+  import.meta.env.VITE_SHARE_URL,
+  import.meta.env.VITE_SHARE_CANDIDATE_URL,
+)
 
 const DAY_MS = 86_400_000
 

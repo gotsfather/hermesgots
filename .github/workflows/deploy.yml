@@ -14,7 +14,8 @@ name: Deploy App
 # docs/adr/0003-deploys-are-built-in-github-actions-and-promoted-by-hand.md has the decision.
 # The share page (share.hermesgots.dev) is published by the same promotion, to its own site: it
 # reads the sealed bytes through the app site's `share` function, so it ships with the production
-# that serves that function and never ahead of it. It has no candidate: its proxy names production.
+# that serves that function and never ahead of it. A merge also stages it: the share site's own
+# `candidate` alias, proxying to the app's candidate, whose shares live in a store of their own.
 on:
   push:
     branches: [main]
@@ -107,6 +108,62 @@ jobs:
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+
+  share-candidate:
+    # The share page's staging copy, beside the app's candidate: built here to proxy to the app's
+    # candidate and name its pictures by its own address, then deployed as the share site's own
+    # `candidate` alias. The app's candidate links to it and keeps its shares in a store of its own
+    # (`shareStoreName`), so a link made in staging never reaches production. The bytes differ from
+    # the tested page only in those two addresses, which `check-share-build.mjs` holds.
+    name: Deploy the share page's candidate
+    if: github.event_name == 'push'
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHARE_API_ORIGIN: ${{ vars.MEMENTO_CANDIDATE_URL || 'https://candidate--hermesgots.netlify.app' }}
+      VITE_SHARE_URL: ${{ vars.SHARE_CANDIDATE_URL || 'https://candidate--hermesgots-share.netlify.app' }}
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SHARE_SITE_ID }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Build the share page for the candidate
+        working-directory: app
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build:share
+          node scripts/check-share-build.mjs
+          mkdir -p "$RUNNER_TEMP/share"
+          mv dist-share "$RUNNER_TEMP/share/dist"
+
+      - name: Deploy the share page's candidate
+        # Outside the checkout, so the CLI doesn't pick up the app site's netlify.toml.
+        working-directory: ${{ runner.temp }}/share
+        run: |
+          if [ -z "$NETLIFY_SITE_ID" ]; then
+            echo "::warning::The NETLIFY_SHARE_SITE_ID secret is not set, so there is no share site to stage."
+            exit 0
+          fi
+          npx --yes netlify-cli@27.12.0 deploy \
+            --dir=dist \
+            --no-build \
+            --alias candidate \
+            --message "${GITHUB_SHA} share page candidate"
+
+      - name: What the run made
+        if: env.NETLIFY_SITE_ID != ''
+        run: .github/scripts/deploy-summary.sh candidate
 
   promote:
     # By hand only, and only when `promote` is on: dispatching without it runs the gates on a ref and

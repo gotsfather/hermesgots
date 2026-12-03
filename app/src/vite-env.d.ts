@@ -9,4 +9,5 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE?: string
   /** The share site a mission's link opens on; `https://share.hermesgots.dev` where unset. */
   readonly VITE_SHARE_URL?: string
+  readonly VITE_SHARE_CANDIDATE_URL?: string
 }

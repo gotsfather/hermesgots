@@ -1,10 +1,12 @@
 import { getStore } from "@netlify/blobs"
 import type { Config } from "@netlify/functions"
 
-import { sweepShares } from "../lib/share.ts"
+import { SHARE_STORES, sweepShares } from "../lib/share.ts"
 
+/** A schedule runs on the published deploy alone, so this one sweep keeps the candidate's store too. */
 export default async () => {
-  await sweepShares(getStore({ name: "gots-shares", consistency: "strong" }), Date.now())
+  for (const name of SHARE_STORES)
+    await sweepShares(getStore({ name, consistency: "strong" }), Date.now())
 }
 
 export const config: Config = { schedule: "@daily" }

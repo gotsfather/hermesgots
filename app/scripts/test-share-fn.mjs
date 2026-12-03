@@ -4,7 +4,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { DAILY_SHARES, MAX_SHARE_BYTES, handleShare, sweepShares } from "../netlify/lib/share.ts"
+import {
+  DAILY_SHARES,
+  MAX_SHARE_BYTES,
+  SHARE_STORES,
+  handleShare,
+  shareStoreName,
+  sweepShares,
+} from "../netlify/lib/share.ts"
 import { memoryStore } from "./netlify-store.mjs"
 
 const DAY = 86_400_000
@@ -135,4 +142,10 @@ test("a burst of uploads from one account spends the day's limit once, and nothi
     statuses.every((status) => [201, 429, 503].includes(status)),
     statuses.join(","),
   )
+})
+
+test("the candidate keeps its shares apart from production's, and the sweep keeps both", () => {
+  assert.equal(shareStoreName(true), "gots-shares")
+  assert.notEqual(shareStoreName(false), shareStoreName(true))
+  assert.deepEqual(SHARE_STORES, [shareStoreName(true), shareStoreName(false)])
 })

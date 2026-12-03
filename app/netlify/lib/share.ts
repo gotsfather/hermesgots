@@ -23,6 +23,17 @@ export interface ShareStore extends RegistryStore {
   }>
 }
 
+/**
+ * The store a deploy keeps its shares in. Production's published deploy keeps the real ones; the
+ * candidate, an unpublished branch deploy, keeps its own, so a staging link never lands among them
+ * and production never serves one.
+ */
+export const shareStoreName = (published: boolean) =>
+  published ? "gots-shares" : "gots-shares-candidate"
+
+/** Every store a share can be in, which the sweep, run on production alone, keeps clean. */
+export const SHARE_STORES = [shareStoreName(true), shareStoreName(false)]
+
 /** The lifetimes a sharer can pick, in days. */
 export { SHARE_DAYS }
 /** The sealing's own cap, so the app and the store can't disagree about what fits. */
