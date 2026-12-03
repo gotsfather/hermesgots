@@ -11,6 +11,12 @@ import { cn } from "@/lib/utils"
  * The padding rides the scroller rather than the frame: it is the list's own room around its rows,
  * it travels with what scrolls, and it is what keeps the bar against the box's edge, where the
  * frame's corner can cut it.
+ *
+ * The frame wears the radius and clips what it holds, and the scroller inside wears neither, so the
+ * bar is cut by the corner rather than painted across it. The clip is here rather than an inset on
+ * the bar: the bar is the engine's own — `scrollbar-width: thin`, ADR 0184 — and there is no
+ * cross-engine way to inset its track, while an inset still leaves the rail crossing the arc by
+ * about a pixel.
  */
 export function ScrollFrame({
   children,
@@ -21,7 +27,10 @@ export function ScrollFrame({
   className?: string
 }) {
   return (
-    <div data-slot="scroll-frame" className={cn("flex flex-col rounded-2xl border", className)}>
+    <div
+      data-slot="scroll-frame"
+      className={cn("flex flex-col overflow-hidden rounded-2xl border", className)}
+    >
       <ul data-slot="scroll-frame-list" className="flex min-h-0 flex-col overflow-y-auto p-1">
         {children}
       </ul>
