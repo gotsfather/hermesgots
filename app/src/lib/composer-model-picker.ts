@@ -10,7 +10,7 @@
  */
 import { useLiveQuery } from "dexie-react-hooks"
 
-import { getSettings, type Conversation, type Settings } from "@/lib/db"
+import { getSettings, type Conversation, type ModelChoice, type Settings } from "@/lib/db"
 import { pickOf } from "@/lib/model-pick"
 
 export function composerModelPickerShown(
@@ -29,14 +29,26 @@ export function useComposerModelPicker(): boolean {
 }
 
 /**
- * The pick a run names: the chat's own, and only while the picker is on. Off, a pick already on the
- * row is dormant — kept where it is and read by nothing — so a send names no model and Hermes runs
- * its configured one with every fallback behind it. The one answer both send paths take.
+ * The pick a run names, given whether this device offers one: the chat's own, and nothing while the
+ * picker is off. Off, a pick already on the row is dormant — kept where it is and read by nothing —
+ * so a send names no model and Hermes runs its configured one. The one spelling of that rule, for a
+ * screen that already holds the switch and for `pickForRun`, which reads it.
+ */
+export function pickIfOffered(
+  chat: Pick<Conversation, "modelChoice">,
+  offered: boolean,
+): ModelChoice | undefined {
+  return offered ? pickOf(chat) : undefined
+}
+
+/**
+ * The pick a run names: `pickIfOffered` with this device's answer, and the one answer both send
+ * paths take.
  *
  * The row is asked first: a chat holding no pick — and one that picked Default — is answered
  * without reading the settings at all, since no value of the switch changes what it names.
  */
 export async function pickForRun(chat: Pick<Conversation, "modelChoice">) {
-  const pick = pickOf(chat)
-  return pick && composerModelPickerShown(await getSettings()) ? pick : undefined
+  if (!pickOf(chat)) return undefined
+  return pickIfOffered(chat, composerModelPickerShown(await getSettings()))
 }

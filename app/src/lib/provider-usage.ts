@@ -150,8 +150,6 @@ export async function refreshChatProviderUsage(conversationId: string) {
   if (!conversation) return
   const profile = await db.profiles.get(conversation.profileId)
   if (!profile) return
-  // A dormant pick is no provider here either: the banner names what the chat runs, the model the
-  // header and the Usage sheet name, both read through the same fallback (ADR 0193).
   const model = runModel(await pickForRun(conversation), profile)
   await refreshProviderUsage(profile.id, effectiveProvider(model, profile))
 }

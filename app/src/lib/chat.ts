@@ -1147,7 +1147,6 @@ async function prepareSend(
     history,
     userMessage,
     reply,
-    /** The model this send names, if any: the chat's own pick, or nothing where it names none. */
     pick,
   }
 }
@@ -1406,9 +1405,6 @@ async function queueOnHost(
 ) {
   const sessionId = conversation.hermesSessionId
   const workspace = await ensureSessionWorkspace(conversation.id, content || attachments[0].name)
-  // A queued turn is often a chat's first send, so it names the model the run body built here will
-  // carry: the chat's pick while the composer's picker is on, and nothing written to the row either
-  // way. Started with the upload, so the files don't wait on the settings row.
   const [sent, pick] = await Promise.all([
     attachments.length ? uploadAttachments(config, sessionId, attachments, true) : attachments,
     pickForRun(conversation),

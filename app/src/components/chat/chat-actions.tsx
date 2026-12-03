@@ -5,11 +5,10 @@ import { Banner } from "@/components/banner"
 import type { ContextUsage } from "@/components/chat/usage-sheet"
 import { summaryKeyOf, summaryRowsOfKey } from "@/lib/compaction-seam"
 import { useWide } from "@/lib/media"
-import { chosenOf } from "@/lib/model-pick"
 import { useNow } from "@/lib/threads"
 import { contextWindow } from "@/lib/context"
 import { db, type Conversation, type Profile } from "@/lib/db"
-import { useComposerModelPicker } from "@/lib/composer-model-picker"
+import { pickIfOffered, useComposerModelPicker } from "@/lib/composer-model-picker"
 import { fullModel, runModel, useModelInfo } from "@/lib/model-info"
 import { syncContextWindow, useModelCatalog } from "@/lib/models"
 import {
@@ -40,7 +39,7 @@ export function useChatUsage(
   const picker = useComposerModelPicker()
   const hostInfo = useModelInfo(profile)
   const catalog = useModelCatalog()
-  const currentModel = runModel(picker ? chosenOf(chat?.modelChoice) : undefined, profile, hostInfo)
+  const currentModel = runModel(chat ? pickIfOffered(chat, picker) : undefined, profile, hostInfo)
   const usage: ContextUsage = {
     tracked,
     tokens: tracked ? live?.tokens : undefined,

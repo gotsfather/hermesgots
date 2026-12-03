@@ -112,10 +112,6 @@ test("a bot served at /p/<profile> reaches its plugin inside the plugin's own pr
   ])
 })
 
-/**
- * The chat seeded on chat-next, its host, and the bot's Default model — which no chat's run names
- * in its place, so a send that leaves the body bare is what a chat with no pick looks like.
- */
 async function onChatNext(
   id: string,
   patch: Partial<Profile> = {},

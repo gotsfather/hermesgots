@@ -29,7 +29,6 @@ const PICK = { provider: "anthropic", model: "claude-sonnet-5-5" }
 /** The model Hermes runs for this bot: whichever one its host last reported. */
 const HOST_MODEL = { provider: "openai", model: "gpt-5" }
 
-/** A chat holding a pick, on a bot whose host runs another model, with the switch as asked. */
 async function onChatNext(id: string, { picker }: { picker: boolean }) {
   const bot = { ...botProfile("hermes"), baseUrl: `http://${id}.test/v1`, hostModel: HOST_MODEL }
   await seedChats([{ id, title: "Sky colours" }], {
@@ -68,7 +67,6 @@ test("a pick in the pill is the model the chat's next run names", async () => {
 test("with the picker off a stored pick is dormant, and comes back when the switch does", async () => {
   const { host } = await onChatNext("c-picker-off", { picker: false })
   await mount(chatScreen("c-picker-off"), async () => {
-    // The screen's own read of the switch has answered once the sheet names the model Hermes runs.
     await until(
       async () => Boolean(find('button[aria-label^="Context"]')),
       "the header's context ring",

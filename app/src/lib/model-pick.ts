@@ -7,10 +7,9 @@
  * does, and no call site decides for itself.
  *
  * A chat holds a model of its own only where its reader picked one: a send writes nothing to the
- * chat's row, so the pick is the reader's and nothing else's. Nothing is read in its place: the
- * bot's Default model is no fallback here, because a run that names a model satisfies its own
- * request and loses the host's `fallback_providers` chain, while a run naming none gets the host's
- * main model with every fallback behind it.
+ * chat's row, so the pick is the reader's and nothing else's. Nothing is read in its place: a run
+ * that names no model runs the host's configured one, with whatever failover the host keeps, and a
+ * chat nobody picked for belongs on that rather than on a model its reader never chose.
  *
  * The Default row's marker stays as it is — a pick with no model in it, which `chosenOf` reads back
  * as no pick at all — because the row has to say the reader chose, where an absent pick is also

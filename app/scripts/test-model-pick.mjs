@@ -1,8 +1,3 @@
-/**
- * The model a send names. The rule is held here on its own, with no database and no host: a chat
- * names a model only where its reader picked one, the Default row's marker names no pick at all,
- * and two picks naming one model are the same pick.
- */
 import assert from "node:assert/strict"
 import test from "node:test"
 
@@ -15,8 +10,8 @@ const chat = (extra = {}) => ({ id: "c1", profileId: "bot-1", ...extra })
 
 test("a chat with a pick names it, and one with the marker names nothing", () => {
   assert.deepEqual(pickOf(chat({ modelChoice: gpt })), gpt, "the reader's own pick")
-  // The marker is the reader choosing Hermes's model: the run has to name nothing to get that
-  // model and the host's fallback chain, where naming the bot's default would lose the chain.
+  // The marker is the reader choosing Hermes's model: the run names nothing, so the host runs the
+  // model it is configured with.
   assert.equal(pickOf(chat({ modelChoice: storedPick(undefined) })), undefined)
   assert.equal(pickOf(chat()), undefined, "and a chat nobody picked for names nothing")
 })
