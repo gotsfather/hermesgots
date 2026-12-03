@@ -36,7 +36,6 @@ import { Gated } from "@/components/gated"
 import { Refusal } from "@/components/banner"
 import { CanvasPointsProvider, type CanvasPoints } from "@/components/chat/canvas-points"
 import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
-import { BarLineNode } from "@/components/chat/bar-line"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { useChatSurface } from "@/components/chat/chat-actions"
 import { BotPicker } from "@/components/chat/bot-picker"
@@ -647,17 +646,7 @@ function CanvasHead({
       // The canvas's line is asked of the bar's one rule (ADR 0196): away first, then the name,
       // version and quiet read mark this screen says when nothing is live. A node, because words
       // alone cannot carry the three parts; the rule's away arm is still the bar's, not a copy.
-      subtitle={
-        line ? (
-          <BarLineNode
-            words={line.words}
-            kind={line.kind}
-            node={line.node}
-            away={line.away}
-            seed=""
-          />
-        ) : undefined
-      }
+      line={line}
       heading
       actions={actions}
     />

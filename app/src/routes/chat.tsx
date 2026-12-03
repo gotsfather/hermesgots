@@ -700,7 +700,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
           <ChatHeader
             title={bar.title}
             onTitlePress={bar.onTitlePress}
-            subtitle={bar.subtitle}
+            line={bar.line}
             head={bar.head}
             muted={Boolean(chat.muted || bot.muted)}
             actions={bar.actions}
@@ -1324,7 +1324,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
       <ChatHeader
         title={bar.title}
         onTitlePress={bar.onTitlePress}
-        subtitle={bar.subtitle}
+        line={bar.line}
         head={bar.head}
         muted={Boolean(conversation?.muted || profile?.muted)}
         actions={bar.actions}

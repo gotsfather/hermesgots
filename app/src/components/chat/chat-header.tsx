@@ -1,9 +1,11 @@
 import type { ReactNode } from "react"
 import { BellOffIcon, MenuIcon } from "lucide-react"
 
+import { BarLineNode } from "@/components/chat/bar-line"
 import { useOpenDrawer } from "@/components/drawer-context"
 import { LabLabel } from "@/components/lab-badge"
 import { Button } from "@/components/ui/button"
+import type { BarLine } from "@/lib/bar-line"
 import { COLUMN, HEADER_BUTTON } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 
@@ -53,7 +55,7 @@ export function SidebarButton({ className }: { className?: string }) {
  */
 export function ChatHeader({
   title,
-  subtitle,
+  line,
   head,
   muted,
   heading = false,
@@ -77,7 +79,13 @@ export function ChatHeader({
   /** Whether the screen is a lab feature, whose title carries the Labs badge the Bar draws. */
   lab?: boolean
   pinned?: boolean
-  subtitle?: ReactNode
+  /**
+   * The line under the title, as the one rule decided it (ADR 0196, `barLine` in `lib/bar-line.ts`):
+   * the words it says or the node a screen draws itself, the kind it is dressed in, whether it is
+   * the host-away sentence, and the seed a rotating word is drawn from. A screen hands the object it
+   * was answered; it never composes a line of its own.
+   */
+  line?: BarLine & { seed?: string }
   /** The row's first part: a caller's way back, else the drawer's button where nothing leads back. */
   leading?: ReactNode
   actions?: ReactNode
@@ -152,16 +160,18 @@ export function ChatHeader({
                   {titleNode}
                 </span>
               ))}
-            {subtitle && (
+            {line && (
               <span
                 data-slot="header-line"
                 className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted-foreground"
               >
-                {typeof subtitle === "string" ? (
-                  <span className="min-w-0 truncate">{subtitle}</span>
-                ) : (
-                  subtitle
-                )}
+                <BarLineNode
+                  words={line.words}
+                  kind={line.kind}
+                  node={line.node}
+                  away={line.away}
+                  seed={line.seed ?? ""}
+                />
               </span>
             )}
           </div>

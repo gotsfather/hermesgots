@@ -61,6 +61,7 @@ import { usePluginFeatureOn } from "@/lib/features"
 import { canRecord } from "@/lib/dictation"
 import { draftKey, flushDrafts, saveDraft } from "@/lib/drafts"
 import { formatRelative } from "@/lib/format"
+import type { BarLine } from "@/lib/bar-line"
 import {
   forgetRecording,
   isRecording,
@@ -136,13 +137,14 @@ function Gate({ children }: { children: ReactNode }) {
 function Header({
   leading,
   title,
-  subtitle,
+  line,
   actions,
   className,
 }: {
   leading?: ReactNode
   title: ReactNode
-  subtitle?: ReactNode
+  /** The line under the title, as `barLine` decided it: this screen's is static words. */
+  line?: BarLine
   actions?: ReactNode
   className?: string
 }) {
@@ -151,7 +153,7 @@ function Header({
       pinned
       leading={leading}
       title={title}
-      subtitle={subtitle}
+      line={line}
       actions={actions}
       className={className}
     />
@@ -1045,13 +1047,15 @@ function MeetingView() {
         <Header
           leading={beside ? null : <BackButton onClick={leave} label="Back to Meetings" />}
           title={meeting.title}
-          subtitle={[
-            meeting.projectName,
-            meeting.duration > 0 && length(meeting.duration),
-            formatRelative(meeting.createdAt, now),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          line={{
+            words: [
+              meeting.projectName,
+              meeting.duration > 0 && length(meeting.duration),
+              formatRelative(meeting.createdAt, now),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          }}
           actions={<MeetingMenu meeting={meeting} onRemoved={leave} />}
         />
         <div className={cn(PAGE_BODY, "flex flex-1 flex-col gap-6 pt-2 pb-8")}>
@@ -1708,7 +1712,9 @@ function TopicView({ meeting, notes, topic }: { meeting: Meeting; notes: Notes; 
         <Header
           leading={<BackButton onClick={leave} label={`Back to ${meeting.title}`} />}
           title={topic.title}
-          subtitle={`Topic ${index + 1} of ${notes.topics.length} · ${clock(topic.start)} to ${clock(topic.end)}`}
+          line={{
+            words: `Topic ${index + 1} of ${notes.topics.length} · ${clock(topic.start)} to ${clock(topic.end)}`,
+          }}
         />
         <div className={cn(PAGE_BODY, "flex flex-1 flex-col pb-8")}>
           <Tabs value={tab} onValueChange={(value) => setTab(value as string)}>

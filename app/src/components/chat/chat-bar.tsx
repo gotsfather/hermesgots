@@ -10,11 +10,10 @@
 import { useMemo, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
-import { BarLineNode } from "@/components/chat/bar-line"
 import { ChatTitlePress } from "@/components/chat/chat-settings"
 import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ContextRing } from "@/components/chat/usage-sheet"
-import { barLine, type ThreadLine } from "@/lib/bar-line"
+import { barLine, type BarLine, type ThreadLine } from "@/lib/bar-line"
 import { botPath } from "@/lib/bot-tabs"
 import { MAIN_TITLE } from "@/lib/chat-list"
 
@@ -83,14 +82,19 @@ export function useChatBar({
   actions: ReactNode
   title: ReactNode
   onTitlePress: (() => void) | undefined
-  subtitle: ReactNode
+  line: (BarLine & { seed: string }) | undefined
   head: ReactNode
 } {
   const navigate = useNavigate()
   // The one line under the title, from the one rule (ADR 0196): away, the thread's word, then rest.
-  const line = useMemo(
+  // The bar draws it; this answers the object and the seed its rotating word turns from.
+  const decided = useMemo(
     () => barLine({ away, online, thread, rest }),
     [away, online, thread, rest],
+  )
+  const line = useMemo(
+    () => (decided ? { ...decided, seed: thread?.seed ?? seed } : undefined),
+    [decided, thread?.seed, seed],
   )
   const actions = useMemo(
     () =>
@@ -128,15 +132,7 @@ export function useChatBar({
       : editable
         ? onEdit
         : undefined,
-    subtitle: line ? (
-      <BarLineNode
-        words={line.words}
-        kind={line.kind}
-        node={line.node}
-        away={line.away}
-        seed={thread?.seed ?? seed}
-      />
-    ) : undefined,
+    line,
     head,
   }
 }

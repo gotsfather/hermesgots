@@ -103,7 +103,7 @@ export function RoutineChat({ id, slot }: { id: string; slot: HoldSlot }) {
           <ChatHeader
             title={<ChatTitlePress title={chat.title} open={settingsOpen} />}
             onTitlePress={() => setSettingsOpen(true)}
-            subtitle={`Ran ${ranOn(chat.updatedAt)}`}
+            line={{ words: `Ran ${ranOn(chat.updatedAt)}` }}
             // The bot's list beside this run already names the bot with its face.
             head={
               lead.besideList ? undefined : <Bot id={bot.botId} animate className="size-10" />

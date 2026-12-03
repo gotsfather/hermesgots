@@ -195,7 +195,7 @@ export function ProjectPage() {
       <ChatHeader
         className="relative pb-2"
         title={project?.name ?? ""}
-        subtitle={subtitle}
+        line={subtitle ? { words: subtitle } : undefined}
         head={
           beside ? undefined : (
             <span

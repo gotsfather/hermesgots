@@ -32,7 +32,7 @@ test("a chat's header reads left: drawer, picture, title over its status, action
   await mount(
     <ChatHeader
       title="A title long enough to need cutting"
-      subtitle="Working"
+      line={{ words: "Working" }}
       head={<Bot id="bubble" />}
       muted
       actions={options}
@@ -66,7 +66,7 @@ test("a chat's header reads left: drawer, picture, title over its status, action
 
 test("no picture beside a bot pane or before a chat has started", async () => {
   await mount(
-    <ChatHeader title="A thread's title" subtitle="3 replies" actions={options} />,
+    <ChatHeader title="A thread's title" line={{ words: "3 replies" }} actions={options} />,
     async () => {
       const row = rowParts()
       assert.equal(row.length, 3, "the row is the leading control, text, actions")
@@ -105,7 +105,7 @@ test("a session's bar reads left: back control, picture, title over its line, ac
   await mount(
     <ChatHeader
       title="Give a session a head"
-      subtitle="Gots · hermesgots, gots-app +1"
+      line={{ words: "Gots · hermesgots, gots-app +1" }}
       head={<Bot id="bubble" mood="sleepy" />}
       muted
       leading={back}
@@ -145,7 +145,12 @@ test("a session's bar reads left: back control, picture, title over its line, ac
 
 test("a bar given no head draws no picture, and still reads left", async () => {
   await mount(
-    <ChatHeader title="A thread's title" subtitle="3 replies" leading={back} actions={options} />,
+    <ChatHeader
+      title="A thread's title"
+      line={{ words: "3 replies" }}
+      leading={back}
+      actions={options}
+    />,
     async () => {
       const row = rowParts()
       assert.equal(row.length, 3, "the row is the leading control, text, actions")
@@ -167,7 +172,7 @@ test("a bar given no head draws no picture, and still reads left", async () => {
 
 test("a caller's way back leads the bar in the drawer's place, in either form", async () => {
   await mount(
-    <ChatHeader title="A chat" subtitle="Working" actions={options} leading={wayBack} />,
+    <ChatHeader title="A chat" line={{ words: "Working" }} actions={options} leading={wayBack} />,
     async () => {
       const row = rowParts()
       const leading = row[0]

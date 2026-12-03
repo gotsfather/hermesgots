@@ -858,12 +858,13 @@ function MissionHeader({
   const type = typeOf(mission.type)
   const profile = useLiveQuery(() => db.profiles.get(mission.profileId), [mission.profileId])
   const by = [profile?.name, mission.researcher?.model].filter(Boolean).join(" · ")
+  const said = [type.name, by].filter(Boolean).join(" · ")
   return (
     <ChatHeader
       pinned
       leading={onBack ? <BackButton label="Back to Research" onClick={onBack} /> : undefined}
       title={mission.title}
-      subtitle={[type.name, by].filter(Boolean).join(" · ")}
+      line={said ? { words: said } : undefined}
       actions={actions}
     />
   )

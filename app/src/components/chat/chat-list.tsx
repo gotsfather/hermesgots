@@ -23,6 +23,7 @@ import { Chip, ChipRow } from "@/components/chip"
 import { ItemGroup } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
+import type { BarLine } from "@/lib/bar-line"
 import {
   CHAT_FILTERS,
   chatList,
@@ -49,7 +50,7 @@ type ChatPill = (typeof CHAT_FILTERS)[number]
 export function ChatList({
   leading,
   title,
-  subtitle,
+  line,
   actions,
   routineRuns,
   pills,
@@ -69,9 +70,9 @@ export function ChatList({
 }: {
   /** The way back, where the screen leads with one: nothing here is the drawer's button. */
   leading?: ReactNode
-  /** The bar's title, and the line under it, which are the screen's own words. */
+  /** The bar's title, and the line under it as `barLine` decided it, which are the screen's own words. */
   title: ReactNode
-  subtitle?: ReactNode
+  line?: BarLine & { seed?: string }
   /** The control the bar trails, drawn by the screen that knows what it leads to. */
   actions?: ReactNode
   /**
@@ -188,7 +189,7 @@ export function ChatList({
         // it — so the bar draws no head.
         leading={leading}
         title={title}
-        subtitle={subtitle}
+        line={line}
         actions={
           routineRuns ? (
             <>

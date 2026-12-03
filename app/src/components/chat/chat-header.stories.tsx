@@ -17,7 +17,7 @@ const back = <Button variant="outline" size="icon-lg" aria-label="Back to Code" 
 const meta = {
   title: "Components/Bar",
   component: ChatHeader,
-  args: { title: "Trip to Lisbon", subtitle: "Working" },
+  args: { title: "Trip to Lisbon", line: { words: "Working" } },
   decorators: [
     (Story) => (
       <div className="relative min-h-28 overflow-hidden rounded-xl border bg-background">
@@ -37,7 +37,7 @@ export const Chat: Story = { args: { head: <Bot id="nova" animate />, actions: o
 export const Session: Story = {
   args: {
     title: "Add a shared header",
-    subtitle: "Gots · hermesgots +1",
+    line: { words: "Gots · hermesgots +1" },
     head: <Bot id="nova" animate />,
     leading: back,
     actions: options,
