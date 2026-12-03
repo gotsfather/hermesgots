@@ -152,6 +152,17 @@ cd android && ./gradlew assembleDebug
 
 ---
 
+## Deploy configuration
+
+The deploy workflows read names the repository sets and never a constant in the code, so a change
+that adds one has to add it to the list in
+[docs/self-hosting.md](docs/self-hosting.md#5-the-secrets-and-variables-ci-reads) in the same pull
+request: what reads it, and what an unset one costs. Two of them are baked into the app's build
+(`VITE_SHARE_URL` from `SHARE_URL`, `VITE_SHARE_CANDIDATE_URL` from `SHARE_CANDIDATE_URL`), so a
+change to one takes effect on the next build rather than the next request.
+
+---
+
 ## Error reporting
 
 Crashes and unread threads are reported to [Sentry](https://sentry.io) only where a build is given a
