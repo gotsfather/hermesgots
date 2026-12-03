@@ -414,7 +414,9 @@ test("a refresh that leaves one provider draws its models once, with the refresh
       )
       assert.ok(refresh(), "the refresh is to hand at the foot of the models")
       assert.equal(
-        findAll("li").filter((row) => wordsOf(row).includes("claude-sonnet-4-6")).length,
+        // The Default row above the models names the same model on its line, so only a row that
+        // opens with the model's own name is a model row.
+        findAll("li").filter((row) => wordsOf(row).startsWith("claude-sonnet-4-6")).length,
         1,
         "the survivor's model is one row, not one in each of two layers",
       )

@@ -155,7 +155,9 @@ export function ModelPicker({
             {flat && <ModelSortMenu sort={sort} onSort={setSort} />}
           </div>
         )}
-        {top && (
+        {/* Default stands above whatever the list draws — a providers list, or a one-provider
+            host's models — and only a search would hide it. */}
+        {!query && (
           <PickGroup mode="choose" surface="plate" label="Default">
             <PickRow
               title={fallback.label}

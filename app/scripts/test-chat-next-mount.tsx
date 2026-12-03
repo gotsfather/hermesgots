@@ -148,7 +148,9 @@ test("a chat's first send leaves its row unpicked", async () => {
 })
 
 test("Default leaves the chat naming no model", async () => {
-  const { host } = await onChatNext("c-default")
+  // The switch is on, so `pickForRun` asks the row rather than short-circuiting: what this proves
+  // is the marker naming nothing, not the gate hiding it.
+  const { host } = await onChatNext("c-default", {}, { settings: { composerModelPicker: true } })
   // The pill's Default row, as the chat's record keeps it: a pick with no model in it, which says
   // the reader chose Hermes's model rather than that nobody chose.
   await db.conversations.update("c-default", { modelChoice: { provider: "", model: "" } })

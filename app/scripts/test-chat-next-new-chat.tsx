@@ -10,7 +10,7 @@ import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router"
 
 import { SETUP_COPY } from "@/components/chat/empty-states"
-import { db } from "@/lib/db"
+import { db, saveSettings } from "@/lib/db"
 import { draftKey, flushDrafts } from "@/lib/drafts"
 import { ChatPage } from "@/routes/chat"
 
@@ -252,6 +252,54 @@ test("a model picked on the blank surface is the one the chat is made with", asy
       chat.modelChoice,
       { provider: "anthropic", model: "claude-opus-5" },
       "the pick rides into the record the first send makes",
+    )
+  })
+})
+
+test("a pick held while the switch goes off is not written onto the new chat", async () => {
+  // The pill is held by the surface, not the row: a switch turned off under it must stop the pick
+  // reaching the chat the send makes, exactly as it already stops a send naming one.
+  const modelBot = { ...botProfile("switch-off") }
+  await seedChats([], { bots: [modelBot], settings: { composerModelPicker: true } })
+  anySession()
+  const appFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    if (url.pathname.endsWith("/api/model/options"))
+      return json({
+        provider: "anthropic",
+        model: "claude-sonnet-4.5",
+        providers: [
+          {
+            slug: "anthropic",
+            name: "Anthropic",
+            is_current: true,
+            authenticated: true,
+            models: ["claude-sonnet-4.5", "claude-opus-5"],
+          },
+        ],
+      })
+    return appFetch(input, init)
+  }) as typeof fetch
+  await mount(blankScreen, async () => {
+    await until(() => Boolean(find('button[aria-label^="Model:"]')), "the model pill")
+    await click(find('button[aria-label^="Model:"]'))
+    const picked = findAll("button").find((one) =>
+      (one.textContent ?? "").includes("claude-opus-5"),
+    )
+    assert.ok(picked, "the model list with the other model on it")
+    await click(picked)
+
+    await saveSettings({ composerModelPicker: false })
+    await until(() => !find('button[aria-label^="Model:"]'), "the pill the switch takes away")
+    await type(composerField(), "Pick this one")
+    await click(find('button[aria-label="Send"]'))
+    await until(async () => (await db.conversations.count()) === 1, "the chat the send made")
+    const [chat] = await db.conversations.toArray()
+    assert.equal(
+      chat.modelChoice,
+      undefined,
+      "the switch's off state writes no pick onto the chat's row",
     )
   })
 })

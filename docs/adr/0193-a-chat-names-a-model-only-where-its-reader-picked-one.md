@@ -16,8 +16,10 @@ on the row, read by nothing — and every run names no model, so Hermes runs its
 its fallback chain. On, the pill returns, a pick belongs to that chat or code session from then on, and
 **Default** puts it back on the host's model and fallbacks. A tap on Default still writes the marker
 with no model in it rather than clearing the field, because the marker is the only clear that travels:
-chat sync is whole-record and `applyChats` reads an absent `modelChoice` as "nothing to say", so a
-cleared field would be restored by that device's next write and would never reach another device.
+chat sync merges field by field, so a record that dropped one (a reopened session) clears it on the
+other device, while an absent `modelChoice` is the one field that says nothing rather than clearing —
+so a cleared field would leave the other device's pick standing, and its next write would publish the
+old one back.
 
 The switch is the device's own, as Bot Chat v1 and the Charm's are, so one phone can offer the pill while
 a laptop runs the host's model. The plugin is untouched: the runs it starts with no reader present — an
@@ -44,6 +46,9 @@ to ask.
 - **A chat with no pick can change models mid-thread.** That was ADR 0059's complaint; it returns for
   chats nobody picked, whenever the bot's Default model moves the host's main model. The divider still
   marks a change the host's own record covers.
+- **A turn queued mid-reply names the model it was queued with.** The switch is read when the queue
+  item's body is built, not when the plugin starts it, so a pick changed after the press does not
+  reach the turn already waiting.
 - **A host with no run endpoint still needs a name.** The chat-completions fallback refuses a request
   with no model, so that one call site names the bot's own model when nothing is picked; `/v1/runs` is
   where naming no model is meaningful, and it is the endpoint every supported host serves.

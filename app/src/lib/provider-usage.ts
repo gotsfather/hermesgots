@@ -5,7 +5,7 @@ import { db, type ModelChoice, type Profile } from "@/lib/db"
 import { JUST_FOLLOWED_UP_MS } from "@/lib/freshness"
 import { getProviderUsage, type ProviderUsage as ProviderUsageData } from "@/lib/hermes"
 import { pickForRun } from "@/lib/composer-model-picker"
-import { runModel } from "@/lib/model-info"
+import { modelInfoFor, shownModel } from "@/lib/model-info"
 
 /** Bots whose plugin has no usage route (an older plugin). */
 const unsupported = cooldown()
@@ -15,7 +15,7 @@ const asked = new Map<string, number>()
 export const NOTICE_REMAINING_PERCENT = 20
 
 /**
- * The provider whose limits a chat's screens read: the one the model it runs next names, and the
+ * The provider whose limits a chat's screens read: the one the model they name runs on, and the
  * host's own where that model names none. The caller hands it the same model it shows, so a pick
  * the switch has silenced never reaches it (ADR 0193).
  */
@@ -150,6 +150,8 @@ export async function refreshChatProviderUsage(conversationId: string) {
   if (!conversation) return
   const profile = await db.profiles.get(conversation.profileId)
   if (!profile) return
-  const model = runModel(await pickForRun(conversation), profile)
+  // The same answer the chat's screens name, so the provider whose limits are read is the one the
+  // Usage sheet shows and the banner is about (ADR 0193).
+  const model = shownModel(await pickForRun(conversation), profile, await modelInfoFor(profile))
   await refreshProviderUsage(profile.id, effectiveProvider(model, profile))
 }

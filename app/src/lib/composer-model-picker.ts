@@ -32,7 +32,7 @@ export function useComposerModelPicker(): boolean {
  * The pick a run names, given whether this device offers one: the chat's own, and nothing while the
  * picker is off. Off, a pick already on the row is dormant — kept where it is and read by nothing —
  * so a send names no model and Hermes runs its configured one. The one spelling of that rule, for a
- * screen that already holds the switch and for `pickForRun`, which reads it.
+ * screen that already holds the switch.
  */
 export function pickIfOffered(
   chat: Pick<Conversation, "modelChoice">,
@@ -49,6 +49,7 @@ export function pickIfOffered(
  * without reading the settings at all, since no value of the switch changes what it names.
  */
 export async function pickForRun(chat: Pick<Conversation, "modelChoice">) {
-  if (!pickOf(chat)) return undefined
-  return pickIfOffered(chat, composerModelPickerShown(await getSettings()))
+  const pick = pickOf(chat)
+  if (!pick) return undefined
+  return composerModelPickerShown(await getSettings()) ? pick : undefined
 }
