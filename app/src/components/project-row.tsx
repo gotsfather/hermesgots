@@ -10,7 +10,6 @@ import { FolderGit2Icon, FolderIcon, XIcon } from "lucide-react"
 import { ItemRow, pinnedLine } from "@/components/item-list"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { formatWhen } from "@/lib/format"
 import { deleteProject } from "@/lib/hermes"
 import type { FeaturePane } from "@/lib/pane"
 import { reposOf, type ProjectRow } from "@/lib/project-list"
@@ -98,7 +97,6 @@ function CloneItem({
 
 export function ProjectItem({
   row,
-  now,
   pane,
   picked,
   onChanged,
@@ -107,7 +105,6 @@ export function ProjectItem({
   picking,
 }: {
   row: ProjectRow
-  now: number
   pane?: FeaturePane
   /**
    * The caller's own say that this row is the picked one — a sheet holding a project key, which is
@@ -122,7 +119,7 @@ export function ProjectItem({
   /** A list that only picks gives no way to a project's page, so a row it can't pick takes no press. */
   picking?: boolean
 }) {
-  const { profile, project, at } = row
+  const { profile, project } = row
   if (project.status !== "ready")
     return (
       <CloneItem
@@ -135,6 +132,8 @@ export function ProjectItem({
       />
     )
   const repos = reposOf(project)
+  // One line, never two: what the project says about itself, else the repositories it holds.
+  const line = project.description?.trim() || repos.names
   const key = `${profile.id}/${project.id}`
   const link = { to: `/projects/${key}`, replace: Boolean(pane?.open), state: { project } }
   return (
@@ -143,12 +142,11 @@ export function ProjectItem({
       tone="muted"
       botId={profile.botId}
       title={project.name}
-      when={at > 0 ? formatWhen(at, now) : undefined}
       line={
         blocked ? (
           <span className="truncate">{blocked}</span>
         ) : (
-          pinnedLine(Boolean(project.pinnedAt), repos.names)
+          pinnedLine(Boolean(project.pinnedAt), line)
         )
       }
       warn={Boolean(blocked)}
@@ -156,10 +154,6 @@ export function ProjectItem({
       disabled={Boolean(blocked)}
       link={onOpen || blocked ? undefined : link}
       onOpen={blocked ? undefined : onOpen}
-    >
-      {project.description && (
-        <span className="mt-1 truncate text-sm text-muted-foreground">{project.description}</span>
-      )}
-    </ItemRow>
+    />
   )
 }

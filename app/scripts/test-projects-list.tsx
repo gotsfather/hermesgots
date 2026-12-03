@@ -248,6 +248,33 @@ test("All hides an archived project, and Archived alone draws it", async () => {
   })
 })
 
+test("a pill with nothing under it says so as Code's list does, and offers the way back", async () => {
+  const bot = botProfile("projects-empty-pill", { id: "bot-empty-pill", name: "Empty Pill" })
+  await seedDevice(bot, [project("live", "The live project", { lastActiveAt: AT })])
+  refuseAll()
+
+  await mount(listScreen(), async () => {
+    await until(async () => rows().length === 1, "the live project under All")
+
+    await press("Archived")
+    await until(async () => text().includes("No archived projects."), "the empty pill's sentence")
+    assert.equal(rows().length, 0, "nothing stands under the pill")
+
+    // The one shape Code's list says its own miss in: centred, with room around it, and one press
+    // from the rows the pill hid.
+    const sentence = findAll("p").find((one) => wordsOf(one).includes("No archived projects."))
+    assert.ok(sentence, "the sentence stands in a paragraph of its own")
+    assert.ok(sentence.parentElement?.className.includes("text-center"), "centred")
+    assert.ok(sentence.parentElement?.className.includes("py-8"), "with the miss's room around it")
+
+    const showAll = findAll("button").find((one) => wordsOf(one) === "Show all")
+    assert.ok(showAll, "Show all is offered beside the empty pill")
+    await click(showAll)
+    await until(async () => rows().length === 1, "the band the pill hid")
+    assert.ok(rows()[0].includes("The live project"), "back on All's rows")
+  })
+})
+
 test("the pill this device pressed is the pill it opens on, and one it does not offer reads as All", async () => {
   const bot = botProfile("projects-kept-pill", { id: "bot-kept-pill", name: "Kept Pill" })
   await seedDevice(bot, [

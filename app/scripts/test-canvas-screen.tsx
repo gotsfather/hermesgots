@@ -135,6 +135,8 @@ interface Host {
   failAll?: boolean
   /** Ids the bot holds no canvas by: its own read answers 404, as a canvas deleted since does. */
   absent?: string[]
+  /** Every start's request body, in the order they landed, so a start's model can be read. */
+  starts?: { prompt?: string; body?: { model?: string; provider?: string } }[]
 }
 
 /**
@@ -146,6 +148,7 @@ function serveCanvases(host: Host) {
   host.docs ??= []
   host.calls ??= []
   host.reads ??= []
+  host.starts ??= []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (host.failAll) throw new TypeError("Failed to fetch")
     const url = new URL(String(input))
@@ -213,7 +216,12 @@ function serveCanvases(host: Host) {
     if (/\/canvases$/.test(url.pathname) && init?.method === "POST") {
       // A start: the record alone, which is a canvas the bot has written no version of yet — its
       // answer carries no page at all, as the plugin's carries none.
-      const body = JSON.parse(String(init?.body)) as { prompt?: string; chat_id?: string }
+      const body = JSON.parse(String(init?.body)) as {
+        prompt?: string
+        chat_id?: string
+        body?: { model?: string; provider?: string }
+      }
+      host.starts!.push({ prompt: body.prompt, body: body.body })
       host.reads!.push("POST /canvases")
       const made = canvasAt(0, host.created ?? "c9")
       return json(
@@ -1846,6 +1854,33 @@ test(
     }
   }),
 )
+
+/** The Default model a bot holds: the model a canvas start names while the picker offers one. */
+const DEFAULT_MODEL = { provider: "anthropic", model: "test/default" }
+
+test("a canvas start names the bot's Default model only while the picker offers one", async () => {
+  // A start is a run no reader asked for by picking, so the switch is the one thing that decides
+  // whether it names the bot's Default model: off, Hermes runs its configured model; on, the
+  // start is what it always was (ADR 0193). Read from the posted body, the way a start is asked.
+  const host: Host = { version: 0, undos: 0, created: "c9" }
+  serveCanvases(host)
+  await seedCanvasChat(CANVAS.id)
+  const bot = botProfile("canvas", { modelChoice: DEFAULT_MODEL })
+  await db.profiles.put(bot)
+
+  await startCanvas(bot, "A checklist for the deck", { choice: bot.modelChoice })
+  assert.equal(host.starts!.length, 1, "the start posted one run body")
+  const off = host.starts![0].body
+  assert.equal(off?.model, undefined, "with the picker off the start names no model")
+  assert.equal(off?.provider, undefined, "and no provider")
+
+  await seedSettings({ developer: true, composerModelPicker: true })
+  await startCanvas(bot, "A checklist for the deck", { choice: bot.modelChoice })
+  assert.equal(host.starts!.length, 2, "the second start posted its own run body")
+  const on = host.starts![1].body
+  assert.equal(on?.model, DEFAULT_MODEL.model, "with it on the start names the Default model")
+  assert.equal(on?.provider, DEFAULT_MODEL.provider, "and its provider")
+})
 
 /**
  * Pointing from the edit screen (flow F6, the phone's half): the edit screen draws no page, so its

@@ -107,6 +107,14 @@ export interface Settings {
    */
   showProgressReminders?: boolean
   /**
+   * Offers the model picker in the composer, and lets a chat's pick name the model its runs use
+   * (`composer-model-picker.ts`, ADR 0193). Developer, local, off by default: off, a composer draws
+   * no picker and every run names no model, so Hermes runs the one it is configured with. Local and
+   * never in `APPEARANCE_FIELDS`: whether picking is offered is this device's own answer, so a phone
+   * and a laptop answer the switch separately.
+   */
+  composerModelPicker?: boolean
+  /**
    * Records this device's own requests to each bot's host — how long each took, what it answered and
    * how it ended — for the Network log screen (`net-log.ts`, ADR 0086). Developer, local, off by
    * default: nothing is measured or written until it is on.

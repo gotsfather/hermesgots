@@ -216,7 +216,11 @@ export function ItemRow({
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
           {badge}
-          {when && <span className="shrink-0 text-xs text-muted-foreground">{when}</span>}
+          {when && (
+            <span data-slot="row-when" className="shrink-0 text-xs text-muted-foreground">
+              {when}
+            </span>
+          )}
         </span>
         {line && (
           <span

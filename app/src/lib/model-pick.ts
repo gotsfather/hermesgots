@@ -1,25 +1,29 @@
 /**
- * The model a chat sends with, and the one its first send fixes there.
+ * The model a send names.
  *
- * Changing a bot's Default model says what the turns to come run on; a thread or session that has
- * already started keeps what it started on. So the first send writes the model in effect into the
- * chat's own pick, and every send after it reads that pick instead of the default.
+ * One answer serves every send path and both places a turn is labelled with the model it ran on:
+ * `pickForRun` (`composer-model-picker.ts`), the chat's own pick while the composer's picker lets one
+ * through, and nothing where it names none. So a run body names exactly the model its turn's divider
+ * does, and no call site decides for itself.
+ *
+ * A chat holds a model of its own only where its reader picked one: a send writes nothing to the
+ * chat's row, so the pick is the reader's and nothing else's. Nothing is read in its place: a run
+ * that names no model runs the host's configured one, with whatever failover the host keeps, and a
+ * chat nobody picked for belongs on that rather than on a model its reader never chose.
+ *
+ * The Default row's marker stays as it is — a pick with no model in it, which `chosenOf` reads back
+ * as no pick at all — because the row has to say the reader chose, where an absent pick is also
+ * what a chat nobody chose for looks like.
  *
  * No runtime imports: the rule is held on its own, without a database or a host.
  */
-import type { Conversation, ModelChoice, Profile } from "@/lib/db"
+import type { Conversation, ModelChoice } from "@/lib/db"
 
-type Chat = Pick<Conversation, "modelChoice" | "main">
-type BotPick = Pick<Profile, "modelChoice">
-type BotName = BotPick & Pick<Profile, "model">
-/** The host's main model as a read of it leaves it: no model until the host names one. */
-export type HostModel = { provider?: string; model?: string } | null | undefined
+type Chat = Pick<Conversation, "modelChoice">
 
 /**
- * The Default row, written down as the pick it is: no model in it at all. The row has to say the
- * user chose something, because an absent pick is also what a chat that has never sent looks like
- * and the first send pins over one of those. `storedPick` is the one place that writes it and
- * `chosenOf` the one place that reads it back as no pick.
+ * The Default row, written down as the pick it is: no model in it at all. `storedPick` is the one
+ * place that writes it and `chosenOf` the one place that reads it back as no pick.
  */
 const FOLLOWS_DEFAULT: ModelChoice = { provider: "", model: "" }
 
@@ -40,7 +44,7 @@ export function samePick(one?: ModelChoice, other?: ModelChoice) {
 
 /**
  * Whether a pick can be sent at all: both halves, and no provider meaning "whichever fits". The
- * one place that rule is held — `pinOf` and `pickFields` both ask it.
+ * one place that rule is held — `pickOf` and `pickFields` both ask it.
  */
 function sendable(pick?: Partial<ModelChoice>): pick is ModelChoice {
   return Boolean(pick?.model && pick.provider && pick.provider !== "auto")
@@ -52,32 +56,12 @@ export function pickFields(pick?: Partial<ModelChoice>) {
 }
 
 /**
- * Whether a chat's model is still to be fixed: it holds no pick of its own and isn't Main, whose
- * whole job is to follow the default as it changes. Also the one case where a send may have to ask
- * the host what it runs.
+ * The model a send names, if any: the chat's own pick, and nothing where the chat has none or
+ * picked Default. A pick that couldn't be sent names nothing too, so a turn's label and its run body
+ * always agree. A send reads this through `pickForRun`, which also asks the composer's switch; asking
+ * it here would let a dormant pick name a model the switch has silenced.
  */
-export function wantsPin(chat: Chat) {
-  return !chat.main && !chat.modelChoice
-}
-
-/** The chat's own pick, else the bot's default: the model in effect, before the host is asked. */
-export function pickOf(chat: Chat, bot: BotPick) {
-  return chosenOf(chat.modelChoice) ?? bot.modelChoice
-}
-
-/** The chat's own pick, else the bot's default, else whatever the host runs. */
-export function modelOf(chat: Chat, bot: BotName) {
-  const chosen = pickOf(chat, bot)
-  return { model: chosen?.model ?? bot.model, provider: chosen?.provider }
-}
-
-/**
- * What a chat's first send pins: the pick its caller resolved — the bot's default, else the
- * host's own — so the pin is the model the screen showed. Nothing for a chat that already has a
- * pick of its own (the user's, or the Default row's), none for Main, and none for a pick nothing
- * could send.
- */
-export function pinOf(chat: Chat, pick?: ModelChoice): ModelChoice | undefined {
-  if (!wantsPin(chat) || !sendable(pick)) return undefined
-  return pick
+export function pickOf(chat: Chat): ModelChoice | undefined {
+  const pick = chosenOf(chat.modelChoice)
+  return sendable(pick) ? pick : undefined
 }

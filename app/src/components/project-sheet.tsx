@@ -46,7 +46,7 @@ export function ProjectSheet({
     <Popup open={open} onOpenChange={onOpenChange}>
       <PopupContent initialFocus={false} dataSlot="project-sheet">
         <PopupHeader className="min-h-16">
-          <PopupTitle>Project</PopupTitle>
+          <PopupTitle>Projects</PopupTitle>
         </PopupHeader>
         {/*
           The list is a visit's own: it mounts with the sheet, so its search starts empty and its
@@ -77,8 +77,6 @@ function Picks({
   const changes = useChanges("projects", server)
   const labels = useBotLabels()
   const [query, setQuery] = useState("")
-  // The rows' "when" is read once per visit, as the sheet's own clock: nothing here waits on a timer.
-  const [now] = useState(() => Date.now())
 
   const refresh = () =>
     void readProjects(server).catch(quietly("Reading projects"))
@@ -138,7 +136,6 @@ function Picks({
               <li key={row.key}>
                 <ProjectItem
                   row={row}
-                  now={now}
                   onChanged={refresh}
                   picking
                   blocked={blocked}

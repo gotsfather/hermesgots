@@ -61,7 +61,7 @@ import {
   reconcileHistory,
 } from "@/lib/history"
 import { unknownLastTurn } from "@/lib/model-changes"
-import { modelOf, pickOf, wantsPin } from "@/lib/model-pick"
+import { pickForRun } from "@/lib/composer-model-picker"
 import { tell } from "@/lib/tell"
 import { takeHostTitle } from "@/lib/title"
 import { onTodoTool, refreshTodos } from "@/lib/todos"
@@ -76,14 +76,7 @@ import { isCountedPreview, needsTranscriptWords } from "@/lib/tool-preview"
 import { randomId } from "@/lib/utils"
 import { knownLiveRun, readLiveRuns } from "@/lib/waiting"
 import { onWake } from "@/lib/wake"
-import {
-  AttachmentError,
-  openerFor,
-  pinFromHost,
-  pinModel,
-  titleFrom,
-  uploadAttachments,
-} from "@/lib/send-turn"
+import { AttachmentError, openerFor, titleFrom, uploadAttachments } from "@/lib/send-turn"
 import {
   ensureSessionWorkspace,
   refreshLibrary,
@@ -1105,14 +1098,16 @@ async function prepareSend(
   if (!conversation) return undefined
   const profile = await profileFor(conversation.profileId)
   if (!profile) return undefined
-  // The first send is what fixes the chat's model; every send after it reads the pick it left.
-  const { conversation: pinned, release } = await pinModel(conversation, profile)
-  const history = await getMessages(conversationId)
+  // The model this send names, if any: a chat holds one only where its reader picked one and the
+  // composer's picker is on, so this send writes nothing to the chat's row and has nothing to take
+  // back. Read beside the history, so the bubble waits on the longer of the two rather than both.
+  const [pick, history] = await Promise.all([
+    pickForRun(conversation),
+    getMessages(conversationId),
+  ])
   // A thread opened on a message typed a moment before it draws there: its own time, unless rows the
   // chat already holds would run past it.
   const now = Math.max(sentAt ?? 0, nextAt(history))
-  // The pick in effect, not the profile's advertised default name, which isn't a model id.
-  const sent = pickOf(pinned, profile)
   const userMessage: Message = {
     id: queuedId ?? randomId(),
     conversationId,
@@ -1132,36 +1127,27 @@ async function prepareSend(
     createdAt: now + 1,
     // What this device sends the turn with, when the chat has a model picked: its thread places
     // the turn by it where the host's own record doesn't cover it yet.
-    ...(sent?.model ? { model: sent.model } : {}),
+    ...(pick ? { model: pick.model } : {}),
   }
 
-  try {
-    await db.transaction("rw", db.messages, db.conversations, async () => {
-      if (queuedId) await db.messages.delete(queuedId)
-      await db.messages.bulkAdd([userMessage, reply])
-      await updateConversation(conversationId, {
-        updatedAt: now,
-        ...(history.length === 0 && !conversation.titleEdited
-          ? { title: titleFrom(content || attachments[0].name) }
-          : {}),
-        ...openerFor(pinned, { first: history.length === 0, text: content, at: now }),
-      })
+  await db.transaction("rw", db.messages, db.conversations, async () => {
+    if (queuedId) await db.messages.delete(queuedId)
+    await db.messages.bulkAdd([userMessage, reply])
+    await updateConversation(conversationId, {
+      updatedAt: now,
+      ...(history.length === 0 && !conversation.titleEdited
+        ? { title: titleFrom(content || attachments[0].name) }
+        : {}),
+      ...openerFor(conversation, { first: history.length === 0, text: content, at: now }),
     })
-  } catch (error) {
-    // A row the store refused (its quota is full, say) leaves the message where it was, so no turn
-    // ran and the pin this send took goes back with it.
-    await release?.()
-    throw error
-  }
+  })
   return {
-    conversation: pinned,
+    conversation,
     profile,
     history,
     userMessage,
     reply,
-    release,
-    // Nothing on the device names the model this turn will run, so it is asked about afterwards.
-    ask: wantsPin(pinned),
+    pick,
   }
 }
 
@@ -1200,7 +1186,7 @@ export async function sendMessage(
     controllers.delete(conversationId)
     return
   }
-  const { conversation, profile, history, userMessage, reply, release, ask } = prepared
+  const { conversation, profile, history, userMessage, reply, pick } = prepared
 
   const transcript: ChatMessage[] = history
     .filter((m) => m.status === "done" || (m.role === "assistant" && m.content))
@@ -1232,7 +1218,7 @@ export async function sendMessage(
       stopIfAborted(turn)
     }
     const turnOptions = {
-      ...modelOf(conversation, profile),
+      ...pick,
       sessionId: conversation.hermesSessionId,
       messages: [
         ...transcript,
@@ -1242,7 +1228,13 @@ export async function sendMessage(
     if (!(await supportsRuns(config))) {
       return streamChat(
         config,
-        { ...turnOptions, signal: turn.controller.signal },
+        {
+          ...turnOptions,
+          // Chat completions insists on a model, so this one path names the bot's own where the
+          // chat names none. Every other path names only a model the reader picked.
+          model: pick?.model ?? profile.model,
+          signal: turn.controller.signal,
+        },
         streamHandlers(turn),
       )
     }
@@ -1272,14 +1264,8 @@ export async function sendMessage(
       })
     })
   }
-  // A pin describes a turn that reached Hermes, so a turn that never did takes its own back.
-  if (!reachedHost) await release?.()
-  else {
-    // The words are on the host now, so the saved draft is retired; a failed send keeps it.
-    void retireDraft(conversationId).catch(quietly("Retiring a chat's draft"))
-    // Nothing on the device named the model this turn ran: the host's answer is the one to keep.
-    if (ask) void pinFromHost(conversationId, profile).catch(quietly("Pinning a chat's model"))
-  }
+  // The words are on the host now, so the saved draft is retired; a failed send keeps it.
+  if (reachedHost) void retireDraft(conversationId).catch(quietly("Retiring a chat's draft"))
   if (status !== "done") return
   // Hermes only keys the session by our id when the profile has an API key.
   const turnNumber = history.filter((m) => m.role === "user" && m.status === "done").length + 1
@@ -1407,48 +1393,34 @@ async function hostOf(conversationId: string) {
   const conversation = await db.conversations.get(conversationId)
   const profile = await profileFor(conversation?.profileId)
   if (!conversation || !profile) return undefined
-  const config = serverConfig(profile)
-  return { conversation, profile, config }
+  return { conversation, config: serverConfig(profile) }
 }
 
 /** Saves the attachments on the host and hands the plugin the turn it will start. */
 async function queueOnHost(
   conversation: Conversation,
-  profile: Profile,
   config: HermesConfig,
   content: string,
   attachments: Attachment[],
 ) {
   const sessionId = conversation.hermesSessionId
-  // A queued turn is often a chat's first send: it fixes the chat's model as a send from here does,
-  // and the run the plugin starts carries that chat's model, not the bot's default of the moment.
-  const pin = await pinModel(conversation, profile)
-  try {
-    const workspace = await ensureSessionWorkspace(conversation.id, content || attachments[0].name)
-    const sent = attachments.length
-      ? await uploadAttachments(config, sessionId, attachments, true)
-      : attachments
-    const run = runRequest(config, {
-      ...modelOf(pin.conversation, profile),
-      sessionId,
-      messages: [{ role: "user", content: await wireContent(content, sent) }],
-      workspaceInstructions: workspace?.instructions,
-    })
-    const item = await addToQueue(config, sessionId, {
-      text: content,
-      attachments: sent.map(({ name, type, size, path }) => ({ name, type, size, path })),
-      run,
-    })
-    // The plugin has the turn; a chat with no model to pin gets the host's answer once it has run.
-    if (wantsPin(pin.conversation))
-      void pinFromHost(conversation.id, profile).catch(quietly("Pinning a chat's model"))
-    return { item, sent }
-  } catch (error) {
-    // The plugin never got the turn, so the chat pins again at its next send rather than holding a
-    // model no turn of it ever ran.
-    await pin.release?.()
-    throw error
-  }
+  const workspace = await ensureSessionWorkspace(conversation.id, content || attachments[0].name)
+  const [sent, pick] = await Promise.all([
+    attachments.length ? uploadAttachments(config, sessionId, attachments, true) : attachments,
+    pickForRun(conversation),
+  ])
+  const run = runRequest(config, {
+    ...pick,
+    sessionId,
+    messages: [{ role: "user", content: await wireContent(content, sent) }],
+    workspaceInstructions: workspace?.instructions,
+  })
+  const item = await addToQueue(config, sessionId, {
+    text: content,
+    attachments: sent.map(({ name, type, size, path }) => ({ name, type, size, path })),
+    run,
+  })
+  return { item, sent }
 }
 
 /** Holds a message until the current reply finishes, and answers the row it added. */
@@ -1471,13 +1443,7 @@ export async function queueMessage(
   }
   if (host && (await hostQueue(host.config))) {
     try {
-      const { item, sent } = await queueOnHost(
-        host.conversation,
-        host.profile,
-        host.config,
-        content,
-        attachments,
-      )
+      const { item, sent } = await queueOnHost(host.conversation, host.config, content, attachments)
       await db.messages.add({
         ...message,
         id: item.id,

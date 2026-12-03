@@ -36,7 +36,6 @@ const PROJECT_ID = "lobsterink-work"
 const NAME = "LobsterInk work"
 const DESCRIPTION = "The private thing, and its second half"
 const AT = 1_790_000_000_000
-const NOW = AT + 60_000
 const ERROR = "GitHub refused access to lobsterink/private-thing."
 
 /** One project as the plugin hands it over, in the shape a row is built from. */
@@ -100,11 +99,11 @@ async function seedBot() {
 /** The row alone, in a router of its own: it is a link, so it needs one to open in. */
 const rowScreen = (one: ProjectRow, onChanged = () => {}) => (
   <MemoryRouter>
-    <ProjectItem row={one} now={NOW} onChanged={onChanged} />
+    <ProjectItem row={one} onChanged={onChanged} />
   </MemoryRouter>
 )
 
-test("a ready project's row names its repos, its pin, and the page it opens", async () => {
+test("a ready project's row says one thing about itself: the description, never its repos beside it", async () => {
   await seedBot()
   host()
 
@@ -113,15 +112,29 @@ test("a ready project's row names its repos, its pin, and the page it opens", as
     assert.ok(link, "the ready row opens the project's page")
 
     assert.ok(wordsOf(link).includes(NAME), "the project's name")
-    assert.ok(wordsOf(link).includes(DESCRIPTION), "the description under it")
 
     const line = find('[data-slot="row-line"]')
-    assert.ok(wordsOf(line).includes("lobsterink/thing-one, lobsterink/thing-two"), "its repos")
+    assert.ok(wordsOf(line).includes(DESCRIPTION), "the description, where the project has one")
+    assert.ok(!wordsOf(line).includes("lobsterink/thing-one"), "and its repos are not said beside it")
+    assert.equal(findAll('[data-slot="row-line"]').length, 1, "one line, never a second under it")
     assert.ok(find('[aria-label="Pinned"]'), "a pinned project says so")
 
     const mark = find('[data-slot="row-mark"]')
     assert.ok(mark?.querySelector('[role="img"]'), "the bot's own face stands on the row")
     assert.equal(findAll("button").length, 0, "a ready row carries no control of its own")
+  })
+})
+
+test("a project with nothing to say about itself names its repos instead", async () => {
+  await seedBot()
+  host()
+
+  await mount(rowScreen(row({ description: null })), async () => {
+    const line = find('[data-slot="row-line"]')
+    assert.ok(
+      wordsOf(line).includes("lobsterink/thing-one, lobsterink/thing-two"),
+      "the repositories, where there is no description",
+    )
   })
 })
 

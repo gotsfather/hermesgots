@@ -74,7 +74,6 @@ export function ProjectsPane({ pane }: { pane: FeaturePane }) {
 
 function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const profiles = useLiveQuery(listEnabledProfiles, [])
-  const [now, setNow] = useState(() => Date.now())
   const [tick, setTick] = useState(0)
   const [settled, setSettled] = useState(false)
   // The list's own beat: the bar holds no refresh of its own.
@@ -134,6 +133,8 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   // One flat band, narrowed by the pill first and then by the words: the pill's rows are what a search
   // finds in, so a word can never reach a project the reader put away.
   const kept = filterProjectRows(all, filter)
+  // A band narrowed to nothing by a press the reader made, so Show all has something to undo.
+  const filtering = query.trim() !== "" || filter !== "all"
   const shown = projectList(kept, query, labels)
   // Show all is the one press that undoes both narrowings: the words and the pill, so a miss never
   // leaves the reader one press from the rows the words hid.
@@ -153,7 +154,6 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const refreshNow = useCallback(() => {
     if (!servers.length) return
     void syncProjects(servers, true).then(() => {
-      setNow(Date.now())
       setSettled(true)
     })
   }, [servers])
@@ -163,7 +163,6 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     let live = true
     void syncProjects(servers).then(() => {
       if (!live) return
-      setNow(Date.now())
       setSettled(true)
     })
     return () => {
@@ -254,19 +253,23 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           <ul data-slot="project-rows" className="flex flex-col">
             {shown.map((row) => (
               <li key={row.key}>
-                <ProjectItem row={row} now={now} pane={pane} onChanged={refreshNow} />
+                <ProjectItem row={row} pane={pane} onChanged={refreshNow} />
               </li>
             ))}
           </ul>
-        ) : kept.length === 0 ? (
-          answered && <p className="px-1 text-sm text-muted-foreground">{emptyProjects(filter)}</p>
         ) : (
-          <div className="flex flex-col items-center gap-3 py-8 text-center">
-            <p className="text-sm text-muted-foreground">No projects match.</p>
-            <Button variant="outline" className="h-11 rounded-full" onClick={showAll}>
-              Show all
-            </Button>
-          </div>
+          answered && (
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <p className="text-sm text-muted-foreground">
+                {query.trim() ? "No projects match." : emptyProjects(filter)}
+              </p>
+              {filtering && (
+                <Button variant="outline" className="h-11 rounded-full" onClick={showAll}>
+                  Show all
+                </Button>
+              )}
+            </div>
+          )
         )}
       </div>
 
