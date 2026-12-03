@@ -28,8 +28,8 @@ import {
 } from "lucide-react"
 
 import { Banner, Refusal } from "@/components/banner"
+import { BarMenu, type BarMenuItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { HeaderMenu } from "@/components/header-menu"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { MemoCanvas } from "@/components/research-view/memo"
@@ -62,7 +62,6 @@ import {
   StageStrip,
 } from "@/components/research-view/common"
 import { Button } from "@/components/ui/button"
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -683,80 +682,75 @@ function MissionMenu({
       `${mission.title.replace(/[\\/:*?"<>|]+/g, "").trim() || "Research"}.md`,
     )
   }
+  const copy = () =>
+    void navigator.clipboard
+      .writeText(toMarkdown(mission, format!))
+      .then(() => tell.note("Copied"))
+      .catch(() => tell.error("Couldn't copy."))
+
+  // The menu's one order (ADR 0196): everything a mission offers above the groups, then the delete
+  // that ends it — the rules between groups are `BarMenu`'s to draw.
+  const above: BarMenuItem[] = [
+    ...(made
+      ? [
+          { id: "copy", label: "Copy", icon: ClipboardCopyIcon, onSelect: copy },
+          { id: "markdown", label: "Markdown", icon: FileTextIcon, onSelect: download },
+        ]
+      : []),
+    ...(shareable
+      ? [
+          {
+            id: "share",
+            label: "Share",
+            icon: Share2Icon,
+            onSelect: () => setSharing(true),
+          },
+        ]
+      : []),
+    ...(hasReadingStats(mission)
+      ? [
+          {
+            id: "reading-stats",
+            label: "Reading stats",
+            icon: ChartColumnIcon,
+            onSelect: () => setStatsOpen(true),
+          },
+        ]
+      : []),
+    ...(onRevisions
+      ? [{ id: "revisions", label: "Revisions", icon: HistoryIcon, onSelect: onRevisions }]
+      : []),
+    ...(canAsk
+      ? [
+          {
+            id: "ask",
+            label: "Missed something?",
+            icon: MessageCircleQuestionIcon,
+            onSelect: () => setAsking(true),
+          },
+        ]
+      : []),
+    ...(canRewrite
+      ? [
+          {
+            id: "rewrite",
+            label: "Rewrite with another model",
+            icon: SparklesIcon,
+            onSelect: () => setRewriting(true),
+          },
+        ]
+      : []),
+  ]
 
   return (
     <>
-      <HeaderMenu label="Mission options">
-        {made && (
-          <>
-            <DropdownMenuItem
-              className="min-h-11"
-              onClick={() =>
-                void navigator.clipboard
-                  .writeText(toMarkdown(mission, format))
-                  .then(() => tell.note("Copied"))
-                  .catch(() => tell.error("Couldn't copy."))
-              }
-            >
-              <ClipboardCopyIcon />
-              Copy
-            </DropdownMenuItem>
-            <DropdownMenuItem className="min-h-11" onClick={download}>
-              <FileTextIcon />
-              Markdown
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        {shareable && (
-          <>
-            <DropdownMenuItem className="min-h-11" onClick={() => setSharing(true)}>
-              <Share2Icon />
-              Share
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        {hasReadingStats(mission) && (
-          <>
-            <DropdownMenuItem className="min-h-11" onClick={() => setStatsOpen(true)}>
-              <ChartColumnIcon />
-              Reading stats
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        {onRevisions && (
-          <>
-            <DropdownMenuItem className="min-h-11" onClick={onRevisions}>
-              <HistoryIcon />
-              Revisions
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        {canAsk && (
-          <DropdownMenuItem className="min-h-11" onClick={() => setAsking(true)}>
-            <MessageCircleQuestionIcon />
-            Missed something?
-          </DropdownMenuItem>
-        )}
-        {canRewrite && (
-          <DropdownMenuItem className="min-h-11" onClick={() => setRewriting(true)}>
-            <SparklesIcon />
-            Rewrite with another model
-          </DropdownMenuItem>
-        )}
-        {(canAsk || canRewrite) && <DropdownMenuSeparator />}
-        <DropdownMenuItem
-          variant="destructive"
-          className="min-h-11"
-          onClick={() => setConfirming(true)}
-        >
-          <Trash2Icon />
-          Delete
-        </DropdownMenuItem>
-      </HeaderMenu>
+      <BarMenu
+        label="Mission options"
+        above={above}
+        danger={[
+          { id: "delete", label: "Delete", icon: Trash2Icon, onSelect: () => setConfirming(true) },
+        ]}
+      />
       {shareable && (
         <ShareMissionSheet mission={mission} open={sharing} onOpenChange={setSharing} />
       )}

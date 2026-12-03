@@ -91,7 +91,11 @@ project session's is `Pin` (or `Unpin`), `Resolve` (or `Reopen`) | `Discard`, `D
 `Discard` are offered only while the session is not discarded, since a discarded session has nothing
 left to resolve and nothing left to discard, and its `Discard` and `Delete` ask the host to close the
 session's work in the words the sheet asked them in, each with its own confirmation. A room, a
-routine's run and Main draw none at all.
+routine's run and Main draw none at all. A mission's is `Copy`, `Markdown`, `Share`, `Reading stats`
+and `Revisions`, then `Missed something?` and `Rewrite with another model` where the mission offers
+them, all above the `Delete` that ends it — the same set, words and order the menu hand-built, now
+drawn by `BarMenu`; its rows each stood behind a rule of their own, and only the one rule between
+what the mission offers and what ends it is left.
 
 **What it does not decide.** A code session's line keeps its own words — its repositories — and takes
 no live word from the thread: its bar names what the session works in (G4), and the repositories become
