@@ -95,7 +95,7 @@ Skip the sync server entirely and Gots still works on the device you set it up o
 
 ## Self-Hosting & Deployment
 
-You can run your own copy of Gots and its sync server on Netlify, so your accounts and your bots' records pass through no one else's deployment. [docs/self-hosting.md](docs/self-hosting.md) takes you through the whole path: the Netlify deploy and its Identity provider, pointing your host at your own address, building the Android app yourself, and where each notification transport comes from.
+You can run your own copy of Gots and its sync server on Netlify, so your accounts and your bots' records pass through no one else's deployment. [docs/self-hosting.md](docs/self-hosting.md) takes you through the whole path: the Netlify deploy and its Identity provider, pointing your host at your own address, building the Android app yourself, and where each notification transport comes from. A fork that builds in CI also has to set the secrets and variables its workflows read — [the same guide lists every one](docs/self-hosting.md#5-the-secrets-and-variables-ci-reads), with what an unset one costs.
 
 What does not change is what the server can read: your bot list and settings are sealed on the device with a key your passkey or recovery code unwraps, so the deploy holds ciphertext, and your messages and your bots' work never leave your Host at all.
 
