@@ -10,6 +10,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { MissionPage, ResearchPage } from "@/routes/research"
 import { db } from "@/lib/db"
+import { expiresLine, takeDownShares } from "@/lib/mission-shares"
 import { fromBase64Url, openShare } from "@/lib/share-crypto"
 
 import {
@@ -81,7 +82,7 @@ const MISSION = {
 const EXPIRES = Date.UTC(2026, 11, 9)
 
 /** The bot's plugin and the app site's share store, side by side, recording what each was sent. */
-function world({ refuse }: { refuse?: string } = {}) {
+function world({ refuse, refuseDelete }: { refuse?: string; refuseDelete?: boolean } = {}) {
   const uploads: { days: string | null; data: string }[] = []
   const deletes: { id: string | null; deleteToken: string }[] = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -90,6 +91,7 @@ function world({ refuse }: { refuse?: string } = {}) {
     if (url.pathname.endsWith("/functions/share")) {
       const body = JSON.parse(String(init?.body ?? "{}"))
       if (url.searchParams.get("route") === "delete") {
+        if (refuseDelete) return json({ error: "The store is away." }, 503)
         deletes.push({ id: url.searchParams.get("id"), deleteToken: body.deleteToken })
         return new Response(null, { status: 204 })
       }
@@ -282,3 +284,33 @@ test(
     })
   }),
 )
+
+test("a take-down the store refused leaves the link live, never marked gone", async () => {
+  await seed()
+  world({ refuseDelete: true })
+  const now = Date.now()
+  await db.missionShares.put({
+    id: "z".repeat(22),
+    missionId: "r_1",
+    profileId: "bot-1",
+    link: "https://share.hermesgots.dev/r/zzz#k",
+    deleteToken: "t".repeat(43),
+    createdAt: now,
+    expiresAt: now + 86_400_000,
+    updatedAt: now,
+  })
+  await takeDownShares("r_1")
+  const [row] = await db.missionShares.toArray()
+  assert.equal(
+    row.deletedAt,
+    undefined,
+    "the store still serves it, so no device is told it's gone",
+  )
+})
+
+test("a link past its expiry says so rather than reading as alive", () => {
+  const now = Date.UTC(2026, 11, 3)
+  assert.equal(expiresLine(now - 86_400_000, now), "Expired")
+  assert.equal(expiresLine(now + 3_600_000, now), "Expires within a day")
+  assert.equal(expiresLine(now + 3 * 86_400_000, now), "Expires in 3 days")
+})

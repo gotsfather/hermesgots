@@ -7,14 +7,19 @@
  * daily limit is counted under a hash of the day and the account, so two days' counts can't be told
  * to be one person's. A share lives at most 30 days, and the daily sweep takes what has expired.
  */
-import { LEAST_SEALED_BYTES, MAX_SEALED_BYTES, SEAL_VERSION } from "../../src/lib/share-crypto.ts"
+import {
+  LEAST_SEALED_BYTES,
+  MAX_SEALED_BYTES,
+  SEAL_VERSION,
+  SHARE_DAYS,
+} from "../../src/lib/share-crypto.ts"
 import { sha256, type RegistryStore } from "./registry.ts"
 
 /** The share store is a Blobs store of the registry's shape. */
 export type ShareStore = RegistryStore
 
 /** The lifetimes a sharer can pick, in days. */
-export const SHARE_DAYS = [1, 7, 14, 30] as const
+export { SHARE_DAYS }
 /** The sealing's own cap, so the app and the store can't disagree about what fits. */
 export const MAX_SHARE_BYTES = MAX_SEALED_BYTES
 export const DAILY_SHARES = 10

@@ -4,12 +4,10 @@ import { callFunction, failure, functionUrl } from "@/lib/account"
 import { db, pruneMissionShares, type MissionShareRow } from "@/lib/db"
 import { getResearch } from "@/lib/hermes"
 import type { Mission } from "@/lib/research-model"
-import { sealShare, toBase64Url } from "@/lib/share-crypto"
+import { sealShare, toBase64Url, type ShareDays } from "@/lib/share-crypto"
 import { SHAREABLE, shareEnvelope, type ShareOptions } from "@/lib/share-format"
 
-/** The lifetimes a link can be given, in days: the share store's own list. */
-export const SHARE_DAYS = [1, 7, 14, 30] as const
-export type ShareDays = (typeof SHARE_DAYS)[number]
+export { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
 
 const SHARE_SITE = (import.meta.env.VITE_SHARE_URL ?? "https://share.hermesgots.dev").replace(
   /\/+$/,
@@ -21,7 +19,8 @@ const DAY_MS = 86_400_000
 /** How long a link has left, in whole days, rounded up: a link with an hour left expires today. */
 export function expiresLine(expiresAt: number, now = Date.now()) {
   const days = Math.ceil((expiresAt - now) / DAY_MS)
-  if (days <= 1) return "Expires within a day"
+  if (days <= 0) return "Expired"
+  if (days === 1) return "Expires within a day"
   return `Expires in ${days} days`
 }
 
@@ -68,8 +67,17 @@ export async function shareMission(
     expiresAt: answer.expiresAt,
     updatedAt: now,
   }
-  await db.missionShares.put(row)
-  await pruneMissionShares(now)
+  try {
+    await db.missionShares.put(row)
+  } catch (error) {
+    // The key and the token exist only here: a row that can't be kept would leave a share no device
+    // can copy or take down, counted against the day's ten, so it is taken down at once.
+    void callFunction("POST", functionUrl("share", { route: "delete", id: row.id }), {
+      deleteToken: row.deleteToken,
+    }).catch(() => undefined)
+    throw error
+  }
+  void pruneMissionShares(now)
   return row
 }
 
@@ -89,15 +97,14 @@ export async function deleteShare(row: MissionShareRow) {
 }
 
 /**
- * Takes down every link to a mission, best effort: one the store couldn't take down is let go of
- * anyway, since nothing is left to show it beside, and lapses by itself.
+ * Takes down every link to a mission, best effort. One the store refused stays a live row, since the
+ * store still serves it: it is never marked gone while it isn't, and stays in Research's list of
+ * links to be taken down from there, or lapses by itself.
  */
 export async function takeDownShares(missionId: string) {
   const rows = await db.missionShares.where("missionId").equals(missionId).toArray()
-  const forget = (row: MissionShareRow) =>
-    db.missionShares.update(row.id, { deletedAt: Date.now(), updatedAt: Date.now() })
   await Promise.all(
-    rows.filter((row) => !row.deletedAt).map((row) => deleteShare(row).catch(() => forget(row))),
+    rows.filter((row) => !row.deletedAt).map((row) => deleteShare(row).catch(() => undefined)),
   )
 }
 
