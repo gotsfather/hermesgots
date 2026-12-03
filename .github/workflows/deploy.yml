@@ -31,6 +31,10 @@ on:
         description: Publish the build on this ref to production (a production deploy costs 15 credits)
         type: boolean
         default: false
+      share_only:
+        description: Publish the share page alone, leaving the app's production as it is (temporary, for testing the share site)
+        type: boolean
+        default: false
 
 # One deploy at a time per kind of run. A push's group holds the candidate, where cancelling an older
 # run is what keeps the one alias current. A hand-run gets a group of its own: a merge landing part-way
@@ -112,7 +116,7 @@ jobs:
     # By hand only, and only when `promote` is on: dispatching without it runs the gates on a ref and
     # publishes nothing, which is what re-running them is for.
     name: Publish to production
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.promote == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.promote == 'true' && github.event.inputs.share_only != 'true'
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -164,7 +168,7 @@ jobs:
     # The share site's one deploy, beside the app's promotion: a production deploy of the share page
     # the same gates built (`share-dist`, from tests.yml), and 15 credits of its own.
     name: Publish the share page
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.promote == 'true'
+    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.promote == 'true' || github.event.inputs.share_only == 'true')
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
