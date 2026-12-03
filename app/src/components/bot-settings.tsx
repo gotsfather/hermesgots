@@ -25,7 +25,6 @@ import { botsByLabel, labelOf } from "@/lib/bot-name"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { CodingTab } from "@/components/bot-coding-tab"
 import { LlmProvidersTab } from "@/components/bot-llm-providers-tab"
-import { Segmented } from "@/components/segmented"
 import { DictationTab } from "@/components/bot-dictation-tab"
 import { McpsTab } from "@/components/mcps-tab"
 import { SkillsTab } from "@/components/skills-tab"
@@ -44,7 +43,6 @@ import {
   SwitchRow,
   ValueRow,
   linkRowClass,
-  rowClass,
   useHeaderAction,
   useScreenRefusal,
 } from "@/components/settings-chrome"
@@ -92,10 +90,8 @@ import {
 import {
   GENERAL_ROUTES,
   getGeneralSettings,
-  REMINDER_LEVELS,
   setGeneralSetting,
   type GeneralTab,
-  type ReminderLevel,
 } from "@/lib/hermes"
 import { cachedHost, keepHost } from "@/lib/host-cache"
 import { useLarge } from "@/lib/media"
@@ -105,7 +101,6 @@ import { effective, explicitly, rowOn } from "@/lib/settings-values"
 import { botModel, fullModel, setDefaultModel, useModelInfo } from "@/lib/model-info"
 import { setBotMuted } from "@/lib/push"
 import { seedsFromCache, useReadAttempt } from "@/lib/read-attempt"
-import { useReminders } from "@/lib/reminders"
 import { presenceLine } from "@/lib/presence"
 import { removeHost, setBotEnabled } from "@/lib/registry"
 import { SKILL_FEATURES } from "@/lib/skills"
@@ -113,7 +108,6 @@ import { AppWords } from "@/lib/refusal"
 import { useSyncState } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
 import { plural } from "@/lib/tools"
-import { cn } from "@/lib/utils"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { pluginOutdated } from "@/lib/version"
 
@@ -204,49 +198,6 @@ function MutedSetting({ profile }: { profile: Profile }) {
       checked={Boolean(profile.muted)}
       onCheckedChange={(checked) => void setBotMuted(profile.id, checked)}
     />
-  )
-}
-
-/** What each level is called on the row. The levels themselves are the host's vocabulary. */
-const REMINDER_LABELS: Record<ReminderLevel, string> = {
-  off: "Off",
-  quiet: "Quiet",
-  normal: "Normal",
-  chatty: "Chatty",
-}
-
-/**
- * How often Gots asks this bot to say what it is doing (`progress.py`, ADR 0068): a value held per
- * bot on its host, set where the switches beside it are set, since a control that acts where it
- * sits is what the row is (ADR 0055). No count is drawn beside a level — the counts are the loop's
- * business, and the host changing one later is not an app release.
- */
-function RemindersSetting({ profile }: { profile: Profile }) {
-  const { value, supported, settled, saving, save } = useReminders(profile)
-  const refusal = useScreenRefusal()
-  if (!supported) return null
-
-  return (
-    <div
-      className={cn(rowClass, "flex-col items-stretch gap-3")}
-      aria-busy={saving || undefined}
-      data-setting="reminders"
-    >
-      <span className="flex min-w-0 flex-col gap-1">
-        <span className="text-base">Progress updates</span>
-        <span className="text-sm text-muted-foreground">
-          How often Gots asks the bot to say what it&apos;s doing. How much it says is still the
-          bot&apos;s call.
-        </span>
-      </span>
-      <Segmented
-        label="Progress updates"
-        options={REMINDER_LEVELS.map((id) => ({ id, label: REMINDER_LABELS[id] }))}
-        value={value}
-        onChange={(next) => void refusal.write("save that reminder level", () => save(next))}
-        disabled={!settled || saving}
-      />
-    </div>
   )
 }
 
@@ -1090,7 +1041,6 @@ function BotCard({ profile, onOpen }: { profile: Profile; onOpen: (id: string) =
           trailing={<Bot id={profile.botId} className="size-10" />}
           data-setting="image"
         />
-        <RemindersSetting profile={profile} />
       </Group>
 
       {/* A linked bot's server is not the reader's to see, so the card is the unlinked bot's only: the

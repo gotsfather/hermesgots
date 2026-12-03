@@ -19,12 +19,11 @@ export async function warmBotSettings(server: Server) {
   if (warming.has(key)) return
   warming.add(key)
   try {
-    const [hermes, host, delegation, fallbacks, reminders] = await Promise.all([
+    const [hermes, host, delegation, fallbacks] = await Promise.all([
       import("@/lib/hermes"),
       import("@/lib/host-record"),
       import("@/lib/delegation"),
       import("@/lib/fallbacks"),
-      import("@/lib/reminders"),
     ])
     refreshAnswer(server)
     const signal = () => AbortSignal.timeout(READ_TIMEOUT_MS)
@@ -57,7 +56,6 @@ export async function warmBotSettings(server: Server) {
       ),
       attempt("delegation model", () => host.warmHostRecord(server, delegation.DELEGATION)),
       attempt("fallbacks", () => host.warmHostRecord(server, fallbacks.FALLBACKS)),
-      attempt("reminders", () => host.warmHostRecord(server, reminders.REMINDERS)),
     ])
   } finally {
     warming.delete(key)

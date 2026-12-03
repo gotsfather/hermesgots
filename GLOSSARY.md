@@ -759,7 +759,7 @@ The state a charm's firmware sits in between being published and being sent: the
 _Avoid_: update prompt, pending update, available update, update banner
 
 **Bot page**:
-The screen Settings > Bot opens onto: what the bot is — its switches (Enabled where it is linked, Mute notifications), then _Plugin_ (the version its host runs), then _Bot Profile_ (name, image, Progress updates), then _Hermes_ (its server's address and key, drawn only where the bot is unlinked) — and every setting page behind it in one card under _Settings_. It is the page a withheld page lands on, and it asks its host nothing of its own: the version it reports rides the **Gate read** every page of that bot's settings already makes.
+The screen Settings > Bot opens onto: what the bot is — its switches (Enabled where it is linked, Mute notifications), then _Plugin_ (the version its host runs), then _Bot Profile_ (name, image), then _Hermes_ (its server's address and key, drawn only where the bot is unlinked) — and every setting page behind it in one card under _Settings_. It is the page a withheld page lands on, and it asks its host nothing of its own: the version it reports rides the **Gate read** every page of that bot's settings already makes.
 _Avoid_: bot settings list, general old, bot overview
 
 **Delegation**:
@@ -770,7 +770,7 @@ The address `/settings/bots/<id>/general-old` and nothing more: the page Setting
 _Avoid_: legacy settings, old general tab, deprecated page
 
 **Progress reminder**:
-A note Gots puts in front of the bot asking it to say, briefly, what it has done and what is next, then to carry on with the work rather than end there: a reply of words and no tool call ends the run. Where the list has fallen behind it also asks for it, naming `todo_list`. A bot's reminders are set per bot, on its **Bot page** under Progress updates, as Off, Quiet, Normal or Chatty — and none of them promise the bot will speak: how much it says is the model's own choice. A thread draws nothing for the note, since it is the host talking to the model; the one place it is drawn is the device's own developer view, behind **Show progress reminders** in Developer settings, where it stands as a row of its own with the note behind a tap.
+A note Gots puts in front of the bot when a chat that has a todo list has worked twenty-five tool calls without writing it: a short update if the bot has one, and — required — the list brought up to date, naming `todo_list` and how the list should read (one item in progress, the order the bot is working in, completed only once its check has passed). The note says to carry on with the work rather than end there, since a reply of words and no tool call ends the run. A chat with no list is never asked, and no setting changes the interval or turns the note down. A thread draws nothing for the note, since it is the host talking to the model; the one place it is drawn is the device's own developer view, behind **Show progress reminders** in Developer settings, where it stands as a row of its own with the note behind a tap.
 _Avoid_: nudge, check-in, status ping, verbosity, quiet mode
 
 **LLM provider**:
