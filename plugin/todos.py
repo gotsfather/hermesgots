@@ -150,8 +150,9 @@ def read(db: Any, session_id: str) -> Optional[Dict[str, Any]]:
 
 
 # The chat's own lineage, newest answer first: a list written before a compaction lives in the
-# parent, so the walk matters.
-_NEWEST_LIST_SQL = """
+# parent, so the walk matters. A few rows rather than one, so a result the reader can't make sense of
+# is walked past the way ``read`` walks past it.
+_NEWEST_LISTS_SQL = """
     WITH RECURSIVE chain(id) AS (
         SELECT ?
         UNION
@@ -163,10 +164,28 @@ _NEWEST_LIST_SQL = """
     )
     SELECT content FROM messages
      WHERE session_id IN (SELECT id FROM chain)
-       AND role = 'tool' AND tool_name IN ('todo_list', 'todo')
+       AND role = 'tool' AND tool_name IN (?, ?)
        AND length(content) <= ?
-     ORDER BY id DESC LIMIT 1
+     ORDER BY id DESC LIMIT 20
 """
+
+
+def list_is_empty(content: Any) -> Optional[bool]:
+    """Whether a todo result holds no items, or None when it can't be read.
+
+    The one reader of the shape, so a stored row and a call's own result agree on what an empty list
+    is — and so the reminder's existence check and a write's answer can't disagree about it.
+    """
+    data: Any = content
+    if isinstance(content, str):
+        try:
+            data = json.loads(content)
+        except ValueError:
+            return None
+    if not isinstance(data, dict):
+        return None
+    entries = data.get("todos")
+    return None if not isinstance(entries, list) else not entries
 
 
 def has_list(home: Path, session_id: str) -> bool:
@@ -174,8 +193,8 @@ def has_list(home: Path, session_id: str) -> bool:
 
     The hook that keeps a long run's list current (``progress.py``) runs inside Hermes's tool loop,
     where the ``SessionDB`` the todos route reads through is out of reach, so this asks the store the
-    same question ``read`` asks: the newest todo result in the chat's lineage, empty when the list was
-    cleared. Pairing is skipped on purpose — a row that forges a list buys one ask to write it.
+    same question ``read`` asks: the newest todo result in the chat's lineage it can read, empty when
+    the list was cleared. Pairing is skipped on purpose — a row that forges a list buys one ask to write it.
 
     Anything the store can't answer reads as no list. The ask then waits for a list to appear, which
     is the soft way to be wrong: no run is interrupted over a read the plugin couldn't make.
@@ -187,17 +206,17 @@ def has_list(home: Path, session_id: str) -> bool:
         return False
     try:
         with closing(conn):
-            row = conn.execute(_NEWEST_LIST_SQL, (session_id, MAX_RESULT_CHARS)).fetchone()
+            rows = conn.execute(
+                _NEWEST_LISTS_SQL, (session_id, *TOOL_NAMES, MAX_RESULT_CHARS)
+            ).fetchall()
     except sqlite3.Error:
         logger.debug("gots: couldn't read %s's newest list", session_id, exc_info=True)
         return False
-    if row is None:
-        return False
-    try:
-        data = json.loads(row["content"])
-    except (TypeError, ValueError):
-        return False
-    return isinstance(data, dict) and bool(data.get("todos"))
+    for row in rows:
+        empty = list_is_empty(row["content"])
+        if empty is not None:
+            return not empty
+    return False
 
 
 def wire(adapter: Any) -> bool:

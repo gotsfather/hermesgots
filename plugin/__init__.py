@@ -728,8 +728,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "prs_batch",
                     "plans",
                     "library",
-                    # How often a bot is asked to say what it is doing: a row on its General page
-                    # (progress.py). An app that predates the row draws nothing for it.
+                    # The reminders route's vocabulary, kept for a cached app whose old row still
+                    # reads and writes it; nothing acts on the value (progress.py, ADR 0194).
                     "progress_reminders",
                     # The firmware GitHub Packages publishes for a Gots Charm, read from the host
                     # that holds the registry token (`charm/firmware`, firmware.py). Advertised so
@@ -1302,6 +1302,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         on = await asyncio.to_thread(openui.enabled, store_path())
         return web.json_response(openui.record(on))
 
+    # A level a cached app's row still reads and writes, and nothing acts on: the reminder runs at a
+    # fixed interval whatever it says (progress.py, ADR 0194).
     async def get_reminders(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:

@@ -22,6 +22,7 @@ from plugin.store import connect, db_path
 from plugin.tests._helpers import (
     FakeWeb,
     js_constant,
+    plant_list,
     RouteAdapter,
     plant_runner,
     route,
@@ -424,25 +425,8 @@ class NoReminderTest(unittest.TestCase):
             self.addCleanup(table.clear)
 
     def plant(self, session: str) -> None:
-        """A chat that already has a list, as Hermes stores one: the newest todo result, and the
-        lineage the reader walks to find it."""
-        conn = sqlite3.connect(self.host.home / "state.db")
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, parent_session_id TEXT,"
-            " end_reason TEXT)"
-        )
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            " session_id TEXT, role TEXT, content TEXT, tool_name TEXT)"
-        )
-        conn.execute(
-            "INSERT INTO messages (session_id, role, content, tool_name)"
-            " VALUES (?, 'tool', ?, 'todo_list')",
-            (session, json.dumps({"revision": 1, "todos": [{"id": "1", "content": "x",
-                                                            "status": "in_progress"}]})),
-        )
-        conn.commit()
-        conn.close()
+        """A chat that already has a list, as Hermes stores one."""
+        plant_list(self.host.home, session)
 
     def test_a_build_session_is_never_asked_even_with_a_list(self) -> None:
         build = self.host.start()

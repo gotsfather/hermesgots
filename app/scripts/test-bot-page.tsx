@@ -7,7 +7,6 @@
  * fetch boundary. The settings behind it — every other page's row — sit in one card under *Settings*,
  * which the list's own test holds.
  */
-import { toast } from "sonner"
 import assert from "node:assert/strict"
 import test from "node:test"
 import { useLiveQuery } from "dexie-react-hooks"

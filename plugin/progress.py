@@ -17,7 +17,6 @@ folds.
 
 from __future__ import annotations
 
-import json
 import logging
 import threading
 from pathlib import Path
@@ -29,8 +28,7 @@ logger = logging.getLogger(__name__)
 
 # The route's vocabulary, and what a store written before the four names holds. Kept for the cached
 # app whose write still lands; the hook reads none of it (ADR 0194).
-CALLS_BETWEEN: Dict[str, Optional[int]] = {"off": None, "quiet": 50, "normal": 25, "chatty": 10}
-LEVELS = tuple(CALLS_BETWEEN)
+LEVELS = ("off", "quiet", "normal", "chatty")
 DEFAULT_LEVEL = "normal"
 LEVEL_KEY = "progress_reminders"
 OBJECT = "gots.progress_reminders"
@@ -47,7 +45,7 @@ CALLS_PER_CHECKPOINT = 25
 # the ask can cost a run three calls but can never wedge it.
 MAX_REFUSALS = 3
 # What writes the list. `todo` is the older spelling; `todos.equip` puts `todo_list` on the agent.
-LIST_TOOLS = ("todo_list", "todo")
+LIST_TOOLS = todos.TOOL_NAMES
 
 # The note's opening is pinned: the app matches it to draw nothing for the call this block lands on
 # (`app/src/lib/progress-reminder.ts`). No count appears in the note — a number there is one the model
@@ -133,18 +131,12 @@ def _list_exists(session_id: str) -> bool:
 
 
 def _list_left(kwargs: Dict[str, Any]) -> bool:
-    """Whether a write left a list behind: an empty one is a plan cleared, not a list to keep current."""
-    result = kwargs.get("result")
-    data: Any = result
-    if isinstance(result, str):
-        try:
-            data = json.loads(result)
-        except ValueError:
-            return True
-    if not isinstance(data, dict):
-        return True
-    entries = data.get("todos")
-    return bool(entries) if isinstance(entries, list) else True
+    """Whether a write left a list behind: an empty one is a plan cleared, not a list to keep current.
+
+    A result the plugin can't read counts as a list left alone, so a preview cut short never turns the
+    asks off.
+    """
+    return not todos.list_is_empty(kwargs.get("result"))
 
 
 def level(path: Path) -> str:
@@ -159,7 +151,7 @@ def level(path: Path) -> str:
     if not isinstance(value, str):
         return DEFAULT_LEVEL
     held = LEGACY.get(value, value)
-    return held if held in CALLS_BETWEEN else DEFAULT_LEVEL
+    return held if held in LEVELS else DEFAULT_LEVEL
 
 
 def set_level(path: Path, value: Any) -> str:
@@ -170,7 +162,7 @@ def set_level(path: Path, value: Any) -> str:
     """
     if isinstance(value, str):
         value = LEGACY.get(value, value)
-    if not isinstance(value, str) or value not in CALLS_BETWEEN:
+    if not isinstance(value, str) or value not in LEVELS:
         raise ValueError(f"level must be one of {', '.join(LEVELS)}")
     from .store import put_setting
 
@@ -184,13 +176,20 @@ def record(value: str) -> Dict[str, Any]:
 
 
 def _drop_oldest_session() -> None:
-    """Drops the oldest session, so the tables stay as small as the sessions at work. Called with the
-    lock held."""
-    if len(_calls) > KEEP_SESSIONS:
-        oldest = next(iter(_calls))
-        del _calls[oldest]
-        _refusals.pop(oldest, None)
-        _has_list.pop(oldest, None)
+    """Drops each table's oldest session, so they stay as small as the sessions at work. Called with
+    the lock held.
+
+    Per table, because a chat that only ever writes its list never touches the call count: one gate on
+    ``_calls`` would leave the other tables growing for as long as the gateway runs.
+    """
+    for table in (_calls, _refusals, _has_list):
+        while len(table) > KEEP_SESSIONS:
+            table.pop(next(iter(table)), None)
+
+
+def _due(session_id: str, turn: str) -> bool:
+    """Whether this turn has run the interval. Called with the lock held."""
+    return _calls.get(session_id, {}).get(turn, 0) >= CALLS_PER_CHECKPOINT
 
 
 def before_tool(**kwargs: Any) -> Optional[Dict[str, str]]:
@@ -215,14 +214,14 @@ def _before_tool(kwargs: Dict[str, Any]) -> Optional[Dict[str, str]]:
         return None
     turn = _turn(kwargs)
     with _lock:
-        if _calls.get(session_id, {}).get(turn, 0) < CALLS_PER_CHECKPOINT:
+        if not _due(session_id, turn):
             return None
     # Read outside the lock: the answer is a transcript read, not a number.
     if not _list_exists(session_id):
         return None
     with _lock:
         calls = _calls.get(session_id, {})
-        if calls.get(turn, 0) < CALLS_PER_CHECKPOINT:
+        if not _due(session_id, turn):
             # The list was written while the transcript was read: this call is not due after all.
             return None
         refusals = _refusals.setdefault(session_id, {})

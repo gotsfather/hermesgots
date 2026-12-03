@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from plugin import progress
 from plugin.store import db_path, put_setting
-from plugin.tests._helpers import Context, js_constant, temp_hermes_home
+from plugin.tests._helpers import Context, js_constant, plant_list, temp_hermes_home
 
 SESSION = "gots-abc"
 TURN = "turn-1"
@@ -44,40 +44,27 @@ class ReminderTest(unittest.TestCase):
         self.home = temp_hermes_home(self)
         self.store = db_path(self.home)
 
-    def tables(self) -> sqlite3.Connection:
+    def plant(self, session: str = SESSION, todos: Optional[List[Dict[str, Any]]] = None) -> None:
+        """A chat that already has a list: the row Hermes writes for a todo call."""
+        plant_list(self.home, session, A_LIST if todos is None else todos)
+
+    def sessions(self, rows: List[tuple]) -> None:
+        """Hermes's own store, with the parent links compression and a delegation leave behind."""
         conn = sqlite3.connect(self.home / "state.db")
         conn.execute(
             "CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, parent_session_id TEXT,"
             " end_reason TEXT, model_config TEXT, source TEXT)"
         )
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            " session_id TEXT, role TEXT, content TEXT, tool_name TEXT)"
-        )
-        return conn
-
-    def plant(self, session: str = SESSION, todos: Optional[List[Dict[str, Any]]] = None) -> None:
-        """A chat that already has a list: the row Hermes writes for a todo call."""
-        conn = self.tables()
-        conn.execute("INSERT OR IGNORE INTO sessions (id) VALUES (?)", (session,))
-        conn.execute(
-            "INSERT INTO messages (session_id, role, content, tool_name)"
-            " VALUES (?, 'tool', ?, 'todo_list')",
-            (session, json.dumps({"revision": 1, "todos": A_LIST if todos is None else todos})),
+        conn.executemany(
+            "INSERT OR REPLACE INTO sessions"
+            " (id, parent_session_id, end_reason, model_config, source) VALUES (?, ?, ?, ?, ?)",
+            rows,
         )
         conn.commit()
         conn.close()
 
     def compress(self, parent: str, child: str) -> None:
-        conn = self.tables()
-        conn.execute(
-            "INSERT OR REPLACE INTO sessions (id, end_reason) VALUES (?, 'compression')", (parent,)
-        )
-        conn.execute(
-            "INSERT OR REPLACE INTO sessions (id, parent_session_id) VALUES (?, ?)", (child, parent)
-        )
-        conn.commit()
-        conn.close()
+        self.sessions([(parent, None, "compression", None, None), (child, parent, None, None, None)])
 
     def call(
         self, tool: str = "read_file", session: str = SESSION, turn: str = TURN,
@@ -203,6 +190,25 @@ class ReminderTest(unittest.TestCase):
         (self.home / "state.db").mkdir()
         for _ in range(progress.CALLS_PER_CHECKPOINT + 5):
             self.assertIsNone(self.call())
+
+    def test_a_subagents_session_is_left_alone(self) -> None:
+        # A delegated child's reply reaches its parent rather than the user, so it is asked nothing,
+        # even holding a list of its own: its `_delegate_from` fork stops the walk to the chat.
+        self.sessions([
+            ("gots-abc", None, "compression", None, None),
+            ("sess_de1e", "gots-abc", None, '{"_delegate_from": "gots-abc"}', "subagent"),
+        ])
+        self.plant("sess_de1e")
+        for _ in range(progress.CALLS_PER_CHECKPOINT + 1):
+            self.assertIsNone(self.call(session="sess_de1e"))
+
+    def test_the_tables_do_not_grow_without_bound(self) -> None:
+        # A chat that only ever writes its list never touches the call count, so the prune is per
+        # table: one gate on the calls would leave the others growing for as long as the process runs.
+        for index in range(progress.KEEP_SESSIONS + 10):
+            self.write(session=f"gots-{index}")
+        for table in (progress._calls, progress._refusals, progress._has_list):
+            self.assertLessEqual(len(table), progress.KEEP_SESSIONS)
 
     def test_the_level_no_longer_changes_the_interval(self) -> None:
         # Off used to turn the reminder down and Chatty used to halve the interval; neither does
