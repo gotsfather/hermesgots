@@ -966,6 +966,10 @@ to `auto` and anything unknown to `accept_edits` — is applied when a mode is p
 - Why it is risky: it is a second change inside the generic field-by-field copy every chat record
   takes, for a value the plugin only ever writes from this app's own vocabulary.
 
+**Applied.** The copy reads the mode through `sessionMode` (`sync.ts::applyChats`), and the pick that
+follows the row out is the one it read, so a word this app does not know lands as Accept edits and a
+legacy `theseus` as Auto. `test-sync-scope.tsx` drives both through a pulled record.
+
 ---
 
 Found by the `/simplify-code` pass on this branch. It was a cleanup review, not a bug hunt —

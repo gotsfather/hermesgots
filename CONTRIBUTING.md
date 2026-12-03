@@ -17,7 +17,7 @@ The web application lives in `app/`.
 ```bash
 cd app
 pnpm install
-pnpm mock      # Fake Hermes API on http://localhost:8642 (say "clean up" to trigger an approval)
+pnpm mock      # Fake Hermes API on http://localhost:8642 (say "clean up" to watch a turn run)
 pnpm dev       # Start Vite dev server on http://localhost:5173
 ```
 

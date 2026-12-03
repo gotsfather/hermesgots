@@ -40,21 +40,12 @@ interface SidebarGate {
  * Today's sidebar, top to bottom: the one place the features, their labels and their order live.
  * `end` is the address being the whole screen, so an address under it is no row of this one.
  *
- * The Chat row sits between Projects and Code (ADR 0182): it opens the app's one list of every bot's chats
- * and rooms, has no counterpart under Bot Chat v1 (whose sidebar carries the bots instead), and so is
- * the one row gated to a layout. It keeps its id and its place in the account's record whatever
- * layout a device draws, since the record is the account's rather than a layout's.
+ * The Chat row leads the list: it opens the app's one list of every bot's chats and rooms, has no
+ * counterpart under Bot Chat v1 (whose sidebar carries the bots instead), and so is the one row gated
+ * to a layout. It keeps its id and its place in the account's record whatever layout a device draws,
+ * since the record is the account's rather than a layout's.
  */
 export const SIDEBAR_FEATURES = [
-  {
-    id: "projects",
-    label: "Projects",
-    address: "/projects",
-    lab: null,
-    layout: null,
-    charm: false,
-    end: false,
-  },
   {
     id: "chat",
     label: "Chat",
@@ -65,6 +56,15 @@ export const SIDEBAR_FEATURES = [
     end: true,
   },
   {
+    id: "projects",
+    label: "Projects",
+    address: "/projects",
+    lab: null,
+    layout: null,
+    charm: false,
+    end: false,
+  },
+  {
     id: "code",
     label: "Code",
     address: "/code",
@@ -72,15 +72,6 @@ export const SIDEBAR_FEATURES = [
     layout: null,
     charm: false,
     end: false,
-  },
-  {
-    id: "canvas",
-    label: "Canvas",
-    address: "/canvas",
-    lab: "canvas",
-    layout: null,
-    charm: false,
-    end: true,
   },
   {
     id: "research",
@@ -99,6 +90,15 @@ export const SIDEBAR_FEATURES = [
     layout: null,
     charm: false,
     end: false,
+  },
+  {
+    id: "canvas",
+    label: "Canvas",
+    address: "/canvas",
+    lab: "canvas",
+    layout: null,
+    charm: false,
+    end: true,
   },
   // The Charm is the charm's own timeline, so its row is drawn only on a phone that holds a charm —
   // the gate Meetings' row makes with its lab switch, answered by the pairing instead.

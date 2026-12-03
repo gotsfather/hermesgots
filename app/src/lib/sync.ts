@@ -40,6 +40,7 @@ import {
   promptTombstones,
   pruneMissionShares,
   saveSettings,
+  sessionMode,
   writeRoomRow,
   type Appearance,
   type Conversation,
@@ -874,6 +875,10 @@ async function applyChats(profileId: string, pull: [string, Entry<SyncedValue>][
       // the pin, and the next merge would carry the loss back to the plugin as well.
       if (value.modelChoice === undefined) delete synced.modelChoice
       if (!carriesSavedDraft(value)) delete synced.draftText
+      // A mode written on another device is read the way this app reads one, so a word nothing
+      // knows lands as Accept edits rather than as a grant this device never asked for.
+      const mode = value.mode === undefined ? undefined : sessionMode(value.mode)
+      if (mode !== undefined) synced.mode = mode
       if (!existing || !sameChat(existing, synced, entry.at))
         await db.transaction("rw", db.conversations, db.tombstones, async () => {
           await db.conversations.put({
@@ -887,8 +892,7 @@ async function applyChats(profileId: string, pull: [string, Entry<SyncedValue>][
         })
       if (carriesSavedDraft(entry.value)) await adoptDraft(draftKey(id), entry.value.draftText)
       // A pick made on another device follows the session here, and out to the plugin.
-      if (entry.value.mode && entry.value.mode !== existing?.mode)
-        await adoptSessionMode(id, entry.value.mode)
+      if (mode && mode !== existing?.mode) await adoptSessionMode(id, mode)
     }
   }
 }
