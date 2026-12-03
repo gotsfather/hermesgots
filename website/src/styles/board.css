@@ -127,10 +127,11 @@
   justify-content: center;
 }
 
-/* The heading sits the same distance from what follows it — the legend where a board has one, the
- * list itself where it has not, so the room a legend takes is still there. */
+/* A board's list clears its heading by the page's own heading-to-body measure (`site.css`'s `.sub`
+ * uses the same 1.25rem). The two cards with a legend clear the labels above them instead: the
+ * providers board has no labels, so its heading takes no legend's worth of room. */
 .board h2 + .rows {
-  margin-top: 2.75rem;
+  margin-top: 1.25rem;
 }
 
 .legend {
