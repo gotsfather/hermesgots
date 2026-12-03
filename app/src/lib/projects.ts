@@ -17,10 +17,8 @@ let lists = new Map<string, HermesProject[]>()
 const reading = new Map<string, Promise<HermesProject[]>>()
 const { subscribe, notify } = createSignal()
 
-/** The route a connection's projects are kept under, beside the connection they belong to. */
 const PROJECTS_ROUTE = "projects"
 
-/** The key this device keeps a connection's projects under: the connection, then the route. */
 export function projectsCacheKey(server: { baseUrl: string; apiKey: string }) {
   return `${connectionKey(server)}\n${PROJECTS_ROUTE}`
 }
@@ -36,46 +34,52 @@ async function keepProjects(server: HermesConfig, projects: HermesProject[]) {
   await keepHost(server, PROJECTS_ROUTE, projects)
 }
 
-/** The projects this device last kept for the connection, or nothing where it never read one. */
 function cachedProjects(server: HermesConfig) {
   return cachedHost<HermesProject[]>(server, PROJECTS_ROUTE)
 }
 
-/** Reads the server's projects now (or joins the read on its way) and shares the answer. */
-export function readProjects(server: HermesConfig): Promise<HermesProject[]> {
+/**
+ * Reads the server's projects now and shares the answer. A read already on its way is joined, since
+ * two screens opening together ask a host once; `fresh` is the read a change asks for, which must not
+ * be answered by one sent before it — it starts its own and takes the key, so a read asked after it
+ * joins the new one rather than the old.
+ */
+export function readProjects(server: HermesConfig, fresh = false): Promise<HermesProject[]> {
   const key = connectionKey(server)
-  let pending = reading.get(key)
-  if (!pending) {
-    pending = listProjects(server)
-      .then(async (projects) => {
-        await keepProjects(server, projects)
-        // A new map, so screens reading every server's list see the change — and only when the
-        // answer moved, so a poll that found the same list draws nothing again.
-        if (!equal(lists.get(key), projects)) {
-          lists = new Map(lists).set(key, projects)
-          notify()
-        }
-        return projects
-      })
-      .finally(() => reading.delete(key))
-    reading.set(key, pending)
-  }
-  return pending
+  const joined = fresh ? undefined : reading.get(key)
+  if (joined) return joined
+  const asked = listProjects(server)
+    .then(async (projects) => {
+      await keepProjects(server, projects)
+      // A new map, so screens reading every server's list see the change — and only when the
+      // answer moved, so a poll that found the same list draws nothing again.
+      if (!equal(lists.get(key), projects)) {
+        lists = new Map(lists).set(key, projects)
+        notify()
+      }
+      return projects
+    })
+    .finally(() => {
+      // Only this read's own entry: a fresh read asked while it was on its way holds the key now.
+      if (reading.get(key) === asked) reading.delete(key)
+    })
+  reading.set(key, asked)
+  return asked
 }
 
 /**
  * Reads every connection's projects at once, for a screen drawing the shared store. A host that
  * doesn't answer is swallowed rather than failing the others, and the list it kept stays on screen.
+ * `fresh` starts a read even where one is on its way: what a change asks for when it hands back.
  */
-export function syncProjects(servers: HermesConfig[]) {
+export function syncProjects(servers: HermesConfig[], fresh = false) {
   return Promise.all(
-    servers.map((server) => readProjects(server).catch(quietly("Reading projects"))),
+    servers.map((server) => readProjects(server, fresh).catch(quietly("Reading projects"))),
   )
 }
 
 /**
- * Fills the store from what this device kept, once per connection, for the screens that draw it. A
- * connection the host answered while its copy was being read is left as the host said it, since an
+ * A connection the host answered while its copy was being read is left as the host said it, since an
  * older copy must never stand over a live answer: the connections asked, and the copies written, are
  * each checked against the store once the read of them is over.
  */

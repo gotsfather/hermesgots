@@ -12,6 +12,7 @@ import type { CheckReport } from "@/lib/check-report"
 import type { ChatFilter } from "@/lib/chat-list"
 import type { HeldForm } from "@/lib/clarify-form"
 import type { CodePill } from "@/lib/code-filter"
+import type { ProjectFilter } from "./project-list"
 import { connectionKey, hasServer } from "@/lib/connection"
 import { equal } from "@/lib/equal"
 import { mediaKeyPrefix } from "@/lib/media-key"
@@ -38,12 +39,7 @@ export type BotSort = "recent" | "waiting" | "name" | "added"
 
 export type LibrarySort = "date" | "name"
 
-/**
- * A pill a list may keep on this device: a chat list's own keys, and the pills Code's list holds
- * beside them. The map is one bag of words per list address, read back only against the pills that
- * list draws, so a key another list knows is no pill here.
- */
-export type KeptPill = ChatFilter | CodePill
+export type KeptPill = ChatFilter | CodePill | ProjectFilter
 
 export interface Settings {
   id: "settings"

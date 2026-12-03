@@ -10,7 +10,6 @@
  * The answer is the pill the screen actually holds: a kept key it offers is that pill, and a key it
  * has not got — a pill from a screen this one no longer draws, or one another list keeps there —
  * falls to the first pill. So every list asks one question, and no list needs a validator of its own.
- * Generic over the pills' key, so each caller gets its own union back rather than every list's.
  */
 import { useLiveQuery } from "dexie-react-hooks"
 

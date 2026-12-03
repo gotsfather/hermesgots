@@ -12,11 +12,13 @@ store, so a cold open paints from the device and a host that never answers costs
 
 `hostCache` rather than a store of its own, because it is already this device's copy of a host's
 answer per connection (ADR 0132) and `deleteProfile` already prunes it by connection — so the copy
-goes when the bot goes without a new rule, a new store or a schema version. One row per connection
-rather than one per project, because a host answers a server's projects as one unpaged list: the row
-*is* the answer, and nothing has to sweep the store to learn what a listing left out. (`canvasCache`
-splits per record because a canvas's page is bytes, which a project is not.) A write is skipped when
-`equal` says the answer is the one already held, so a poll that found nothing new writes nothing.
+goes when the bot goes without a new rule, a new store or a schema version, though a rotated
+connection key leaves its kept list for the device's own cleanup, which no screen reads. One row per
+connection rather than one per project, because a host answers a server's projects as one unpaged
+list: the row *is* the answer, and nothing has to sweep the store to learn what a listing left out.
+(`canvasCache` splits per record because a canvas's page is bytes, which a project is not.) A write
+is skipped when `equal` says the answer is the one already held, so a poll that found nothing new
+writes nothing.
 
 ## Considered options
 

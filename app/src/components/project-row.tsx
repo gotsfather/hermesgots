@@ -86,7 +86,6 @@ function CloneItem({
   )
 }
 
-/** One project's row: the three shapes above, from the row `project-list.ts` builds. */
 export function ProjectRowItem({
   row,
   now,

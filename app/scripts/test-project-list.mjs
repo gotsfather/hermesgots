@@ -90,15 +90,33 @@ test("a folder is named by its repo, its label, else its path's last part", () =
 
 test("the band pins first, the oldest pin on top, then the most recently active", () => {
   const rows = [
-    { key: "old-pin", project: project("old-pin", { pinnedAt: NOW - 2 * DAY }), at: NOW - 3 * DAY },
+    // The older pin also moved longest ago, and the newer pin a moment ago: only the pin's own clock
+    // can stand the older one on top, since activity alone would put the newer pin there.
+    {
+      key: "pin-oldest",
+      project: project("pin-oldest", { pinnedAt: NOW - 2 * DAY }),
+      at: NOW - 9 * DAY,
+    },
+    { key: "pin-newer", project: project("pin-newer", { pinnedAt: NOW - DAY }), at: NOW - 1_000 },
     { key: "recent", project: project("recent"), at: NOW - HOUR },
-    { key: "new-pin", project: project("new-pin", { pinnedAt: NOW - DAY }), at: NOW - 5 * DAY },
     { key: "stale", project: project("stale"), at: NOW - 30 * DAY },
   ]
   assert.deepEqual(
     orderProjects(rows).map((row) => row.key),
-    ["old-pin", "new-pin", "recent", "stale"],
+    ["pin-oldest", "pin-newer", "recent", "stale"],
     "the oldest pin is on top, then the pin made after it, then the rows by how recently they moved",
+  )
+
+  // A row with no pin clock at all is in the second band, however recently it moved: a pin is the
+  // clock's presence, not a number, so nothing here reads a stored 0 as one.
+  const unpinned = [
+    { key: "pinned", project: project("pinned", { pinnedAt: NOW - 10 * DAY }), at: NOW - 10 * DAY },
+    { key: "bare", project: project("bare", { pinnedAt: undefined }), at: NOW },
+  ]
+  assert.deepEqual(
+    orderProjects(unpinned).map((row) => row.key),
+    ["pinned", "bare"],
+    "a project carrying no pin stands under every pin",
   )
 })
 

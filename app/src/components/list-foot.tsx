@@ -139,8 +139,6 @@ export function ListFoot({
             fieldId={CHATS_SEARCH_FIELD_ID}
           />
         )}
-        {/* A foot with a search and nothing to start has no button to wear the X that puts the field
-            away, so the field gets its own close circle beside it — the one way out that isn't Escape. */}
         {searching && !starts && <FootSearchClose onClose={closeSearch} />}
 
         <div className="relative flex shrink-0 flex-col items-end">

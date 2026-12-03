@@ -19,14 +19,12 @@ import { filterByFuzzy } from "./fuzzy.ts"
 export const projectKey = (server: { baseUrl: string; apiKey: string }, projectId: string) =>
   `${connectionKey(server)}\n${projectId}`
 
-/** A repo as `user/repo`; any other folder by its label or name, never its path. */
 export function folderName(folder: HermesProjectFolder) {
   return (
     folder.repo ?? folder.label ?? folder.path.split(/[\\/]/).filter(Boolean).at(-1) ?? folder.path
   )
 }
 
-/** One project as the list draws it: the bot's server it came from, the project, and when it moved. */
 export interface ProjectRow {
   key: string
   profile: Profile
@@ -40,7 +38,6 @@ export interface ProjectRow {
   botLabel: string
 }
 
-/** The folders a row's line names: the project's git repos, or every folder when none is a repo. */
 function foldersOn(project: HermesProject) {
   const repos = project.folders.filter((folder) => folder.git)
   return { git: repos.length > 0, folders: repos.length ? repos : project.folders }
@@ -94,12 +91,9 @@ export function orderProjects(rows: readonly ProjectRow[]) {
   return [...rows].sort((a, b) => {
     const aPin = a.project.pinnedAt
     const bPin = b.project.pinnedAt
-    // A project that carries no pin clock is not in the pinned band, so the pins stand above the rest.
     const pinned = Number(bPin !== undefined) - Number(aPin !== undefined)
     if (pinned) return pinned
     if (aPin !== undefined && bPin !== undefined) {
-      // A pin stored before the app kept a clock holds 0, which reads as the earliest and so keeps
-      // the top of the group.
       const pin = aPin - bPin
       if (pin) return pin
     }
@@ -107,7 +101,6 @@ export function orderProjects(rows: readonly ProjectRow[]) {
   })
 }
 
-/** The pills the Projects list narrows by: All, and the one pill that draws what was put away. */
 export type ProjectFilter = "all" | "archived"
 
 /**
@@ -131,7 +124,6 @@ export function filterProjectRows(
   return rows.filter((row) => keptBy(filter, row.project))
 }
 
-/** What a pill says when it keeps nothing, by its key. */
 export function emptyProjects(filter: ProjectFilter) {
   return (PROJECT_FILTERS.find((entry) => entry.key === filter) ?? PROJECT_FILTERS[0]).empty
 }

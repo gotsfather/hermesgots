@@ -62,7 +62,6 @@ import { cn } from "@/lib/utils"
 
 const DAY_MS = 86_400_000
 const LAST_PROJECT = "gots:last-session-project"
-/** The key this list keeps its pill under: the list's own address, as Chat and Projects do. */
 const CODE_PATH = "/code"
 
 /** Asks the list to open the New session sheet, from the empty pane beside it. */
@@ -339,8 +338,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
                       key={key}
                       active={filter === key}
                       onClick={() => {
-                        // A named pill takes the band back from a project's chip, and is the pill the
-                        // next open reads: this is the one press that is kept.
                         setChip(undefined)
                         void saveChatFilter(CODE_PATH, key).catch(quietly("Saving the filter"))
                       }}
@@ -354,7 +351,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
                       <Chip
                         key={key}
                         active={active}
-                        // The chip the reader presses again steps back to the pill they kept.
                         onClick={() => setChip(active ? undefined : key)}
                       >
                         {project.name}
@@ -391,7 +387,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
                 onClick={() => {
                   setQuery("")
                   setChip(undefined)
-                  void saveChatFilter(CODE_PATH, "all").catch(quietly("Saving the filter"))
                 }}
               >
                 Show all

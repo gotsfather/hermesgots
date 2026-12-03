@@ -111,6 +111,36 @@ function countingHost(projects: HermesProject[]) {
   return asked
 }
 
+/**
+ * A host that holds its projects read until the test lets it go, answering the nth read it took with
+ * the nth answer given. Every other route answers at once, so a cancel's write lands while the read it
+ * interrupts is still in the air.
+ */
+function heldHost(answers: HermesProject[][]) {
+  const asked = { reads: 0 }
+  const held: (() => void)[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/projects")) {
+      const answer = answers[Math.min(asked.reads, answers.length - 1)]
+      asked.reads += 1
+      await new Promise<void>((resolve) => held.push(resolve))
+      return json({ object: "gots.projects", projects: answer })
+    }
+    if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features: [] })
+    if (url.pathname.endsWith("/remove")) return json({ object: "gots.project" })
+    return json({ error: { message: "The host is away." } }, 503)
+  }) as unknown as typeof fetch
+  return {
+    asked,
+    release: (index: number) => {
+      const resolve = held[index]
+      assert.ok(resolve, `the host holds a read at ${index}`)
+      resolve()
+    },
+  }
+}
+
 /** The band's rows, in the order they stand. */
 const rows = () => findAll("[data-slot=project-rows] li").map((li) => wordsOf(li))
 
@@ -429,5 +459,59 @@ test("a bot row's write does not read the hosts again", async () => {
 
     assert.equal(asked.reads, before, "a write to the bots table asks the hosts for nothing")
     assert.ok(text().includes("Web console"), "and the band it already had stands where it was")
+  })
+})
+
+test("a change's hand-back reads the host again, and the band is the answer after it", async () => {
+  const bot = botProfile("projects-fresh", { id: "bot-fresh", name: "Fresh" })
+  const cloning = project("cloning", "The cloning project", { status: "cloning", folders: [] })
+  await seedDevice(bot, [cloning])
+  // The first read is the one the screen opened with: it was sent before the cancel, so its answer
+  // still holds the row. The second is the read the cancel asked for.
+  const host = heldHost([
+    [cloning],
+    [project("made", "The project just made", { lastActiveAt: AT })],
+  ])
+
+  await mount(listScreen(), async () => {
+    await until(() => host.asked.reads === 1, "the screen's read, held at the host")
+    await until(() => text().includes("The cloning project"), "the row this device kept")
+
+    await click(find('button[aria-label="Cancel The cloning project"]'))
+    await until(
+      () => host.asked.reads === 2,
+      "a read of its own after the cancel, rather than the one already on its way",
+      2_000,
+    )
+
+    // The read sent before the cancel answers first, with the row still in it; the one asked for
+    // after it answers second. The band is the second.
+    await act(async () => host.release(0))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await act(async () => host.release(1))
+    await until(
+      () => rows().some((row) => row.includes("The project just made")),
+      "the answer the change asked for",
+    )
+    assert.equal(rows().length, 1, "one row, as the host answered after the change")
+    assert.ok(
+      !text().includes("The cloning project"),
+      "the cancelled row is not drawn again by the answer sent before it",
+    )
+  })
+})
+
+test("a device with no copy of the list, and a host that never answers, says it is loading", async () => {
+  const bot = botProfile("projects-slow", { id: "bot-slow", name: "Slow" })
+  await seedDevice(bot, [])
+  await db.hostCache.clear()
+  // The read never comes back: the wait is real, so the line is the truth.
+  heldHost([[project("never", "A project nobody sees")]])
+
+  await mount(listScreen(), async () => {
+    await until(
+      () => text().includes("Loading projects…"),
+      "the loading line, once the wait is real",
+    )
   })
 })

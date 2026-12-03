@@ -36,12 +36,10 @@ import { tell } from "@/lib/tell"
 import { useChatFilter } from "@/lib/use-chat-filter"
 import { cn } from "@/lib/utils"
 
-/**
- * The list's own address, which is the key its pill is kept under: the filter map holds one pill per
- * list (`chatFilters` in `db.ts`), and a list's address is a key no profile id can be — an id never
- * holds a `/`. The same rule `routes/chats.tsx` keeps with `CHATS_PATH`.
- */
 const PROJECTS_PATH = "/projects"
+
+/** How long a wait runs before it is drawn as Loading: a kept list lands in a frame or two. */
+const LOADING_MS = 150
 
 /** Asks the list to open the New project sheet, from the empty pane beside it. */
 const newProjectAsked = createSignal()
@@ -75,20 +73,22 @@ export function ProjectsPane({ pane }: { pane: FeaturePane }) {
   return <ProjectsList pane={pane} />
 }
 
-/**
- * Hermes Projects from every bot, drawn from this device's kept list first and each host's answer
- * as it lands: pinned ones on top, then the most recently worked on.
- */
 function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const profiles = useLiveQuery(listEnabledProfiles, [])
   const [now, setNow] = useState(() => Date.now())
   const [tick, setTick] = useState(0)
-  // Whether the reads this screen asked for have come back, answered or not: a host that never
-  // answers ends the wait too, rather than leaving a line that says Loading forever.
   const [settled, setSettled] = useState(false)
-  // A read asked for now rather than at the poll's next beat: the one a row hands back after a
-  // change, and the beat a clone is watched on. The bar holds no refresh of its own.
+  // The list's own beat: the bar holds no refresh of its own.
   const refresh = useCallback(() => setTick((n) => n + 1), [])
+
+  // The connections, so a sync rewriting a profile row doesn't build the servers again and read
+  // them again: only a bot's address or key changing is a change to what is asked.
+  const connectionsKey = (profiles ?? []).map((profile) => connectionKey(profile)).join("\n")
+  // The bots' own fields, for the same reason: a row is labelled again when a name or a face moves,
+  // without asking the host anything.
+  const profilesKey = (profiles ?? [])
+    .map((profile) => [profile.id, profile.name, profile.botId, connectionKey(profile)].join("\n"))
+    .join("\n\n")
 
   // One server per connection, from the first enabled bot on it: a twin bot reads the same list.
   const servers = useMemo(() => {
@@ -97,24 +97,28 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
       if (profile.apiKey && !unique.has(connectionKey(profile)))
         unique.set(connectionKey(profile), { baseUrl: profile.baseUrl, apiKey: profile.apiKey })
     return [...unique.values()]
-  }, [profiles])
+    // `profiles` is read here, but `connectionsKey` is what it is read for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectionsKey])
 
   const lists = useProjectsCopy(servers)
+  // A list this device holds for one of this screen's own connections is an answer already; one
+  // another bot left behind, under a key none of these servers has, answers nothing here.
+  const answered = servers.some((server) => lists.has(connectionKey(server)))
   const features = usePluginFeatureByServer(servers, "projects")
   const streaming = useAllLive(profiles)
   const changes = useAnyChange("projects")
-  // The words the reader typed: the foot's field on a phone, the bar's from the laptop width up
-  // (ADR 0145, one field in one place), narrowing the band either way.
   const [query, setQuery] = useState("")
   const wide = useXLarge()
-  // The pill this device keeps for this list, read against the two pills the list actually holds.
   const filter = useChatFilter(PROJECTS_PATH, PROJECT_FILTERS)
 
   usePoll(refresh, streaming ? SAFETY_MS : LIST_MS, [], { immediate: false })
 
   const all = useMemo(
     () => (profiles ? orderProjects(rowsOf(profiles, lists)) : []),
-    [profiles, lists],
+    // The bots' own fields, not the live query's object: `profilesKey` is what the rows read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profilesKey, lists],
   )
   // One flat band, narrowed by the pill first and then by the words: the pill's rows are what a search
   // finds in, so a word can never reach a project the reader put away.
@@ -133,14 +137,16 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     onShow: false,
   })
 
-  // Read as the screen opens, when a server says its projects changed, and on the list's own beat.
-  // The store draws the answer, so a host that doesn't answer leaves the rows where they were. The
-  // rows' own words ("2h ago") are read from the moment the read settled.
-  //
-  // Keyed by the connections and not by the array above: a live query hands back a new array on every
-  // write to the bots table — sync rewrites profile rows often — and only a change to what is fetched
-  // should fetch again.
-  const serversKey = servers.map((server) => connectionKey(server)).join("\n")
+  // A change a row or the New project sheet hands back: the read is sent now and is not joined to
+  // one on its way, since that read was sent before the change and answers with the list it left.
+  const refreshNow = useCallback(() => {
+    if (!servers.length) return
+    void syncProjects(servers, true).then(() => {
+      setNow(Date.now())
+      setSettled(true)
+    })
+  }, [servers])
+
   useEffect(() => {
     if (!servers.length) return
     let live = true
@@ -152,9 +158,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     return () => {
       live = false
     }
-    // `servers` is read here, but `serversKey` is what it is read for.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serversKey, tick, changes])
+  }, [servers, tick, changes])
 
   // A bot can make a project where its connection answered that its plugin has them — there are no
   // per-bot results left to read that from — which is what the foot's circle is offered on.
@@ -167,7 +171,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   // Everything that opens counts — an archived project's page too, since its row is still one the
   // reader can tap — and only one still cloning has none.
   const keys =
-    profiles && lists.size > 0
+    profiles && answered
       ? all
           .filter((row) => row.project.status !== "cloning")
           .map((row) => `${row.profile.id}/${row.project.id}`)
@@ -178,10 +182,18 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   }, [joined])
   useEffect(() => newProjectAsked.subscribe(() => setCreating(true)), [])
 
-  // "Loading" is only the truth while the screen has a server to read, the read hasn't settled and no
-  // list is held at all; once it has settled, an empty band is a fact (or, with no list, nothing to
-  // say) rather than a spinner that never stops.
-  const waiting = servers.length > 0 && !settled && lists.size === 0
+  // "Loading" is the truth while the screen has a server to read, the read hasn't settled and none of
+  // those servers has a list; once it has settled, an empty band is a fact (or, with no list, nothing
+  // to say) rather than a spinner that never stops.
+  const waiting = servers.length > 0 && !settled && !answered
+  // The wait is drawn only once it is real: a kept list lands in a frame or two, and a line for that
+  // frame is a flash nobody read. The flag never needs clearing, since `settled` never goes back.
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    if (!waiting || waited) return
+    const timer = window.setTimeout(() => setWaited(true), LOADING_MS)
+    return () => window.clearTimeout(timer)
+  }, [waiting, waited])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -223,7 +235,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
       <div
         className={cn(PAGE_BODY, "flex flex-col gap-4 pb-[max(2rem,env(safe-area-inset-bottom))]")}
       >
-        {waiting ? (
+        {waiting && waited ? (
           <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
             <Spinner className="size-4" /> Loading projects…
           </p>
@@ -231,18 +243,13 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           <ul data-slot="project-rows" className="flex flex-col">
             {shown.map((row) => (
               <li key={row.key}>
-                <ProjectRowItem row={row} now={now} pane={pane} onChanged={refresh} />
+                <ProjectRowItem row={row} now={now} pane={pane} onChanged={refreshNow} />
               </li>
             ))}
           </ul>
         ) : kept.length === 0 ? (
-          // The pill is what keeps nothing: the band is empty whatever the words say, so the pill's
-          // own sentence is the truth and no search can be blamed for it.
-          lists.size > 0 && (
-            <p className="px-1 text-sm text-muted-foreground">{emptyProjects(filter)}</p>
-          )
+          answered && <p className="px-1 text-sm text-muted-foreground">{emptyProjects(filter)}</p>
         ) : (
-          // The band held rows and the words hid them all: Show all undoes both narrowings at once.
           <div className="flex flex-col items-center gap-3 py-8 text-center">
             <p className="text-sm text-muted-foreground">No projects match.</p>
             <Button variant="outline" className="h-11 rounded-full" onClick={showAll}>
@@ -252,9 +259,6 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
         )}
       </div>
 
-      {/* The list's foot: the search below a laptop's width, and the one circle that starts a project
-          where a bot's connection advertises projects — so a foot with a search and no circle draws
-          its own close. */}
       <ListFoot
         searchable={!wide}
         query={query}
@@ -270,7 +274,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
         profiles={withPlugin}
         onCreated={(profile, name) => {
           tell.success(`Creating ${name} on ${profile.name}`)
-          refresh()
+          refreshNow()
         }}
       />
     </div>
