@@ -92,6 +92,6 @@ async function scenario(name, { width, dark, joinOn }) {
   }
 }
 
-await scenario("onboarding-390-light-on", { width: 390, dark: false, joinOn: true })
-await scenario("onboarding-390-dark-off", { width: 390, dark: true, joinOn: false })
-await scenario("onboarding-1024-dark-on", { width: 1024, dark: true, joinOn: true })
+await scenario("setup-390-light-on", { width: 390, dark: false, joinOn: true })
+await scenario("setup-390-dark-off", { width: 390, dark: true, joinOn: false })
+await scenario("setup-1024-dark-on", { width: 1024, dark: true, joinOn: true })

@@ -487,8 +487,8 @@ export const FLOWS = {
     about:
       "A chat or session not started, each seeded as its own record and opened at its own address, shows the big bot, a greeting once an hour and the bot's five lines in turn; a session's header holds no text, with its repository chip and the branch it starts from below",
   },
-  onboarding: {
-    script: "e2e/onboarding.mjs",
+  setup: {
+    script: "e2e/setup.mjs",
     about:
       "Setup's leaderboard and link steps wear the one frame: a headline, a card saying what the step publishes or promises with the sharing notes inside it, and the dots saying which step this is; the switch is on by default and Continue joins or not",
   },

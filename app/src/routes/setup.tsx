@@ -294,7 +294,9 @@ function CommunityStep({
       copy={SETUP_COPY.leaderboard}
       cardBody={<SharingNotes />}
       hold={hold}
-      action={{ label: "Continue", disabled: busy, onClick: next }}
+      // The read is what the choice is compared against, so the step waits for it: advancing before
+      // it lands would carry a switch the account never heard about.
+      action={{ label: "Continue", disabled: busy || me === undefined, onClick: next }}
     >
       <LeaderboardRow
         id="community-setup"
