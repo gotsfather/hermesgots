@@ -2584,6 +2584,9 @@ async function playTurn(req, body, last, out) {
   }
   await writeTodos(0)
 
+  // A turn that fills a login makes only its browser_vault call (below), none of the disk work.
+  diskWork: {
+  if (/\bfill my login\b/i.test(last)) break diskWork
   const toolCallId = `call_${randomUUID().slice(0, 8)}`
   out.tool({
     tool: "terminal",
@@ -2882,6 +2885,7 @@ async function playTurn(req, body, last, out) {
       "- `postgres/*.log` — 1.4 GB, the oldest from March\n" +
       "- `app/debug.log.*` — 0.7 GB, left over from the verbose-logging experiment\n\n",
   )
+  }
 
   const attached = [...last.matchAll(/^<attachment name="([^"]*)"/gm)].map((m) => m[1])
   if (attached.length) {
@@ -3170,6 +3174,21 @@ async function playTurn(req, body, last, out) {
     // stood while more words were still coming rather than after them.
     await diagramGate()
     await say(DIAGRAM_OUTRO, 40)
+  } else if (/\bfill my login\b/i.test(last)) {
+    // A browser_vault call that finds the manager locked, the way Hermes answers on an api_server
+    // turn: the app draws its Unlock card under the call.
+    await lookAtTheDisk(req, out, {
+      tool: "browser_vault",
+      emoji: "🔐",
+      label: "unlock",
+      result: JSON.stringify({
+        success: false,
+        error_type: "unlock_unavailable",
+        error:
+          "Bitwarden is locked and this session cannot prompt for the master password (headless/cron/API).",
+      }),
+    })
+    await say("Bitwarden is locked. Unlock it from the card above, then tell me and I'll sign you in.")
   } else if (/image|chart/i.test(last)) {
     await say(
       "Here's the chart:\n\n" +
