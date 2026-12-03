@@ -5,6 +5,7 @@ import { CheckIcon, CircleAlertIcon, LockIcon, PlusIcon, XIcon } from "lucide-re
 import { Bot } from "@/components/bot"
 import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { ScrollFrame } from "@/components/scroll-frame"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -243,7 +244,7 @@ function ProjectForm({
                 value={query}
                 onChange={setQuery}
               />
-              <ul className="flex max-h-64 flex-col overflow-y-auto rounded-2xl border p-1">
+              <ScrollFrame className="max-h-64">
                 {!repos ? (
                   <li className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground">
                     <Spinner className="size-4" /> Loading repositories…
@@ -288,7 +289,7 @@ function ProjectForm({
                     )
                   })
                 )}
-              </ul>
+              </ScrollFrame>
             </div>
           ) : (
             <div className="flex flex-col gap-3">

@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { ScrollFrame } from "@/components/scroll-frame"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import type { Profile } from "@/lib/db"
@@ -466,7 +467,8 @@ function RepoPicker({
         label={github.login ? `Search ${github.login}'s repositories` : "Search"}
         autoFocus
       />
-      <ul className="flex max-h-60 flex-col overflow-y-auto rounded-3xl border p-1">
+      {/* The sheet's boxes are the rounder step, and its list a row's shorter. */}
+      <ScrollFrame className="max-h-60 rounded-3xl">
         {!repos ? (
           <li className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
             <Spinner className="size-4" /> Loading repositories…
@@ -497,7 +499,7 @@ function RepoPicker({
             </li>
           ))
         )}
-      </ul>
+      </ScrollFrame>
     </div>
   )
 }
