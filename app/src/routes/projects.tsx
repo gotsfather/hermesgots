@@ -178,12 +178,12 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
   )
   const [creating, setCreating] = useState(false)
 
-  // The detail pane opens the one opened last, else the top one; it waits for the first list.
-  // Everything that opens counts — an archived project's page too, since its row is still one the
-  // reader can tap — and only one still cloning has none.
+  // The detail pane opens the one opened last, else the top one — of what the band draws, so a press
+  // never lands on a project the reader cannot see (an archived one is openable under Archived, and
+  // only there). One still cloning has no page yet.
   const keys =
     profiles && answered
-      ? all
+      ? kept
           .filter((row) => row.project.status !== "cloning")
           .map((row) => `${row.profile.id}/${row.project.id}`)
       : undefined

@@ -77,7 +77,7 @@ export function ListFoot({
   // left for the button to be at all.
   const starts = Boolean(onNew || onNewChat || (onNewRoom && canMakeRoom))
   const open = surface === "picks" && !onNew && starts
-  const searching = searchable && surface === "search"
+  const searching = searchable && (surface === "search" || query.trim() !== "")
   // The exit is one quiet fade, played while the pills are already inert: the class is what starts it,
   // and it is taken off again once it has run.
   const [hiding, setHiding] = useState(false)
@@ -89,8 +89,13 @@ export function ListFoot({
   }
   const togglePicks = () => (onNew ? onNew() : open ? closePicks() : setSurface("picks"))
   // Putting the field away is all this does: `FootSearch` returns the focus to the circle and lets the
-  // words go, so closing by Escape and closing by this button are one path.
-  const closeSearch = () => setSurface("closed")
+  // words go, so closing by Escape and closing by this button are one path. The words are let go here
+  // too, because the field is up wherever they are: clearing the surface alone would leave them
+  // narrowing a list whose field is still standing.
+  const closeSearch = () => {
+    setSurface("closed")
+    onQueryChange("")
+  }
 
   useEffect(() => {
     if (open) {
@@ -127,10 +132,10 @@ export function ListFoot({
       >
         {searchable && (
           <FootSearch
-            // The field's own state rather than whether this width offers one, so a reader who widens
-            // the window mid-search gets their words back on the way down: ADR 0145's move clears
-            // nothing of its own, and this component is unmounted while the bar holds the field.
-            open={surface === "search"}
+            // The field is up wherever words are narrowing the list, even if this width's field was
+            // never opened: a reader who narrows in the bar and then narrows the window must not be
+            // left with a list missing rows and no field to clear (ADR 0145's move clears nothing).
+            open={searching}
             onOpen={() => setSurface("search")}
             onClose={closeSearch}
             query={query}
