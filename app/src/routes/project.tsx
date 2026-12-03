@@ -5,7 +5,6 @@ import {
   ArchiveRestoreIcon,
   ChevronUpIcon,
   MoonStarIcon,
-  PencilIcon,
   PinIcon,
   PinOffIcon,
   RotateCcwIcon,
@@ -18,6 +17,7 @@ import { HOST_WORK_MS, SAFETY_MS } from "@/lib/freshness"
 import { quietly } from "@/lib/report"
 import { AfkPopup, AFK_FEATURE } from "@/components/afk"
 import { ChatHeader } from "@/components/chat/chat-header"
+import { ChatTitlePress } from "@/components/chat/chat-settings"
 import { HeaderMenu } from "@/components/header-menu"
 import { PR_GROUPS } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
@@ -25,7 +25,6 @@ import { PrRow } from "@/components/pr-row"
 import { LibraryTab } from "@/components/library"
 import { ProjectSettings } from "@/components/project-settings"
 import { ProjectUsageView } from "@/components/project-usage"
-import { RepoChips } from "@/components/repos"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -164,19 +163,25 @@ export function ProjectPage() {
 
   return (
     <div className={cn(PAGE, "flex min-h-0 flex-1 flex-col")}>
+      {/* The whole block — the title and the line under it — is the way into Edit, the press a
+          chat's bar already answers; the back control and the "…" are its siblings, so neither
+          lands on it. A project still being made has no sheet to open, so it is given the name. */}
       <ChatHeader
         className="relative pb-2"
-        title={project?.name ?? ""}
+        title={
+          ready ? (
+            <ChatTitlePress title={project.name} open={settingsOpen} />
+          ) : (
+            (project?.name ?? "")
+          )
+        }
+        onTitlePress={ready ? () => setSettingsOpen(true) : undefined}
         subtitle={subtitle}
         showBot={false}
         leading={beside ? null : <BackButton label="Back to Projects" onClick={leave} />}
         actions={
           ready && (
             <HeaderMenu label="Project options">
-              <DropdownMenuItem className="min-h-11" onClick={() => setSettingsOpen(true)}>
-                <PencilIcon />
-                Edit
-              </DropdownMenuItem>
               {afk && (
                 <DropdownMenuItem className="min-h-11" onClick={() => setAfkOpen(true)}>
                   <MoonStarIcon />
@@ -220,7 +225,7 @@ export function ProjectPage() {
           )
         }
       />
-      {project && (project.description || repos.length > 0 || project.archived) && (
+      {project && (project.description || project.archived) && (
         <div className="flex flex-col gap-3 px-4 pb-4">
           {project.archived && (
             <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -230,7 +235,6 @@ export function ProjectPage() {
           {project.description && (
             <p className="text-center text-sm text-muted-foreground">{project.description}</p>
           )}
-          <RepoChips repos={repos} />
         </div>
       )}
       {project && project.status !== "ready" ? (

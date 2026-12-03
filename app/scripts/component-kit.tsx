@@ -68,15 +68,18 @@ export function refuseFirst(times: number, message: string, status = 500) {
 }
 
 /**
- * A bot's plugin as the two project sheets read it: the account's GitHub status and its repositories,
- * and the writes a project makes — created, a repo added or removed. Every request is recorded as it
- * was sent (`method`, `path`, `body`), so a sheet's claim is read off what reached the host rather
- * than off the control that pressed it. `host` filters to one bot's address, as the other fakes do.
+ * A bot's plugin as the two project sheets and a project's page read it: its feature list, the
+ * account's GitHub status and its repositories, the projects it lists, and the writes a project
+ * makes — created, a repo added or removed. Every request is recorded as it was sent (`method`,
+ * `path`, `body`), so a sheet's claim is read off what reached the host rather than off the control
+ * that pressed it. `host` filters to one bot's address, as the other fakes do.
  */
 export function projectHost({
   host = "",
   login = "mock-user",
   repos = [],
+  projects = [],
+  features = [],
 }: {
   /** The bot whose address this answers; every host when it is left empty. */
   host?: string
@@ -84,6 +87,10 @@ export function projectHost({
   login?: string
   /** The account's repositories, in the app's own shape. */
   repos?: { fullName: string; description?: string | null; private?: boolean }[]
+  /** The projects the host lists at `/plugins/gots/projects`, in the plugin's own shape. */
+  projects?: unknown[]
+  /** What its `info` advertises, for a page that gates a row on a feature (AFK's). */
+  features?: string[]
 } = {}) {
   const asked: Call[] = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -96,6 +103,8 @@ export function projectHost({
       body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
     })
     if (host && !url.host.startsWith(host)) return json({})
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({ name: "gots", version: "1.0.0", features })
     if (url.pathname.endsWith("/plugins/gots/github"))
       return json({ connected: true, login })
     if (url.pathname.endsWith("/plugins/gots/github/repos"))
@@ -106,6 +115,9 @@ export function projectHost({
           private: repo.private === true,
         })),
       })
+    if (url.pathname.endsWith("/plugins/gots/projects") && method === "GET")
+      return json({ object: "gots.projects", projects })
+
     // The sheet reads nothing a project write answers with, so any project shape will do.
     if (url.pathname.includes("/plugins/gots/projects")) return json({ object: "gots.project" })
     return json({ error: { message: `No route for ${method} ${url.pathname}` } }, 404)
