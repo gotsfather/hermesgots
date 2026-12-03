@@ -14,6 +14,7 @@ import { Caption, Group, RowText, SwitchRow } from "@/components/settings-chrome
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import type { MissionShareRow } from "@/lib/db"
+import { copyText } from "@/lib/copied"
 import { formatLongDate } from "@/lib/format"
 import {
   SHARE_DAYS,
@@ -28,19 +29,9 @@ import { DEFAULT_SHARE_OPTIONS, type ShareOptions } from "@/lib/share-format"
 import { tell } from "@/lib/tell"
 import { useRefusal } from "@/lib/use-refusal"
 
-const DAY_LABELS: Record<ShareDays, string> = {
-  1: "1 day",
-  7: "7 days",
-  14: "14 days",
-  30: "30 days",
-}
+const dayLabel = (days: ShareDays) => (days === 1 ? "1 day" : `${days} days`)
 
-function copy(link: string) {
-  void navigator.clipboard
-    .writeText(link)
-    .then(() => tell.note("Link copied"))
-    .catch(() => tell.error("Couldn't copy the link."))
-}
+const copy = (link: string) => void copyText(link, () => tell.note("Link copied"))
 
 export function ShareMissionSheet({
   mission,
@@ -156,7 +147,7 @@ export function ShareMission({ mission }: { mission: Mission }) {
         <Segmented
           label="Link lasts"
           compact
-          options={SHARE_DAYS.map((id) => ({ id, label: DAY_LABELS[id] }))}
+          options={SHARE_DAYS.map((id) => ({ id, label: dayLabel(id) }))}
           value={days}
           onChange={setDays}
           disabled={busy}

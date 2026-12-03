@@ -598,21 +598,27 @@ async function syncPrompts(key: CryptoKey) {
   }
 }
 
+const DAY_MS = 86_400_000
+
 /** A mission link as the `shares` document holds it: the row, less its id and change clock. */
 type ShareValue = Omit<MissionShareRow, "id" | "updatedAt" | "deletedAt">
 
 async function localShares(): Promise<Doc<ShareValue>> {
   const doc: Doc<ShareValue> = {}
   for (const { id, updatedAt, deletedAt, ...value } of await db.missionShares.toArray())
-    doc[id] = deletedAt ? { at: updatedAt, deleted: true, value } : { at: updatedAt, value }
+    doc[id] = deletedAt
+      ? // A deletion carries when the link would have lapsed, and not its key or its token.
+        { at: updatedAt, deleted: true, value: { ...value, link: "", deleteToken: "" } }
+      : { at: updatedAt, value }
   return doc
 }
 
 /**
  * The `shares` document: the links the account made to its missions, with the key in each link and
  * the token that takes it down, sealed like every document so the store reads none of it. A link
- * taken down travels as a deletion that still names when the link would have lapsed, and a record
- * whose link has lapsed — taken down or not — is dropped from the document and the device alike.
+ * taken down travels as a deletion that still names when the link would have lapsed. A lapsed link
+ * is never pulled onto a device, and is dropped from the document only a day after it lapsed, so two
+ * devices whose clocks disagree by minutes never rewrite the document at each other.
  */
 async function syncShares(key: CryptoKey) {
   try {
@@ -623,8 +629,10 @@ async function syncShares(key: CryptoKey) {
       "shares",
       localShares,
       async (pull) => {
+        const gone = pull.filter(([, entry]) => entry.deleted && !entry.value).map(([id]) => id)
+        if (gone.length) await db.missionShares.bulkDelete(gone)
         const rows = pull.flatMap(([id, entry]) =>
-          entry.value
+          entry.value && entry.value.expiresAt > now
             ? [
                 {
                   ...entry.value,
@@ -637,7 +645,7 @@ async function syncShares(key: CryptoKey) {
         )
         if (rows.length) await db.missionShares.bulkPut(rows)
       },
-      (entry) => (entry.value?.expiresAt ?? 0) > now,
+      (entry) => !entry.value || entry.value.expiresAt > now - DAY_MS,
     )
   } catch (error) {
     // A deployment that doesn't know this document yet keeps each device's links where they are.

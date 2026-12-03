@@ -22,6 +22,10 @@ export const MAX_PLAIN_BYTES = 2 * 1024 * 1024
 /** What the host will store, and so the most a link can point at. */
 export const MAX_SEALED_BYTES = 512 * 1024
 /** The least a sealed share can be: the version byte, the IV and the tag around an empty text. */
+/** The lifetimes a link can be given, in days: the one list the sheet offers and the store takes. */
+export const SHARE_DAYS = [1, 7, 14, 30] as const
+export type ShareDays = (typeof SHARE_DAYS)[number]
+
 export const LEAST_SEALED_BYTES = 1 + IV_BYTES + TAG_BYTES
 const AAD = new TextEncoder().encode("gots-share:v1")
 
