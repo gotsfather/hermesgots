@@ -34,6 +34,14 @@ import { projectKey } from "@/lib/project-list"
 import type { LocalTurn } from "@/lib/session-work"
 
 /**
+ * The two halves of a project key: the connection it stands on (`connectionKey`), and the project's
+ * id. The id is the key's last line, since a connection key has one of its own — the base URL, then
+ * the key.
+ */
+export const projectHost = (key: string) => key.slice(0, key.lastIndexOf("\n"))
+export const projectIdOf = (key: string) => key.slice(key.lastIndexOf("\n") + 1)
+
+/**
  * One read of every listed session's row, and the bots those rows belong to. The rows and their
  * tails are two queries rather than one: a streaming reply writes a message row every flush and
  * touches no conversation, so a shared read would re-scan every conversation on each of those.

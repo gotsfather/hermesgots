@@ -317,6 +317,62 @@ test("a renamed bot still pushes the bots document, throttle or no throttle", as
   assert.equal((await db.profiles.get(bot.id))?.name, "Renamed")
 })
 
+test("a mission's links travel in the shares document, a deletion with them, a lapsed one not", async () => {
+  await device()
+  const now = Date.now()
+  const link = (id: string, expiresAt: number) => ({
+    id,
+    missionId: "r_1",
+    profileId: bot.id,
+    link: `https://share.hermesgots.dev/r/${id}#key-${id}`,
+    deleteToken: `token-${id}`,
+    createdAt: now,
+    expiresAt,
+    updatedAt: now,
+  })
+  await db.missionShares.clear()
+  await db.missionShares.bulkPut([link("live", now + 86_400_000), link("gone", now + 86_400_000)])
+  const before = netlify.calls.length
+  await until(
+    async () => netlify.calls.slice(before).includes("PUT shares"),
+    "the shares document's PUT",
+    4_000,
+  )
+  await quiet()
+
+  // Another device: it holds none of the links, and the document brings them, key and token alike.
+  await db.missionShares.clear()
+  await syncNow()
+  await settle()
+  const live = await db.missionShares.get("live")
+  assert.equal(live?.link, "https://share.hermesgots.dev/r/live#key-live")
+  assert.equal(live?.deleteToken, "token-live")
+  assert.equal(live?.deletedAt, undefined)
+
+  // Taken down on that device, the link reaches the first one as a deletion, not a live link.
+  await db.missionShares.update("gone", { deletedAt: now + 1, updatedAt: now + 1 })
+  await syncNow()
+  await settle()
+  await db.missionShares.clear()
+  await syncNow()
+  await settle()
+  assert.equal((await db.missionShares.get("gone"))?.deletedAt, now + 1)
+
+  // A link that lapses is let go of on every device, and no device's pull brings it back.
+  await db.missionShares.put(link("brief", Date.now() + 1_500))
+  await syncNow()
+  await settle()
+  await sleep(1_600)
+  await syncNow()
+  await settle()
+  assert.equal(await db.missionShares.get("brief"), undefined, "a lapsed row is let go of here")
+  await db.missionShares.clear()
+  await syncNow()
+  await settle()
+  assert.equal(await db.missionShares.get("brief"), undefined, "and no pull brings it back")
+  await quiet()
+})
+
 test("a slow sync function doesn't hold the chat lists back", async () => {
   await device()
   netlify.mode = "slow"

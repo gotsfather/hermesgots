@@ -180,6 +180,7 @@ app() {
   start_gate unit -- pnpm test:unit
   start_gate component -- pnpm test:component
   start_gate build -- pnpm exec vite build
+  start_gate share -- pnpm build:share
   await_gates
 
   # `pnpm build` is `pnpm typecheck && vite build`, and `typecheck` has run above: the tsconfigs emit
@@ -198,6 +199,10 @@ app() {
   # dynamic import from the canvas route's chunk, which carries none of them. This is the build's
   # half of the claim `pnpm e2e canvas` counts on the other side — what a visit actually fetches.
   gate node scripts/check-canvas-library-chunks.mjs
+
+  # The share page's build: its own entry, its policy and proxy written into it, and none of the
+  # app's storage or sign-in in any of its chunks. Reads the share build above.
+  gate node scripts/check-share-build.mjs
 }
 
 plugin() {

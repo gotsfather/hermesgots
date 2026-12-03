@@ -7,6 +7,7 @@
     "dev": "pnpm build:canvas-libraries && vite",
     "dev:netlify": "pnpm --package=netlify-cli dlx netlify dev",
     "build": "pnpm build:canvas-libraries && pnpm typecheck && vite build",
+    "build:share": "vite build --config vite.share.config.ts",
     "build:android": "pnpm build:canvas-libraries && pnpm typecheck && vite build --mode native && cap sync android",
     "build:canvas-catalogue": "node --experimental-strip-types scripts/build-canvas-catalogue.mjs",
     "build:canvas-harness": "node --experimental-strip-types scripts/build-canvas-harness.mjs",

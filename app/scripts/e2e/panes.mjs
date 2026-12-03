@@ -1,8 +1,9 @@
 // The list beside what it opened, for Meetings, Projects, Code, a bot's chats and Research: one pane
 // on a phone and on a tablet in portrait, two on a tablet in landscape with the sidebar as a rail, one
 // again with the sidebar open, and the list beside the item (the sidebar a third pane) from 1280px.
-// The item pane opens the one opened last, New research asks in it, and New session picks the project
-// of the chip in use. With no console errors.
+// The item pane opens the one opened last, New research asks in it, and New session opens the
+// composer at its own address, on the project the chip beside the list was filtering to. With no
+// console errors.
 import { app, assert, environmentNoise, flow, pass, rung } from "./lib.mjs"
 
 const errors = []
@@ -27,11 +28,14 @@ for (const [width, collapsed, panes] of CASES) {
           errors.push(`${width}: ${message.text()}`)
       })
       const look = `${width}${collapsed ? " with the rail" : ""}`
+      // The bot's own chats are a pane-bearing screen under Bot Chat v1 (ADR 0182): the app's one
+      // Chat list has its own flow.
       await page.evaluate(
         async (collapsed) =>
           (await import("/src/lib/db.ts")).db.settings.update("settings", {
             meetings: true,
             sidebarCollapsed: collapsed,
+            botChatV1: true,
           }),
         collapsed,
       )
@@ -56,8 +60,17 @@ for (const [width, collapsed, panes] of CASES) {
           5_000,
           "the meeting's list in its lane beside it",
         )
+        // The header is part of what "beside it" means: the count of a control that is not drawn
+        // yet is zero too, so the wait reads the meeting's own title before it believes the bar.
         await until(
-          async () => (await page.getByRole("button", { name: "Back to Meetings" }).count()) === 0,
+          async () =>
+            (await page.evaluate(
+              () =>
+                document
+                  .querySelector('[data-slot="item-lane"] [data-slot="header-title"]')
+                  ?.textContent?.trim() ?? "",
+            )) !== "" &&
+            (await page.getByRole("button", { name: "Back to Meetings" }).count()) === 0,
           5_000,
           "the meeting drawn beside its list, no Back to Meetings in its header",
         )
@@ -113,12 +126,14 @@ for (const [width, collapsed, panes] of CASES) {
       await page.goto(`${app}/code`)
       if (panes === 2) {
         await page.waitForURL("**/c/pane-*", { timeout: 15_000 })
-        await page.getByRole("region", { name: "Idle" }).getByText("Add a timer").waitFor()
+        await page.locator('main ul a[href="/c/pane-maze"]').waitFor({ timeout: 15_000 })
         await shot("code")
         assert.equal(await page.getByRole("button", { name: "Back to Code" }).count(), 0)
         const first = page.url()
-        const other = first.endsWith("pane-gots") ? "Add a timer" : "Rotate the logs"
-        await page.getByRole("region", { name: "Idle" }).getByText(other).click()
+        // Code's rows are one flat band (ADR 0190), so a press is the session's own link rather
+        // than a row read under a state's heading.
+        const other = first.endsWith("pane-gots") ? "pane-maze" : "pane-gots"
+        await page.locator(`main ul a[href="/c/${other}"]`).click()
         await page.waitForURL((url) => url.href !== first)
         const last = page.url()
         await page.waitForFunction(
@@ -129,9 +144,9 @@ for (const [width, collapsed, panes] of CASES) {
         await page.waitForURL(last, { timeout: 5_000 })
         pass(`${look}: code list beside the session, reopening the last one`)
       } else {
-        await page.getByRole("region", { name: "Idle" }).getByText("Add a timer").waitFor()
+        await page.locator('main ul a[href="/c/pane-maze"]').waitFor({ timeout: 15_000 })
         assert.equal(new URL(page.url()).pathname, "/code", "stays on the list")
-        // A chip picks the project, and New session starts there.
+        // A chip picks the project, and New session opens the screen that starts one.
         await page.getByRole("button", { name: "Maze", exact: true }).click()
         // The filter lands on the next render; reading the list at the click loses the race.
         await until(
@@ -141,12 +156,29 @@ for (const [width, collapsed, panes] of CASES) {
         )
         assert.equal(await page.getByText("Rotate the logs").count(), 0, "the chip filters")
         await page.getByRole("button", { name: "New session" }).click()
-        const picked = page.getByRole("radio", { checked: true })
-        await picked.waitFor({ timeout: 5_000 })
-        assert.match(await picked.innerText(), /Maze/, "New session picks the chip's project")
+        await page.waitForURL("**/code/new", { timeout: 5_000 })
+        await page.getByRole("textbox", { name: "Message" }).waitFor({ timeout: 5_000 })
+        assert.equal(
+          await page.locator('[data-slot="composer-slot"] button[aria-label^="Bot: "]').count(),
+          1,
+          "the bot pill stands over the composer",
+        )
+        // The chip's project rides across: the screen opens on the one the reader filtered to.
+        await page
+          .getByRole("button", { name: "Project: Maze" })
+          .waitFor({ timeout: 5_000 })
+        assert.equal(
+          await page.getByRole("button", { name: "Project: Maze" }).count(),
+          1,
+          "the project pill names the chip's project",
+        )
+        assert.equal(
+          await page.getByRole("radiogroup").count(),
+          0,
+          "and the project picker's sheet is nowhere on screen",
+        )
         await shot("code-new")
-        await page.keyboard.press("Escape")
-        pass(`${look}: code is one pane, New session takes the chip's project`)
+        pass(`${look}: code is one pane, New session opens on the chip's project`)
       }
 
       // A bot's own chats.
@@ -167,13 +199,13 @@ for (const [width, collapsed, panes] of CASES) {
       await page.locator(`main ul a[href="${botChat}"]`).click()
       await page.waitForURL(`**${botChat}`, { timeout: 15_000 })
       await until(async () => (await chatTitle()) === "Garden plan", 15_000, "the chat's own title")
-      // A conversation leads with its way back at every width, the list beside it or not.
-      assert.equal(
-        await page.getByRole("button", { name: "Back to Test bot" }).count(),
-        1,
-        "the conversation's bar leads with its way back",
-      )
       if (panes === 2) {
+        // Beside its list the conversation has nowhere to lead back to: the list is on screen.
+        assert.equal(
+          await page.getByRole("button", { name: "Back to Test bot" }).count(),
+          0,
+          "the conversation's bar has no way back where its list stands beside it",
+        )
         const lane = await page.evaluate(() => {
           const list = document.querySelector('[data-slot="list-lane"]')
           const row = list?.querySelector('ul a[aria-current="page"]')
@@ -190,11 +222,20 @@ for (const [width, collapsed, panes] of CASES) {
         await shot("bot-chats")
         pass(`${look}: a bot's list beside its chat, the list's row marked open`)
       } else {
+        assert.equal(
+          await page.getByRole("button", { name: "Back to Test bot" }).count(),
+          1,
+          "the conversation's bar leads with its way back",
+        )
         const chatRung = await rung(page)
         assert.equal(chatRung, 1, "standing one rung above the list it was picked from")
         await page.getByRole("button", { name: "Back to Test bot" }).click()
         await page.waitForURL(`**/b/${profileId}`, { timeout: 15_000 })
-        assert.equal(await rung(page), 0, "and that control lands the list in the entry it came from")
+        assert.equal(
+          await rung(page),
+          0,
+          "and that control lands the list in the entry it came from",
+        )
         await until(
           async () => (await page.locator(`main ul a[href="${botChat}"]`).count()) === 1,
           15_000,
@@ -214,7 +255,9 @@ for (const [width, collapsed, panes] of CASES) {
           "the chat the list led back to",
         )
         await shot("bot-chats")
-        pass(`${look}: the control leading a conversation lands its bot's list, and a row returns to it`)
+        pass(
+          `${look}: the control leading a conversation lands its bot's list, and a row returns to it`,
+        )
       }
 
       // Research.

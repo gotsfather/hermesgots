@@ -2593,6 +2593,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 body.get("project_id"),
                 body.get("task"),
                 body.get("mode"),
+                body.get("repos"),
             )
         except ImportError:
             return _error(web, "This Hermes version has no projects or worktrees.", 501)

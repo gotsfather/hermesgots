@@ -1,23 +1,24 @@
 /**
  * The Code list drawn as a bot's chat list is: one flat band of rows, what the reader pinned first, a
- * foot whose round button starts a session, and no headings that group the rows by state. The pill
- * this device pressed is the pill it opens on, while a project's chip is that visit's alone.
+ * foot whose round button starts a session, and no headings that group the rows by state.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Conversation } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
 import { projectsCacheKey } from "@/lib/projects"
 import { CodePage } from "@/routes/code"
 import {
+  Path,
   botProfile,
   click,
   findAll,
   find,
   json,
   mount,
+  path,
   seedSettings,
   until,
 } from "./component-kit.tsx"
@@ -109,24 +110,41 @@ test("the pills are All, AFK, Resolved, Discarded, then a project each, and put-
   )
 })
 
-/** The rows the band draws, in the order they stand. */
-const codeRows = () => findAll("[data-slot=session-rows] li").map((li) => li.textContent ?? "")
+test("the foot's + lands the address New session is drawn at", async () => {
+  await seedSettings({ developer: true, activeProfileId: bot.id })
+  await db.profiles.clear()
+  await db.profiles.put(bot)
+  await db.messages.clear()
+  await db.conversations.clear()
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/code"]}>
+      <Path />
+      <Routes>
+        <Route path="/code" element={<CodePage />} />
+        <Route path="/code/new" element={<p data-start-screen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      const foot = () => find('[data-slot="list-foot"] button[aria-label="New session"]')
+      await until(async () => Boolean(foot()), "the foot's +")
+      await click(foot())
+      await until(async () => Boolean(find("[data-start-screen]")), "the start screen")
+      assert.equal(path(), "/code/new", "the address the press lands")
+    },
+  )
+})
 
-/** A chip of `ChipRow` — a named pill or a project's — by the words it wears. */
-const filterChip = (name: string) =>
-  findAll('[aria-label="Filter sessions"] button').find((b) => b.textContent === name)!
-
-/** The project a chip names, as this device keeps it and as the plugin hands one over. */
+/** The project a chip names: the copy this device kept for the bot the case seeds. */
 const chipProject: HermesProject = {
-  id: "p-1",
+  id: "p-chip",
   name: "Project one",
   description: null,
   createdAt: 1,
+  lastActiveAt: 2,
   status: "ready",
   archived: false,
-  folders: [
-    { path: "/hermes/projects/p-1", label: "p-1", git: true, repo: "gots/p-1", branch: null },
-  ],
+  folders: [{ path: "/hermes/projects/p-chip", label: "p-chip", git: true, repo: "gots/one", branch: null }],
 }
 
 test("Code opens on the pill this device kept, and a project chip is not remembered", async () => {
@@ -140,11 +158,11 @@ test("Code opens on the pill this device kept, and a project chip is not remembe
   await db.conversations.clear()
   await db.hostCache.clear()
   await db.conversations.bulkPut([
-    session("plain", { profileId: keeper.id, createdAt: 30, updatedAt: 40 }),
-    session("robot", { profileId: keeper.id, createdAt: 29, updatedAt: 40, afk: true }),
+    session("plain", { profileId: keeper.id, projectId: "p-chip", createdAt: 30, updatedAt: 40 }),
+    session("robot", { profileId: keeper.id, projectId: "p-chip", createdAt: 29, updatedAt: 40, afk: true }),
   ])
-  // The chip's project is the copy this device kept, so it stands with the host away: every read but
-  // the projects' is an empty answer, and that one is refused rather than read as an empty list.
+  // The chips' project is the copy this device kept, so they stand with the host away: every read
+  // but the projects' is an empty answer, and that one is refused rather than read as an empty list.
   await db.hostCache.put({ key: projectsCacheKey(keeper), value: [chipProject] })
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input))
@@ -152,6 +170,10 @@ test("Code opens on the pill this device kept, and a project chip is not remembe
       return json({ error: { message: "The host is away." } }, 503)
     return json({})
   }) as unknown as typeof fetch
+
+  const rows = () => findAll("[data-slot=session-rows] li").map((one) => one.textContent ?? "")
+  const chip = (name: string) =>
+    findAll('[aria-label="Filter sessions"] button').find((one) => one.textContent === name)!
   const screen = () => (
     <MemoryRouter>
       <CodePage />
@@ -159,56 +181,29 @@ test("Code opens on the pill this device kept, and a project chip is not remembe
   )
 
   await mount(screen(), async () => {
-    await until(async () => codeRows().length === 2, "the open sessions under All")
-    assert.equal(
-      filterChip("All").getAttribute("aria-pressed"),
-      "true",
-      "a device that pressed no pill opens on All",
-    )
-    await click(filterChip("AFK"))
-    await until(
-      async () => codeRows().length === 1 && codeRows()[0].includes("Session robot"),
-      "AFK",
-    )
+    await until(async () => rows().length === 2, "the open sessions under All")
+    assert.equal(chip("All").getAttribute("aria-pressed"), "true", "a device that pressed no pill opens on All")
+    await click(chip("AFK"))
+    await until(async () => rows().length === 1 && rows()[0].includes("Session robot"), "AFK")
   })
 
   // The pill is this device's, so opening the page again reads the one it was left on.
   await mount(screen(), async () => {
-    await until(async () => codeRows().length === 1, "the AFK pill's sessions")
-    assert.ok(codeRows()[0].includes("Session robot"), "only the AFK session is drawn")
-    assert.equal(
-      filterChip("AFK").getAttribute("aria-pressed"),
-      "true",
-      "the AFK pill is the one it opens on",
-    )
+    await until(async () => rows().length === 1, "the AFK pill's sessions")
+    assert.ok(rows()[0].includes("Session robot"), "only the AFK session is drawn")
+    assert.equal(chip("AFK").getAttribute("aria-pressed"), "true", "the AFK pill is the one it opens on")
     // A project's chip narrows the band beside the pill, and writes nothing.
-    await click(filterChip("Project one"))
-    await until(async () => codeRows().length === 2, "the chip's project")
-    assert.equal(
-      filterChip("Project one").getAttribute("aria-pressed"),
-      "true",
-      "the chip is pressed",
-    )
-    assert.equal(
-      filterChip("AFK").getAttribute("aria-pressed"),
-      "false",
-      "and the pill stands down",
-    )
+    await click(chip("Project one"))
+    await until(async () => rows().length === 2, "the chip's project")
+    assert.equal(chip("Project one").getAttribute("aria-pressed"), "true", "the chip is pressed")
+    assert.equal(chip("AFK").getAttribute("aria-pressed"), "false", "and the pill stands down")
   })
 
   // The chip was this visit's alone: the next open is on the pill, not on the project it named.
   await mount(screen(), async () => {
-    await until(async () => codeRows().length === 1, "the pill the chip left alone")
-    assert.ok(codeRows()[0].includes("Session robot"), "the AFK session alone is drawn")
-    assert.equal(
-      filterChip("AFK").getAttribute("aria-pressed"),
-      "true",
-      "the pill this device kept is the one it opens on",
-    )
-    assert.equal(
-      filterChip("Project one").getAttribute("aria-pressed"),
-      "false",
-      "and the chip is remembered nowhere",
-    )
+    await until(async () => rows().length === 1, "the pill the chip left alone")
+    assert.ok(rows()[0].includes("Session robot"), "the AFK session alone is drawn")
+    assert.equal(chip("AFK").getAttribute("aria-pressed"), "true", "the pill this device kept is the one it opens on")
+    assert.equal(chip("Project one").getAttribute("aria-pressed"), "false", "and the chip is remembered nowhere")
   })
 })

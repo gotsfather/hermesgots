@@ -123,6 +123,7 @@ export function ItemRow({
   warn,
   children,
   selected,
+  disabled,
   onOpen,
   link,
 }: {
@@ -136,10 +137,15 @@ export function ItemRow({
   tone?: RowTone
   /** New activity since this device last rendered the thread: the blue dot on the icon's corner. */
   unread?: boolean
+  /**
+   * The bot whose face stands on the corner, whatever the disc is showing: the corner is what says
+   * whose a row is, so a list that draws rows of many bots hands it one, and a row with none — a
+   * room, whose mark is already its members — has no corner face.
+   */
   botId?: string
   /**
    * The name the corner's face announces, where the row knows the bot it stands for: the bot's own
-   * name rather than its character's, so a row whose state has taken the disc still says whose it is.
+   * name rather than its character's.
    */
   botName?: string
   title: string
@@ -151,6 +157,11 @@ export function ItemRow({
   warn?: boolean
   children?: ReactNode
   selected?: boolean
+  /**
+   * A row a list draws but cannot pick — a project a start screen may not choose. The button takes
+   * no press and the row dims; nothing dims a row a list only reads.
+   */
+  disabled?: boolean
   onOpen?: () => void
   link?: {
     to: string
@@ -162,6 +173,7 @@ export function ItemRow({
   const className = cn(
     "-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-start gap-3 rounded-2xl px-2 py-3 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
     selected && "bg-muted hover:bg-muted",
+    disabled && "opacity-60 disabled:hover:bg-transparent",
   )
   const body = (
     <>
@@ -237,6 +249,7 @@ export function ItemRow({
     <button
       type="button"
       onClick={onOpen}
+      disabled={disabled}
       aria-current={selected || undefined}
       className={className}
     >

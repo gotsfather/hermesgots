@@ -8,7 +8,7 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { NewProjectPopup } from "@/components/new-project"
-import { ProjectRowItem } from "@/components/project-row"
+import { ProjectItem } from "@/components/project-row"
 import { SearchField } from "@/components/search-field"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -254,7 +254,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           <ul data-slot="project-rows" className="flex flex-col">
             {shown.map((row) => (
               <li key={row.key}>
-                <ProjectRowItem row={row} now={now} pane={pane} onChanged={refreshNow} />
+                <ProjectItem row={row} now={now} pane={pane} onChanged={refreshNow} />
               </li>
             ))}
           </ul>

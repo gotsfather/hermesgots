@@ -13,10 +13,11 @@
  * The first case draws the app's own route table, so the address itself is what is under test: a
  * build without `/chat` lands on the chat screen's fallback and this list is nowhere.
  *
- * A row is its bot's: the face stands in the disc at rest and announces the bot's name, a state — a
- * wait's alert, a working run's spinner, a routine's clock — takes the disc and moves the face to the
- * corner, and a room keeps its members' cluster. No row draws the bot's name as words, so the search
- * is what finds a chat by it: the label the query puts on each row is read beside the title and line.
+ * A row is its bot's, drawn the way Code's rows and a routine run's row are: what the row *is* takes
+ * the disc — a chat's bubble, Main's home, a routine's clock — and the bot's face stands on the
+ * corner, where a wait's alert and a working run's spinner leave it too; a room keeps its members'
+ * cluster in the disc's place. No row draws the bot's name as words, so the search is what finds a
+ * chat by it: the label the query puts on each row is read beside the title and line.
  *
  * The bar's three-dot holds the list's one switch: whether a routine's run is a row. The last case
  * turns it off and on, and reads the choice off the account's record rather than this device's row.
@@ -222,14 +223,7 @@ const rowOf = (id: string) =>
 /** The mark a row wears where a chat's disc stands: the disc, or a room's cluster in its place. */
 const markOf = (id: string) =>
   rowOf(id)?.querySelector('[data-slot="row-mark"] > span > :first-child') ?? null
-/** The face a mark draws, and the name it announces: the mark itself where it is one picture (a
- * room's cluster), else the face standing inside it (a chat's disc). */
-const faceLabel = (element: Element | null | undefined) =>
-  (element?.matches('[role="img"]')
-    ? element
-    : element?.querySelector('[role="img"]')
-  )?.getAttribute("aria-label") ?? null
-/** The face on the mark's corner: what a row wears while a state has its disc. */
+/** The face on the mark's corner: the bot a chat row belongs to, in every state. */
 const cornerLabel = (id: string) =>
   rowOf(id)
     ?.querySelector('[data-slot="row-mark"] span.absolute [role="img"]')
@@ -416,28 +410,32 @@ const identity = (): Seed[] => [
   { id: ROOM, profileId: alpha.id, title: "The Den", at: 50, room: true },
 ]
 
-test("a row's disc is its bot's face at rest, and its state takes the disc", async () => {
+test("a chat's disc keeps its icon and its bot stands on the corner", async () => {
   await seed(identity())
   await mount(screen(), async () => {
     await until(async () => rowIds().length === 5, "every bot's chats and rooms")
 
-    // A chat at rest says which bot it is by the face in its disc, and nothing else: no bubble, and no
-    // second copy of the face on the corner.
-    assert.equal(faceLabel(markOf("calm")), "Alpha", "the disc wears its bot's face")
+    // A chat at rest is drawn as Code's rows and a routine's are: what it is takes the disc, and
+    // whose it is stands on the corner.
     assert.ok(
-      missing('[data-slot="chat-rows"] svg.lucide-message-circle'),
-      "and no row draws a chat's bubble",
+      markOf("calm")?.querySelector("svg.lucide-message-circle"),
+      "a quiet chat wears the chat's bubble in the disc",
     )
-    assert.equal(cornerLabel("calm"), null, "with nothing on the corner while it is at rest")
+    assert.equal(cornerLabel("calm"), "Alpha", "with its bot's face on the corner")
+    assert.match(
+      markOf("calm")?.getAttribute("class") ?? "",
+      /\bbg-muted\b/,
+      "and the app's grey disc, since a quiet row wants nothing of the reader",
+    )
 
-    // The three states take the disc, and the face it displaced stands on the corner.
+    // The three states take the disc, and the face never leaves the corner.
     assert.ok(markOf("asking")?.querySelector("svg.lucide-circle-alert"), "a wait takes the disc")
-    assert.equal(cornerLabel("asking"), "Beta", "and its bot's face moves to the corner")
+    assert.equal(cornerLabel("asking"), "Beta", "and its bot's face stays on the corner")
     assert.ok(
       markOf("working")?.querySelector('[data-slot="spinner"]'),
       "a working run takes the disc",
     )
-    assert.equal(cornerLabel("working"), "Alpha", "and its bot's face moves to the corner")
+    assert.equal(cornerLabel("working"), "Alpha", "and its bot's face stays on the corner")
     assert.ok(
       markOf("nightly")?.querySelector("svg.lucide-rotate-ccw-clock"),
       "a routine's clock takes the disc",
@@ -445,7 +443,7 @@ test("a row's disc is its bot's face at rest, and its state takes the disc", asy
     assert.equal(
       cornerLabel("nightly"),
       "Beta",
-      "and the face of the bot it ran for takes the corner",
+      "and the face of the bot it ran for stands on the corner",
     )
 
     // A room is nobody's bot, so its cluster of members stands where a face would, and the cluster is
@@ -455,7 +453,7 @@ test("a row's disc is its bot's face at rest, and its state takes the disc", asy
       2,
       "a room keeps its members' faces in the mark's place",
     )
-    assert.equal(faceLabel(markOf(ROOM)), "Alpha, Beta", "as one picture named for them")
+    assert.equal(markOf(ROOM)?.getAttribute("aria-label"), "Alpha, Beta", "as one picture named for them")
     assert.equal(cornerLabel(ROOM), null, "and no bot's face on its corner")
 
     // The face is the name: no row draws the bot's name as words, so nothing says it twice.
@@ -621,9 +619,9 @@ test("a row announces the label the app gives its bot, not the name its host sea
   await mount(screen(), async () => {
     await until(async () => rowIds().length === 2, "both bots' chats")
     assert.equal(
-      faceLabel(markOf("rest")),
+      cornerLabel("rest"),
       "Hermes (host-a)",
-      "the disc announces the label the app says for that bot",
+      "the face on a quiet row's corner announces the label the app says for that bot",
     )
     assert.equal(
       cornerLabel("waits"),

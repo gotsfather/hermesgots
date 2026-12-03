@@ -1,7 +1,8 @@
 import type { Message } from "@/lib/db"
+import { formatRelative } from "./relative.ts"
 import { activityOf } from "./tools.ts"
 
-export { formatRelative } from "./relative.ts"
+export { formatRelative }
 
 export function formatDuration(ms: number) {
   if (ms < 60_000) return `${Math.max(0.1, ms / 1000).toFixed(1)}s`
@@ -21,6 +22,29 @@ const DATE = new Intl.DateTimeFormat(undefined, {
 
 export function formatDate(at: number | string | Date) {
   return DATE.format(new Date(at))
+}
+
+const LONG_DATE = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+})
+
+/** A day with its month spelled out ("December 2, 2026"), for a row a date names on its own. */
+export function formatLongDate(at: number | string | Date) {
+  return LONG_DATE.format(new Date(at))
+}
+
+const DAY_MS = 86_400_000
+
+/**
+ * A project's "when": how long ago it was, for anything inside a day, and the date beside it before
+ * that. `now` is the caller's own clock — a list reads it once per visit — so nothing here waits on
+ * a timer.
+ */
+export function formatWhen(at: number, now: number) {
+  if (now - at < DAY_MS) return formatRelative(at, now)
+  return formatDate(at)
 }
 
 /** The twelve month names, in order, without asking a locale what it calls them. */

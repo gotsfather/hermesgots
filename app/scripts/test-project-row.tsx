@@ -11,7 +11,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter } from "react-router"
 
-import { ProjectRowItem } from "@/components/project-row"
+import { ProjectItem } from "@/components/project-row"
 import { db } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
 import type { ProjectRow } from "@/lib/project-list"
@@ -100,7 +100,7 @@ async function seedBot() {
 /** The row alone, in a router of its own: it is a link, so it needs one to open in. */
 const rowScreen = (one: ProjectRow, onChanged = () => {}) => (
   <MemoryRouter>
-    <ProjectRowItem row={one} now={NOW} onChanged={onChanged} />
+    <ProjectItem row={one} now={NOW} onChanged={onChanged} />
   </MemoryRouter>
 )
 

@@ -38,14 +38,17 @@ import {
   deleteProfile,
   getSettings,
   promptTombstones,
+  pruneMissionShares,
   saveSettings,
   writeRoomRow,
   type Appearance,
   type Conversation,
+  type MissionShareRow,
   type Profile,
   type Settings,
 } from "@/lib/db"
 import { mergeDocs, type Doc, type Entry } from "@/lib/merge"
+import { localChoices, type CodeChoiceValue } from "@/lib/code-choice"
 import { adoptReadState, readStateSnapshot } from "@/lib/read-state"
 import { syncRegistry } from "@/lib/registry"
 import { seatingBots } from "@/lib/rooms"
@@ -445,10 +448,19 @@ async function syncDoc<T>(
   name: string,
   local: (remote: Doc<T>) => Promise<Doc<T>>,
   apply: (pull: [string, Entry<T>][], remote: Doc<T>) => Promise<void>,
+  /** The records a document still needs, where it outlives some: the rest are dropped on write. */
+  keep?: (entry: Entry<T>) => boolean,
 ) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const remote = await readDoc<T>(key, name)
-    const { merged, pull, changed } = mergeDocs(remote.entries, await local(remote.entries))
+    const mergedDoc = mergeDocs(remote.entries, await local(remote.entries))
+    let { merged, pull, changed } = mergedDoc
+    if (keep) {
+      const before = Object.keys(merged).length
+      merged = Object.fromEntries(Object.entries(merged).filter(([, entry]) => keep(entry)))
+      pull = pull.filter(([, entry]) => keep(entry))
+      changed ||= Object.keys(merged).length < before
+    }
     if (changed && !(await writeDoc(key, name, merged, remote.etag))) continue
     await apply(pull, remote.entries)
     return merged
@@ -585,6 +597,82 @@ async function syncPrompts(key: CryptoKey) {
     // — mustn't take the bots and the chat lists down with it, so it is noted and goes by.
     noteFailure("Syncing the prompt library", error)
   }
+}
+
+const DAY_MS = 86_400_000
+
+/** A mission link as the `shares` document holds it: the row, less its id, change clock and deletion. */
+type ShareValue = Omit<MissionShareRow, "id" | "updatedAt" | "deletedAt">
+
+async function localShares(): Promise<Doc<ShareValue>> {
+  const doc: Doc<ShareValue> = {}
+  for (const { id, updatedAt, deletedAt, ...value } of await db.missionShares.toArray())
+    doc[id] = deletedAt
+      ? // A deletion carries when the link would have lapsed, and not its key or its token.
+        { at: updatedAt, deleted: true, value: { ...value, link: "", deleteToken: "" } }
+      : { at: updatedAt, value }
+  return doc
+}
+
+/**
+ * The `shares` document: the links the account made to its missions, with the key in each link and
+ * the token that takes it down, sealed like every document so the store reads none of it. A link
+ * taken down travels as a deletion that still names when the link would have lapsed. A lapsed link
+ * is never pulled onto a device, and is dropped from the document only a day after it lapsed, so two
+ * devices whose clocks disagree by minutes never rewrite the document at each other.
+ */
+async function syncShares(key: CryptoKey) {
+  try {
+    const now = Date.now()
+    await pruneMissionShares(now)
+    await syncDoc<ShareValue>(
+      key,
+      "shares",
+      localShares,
+      async (pull) => {
+        const rows = pull.flatMap(([id, entry]) =>
+          entry.value && entry.value.expiresAt > now
+            ? [
+                {
+                  ...entry.value,
+                  id,
+                  updatedAt: entry.at,
+                  ...(entry.deleted ? { deletedAt: entry.at } : {}),
+                },
+              ]
+            : [],
+        )
+        if (rows.length) await db.missionShares.bulkPut(rows)
+      },
+      (entry) => !entry.value || entry.value.expiresAt > now - DAY_MS,
+    )
+  } catch (error) {
+    // A deployment that doesn't know this document yet keeps each device's links where they are.
+    noteFailure("Syncing share links", error)
+  }
+}
+
+/**
+ * The `code` document: the coding choice the account remembers — the project a session was last
+ * started in on a bot, and that project's last set of repositories — one record per choice, merged at
+ * its own clock like the prompts. A record this build doesn't know, a coding setting a later build
+ * wrote, is not in this device's copy of the document and so is never dropped by a write; a choice
+ * made on another device comes down and the start screen opens on it.
+ *
+ * A deployment that doesn't know the document yet is a refusal like any other: the choice stands on
+ * the device that made it, and the documents beside it in the pass still land.
+ */
+async function syncCode(key: CryptoKey) {
+  await syncDoc<CodeChoiceValue>(
+    key,
+    "code",
+    async () => localChoices(await db.codeChoices.toArray()),
+    async (pull) => {
+      for (const [id, entry] of pull) {
+        if (entry.value) await db.codeChoices.put({ id, at: entry.at, ...entry.value })
+      }
+    },
+  ).catch(quietly("Syncing the coding choices"))
 }
 
 /**
@@ -846,18 +934,19 @@ async function mergePluginChats(profile: Profile) {
 }
 
 async function fingerprint() {
-  const [profiles, count, newest, tombstones, settings] = await Promise.all([
+  const [profiles, count, newest, tombstones, settings, shares] = await Promise.all([
     db.profiles.toArray(),
     db.conversations.count(),
     db.conversations.orderBy("changedAt").last(),
     db.tombstones.count(),
     getSettings(),
+    db.missionShares.toArray(),
   ])
   const bots = profiles.map((p) => `${p.id}@${p.updatedAt}`).join(",")
   // The appearance clause is the record this device would write, not a list of fields read as bits:
   // one place says what crosses devices, so a member named there cannot be flattened to `1` here.
   const appearance = JSON.stringify(syncedAppearance(settings).appearance.value)
-  return `${bots}|${count}@${newest?.changedAt ?? 0}|${tombstones}|${settings.onboarded}|${appearance}@${settings.appearanceAt ?? 0}|prompts@${settings.promptsAt ?? 0}`
+  return `${bots}|${count}@${newest?.changedAt ?? 0}|${tombstones}|${settings.onboarded}|${appearance}@${settings.appearanceAt ?? 0}|prompts@${settings.promptsAt ?? 0}|shares@${shares.length}@${Math.max(0, ...shares.map((share) => share.updatedAt))}`
 }
 
 let chatLane: Promise<void> | undefined
@@ -1123,9 +1212,17 @@ async function applyChatList(
 /** The account documents: what every device shares, and the registry that names its bots. */
 async function syncAccountDocs(key: CryptoKey) {
   await ensureInbox(key)
-  // Bots, the appearance switches, the prompt library and the read statuses are separate documents,
-  // so they go side by side; the registry read follows, since it wants the inbox key.
-  await Promise.all([syncBots(key), syncAppearance(key), syncPrompts(key), syncReadState(key)])
+  // Bots, the appearance switches, the prompt library, the read statuses, the share links and the
+  // coding choices are separate documents, so they go side by side; the registry read follows, since
+  // it wants the inbox key.
+  await Promise.all([
+    syncBots(key),
+    syncAppearance(key),
+    syncPrompts(key),
+    syncReadState(key),
+    syncShares(key),
+    syncCode(key),
+  ])
   markResume("account-docs-end")
   const added = await pullRegistry()
   markResume("registry-end")

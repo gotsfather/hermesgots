@@ -11,7 +11,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { VerdictCanvas, VerifyBriefForm, VerifyScopeForm } from "@/components/verify"
+import { VerdictCanvas } from "@/components/research-view/verdict"
+import { VerifyBriefForm, VerifyScopeForm } from "@/components/verify"
 import { db } from "@/lib/db"
 import { createMission, toMarkdown, type Mission, type Verdict } from "@/lib/research"
 import {

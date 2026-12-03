@@ -95,7 +95,9 @@
 // scroll a phone's thread past the map, so a scroll gesture has somewhere to go.
 // Project sessions get a worktree in each of the project's repos on
 // POST /api/plugins/gots/sessions/{id}/workspace (GET reads it back, POST …/mode changes the
-// permission mode, POST …/workspace/remove removes the trees unless a turn mentioned "commit"). In
+// permission mode, POST …/workspace/remove removes the trees unless a turn mentioned "commit"). A
+// POST may name the project's folder paths in `repos`; the record is narrowed to those repositories,
+// a list naming none of them is refused, and a later POST keeps the record the first one made.
 // plan mode the agent reads a little, writes a structured plan, leaves it pending and the workspace
 // names the file the plugin would have saved it to (plan_file). Every session also gets a library
 // folder (files_dir) the instructions tell the agent to file its generated files in, with the
@@ -1536,15 +1538,18 @@ const mockTask = (repo, number, title, extra = {}) => ({
   blockers: [],
   ...extra,
 })
-const workspaceRecord = (project, { sessionId, slug, mode }) => {
-  const repos = project.folders
-    .filter((folder) => folder.git)
-    .map((folder) => ({
-      name: folder.repo,
-      repo_root: folder.path,
-      path: `${folder.path}/.worktrees/${slug}`,
-      branch: `hermes/${slug}`,
-    }))
+// A session's workspace: one worktree per repository it was given, every git folder when the call
+// names none (`repos` is the project folder paths the first POST chose).
+const workspaceRecord = (project, { sessionId, slug, mode, repos: chosen }) => {
+  const folders = project.folders.filter(
+    (folder) => folder.git && (!chosen || chosen.includes(folder.path)),
+  )
+  const repos = folders.map((folder) => ({
+    name: folder.repo,
+    repo_root: folder.path,
+    path: `${folder.path}/.worktrees/${slug}`,
+    branch: `hermes/${slug}`,
+  }))
   return {
     session_id: sessionId,
     project_id: project.id,
@@ -6986,7 +6991,7 @@ http
             : null,
         })
       if (route === "workspace" && req.method === "POST") {
-        const { project_id, mode } = await readBody(req)
+        const { project_id, mode, repos } = await readBody(req)
         const project = mockProjects().find((p) => p.id === String(project_id ?? ""))
         if (!project) return json(res, 400, { error: { message: "No such project." } })
         const reason = blockedReason(project, workspace)
@@ -7000,15 +7005,38 @@ http
           return json(res, 400, { error: { message: "This project has no git repository." } })
         if (mode !== undefined && !MODES.includes(mode))
           return json(res, 400, { error: { message: "mode must be accept_edits, auto or plan." } })
+        if (
+          repos !== undefined &&
+          (!Array.isArray(repos) || repos.some((p) => typeof p !== "string" || !p.trim()))
+        )
+          return json(res, 400, { error: { message: "repos must be a list of folder paths." } })
+        // A first call's selection bounds the record; a later call is answered with the record it
+        // already has, so a repository left out never gets a tree. A chosen folder the project no
+        // longer has is refused, as the plugin refuses it, rather than dropped in silence.
+        const known = new Set(gitFolders.map((f) => f.path))
+        const gone = (repos ?? []).filter((path) => !known.has(path))
+        if (gone.length)
+          return json(res, 400, {
+            error: {
+              message: `${gone.map((path) => path.split("/").filter(Boolean).at(-1)).join(" and ")} is not a repository of this project.`,
+            },
+          })
+        const chosen =
+          repos === undefined ? gitFolders : gitFolders.filter((f) => repos.includes(f.path))
+        if (!chosen.length)
+          return json(res, 400, {
+            error: { message: "None of the chosen folders is a repository of this project." },
+          })
         let record = workspace
         if (!record) {
-          await sleep(800 * gitFolders.length)
+          await sleep(800 * chosen.length)
           const pick = (words) => words[Math.floor(Math.random() * words.length)]
           const slug = `${pick(["jazzy", "cosmic", "fuzzy", "zesty", "nimble"])}-${pick(["hopper", "otter", "comet", "waffle", "quokka"])}-${randomUUID().slice(0, 4)}`
           record = workspaceRecord(project, {
             sessionId: id,
             slug,
             mode: mode ?? "accept_edits",
+            repos: chosen.map((f) => f.path),
           })
           projectSessions.set(id, record)
         } else if (mode && mode !== record.mode) {

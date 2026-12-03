@@ -12,13 +12,24 @@
 import { EllipsisIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { HEADER_BUTTON } from "@/lib/layout"
+import { cn } from "@/lib/utils"
+
+/**
+ * A bar's trailing icon control that opens one thing (Routines, Side Chats, Shared links): the
+ * frosted bar button, an icon alone, so its label is the caller's `aria-label`.
+ */
+export const HEADER_ICON_BUTTON = cn(
+  buttonVariants({ variant: "outline", size: "icon-lg" }),
+  HEADER_BUTTON,
+  "shrink-0 text-muted-foreground",
+)
 
 export function HeaderMenu({
   label,
