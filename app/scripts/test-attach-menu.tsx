@@ -8,6 +8,10 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { useState } from "react"
+
+import { AttachMenu } from "@/components/chat/attach-menu"
+import type { SessionMode } from "@/lib/db"
 
 import { fakeHost } from "./chat-next-host.ts"
 import {
@@ -56,6 +60,44 @@ const source = (label: string) =>
 
 /** `disabled` would eat the tap, so a source nothing can carry is marked unavailable and stays live. */
 const shut = (label: string) => source(label)?.getAttribute("aria-disabled") === "true"
+
+const modeRows = () => findAll('[role="radiogroup"][aria-label="Mode"] [role="radio"]')
+const modeRow = (name: string) => modeRows().find((row) => row.textContent?.trim() === name) ?? null
+/** A name is a row's only line of text: a subtext would be a second span in the row's column. */
+const sublines = (row: Element | null) => row?.querySelectorAll(":scope > span > span").length ?? 0
+const plus = () => document.querySelector('[aria-label^="Add context"]')
+const badge = () => plus()?.querySelector(":scope > span") ?? null
+
+/**
+ * The `+` a project session's composer draws, with the mode held as the screen holds it: a pick
+ * hands the next mode back, so the button can wear the mark the sheet left off.
+ */
+function ProjectMenu({
+  initial = "auto",
+  autoAvailable,
+  onMode,
+}: {
+  initial?: SessionMode
+  autoAvailable: boolean
+  onMode?: (mode: SessionMode) => void
+}) {
+  const [mode, setMode] = useState<SessionMode>(initial)
+  return (
+    <AttachMenu
+      filesFeature="yes"
+      imagesAvailable
+      onAdd={() => {}}
+      session={{
+        mode,
+        autoAvailable,
+        onMode: (next) => {
+          setMode(next)
+          onMode?.(next)
+        },
+      }}
+    />
+  )
+}
 
 async function openMenu() {
   await until(async () => Boolean(addContext()), "the + button")
@@ -128,5 +170,53 @@ test("the gallery picker offers clips as well as photos, and the camera stays a 
     const camera = document.querySelector('input[name="camera"]')
     assert.equal(camera?.getAttribute("accept"), "image/*", "the camera takes a still, not a clip")
     assert.equal(camera?.hasAttribute("capture"), true)
+  })
+})
+
+test("a project session's three modes read as one list of rows", async () => {
+  const picked: SessionMode[] = []
+  await mount(<ProjectMenu autoAvailable onMode={(mode) => picked.push(mode)} />, async () => {
+    await openMenu()
+    await until(async () => modeRows().length === 3, "the Mode group")
+    assert.deepEqual(
+      modeRows().map((row) => row.textContent?.trim()),
+      ["Accept edits", "Auto", "Plan"],
+      "each row is its name and nothing else",
+    )
+    for (const row of modeRows()) assert.equal(sublines(row), 1, "no row carries a line under it")
+    assert.equal(modeRow("Auto")?.getAttribute("aria-checked"), "true", "Auto is the mode")
+    assert.equal(badge(), null, "and the + needs no badge for the default")
+
+    await click(modeRow("Plan"))
+    await until(
+      async () => plus()?.getAttribute("aria-label") === "Add context, mode: Plan",
+      "the + to wear Plan",
+    )
+    assert.deepEqual(picked, ["plan"], "the pick reaches the session")
+    assert.ok(badge()?.querySelector("svg.lucide-map"), "with Plan's own mark on it")
+  })
+})
+
+test("a bot without the plugin has Auto out of reach, Accept edits chosen, and no row saying why", async () => {
+  await mount(<ProjectMenu autoAvailable={false} />, async () => {
+    await openMenu()
+    await until(async () => modeRows().length === 3, "the Mode group")
+    assert.deepEqual(
+      modeRows().map((row) => row.textContent?.trim()),
+      ["Accept edits", "Auto", "Plan"],
+      "the rows are names still",
+    )
+    for (const row of modeRows()) assert.equal(sublines(row), 1, "no row carries a line under it")
+    assert.equal(modeRow("Auto")?.hasAttribute("disabled"), true, "Auto cannot be picked")
+    assert.equal(
+      modeRow("Auto")?.getAttribute("aria-checked"),
+      "false",
+      "so it is not the one shown",
+    )
+    assert.equal(
+      modeRow("Accept edits")?.getAttribute("aria-checked"),
+      "true",
+      "the mode the session runs in shows instead",
+    )
   })
 })

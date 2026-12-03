@@ -1,7 +1,7 @@
 import { MapIcon, PencilLineIcon, ZapIcon } from "lucide-react"
 
 import { PickGroup, PickRow } from "@/components/pick-row"
-import type { SessionMode } from "@/lib/db"
+import { shownMode, type SessionMode } from "@/lib/db"
 import { MODE_LABELS } from "@/lib/workspace"
 
 const MODES: { mode: SessionMode; icon: typeof ZapIcon }[] = [
@@ -23,17 +23,15 @@ export interface ModeSettings {
   autoAvailable: boolean
 }
 
-/** The session's permission modes, as rows in the Add context sheet. */
+/** The session's permission modes, as rows in the Add context sheet. A mode the bot cannot run ticks
+ * the one it runs in instead, so the chosen row is the mode the session is actually in. */
 export function ModeOptions({
   mode,
   autoAvailable,
   disabled,
   onPick,
 }: Omit<ModeSettings, "onMode"> & { disabled?: boolean; onPick: (mode: SessionMode) => void }) {
-  const note = (option: SessionMode) => {
-    if (option === "auto" && !autoAvailable) return "Needs the plugin"
-    if (option === "auto") return "Edits left to it"
-  }
+  const shown = shownMode(mode, autoAvailable)
   const off = (option: SessionMode) => Boolean(disabled) || (option === "auto" && !autoAvailable)
   return (
     <PickGroup mode="choose" surface="plate" label="Mode">
@@ -42,8 +40,7 @@ export function ModeOptions({
           key={option}
           leading={<Icon className="size-4 text-muted-foreground" aria-hidden />}
           title={MODE_LABELS[option]}
-          line={note(option)}
-          selected={option === mode}
+          selected={option === shown}
           disabled={off(option)}
           onPick={() => onPick(option)}
         />

@@ -159,7 +159,8 @@ export function AttachMenu({
       <Popup open={open} onOpenChange={setOpen} anchor={button}>
         <PopupContent toastAbove>
           <PopupHeader className="pb-2">
-            <PopupTitle>Add context</PopupTitle>
+            {/* This heading stands alone in its header, so it keeps the centre a menu's would move. */}
+            <PopupTitle className="justify-center text-center">Add context</PopupTitle>
           </PopupHeader>
           <Refusal hold={refusal} className="mx-4 mb-2 sm:mx-6" />
           <div
