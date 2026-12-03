@@ -49,20 +49,20 @@ export const SETUP_COPY: Record<SetupState, SetupCopy> = {
   },
   "sync-error": {
     title: "Sync didn't answer",
-    support: "The vault didn't answer. Nothing is lost.",
+    support: "The vault didn't answer.",
     card: {
       eyebrow: "What this means",
       title: "Nothing has been lost",
-      body: "Your vault is still on the server, and nothing here is written until it answers.",
+      body: "Your vault on the server can't be reached. Try again in a bit.",
     },
   },
   "recovery-code": {
     title: "Your recovery code",
     support: "Copy it now. It's the only way back on a new phone.",
     card: {
-      eyebrow: "About passkeys",
-      title: "A passkey only opens this phone",
-      body: "It stays on the phone it was made on. The code is the only thing that travels.",
+      eyebrow: "Two ways in",
+      title: "Recovery code or passkey",
+      body: "Recovery codes can be stored anywhere; passkeys stay on your phone. Lose the passkey and the code still gets you in.",
     },
   },
   leaderboard: {
