@@ -54,10 +54,11 @@ export function ChatTitlePress({ title, open }: { title: string; open: boolean }
 }
 
 /**
- * The sheet's pin row, and the only surface that reads the app's pins: `usePinsInApp` mounts a second
- * `useRoomNeeds` — every room's row, and a read of its Host's log for each of them — so it is read
- * here, where a sheet that is shut unmounts it. What it answers decides whether a switch is drawn at
- * all and whether it may be turned: both rules are `pinSwitchOf`'s, this row and its line included.
+ * The sheet's pin row, drawn for a room and a run — the two conversations whose bar trails no `…` —
+ * and the only surface that reads the app's pins: `usePinsInApp` mounts a second `useRoomNeeds` —
+ * every room's row, and a read of its Host's log for each of them — so it is read here, where a sheet
+ * that is shut unmounts it. What it answers decides whether a switch is drawn at all and whether it
+ * may be turned: both rules are `pinSwitchOf`'s, this row and its line included.
  *
  * The cap is also held by the writer (`setPinned` counts the app's book before it writes), which
  * answers whether the mark was made. A refused write is what the switch cannot see — the book is read
@@ -96,22 +97,23 @@ function PinRow({ chat }: { chat: Conversation }) {
 /**
  * A conversation's own settings, from the press its bar's title answers.
  *
- * A bar carries no `…` and no way to its bot's list — the list is where a conversation is reached
- * from, and back is how it is left (ADR 0153). What the menus that stood there held is this sheet, as
- * the rows the app's settings screens are drawn with: the name typed where it is shown, the mute and
- * the pin as the switches of one card, the archive as the outline above the delete, and the delete as
- * the same confirmation the menu opened, asked in the same words.
+ * What a bar trails is its own `…`, drawn from `BarMenu` (ADR 0196, G7): a chat's Pin, Archive and
+ * Delete stand there, each with its confirmation, and the sheet is what a chat's name and its mute
+ * are changed in. This sheet is the settings a conversation's *record* holds: the name typed where it
+ * is shown, and the mute as a switch of the app's own card.
  *
  * What is being edited is read off the record it is handed rather than off scalar props beside it. A
  * **room** is its Host's: its name and its disband are the Host's own writes, offered only
  * where the Host advertises `rooms_write`, and each carries an id minted once per opening of its
  * question, so a retry after a dropped answer is the same rename and the same stop (ADR 0123). Its pin
- * and its archive are still the reader's own marks, drawn on any Host. A **run** keeps the name and the
- * mute a chat has, and a chat keeps everything else. A bot's **Main** keeps its mute alone: its title is
- * the Host's, its place is permanent, and nothing on any surface renames, pins, archives or deletes it
- * (ADR 0182). A project session is edited here too, on `code`: the repositories it works in,
- * and its own resolve, discard and delete beside the name, mute and pin; it is never archived, since
- * discarding is its way of being put away. The bot's own mute and delete stay on its settings page.
+ * and its archive are still the reader's own marks, drawn on any Host — a room draws no `…`, so its
+ * sheet keeps them. A **run** keeps the name and the mute a chat has, and its pin, its archive and its
+ * delete with them, since a run's bar trails no menu either. A bot's **Main** keeps its mute alone:
+ * its title is the Host's, its place is permanent, and nothing on any surface renames, pins, archives
+ * or deletes it (ADR 0182). A project session is edited here too, on `code`: the repositories it works
+ * in, and its own resolve, discard and delete beside the name, mute and pin; it is never archived,
+ * since discarding is its way of being put away, and its rows move to its bar in a later step. The
+ * bot's own mute and delete stay on its settings page.
  */
 export function ChatSettings({
   chat,
@@ -139,19 +141,24 @@ export function ChatSettings({
   open: boolean
   onOpenChange: (open: boolean) => void
   /**
-   * Where to go once a chat or a run is gone. A room names none: its row going is what leaves, and the
-   * screen that holds it already steps off a room it no longer holds (`room-chat.tsx`).
+   * Where to go once a run or a session is gone. A room names none: its row going is what leaves, and
+   * the screen that holds it already steps off a room it no longer holds (`room-chat.tsx`). A chat's
+   * delete names its own, in the menu that offers it.
    */
   onDeleted?: () => void
   /**
-   * Where to go once a chat, a room or a run is archived. An archive is a way out of the
-   * conversation, so once the write has answered the screen takes the step back onto the bot's
-   * list — the move the bar's back control answers with (ADR 0154) — and the sheet goes with the
-   * screen. An unarchive names none: a row coming back is a reason to stay, so the sheet stands.
+   * Where to go once a room or a run is archived. An archive is a way out of the conversation, so once
+   * the write has answered the screen takes the step back onto the bot's list — the move the bar's
+   * back control answers with (ADR 0154) — and the sheet goes with the screen. An unarchive names
+   * none: a row coming back is a reason to stay, so the sheet stands. A chat's archive names its own,
+   * in the menu that offers it.
    */
   onArchived?: () => void
 }) {
   const room = Boolean(chat.room)
+  // A routine's run is no chat and draws no `…`: its pin, its archive and its delete stay in the
+  // sheet it has always had (ADR 0196's non-goal).
+  const run = Boolean(chat.routine)
   // A bot's Main is the host's record with the host's title: it may not be renamed, pinned, archived or
   // deleted from any surface (ADR 0182), so the sheet opens with none of those on it. Its mute stays — what a
   // reader says about Main's notifications is still theirs.
@@ -297,8 +304,9 @@ export function ChatSettings({
               )}
               {/* The pin row is a component of its own, so the reads behind its cap are mounted with
                   the sheet and shut with it: a conversation screen would otherwise read every room's
-                  row and its Host's log for a count nobody asked for. */}
-              {open && !code && <PinRow chat={chat} />}
+                  row and its Host's log for a count nobody asked for. A chat draws none — its pin is
+                  the bar's `…`, and a bar could not afford that read (ADR 0196). */}
+              {open && !code && (room || run) && <PinRow chat={chat} />}
               {code && (
                 <SwitchRow
                   id="chat-pin"
@@ -347,7 +355,7 @@ export function ChatSettings({
                   Discard
                 </Button>
               )}
-              {!code && mayArchive(chat) && (
+              {!code && (room || run) && mayArchive(chat) && (
                 <Button
                   type="button"
                   variant="outline"
@@ -394,7 +402,7 @@ export function ChatSettings({
                   Disband room
                 </DestructiveButton>
               )}
-              {!room && !main && (
+              {!room && !main && (code || run) && (
                 <DestructiveButton onClick={() => setDeleting(true)}>
                   {code ? "Delete session" : "Delete chat"}
                 </DestructiveButton>
@@ -415,7 +423,7 @@ export function ChatSettings({
         />
       )}
 
-      {!room && (
+      {(code || run) && (
         <ConfirmDestructive
           open={deleting}
           onOpenChange={setDeleting}

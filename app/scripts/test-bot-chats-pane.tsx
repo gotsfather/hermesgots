@@ -279,8 +279,8 @@ test(
         findAll('[data-slot="header-actions"] a, [data-slot="header-actions"] button').map(
           (node) => node.getAttribute("aria-label")?.split(",")[0],
         ),
-        ["Context"],
-        "and the corner holds the chat's context alone",
+        ["Context", "Chat options"],
+        "and the corner holds the chat's context and the `…` that marks it",
       )
       assert.ok(
         find(`[data-slot="header-leading"] ${BACK_TO_BOT}`),

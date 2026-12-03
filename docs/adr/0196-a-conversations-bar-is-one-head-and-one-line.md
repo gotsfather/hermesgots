@@ -7,6 +7,10 @@ the answer that row already decided. It amends
 [ADR 0165](0165-code-is-drawn-as-a-bots-chats-are.md) where a session's bar keeps the `centred`
 arrangement, which no longer exists.
 
+**Supersedes in part [ADR 0153](0153-a-bot-s-list-is-the-way-into-every-conversation.md)**: a chat's
+bar trails a `…` again, holding the pin, the archive and the delete that record moved into the Edit
+sheet, and the sheet keeps only what a chat's record holds.
+
 **A conversation's bar did not read as the rest of the app did.** Three things about it had drifted.
 The title's block could be drawn `centred` — a grid, a spacer standing in for the leading control, and
 the muted mark moved out into the actions — so the one arrangement a reader met on a code session was
@@ -58,6 +62,34 @@ handed, for a different question than the row answers. The row is where a reader
 the reply, on the reply's edge, with the count of subagents riding it; the bar is where a reader looks
 to know which chat this is. Neither gives way.
 
+**The bar also trails one `…`, and its order is the component's.** A conversation's actions that mark
+it or end it stand in one menu beside the ring, drawn by one `BarMenu`
+(`src/components/chat/bar-menu.tsx`): what stands above the groups, the marks the screen may offer,
+then the destructive pair — a separator wherever two groups meet, and a group that holds nothing drawn
+as neither itself nor its rule. A caller supplies items, never an order, and the item that ends
+something wears `variant="destructive"`. That is what lets five screens offer five different sets of
+the same actions and still be read the same way: a reader who has met the menu on a chat does not have
+to look twice on a session, a project, a meeting or a canvas.
+
+This reverses ADR 0153's "a chat's bar holds its context and one press, and that press is its
+settings", and the `…` it removed with it. That record's reason was that a chat's name, its mute, its
+pin, its archive and its delete should be read in the one sheet the title opens, and a menu of the same
+actions beside it would be a second door to the same room. It held while the sheet was where those
+actions lived. Two things then changed. The pin and the archive were never the record's settings but a
+reader's marks on it, and the sheet could offer the pin only because it unmounted — `pinSwitchOf`'s
+cap reads every room's row and its Host's log, and a bar that mounted that read would do it on every
+screen at once. And once the sheet is what its name says — a chat's name and its mute — the actions
+have no home but the bar. A menu is then the one place they can stand in an order no screen invents
+for itself.
+
+**What each screen's menu holds, at this step.** A chat's is `Pin` (or `Unpin`), `Archive` (or
+`Unarchive`) | `Delete`, each only where the screen offers it: no `Pin` on an archived chat, whose mark
+no list would draw, no `Archive` on a chat nothing was said in, and no menu at all on Main. A `Pin`
+that the app's book cannot hold is not a shut row — the menu does not read that book, for the reason
+above — but a refused write answered with `PIN_FULL_SUBTITLE` in a toast, and the mark stays off. A
+project session's rows stay in its sheet until its own menu follows; a room, a routine's run and Main
+draw none at all.
+
 **What it does not decide.** A code session's line keeps its own words — its repositories — and takes
 no live word from the thread: its bar names what the session works in (G4), and the repositories become
 its only rule when they get one of their own. The current screen, which draws no away words of its own,
@@ -79,6 +111,13 @@ Project Details keeps its subtitle, and a mission's and a meeting's line carry n
   property of the title, and the count already has a home on the row that opens its sheet.
 - **Leave a quiet chat's line empty.** Rejected (Q4): the line is a slot every screen fills, and an
   empty one under a title reads as a missing piece.
+- **Keep the marks and the delete in the sheet, and no menu in the bar.** It is ADR 0153's shape, and
+  it lasts exactly as long as the sheet is where a reader goes to act on a conversation. It cannot
+  hold the pin on a bar, since the cap's read is too heavy to mount there, and a sheet that offers the
+  pin, the archive and the delete beside a name and a mute is four ideas in one place.
+- **Draw the first group's rule even when nothing stands above it.** Rejected: a rule with nothing
+  over it is a line that says a group was meant to be there, and a menu of one group should read as
+  one group.
 
 ## Consequences
 
@@ -93,3 +132,7 @@ Project Details keeps its subtitle, and a mission's and a meeting's line carry n
   comes from its leading control.
 - **The thread tells its screen the line only when its words change**, so a streamed token rebuilds the
   reply and not the route's bar.
+- **A pin pressed from the menu learns the cap only by being refused**, so a full book is the app's
+  sentence in a toast rather than a line under a shut row — the price of a bar that reads no pin book.
+- **A chat's actions are one press further than they were**: the sheet's rows stood on the sheet's
+  first screen, and the menu is one press to open before one of them can be pressed.

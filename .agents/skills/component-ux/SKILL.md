@@ -30,6 +30,7 @@ component with its importers; `references/deviations.md` is what is currently of
 | Surface | Component | It shows |
 | --- | --- | --- |
 | A screen's top bar | `ChatHeader` (`pinned` form) | Every child screen: a chat, a room, a routine's run, a blank pane, a project, a canvas, a bot's list, a bot's routines. `pinned` for a screen that scrolls rows under it, floating (default) for a thread. ADR 0140 |
+| The `…` a bar trails beside its ring | `BarMenu` (`chat/bar-menu.tsx`) | A conversation's marks and the actions that end it: a chat's, and each other screen's as it moves. One order — what stands above, the marks, the destructive pair — with a separator only where two groups meet, 44px rows, and `variant="destructive"` on the pair. ADR 0196 |
 | A screen's column and its header | `Screen` (`settings-chrome`) | A settings-shaped screen: sticky header over one centred column of groups. Its title slot is for a page that is a row's detail |
 | A row in a list of things | `ItemRow` | Projects, Code, Meetings, Research, a bot's chats, the Canvas list. Icon disc, title, age, one status line, unread dot |
 | A row in a settings-shaped screen | `RowText` / `LinkRow` / `SwitchRow` / `ValueRow` | A value shows, the edit drills in (`settings-ux`). Never an input inside the row |

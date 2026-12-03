@@ -454,8 +454,12 @@ const PIN_UNKNOWN_SUBTITLE = "The app's pins are still being read."
 /** The cap as the sentence names it — a line says "Five pins", not "5 pins". */
 const IN_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]
 
-/** The line a switch wears when the app holds its cap, saying what has to happen first. */
-const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most the app holds. Unpin one to make room.`
+/**
+ * The app's own sentence for a full book of pins, saying what has to happen first: the line the
+ * sheet's switch wears where it is offered, and the toast a press from a bar's `…` is answered with,
+ * since a bar holds no cap to read and learns of it only from the refused write (ADR 0196).
+ */
+export const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most the app holds. Unpin one to make room.`
 
 /** What the Edit sheet's Pin switch says: whether this row is pinned, whether it is drawn at all,
  * whether it may be turned, and the line under it. */

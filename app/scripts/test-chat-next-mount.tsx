@@ -33,6 +33,7 @@ import {
   sendPress,
   seedChats,
   settle,
+  shutSheet,
   spyOpen,
   text,
   type,
@@ -590,6 +591,10 @@ async function sessionOnChatNext(id: string) {
 const button = (label: string) =>
   findAll("button").find((one) => one.textContent?.trim() === label) ?? null
 
+/** A row of the bar's `…`, by the word it says. */
+const menuItem = (label: string) =>
+  findAll('[role="menuitem"]').find((one) => one.textContent?.trim() === label) ?? null
+
 test("a project session opens on chat-next and posts its workspace before the turn", async () => {
   const host = await sessionOnChatNext("c-code")
   await mount(chatScreen("c-code"), async () => {
@@ -1010,7 +1015,7 @@ test("the composer carries the chat's model pill, which names the model the chat
   })
 })
 
-test("the header press renames a chat and deletes it, from the chat's own settings", async () => {
+test("the header press renames a chat, and its `…` deletes it", async () => {
   await onChatNext("c-options")
   await db.sentFiles.put({ session: "gots-c-options", path: "/h/a.png", blob: new Blob(["x"]) })
   await mount(chatScreen("c-options"), async () => {
@@ -1027,7 +1032,11 @@ test("the header press renames a chat and deletes it, from the chat's own settin
     )
     assert.equal((await db.conversations.get("c-options"))?.titleEdited, true)
 
-    await click(button("Delete chat"))
+    // The delete is the bar's `…` now, not the sheet's (ADR 0196, G7): the sheet shuts, the menu opens.
+    await shutSheet(() => find("[role=dialog]"))
+    await click(find('button[aria-label="Chat options"]'))
+    await until(() => Boolean(menuItem("Delete")), "the menu's Delete")
+    await click(menuItem("Delete"))
     await click(button("Delete"))
     await settle()
     assert.equal(await db.conversations.get("c-options"), undefined, "the chat is deleted")

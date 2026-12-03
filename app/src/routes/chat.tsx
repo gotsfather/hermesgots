@@ -9,6 +9,7 @@ import {
   useState,
 } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
+import { ArchiveIcon, ArchiveRestoreIcon, PinIcon, PinOffIcon, Trash2Icon } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 
 import {
@@ -41,6 +42,8 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { BarLineNode } from "@/components/chat/bar-line"
 import { useChatBar } from "@/components/chat/chat-bar"
 import { ChatSettings } from "@/components/chat/chat-settings"
+import { BarMenu, type BarMenuItem } from "@/components/chat/bar-menu"
+import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { ContextRing, UsageSheet } from "@/components/chat/usage-sheet"
 import { CODE_FACE, CodeFaceProvider } from "@/components/chat/code-face"
 import { LimitNotice, useChatSurface, useChatUsage } from "@/components/chat/chat-actions"
@@ -95,6 +98,7 @@ import {
   type Message,
   type ModelChoice,
   db,
+  deleteConversation,
   getActiveProfile,
   getMessages,
   NEW_CHAT_TITLE,
@@ -142,7 +146,8 @@ import { ChatBody } from "@/chat-next/chat-body"
 import { isUnsent } from "@/chat-next/unsent"
 import { useSessionLeave } from "@/components/chat/session-leave"
 import { chatFlow } from "@/lib/chat-flow"
-import { hasStarted } from "@/lib/chat-list"
+import { hasStarted, mayArchive, PIN_FULL_SUBTITLE, pinSwitchOf } from "@/lib/chat-list"
+import { setArchived, setPinned } from "@/lib/chat-marks"
 import { drawsMain, useChatLayout } from "@/lib/chat-layout"
 import { useChatLead } from "@/lib/chat-lead"
 
@@ -363,6 +368,112 @@ export function ChatPage(props: ChatPageProps) {
   )
 }
 
+/**
+ * A chat's own actions, behind the `…` its bar trails after the context ring (ADR 0196, G7): the marks
+ * a chat can wear, then the one action that ends it.
+ *
+ * `Pin` is offered exactly where `pinSwitchOf` offers a switch — not on Main, and not on an archived
+ * chat, whose mark no list would draw — and the press is the writer's (`setPinned`): the app's cap is
+ * not read here, because reading it mounts a live query over every room's row and its Host's log on
+ * every bar, and a menu that never unmounts cannot afford what a sheet could. So a full book is not a
+ * shut row but a refused write, answered with the app's own sentence for it (`PIN_FULL_SUBTITLE`),
+ * and the pin stays off.
+ *
+ * `Archive` keeps the latch and the step back the sheet gave it: one press is one write and one step,
+ * and a row that was never put away is no way out of the conversation. `Delete` asks first, in the
+ * same words the sheet asked, and its confirmation travels with the item that opened it.
+ */
+function ChatMenu({
+  chat,
+  onDeleted,
+  onArchived,
+}: {
+  chat: Conversation
+  /** Where to go once the chat is gone. */
+  onDeleted: () => void
+  /** Where to go once the write has answered and the row is put away — the bar's own step back. */
+  onArchived: () => void
+}) {
+  const [deleting, setDeleting] = useState(false)
+  /** Whether this menu's Archive has been pressed while its write is out. */
+  const pressed = useRef(false)
+  // The cap is passed as unread on purpose: only `offered` is asked of it, which is the chat's own
+  // marks, and the writer holds the cap (ADR 0196).
+  const pin = pinSwitchOf(chat, undefined)
+  const marks: BarMenuItem[] = []
+  if (pin.offered) {
+    marks.push({
+      id: "pin",
+      label: pin.checked ? "Unpin" : "Pin",
+      icon: pin.checked ? PinOffIcon : PinIcon,
+      onSelect: () => {
+        void setPinned(chat.id, !pin.checked).then((written) => {
+          // A refused pin is a sentence about the app's book, not about this chat: the write answered
+          // that it made nothing, and the mark stays off.
+          if (!written) tell.error(PIN_FULL_SUBTITLE)
+        })
+      },
+    })
+  }
+  if (mayArchive(chat)) {
+    marks.push({
+      id: "archive",
+      label: chat.archived ? "Unarchive" : "Archive",
+      icon: chat.archived ? ArchiveRestoreIcon : ArchiveIcon,
+      onSelect: () => {
+        const on = !chat.archived
+        // The menu closes on the press but the screen stays: a second press while the write is out
+        // would write the mark twice and step back twice.
+        if (on) {
+          if (pressed.current) return
+          pressed.current = true
+        }
+        // The mark is written at once and the host's flag asked for behind it (ADR 0159); the step
+        // back waits for the write's answer, since a row that was never put away is no way out.
+        void setArchived(chat.id, on)
+          .catch(quietly("Archiving a chat"))
+          .then((stood) => {
+            if (!on) return
+            if (!stood) {
+              pressed.current = false
+              return
+            }
+            onArchived()
+          })
+      },
+    })
+  }
+  return (
+    <>
+      <BarMenu
+        label="Chat options"
+        marks={marks}
+        danger={[
+          {
+            id: "delete",
+            label: "Delete",
+            icon: Trash2Icon,
+            destructive: true,
+            onSelect: () => setDeleting(true),
+          },
+        ]}
+      />
+      <ConfirmDestructive
+        open={deleting}
+        onOpenChange={setDeleting}
+        title="Delete this chat?"
+        description="It's removed from this device. Hermes keeps its own copy of the session."
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          stopMessage(chat.id)
+          await deleteConversation(chat.id)
+          onDeleted()
+        }}
+      />
+    </>
+  )
+}
+
 /** A chat drawn by chat-next, under the chat's own header: a bot's chat is a chat, Main among them. */
 function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   const chat = useLiveQuery(() => db.conversations.get(id), [id])
@@ -446,9 +557,9 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   const answers = useSyncState().chatStores
   // A chat is edited from its bar, and so is a session; a chat not yet started is not.
   const editable = Boolean(chat) && !(session && unstarted)
-  // Nothing here has a menu: a title opens the sheet. A bot's own chat keeps its context in the bar as
-  // the ring at every width (ADR 0153); a session's bar keeps it as the ring too. Main is no chat's settings at all: the ring becomes the way to its side
-  // chats, and no usage sheet is mounted to open.
+  // A title opens the sheet, and the bar trails the ring and then the chat's `…` (ADR 0196);
+  // a session's bar keeps the ring alone at this step. Main is no chat's settings at all: the ring
+  // becomes the way to its side chats, and no usage sheet is mounted to open.
   const bar = useChatBar({
     main,
     botId: chat && bot && bot.baseUrl.trim() ? bot.id : undefined,
@@ -459,13 +570,21 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     onOpenUsage: () => setUsageOpen(true),
     onEdit: () => setSettingsOpen(true),
   })
+  // A chat's bar trails its context ring and then its `…` (ADR 0196, G7). Main keeps its way to the
+  // bot's side chats and no menu at all; a session's rows stay in its sheet until its own step, since
+  // only a chat's actions have moved here.
   const actions =
-    chat && bot && session ? (
-      bot.baseUrl.trim() ? (
-        <ContextRing usage={usage} onClick={() => setUsageOpen(true)} />
-      ) : undefined
-    ) : chat && bot && bot.baseUrl.trim() ? (
-      bar.actions
+    chat && bot && bot.baseUrl.trim() ? (
+      main ? (
+        bar.actions
+      ) : (
+        <>
+          <ContextRing usage={usage} onClick={() => setUsageOpen(true)} />
+          {editable && !chat.main && !session && (
+            <ChatMenu chat={chat} onDeleted={() => root("/")} onArchived={lead.stepBack} />
+          )}
+        </>
+      )
     ) : undefined
   // The bar's one line (ADR 0196, G3, G4): away; else the words the thread's own row is showing;
   // else what the screen says when nothing is live — the bot's presence, or a session's repositories,
@@ -1086,16 +1205,21 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     onOpenUsage: () => setUsageOpen(true),
     onEdit: () => setSettingsOpen(true),
   })
-  // Every chat opens its sheet from the title. A bot's own chat keeps its context in the bar as the
-  // ring at every width (ADR 0153); a session's bar keeps it as the ring too.
-  const actions =
-    conversation && session ? (
-      configured ? (
-        <ContextRing usage={usage} onClick={() => setUsageOpen(true)} />
-      ) : undefined
-    ) : conversation && configured ? (
+  // Every chat opens its sheet from the title, and its bar trails the ring and then its `…` (ADR
+  // 0196, G7). A session's bar keeps the ring alone at this step, and Main keeps its way to the
+  // bot's side chats with no menu at all.
+  const actions = conversation ? (
+    main ? (
       bar.actions
-    ) : undefined
+    ) : (
+      <>
+        {configured && <ContextRing usage={usage} onClick={() => setUsageOpen(true)} />}
+        {editable && !conversation.main && !session && (
+          <ChatMenu chat={conversation} onDeleted={() => root("/")} onArchived={lead.stepBack} />
+        )}
+      </>
+    )
+  ) : undefined
 
   // The bar's one line (ADR 0196, G3, G4): the thread's own word while a reply is live, else what the
   // screen says when nothing is — the bot's presence, or a session's repositories, which are all its
