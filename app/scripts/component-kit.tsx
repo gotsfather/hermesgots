@@ -80,6 +80,7 @@ export function projectHost({
   repos = [],
   projects = [],
   features = [],
+  usage = {},
 }: {
   /** The bot whose address this answers; every host when it is left empty. */
   host?: string
@@ -91,6 +92,9 @@ export function projectHost({
   projects?: unknown[]
   /** What its `info` advertises, for a page that gates a row on a feature (AFK's). */
   features?: string[]
+  /** What `GET projects/{id}/usage` answers, in the plugin's own shape; empty is a project that
+   * used nothing. */
+  usage?: unknown
 } = {}) {
   const asked: Call[] = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -117,6 +121,7 @@ export function projectHost({
       })
     if (url.pathname.endsWith("/plugins/gots/projects") && method === "GET")
       return json({ object: "gots.projects", projects })
+    if (url.pathname.endsWith("/usage")) return json(usage)
 
     // The sheet reads nothing a project write answers with, so any project shape will do.
     if (url.pathname.includes("/plugins/gots/projects")) return json({ object: "gots.project" })

@@ -1,7 +1,9 @@
 /**
- * Project Details' bar and its menu (G5, G7): the header draws the project's description and its
- * archived line and no repository chips, and the title block — the title and the line under it — is
- * the press that opens "Edit project". Edit has left the "…" menu; AFK, Pin, Archive and Delete stay.
+ * Project Details' bar, its strip and its menu (G5, G7, G8): the header draws the project's
+ * description and its archived line and no repository chips, the title block — the title and the
+ * line under it — is the press that opens "Edit project", and the strip runs Sessions, Library and
+ * Pull requests, opening on Sessions. Edit has left the "…" menu; Usage leads it, then AFK, Pin,
+ * Archive and Delete, and the Usage row opens the project's usage as a sheet.
  *
  * Mounted at the route over a seeded device and a faked host, because the claim is the page's own
  * wiring. A sheet's content lives in a portal, so a sheet is read off `document`. Geometry — the
@@ -22,7 +24,9 @@ import {
   click,
   find,
   findAll,
+  findText,
   labelled,
+  missing,
   mount,
   Path,
   path,
@@ -93,6 +97,12 @@ const sheetTitle = () => wordsOf(find('[role="dialog"] h2'))
 const titlePress = () => find("[data-chat-settings-open]")
 const menuRows = () => findAll('[role="menuitem"]').map(wordsOf)
 const optionsButton = () => labelled("button", "Project options")
+const strip = () => findAll('[data-slot="tabs-trigger"]')
+const stripWords = () => strip().map(wordsOf)
+const activeTab = () => strip().find((one) => one.getAttribute("aria-selected") === "true") ?? null
+/** The totals a project's usage sheet draws: each stat's label and its number, as the row's pair. */
+const totals = () =>
+  [...(find('[role="dialog"] dl')?.children ?? [])].map((row) => [...row.children].map(wordsOf))
 
 test("the header draws the description and the archived line, and no repository chip", async () => {
   const bot = await standUp("chips", { archived: true })
@@ -153,7 +163,29 @@ test("the back control leaves for the projects list and opens nothing", async ()
   })
 })
 
-test("the menu holds AFK, Pin, Archive and Delete, and no Edit", async () => {
+test("the strip runs Sessions, Library and Pull requests, and a project opens on Sessions", async () => {
+  const bot = await standUp("strip")
+  // A project with no sessions yet, so the panel the strip opens on says what it has.
+  await db.conversations.clear()
+
+  await mount(at(bot), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+
+    assert.deepEqual(
+      stripWords(),
+      ["Sessions", "Library", "Pull requests"],
+      "three tabs, in that order",
+    )
+    assert.equal(wordsOf(activeTab()), "Sessions", "a fresh project opens on its sessions")
+    assert.ok(!stripWords().includes("Usage"), "Usage has left the strip for the menu")
+    assert.ok(
+      text().includes("No sessions yet."),
+      "and the panel drawn is the sessions one, saying what it has",
+    )
+  })
+})
+
+test("the menu holds Usage, AFK, Pin, Archive and Delete, and no Edit", async () => {
   const bot = await standUp("menu")
 
   await mount(at(bot), async () => {
@@ -165,8 +197,60 @@ test("the menu holds AFK, Pin, Archive and Delete, and no Edit", async () => {
     assert.ok(!rows.some((one) => one.includes("Edit")), "Edit has left the menu")
     assert.deepEqual(
       rows,
-      ["AFK", "Pin", "Archive", "Delete"],
-      "what the menu still holds, in its order",
+      ["Usage", "AFK", "Pin", "Archive", "Delete"],
+      "what the menu holds, in its order",
     )
+  })
+})
+
+test("the menu's Usage opens a sheet of the project's totals, and closes back", async () => {
+  const bot = await standUp("usage")
+  // The host's own answer to `GET projects/{id}/usage`, so the sheet draws a project's numbers
+  // rather than the zeroes an unanswered read falls back to.
+  const asked = projectHost({
+    host: "project-page-usage",
+    projects: [project()],
+    features: ["afk"],
+    usage: {
+      sessions: 3,
+      input_tokens: 3000,
+      output_tokens: 1200,
+      cache_read_tokens: 4800,
+      cache_write_tokens: 1000,
+      cost_usd: 0.42,
+      threads: [],
+    },
+  })
+  const usageReads = () => asked.filter((call) => call.path.endsWith("/usage")).length
+
+  await mount(at(bot), async () => {
+    await until(() => Boolean(optionsButton()), "the project's options")
+    absent('[role="dialog"]', "Usage is not drawn until it is asked for")
+
+    await click(optionsButton())
+    await until(() => menuRows().includes("Usage"), "Usage in the menu")
+    await click(findText('[role="menuitem"]', "Usage"))
+    await until(() => Boolean(sheet()), "the Usage sheet")
+
+    assert.equal(sheetTitle(), "Usage", "the sheet names the read")
+    assert.ok(wordsOf(sheet()).includes("This project"), "and draws the project's own")
+    assert.deepEqual(
+      totals().slice(0, 2),
+      [
+        ["Sessions", "3"],
+        ["Tokens", "10k"],
+      ],
+      "the totals are the host's answer, drawn in the view's own stats",
+    )
+
+    await click(labelled("button", "Close"))
+    await until(() => missing('[role="dialog"]'), "the sheet closed back to the page")
+
+    // Mounted only while open: a second open reads the host again rather than the last answer.
+    await click(optionsButton())
+    await until(() => menuRows().includes("Usage"), "the menu again")
+    await click(findText('[role="menuitem"]', "Usage"))
+    await until(() => Boolean(sheet()), "the Usage sheet again")
+    assert.equal(usageReads(), 2, "each open asks the host afresh")
   })
 })

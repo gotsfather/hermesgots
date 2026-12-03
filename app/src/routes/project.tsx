@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  ChartColumnIcon,
   ChevronUpIcon,
   MoonStarIcon,
   PinIcon,
@@ -24,7 +25,7 @@ import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { PrRow } from "@/components/pr-row"
 import { LibraryTab } from "@/components/library"
 import { ProjectSettings } from "@/components/project-settings"
-import { ProjectUsageView } from "@/components/project-usage"
+import { ProjectUsagePopup } from "@/components/project-usage"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -50,14 +51,16 @@ import { useNav } from "@/lib/nav"
 import { useProjectsPane, useRememberOpened } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
 import { deleteProject, retryProject, updateProject, type HermesProject } from "@/lib/hermes"
+import { OPEN_TAB, PROJECT_TABS, openedTab, type ProjectTabId } from "@/lib/project-tab"
 import { readProjects, useProjects, cloneLine, CLONE_FAILED, makingProject } from "@/lib/projects"
 import { tell } from "@/lib/tell"
 import { projectRepos } from "@/lib/workspace"
 import { BackButton } from "@/components/back-button"
 
 /**
- * One Hermes Project: its goal and repos, then its library, pull requests and usage. Its sessions
- * are listed in Code. Beside the list of projects (see `useProjectsPane`) it is the item pane.
+ * One Hermes Project: its goal and repos, then its tabs — its own sessions first, then its library
+ * and its pull requests. Usage is not a tab: it is a read, and the "…" menu opens it in a sheet.
+ * Beside the list of projects (see `useProjectsPane`) it is the item pane.
  */
 export function ProjectPage() {
   const { profileId = "", projectId = "" } = useParams()
@@ -81,9 +84,12 @@ export function ProjectPage() {
   useRememberOpened("projects", project ? `${profileId}/${projectId}` : undefined)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [afkOpen, setAfkOpen] = useState(false)
+  const [usageOpen, setUsageOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState("library")
+  // Every value the strip can hand back is narrowed by the one rule, so a tab this build no longer
+  // draws — `usage` was one — opens on Sessions rather than on a panel nothing names.
+  const [tab, setTab] = useState<ProjectTabId>(OPEN_TAB)
   const [reads, setReads] = useState(0)
   const reload = () => setReads((n) => n + 1)
   const streaming = useLive(profile)
@@ -182,6 +188,10 @@ export function ProjectPage() {
         actions={
           ready && (
             <HeaderMenu label="Project options">
+              <DropdownMenuItem className="min-h-11" onClick={() => setUsageOpen(true)}>
+                <ChartColumnIcon />
+                Usage
+              </DropdownMenuItem>
               {afk && (
                 <DropdownMenuItem className="min-h-11" onClick={() => setAfkOpen(true)}>
                   <MoonStarIcon />
@@ -245,12 +255,19 @@ export function ProjectPage() {
           onDelete={() => setDeleting(true)}
         />
       ) : (
-        <Tabs value={tab} onValueChange={setTab} className="flex-1 px-4">
+        <Tabs value={tab} onValueChange={(id) => setTab(openedTab(id))} className="flex-1 px-4">
           <TabsList>
-            <TabsTrigger value="library">Library</TabsTrigger>
-            <TabsTrigger value="prs">Pull requests</TabsTrigger>
-            <TabsTrigger value="usage">Usage</TabsTrigger>
+            {PROJECT_TABS.map((one) => (
+              <TabsTrigger key={one.id} value={one.id}>
+                {one.label}
+              </TabsTrigger>
+            ))}
           </TabsList>
+          <TabsContent value="sessions" className="overflow-y-auto">
+            {sessions?.length === 0 && (
+              <p className="py-6 text-sm text-muted-foreground">No sessions yet.</p>
+            )}
+          </TabsContent>
           <TabsContent value="library" className="flex-1 overflow-y-auto">
             {server && (
               <LibraryTab
@@ -287,11 +304,6 @@ export function ProjectPage() {
               )}
             </div>
           </TabsContent>
-          <TabsContent value="usage" className="overflow-y-auto pt-4">
-            {server && project && tab === "usage" && (
-              <ProjectUsageView config={server} project={project} />
-            )}
-          </TabsContent>
         </Tabs>
       )}
 
@@ -314,6 +326,18 @@ export function ProjectPage() {
           onOpenChange={setAfkOpen}
           config={server}
           projectId={projectId}
+        />
+      )}
+
+      {ready && server && (
+        // Keyed by project: the sheet holds that project's reading, so another project's must never
+        // stand in for it — not for a frame, and not on the next open.
+        <ProjectUsagePopup
+          key={projectId}
+          open={usageOpen}
+          onOpenChange={setUsageOpen}
+          config={server}
+          project={project}
         />
       )}
 
