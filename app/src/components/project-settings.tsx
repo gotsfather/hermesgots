@@ -57,7 +57,7 @@ export function ProjectSettings({
 }) {
   return (
     <Popup open={open} onOpenChange={onOpenChange}>
-      <PopupContent className="max-h-[92dvh] pb-0 md:max-h-[85dvh] md:pb-0">
+      <PopupContent className="max-h-[92dvh] pb-0 md:pb-0 lg:max-h-none">
         <PopupHeader className="pb-2">
           <PopupTitle>Edit project</PopupTitle>
         </PopupHeader>

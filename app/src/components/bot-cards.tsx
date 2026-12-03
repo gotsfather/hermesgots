@@ -83,8 +83,11 @@ export function BotCards({
       role="radiogroup"
       // The bleed is the form's own gutter — New project draws its fields at `px-6` — so on a phone
       // the strip runs to the sheet's edge and its cards still line up with them, as `meetings`
-      // bleeds its chip row. From `md` the bleed is undone and the cards become a grid.
-      className="-mx-6 px-6 md:mx-0 md:grid md:grid-cols-4 md:px-0"
+      // bleeds its chip row. The vertical padding is the room the checked card's 2px ring falls in —
+      // a scroll box cuts everything outside it — and the negative margin gives that room back, so
+      // no card moves. From `md` the bleed is undone, the cards become a grid, and the box stops
+      // clipping at all, so an edge card's ring paints whole.
+      className="-mx-6 -my-1 px-6 py-1 md:mx-0 md:my-0 md:grid md:grid-cols-4 md:overflow-visible md:px-0 md:py-0"
     >
       {sorted.map((option, index) => (
         <BotCard

@@ -6,6 +6,16 @@ import { BotCards } from "@/components/bot-cards"
 import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ScrollFrame } from "@/components/scroll-frame"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -140,6 +150,15 @@ function BotFields({
   const [query, setQuery] = useState("")
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The card pressed while picks would be spent on the switch: the question holds it until the
+  // reader says Change bot. A press that costs nothing never sets it.
+  const [changingTo, setChangingTo] = useState<Profile>()
+
+  const pick = (bot: Profile) => {
+    if (bot.id === currentId) return
+    if (picked.length > 0) setChangingTo(bot)
+    else onPickBot(bot.id)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -214,16 +233,7 @@ function BotFields({
         {profiles.length > 1 && (
           <Field>
             <FieldLabel>Bot</FieldLabel>
-            <BotCards
-              profiles={profiles}
-              value={currentId}
-              onPick={(picked) => onPickBot(picked.id)}
-            />
-            {picked.length > 0 && (
-              <p className="text-sm text-muted-foreground">
-                Changing bot clears the repositories you picked. The name and description stay.
-              </p>
-            )}
+            <BotCards profiles={profiles} value={currentId} onPick={pick} />
           </Field>
         )}
 
@@ -397,6 +407,35 @@ function BotFields({
           )}
         </Button>
       </fieldset>
+
+      {/* The press that spends the picks asks first. It is a confirmation, not a deletion, so the
+          button that goes ahead is the plain one; Cancel leaves the bot and every pick as they are,
+          and a press that has nothing to lose never reaches here. */}
+      <AlertDialog
+        open={Boolean(changingTo)}
+        onOpenChange={(open) => !open && setChangingTo(undefined)}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Change bot?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your picked repositories will be cleared.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const next = changingTo
+                setChangingTo(undefined)
+                if (next) onPickBot(next.id)
+              }}
+            >
+              Change bot
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   )
 }

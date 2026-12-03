@@ -41,7 +41,12 @@ const HOST = "new-project"
 const ALPHA = botProfile(HOST, { id: "bot-alpha", botId: "bot-1", name: "Alpha", createdAt: 1 })
 // On its own host — still answered by the one fake, whose filter passes a prefix — so a case can say
 // which bot a read went to and not only that another read arrived.
-const BETA = botProfile(`${HOST}-beta`, { id: "bot-beta", botId: "bot-2", name: "Beta", createdAt: 2 })
+const BETA = botProfile(`${HOST}-beta`, {
+  id: "bot-beta",
+  botId: "bot-2",
+  name: "Beta",
+  createdAt: 2,
+})
 
 const REPOS = [
   { fullName: "mock-user/maze", description: "A maze to solve" },
@@ -49,8 +54,9 @@ const REPOS = [
   { fullName: "mock-user/notes", description: null },
 ]
 
-const SWITCH_LINE =
-  "Changing bot clears the repositories you picked. The name and description stay."
+const ASK_DESCRIPTION = "Your picked repositories will be cleared."
+/** The line the sheet used to stand under the cards, which is now a question asked on a press. */
+const STANDING_LINE = "Changing bot clears the repositories"
 
 async function seed(profiles: Profile[] = [ALPHA, BETA]) {
   await seedSettings({ developer: true, activeProfileId: profiles[0]?.id })
@@ -208,6 +214,41 @@ test("the card group's arrows move the choice and the focus, wrapping at the end
   })
 })
 
+test("a press asks before a switch, and only when there is something to lose", async () => {
+  await seed()
+  projectHost({ host: HOST, repos: REPOS })
+
+  await mount(newProject(), async () => {
+    await until(() => repoRows().length === REPOS.length, "the host's repositories")
+
+    // Nothing picked: the card is the switch, and no question stands in its way.
+    await click(cards()[1])
+    await until(() => cards()[1]?.getAttribute("aria-checked") === "true", "the other bot checked")
+    assert.ok(missing('[role="alertdialog"]'), "a switch with nothing picked asks nothing")
+
+    // One pick, and the card already chosen: pressing it loses nothing either.
+    await until(() => repoRows().length === REPOS.length, "the new bot's repositories")
+    await click(repoRows()[0])
+    assert.ok(labelled("button", "Remove mock-user/maze"), "one repository picked")
+    await click(cards()[1])
+    assert.ok(missing('[role="alertdialog"]'), "pressing the chosen card asks nothing")
+
+    // A pick and a different card: now the press has something to lose.
+    await click(cards()[0])
+    await until(async () => Boolean(find('[role="alertdialog"]')), "the question before the switch")
+    assert.equal(
+      wordsOf(find('[data-slot="alert-dialog-title"]')),
+      "Change bot?",
+      "the question says what is about to happen",
+    )
+    assert.equal(
+      wordsOf(find('[data-slot="alert-dialog-description"]')),
+      ASK_DESCRIPTION,
+      "and what it costs and what it keeps",
+    )
+  })
+})
+
 test("a bot switch keeps the name and description and clears the picks", async () => {
   await seed()
   const asked = projectHost({ host: HOST, repos: REPOS })
@@ -220,13 +261,27 @@ test("a bot switch keeps the name and description and clears the picks", async (
     await click(findText('button[role="checkbox"]', "mock-user/maze"))
     await click(findText('button[role="checkbox"]', "mock-user/engine"))
 
-    assert.ok(text().includes(SWITCH_LINE), "the sheet says a switch clears the picks")
+    assert.ok(
+      !text().includes(STANDING_LINE),
+      "no standing line under the cards: the cost is asked when a press spends it",
+    )
 
     const readsOn = (botHost: string, part: string) =>
       asked.filter((one) => one.host === botHost && one.path.endsWith(part)).length
     const statusReads = readsOn("new-project.test", "/plugins/gots/github")
 
     await click(cards()[1])
+    await until(async () => Boolean(find('[role="alertdialog"]')), "the question before the switch")
+    // Cancel is the way out that spends nothing.
+    await click(findText('[role="alertdialog"] button', "Cancel"))
+    await until(async () => !find('[role="alertdialog"]'), "the question to close")
+    assert.equal(cards()[0].getAttribute("aria-checked"), "true", "Cancel keeps the bot")
+    assert.ok(labelled("button", "Remove mock-user/maze"), "and the first pick")
+    assert.ok(labelled("button", "Remove mock-user/engine"), "and the second")
+
+    await click(cards()[1])
+    await until(async () => Boolean(find('[role="alertdialog"]')), "the question again")
+    await click(findText('[role="alertdialog"] button', "Change bot"))
     await until(() => cards()[1]?.getAttribute("aria-checked") === "true", "the other bot checked")
     await until(
       () => readsOn("new-project-beta.test", "/plugins/gots/github/repos") === 1,
@@ -246,7 +301,7 @@ test("a bot switch keeps the name and description and clears the picks", async (
       "Repositories",
       "the count goes with the picks",
     )
-    assert.ok(!text().includes(SWITCH_LINE), "the line leaves with the last pick")
+    assert.ok(!text().includes(STANDING_LINE), "and no line stands where the question was asked")
     assert.equal(
       readsOn("new-project-beta.test", "/plugins/gots/github"),
       1,
