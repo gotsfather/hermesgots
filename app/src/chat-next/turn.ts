@@ -3,7 +3,7 @@ import { serverConfig } from "@/lib/connection"
 import { db, updateConversation, type Attachment } from "@/lib/db"
 import { retireDraft } from "@/lib/drafts"
 import { addToQueue, hasPluginFeature, queueAction, runRequest } from "@/lib/hermes"
-import { pickOf } from "@/lib/model-pick"
+import { pickForRun } from "@/lib/composer-model-picker"
 import { readRequest } from "@/lib/request-text"
 import { quietly } from "@/lib/report"
 import { openerFor, titleFrom, uploadAttachments } from "@/lib/send-turn"
@@ -61,10 +61,6 @@ async function built(
   // The session the turn is filed under: the chat's own, or one a canvas's build is running on
   // (`queueTurn` names it), which is where the queue has to hold it for the build to take it.
   const session = on || chat.hermesSessionId
-  // The model this turn names, if any, taken from the one rule every send takes it from (ADR 0010:
-  // that is what the thread names the running turn by until the host's record reaches it). A chat
-  // holds a model only where its reader picked one, so a send writes nothing to its row.
-  const pick = pickOf(chat)
   const config = serverConfig(bot)
   const words = text.trim()
   // What the message says in a title or a card: a point's or a mention's marker line is what the
@@ -86,6 +82,11 @@ async function built(
   const sent = attachments.length
     ? await uploadAttachments(config, session, attachments, Boolean(bot.apiKey))
     : attachments
+  // The model this turn names, if any, taken from the one rule every send takes it from (ADR 0010:
+  // that is what the thread names the running turn by until the host's record reaches it). A chat
+  // holds a model only where its reader picked one and the composer's picker is on, so a send
+  // writes nothing to its row. Read after the files are saved, so a send starts on its way at once.
+  const pick = await pickForRun(chat)
   const body = runRequest(config, {
     ...pick,
     sessionId: session,

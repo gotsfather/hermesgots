@@ -28,6 +28,7 @@ import {
 } from "@/lib/model-info"
 import { MAX_COST_TIER, modelFacts, useModelCatalog, type Catalog } from "@/lib/models"
 import { overallScoreOf, useOverallRankings, type RankingsData } from "@/lib/rankings"
+import { useComposerModelPicker } from "@/lib/composer-model-picker"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 
@@ -513,6 +514,10 @@ export function ModelMenu({
   const button = useRef<HTMLButtonElement>(null)
   const info = useModelInfo(profile)
   const providers = info?.providers ?? []
+  // The switch decides whether there is a pill at all: one gate here covers both chat screens, the
+  // plan-ready card and a canvas's chat (ADR 0193).
+  const picker = useComposerModelPicker()
+  if (!picker) return null
   // The host's last reported model, shown greyed while it's read again. Only a bot whose host runs
   // the Gots plugin shows it; one without the plugin keeps showing nothing until the host answers.
   const remembered = profile?.pluginVersion ? profile.hostModel?.model : undefined

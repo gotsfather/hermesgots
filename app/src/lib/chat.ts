@@ -61,7 +61,7 @@ import {
   reconcileHistory,
 } from "@/lib/history"
 import { unknownLastTurn } from "@/lib/model-changes"
-import { pickOf } from "@/lib/model-pick"
+import { pickForRun } from "@/lib/composer-model-picker"
 import { tell } from "@/lib/tell"
 import { takeHostTitle } from "@/lib/title"
 import { onTodoTool, refreshTodos } from "@/lib/todos"
@@ -1098,9 +1098,10 @@ async function prepareSend(
   if (!conversation) return undefined
   const profile = await profileFor(conversation.profileId)
   if (!profile) return undefined
-  // The model this send names, if any: a chat holds one only where its reader picked one, so this
-  // send writes nothing to the chat's row and has nothing to take back.
-  const pick = pickOf(conversation)
+  // The model this send names, if any: a chat holds one only where its reader picked one and the
+  // composer's picker is on, so this send writes nothing to the chat's row and has nothing to take
+  // back.
+  const pick = await pickForRun(conversation)
   const history = await getMessages(conversationId)
   // A thread opened on a message typed a moment before it draws there: its own time, unless rows the
   // chat already holds would run past it.
@@ -1402,14 +1403,14 @@ async function queueOnHost(
   attachments: Attachment[],
 ) {
   const sessionId = conversation.hermesSessionId
-  // A queued turn is often a chat's first send, so it takes the model the chat names here, where
-  // the plugin's run is built: a chat names one only where its reader picked it, and nothing is
-  // written to the row.
-  const pick = pickOf(conversation)
   const workspace = await ensureSessionWorkspace(conversation.id, content || attachments[0].name)
   const sent = attachments.length
     ? await uploadAttachments(config, sessionId, attachments, true)
     : attachments
+  // A queued turn is often a chat's first send, so it takes the model the chat names here, where
+  // the plugin's run is built: the chat's pick only while the composer's picker is on, and nothing
+  // written to the row either way. Read after the files are saved, so the upload starts at once.
+  const pick = await pickForRun(conversation)
   const run = runRequest(config, {
     ...pick,
     sessionId,

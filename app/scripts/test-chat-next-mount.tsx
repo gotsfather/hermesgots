@@ -1001,7 +1001,7 @@ test("a missed question's Ask again sends through the thread's own send", async 
 })
 
 test("the composer carries the chat's model pill, which names the model the chat runs on", async () => {
-  const { host } = await onChatNext("c-pill")
+  const { host } = await onChatNext("c-pill", {}, { settings: { composerModelPicker: true } })
   await mount(chatScreen("c-pill"), async () => {
     await until(() => Boolean(composerField()), "the composer is drawn")
     assert.ok(find('button[aria-label^="Model:"]'), "the model pill is in the composer")

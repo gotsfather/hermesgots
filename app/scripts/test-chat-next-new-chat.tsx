@@ -214,7 +214,8 @@ test("a model picked on the blank surface is the one the chat is made with", asy
   const sonnet = { provider: "anthropic", model: "claude-sonnet-4.5" }
   // An address of its own: the model read is remembered per connection.
   const modelBot = { ...botProfile("model-pick"), modelChoice: sonnet }
-  await seedChats([], { bots: [modelBot] })
+  // The pill is behind its Developer switch: this case picks through it, so it turns it on.
+  await seedChats([], { bots: [modelBot], settings: { composerModelPicker: true } })
   anySession()
   const appFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {

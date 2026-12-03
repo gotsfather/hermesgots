@@ -37,7 +37,8 @@ const bot = (id: string, host: string, path = "/v1", name = "Hermes") =>
 
 /** The device holds these bots, turned on, with the first of them the account's active one. */
 async function seed(bots: ReturnType<typeof bot>[]) {
-  await seedSettings({ activeProfileId: bots[0].id })
+  // The model pill is behind its Developer switch: these cases draw one, so they turn it on.
+  await seedSettings({ developer: true, composerModelPicker: true, activeProfileId: bots[0].id })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
 }

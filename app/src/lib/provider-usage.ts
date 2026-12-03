@@ -1,9 +1,11 @@
 import { noteFailure } from "@/lib/report"
 import { connectionKey, serverConfig } from "@/lib/connection"
 import { cooldown, lacksRoute } from "@/lib/cooldown"
-import { db, type Conversation, type Profile } from "@/lib/db"
+import { db, type ModelChoice, type Profile } from "@/lib/db"
 import { JUST_FOLLOWED_UP_MS } from "@/lib/freshness"
 import { getProviderUsage, type ProviderUsage as ProviderUsageData } from "@/lib/hermes"
+import { pickForRun } from "@/lib/composer-model-picker"
+import { botModel } from "@/lib/model-info"
 
 /** Bots whose plugin has no usage route (an older plugin). */
 const unsupported = cooldown()
@@ -12,13 +14,16 @@ const asked = new Map<string, number>()
 /** Show the banner when this much or less of a window is left. */
 export const NOTICE_REMAINING_PERCENT = 20
 
+/**
+ * The provider whose limits a chat's screens read: the one the model it runs next names, and the
+ * host's own where that model names none. The caller hands it the same model it shows, so a pick
+ * the switch has silenced never reaches it (ADR 0193).
+ */
 export function effectiveProvider(
-  conversation: Conversation | undefined,
-  profile: Profile | undefined,
+  current: Pick<ModelChoice, "provider"> | null | undefined,
+  profile: Pick<Profile, "hostModel"> | null | undefined,
 ) {
-  if (conversation?.modelChoice?.provider) return conversation.modelChoice.provider
-  if (profile?.modelChoice?.provider) return profile.modelChoice.provider
-  return profile?.hostModel?.provider
+  return current?.provider || profile?.hostModel?.provider
 }
 
 export interface UsageWindowView {
@@ -142,6 +147,11 @@ export async function refreshProviderUsage(profileId: string, provider: string |
 /** `refreshProviderUsage` for the provider a chat runs on. */
 export async function refreshChatProviderUsage(conversationId: string) {
   const conversation = await db.conversations.get(conversationId)
-  const profile = conversation && (await db.profiles.get(conversation.profileId))
-  if (profile) await refreshProviderUsage(profile.id, effectiveProvider(conversation, profile))
+  if (!conversation) return
+  const profile = await db.profiles.get(conversation.profileId)
+  if (!profile) return
+  // A dormant pick is no provider here either: the banner names what the chat runs, the model the
+  // header and the Usage sheet name (ADR 0193).
+  const model = (await pickForRun(conversation)) ?? botModel(profile)
+  await refreshProviderUsage(profile.id, effectiveProvider(model, profile))
 }

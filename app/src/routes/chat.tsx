@@ -118,6 +118,7 @@ import { cn } from "@/lib/utils"
 import { useNav } from "@/lib/nav"
 import { modelChanges } from "@/lib/model-changes"
 import { chosenOf, samePick, storedPick } from "@/lib/model-pick"
+import { composerModelPickerShown } from "@/lib/composer-model-picker"
 import { useDraws } from "@/lib/openui-draws"
 import {
   planApprovalMessage,
@@ -797,10 +798,12 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
       <ModelMenu profile={profile} choice={modelChoice} onChoose={chooseModel} {...extra} />
     )
   // What this chat runs next: its own pick, the bot's default, else what the host last reported.
+  // The pick only counts while the composer's picker is on; off, it is dormant and the screen names
+  // the model Hermes runs (ADR 0193).
   const { usage, provider, providerUsage, notice, noticeDismissed } = useChatUsage(
     conversation,
     profile,
-    modelChoice,
+    composerModelPickerShown(settings) ? modelChoice : undefined,
   )
   const profileId = profile?.id
 

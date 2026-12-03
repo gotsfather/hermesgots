@@ -10,7 +10,8 @@
  */
 import { useLiveQuery } from "dexie-react-hooks"
 
-import { getSettings, type Settings } from "@/lib/db"
+import { getSettings, type Conversation, type Settings } from "@/lib/db"
+import { pickOf } from "@/lib/model-pick"
 
 export function composerModelPickerShown(
   settings: Pick<Settings, "developer" | "composerModelPicker"> | null | undefined,
@@ -25,4 +26,13 @@ export function composerModelPickerShown(
  */
 export function useComposerModelPicker(): boolean | undefined {
   return useLiveQuery(async () => composerModelPickerShown(await getSettings()), [])
+}
+
+/**
+ * The pick a run names: the chat's own, and only while the picker is on. Off, a pick already on the
+ * row is dormant — kept where it is and read by nothing — so a send names no model and Hermes runs
+ * its configured one with every fallback behind it. The one answer both send paths take.
+ */
+export async function pickForRun(chat: Pick<Conversation, "modelChoice">) {
+  return composerModelPickerShown(await getSettings()) ? pickOf(chat) : undefined
 }

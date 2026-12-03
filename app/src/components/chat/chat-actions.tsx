@@ -9,6 +9,7 @@ import { chosenOf } from "@/lib/model-pick"
 import { useNow } from "@/lib/threads"
 import { contextWindow } from "@/lib/context"
 import { db, type Conversation, type ModelChoice, type Profile } from "@/lib/db"
+import { useComposerModelPicker } from "@/lib/composer-model-picker"
 import { botModel, fullModel, useModelInfo } from "@/lib/model-info"
 import { syncContextWindow, useModelCatalog } from "@/lib/models"
 import {
@@ -45,7 +46,7 @@ export function useChatUsage(
     window: contextWindow(live, profile ?? undefined, currentModel, catalog),
     model: currentModel ? fullModel(currentModel) : undefined,
   }
-  const provider = effectiveProvider(chat ?? undefined, profile ?? undefined)
+  const provider = effectiveProvider(currentModel, profile ?? undefined)
   const providerUsage =
     profile?.providerUsage && profile.providerUsage.provider === provider
       ? profile.providerUsage
@@ -87,10 +88,13 @@ export function useChatSurface(
   // the record names rather than on the array that carried them.
   const summaryKey = summaryKeyOf(chat?.compactions)
   const summaries = useMemo(() => summaryRowsOfKey(summaryKey), [summaryKey])
+  // The switch makes a row's pick dormant: off, the screens name the model Hermes runs instead, as
+  // the pill would not be there to change it (ADR 0193).
+  const picker = useComposerModelPicker()
   const { usage, providerUsage, notice, provider, noticeDismissed } = useChatUsage(
     chat,
     profile,
-    chosenOf(chat?.modelChoice),
+    picker ? chosenOf(chat?.modelChoice) : undefined,
   )
   // The limit value keeps its identity while the notice does, since the composer is one component for
   // the chat's life: `onView` is read through a ref so a fresh closure doesn't rebuild it.
