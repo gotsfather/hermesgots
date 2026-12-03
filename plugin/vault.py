@@ -6,8 +6,9 @@ masked prompt the surface owns (``agent/vault_backends/unlock.py``): the CLI pan
 ``vault.unlock_prompt`` request, the Desktop dialog. An ``api_server`` turn installs no such prompt and
 ``can_prompt_here`` answers False there by design — nobody is assumed to be reading — so on a Gots run
 the tool says the manager is locked and should be unlocked "from an interactive Hermes session or the
-Desktop app first". Hermes's own note on that file says a master password typed into a chat platform
-is a separate decision, so this module does not make the agent's prompt work over the API server.
+Desktop app first". Hermes's own note in ``gateway/session_vault_code_card.py`` says a master password
+typed into a chat platform is a separate decision, so this module does not make the agent's prompt
+work over the API server.
 
 It does what the Desktop's Settings do instead (``tui_gateway/methods_vault.py``: ``vault.sources``,
 ``vault.unlock``, ``vault.lock``), on the API server where the app can reach it: the user types the
@@ -59,7 +60,7 @@ def _hermes() -> Optional[Dict[str, Any]]:
         from agent.vault_backends import enabled_backends
         from agent.vault_backends.base import external_backend_classes, is_installed
         from agent.vault_backends.unlock import lock
-    except Exception:
+    except (ImportError, AttributeError):
         return None
     return {
         "enabled_backends": enabled_backends,
@@ -85,7 +86,7 @@ FEATURES = ((FEATURE, available),)
 
 
 def sources() -> List[Dict[str, Any]]:
-    """Every external manager Hermes knows, as the Desktop's ``vault.sources`` reads them.
+    """Every external manager Hermes knows: the Desktop's ``vault.sources`` minus the local vault.
 
     The local Hermes vault needs no unlock, so it is not a row here. Only metadata: whether a
     manager is turned on, whether its CLI is installed and whether this profile holds a session.

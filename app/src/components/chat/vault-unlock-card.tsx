@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react"
 import { KeyRoundIcon, LockIcon, LockOpenIcon, RotateCwIcon, type LucideIcon } from "lucide-react"
 import { FLAT_CARD } from "@/components/chat/session-cards"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,7 @@ import { useAgentsSource } from "@/lib/agents"
 import { usePluginFeature } from "@/lib/features"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { getVaultSources, hostAnswered, unlockVault, type HermesConfig } from "@/lib/hermes"
+import { failed } from "@/lib/refusal"
 import { tell } from "@/lib/tell"
 import { lockedSources, type VaultSource } from "@/lib/vault-unlock"
 
@@ -26,7 +27,14 @@ import { lockedSources, type VaultSource } from "@/lib/vault-unlock"
  * nothing, since no turn waits on it.
  */
 export function VaultUnlockCard() {
-  const server = useAgentsSource()?.server
+  const host = useAgentsSource()?.server
+  const baseUrl = host?.baseUrl
+  const apiKey = host?.apiKey
+  // Keyed on the host, not the object: a screen rebuilds that object on every poll of its agents.
+  const server = useMemo(
+    () => (baseUrl ? { baseUrl, apiKey: apiKey ?? "" } : undefined),
+    [baseUrl, apiKey],
+  )
   const offered = usePluginFeature(server, "vault_unlock")
   const [read, setRead] = useState<Read>({ kind: "reading" })
   const [attempt, setAttempt] = useState(0)
@@ -46,8 +54,7 @@ export function VaultUnlockCard() {
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
-        // The host's own words where it answered; a host that didn't is said in the app's.
-        setRead({ kind: "failed", words: hostAnswered(error) ? error.message : AWAY })
+        setRead({ kind: "failed", words: hostWords(error) ?? AWAY })
       })
     return () => controller.abort()
   }, [server, offered, attempt])
@@ -121,7 +128,13 @@ export function VaultUnlockCard() {
 
 const AWAY = "The bot's host didn't answer."
 
-/** What the host said about its managers, as far as this card knows. */
+/** The host's own sentence (a wrong password, a CLI that isn't signed in), or none where it sent none. */
+function hostWords(error: unknown): string | undefined {
+  if (!hostAnswered(error)) return undefined
+  const answer = failed(error, "")
+  return "said" in answer ? answer.said : undefined
+}
+
 type Read =
   { kind: "reading" } | { kind: "failed"; words: string } | { kind: "read"; sources: VaultSource[] }
 
@@ -167,7 +180,6 @@ function viewOf(
 const listed = (names: string[]) =>
   names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 
-/** How the last try ended where it didn't unlock: the host's refusal, or no answer at all. */
 type Outcome = { kind: "refused"; words: string } | { kind: "timeout" } | { kind: "away" }
 
 function UnlockForm({
@@ -198,8 +210,8 @@ function UnlockForm({
       tell.success(`${source.displayName} is unlocked`)
       onUnlocked()
     } catch (error) {
-      // The host's own words (a wrong password, a CLI that isn't signed in), never the password.
-      if (hostAnswered(error)) setOutcome({ kind: "refused", words: error.message })
+      const words = hostWords(error)
+      if (words) setOutcome({ kind: "refused", words })
       else if (error instanceof DOMException && error.name === "TimeoutError")
         setOutcome({ kind: "timeout" })
       else setOutcome({ kind: "away" })
@@ -208,7 +220,6 @@ function UnlockForm({
     }
   }
 
-  // Nothing came back: the form gives way to what happened and a way to try again.
   if (outcome?.kind === "timeout" || outcome?.kind === "away")
     return (
       <div className="space-y-3">
@@ -237,6 +248,7 @@ function UnlockForm({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
+          className="h-11 md:text-base"
           value={password}
           disabled={busy}
           onChange={(event) => setPassword(event.target.value)}

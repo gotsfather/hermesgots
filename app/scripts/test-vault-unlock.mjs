@@ -1,6 +1,6 @@
 /**
  * When a `browser_vault` call asks the app to unlock a password manager, and what the host's
- * managers read as. Matched by the tool's word, never its sentence.
+ * managers read as.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -51,17 +51,20 @@ test("anything else asks for nothing", () => {
     ),
     false,
   )
-  // Every prompt nobody answered shares the word, and an API server turn never reaches the unlock
-  // one, so none of them is an unlock card, however its sentence reads or wherever it is cut.
+  // Hermes's own sentences for the word, verbatim from tools/browser_vault_tool.py: none of them is
+  // an unlock card, however it reads or wherever the preview cuts it.
   for (const error of [
-    "No client answered the unlock prompt",
-    "This session cannot ask the user for a login (headless/cron/API).",
-    "x".repeat(600) + " one-time-code",
+    "This session cannot ask the user for a login (headless/cron/API). Tell them to run `hermes vault add` or use Desktop → Settings → Passwords & Logins for https://example.com.",
+    "example.com asks for a one-time code and this session cannot ask the user (headless/cron/API). Save an authenticator key for this login so codes can be generated automatically.",
+    "No client answered the unlock prompt (none is attached, it cannot show the card, or nobody responded in time). Tell the user to unlock Bitwarden from an interactive Hermes session or the Desktop app first.",
   ])
     assert.equal(
       asksForUnlock({
         tool: "browser_vault",
-        result: JSON.stringify({ error_type: "prompt_unavailable", error }).slice(0, 500),
+        result: JSON.stringify({ success: false, error_type: "prompt_unavailable", error }).slice(
+          0,
+          500,
+        ),
       }),
       false,
     )

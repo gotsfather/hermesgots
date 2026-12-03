@@ -2058,7 +2058,7 @@ async function lookAtTheDisk(req, out, call) {
         type: "function",
         function: {
           name: call.tool,
-          arguments: JSON.stringify({ command: call.label }),
+          arguments: JSON.stringify(call.args ?? { command: call.label }),
         },
       },
     ],
@@ -3175,12 +3175,11 @@ async function playTurn(req, body, last, out) {
     await diagramGate()
     await say(DIAGRAM_OUTRO, 40)
   } else if (fillsLogin) {
-    // A browser_vault call that finds the manager locked, the way Hermes answers on an api_server
-    // turn: the app draws its Unlock card under the call.
     await lookAtTheDisk(req, out, {
       tool: "browser_vault",
       emoji: "🔐",
       label: "unlock",
+      args: { action: "unlock" },
       result: JSON.stringify({
         success: false,
         error_type: "unlock_unavailable",
@@ -3692,8 +3691,9 @@ const LEGACY_REMINDER_LEVELS = { frequent: "chatty" }
 const reminderLevels = new Map()
 // A bot's model-call timeout, as `model_timeout.py` holds it: whole seconds from 30 to 1800.
 const modelTimeouts = new Map()
-// The profiles whose mock Bitwarden holds a session (vault.py).
+// The profiles whose mock Bitwarden holds a session (vault.py), and the one password it takes.
 const vaultUnlocked = new Set()
+const MASTER_PASSWORD = "correct horse"
 // What the host runs when a turn asks for no model: the one picked for this profile, else the model
 // its endpoint is configured with. The plugin's hook records a call either way, so a chat whose turns
 // were never picked for still has rows to read.
@@ -5263,8 +5263,6 @@ http
       })
     }
     if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/vault")) {
-      // vault.py's three routes over one Bitwarden: "correct horse" unlocks it, anything else is
-      // the CLI's own refusal, and a lock forgets it — the master password is never kept.
       const key = pluginProfile ?? ""
       const route = url.pathname.slice("/api/plugins/gots/vault".length)
       const refuse = (message, code, status = 400) => json(res, status, { error: { message, code } })
@@ -5278,7 +5276,7 @@ http
         if (name !== "bitwarden")
           return refuse(`${name || "That"} is not a password manager turned on for this bot.`, "vault_not_enabled")
         if (!password) return refuse("Type the master password to unlock it.", "vault_password_required")
-        if (password !== "correct horse")
+        if (password !== MASTER_PASSWORD)
           return refuse("Bitwarden unlock failed: Invalid master password.", "vault_unlock_failed")
         vaultUnlocked.add(key)
         return json(res, 200, { object: "gots.vault_unlock", name, display_name: "Bitwarden", unlocked: true })

@@ -69,8 +69,7 @@ type Part =
   | { kind: "reminder"; reminder: ProgressReminder }
   | { kind: "clarify"; tool: ToolEvent }
   | { kind: "agent"; tool: ToolEvent }
-  /** A password manager a `browser_vault` call left locked, unlocked from the app (`vault-unlock.ts`). */
-  | { kind: "vault" }
+  | { kind: "vault"; tool: ToolEvent }
   | ({ kind: "thinking" } & RunPart)
 
 /** One stretch of a reply: the text between breaks, and the calls started inside it. */
@@ -177,6 +176,7 @@ function toParts(
   runs: RunPart[],
   reminders: ProgressReminder[],
   callsBefore: number,
+  unlockCall?: ToolEvent,
 ): Part[] {
   const end = start + content.length
   const parts: Part[] = []
@@ -241,9 +241,8 @@ function toParts(
     else if (spawnedAgent(tool)) parts.push({ kind: "agent", tool })
     else if (last?.kind === "tools") last.tools.push(tool)
     else parts.push({ kind: "tools", tools: [tool] })
-    // One card a reply, under the call that asked: it reads the host's managers, not the call.
-    if (asksForUnlock(tool) && !parts.some((part) => part.kind === "vault"))
-      parts.push({ kind: "vault" })
+    // One card a reply, under its first call that asked, whichever segment that call is in.
+    if (tool === unlockCall) parts.push({ kind: "vault", tool })
   }
   if (cursor < end) pushText(end)
   return mergeThinking(withThinking(parts, runs))
@@ -623,6 +622,7 @@ export const MessageItem = memo(function MessageItem({
   const callIndex = new Map(allTools.map((tool, index) => [tool, index]))
   // The tool group right above already names the running call, so repeating it here is noise.
   const runningTool = tools.some((t) => t.status === "running")
+  const unlockCall = tools.find(asksForUnlock)
 
   // An answered approval and each steer split the reply so they sit where they happened: what
   // Hermes said and ran before, the card or the user's message, then what came after. A steer that
@@ -717,6 +717,7 @@ export const MessageItem = memo(function MessageItem({
       thinkingBySegment.get(i) ?? NO_RUNS,
       reminders,
       callsBefore,
+      unlockCall,
     )
     callsBefore += segment.tools.length
     return parts
@@ -873,7 +874,7 @@ function AssistantRow({
               )
             if (part.kind === "agent")
               return <AgentCards key={part.tool.toolCallId} tool={part.tool} />
-            if (part.kind === "vault") return <VaultUnlockCard key="vault" />
+            if (part.kind === "vault") return <VaultUnlockCard key={part.tool.toolCallId} />
             if (part.kind === "tools")
               return (
                 <div key={part.tools[0].toolCallId} className={cn(edge, hug)}>

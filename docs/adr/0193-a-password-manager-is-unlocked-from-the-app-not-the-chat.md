@@ -43,7 +43,7 @@ words point at the Desktop app.
 - **Make the agent's own prompt work on the API server**, holding the prompt as a run control the app
   answers, as a clarify question is. It needs `can_prompt_here` to say yes on an `api_server` turn,
   which means patching Hermes's unattended-surface rule rather than using it, and Hermes's own note on
-  the code card calls a master password typed into a chat platform a separate decision. Not taken.
+  the code card (`gateway/session_vault_code_card.py`) calls a master password typed into a chat platform a separate decision. Not taken.
 - **Let the agent take the password in chat.** It would sit in the transcript, the host's store and
   every device's sync. Refused by Hermes's tool description and by the agent; not an option.
 - **A Settings page listing every manager with Unlock and Lock.** The card covers the moment a user
@@ -55,3 +55,6 @@ words point at the Desktop app.
   manager's idle TTL (30 minutes in Hermes) or a lock, not until the chat closes.
 - The unlock reaches the agent only where the API server and the agent's turn share a process, which
   is how Hermes 0.22.5 serves `/v1/runs`.
+- The password rides the request the way the bot's API key already does, so it is only as private in
+  transit as the bot's address: over `https://` it is encrypted, while a bot reached at a plain
+  `http://` address (a LAN or loopback host) carries it in clear text on that network.

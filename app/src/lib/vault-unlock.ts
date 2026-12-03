@@ -2,19 +2,18 @@
  * Whether a `browser_vault` call left a password manager locked — the one rule a reply asks before
  * it draws the card that unlocks one from the app (`plugin/vault.py`). Hermes asks for a master
  * password only through a surface's own masked prompt, and an API server run has none, so the tool
- * answers with a word rather than a question: `unlock_unavailable` (this session cannot prompt),
- * `unlock_required` (a manager that locked again), or a listing whose `locked` names managers it
- * could not read. Matched by the word alone, never the sentence. `prompt_unavailable` is left out on
- * purpose: Hermes uses it for every prompt nobody answered (a one-time code, a login to save, an
- * unlock) and says which only in its sentence, while an API server turn that needs an unlock is
- * told `unlock_unavailable` before a prompt is ever tried. Import-free but for the envelope reader,
+ * answers with one of its own words rather than a question, or a listing whose `locked` names
+ * managers it could not read. Matched by the word alone, never the sentence. `prompt_unavailable` is
+ * not one of them: in `tools/browser_vault_tool.py` it is the word for any prompt nobody could
+ * answer — a login to save, a one-time code, an unlock on a surface that prompts — and names which
+ * only in its sentence, while an API server turn that needs an unlock is told `unlock_unavailable`
+ * before any prompt is tried. Import-free but for the envelope reader,
  * so `scripts/test-vault-unlock.mjs` runs it as a pure rule.
  */
 import { readEnvelope } from "./json-envelope.ts"
 
 const VAULT_TOOL = "browser_vault"
 
-/** The tool's words for a manager nobody could unlock from this session. */
 const LOCKED_WORDS = new Set(["unlock_unavailable", "unlock_required"])
 
 /** A manager as the host's `GET vault` names it. */
