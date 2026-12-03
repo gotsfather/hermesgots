@@ -8,8 +8,8 @@
  * the ring stands, and its title opens the bot's settings page instead of a sheet (G3, G13) — its
  * case stands near the end.
  *
- * A project session is not a chat's settings: its sheet keeps its repositories, its resolve, its
- * discard, its pin and its delete, and draws no menu at this step. That is what the case before Main
+ * A project session draws the same bar with its own `…`: Pin and Resolve over Discard and Delete, and
+ * a sheet that keeps only its name, its repositories and its mute. That is what the case before Main
  * holds.
  */
 import assert from "node:assert/strict"
@@ -103,13 +103,13 @@ const screen = (id = CHAT) => (
 const titlePress = () => find("[data-chat-settings-open]")
 /** The sheet the press opens, by the name it wears. */
 const sheet = () => findText("[role=dialog]", "Edit chat")
-/** The bar's `…`, and what it opened. */
-const menuPress = () => find('button[aria-label="Chat options"]')
+/** The bar's `…`, and what it opened. A session's menu is the same control under its own name. */
+const menuPress = (label = "Chat options") => find(`button[aria-label="${label}"]`)
 const menuRows = () => findAll('[role="menuitem"]').map((one) => wordsOf(one))
 
-async function openMenu() {
-  await until(async () => Boolean(menuPress()), "the bar's `…`")
-  await click(menuPress())
+async function openMenu(label = "Chat options") {
+  await until(async () => Boolean(menuPress(label)), "the bar's `…`")
+  await click(menuPress(label))
   await until(async () => findAll('[role="menuitem"]').length > 0, "the menu open")
 }
 
@@ -546,7 +546,13 @@ test("Delete in the menu asks first, and takes the chat away only when answered"
   })
 })
 
-test("a project session's header opens the sheet that holds its rows, and has no menu", async () => {
+/**
+ * A project session's bar trails the ring and then its own `…` — Pin and Resolve over Discard and
+ * Delete — and its sheet is only what its record and its repositories are: its name, its
+ * repositories and its mute. Every action the sheet used to hold stands in the menu that offers it,
+ * with its question (ADR 0196, G7, G8).
+ */
+test("a project session's bar holds its menu, and its sheet no action", async () => {
   await seed({
     projectId: "p-1",
     title: "A session",
@@ -564,11 +570,37 @@ test("a project session's header opens the sheet that holds its rows, and has no
   globalThis.fetch = async () => json({})
   await mount(screen(), async () => {
     await until(async () => Boolean(titlePress()), "the session's bar")
-    assert.equal(findAll('[aria-label="Chat options"]').length, 0, "no menu beside the ring")
+    assert.equal(
+      findAll('[data-slot="header-actions"] button[aria-label^="Context"]').length,
+      1,
+      "its context, as the ring the bar keeps at every width",
+    )
     await until(
       async () => (document.body.textContent ?? "").includes("app +2 more"),
       "the header to name the first repository and count the rest",
     )
+    await openMenu("Session options")
+    assert.deepEqual(
+      menuRows(),
+      ["Pin", "Resolve", "Discard", "Delete"],
+      "the session's set in the one order there is",
+    )
+    // Resolve is the write the sheet made, moved: the row's `resolvedAt` flips, and the item reads
+    // Reopen until it is cleared again.
+    await choose("Resolve")
+    await until(
+      async () => typeof (await db.conversations.get(CHAT))?.resolvedAt === "number",
+      "the session resolved",
+    )
+    await settle()
+    await openMenu("Session options")
+    assert.ok(menuRows().includes("Reopen"), "a resolved session offers the way back")
+    await choose("Reopen")
+    await until(
+      async () => (await db.conversations.get(CHAT))?.resolvedAt === undefined,
+      "reopened",
+    )
+    await settle()
     await click(titlePress())
     await until(
       async () => Boolean(findText("[role=dialog]", "Edit session")),
@@ -580,10 +612,13 @@ test("a project session's header opens the sheet that holds its rows, and has no
       "the sheet lists every repository",
     )
     assert.equal(missing("[data-session-context]"), true, "context stays in the header's ring")
-    assert.ok(find("[data-session-resolve]"), "Resolve")
-    assert.ok(find("[data-session-discard]"), "Discard")
-    assert.ok(find("[data-chat-pin]"), "Pin, which is a session's until its own step")
-    assert.ok(findText("button", "Delete session"), "Delete")
+    assert.ok(find("[data-chat-name]"), "its name")
+    assert.ok(find('[role="switch"]'), "and its mute, the one card the sheet holds")
+    // The marks and the two endings are the bar's `…` now: the sheet draws none of them.
+    assert.equal(missing("[data-chat-pin]"), true, "no Pin")
+    assert.equal(missing("[data-session-resolve]"), true, "no Resolve")
+    assert.equal(missing("[data-session-discard]"), true, "no Discard")
+    absentText("button", "Delete session")
     assert.equal(missing("[data-chat-archive]"), true, "a session is discarded, never archived")
   })
 })

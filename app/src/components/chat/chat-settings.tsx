@@ -1,13 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import {
-  ArchiveIcon,
-  ArchiveXIcon,
-  BellOffIcon,
-  CheckIcon,
-  GitForkIcon,
-  PinIcon,
-  RotateCcwIcon,
-} from "lucide-react"
+import { ArchiveIcon, BellOffIcon, GitForkIcon, PinIcon } from "lucide-react"
 
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -28,11 +20,7 @@ import { setThreadMuted } from "@/lib/push"
 import { disbandRoomNow, renameRoomTo } from "@/lib/room-writes"
 import { stopMessage } from "@/lib/chat"
 import { quietly } from "@/lib/report"
-import { closeSessionWork } from "@/lib/workspace"
 import { randomId } from "@/lib/utils"
-
-const CLOSE_WORDS =
-  "Its run stops and the host closes the session's work now: its worktrees are removed, unless one has uncommitted or unpushed changes, and its pull request is closed and its branch deleted on GitHub."
 
 /**
  * A chat's bar's title as the press that opens its settings (ADR 0153): the header's `onTitlePress`
@@ -111,9 +99,9 @@ function PinRow({ chat }: { chat: Conversation }) {
  * delete with them, since a run's bar trails no menu either. A bot's **Main** keeps its mute alone:
  * its title is the Host's, its place is permanent, and nothing on any surface renames, pins, archives
  * or deletes it (ADR 0182). A project session is edited here too, on `code`: the repositories it works
- * in, and its own resolve, discard and delete beside the name, mute and pin; it is never archived,
- * since discarding is its way of being put away, and its rows move to its bar in a later step. The
- * bot's own mute and delete stay on its settings page.
+ * in — its pin, its resolve, its discard and its delete are its bar's `…` (ADR 0196, G7), and it is
+ * never archived, since discarding is its way of being put away. The bot's own mute and delete stay
+ * on its settings page.
  */
 export function ChatSettings({
   chat,
@@ -126,11 +114,10 @@ export function ChatSettings({
 }: {
   chat: Conversation
   /**
-   * What a project session adds to the sheet: the bot it works as (the host that closes its work),
-   * every repository it works in. Its context stays in the bar's ring. Absent for a chat.
+   * What a project session adds to the sheet: every repository it works in. Its context stays in the
+   * bar's ring, and its marks and its delete in the bar's `…`. Absent for a chat.
    */
   code?: {
-    profile: Profile
     repos: readonly string[]
   }
   /**
@@ -167,7 +154,6 @@ export function ChatSettings({
   const canWrite = usePluginFeatureOn(answerer, "rooms_write")
   const roomHost = room && canWrite && answerer ? answerer : undefined
   const [deleting, setDeleting] = useState(false)
-  const [discarding, setDiscarding] = useState(false)
   const [disbanding, setDisbanding] = useState(false)
   /** Whether this sheet's Archive has been pressed, while the sheet stands through its exit. */
   const pressed = useRef(false)
@@ -175,12 +161,6 @@ export function ChatSettings({
   useEffect(() => {
     if (open) pressed.current = false
   }, [open])
-  /** Asks the host to close the session, and moves on: the close runs there (ADR 0080). */
-  const closeSession = () => {
-    if (!code) return
-    stopMessage(chat.id)
-    void closeSessionWork(chat, code.profile).catch(quietly("Closing a session"))
-  }
   // One id per opening of each question: a name saved again after a dropped answer is the same
   // rename, and a Disband the same stop, which is the whole of what makes a retry safe (ADR 0123).
   // A question is opened by the sheet it is asked in, so both are let go when that closes and the
@@ -304,57 +284,11 @@ export function ChatSettings({
               )}
               {/* The pin row is a component of its own, so the reads behind its cap are mounted with
                   the sheet and shut with it: a conversation screen would otherwise read every room's
-                  row and its Host's log for a count nobody asked for. A chat draws none — its pin is
-                  the bar's `…`, and a bar could not afford that read (ADR 0196). */}
+                  row and its Host's log for a count nobody asked for. A chat and a session draw none
+                  — their pin is the bar's `…`, and a bar could not afford that read (ADR 0196). */}
               {open && !code && (room || run) && <PinRow chat={chat} />}
-              {code && (
-                <SwitchRow
-                  id="chat-pin"
-                  data-chat-pin
-                  icon={PinIcon}
-                  title="Pin"
-                  checked={Boolean(chat.pinned)}
-                  onCheckedChange={(checked) =>
-                    void updateConversation(chat.id, { pinned: checked ? true : undefined }).catch(
-                      quietly("Pinning a session"),
-                    )
-                  }
-                />
-              )}
             </Group>
             <div className="flex flex-col gap-2">
-              {code && !chat.discardedAt && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  data-session-resolve
-                  className="h-11 rounded-full"
-                  onClick={() =>
-                    void updateConversation(chat.id, {
-                      resolvedAt: chat.resolvedAt ? undefined : Date.now(),
-                    }).catch(quietly("Resolving a session"))
-                  }
-                >
-                  {chat.resolvedAt ? (
-                    <RotateCcwIcon data-icon="inline-start" />
-                  ) : (
-                    <CheckIcon data-icon="inline-start" />
-                  )}
-                  {chat.resolvedAt ? "Reopen" : "Resolve"}
-                </Button>
-              )}
-              {code && !chat.discardedAt && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  data-session-discard
-                  className="h-11 rounded-full"
-                  onClick={() => setDiscarding(true)}
-                >
-                  <ArchiveXIcon data-icon="inline-start" />
-                  Discard
-                </Button>
-              )}
               {!code && (room || run) && mayArchive(chat) && (
                 <Button
                   type="button"
@@ -402,10 +336,8 @@ export function ChatSettings({
                   Disband room
                 </DestructiveButton>
               )}
-              {!room && !main && (code || run) && (
-                <DestructiveButton onClick={() => setDeleting(true)}>
-                  {code ? "Delete session" : "Delete chat"}
-                </DestructiveButton>
+              {!room && !main && run && (
+                <DestructiveButton onClick={() => setDeleting(true)}>Delete chat</DestructiveButton>
               )}
             </div>
           </div>
@@ -423,39 +355,19 @@ export function ChatSettings({
         />
       )}
 
-      {(code || run) && (
+      {run && (
         <ConfirmDestructive
           open={deleting}
           onOpenChange={setDeleting}
-          title={code ? "Delete this session?" : "Delete this chat?"}
-          description={
-            code
-              ? CLOSE_WORDS +
-                " It's removed from the app; Hermes keeps its own copy of the session."
-              : "It's removed from this device. Hermes keeps its own copy of the session."
-          }
+          title="Delete this chat?"
+          description="It's removed from this device. Hermes keeps its own copy of the session."
           confirmLabel="Delete"
           onConfirm={async () => {
             // The row goes now, not when the host has finished: it is already closed, and the close
             // reports a kept worktree or a refusal when it ends (ADR 0080).
-            if (code) closeSession()
-            else stopMessage(chat.id)
+            stopMessage(chat.id)
             await deleteConversation(chat.id)
             onDeleted?.()
-          }}
-        />
-      )}
-
-      {code && (
-        <ConfirmDestructive
-          open={discarding}
-          onOpenChange={setDiscarding}
-          title="Discard this session?"
-          description={CLOSE_WORDS + " The session moves to Discarded meanwhile."}
-          confirmLabel="Discard"
-          onConfirm={async () => {
-            closeSession()
-            await updateConversation(chat.id, { discardedAt: Date.now() })
           }}
         />
       )}

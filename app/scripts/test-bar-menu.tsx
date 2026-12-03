@@ -7,6 +7,9 @@
  * items are only the ones the screen offers — Pin and Archive over a rule, Delete under it, an
  * archived chat's Pin gone, a chat nothing was said in offering no Archive, and Main drawing none at
  * all. Delete asks before it writes, and the question travels with the item (G8).
+ *
+ * A code session's bar trails the same `…` after the same ring, holding its own set in the one order:
+ * Pin and Resolve, then Discard and Delete — a discarded session offering neither Resolve nor Discard.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -57,6 +60,21 @@ async function seed(patch: Partial<Conversation> = {}) {
   await db.conversations.put(chatRow(patch))
 }
 
+/** The same device, holding one project session: a chat that sits under Code and works in a repo. */
+async function seedSession(patch: Partial<Conversation> = {}) {
+  await seed({
+    projectId: "p-1",
+    title: "A session with a menu",
+    updatedAt: 12,
+    worktree: {
+      branch: "gots/x",
+      repos: [{ name: "gots/app", branch: "gots/x" }],
+      instructions: "",
+    },
+    ...patch,
+  })
+}
+
 const screen = (id = CHAT) => (
   <MemoryRouter initialEntries={[`/c/${id}`]}>
     <Path />
@@ -69,7 +87,7 @@ const screen = (id = CHAT) => (
 )
 
 /** The bar's `…`, then what it opened. */
-const trigger = () => find('button[aria-label="Chat options"]')
+const trigger = (label = "Chat options") => find(`button[aria-label="${label}"]`)
 const rows = () => findAll('[role="menuitem"]').map((row) => wordsOf(row))
 /** The menu's children in the order they are drawn, a rule between groups drawn as its own mark. */
 const drawn = () =>
@@ -79,9 +97,9 @@ const drawn = () =>
 const rules = () => findAll('[data-slot="dropdown-menu-separator"]').length
 const row = (id: string) => find(`[data-bar-menu-item="${id}"]`)
 
-async function openMenu() {
-  await until(async () => Boolean(trigger()), "the chat's bar to trail a menu")
-  await click(trigger())
+async function openMenu(label = "Chat options") {
+  await until(async () => Boolean(trigger(label)), `the bar's \`…\` (${label})`)
+  await click(trigger(label))
   await until(async () => findAll('[role="menuitem"]').length > 0, "the menu to open")
 }
 
@@ -220,6 +238,44 @@ test("Main draws no menu, only the way to its bot's side chats", async () => {
       missing('[aria-label="Chat options"]'),
       true,
       "no `…`: nothing on Main is the reader's to mark or end",
+    )
+  })
+})
+
+test("a session's bar offers Pin and Resolve, then Discard and Delete", async () => {
+  await seedSession()
+  globalThis.fetch = async () => json({})
+  await mount(screen(), async () => {
+    await until(async () => Boolean(find("[data-chat-settings-open]")), "the session's bar")
+    const actions = findAll('[data-slot="header-actions"] > *')
+    assert.equal(actions.length, 2, "the ring and the `…`, and nothing else")
+    assert.ok(
+      actions[0]?.getAttribute("aria-label")?.startsWith("Context"),
+      "its context ring first, where a chat's stands",
+    )
+    assert.equal(actions[1]?.getAttribute("aria-label"), "Session options", "and the `…` after it")
+    await openMenu("Session options")
+    assert.deepEqual(
+      drawn(),
+      ["Pin", "Resolve", "—", "Discard", "Delete"],
+      "the session's set in the one order there is",
+    )
+    for (const id of ["pin", "resolve", "discard", "delete"])
+      assert.ok(row(id)?.classList.contains("min-h-11"), `${id} stands at the app's 44px floor`)
+  })
+  // A session already put away has nothing left to resolve and nothing left to discard, so its menu
+  // is the pin over the delete — the marks group still holding one row, and still standing apart.
+  await seedSession({ discardedAt: 20 })
+  await mount(screen(), async () => {
+    await until(
+      async () => Boolean(find("[data-chat-settings-open]")),
+      "the discarded session's bar",
+    )
+    await openMenu("Session options")
+    assert.deepEqual(
+      drawn(),
+      ["Pin", "—", "Delete"],
+      "neither Resolve nor Discard on a session that is already discarded",
     )
   })
 })

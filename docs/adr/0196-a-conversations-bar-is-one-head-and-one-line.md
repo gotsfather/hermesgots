@@ -87,8 +87,11 @@ for itself.
 no list would draw, no `Archive` on a chat nothing was said in, and no menu at all on Main. A `Pin`
 that the app's book cannot hold is not a shut row — the menu does not read that book, for the reason
 above — but a refused write answered with `PIN_FULL_SUBTITLE` in a toast, and the mark stays off. A
-project session's rows stay in its sheet until its own menu follows; a room, a routine's run and Main
-draw none at all.
+project session's is `Pin` (or `Unpin`), `Resolve` (or `Reopen`) | `Discard`, `Delete`: `Resolve` and
+`Discard` are offered only while the session is not discarded, since a discarded session has nothing
+left to resolve and nothing left to discard, and its `Discard` and `Delete` ask the host to close the
+session's work in the words the sheet asked them in, each with its own confirmation. A room, a
+routine's run and Main draw none at all.
 
 **What it does not decide.** A code session's line keeps its own words — its repositories — and takes
 no live word from the thread: its bar names what the session works in (G4), and the repositories become

@@ -9,7 +9,16 @@ import {
   useState,
 } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { ArchiveIcon, ArchiveRestoreIcon, PinIcon, PinOffIcon, Trash2Icon } from "lucide-react"
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  ArchiveXIcon,
+  CheckIcon,
+  PinIcon,
+  PinOffIcon,
+  RotateCcwIcon,
+  Trash2Icon,
+} from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 
 import {
@@ -104,6 +113,7 @@ import {
   NEW_CHAT_TITLE,
   setActiveProfile,
   updateConversation,
+  type Profile,
 } from "@/lib/db"
 import { compactionMarks } from "@/lib/compactions"
 import { serverConfig } from "@/lib/connection"
@@ -130,6 +140,7 @@ import {
   planApprovalMessage,
   projectRepos,
   prChecksPending,
+  closeSessionWork,
   refreshLibrary,
   refreshPrs,
   refreshWorkspace,
@@ -369,8 +380,8 @@ export function ChatPage(props: ChatPageProps) {
 }
 
 /**
- * A chat's own actions, behind the `…` its bar trails after the context ring (ADR 0196, G7): the marks
- * a chat can wear, then the one action that ends it.
+ * The pin a conversation's `…` offers, or nothing where `pinSwitchOf` offers none — a chat's, a
+ * session's: one rule, read the same way in both menus.
  *
  * `Pin` is offered exactly where `pinSwitchOf` offers a switch — not on Main, and not on an archived
  * chat, whose mark no list would draw — and the press is the writer's (`setPinned`): the app's cap is
@@ -378,10 +389,34 @@ export function ChatPage(props: ChatPageProps) {
  * every bar, and a menu that never unmounts cannot afford what a sheet could. So a full book is not a
  * shut row but a refused write, answered with the app's own sentence for it (`PIN_FULL_SUBTITLE`),
  * and the pin stays off.
+ */
+function pinItem(chat: Conversation): BarMenuItem | undefined {
+  // The cap is passed as unread on purpose: only `offered` is asked of it, which is the chat's own
+  // marks, and the writer holds the cap (ADR 0196).
+  const pin = pinSwitchOf(chat, undefined)
+  if (!pin.offered) return undefined
+  return {
+    id: "pin",
+    label: pin.checked ? "Unpin" : "Pin",
+    icon: pin.checked ? PinOffIcon : PinIcon,
+    onSelect: () => {
+      void setPinned(chat.id, !pin.checked).then((written) => {
+        // A refused pin is a sentence about the app's book, not about this chat: the write answered
+        // that it made nothing, and the mark stays off.
+        if (!written) tell.error(PIN_FULL_SUBTITLE)
+      })
+    },
+  }
+}
+
+/**
+ * A chat's own actions, behind the `…` its bar trails after the context ring (ADR 0196, G7): the marks
+ * a chat can wear, then the one action that ends it.
  *
- * `Archive` keeps the latch and the step back the sheet gave it: one press is one write and one step,
- * and a row that was never put away is no way out of the conversation. `Delete` asks first, in the
- * same words the sheet asked, and its confirmation travels with the item that opened it.
+ * `Pin` is `pinItem`'s. `Archive` keeps the latch and the step back the sheet gave it: one press is one
+ * write and one step, and a row that was never put away is no way out of the conversation. `Delete`
+ * asks first, in the same words the sheet asked, and its confirmation travels with the item that
+ * opened it.
  */
 function ChatMenu({
   chat,
@@ -397,24 +432,9 @@ function ChatMenu({
   const [deleting, setDeleting] = useState(false)
   /** Whether this menu's Archive has been pressed while its write is out. */
   const pressed = useRef(false)
-  // The cap is passed as unread on purpose: only `offered` is asked of it, which is the chat's own
-  // marks, and the writer holds the cap (ADR 0196).
-  const pin = pinSwitchOf(chat, undefined)
   const marks: BarMenuItem[] = []
-  if (pin.offered) {
-    marks.push({
-      id: "pin",
-      label: pin.checked ? "Unpin" : "Pin",
-      icon: pin.checked ? PinOffIcon : PinIcon,
-      onSelect: () => {
-        void setPinned(chat.id, !pin.checked).then((written) => {
-          // A refused pin is a sentence about the app's book, not about this chat: the write answered
-          // that it made nothing, and the mark stays off.
-          if (!written) tell.error(PIN_FULL_SUBTITLE)
-        })
-      },
-    })
-  }
+  const pin = pinItem(chat)
+  if (pin) marks.push(pin)
   if (mayArchive(chat)) {
     marks.push({
       id: "archive",
@@ -468,6 +488,112 @@ function ChatMenu({
           stopMessage(chat.id)
           await deleteConversation(chat.id)
           onDeleted()
+        }}
+      />
+    </>
+  )
+}
+
+/** The words a session's delete and its discard ask in: what the host does to its work (ADR 0080). */
+const CLOSE_WORDS =
+  "Its run stops and the host closes the session's work now: its worktrees are removed, unless one has uncommitted or unpushed changes, and its pull request is closed and its branch deleted on GitHub."
+
+/**
+ * Ends a session at the tap, the way the Edit sheet ended it: this device stops the turn, and the host
+ * closes the session's work behind it (ADR 0080) — the close reports a kept worktree or a refusal when
+ * it ends, so nothing here waits on it.
+ */
+function closeSession(chat: Conversation, profile: Profile) {
+  stopMessage(chat.id)
+  void closeSessionWork(chat, profile).catch(quietly("Closing a session"))
+}
+
+/**
+ * A code session's own actions, behind the `…` its bar trails after the context ring (ADR 0196, G7):
+ * the mark it can wear and the state a reader sets on it, then the two ways it ends.
+ *
+ * `Pin` is `pinItem`'s, read exactly as a chat's. `Resolve` flips this device's `resolvedAt` on the row
+ * — and `Reopen` clears it — which is the write the Edit sheet made. `Resolve` and `Discard` are
+ * offered only while the session is not discarded: a discarded session is already put away, so there
+ * is nothing left to resolve and nothing left to discard. `Discard` and `Delete` each ask first, in
+ * the words the sheet asked them in, and the question travels with the item that opened it: the work
+ * is closed on the host and the row is marked discarded or taken away, then the screen leaves the way
+ * it left for the sheet.
+ */
+function SessionMenu({
+  chat,
+  profile,
+  onDeleted,
+}: {
+  chat: Conversation
+  /** The bot the session works as: the host that closes its work. */
+  profile: Profile
+  /** Where to go once the session is gone — Code's list, as the sheet's delete went. */
+  onDeleted: () => void
+}) {
+  const [deleting, setDeleting] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
+  const marks: BarMenuItem[] = []
+  const pin = pinItem(chat)
+  if (pin) marks.push(pin)
+  if (!chat.discardedAt) {
+    marks.push({
+      id: "resolve",
+      label: chat.resolvedAt ? "Reopen" : "Resolve",
+      icon: chat.resolvedAt ? RotateCcwIcon : CheckIcon,
+      onSelect: () => {
+        void updateConversation(chat.id, {
+          resolvedAt: chat.resolvedAt ? undefined : Date.now(),
+        }).catch(quietly("Resolving a session"))
+      },
+    })
+  }
+  const danger: BarMenuItem[] = [
+    {
+      id: "delete",
+      label: "Delete",
+      icon: Trash2Icon,
+      destructive: true,
+      onSelect: () => setDeleting(true),
+    },
+  ]
+  if (!chat.discardedAt) {
+    danger.unshift({
+      id: "discard",
+      label: "Discard",
+      icon: ArchiveXIcon,
+      destructive: true,
+      onSelect: () => setDiscarding(true),
+    })
+  }
+  return (
+    <>
+      <BarMenu label="Session options" marks={marks} danger={danger} />
+      <ConfirmDestructive
+        open={deleting}
+        onOpenChange={setDeleting}
+        title="Delete this session?"
+        description={
+          CLOSE_WORDS + " It's removed from the app; Hermes keeps its own copy of the session."
+        }
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          // The row goes now, not when the host has finished: it is already closed, and the close
+          // reports a kept worktree or a refusal when it ends (ADR 0080).
+          closeSession(chat, profile)
+          await deleteConversation(chat.id)
+          onDeleted()
+        }}
+      />
+      <ConfirmDestructive
+        open={discarding}
+        onOpenChange={setDiscarding}
+        title="Discard this session?"
+        description={CLOSE_WORDS + " The session moves to Discarded meanwhile."}
+        confirmLabel="Discard"
+        onConfirm={async () => {
+          closeSession(chat, profile)
+          await updateConversation(chat.id, { discardedAt: Date.now() })
         }}
       />
     </>
@@ -570,9 +696,9 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     onOpenUsage: () => setUsageOpen(true),
     onEdit: () => setSettingsOpen(true),
   })
-  // A chat's bar trails its context ring and then its `…` (ADR 0196, G7). Main keeps its way to the
-  // bot's side chats and no menu at all; a session's rows stay in its sheet until its own step, since
-  // only a chat's actions have moved here.
+  // A chat's and a session's bar trails its context ring and then its `…` (ADR 0196, G7): a chat's
+  // Pin, Archive and Delete, a session's Pin, Resolve, Discard and Delete. Main keeps its way to the
+  // bot's side chats and no menu at all.
   const actions =
     chat && bot && bot.baseUrl.trim() ? (
       main ? (
@@ -580,9 +706,13 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
       ) : (
         <>
           <ContextRing usage={usage} onClick={() => setUsageOpen(true)} />
-          {editable && !chat.main && !session && (
-            <ChatMenu chat={chat} onDeleted={() => root("/")} onArchived={lead.stepBack} />
-          )}
+          {editable &&
+            !chat.main &&
+            (session ? (
+              <SessionMenu chat={session} profile={bot} onDeleted={() => up("/code")} />
+            ) : (
+              <ChatMenu chat={chat} onDeleted={() => root("/")} onArchived={lead.stepBack} />
+            ))}
         </>
       )
     ) : undefined
@@ -640,14 +770,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
               onOpenChange={setSettingsOpen}
               onDeleted={() => (session ? up("/code") : root("/"))}
               onArchived={lead.stepBack}
-              code={
-                session
-                  ? {
-                      profile: bot,
-                      repos: sessionRepos.map((repo) => repo.name),
-                    }
-                  : undefined
-              }
+              code={session ? { repos: sessionRepos.map((repo) => repo.name) } : undefined}
             />
           )}
           {!main && (
@@ -932,7 +1055,10 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     )
   // What this chat runs next: its own pick while the composer's picker is on, else the model
   // Hermes runs. The switch is read where that answer is given, so this screen hands over no pick.
-  const { usage, provider, providerUsage, notice, noticeDismissed } = useChatUsage(conversation, profile)
+  const { usage, provider, providerUsage, notice, noticeDismissed } = useChatUsage(
+    conversation,
+    profile,
+  )
   const profileId = profile?.id
 
   // The plugin holds a session's mode and pending plan; an empty session never catches up below.
@@ -1206,17 +1332,24 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     onEdit: () => setSettingsOpen(true),
   })
   // Every chat opens its sheet from the title, and its bar trails the ring and then its `…` (ADR
-  // 0196, G7). A session's bar keeps the ring alone at this step, and Main keeps its way to the
-  // bot's side chats with no menu at all.
+  // 0196, G7): a chat's Pin, Archive and Delete, a session's Pin, Resolve, Discard and Delete. Main
+  // keeps its way to the bot's side chats with no menu at all, and a session whose bot this device
+  // cannot name keeps no actions, as it did when they stood in its sheet.
   const actions = conversation ? (
     main ? (
       bar.actions
     ) : (
       <>
         {configured && <ContextRing usage={usage} onClick={() => setUsageOpen(true)} />}
-        {editable && !conversation.main && !session && (
-          <ChatMenu chat={conversation} onDeleted={() => root("/")} onArchived={lead.stepBack} />
-        )}
+        {editable &&
+          !conversation.main &&
+          (session ? (
+            profile && (
+              <SessionMenu chat={session} profile={profile} onDeleted={() => up("/code")} />
+            )
+          ) : (
+            <ChatMenu chat={conversation} onDeleted={() => root("/")} onArchived={lead.stepBack} />
+          ))}
       </>
     )
   ) : undefined
@@ -1246,7 +1379,9 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
       <ChatHeader
         title={bar.title}
         onTitlePress={bar.onTitlePress}
-        subtitle={line ? <BarLineNode line={line} seed={threadLine?.seed ?? id ?? ""} /> : undefined}
+        subtitle={
+          line ? <BarLineNode line={line} seed={threadLine?.seed ?? id ?? ""} /> : undefined
+        }
         // A chat whose bot this device has not read yet keeps the app's default face, which is what
         // `Bot` drew for an id it held none for. A bar with a list beside it draws no picture.
         head={lead.besideList || beside ? undefined : { botId: profile?.botId ?? DEFAULT_BOT_ID }}
@@ -1511,14 +1646,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
           onOpenChange={setSettingsOpen}
           onDeleted={() => (session ? up("/code") : root("/"))}
           onArchived={lead.stepBack}
-          code={
-            session && profile
-              ? {
-                  profile,
-                  repos: sessionRepos.map((repo) => repo.name),
-                }
-              : undefined
-          }
+          code={session && profile ? { repos: sessionRepos.map((repo) => repo.name) } : undefined}
         />
       )}
       {session && (
