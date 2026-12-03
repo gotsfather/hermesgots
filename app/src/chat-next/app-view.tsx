@@ -51,7 +51,7 @@ import { compactionMarks } from "@/lib/compactions"
 import { clarifyWire, questionAt, questionsIn } from "@/lib/clarify"
 import { db, type ApprovalChoice, type ClarifyQuestion, type Message } from "@/lib/db"
 import type { DelegatedAgent } from "@/lib/hermes"
-import { describeActivity } from "@/lib/format"
+import { replyActivity } from "@/lib/format"
 import { COLUMN, COMPOSER_SLOT, REPLY_EDGE, THREAD_GUTTER } from "@/lib/layout"
 import { modelChanges } from "@/lib/model-changes"
 import { useDraws } from "@/lib/openui-draws"
@@ -266,7 +266,7 @@ export function AppThreadView({
     () =>
       threadLineOf({
         running,
-        ...(holds && last ? { reply: replyFacts(last, describeActivity(last)) } : {}),
+        ...(holds && last ? { reply: replyFacts(last, replyActivity(last)) } : {}),
       }),
     [running, holds, last],
   )

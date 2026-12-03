@@ -36,7 +36,7 @@ import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { usePluginFeature } from "@/lib/features"
-import { APPROVAL_WAITING, MONTHS } from "@/lib/format"
+import { MONTHS, WAITING_FOR_APPROVAL } from "@/lib/format"
 import {
   readTakeDay,
   readTakeHeader,
@@ -534,9 +534,9 @@ const cardStatus: Record<TakeAct["kind"], (act: TakeAct) => string> = {
   mission: (act) => {
     if (act.mission) return "Research started"
     if (act.dismissed) return "Dismissed"
-    // The same wait the rest of the app names, in its compact form: a card has a line, not a
-    // sentence, and this is exactly the approval the thread would be waiting on.
-    return APPROVAL_WAITING
+    // The same wait the rest of the app names, worded once: this card is waiting on exactly the
+    // approval the thread would be waiting on, so it cannot say it another way.
+    return WAITING_FOR_APPROVAL
   },
   // A bot to-do's tap makes a session that does the work, and the card follows it: the host derives
   // one word on every read — working, waiting, done or stopped — and the card draws that word in

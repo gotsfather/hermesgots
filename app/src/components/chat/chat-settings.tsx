@@ -150,6 +150,10 @@ export function ChatSettings({
   // deleted from any surface (ADR 0182), so the sheet opens with none of those on it. Its mute stays — what a
   // reader says about Main's notifications is still theirs.
   const main = Boolean(chat.main)
+  // The two surfaces whose bar trails no `…`, so this sheet keeps their marks and their delete:
+  // a room and a routine's run keep their pin and archive here, and a run its delete as well.
+  const keepsOwnMarks = room || run
+  const keepsOwnDelete = run
   // A room's writes are its Host's, and a control that can only come back refused is worse than none.
   const canWrite = usePluginFeatureOn(answerer, "rooms_write")
   const roomHost = room && canWrite && answerer ? answerer : undefined
@@ -286,10 +290,10 @@ export function ChatSettings({
                   the sheet and shut with it: a conversation screen would otherwise read every room's
                   row and its Host's log for a count nobody asked for. A chat and a session draw none
                   — their pin is the bar's `…`, and a bar could not afford that read (ADR 0196). */}
-              {open && !code && (room || run) && <PinRow chat={chat} />}
+              {open && !code && keepsOwnMarks && <PinRow chat={chat} />}
             </Group>
             <div className="flex flex-col gap-2">
-              {!code && (room || run) && mayArchive(chat) && (
+              {!code && keepsOwnMarks && mayArchive(chat) && (
                 <Button
                   type="button"
                   variant="outline"
@@ -336,7 +340,7 @@ export function ChatSettings({
                   Disband room
                 </DestructiveButton>
               )}
-              {!room && !main && run && (
+              {!main && keepsOwnDelete && (
                 <DestructiveButton onClick={() => setDeleting(true)}>Delete chat</DestructiveButton>
               )}
             </div>
@@ -355,7 +359,7 @@ export function ChatSettings({
         />
       )}
 
-      {run && (
+      {keepsOwnDelete && (
         <ConfirmDestructive
           open={deleting}
           onOpenChange={setDeleting}

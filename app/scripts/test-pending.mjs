@@ -6,7 +6,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { EMPTY_TEXT, ROW_LABEL, pausedQueue, rowLine } from "../src/lib/pending.ts"
+import { HOST_UNREACHABLE } from "../src/lib/away.ts"
+import { EMPTY_TEXT, ROW_LABEL, STALE_NOTE, pausedQueue, rowLine } from "../src/lib/pending.ts"
 
 const held = {
   items: [
@@ -61,4 +62,11 @@ test("a row shows its message on one line, or says it has none", () => {
   assert.equal(rowLine(""), EMPTY_TEXT)
   assert.equal(rowLine("   \n "), EMPTY_TEXT)
   assert.ok(rowLine("a".repeat(500)).length <= 200, "a long message is cut to the row's line")
+})
+
+test("a host the queue can't be cleared from is named the way every screen names it", () => {
+  assert.ok(
+    STALE_NOTE.startsWith(HOST_UNREACHABLE),
+    `the paused card repeats the app's one host-away sentence, said ${JSON.stringify(STALE_NOTE)}`,
+  )
 })

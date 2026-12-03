@@ -582,8 +582,8 @@ await flow(
     pass("the preview screen: a canvas that asks for three libraries fetches each chunk once")
 
     // How tight the head is under its title, which only a browser can measure: the line's own top
-    // against the words' bottom, in this head and in the code session's — the same row, drawn
-    // centered for a session, with no control around its title.
+    // against the words' bottom, in this head and in the code session's — the same row, read from the
+    // left as every screen reads it.
     const headGap = () =>
       page.evaluate(() => {
         const title = document.querySelector('[data-slot="header-title"]')

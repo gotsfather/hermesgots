@@ -39,7 +39,7 @@ import { EmptyPane } from "@/components/empty-pane"
 import { Gated } from "@/components/gated"
 import { Refusal } from "@/components/banner"
 import { CanvasPointsProvider, type CanvasPoints } from "@/components/chat/canvas-points"
-import { BarMenu, type BarMenuItem } from "@/components/chat/bar-menu"
+import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { useChatSurface } from "@/components/chat/chat-actions"
 import { BotPicker } from "@/components/chat/bot-picker"
@@ -54,6 +54,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { failed, type RefusalHold } from "@/lib/refusal"
 import { GalleryUpdateBanner } from "@/components/canvas-update"
+import { quietly } from "@/lib/report"
 import { useRefusal, useSaidRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { awayLine } from "@/lib/away"
@@ -1249,25 +1250,8 @@ export function CanvasEdit() {
    * answered it: the record the host returns is what redraws, and a refused write leaves the mark
    * where the record holds it. The menu closes on the press, so nothing here holds a row busy.
    */
-  const mark = (changes: CanvasChanges) => void update(changes).catch(() => undefined)
-  // The canvas's own actions, in the menu component's one order: the two marks it can wear, then the
-  // act that ends it. The page head holds no menu (G9, Q2), so this screen is where they live.
-  const marks: BarMenuItem[] = canvas
-    ? [
-        {
-          id: "pin",
-          label: canvas.pinned ? "Unpin" : "Pin",
-          icon: canvas.pinned ? PinOffIcon : PinIcon,
-          onSelect: () => mark({ pinned: !canvas.pinned }),
-        },
-        {
-          id: "archive",
-          label: canvas.archived ? "Unarchive" : "Archive",
-          icon: canvas.archived ? ArchiveRestoreIcon : ArchiveIcon,
-          onSelect: () => mark({ archived: !canvas.archived }),
-        },
-      ]
-    : []
+  const mark = (changes: CanvasChanges) =>
+    void update(changes).catch(quietly("Marking a canvas"))
   // The first version is what makes there be a page at all, so it is also what the corners follow.
   const versioned = hasVersion(canvas)
   /**
@@ -1339,14 +1323,27 @@ export function CanvasEdit() {
             {canvas ? (
               <BarMenu
                 label="Canvas options"
-                marks={marks}
+                // The two marks it can wear, then the act that ends it: the menu's one order (G7, G9).
+                marks={[
+                  {
+                    id: "pin",
+                    label: canvas.pinned ? "Unpin" : "Pin",
+                    icon: canvas.pinned ? PinOffIcon : PinIcon,
+                    onSelect: () => mark({ pinned: !canvas.pinned }),
+                  },
+                  {
+                    id: "archive",
+                    label: canvas.archived ? "Unarchive" : "Archive",
+                    icon: canvas.archived ? ArchiveRestoreIcon : ArchiveIcon,
+                    onSelect: () => mark({ archived: !canvas.archived }),
+                  },
+                ]}
                 danger={[
                   {
                     id: "delete",
                     label: "Delete",
                     icon: Trash2Icon,
-                    destructive: true,
-                    onSelect: () => setDeleting(true),
+                            onSelect: () => setDeleting(true),
                   },
                 ]}
               />

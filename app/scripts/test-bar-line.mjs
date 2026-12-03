@@ -6,7 +6,13 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { barLine } from "../src/lib/bar-line.ts"
-import { THINKING_ACTIVITY, WAITING_FOR_APPROVAL, WRITING_ACTIVITY } from "../src/lib/format.ts"
+import {
+  THINKING_ACTIVITY,
+  WAITING_FOR_APPROVAL,
+  WRITING_ACTIVITY,
+  describeActivity,
+  replyActivity,
+} from "../src/lib/format.ts"
 
 /** A thread's decided line, as the thread hands it over. */
 const line = (text, count = "none") => ({
@@ -40,6 +46,23 @@ test("a line that says only a count has no words, so it falls through to the res
 
 test("a wait stands as written: the two activity lines are the only ones that rotate", () => {
   assert.deepEqual(at({ thread: line(WAITING_FOR_APPROVAL) }), { words: WAITING_FOR_APPROVAL })
+})
+
+test("a pending approval is worded once, whichever screen's rule words the line", () => {
+  // The thread's own line is decided from `describeActivity` on one screen and `replyActivity` on
+  // the other; a pending approval must read the same on both, and as the reply's foot words it.
+  const pending = {
+    role: "assistant",
+    status: "streaming",
+    content: "",
+    approval: { runId: "r-1", description: "Read parse.ts", choices: ["once"], requestedAt: 1 },
+  }
+  assert.equal(replyActivity(pending), WAITING_FOR_APPROVAL)
+  assert.equal(
+    describeActivity(pending),
+    WAITING_FOR_APPROVAL,
+    "one pending approval cannot be a sentence on one screen and a fragment on the other",
+  )
 })
 
 test("presence is the line when nothing is live, and nothing at all when none answers", () => {

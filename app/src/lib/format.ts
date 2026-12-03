@@ -88,9 +88,6 @@ export const WAITING_FOR_ANSWER = "Waiting for your answer"
 /** What the status line says while the run waits on an approval, in the same place as the answer's. */
 export const WAITING_FOR_APPROVAL = "Waiting for your approval…"
 
-/** The compact form of the same wait, for a row or a card that has a line, not a sentence. */
-export const APPROVAL_WAITING = "Waiting for approval"
-
 /** What a send is turned down with while the run is held on a prompt. */
 export const WAITING_ON_ANSWER = "The bot is waiting on your answer"
 
@@ -116,14 +113,13 @@ export const LOADING_ACTIVITY = "Loading the thread…"
  */
 export function replyActivity(message: Message) {
   if (message.status !== "streaming") return undefined
-  if (message.approval && !message.approval.resolved) return WAITING_FOR_APPROVAL
   return describeActivity(message)
 }
 
 /** One line saying what the bot is doing right now. */
 export function describeActivity(message: Message) {
   if (message.clarify && !message.clarify.resolved) return WAITING_FOR_ANSWER
-  if (message.approval && !message.approval.resolved) return APPROVAL_WAITING
+  if (message.approval && !message.approval.resolved) return WAITING_FOR_APPROVAL
   const tool = message.tools?.findLast((t) => t.status === "running")
   if (tool) return `${activityOf(tool)}…`
   if (message.statusText) return message.statusText

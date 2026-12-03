@@ -141,6 +141,7 @@ import {
   projectRepos,
   prChecksPending,
   closeSessionWork,
+  CLOSE_WORDS,
   refreshLibrary,
   refreshPrs,
   refreshWorkspace,
@@ -473,7 +474,6 @@ function ChatMenu({
             id: "delete",
             label: "Delete",
             icon: Trash2Icon,
-            destructive: true,
             onSelect: () => setDeleting(true),
           },
         ]}
@@ -493,10 +493,6 @@ function ChatMenu({
     </>
   )
 }
-
-/** The words a session's delete and its discard ask in: what the host does to its work (ADR 0080). */
-const CLOSE_WORDS =
-  "Its run stops and the host closes the session's work now: its worktrees are removed, unless one has uncommitted or unpushed changes, and its pull request is closed and its branch deleted on GitHub."
 
 /**
  * Ends a session at the tap, the way the Edit sheet ended it: this device stops the turn, and the host
@@ -553,7 +549,6 @@ function SessionMenu({
       id: "delete",
       label: "Delete",
       icon: Trash2Icon,
-      destructive: true,
       onSelect: () => setDeleting(true),
     },
   ]
@@ -562,7 +557,6 @@ function SessionMenu({
       id: "discard",
       label: "Discard",
       icon: ArchiveXIcon,
-      destructive: true,
       onSelect: () => setDiscarding(true),
     })
   }
@@ -768,8 +762,6 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
               chat={chat}
               open={settingsOpen}
               onOpenChange={setSettingsOpen}
-              onDeleted={() => (session ? up("/code") : root("/"))}
-              onArchived={lead.stepBack}
               code={session ? { repos: sessionRepos.map((repo) => repo.name) } : undefined}
             />
           )}
@@ -1644,8 +1636,6 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
           chat={conversation}
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
-          onDeleted={() => (session ? up("/code") : root("/"))}
-          onArchived={lead.stepBack}
           code={session && profile ? { repos: sessionRepos.map((repo) => repo.name) } : undefined}
         />
       )}

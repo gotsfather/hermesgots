@@ -827,6 +827,29 @@ test("while the turn waits on the user, the working line says so beside the spin
   })
 })
 
+test("a pending approval words the bar as the reply's foot words it", async () => {
+  host()
+  const id = "page-waiting"
+  const messages = turn({
+    id,
+    approval: {
+      runId: "run-1",
+      description: "Read parse.ts",
+      choices: ["once", "deny"],
+      requestedAt: 1_500,
+    },
+  })
+  await screen(undefined, messages, async () => {
+    await stream(id)
+    assert.equal(statusWords(), "Waiting for your approval…", "the foot words the wait whole")
+    assert.equal(
+      find('[data-slot="bar-word"]')?.textContent ?? "",
+      statusWords(),
+      "and the bar over the thread says the same",
+    )
+  })
+})
+
 test("a coding session's thread draws the same row, in place, as the same reply in a chat", async () => {
   host()
   const reply = {

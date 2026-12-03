@@ -7,10 +7,11 @@
  * group under a rule. That is the whole point: five screens offer five different sets of the same
  * actions, and a reader who learns the order on one reads the next without looking.
  *
- * Each row is the app's own `DropdownMenuItem` at the app's 44px floor, and a row that ends something
- * wears `variant="destructive"` — the app's one way of saying a press cannot be taken back. The
- * control is `HeaderMenu`, so the trigger, Escape and a press outside close it the way every other
- * menu in the app does.
+ * Each row is the app's own `DropdownMenuItem` at the app's 44px floor, and the group that ends
+ * things wears `variant="destructive"` — the app's one way of saying a press cannot be taken back.
+ * The group is the rule and a row does not carry its own ink: an item is one action, and what it
+ * ends is what the group it stands in says. The control is `HeaderMenu`, so the trigger, Escape and
+ * a press outside close it the way every other menu in the app does.
  *
  * What a press writes is the caller's: a menu is what the screen offers, and the record belongs to
  * the screen that knows it.
@@ -30,8 +31,6 @@ export interface BarMenuItem {
   label: string
   icon: LucideIcon
   onSelect: () => void
-  /** Whether the press ends something. A destructive row wears the app's destructive ink. */
-  destructive?: boolean
 }
 
 function Rows({
@@ -48,7 +47,7 @@ function Rows({
       <DropdownMenuItem
         key={item.id}
         data-bar-menu-item={item.id}
-        variant={danger || item.destructive ? "destructive" : "default"}
+        variant={danger ? "destructive" : "default"}
         className="min-h-11"
         onClick={item.onSelect}
       >

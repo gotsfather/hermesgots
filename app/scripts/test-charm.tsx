@@ -484,7 +484,7 @@ test("the cross puts the proposal down and the card says so", async () => {
   })
   await seedHost(host.name)
   await mount(screen("/charm?day=2026-11-27"), async () => {
-    await until(async () => text().includes("Waiting for approval"), "the waiting card")
+    await until(async () => text().includes("Waiting for your approval…"), "the waiting card")
     await click(find('[aria-label="Dismiss it"]') as HTMLButtonElement)
     await until(async () => text().includes("Dismissed"), "the card's own answer")
     assert.deepEqual(host.taps, [{ id: "r1", do: "dismiss" }], "the cross is its own answer")
