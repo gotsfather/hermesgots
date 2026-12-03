@@ -18,9 +18,7 @@ export interface DocStore {
 
 /**
  * The six names the store serves, and only those: `vault`, `bots`, `prompts`, `settings`, `reads`
- * and `shares`. A name absent from this allowlist — anything a client invents — is refused, never read. A
- * name added here is one the request check already knows, and the sync function serves it like every
- * other.
+ * and `shares`. A name absent from this allowlist — anything a client invents — is refused, never read.
  */
 const DOCUMENTS = ["vault", "bots", "prompts", "settings", "reads", "shares"] as const
 
