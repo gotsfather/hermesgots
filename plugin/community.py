@@ -3,8 +3,8 @@
 ``post_api_request`` sees every model call with its own usage, so the hook adds it to a counter
 for the call's UTC day, model and the mode of the session it belongs to (a project session's Accept
 edits, Auto or Plan, else ``chat``), and its tokens to a counter for the day, provider and model —
-but for a custom endpoint, which is a person's own address and no provider, so it adds to no
-provider's count. Only the numbers are kept: no prompt, text,
+where a custom endpoint counts under the provider its model id names, since its own name is a
+person's address and no provider at all. Only the numbers are kept: no prompt, text,
 session id or path. They stay on the host until the account joins the leaderboard in the app,
 which the registry answers on each check-in; then the last 35 days are sent to Gots, which adds
 them to the account's GitHub username.
@@ -25,20 +25,32 @@ from .store import connect, db_path
 logger = logging.getLogger(__name__)
 
 KEEP_DAYS = 35
-# A custom endpoint is a person's own address, not a provider, so its id's first segment names
-# nobody the board could count under.
+# A custom endpoint is a person's own address, not a provider, so its name never reaches the board:
+# its calls count under the provider its model id names, if it names one.
 CUSTOM_ENDPOINT = "custom"
 KINDS = ("input", "output", "cache_write", "cache_read")
 # What the site names them: camel case, as its JSON does elsewhere.
 WIRE = {"input": "input", "output": "output", "cache_write": "cacheWrite", "cache_read": "cacheRead"}
 
 
-def _provider(value: Any) -> str:
+def _served_through(model: str) -> str:
+    """The provider a model id names: ``litellm/opencode-go/deepseek-v4-1-flash`` goes through
+    ``opencode-go``, which is the last segment before the model itself. An id with no path names
+    nobody, and that is a custom endpoint's own address. The board still checks the name against
+    its own catalogue before it draws anything, so an unknown word is dropped there."""
+    segments = [segment for segment in model.strip().lower().split("/") if segment]
+    return segments[-2][:48] if len(segments) > 1 else CUSTOM_ENDPOINT
+
+
+def _provider(value: Any, model: str) -> str:
     """The provider as the board names it: Hermes's slug, without a custom endpoint's own name
-    (``custom:acme`` is ``custom``), so nothing a person named reaches the board."""
+    (``custom:acme`` is ``custom``, or the provider its model id names), so nothing a person named
+    reaches the board."""
     if not isinstance(value, str):
         return "unknown"
     name = value.strip().lower().split(":", 1)[0]
+    if name == CUSTOM_ENDPOINT:
+        return _served_through(model)
     return name[:48] or "unknown"
 
 
@@ -83,7 +95,7 @@ def _record(kwargs: Dict[str, Any]) -> None:
 
     home = Path(get_hermes_home())
     path = db_path(home)
-    provider = _provider(kwargs.get("provider"))
+    provider = _provider(kwargs.get("provider"), model)
     mode = "chat"
     if isinstance(session_id, str) and session_id:
         found = sessions.record_for(path, home, session_id)
@@ -118,8 +130,8 @@ def _record(kwargs: Dict[str, Any]) -> None:
 
 def payload(home: Path) -> Dict[str, Any]:
     """``{ days: { "2026-10-15": { model: { mode: { input, output, cacheWrite, cacheRead, calls } } } },
-    providers: { "2026-10-15": { provider: { model: tokens } } } }`` — a custom endpoint names no
-    provider, so a row an older build wrote for one is left out."""
+    providers: { "2026-10-15": { provider: { model: tokens } } } }`` — a custom endpoint's own name is
+    never a provider, so a row keyed by one, from a build before it read the model id, is left out."""
     path = db_path(home)
     if not path.exists():
         return {"days": {}, "providers": {}}
