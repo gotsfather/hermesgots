@@ -82,7 +82,7 @@ screen at once. And once the sheet is what its name says — a chat's name and i
 have no home but the bar. A menu is then the one place they can stand in an order no screen invents
 for itself.
 
-**What each screen's menu holds, at this step.** A chat's is `Pin` (or `Unpin`), `Archive` (or
+**What each screen's menu holds.** A chat's is `Pin` (or `Unpin`), `Archive` (or
 `Unarchive`) | `Delete`, each only where the screen offers it: no `Pin` on an archived chat, whose mark
 no list would draw, no `Archive` on a chat nothing was said in, and no menu at all on Main. A `Pin`
 that the app's book cannot hold is not a shut row — the menu does not read that book, for the reason
