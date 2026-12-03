@@ -52,13 +52,32 @@ test("two devices' records merge at the later clock, record by record", () => {
     "p2",
     "this device's later start is the account's",
   )
+  // An equal clock settles on one record, and it is the same record on every device: the greater
+  // value wins, so the device holding the other set adopts the winner rather than the two keeping
+  // different answers forever.
+  const repos = reposRecordKey("bot-a", "p1")
   assert.deepEqual(
-    merged[reposRecordKey("bot-a", "p1")].value.paths,
+    merged[repos].value.paths,
     ["/a"],
-    "and an equal clock keeps the document's set, so both devices read one answer",
+    "an equal clock keeps the document's set, because that value sorts above this device's",
   )
-  assert.deepEqual(pull, [], "nothing comes down over a record this device already holds as new")
-  assert.equal(changed, true, "and the merged document is one to write back")
+  assert.deepEqual(
+    pull.map(([id]) => id),
+    [repos],
+    "and the device holding the losing set pulls the winner",
+  )
+
+  const swapped = mergeDocs(
+    { [repos]: { at: 20, value: { paths: ["/a", "/b"] } } },
+    { [repos]: { at: 20, value: { paths: ["/a"] } } },
+  )
+  assert.deepEqual(
+    swapped.merged[repos].value.paths,
+    ["/a"],
+    "the two devices settle on the same set whichever side holds it",
+  )
+  assert.deepEqual(swapped.pull, [], "and the device already holding it pulls nothing")
+
 })
 
 test("one bot's record does not disturb another's", () => {
