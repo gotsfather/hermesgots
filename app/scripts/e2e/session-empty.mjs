@@ -70,7 +70,16 @@ await flow(
       0,
       "no title before it starts",
     )
-    assert.equal(await page.locator("header img").count(), 0, "no bot in the header")
+    // The picture is drawn exactly where nothing stands beside the bar (G2): whether a list is on
+    // screen is read off the shell's own lane rather than guessed from a width.
+    const beside = (await page.locator('[data-slot="list-lane"]').count()) > 0
+    assert.equal(
+      await page.locator('[data-slot="chat-pane"] header [role="img"]').count(),
+      beside ? 0 : 1,
+      beside
+        ? "no bot in the session's own header while a list stands beside it"
+        : "the session's own header draws its bot where nothing stands beside it",
+    )
     const repos = page.locator('[aria-label="Repositories"]')
     assert.equal(await repos.count(), 1, "the session names its repositories as one list")
     const rows = repos.locator("li")
@@ -82,15 +91,20 @@ await flow(
       "and never says it starts a branch",
     )
     assert.equal(await repos.getByText("main", { exact: true }).count(), 0, "nor names a branch")
-    // The header names no chat: no title of its own in it, and no bot beside it. The usage ring in
-    // its corner says how much of the hour's allowance is left, which is not this chat's name.
-    const head = page.locator("header")
+    // The header names no chat: no title of its own in it. The bot's picture beside the title is the
+    // bar's own head, drawn wherever no list stands beside it (G2); the usage ring in its corner says
+    // how much of the hour's allowance is left, which is not this chat's name.
+    const head = page.locator('[data-slot="chat-pane"] header')
     assert.equal(
       (await head.locator('[data-slot="header-title"]').allInnerTexts()).join("").trim(),
       "",
       "the header names no chat's title",
     )
-    assert.equal(await head.locator("[role=img]").count(), 0, "and no bot stands in it")
+    assert.equal(
+      await head.locator("[role=img]").count(),
+      beside ? 0 : 1,
+      beside ? "and no bot stands in it beside a list" : "and the bar's own head is its only picture",
+    )
     await shot("session")
     pass("a session not started shows the bot, a greeting and its first line")
 
