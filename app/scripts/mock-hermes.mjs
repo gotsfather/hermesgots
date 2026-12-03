@@ -7011,7 +7011,16 @@ http
         )
           return json(res, 400, { error: { message: "repos must be a list of folder paths." } })
         // A first call's selection bounds the record; a later call is answered with the record it
-        // already has, so a repository left out never gets a tree.
+        // already has, so a repository left out never gets a tree. A chosen folder the project no
+        // longer has is refused, as the plugin refuses it, rather than dropped in silence.
+        const known = new Set(gitFolders.map((f) => f.path))
+        const gone = (repos ?? []).filter((path) => !known.has(path))
+        if (gone.length)
+          return json(res, 400, {
+            error: {
+              message: `${gone.map((path) => path.split("/").filter(Boolean).at(-1)).join(" and ")} is not a repository of this project.`,
+            },
+          })
         const chosen =
           repos === undefined ? gitFolders : gitFolders.filter((f) => repos.includes(f.path))
         if (!chosen.length)

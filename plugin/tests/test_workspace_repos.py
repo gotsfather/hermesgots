@@ -110,12 +110,19 @@ class WorkspaceReposTest(unittest.TestCase):
     def test_a_list_naming_no_repository_of_the_project_is_refused(self) -> None:
         with self.assertRaises(ValueError) as raised:
             self.ensure("gots-1", repos=[str(self.home / "elsewhere")])
-        self.assertIn(
-            "None of the chosen folders is a repository of this project.",
-            str(raised.exception),
-        )
+        self.assertIn("elsewhere is not a repository of this project.", str(raised.exception))
         self.assertIsNone(sessions.read(self.db, "gots-1"))
         self.assertEqual(self.made, [], "nothing was made for a refused choice")
+
+    def test_a_repository_taken_out_before_the_send_is_refused_not_dropped(self) -> None:
+        # The plan's risk: a repository removed from the project between the pick and the send must
+        # leave the message unsent with the host's words, not start the session in what is left.
+        self.project.folders = [self.primary, self.app]
+        with self.assertRaises(ValueError) as raised:
+            self.ensure("gots-1", repos=[self.app.path, self.docs.path])
+        self.assertIn("docs is not a repository of this project.", str(raised.exception))
+        self.assertIsNone(sessions.read(self.db, "gots-1"))
+        self.assertEqual(self.made, [])
 
     def test_an_empty_list_is_refused(self) -> None:
         with self.assertRaises(ValueError) as raised:

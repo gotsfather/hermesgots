@@ -435,8 +435,18 @@ def _fill_library_folder(path: Path, record: Dict[str, Any], project: Any) -> Di
 
 
 def _narrowed(roots: List[str], chosen: List[str]) -> List[str]:
-    """The project's git folders among ``chosen``, in the project's own order."""
-    kept = [root for root in roots if root in set(chosen)]
+    """The project's git folders among ``chosen``, in the project's own order.
+
+    A chosen folder the project no longer has is refused rather than dropped: a repository taken out
+    between the pick and the send would otherwise start a session in a subset nobody chose, where a
+    refusal leaves the message unsent and says which folder it was.
+    """
+    known = set(roots)
+    gone = [folder for folder in chosen if folder not in known]
+    if gone:
+        names = " and ".join(os.path.basename(folder.rstrip("/\\")) or folder for folder in gone)
+        raise ValueError(f"{names} is not a repository of this project.")
+    kept = [root for root in roots if root in known.intersection(chosen)]
     if not kept:
         raise ValueError("None of the chosen folders is a repository of this project.")
     return kept

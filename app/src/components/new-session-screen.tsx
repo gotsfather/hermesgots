@@ -143,9 +143,11 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   const selected = project && selection?.project === project ? selection.paths : wanted
   const pick = (next: Profile) => {
     setPicked(next.id)
-    // Two bots on one server share their projects, so the key stands across a switch between them;
-    // another server is another list, and the pill empties.
-    setChosenKey((key) => (key && projectHost(key) === connectionKey(next) ? key : null))
+    // Two bots on one server share their projects, so the key stands across a switch between them —
+    // whether the reader pressed it or the screen opened on it. Another server is another list: the
+    // screen falls back to that bot's own remembered project, and to nothing when it has none.
+    const current = chosenKey === undefined ? openingKey : chosenKey
+    setChosenKey(current && projectHost(current) === connectionKey(next) ? current : undefined)
     void setActiveProfile(next.id).catch(quietly("Choosing a bot"))
   }
   const toggle = (path: string) => {

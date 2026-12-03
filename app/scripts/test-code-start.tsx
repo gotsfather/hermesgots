@@ -348,3 +348,53 @@ test("a second send while the session is being made makes no second one", async 
     db.conversations.add = add
   }
 })
+
+test("a bot switch keeps the project the screen opened on, and follows the new bot's memory", async () => {
+  // Two bots on one host share their projects, so a switch between them keeps the pick — whether the
+  // reader pressed it or the screen opened on it. A bot on another host is another list: the screen
+  // falls back to that bot's own remembered project, and to nothing when it has none.
+  const alpha = botProfile("same-host", { id: "bot-a", botId: "bot-1", name: "Alpha", createdAt: 1 })
+  const beta = botProfile("same-host", { id: "bot-b", botId: "bot-2", name: "Beta", createdAt: 2 })
+  const gamma = botProfile("other-host", { id: "bot-c", botId: "bot-3", name: "Gamma", createdAt: 3 })
+  await seedSettings({ developer: true, activeProfileId: alpha.id })
+  await db.profiles.clear()
+  await db.profiles.bulkPut([alpha, beta, gamma])
+  await db.conversations.clear()
+  await db.codeChoices.clear()
+  await db.codeChoices.bulkPut([
+    { id: projectRecordKey(alpha.id), at: 1, projectId: "p_maze" },
+    { id: projectRecordKey(beta.id), at: 1, projectId: "p_atlas" },
+  ])
+  serve()
+  const botPill = () => find('[data-slot="composer-slot"] button[aria-label^="Bot:"]')
+  const switchTo = async (name: string) => {
+    await click(botPill())
+    await until(
+      async () => Boolean(findText('[role="menuitemradio"]', name)),
+      `${name} in the bot picker`,
+    )
+    await click(findText('[role="menuitemradio"]', name))
+    await until(async () => botPill()?.getAttribute("aria-label") === `Bot: ${name}`, `${name}`)
+  }
+  await mount(screen(), async () => {
+    await until(async () => pill()?.getAttribute("aria-label") === "Project: Maze", "the memory")
+    await switchTo("Beta")
+    assert.equal(
+      pill()?.getAttribute("aria-label"),
+      "Project: Maze",
+      "the same host keeps the project the screen opened on",
+    )
+    await switchTo("Gamma")
+    assert.equal(
+      pill()?.getAttribute("aria-label"),
+      "Project",
+      "another host with no memory of its own opens on nothing",
+    )
+    await switchTo("Alpha")
+    assert.equal(
+      pill()?.getAttribute("aria-label"),
+      "Project: Maze",
+      "back on the bot whose memory it is",
+    )
+  })
+})
