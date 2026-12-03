@@ -194,7 +194,6 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
             ? chosen.map((bot) => labelOf(labels, bot)).join(", ")
             : "No bots picked yet"
         }
-        showBot={false}
         centered
         leading={lead.leading}
       />

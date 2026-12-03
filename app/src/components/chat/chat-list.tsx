@@ -184,9 +184,8 @@ export function ChatList({
       <ChatHeader
         pinned
         heading
-        // The screen's title names the bot itself — its face in a link, its name in the line under it
-        // — so a second face here would say it twice.
-        showBot={false}
+        // The screen's title names the bot itself — its face in a link, its name in the line under
+        // it — so the bar draws no head.
         leading={leading}
         title={title}
         subtitle={subtitle}

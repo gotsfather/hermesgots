@@ -280,7 +280,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
       <ChatHeader
         pinned
         heading
-        showBot={false}
         title="Code"
         // The project chips are pinned with the bar in the pill slot, and the search stands with them
         // from the laptop width up, as a bot's chat list has it (ADR 0145).

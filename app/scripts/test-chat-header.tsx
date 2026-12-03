@@ -32,6 +32,7 @@ test("a chat's header reads left: drawer, picture, title over its status, action
     <ChatHeader
       title="A title long enough to need cutting"
       subtitle="Working"
+      head={{ botId: "bubble" }}
       muted
       actions={options}
     />,
@@ -64,7 +65,7 @@ test("a chat's header reads left: drawer, picture, title over its status, action
 
 test("no picture beside a bot pane or before a chat has started", async () => {
   await mount(
-    <ChatHeader title="A thread's title" subtitle="3 replies" showBot={false} actions={options} />,
+    <ChatHeader title="A thread's title" subtitle="3 replies" actions={options} />,
     async () => {
       const row = rowParts()
       assert.equal(row.length, 3, "the row is the leading control, text, actions")
@@ -88,7 +89,7 @@ test("no picture beside a bot pane or before a chat has started", async () => {
 })
 
 test("an unstarted chat keeps the row's middle", async () => {
-  await mount(<ChatHeader title="" showBot={false} actions={options} />, async () => {
+  await mount(<ChatHeader title="" actions={options} />, async () => {
     const row = rowParts()
     assert.equal(row.length, 3, "the row still holds its parts without a title")
     assert.equal(row[1].textContent, "", "the middle of the row is empty")
@@ -105,7 +106,6 @@ test("a session's header has no picture and reads its title over its repositorie
       title="Give a session a centred header"
       subtitle="Gots · hermesgots, gots-app +1"
       centered
-      showBot={false}
       leading={back}
       actions={options}
     />,
@@ -139,7 +139,6 @@ test("a muted centred header keeps the mark beside the actions", async () => {
       subtitle="2 files"
       centered
       muted
-      showBot={false}
       leading={back}
       actions={options}
     />,
@@ -212,7 +211,7 @@ test("a caller's way back leads the bar in the drawer's place, in either form", 
 })
 
 test("a lab feature's bar draws its Labs badge beside the title", async () => {
-  await mount(<ChatHeader pinned heading showBot={false} title="Canvas" lab />, async () => {
+  await mount(<ChatHeader pinned heading title="Canvas" lab />, async () => {
     const title = find('[data-slot="header-title"]')
     assert.ok(title, "the bar draws its title")
     assert.match(
@@ -224,7 +223,7 @@ test("a lab feature's bar draws its Labs badge beside the title", async () => {
 })
 
 test("a bar that is no lab feature draws no badge", async () => {
-  await mount(<ChatHeader pinned heading showBot={false} title="Projects" />, async () => {
+  await mount(<ChatHeader pinned heading title="Projects" />, async () => {
     const title = find('[data-slot="header-title"]')
     assert.ok(title, "the bar draws its title")
     assert.ok(

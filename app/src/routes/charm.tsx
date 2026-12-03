@@ -170,7 +170,6 @@ export function CharmPage() {
       <ChatHeader
         pinned
         heading
-        showBot={false}
         title="Charm"
         below={
           <div className="flex items-center gap-1">

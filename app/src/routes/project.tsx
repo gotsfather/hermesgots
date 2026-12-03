@@ -168,7 +168,6 @@ export function ProjectPage() {
         className="relative pb-2"
         title={project?.name ?? ""}
         subtitle={subtitle}
-        showBot={false}
         leading={beside ? null : <BackButton label="Back to Projects" onClick={leave} />}
         actions={
           ready && (

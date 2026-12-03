@@ -32,6 +32,7 @@ import { useOnline } from "@/lib/online"
 import { labelOf } from "@/lib/bot-name"
 import { sessionSubtitle } from "@/lib/repo-line"
 import { Refusal } from "@/components/banner"
+import { DEFAULT_BOT_ID } from "@/components/bots"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBreakReminderEligibility } from "@/components/break-reminder-context"
 import { ApprovalCard } from "@/components/chat/approval-card"
@@ -173,7 +174,7 @@ const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve,
 function PendingChat() {
   return (
     <>
-      <ChatHeader title="" showBot={false} />
+      <ChatHeader title="" />
       <div className="flex-1" />
     </>
   )
@@ -486,11 +487,13 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
                   })
                 : undefined)
             }
-            botId={bot.botId}
-            botMood={away ? "sleepy" : undefined}
+            head={
+              session || lead.besideList
+                ? undefined
+                : { botId: bot.botId, mood: away ? "sleepy" : undefined }
+            }
             muted={Boolean(chat.muted || bot.muted)}
             centered={Boolean(session)}
-            showBot={!session && !lead.besideList}
             actions={actions}
             leading={lead.leading}
           />
@@ -1089,10 +1092,11 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
         title={bar.title}
         onTitlePress={bar.onTitlePress}
         subtitle={subtitle}
-        botId={profile?.botId}
+        // A chat whose bot this device has not read yet keeps the app's default face, which is what
+        // `Bot` drew for an id it held none for.
+        head={session || lead.besideList ? undefined : { botId: profile?.botId ?? DEFAULT_BOT_ID }}
         muted={Boolean(conversation?.muted || profile?.muted)}
         centered={centered}
-        showBot={!session && !lead.besideList}
         actions={actions}
         leading={lead.leading}
       />

@@ -278,7 +278,6 @@ export function CanvasPage() {
       <ChatHeader
         pinned
         heading
-        showBot={false}
         title="Canvas"
         lab
         actions={
@@ -641,7 +640,6 @@ function CanvasHead({
           ) : null}
         </>
       }
-      showBot={false}
       heading
       actions={actions}
     />

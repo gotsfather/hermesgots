@@ -224,7 +224,6 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
     >
       <ChatHeader
         title="New session"
-        showBot={false}
         // An address a reader can reload has no history behind it, so the way back names the list
         // rather than stepping off a press that may never have happened.
         leading={beside ? undefined : <BackButton label="Back to Code" to="/code" floating />}

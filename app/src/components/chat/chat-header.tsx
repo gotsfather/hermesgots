@@ -29,15 +29,13 @@ export function SidebarButton({ className }: { className?: string }) {
 }
 
 /**
- * Floating header, read from the left: the drawer button (or `leading`), the bot's picture (unless
- * `showBot` is false), then the title with its status under it, both cut with an ellipsis; actions
- * right.
+ * Floating header, read from the left: the drawer button (or `leading`), the picture `head` names,
+ * then the title with its status under it, both cut with an ellipsis; actions right.
  * `centered` gives the arrangement of a place rather than a conversation with a bot — a coding
  * session, or a bot's thread open beside its Main: the same leading control, then the title centred
  * over its subtitle. The muted mark moves into the actions, so it cannot pull the title off centre.
  * A session is a place in a project and a thread open beside Main is already somewhere, so both pass
- * `showBot={false}`: the picture stays a caller's decision, and the arrangement doesn't second-guess
- * it.
+ * no `head`: the picture stays a caller's decision, and the arrangement doesn't second-guess it.
  * `heading` draws the title as the screen's `<h1>` rather than a conversation's span, for a screen
  * whose whole page is one thing — a canvas — while every other caller keeps the span.
  * `lab` is a lab feature's bar: the Bar itself draws the Labs badge beside the title, so no screen
@@ -59,10 +57,8 @@ export function SidebarButton({ className }: { className?: string }) {
 export function ChatHeader({
   title,
   subtitle,
-  botId,
-  botMood,
+  head,
   muted,
-  showBot = true,
   centered = false,
   heading = false,
   lab = false,
@@ -74,11 +70,13 @@ export function ChatHeader({
   className,
 }: {
   title: ReactNode
-  botId?: string
-  /** How the bot feels: sleepy where the host is away. */
-  botMood?: BotMood
+  /**
+   * The picture at the row's start: a bot, with the mood it is drawn in where the caller has one
+   * (sleepy where the host is away). No `head` is a bar with no picture — a bot's list beside the
+   * screen already draws the bot's face.
+   */
+  head?: { botId: string; mood?: BotMood }
   muted?: boolean
-  showBot?: boolean
   centered?: boolean
   heading?: boolean
   /** Whether the screen is a lab feature, whose title carries the Labs badge the Bar draws. */
@@ -139,7 +137,9 @@ export function ChatHeader({
             {centered && <div aria-hidden className="hidden size-11 md:block" />}
           </>
         )}
-        {showBot && <Bot id={botId} animate mood={botMood} className="pointer-events-auto size-11" />}
+        {head && (
+          <Bot id={head.botId} animate mood={head.mood} className="pointer-events-auto size-11" />
+        )}
         <div
           data-slot="header-middle"
           className={cn(

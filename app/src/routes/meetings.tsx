@@ -150,7 +150,6 @@ function Header({
   return (
     <ChatHeader
       pinned
-      showBot={false}
       leading={leading}
       title={title}
       subtitle={subtitle}
@@ -322,7 +321,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <ChatHeader pinned heading lab showBot={false} title="Meetings" />
+      <ChatHeader pinned heading lab title="Meetings" />
 
       <div
         className={cn(

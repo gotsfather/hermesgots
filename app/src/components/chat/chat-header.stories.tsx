@@ -29,13 +29,12 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** A conversation: the drawer, the bot's picture, the title over its status, the actions right. */
-export const Chat: Story = { args: { botId: "nova", actions: options } }
+export const Chat: Story = { args: { head: { botId: "nova" }, actions: options } }
 
 /** A place rather than a conversation: the way back, then the title centred over its subtitle. */
 export const Session: Story = {
   args: {
     centered: true,
-    showBot: false,
     title: "Add a shared header",
     subtitle: "Gots · hermesgots +1",
     leading: back,
@@ -45,7 +44,7 @@ export const Session: Story = {
 
 /** A feature's list, at the list's own step — the bar every feature screen stands on. */
 export const Feature: Story = {
-  args: { pinned: true, heading: true, showBot: false, title: "Code", actions: options },
+  args: { pinned: true, heading: true, title: "Code", actions: options },
 }
 
 /** A lab feature's bar: the same bar, with the Labs mark the Bar itself draws beside the title. */
@@ -54,7 +53,6 @@ export const LabFeature: Story = {
     pinned: true,
     heading: true,
     lab: true,
-    showBot: false,
     title: "Canvas",
     actions: options,
   },
@@ -65,7 +63,6 @@ export const PinnedWithBelow: Story = {
   args: {
     pinned: true,
     heading: true,
-    showBot: false,
     title: "Chat",
     below: <p className="text-sm text-muted-foreground">A list pins what it filters by here.</p>,
   },

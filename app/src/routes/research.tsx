@@ -285,7 +285,6 @@ function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
         <ChatHeader
           pinned
           heading
-          showBot={false}
           title="Research"
           actions={
             shares && shares.length > 0 ? (
@@ -862,7 +861,6 @@ function MissionHeader({
   return (
     <ChatHeader
       pinned
-      showBot={false}
       leading={onBack ? <BackButton label="Back to Research" onClick={onBack} /> : undefined}
       title={mission.title}
       subtitle={[type.name, by].filter(Boolean).join(" · ")}

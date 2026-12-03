@@ -41,7 +41,7 @@ const NO_ROWS: Message[] = []
 function PendingRoutine() {
   return (
     <>
-      <ChatHeader title="" showBot={false} />
+      <ChatHeader title="" />
       <div className="flex-1" />
     </>
   )
@@ -103,10 +103,9 @@ export function RoutineChat({ id, slot }: { id: string; slot: HoldSlot }) {
             title={<ChatTitlePress title={chat.title} open={settingsOpen} />}
             onTitlePress={() => setSettingsOpen(true)}
             subtitle={`Ran ${ranOn(chat.updatedAt)}`}
-            botId={bot.botId}
-            muted={Boolean(chat.muted || bot.muted)}
             // The bot's list beside this run already names the bot with its face.
-            showBot={!lead.besideList}
+            head={lead.besideList ? undefined : { botId: bot.botId }}
+            muted={Boolean(chat.muted || bot.muted)}
             actions={actions}
             leading={lead.leading}
           />

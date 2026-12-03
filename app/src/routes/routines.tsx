@@ -152,7 +152,6 @@ export function RoutinesPage() {
       */}
       <ChatHeader
         pinned
-        showBot={false}
         leading={lead.leading ?? <BackButton label={UNNAMED} onClick={() => up(list)} floating />}
         title="Routines"
         actions={
