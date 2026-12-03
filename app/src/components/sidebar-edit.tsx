@@ -237,7 +237,6 @@ function FeatureModeRow<Pin extends SidebarPin>({
         // that is put away.
         aria-label={`${hidden ? "Show" : "Hide"} ${row.label}`}
         onClick={() => void onSetHidden(!hidden)}
-        // The eye rides the mode's own motion, so it arrives with the column.
         className={cn(ICON_REVEAL, wiring.open ? "opacity-100" : "opacity-0")}
       >
         {hidden ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
@@ -320,7 +319,6 @@ function PinModeRow<Pin extends SidebarPin>({
         aria-label={name}
         disabled={writing}
         onClick={unpin}
-        // The pin rides the mode's own motion, as the eye does.
         className={cn(ICON_REVEAL, wiring.open ? "opacity-100" : "opacity-0")}
       >
         <PinOffIcon className="size-4" />
