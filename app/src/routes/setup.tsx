@@ -9,12 +9,14 @@ import { useCopiedCode } from "@/components/copied-code"
 import { Bot } from "@/components/bot"
 import { SharingNotes } from "@/components/community-settings"
 import { LinkBots } from "@/components/link-bots"
+import { SetupStep, SetupWaiting, StepDots } from "@/components/setup-step"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { signIn } from "@/lib/account"
 import { joinCommunity, leaveCommunity, useCommunity } from "@/lib/community"
 import { db, getActiveProfile, getSettings, saveSettings } from "@/lib/db"
+import { SETUP_COPY } from "@/lib/setup-copy"
 import {
   needsBotSetup,
   setUpSync,
@@ -26,7 +28,6 @@ import {
 import { type RefusalHold } from "@/lib/refusal"
 import { useRefusal } from "@/lib/use-refusal"
 import { PrfUnsupportedError, supportsPasskeys } from "@/lib/vault"
-import { cn } from "@/lib/utils"
 
 type Step = "sign-in" | "sync" | "community" | "checking" | "link"
 
@@ -58,11 +59,7 @@ export function SetupGate({ children }: { children: ReactNode }) {
   // A returning device opens at once rather than after Identity and the vault answer; if they then
   // say it's signed out or locked, setup takes over.
   if (waiting) {
-    return unlockedBefore && onboarded && !noBots ? (
-      children
-    ) : (
-      <div className="h-dvh bg-background" />
-    )
+    return unlockedBefore && onboarded && !noBots ? children : <SetupWaiting />
   }
   // Without Identity nothing can link, so the seed bot is set up by hand in Settings instead.
   const linking = account.status !== "unavailable" && noBots
@@ -157,24 +154,35 @@ function SetupPage({
 
   const steps: Step[] = ["sign-in", "sync", "community", "link"]
 
+  // The gate's first paint and the moment between signing in and knowing what's left are the frame
+  // waiting, not a blank screen with a loader dropped into an older one.
+  if (step === "checking") return <SetupWaiting />
+
+  if (step === "sign-in") {
+    return (
+      <SetupStep
+        step={1}
+        character={profile?.botId}
+        copy={SETUP_COPY["sign-in"]!}
+        hold={refusal}
+        action={{
+          label: "Sign in with GitHub",
+          icon: <LogInIcon data-icon="inline-start" />,
+          onClick: signIn,
+        }}
+      />
+    )
+  }
+
   return (
     <div className="flex h-dvh flex-col overflow-y-auto bg-background">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
         <div className="flex flex-col items-center gap-4 text-center">
           <Bot id={profile?.botId} animate className="size-20" />
-          {step !== "checking" && <StepDots steps={steps} current={step} />}
+          <StepDots step={steps.indexOf(step) + 1} of={steps.length} />
         </div>
 
         <Refusal hold={refusal} />
-
-        {step === "sign-in" && (
-          <Section title="Welcome to Gots" description="Sign in to get started.">
-            <Button size="lg" className="h-11 self-center" onClick={signIn}>
-              <LogInIcon data-icon="inline-start" />
-              Sign in with GitHub
-            </Button>
-          </Section>
-        )}
 
         {step === "sync" && setup && (
           <Section
@@ -224,8 +232,6 @@ function SetupPage({
             )}
           </Section>
         )}
-
-        {step === "checking" && <Spinner className="self-center" />}
 
         {step === "community" && (
           <CommunityStep hold={refusal} onDone={() => setLinkStep("link")} />
@@ -297,23 +303,6 @@ function CommunityStep({ hold, onDone }: { hold: RefusalHold; onDone: () => void
         Continue
       </Button>
     </Section>
-  )
-}
-
-function StepDots({ steps, current }: { steps: Step[]; current: Step }) {
-  const index = steps.indexOf(current)
-  return (
-    <ol className="flex gap-2" aria-label={`Step ${index + 1} of ${steps.length}`}>
-      {steps.map((step, i) => (
-        <li
-          key={step}
-          className={cn(
-            "h-1.5 w-6 rounded-full bg-muted transition-colors",
-            i <= index && "bg-primary",
-          )}
-        />
-      ))}
-    </ol>
   )
 }
 
