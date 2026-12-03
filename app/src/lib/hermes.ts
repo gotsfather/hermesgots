@@ -3582,7 +3582,10 @@ export async function listProjects(config: HermesConfig): Promise<HermesProject[
     headers: headers(config),
   })
   const body = await response.json()
-  const projects: unknown[] = Array.isArray(body?.projects) ? body.projects : []
+  // An answer with no list is not an empty list: the device keeps what its host last gave it, and a
+  // body this build can't read must not take that away (ADR 0192).
+  if (!Array.isArray(body?.projects)) throw new Error("The host answered without its projects.")
+  const projects: unknown[] = body.projects
   return projects.map(toProject).filter((project): project is HermesProject => project !== null)
 }
 

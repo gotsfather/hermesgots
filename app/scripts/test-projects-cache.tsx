@@ -221,3 +221,22 @@ test("Code's chips draw the kept projects with the host away", async () => {
     },
   )
 })
+
+test("an answer with no list in it keeps the copy this device holds", async () => {
+  const bot = botProfile("projects-bodyless", { id: "bot-bodyless", name: "Quiet" })
+  const NAME = "The project an unreadable answer must not take"
+  await seedDevice([bot])
+  await keep(bot, [project("p-bodyless", NAME)])
+  // A 200 whose body carries no `projects` array: a proxy, an older plugin, a body this build cannot
+  // read. It is not the host saying the connection has no projects.
+  globalThis.fetch = (async () => json({})) as unknown as typeof fetch
+
+  await mount(listScreen(), async () => {
+    await until(() => text().includes(NAME), "the project the device kept")
+    const held = await db.hostCache.get(projectsCacheKey(bot))
+    assert.ok(
+      (held?.value as HermesProject[] | undefined)?.some((one) => one.name === NAME),
+      "the kept answer is still the one the host gave, not an empty one",
+    )
+  })
+})
