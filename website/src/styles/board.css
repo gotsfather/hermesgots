@@ -22,22 +22,13 @@
   font-weight: 600;
 }
 
-/* The hero reads as a title with its description beside it, and stacks when there is no room. */
+/* The hero stacks: the eyebrow, the title, then the description under them as a paragraph. */
 .board-page .hero {
-  display: grid;
-  gap: 0.5rem 1.75rem;
-  align-items: end;
   margin-top: 1.25rem;
 }
 
-@media (min-width: 620px) {
-  .board-page .hero {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-}
-
 .board-page h1 {
-  margin: 0 0 0.25rem;
+  margin: 0;
   font-size: clamp(1.75rem, 5vw, 2.25rem);
   font-weight: 600;
   line-height: 1.15;
@@ -45,7 +36,7 @@
 }
 
 .board-page .lede {
-  margin: 0;
+  margin: 0.75rem 0 0;
   color: var(--muted-foreground);
 }
 

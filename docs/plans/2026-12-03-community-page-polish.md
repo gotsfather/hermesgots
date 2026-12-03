@@ -2,8 +2,7 @@
 
 ## Goals
 
-- The Community page's description sits to the right of its title, in the space that side has, and
-  reads as a paragraph rather than a line under the heading.
+- The Community page's description sits under its title, in one column, and reads as a paragraph.
 - The three leaderboard cards hold the same space above and below their contents, with the card
   heading and the labels under it centred.
 - A custom provider's model id is read apart: `litellm/opencode-go/deepseek-v4-1-flash` counts under
@@ -17,8 +16,8 @@
 
 ## Steps
 
-1. The hero is two columns on a wide screen — the eyebrow and title on the left, the lede on the
-   right, taking the rest of the row — and stacks on a narrow one. Done.
+1. The hero is one column at every width — the eyebrow and title, then the description under them in
+   the page's own measure — so the heading is on top and the paragraph below it. Done.
 2. A card's padding is the same above the heading as below the list, and the card's heading and its
    legend are centred. Done.
 3. One parsing rule: split the id by `/`, take its last segment as the model and the segment before
