@@ -102,7 +102,6 @@ export function ProjectsPane({ pane }: { pane: FeaturePane }) {
 function ProjectsList({ pane }: { pane?: FeaturePane }) {
   const profiles = useLiveQuery(listEnabledProfiles, [])
   const [results, setResults] = useState<BotResult[]>()
-  const [now, setNow] = useState(() => Date.now())
   const [tick, setTick] = useState(0)
   const [loading, setLoading] = useState(false)
   const refresh = useCallback(() => {
@@ -136,7 +135,6 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
     Promise.all(targets.map(loadBot)).then((next) => {
       if (cancelled) return
       setResults(next)
-      setNow(Date.now())
       setLoading(false)
     })
     return () => {
@@ -219,7 +217,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           <ul className="flex flex-col">
             {rows.map((row) => (
               <li key={row.key}>
-                <ProjectItem row={row} now={now} pane={pane} onChanged={refresh} />
+                <ProjectItem row={row} pane={pane} onChanged={refresh} />
               </li>
             ))}
           </ul>
@@ -230,7 +228,7 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
           <ItemGroup group={{ key: "closed", label: "Archived", items: archived, folded: true }}>
             {archived.map((row) => (
               <li key={row.key}>
-                <ProjectItem row={row} now={now} pane={pane} onChanged={refresh} />
+                <ProjectItem row={row} pane={pane} onChanged={refresh} />
               </li>
             ))}
           </ItemGroup>

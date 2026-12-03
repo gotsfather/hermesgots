@@ -11,7 +11,6 @@ import { ItemRow, pinnedLine } from "@/components/item-list"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import type { Profile } from "@/lib/db"
-import { formatWhen } from "@/lib/format"
 import { deleteProject, type HermesProject } from "@/lib/hermes"
 import type { FeaturePane } from "@/lib/pane"
 import { CLONE_FAILED, cloneLine } from "@/lib/projects"
@@ -98,7 +97,7 @@ function CloneItem({
       <div className="min-w-0 flex-1">
         <ItemRow
           icon={<Spinner />}
-          tone="success"
+          tone="muted"
           botId={profile.botId}
           title={project.name}
           line={<span className="truncate">{cloneLine(project)}</span>}
@@ -121,7 +120,6 @@ function CloneItem({
 
 export function ProjectItem({
   row,
-  now,
   pane,
   picked,
   onChanged,
@@ -130,7 +128,6 @@ export function ProjectItem({
   picking,
 }: {
   row: ProjectRow
-  now: number
   pane?: FeaturePane
   /**
    * The caller's own say that this row is the picked one — a sheet holding a project key, which is
@@ -145,7 +142,7 @@ export function ProjectItem({
   /** A list that only picks gives no way to a project's page, so a row it can't pick takes no press. */
   picking?: boolean
 }) {
-  const { profile, project, at } = row
+  const { profile, project } = row
   if (project.status !== "ready")
     return (
       <CloneItem
@@ -163,9 +160,11 @@ export function ProjectItem({
   return (
     <ItemRow
       icon={repos.git ? <FolderGit2Icon /> : <FolderIcon />}
+      // A project's mark is at rest in every list it stands in: the icon is grey, and only a project
+      // that has gone wrong takes a colour of its own.
+      tone="muted"
       botId={profile.botId}
       title={project.name}
-      when={at > 0 ? formatWhen(at, now) : undefined}
       line={
         blocked ? (
           <span className="truncate">{blocked}</span>
