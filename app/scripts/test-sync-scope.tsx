@@ -460,6 +460,31 @@ test("a bot the registry adds is merged in the same pass", async () => {
   )
 })
 
+test("a mode another device wrote is read the way this app reads one", async () => {
+  await device()
+  await db.conversations.clear()
+  incoming.set("yolo-chat", { at: Date.now(), value: { title: "Yolo", mode: "yolo" } })
+  incoming.set("theseus-chat", { at: Date.now(), value: { title: "Old", mode: "theseus" } })
+  try {
+    await syncNow()
+    await settle()
+    assert.equal(
+      (await db.conversations.get("yolo-chat"))?.mode,
+      "accept_edits",
+      "a word nothing knows lands as the mode that grants nothing",
+    )
+    assert.equal(
+      (await db.conversations.get("theseus-chat"))?.mode,
+      "auto",
+      "and the pre-0.42 name reads as Auto",
+    )
+  } finally {
+    incoming.clear()
+    await db.conversations.delete("yolo-chat")
+    await db.conversations.delete("theseus-chat")
+  }
+})
+
 test("a record's text with no saved draft is kept out of this device's row and drafts", async () => {
   await device()
   await db.conversations.clear()
