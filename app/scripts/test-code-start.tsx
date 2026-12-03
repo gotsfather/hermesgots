@@ -27,6 +27,7 @@ import {
   seedSettings,
   sendPress,
   type,
+  withNotes,
   until,
   wordsOf,
 } from "./component-kit.tsx"
@@ -199,26 +200,29 @@ test("a tap switches a repository off and on again", async () => {
   })
 })
 
-test("nothing chosen leaves Send disabled with its line, and the field still takes the words", async () => {
+test("nothing chosen says so in passing and leaves Send disabled, and the field takes the words", async () => {
   await seeded()
-  await mount(screen(), async () => {
-    await pickMaze()
-    for (let index = 0; index < 3; index += 1) await click(toggles()[index])
-    assert.ok(
-      rows().every((row) => row.className.includes("border-dashed")),
-      "every repository switched off",
-    )
-    assert.ok(sendButton()?.hasAttribute("disabled"), "Send is disabled")
-    assert.ok(
-      (document.body.textContent ?? "").includes("Pick at least one repository."),
-      "with a line saying why",
-    )
-    const field = composerField()
-    assert.ok(field && !field.hasAttribute("disabled"), "and the field still takes the words")
-    await type(field, "Fix the flaky test")
-    assert.equal(composerField()?.value, "Fix the flaky test", "the words stay in the field")
-    await sendPress()
-    assert.equal(await db.conversations.count(), 0, "and no send is made")
+  await withNotes(async (said) => {
+    await mount(screen(), async () => {
+      await pickMaze()
+      for (let index = 0; index < 3; index += 1) await click(toggles()[index])
+      assert.ok(
+        rows().every((row) => row.className.includes("border-dashed")),
+        "every repository switched off",
+      )
+      assert.deepEqual(
+        said,
+        ["Select a repository to start a session."],
+        "the last one switched off says what to do, once",
+      )
+      assert.ok(sendButton()?.hasAttribute("disabled"), "Send is disabled")
+      const field = composerField()
+      assert.ok(field && !field.hasAttribute("disabled"), "and the field still takes the words")
+      await type(field, "Fix the flaky test")
+      assert.equal(composerField()?.value, "Fix the flaky test", "the words stay in the field")
+      await sendPress()
+      assert.equal(await db.conversations.count(), 0, "and no send is made")
+    })
   })
 })
 

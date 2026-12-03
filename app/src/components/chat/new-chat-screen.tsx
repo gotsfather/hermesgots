@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { useLayoutEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react"
 import { Navigate } from "react-router"
 
 import { callable } from "@/chat-next/route"
@@ -12,6 +12,8 @@ import { EmptyChatState } from "@/components/chat/empty-states"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { hold, type HoldSlot } from "@/lib/chat-hold"
 import { useChatLead } from "@/lib/chat-lead"
+import { setBackGuard } from "@/lib/native"
+import { useNav } from "@/lib/nav"
 import { getOpeningBot, setActiveProfile, type Profile } from "@/lib/db"
 import { dictationHint } from "@/lib/dictation-hint"
 import { draftKey } from "@/lib/drafts"
@@ -37,6 +39,15 @@ export function NewChatScreen({ slot }: { slot: HoldSlot }) {
   const [picked, setPicked] = useState<string>()
   const layout = useChatLayout()
   const lead = useChatLead({ bot: undefined })
+  // Back from a chat that does not exist yet is the Chat list: the press a reader makes to think
+  // again returns them to where the chat would have been listed, and never leaves the app from
+  // under a field that wrote nothing. A screen opened cold takes the list's place instead.
+  const { up } = useNav()
+  const step = useCallback(() => {
+    up(CHATS_PATH)
+    return true
+  }, [up])
+  useEffect(() => setBackGuard(step), [step])
   if (!bots || !opening) return null
   const bot = bots.find((one) => one.id === (picked ?? opening.bot?.id)) ?? bots[0]
   // No enabled bot is a device with no chat to start: the list is the screen that still has something

@@ -1,6 +1,7 @@
 /**
- * A session's repositories, drawn as a vertical list of names: one row each, never its branch, the
- * chosen rows keeping the grey and a row switched off taking the Edit project sheet's dashed outline.
+ * A session's repositories, drawn as a vertical list of named rows: each with its repository mark and
+ * its name, never its branch, the chosen rows keeping the grey and a row switched off taking the Edit
+ * project sheet's dashed outline.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -28,6 +29,16 @@ test("one row per repository, in order, named without its branch", async () => {
       "one row per repository, in the order given",
     )
     assert.ok(!text().includes("new branch from"), "no row says it starts a branch")
+    assert.ok(
+      rows().every((row) => row.querySelector("svg[aria-hidden]")),
+      "every row keeps the repository's own mark beside its name",
+    )
+    assert.ok(!list.className.includes("w-full"), "the list is not the width of its column")
+    assert.ok(list.className.includes("w-fit"), "it is as wide as its widest pill")
+    assert.ok(
+      rows().every((row) => row.className.includes("w-fit")),
+      "and each pill is as wide as its own name rather than the list's",
+    )
     assert.ok(!text().includes("main"), "no row names a branch")
     assert.ok(!text().includes("release/2.0"), "no row names the branch it starts from")
   })

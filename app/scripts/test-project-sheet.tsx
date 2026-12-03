@@ -151,6 +151,16 @@ test("the sheet lists the bot's projects, the search narrows them, and a pick na
     await openSheet()
     await until(async () => rows().length === 5, "the bot's projects")
     assert.deepEqual(asked, [host, host], "the screen opens on a read, and the sheet reads again as it opens")
+    assert.equal(
+      wordsOf(find('[role="dialog"] h2') as Element),
+      "Projects",
+      "the sheet names the list it shows, not the one project a reader is about to pick",
+    )
+    assert.equal(
+      sheet()?.querySelectorAll('[data-slot="row-when"]').length,
+      0,
+      "and a project's row gives no time: when a project was last worked on says nothing to a reader",
+    )
     assert.ok(rows()[0].includes("Maze"), "pinned first, as the Projects list orders them")
     const text = sheet()?.textContent ?? ""
     assert.ok(!text.includes("Old work"), "an archived project is not listed at all")
