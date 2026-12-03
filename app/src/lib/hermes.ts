@@ -21,7 +21,7 @@ import type {
   Todo,
   TodoProgress,
 } from "@/lib/db"
-import { MAX_TODO_DEPTH } from "@/lib/db"
+import { DEFAULT_MODE, MAX_TODO_DEPTH } from "@/lib/db"
 import type { Doc } from "@/lib/merge"
 import { pickFields } from "@/lib/model-pick"
 import type { ModelUsage } from "@/lib/pricing"
@@ -4068,6 +4068,16 @@ export interface SessionWorkspace {
 
 const MODES = new Set<string>(["accept_edits", "auto", "plan"])
 
+/**
+ * A workspace record's mode: an absent one takes the app's default, and a string the app doesn't
+ * recognise stays Accept edits, so an unknown value never grants a run more than Hermes's own
+ * behaviour.
+ */
+function workspaceMode(value: unknown): SessionMode {
+  if (value == null) return DEFAULT_MODE
+  return typeof value === "string" && MODES.has(value) ? (value as SessionMode) : "accept_edits"
+}
+
 function parseWorkspace(raw: unknown, sessionId: string): SessionWorkspace | null {
   const body = raw as {
     workspace?: Record<string, unknown>
@@ -4080,8 +4090,7 @@ function parseWorkspace(raw: unknown, sessionId: string): SessionWorkspace | nul
   // parent walk, or a stale copy. This session would show its pending plan and approve its file.
   if (typeof record.session_id === "string" && record.session_id && record.session_id !== sessionId)
     return null
-  const mode =
-    typeof record.mode === "string" && MODES.has(record.mode) ? record.mode : "accept_edits"
+  const mode = workspaceMode(record.mode)
   const repos = Array.isArray(record.repos) ? record.repos : []
   return {
     projectId: String(record.project_id ?? ""),

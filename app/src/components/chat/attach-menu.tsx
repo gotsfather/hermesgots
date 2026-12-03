@@ -14,7 +14,7 @@ import { PickGroup, PickRow } from "@/components/pick-row"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
 import { pickRoad } from "@/lib/attachment-caps"
-import type { SessionMode } from "@/lib/db"
+import { DEFAULT_MODE, type SessionMode } from "@/lib/db"
 import type { PluginFeatureAnswer } from "@/lib/features"
 import { useRefusal } from "@/lib/use-refusal"
 import { cn } from "@/lib/utils"
@@ -98,7 +98,7 @@ export function AttachMenu({
   }
 
   // The mode isn't on screen any more, so one that changes what the agent may do marks the button.
-  const flagged = session && session.mode !== "accept_edits"
+  const flagged = session && session.mode !== DEFAULT_MODE
 
   return (
     <>

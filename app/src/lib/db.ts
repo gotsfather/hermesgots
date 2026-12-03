@@ -552,12 +552,30 @@ export interface RoomEvent {
 export type SessionMode = "accept_edits" | "auto" | "plan"
 
 /**
- * A session's mode as the app works with it. An unset mode is Accept edits, Hermes's own behaviour;
- * sessions made before 0.42 stored Theseus as a mode of its own, and those read as Auto.
+ * The mode a session runs in when its record names none, and the mode a screen shows in Auto's place
+ * on a bot that cannot answer for it: Accept edits, Hermes's own behaviour.
  */
-export function sessionMode(mode: SessionMode | "theseus" | undefined): SessionMode {
+export const DEFAULT_MODE: SessionMode = "accept_edits"
+
+/**
+ * A session's mode as the app works with it, from whatever its record holds. An absent mode takes
+ * `DEFAULT_MODE`; a value the app does not recognise is Accept edits, since an unknown mode must
+ * never grant autonomy; sessions made before 0.42 stored Theseus as a mode of its own, and those
+ * read as Auto.
+ */
+export function sessionMode(mode: unknown): SessionMode {
   if (mode === "theseus") return "auto"
-  return mode === "auto" || mode === "plan" ? mode : "accept_edits"
+  if (mode === "auto" || mode === "plan") return mode
+  return mode == null ? DEFAULT_MODE : "accept_edits"
+}
+
+/**
+ * The mode a screen shows for a session: Auto runs only where the plugin answers for it, so a session
+ * in Auto on a bot without one shows as `DEFAULT_MODE`, the mode it runs in.
+ */
+export function shownMode(mode: unknown, autoAvailable: boolean): SessionMode {
+  const settled = sessionMode(mode)
+  return settled === "auto" && !autoAvailable ? DEFAULT_MODE : settled
 }
 
 export type PrState = "open" | "draft" | "merged" | "closed"

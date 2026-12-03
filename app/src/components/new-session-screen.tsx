@@ -20,8 +20,10 @@ import { rememberedProject, reposFor } from "@/lib/code-choice"
 import { rememberStart, useChoices } from "@/lib/code-choice-store"
 import { connectionKey, serverConfig } from "@/lib/connection"
 import {
+  DEFAULT_MODE,
   getOpeningBot,
   setActiveProfile,
+  shownMode,
   type Attachment,
   type ModelChoice,
   type Profile,
@@ -66,7 +68,7 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   // be anything but `undefined`.
   const opening = useLiveQuery(async () => ({ bot: await getOpeningBot() }), [])
   const [picked, setPicked] = useState<string>()
-  const [mode, setMode] = useState<SessionMode>("accept_edits")
+  const [mode, setMode] = useState<SessionMode>(DEFAULT_MODE)
   // The project, as the reader decided it: undefined before they have, a key once they pick one, and
   // null once a switch to another server empties it. A key names its host as well as its id, so a
   // switch between two bots on one server keeps it.
@@ -251,7 +253,7 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
             modelChoice={modelChoice}
             onChooseModel={(choice) => setModelChoice(storedPick(choice))}
             dictationHint={dictationHint({})}
-            session={{ mode, onMode: setMode, autoAvailable: tracked }}
+            session={{ mode: shownMode(mode, tracked), onMode: setMode, autoAvailable: tracked }}
             // With no project, or no repository still chosen, there is no session to start: Send is
             // shut and the field keeps the words until there is.
             sendBlocked={!chosen || selected.length === 0}
