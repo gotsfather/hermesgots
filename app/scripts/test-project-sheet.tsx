@@ -150,7 +150,7 @@ test("the sheet lists the bot's projects, the search narrows them, and a pick na
 
     await openSheet()
     await until(async () => rows().length === 5, "the bot's projects")
-    assert.deepEqual(asked, [host, host], "the sheet's open reads the bot's projects again")
+    assert.deepEqual(asked, [host, host], "the screen opens on a read, and the sheet reads again as it opens")
     assert.ok(rows()[0].includes("Maze"), "pinned first, as the Projects list orders them")
     const text = sheet()?.textContent ?? ""
     assert.ok(!text.includes("Old work"), "an archived project is not listed at all")

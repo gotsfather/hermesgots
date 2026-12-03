@@ -2851,6 +2851,7 @@ export async function clearAllData() {
     db.canvasDocs,
     db.canvasSweeps,
     db.canvasOutbox,
+    db.codeChoices,
   ]
   await db.transaction("rw", tables, async () => {
     await Promise.all(tables.map((table) => table.clear()))

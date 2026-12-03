@@ -79,7 +79,8 @@ function Picks({
   // The rows' "when" is read once per visit, as the sheet's own clock: nothing here waits on a timer.
   const [now] = useState(() => Date.now())
 
-  const refresh = () => void readProjects(server).catch(quietly("Reading projects"))
+  const refresh = () =>
+    void readProjects(server).catch(quietly("Reading projects"))
 
   // Filled as the sheet opens, and again when the bot's host says a project moved. A host that
   // answers nothing leaves the sheet saying so rather than drawing a list it never read.

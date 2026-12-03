@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useState } from "react"
 import { ChevronDownIcon, FolderKanbanIcon } from "lucide-react"
 import { Navigate, useLocation, useNavigate } from "react-router"
 
@@ -37,7 +37,8 @@ import { quietly } from "@/lib/report"
 import { beginSession } from "@/lib/threads"
 import { useBotOptions } from "@/lib/use-bot-options"
 import { useRefusal } from "@/lib/use-refusal"
-import { cn, randomId } from "@/lib/utils"
+import { useStartSend } from "@/lib/use-start-send"
+import { cn } from "@/lib/utils"
 import { projectRepos, repoKey } from "@/lib/workspace"
 
 /**
@@ -74,8 +75,6 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   // naming another project is a first visit to this one, so the list opens with every repository
   // chosen without a render of the previous project's choice.
   const [selection, setSelection] = useState<{ project?: string; paths: string[] }>()
-  // A press that lands while the session is being made must not make a second one.
-  const starting = useRef(false)
   // Beside Code's list there is no way back to draw — the list is already on screen.
   const beside = Boolean(useCodePane())
   const navigate = useNavigate()
@@ -91,6 +90,9 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   // The bot's server as one value, so the read below is made once per bot rather than once per
   // render: `readProjects` tells every screen that reads the list, which renders this one again.
   const server = useMemo(() => (bot ? serverConfig(bot) : undefined), [bot])
+  // The connection the read is for. The bot's row is a new object whenever the profile table
+  // re-emits, while the host it names has not moved — one read per host, not one per emission.
+  const serverKey = server ? connectionKey(server) : ""
   // The pill's name, read from the list the pick came from. A subscription, not a read: the sheet
   // fills the list.
   const projects = useProjects(server)
@@ -120,11 +122,31 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   useEffect(() => {
     if (!server) return
     void readProjects(server).catch(quietly("Reading projects"))
-  }, [server])
+    // The connection is what the read is for: the bot's row is a new object whenever the profile
+    // table re-emits, and one read per emission is what this avoids.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `server` is read through its key
+  }, [serverKey])
   // The session's start is a write, and a refused one says the host's own words above the composer,
   // where the control that made it stands. Its subject is the bot, so a switch carries none of what
   // was said about the one before it.
   const refusal = useRefusal(bot?.id)
+  // The first send of a surface with no record yet: the shared guard and handover of a new chat's,
+  // with this screen's own record — the project, the chosen folders, the mode — made on the press.
+  // The hook is called here, above the returns, so its own hooks run in the same order every render;
+  // its body reads the choices the render settles below, which is what a press sees.
+  const start = useStartSend(async () => {
+    const session = await beginSession(bot!.id, {
+      projectId: chosen!.id,
+      startRepos: selected,
+      mode,
+      modelChoice: chosenOf(modelChoice),
+    })
+    // What a start remembers, not what a tap picked: the next visit opens here, in these. Nothing
+    // waits on it — a deployment that doesn't know the `code` document yet notes the refusal, and
+    // the send goes on.
+    void rememberStart(bot!.id, chosen!.id, selected).catch(quietly("Remembering the start"))
+    return session
+  })
   if (!bots || !opening) return null
   // No enabled bot is a device with no session to start: Code's list is the screen that still has
   // something to show, and where a reader makes a bot.
@@ -159,30 +181,12 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   }
   // The first send makes the session in the chosen folders and hands the words to its own screen,
   // which sends the first turn — the call that asks the host for a tree in each chosen repository.
+  // The start a surface with no record shares the handover and the guard of a new chat's; what is
+  // this screen's own is the record it makes, and where a refusal is drawn.
   const send = async (text: string, attachments: Attachment[] = []) => {
-    if (starting.current || !chosen || !selected.length) return
-    starting.current = true
-    const startRepos = selected
-    const started = await attempt("start the session", async () => {
-      const session = await beginSession(bot.id, {
-        projectId: chosen.id,
-        startRepos,
-        mode,
-        modelChoice: chosenOf(modelChoice),
-      })
-      // What a start remembers, not what a tap picked: the next visit opens here, in these. Nothing
-      // waits on it — a deployment that doesn't know the `code` document yet notes the refusal, and
-      // the send goes on.
-      void rememberStart(bot.id, chosen.id, startRepos).catch(quietly("Remembering the start"))
-      const handover =
-        text.trim() || attachments.length
-          ? { quiet: true, handover: { id: randomId(), text, attachments } }
-          : { quiet: true }
-      navigate(`/c/${session.id}`, { replace: true, state: handover })
-    })
+    if (!chosen || !selected.length) return
+    const started = await attempt("start the session", () => start(text, attachments))
     refusal.refuse(started)
-    // A start that failed wrote nothing, so the press can be made again.
-    if (!started.ok) starting.current = false
   }
   return (
     <div
