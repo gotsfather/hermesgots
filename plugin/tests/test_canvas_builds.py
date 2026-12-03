@@ -18,7 +18,7 @@ from unittest import mock
 from unittest.mock import patch
 
 from plugin import PREFIX, builds, canvas_checks, canvases, chats, events, outbox, progress, push
-from plugin.store import connect, db_path, put_setting
+from plugin.store import connect, db_path
 from plugin.tests._helpers import (
     FakeWeb,
     js_constant,
@@ -414,32 +414,58 @@ class AFailedRunTest(unittest.TestCase):
 
 
 class NoReminderTest(unittest.TestCase):
-    """The plan's third check: a build session gets no progress reminder at any level."""
+    """A build's session is ``canvas-``'s, not a Gots chat's, so it is never asked — while a chat of
+    Gots's that holds a list still is (ADR 0194)."""
 
     def setUp(self) -> None:
         self.host = Host(self)
+        for table in (progress._calls, progress._refusals, progress._has_list):
+            table.clear()
+            self.addCleanup(table.clear)
 
-    def test_a_build_session_gets_no_reminder_at_any_level(self) -> None:
+    def plant(self, session: str) -> None:
+        """A chat that already has a list, as Hermes stores one: the newest todo result, and the
+        lineage the reader walks to find it."""
+        conn = sqlite3.connect(self.host.home / "state.db")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, parent_session_id TEXT,"
+            " end_reason TEXT)"
+        )
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " session_id TEXT, role TEXT, content TEXT, tool_name TEXT)"
+        )
+        conn.execute(
+            "INSERT INTO messages (session_id, role, content, tool_name)"
+            " VALUES (?, 'tool', ?, 'todo_list')",
+            (session, json.dumps({"revision": 1, "todos": [{"id": "1", "content": "x",
+                                                            "status": "in_progress"}]})),
+        )
+        conn.commit()
+        conn.close()
+
+    def test_a_build_session_is_never_asked_even_with_a_list(self) -> None:
         build = self.host.start()
-        for level in progress.LEVELS:
-            with self.subTest(level=level):
-                put_setting(self.host.path, progress.LEVEL_KEY, level)
-                for _index in range(progress.CALLS_BETWEEN[level] or 1):
-                    progress.after_tool(
-                        session_id=build["session_id"], turn_id="t", tool_name="canvas_write"
-                    )
-                    self.assertIsNone(
-                        progress.before_tool(
-                            session_id=build["session_id"], turn_id="t", tool_name="canvas_write"
-                        ),
-                        f"a build session is asked for no update at {level}",
-                    )
-        # And the canvas's own session still is: the reminder is not switched off everywhere.
-        put_setting(self.host.path, progress.LEVEL_KEY, "chatty")
-        for _index in range(progress.CALLS_BETWEEN["chatty"]):
+        self.plant(build["session_id"])
+        for _ in range(progress.CALLS_PER_CHECKPOINT + 1):
+            progress.after_tool(
+                session_id=build["session_id"], turn_id="t", tool_name="canvas_write"
+            )
+            self.assertIsNone(
+                progress.before_tool(
+                    session_id=build["session_id"], turn_id="t", tool_name="canvas_write"
+                ),
+                "a build session is asked for no update",
+            )
+
+    def test_the_canvas_chat_that_holds_a_list_is_asked(self) -> None:
+        self.host.start()
+        self.plant(self.host.session)
+        for _index in range(progress.CALLS_PER_CHECKPOINT):
             progress.after_tool(session_id=self.host.session, turn_id="t", tool_name="read_file")
         self.assertIsNotNone(
-            progress.before_tool(session_id=self.host.session, turn_id="t", tool_name="read_file")
+            progress.before_tool(session_id=self.host.session, turn_id="t", tool_name="read_file"),
+            "the reminder is not switched off everywhere",
         )
 
 

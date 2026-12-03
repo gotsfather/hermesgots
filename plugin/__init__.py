@@ -5142,12 +5142,11 @@ def register(ctx) -> None:
         register_hook("post_api_request", context.record)
         register_hook("post_api_request", model_changes.record)
         register_hook("post_api_request", community.record)
-        # A long silent tool loop is asked for an update, and a run with a list is asked to keep it
-        # current; see progress.py. Registered before the policy hooks below because the first block
-        # wins, and a reminder swallowed by plan mode's own block would never reach the model.
+        # A run with a todo list is asked to bring it up to date, and to say what has landed, at a
+        # fixed interval; see progress.py. Registered before the policy hooks below because the first
+        # block wins, and a reminder swallowed by plan mode's own block would never reach the model.
         register_hook("pre_tool_call", progress.before_tool)
         register_hook("post_tool_call", progress.after_tool)
-        register_hook("post_api_request", progress.after_model_call)
         register_hook("pre_llm_call", progress.turn_started)
         register_hook("pre_tool_call", sessions.before_tool)
         register_hook("pre_tool_call", research.before_tool)
