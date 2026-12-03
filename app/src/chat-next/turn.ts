@@ -79,14 +79,15 @@ async function built(
       .where("[session+set+id]")
       .between([chat.hermesSessionId], [chat.hermesSessionId, []])
       .count())
-  const sent = attachments.length
-    ? await uploadAttachments(config, session, attachments, Boolean(bot.apiKey))
-    : attachments
-  // The model this turn names, if any, taken from the one rule every send takes it from (ADR 0010:
-  // that is what the thread names the running turn by until the host's record reaches it). A chat
-  // holds a model only where its reader picked one and the composer's picker is on, so a send
-  // writes nothing to its row. Read after the files are saved, so a send starts on its way at once.
-  const pick = await pickForRun(chat)
+  // The model this turn names, if any (ADR 0010: it is what the thread names the running turn by
+  // until the host's record reaches it), and the files' way onto the host, both started here: the
+  // upload begins on the first tick rather than after the settings row has been read.
+  const [sent, pick] = await Promise.all([
+    attachments.length
+      ? uploadAttachments(config, session, attachments, Boolean(bot.apiKey))
+      : attachments,
+    pickForRun(chat),
+  ])
   const body = runRequest(config, {
     ...pick,
     sessionId: session,
@@ -113,7 +114,7 @@ async function built(
       void retireDraft(chatId).catch(quietly("Retiring a chat's draft"))
     },
   }
-  return { turn, config, session, sent, shown }
+  return { turn, config, session, sent }
 }
 
 /**

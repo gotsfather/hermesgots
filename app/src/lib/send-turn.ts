@@ -1,7 +1,8 @@
 /**
  * What every send does before its turn starts, whichever chat screen sends it: its attachments saved
  * on the host, and the opener and title a chat's record keeps. Nothing here reads or writes a model:
- * a chat names one only where its reader picked it (`pickOf` in `model-pick.ts`).
+ * a chat names one only where its reader picked it, and a send asks that through `pickForRun`
+ * (`composer-model-picker.ts`).
  */
 import { NEW_CHAT_TITLE, type Attachment, type Conversation } from "@/lib/db"
 import { setUploading } from "@/lib/attachments"

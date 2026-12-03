@@ -5,7 +5,7 @@ import { db, type ModelChoice, type Profile } from "@/lib/db"
 import { JUST_FOLLOWED_UP_MS } from "@/lib/freshness"
 import { getProviderUsage, type ProviderUsage as ProviderUsageData } from "@/lib/hermes"
 import { pickForRun } from "@/lib/composer-model-picker"
-import { botModel } from "@/lib/model-info"
+import { runModel } from "@/lib/model-info"
 
 /** Bots whose plugin has no usage route (an older plugin). */
 const unsupported = cooldown()
@@ -151,7 +151,7 @@ export async function refreshChatProviderUsage(conversationId: string) {
   const profile = await db.profiles.get(conversation.profileId)
   if (!profile) return
   // A dormant pick is no provider here either: the banner names what the chat runs, the model the
-  // header and the Usage sheet name (ADR 0193).
-  const model = (await pickForRun(conversation)) ?? botModel(profile)
+  // header and the Usage sheet name, both read through the same fallback (ADR 0193).
+  const model = runModel(await pickForRun(conversation), profile)
   await refreshProviderUsage(profile.id, effectiveProvider(model, profile))
 }

@@ -151,3 +151,17 @@ export function botModel(
 ): ModelChoice | undefined {
   return profile.modelChoice ?? hostChoice(info) ?? profile.hostModel
 }
+
+/**
+ * The model a chat runs next: the pick the composer's picker let through, else the bot's own — its
+ * Default, the host's last read, or the host model its row keeps. One spelling of the fallback, so
+ * the model the pill and the Usage sheet name and the provider whose limits are refreshed can't be
+ * two answers (ADR 0193).
+ */
+export function runModel(
+  pick: ModelChoice | undefined,
+  profile: Pick<Profile, "modelChoice" | "hostModel"> | null | undefined,
+  info?: ModelInfo | null,
+): ModelChoice | undefined {
+  return pick ?? (profile ? botModel(profile, info) : undefined)
+}

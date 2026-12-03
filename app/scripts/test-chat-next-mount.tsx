@@ -29,6 +29,7 @@ import {
   missing,
   mount,
   paste,
+  sendFromComposer,
   sendPress,
   seedChats,
   settle,
@@ -136,12 +137,6 @@ async function onChatNext(
     settings,
   })
   return { host: fakeHost(`gots-${id}`, { ...hostOptions, plugin }) }
-}
-
-async function sendFromComposer(text: string) {
-  await until(() => Boolean(composerField()), "the app's composer is drawn")
-  await type(composerField(), text)
-  await click(find('button[aria-label="Send"]'))
 }
 
 test("a chat's first send leaves its row unpicked", async () => {

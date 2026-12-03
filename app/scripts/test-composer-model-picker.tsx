@@ -14,15 +14,14 @@ import {
   botProfile,
   chatScreen,
   click,
-  composerField,
   find,
   findAll,
   missing,
   mount,
   seedChats,
+  sendFromComposer,
   settle,
   shutSheet,
-  type,
   until,
 } from "./component-kit.tsx"
 
@@ -43,12 +42,6 @@ async function onChatNext(id: string, { picker }: { picker: boolean }) {
 }
 
 const modelPill = () => find('button[aria-label^="Model: "]')
-
-async function sendFromComposer(text: string) {
-  await until(async () => Boolean(composerField()), "the app's composer is drawn")
-  await type(composerField(), text)
-  await click(find('button[aria-label="Send"]'))
-}
 
 /** The Usage sheet's Current Model line. */
 function currentModel() {

@@ -21,18 +21,22 @@ export function composerModelPickerShown(
 
 /**
  * The rule above, kept live for a screen: a press in Settings reaches an open composer the way the
- * Charm's switch reaches its rows. `undefined` until the row has been read, so a caller can wait
- * rather than decide a screen on a frame with no answer at all.
+ * Charm's switch reaches its rows. A row not read yet reads as off — the same answer a device that
+ * never turned the switch on gives — so no caller has a third state to decide between.
  */
-export function useComposerModelPicker(): boolean | undefined {
-  return useLiveQuery(async () => composerModelPickerShown(await getSettings()), [])
+export function useComposerModelPicker(): boolean {
+  return Boolean(useLiveQuery(async () => composerModelPickerShown(await getSettings()), []))
 }
 
 /**
  * The pick a run names: the chat's own, and only while the picker is on. Off, a pick already on the
  * row is dormant — kept where it is and read by nothing — so a send names no model and Hermes runs
  * its configured one with every fallback behind it. The one answer both send paths take.
+ *
+ * The row is asked first: a chat holding no pick — and one that picked Default — is answered
+ * without reading the settings at all, since no value of the switch changes what it names.
  */
 export async function pickForRun(chat: Pick<Conversation, "modelChoice">) {
-  return composerModelPickerShown(await getSettings()) ? pickOf(chat) : undefined
+  const pick = pickOf(chat)
+  return pick && composerModelPickerShown(await getSettings()) ? pick : undefined
 }

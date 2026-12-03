@@ -2,8 +2,9 @@
  * The model a send names.
  *
  * One answer serves every send path and both places a turn is labelled with the model it ran on:
- * `pickOf`, the chat's own pick, or nothing where it names none. So a run body names exactly the
- * model its turn's divider does, and no call site decides for itself.
+ * `pickForRun` (`composer-model-picker.ts`), the chat's own pick while the composer's picker lets one
+ * through, and nothing where it names none. So a run body names exactly the model its turn's divider
+ * does, and no call site decides for itself.
  *
  * A chat holds a model of its own only where its reader picked one: a send writes nothing to the
  * chat's row, so the pick is the reader's and nothing else's. Nothing is read in its place: the
@@ -20,8 +21,6 @@
 import type { Conversation, ModelChoice } from "@/lib/db"
 
 type Chat = Pick<Conversation, "modelChoice">
-/** The host's main model as a read of it leaves it: no model until the host names one. */
-export type HostModel = { provider?: string; model?: string } | null | undefined
 
 /**
  * The Default row, written down as the pick it is: no model in it at all. `storedPick` is the one
@@ -59,8 +58,9 @@ export function pickFields(pick?: Partial<ModelChoice>) {
 
 /**
  * The model a send names, if any: the chat's own pick, and nothing where the chat has none or
- * picked Default — the one answer every send path and both of a turn's labels read. A pick that
- * couldn't be sent names nothing too, so a turn's label and its run body always agree.
+ * picked Default. A pick that couldn't be sent names nothing too, so a turn's label and its run body
+ * always agree. A send reads this through `pickForRun`, which also asks the composer's switch; asking
+ * it here would let a dormant pick name a model the switch has silenced.
  */
 export function pickOf(chat: Chat): ModelChoice | undefined {
   const pick = chosenOf(chat.modelChoice)

@@ -8,9 +8,9 @@ import { useWide } from "@/lib/media"
 import { chosenOf } from "@/lib/model-pick"
 import { useNow } from "@/lib/threads"
 import { contextWindow } from "@/lib/context"
-import { db, type Conversation, type ModelChoice, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
 import { useComposerModelPicker } from "@/lib/composer-model-picker"
-import { botModel, fullModel, useModelInfo } from "@/lib/model-info"
+import { fullModel, runModel, useModelInfo } from "@/lib/model-info"
 import { syncContextWindow, useModelCatalog } from "@/lib/models"
 import {
   effectiveProvider,
@@ -31,13 +31,16 @@ import { quietly } from "@/lib/report"
 export function useChatUsage(
   chat: Conversation | undefined | null,
   profile: Profile | undefined | null,
-  pick: ModelChoice | undefined,
 ) {
   const tracked = Boolean(profile?.apiKey && !profile.disabled)
   const live = chat?.liveContext
+  // The switch makes a row's pick dormant: off, this screen names the model Hermes runs instead, as
+  // no pill is there to change it (ADR 0193). Read here, where the model the next turn runs is
+  // answered, so no caller hands in a pick it had to gate itself.
+  const picker = useComposerModelPicker()
   const hostInfo = useModelInfo(profile)
   const catalog = useModelCatalog()
-  const currentModel = pick ?? (profile ? botModel(profile, hostInfo) : undefined)
+  const currentModel = runModel(picker ? chosenOf(chat?.modelChoice) : undefined, profile, hostInfo)
   const usage: ContextUsage = {
     tracked,
     tokens: tracked ? live?.tokens : undefined,
@@ -88,14 +91,7 @@ export function useChatSurface(
   // the record names rather than on the array that carried them.
   const summaryKey = summaryKeyOf(chat?.compactions)
   const summaries = useMemo(() => summaryRowsOfKey(summaryKey), [summaryKey])
-  // The switch makes a row's pick dormant: off, the screens name the model Hermes runs instead, as
-  // the pill would not be there to change it (ADR 0193).
-  const picker = useComposerModelPicker()
-  const { usage, providerUsage, notice, provider, noticeDismissed } = useChatUsage(
-    chat,
-    profile,
-    picker ? chosenOf(chat?.modelChoice) : undefined,
-  )
+  const { usage, providerUsage, notice, provider, noticeDismissed } = useChatUsage(chat, profile)
   // The limit value keeps its identity while the notice does, since the composer is one component for
   // the chat's life: `onView` is read through a ref so a fresh closure doesn't rebuild it.
   const view = useRef(onView)

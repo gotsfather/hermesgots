@@ -1100,9 +1100,11 @@ async function prepareSend(
   if (!profile) return undefined
   // The model this send names, if any: a chat holds one only where its reader picked one and the
   // composer's picker is on, so this send writes nothing to the chat's row and has nothing to take
-  // back.
-  const pick = await pickForRun(conversation)
-  const history = await getMessages(conversationId)
+  // back. Read beside the history, so the bubble waits on the longer of the two rather than both.
+  const [pick, history] = await Promise.all([
+    pickForRun(conversation),
+    getMessages(conversationId),
+  ])
   // A thread opened on a message typed a moment before it draws there: its own time, unless rows the
   // chat already holds would run past it.
   const now = Math.max(sentAt ?? 0, nextAt(history))
@@ -1404,13 +1406,13 @@ async function queueOnHost(
 ) {
   const sessionId = conversation.hermesSessionId
   const workspace = await ensureSessionWorkspace(conversation.id, content || attachments[0].name)
-  const sent = attachments.length
-    ? await uploadAttachments(config, sessionId, attachments, true)
-    : attachments
-  // A queued turn is often a chat's first send, so it takes the model the chat names here, where
-  // the plugin's run is built: the chat's pick only while the composer's picker is on, and nothing
-  // written to the row either way. Read after the files are saved, so the upload starts at once.
-  const pick = await pickForRun(conversation)
+  // A queued turn is often a chat's first send, so it names the model the run body built here will
+  // carry: the chat's pick while the composer's picker is on, and nothing written to the row either
+  // way. Started with the upload, so the files don't wait on the settings row.
+  const [sent, pick] = await Promise.all([
+    attachments.length ? uploadAttachments(config, sessionId, attachments, true) : attachments,
+    pickForRun(conversation),
+  ])
   const run = runRequest(config, {
     ...pick,
     sessionId,
