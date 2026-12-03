@@ -44,9 +44,14 @@ class ReminderTest(unittest.TestCase):
         self.home = temp_hermes_home(self)
         self.store = db_path(self.home)
 
-    def plant(self, session: str = SESSION, todos: Optional[List[Dict[str, Any]]] = None) -> None:
+    def plant(
+        self,
+        session: str = SESSION,
+        todos: Optional[List[Dict[str, Any]]] = None,
+        tool_name: str = "todo_list",
+    ) -> None:
         """A chat that already has a list: the row Hermes writes for a todo call."""
-        plant_list(self.home, session, A_LIST if todos is None else todos)
+        plant_list(self.home, session, A_LIST if todos is None else todos, tool_name)
 
     def sessions(self, rows: List[tuple]) -> None:
         """Hermes's own store, with the parent links compression and a delegation leave behind."""
@@ -210,6 +215,23 @@ class ReminderTest(unittest.TestCase):
         for table in (progress._calls, progress._refusals, progress._has_list):
             self.assertLessEqual(len(table), progress.KEEP_SESSIONS)
 
+    def test_a_bridged_write_counts_as_a_list(self) -> None:
+        # A host whose agent has no direct todo tool writes through the bridge, and the transcript
+        # keeps that name; the payload is the todo tool's own, revision beside its list.
+        self.plant("gots-br1dge", tool_name="tool_call")
+        self.spend(session="gots-br1dge")
+        self.assertIsNotNone(self.call(session="gots-br1dge"))
+
+    def test_a_store_that_could_not_be_read_is_looked_at_again(self) -> None:
+        # One failed read must not become a verdict for the process: the transcript was never seen,
+        # so the next due call looks again rather than never asking.
+        (self.home / "state.db").mkdir()
+        self.spend()
+        self.assertIsNone(self.call())
+        (self.home / "state.db").rmdir()
+        self.plant()
+        self.assertIsNotNone(self.call())
+
     def test_the_level_no_longer_changes_the_interval(self) -> None:
         # Off used to turn the reminder down and Chatty used to halve the interval; neither does
         # anything now (ADR 0194).
@@ -262,6 +284,7 @@ class ReminderTest(unittest.TestCase):
         self.assertIn("skipped", note)
         self.assertIn("cancelled", note)
         self.assertIn("only once its check has passed", note)
+        self.assertIn("pick up on the way", note)
 
     def test_the_note_says_it_is_internal(self) -> None:
         self.assertIn("internal", progress.REMINDER)

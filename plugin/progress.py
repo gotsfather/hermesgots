@@ -62,7 +62,8 @@ REMINDER = (
     " turn unless the work ends here. Before you go on, bring your todo list up to date with"
     " `todo_list`: one item in progress, two only where they really run in parallel; the list in"
     " the order you are working, an item you started moved above the ones you skipped or those"
-    " cancelled; and completed marked only once its check has passed. Then make this tool call"
+    " cancelled; completed marked only once its check has passed; and work you pick up on the way"
+    " added as an item before you do it. Then make this tool call"
     " again. This note is internal: don't mention it, or that you were reminded, in what you say"
     " to the user."
 )
@@ -115,9 +116,10 @@ def _list_exists(session_id: str) -> bool:
     """Whether this chat has a list, read from its transcript the first time it is asked.
 
     The read is the store's, once per chat and process (`todos.has_list`), because the hook runs per
-    tool call and the transcript is not a cheap thing to walk. A write in this process keeps the
-    answer current; a chat's noted answer outlives the run that wrote it, which is the point — the
-    plan is still the chat's when the next run picks it up.
+    tool call and the transcript is not a cheap thing to walk; a read that failed keeps no answer, so
+    the next due call looks again. A write in this process keeps the answer current, and a chat's
+    noted answer outlives the run that wrote it — the plan is still the chat's when the next run picks
+    it up.
     """
     with _lock:
         known = _has_list.get(session_id)
@@ -125,6 +127,9 @@ def _list_exists(session_id: str) -> bool:
         return known
     _, home = sessions._paths()
     known = todos.has_list(home, session_id)
+    if known is None:
+        # The store couldn't be read: no verdict is kept, so the next due call looks again.
+        return False
     with _lock:
         # A write that landed while the transcript was read is the newer answer.
         return _has_list.setdefault(session_id, known)

@@ -423,7 +423,10 @@ def subscribed(path: Path, categories: str) -> None:
 
 
 def plant_list(
-    home: Path, session: str, todos: Optional[List[Dict[str, Any]]] = None
+    home: Path,
+    session: str,
+    todos: Optional[List[Dict[str, Any]]] = None,
+    tool_name: str = "todo_list",
 ) -> None:
     """A chat that already has a list, as Hermes stores one: the row a todo call leaves, and the
     lineage the plugin walks to find it. Committed, so the plugin's own read-only connection sees it."""
@@ -439,7 +442,7 @@ def plant_list(
     conn.execute("INSERT OR IGNORE INTO sessions (id) VALUES (?)", (session,))
     conn.execute(
         "INSERT INTO messages (session_id, role, content, tool_name)"
-        " VALUES (?, 'tool', ?, 'todo_list')",
+        " VALUES (?, 'tool', ?, ?)",
         (
             session,
             json.dumps(
@@ -450,6 +453,7 @@ def plant_list(
                     else [{"id": "1", "content": "x", "status": "in_progress"}],
                 }
             ),
+            tool_name,
         ),
     )
     conn.commit()

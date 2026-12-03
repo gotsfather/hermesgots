@@ -26,6 +26,9 @@ MAX_CONTENT_CHARS = 4000
 # Hermes skips bigger results when it restores a list (MAX_TODO_RESULT_CHARS).
 MAX_RESULT_CHARS = 512_000
 TOOL_NAMES = ("todo_list", "todo")
+# The name a deferred tool call keeps in the transcript when the bridge runs it (Hermes's own
+# `is_todo_tool_call` peels it the same way): a bridged todo write is stored under this name.
+BRIDGE_TOOL = "tool_call"
 # How deep a subtask may indent, the same cap the app draws with.
 MAX_DEPTH = 3
 
@@ -162,9 +165,9 @@ _NEWEST_LISTS_SQL = """
           JOIN sessions parent ON parent.id = child.parent_session_id
          WHERE parent.end_reason = 'compression'
     )
-    SELECT content FROM messages
+    SELECT content, tool_name FROM messages
      WHERE session_id IN (SELECT id FROM chain)
-       AND role = 'tool' AND tool_name IN (?, ?)
+       AND role = 'tool' AND tool_name IN (?, ?, ?)
        AND length(content) <= ?
      ORDER BY id DESC LIMIT 20
 """
@@ -188,31 +191,55 @@ def list_is_empty(content: Any) -> Optional[bool]:
     return None if not isinstance(entries, list) else not entries
 
 
-def has_list(home: Path, session_id: str) -> bool:
-    """Whether the chat has a list at all, read straight out of the profile's ``state.db``.
+def _is_todo_row(row: Any) -> bool:
+    """Whether a stored row is a todo write.
+
+    The tool's own names, or the bridge's name over a payload only the todo tool writes: a call that
+    came through ``tool_call`` keeps that name in the transcript, and its answer is the one carrying a
+    revision beside its list, so a chat planned on a host with no direct tool still counts.
+    """
+    name = row["tool_name"]
+    if name in TOOL_NAMES:
+        return True
+    if name != BRIDGE_TOOL:
+        return False
+    try:
+        data = json.loads(row["content"])
+    except (TypeError, ValueError):
+        return False
+    return isinstance(data, dict) and isinstance(data.get("revision"), int)
+
+
+def has_list(home: Path, session_id: str) -> Optional[bool]:
+    """Whether the chat has a list at all, read straight out of the profile's ``state.db``; None when
+    the store couldn't be read.
 
     The hook that keeps a long run's list current (``progress.py``) runs inside Hermes's tool loop,
     where the ``SessionDB`` the todos route reads through is out of reach, so this asks the store the
     same question ``read`` asks: the newest todo result in the chat's lineage it can read, empty when
-    the list was cleared. Pairing is skipped on purpose — a row that forges a list buys one ask to write it.
+    the list was cleared. Pairing is skipped on purpose — a row that forges a list buys one ask to
+    write it.
 
-    Anything the store can't answer reads as no list. The ask then waits for a list to appear, which
-    is the soft way to be wrong: no run is interrupted over a read the plugin couldn't make.
+    None is "nobody could look", so the caller can ask again rather than remember a verdict about a
+    transcript it never saw.
     """
     from . import sessions
 
     conn = sessions._open_state(home)
     if conn is None:
-        return False
+        return None
     try:
         with closing(conn):
             rows = conn.execute(
-                _NEWEST_LISTS_SQL, (session_id, *TOOL_NAMES, MAX_RESULT_CHARS)
+                _NEWEST_LISTS_SQL,
+                (session_id, *TOOL_NAMES, BRIDGE_TOOL, MAX_RESULT_CHARS),
             ).fetchall()
     except sqlite3.Error:
         logger.debug("gots: couldn't read %s's newest list", session_id, exc_info=True)
-        return False
+        return None
     for row in rows:
+        if not _is_todo_row(row):
+            continue
         empty = list_is_empty(row["content"])
         if empty is not None:
             return not empty

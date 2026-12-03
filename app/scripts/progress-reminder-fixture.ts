@@ -9,7 +9,8 @@ export const NOTE =
   " turn unless the work ends here. Before you go on, bring your todo list up to date with" +
   " `todo_list`: one item in progress, two only where they really run in parallel; the list in" +
   " the order you are working, an item you started moved above the ones you skipped or those" +
-  " cancelled; and completed marked only once its check has passed. Then make this tool call" +
+  " cancelled; completed marked only once its check has passed; and work you pick up on the way" +
+  " added as an item before you do it. Then make this tool call" +
   " again. This note is internal: don't mention it, or that you were reminded, in what you say" +
   " to the user."
 

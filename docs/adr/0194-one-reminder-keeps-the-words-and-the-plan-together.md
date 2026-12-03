@@ -13,8 +13,8 @@ looks at mid-run — stayed an optional clause in the words' note. The user aske
 **The decision: one count, one note, at twenty-five tool calls** (`plugin/progress.py`). A chat that
 has a todo list is refused its next call once 25 calls have run since the stretch began; the note asks
 for a short update and, as the part that is not optional, for the list brought up to date. The stretch
-restarts on a refusal, on a list write and on a turn start, and a call a policy refused never counts as
-work. Words do not restart it: they are optional, so they cannot move the plan's clock.
+restarts when its refusals are spent, on a list write and on a turn start, and a call a policy refused
+never counts as work. Words do not restart it: they are optional, so they cannot move the plan's clock.
 
 **The plan is required, the words are not.** A stretch may spend three refusals; after that the call
 runs and the stretch restarts, so a model that will not write its list loses the ask and never the run.
@@ -45,12 +45,15 @@ session's run, and the note is the only asker in a chat or a run the rule never 
 **What it costs.** The silence clock is gone, so a bot that narrates every few calls is still asked for
 its plan every twenty-five calls of work — intended, and visible in a chatty run. Three refusals can be
 spent inside one batch of parallel calls, so the cap can arrive sooner than three model turns suggest;
-the run carries on either way. And the route that remains changes nothing, which a reader may mistake
-for a live setting — the comment at the route is the only defence in the code.
+the run carries on either way. The note's parallel allowance — two items in progress while two pieces
+really run at once — is the one place it disagrees with `todo_list`'s own description, which says one;
+the tool accepts either, and the note is the later word. And the route that remains changes nothing,
+which a reader may mistake for a live setting — the comment at the route is the only defence in the code.
 
 **What holds it.** `plugin/tests/test_progress.py` pins the one note, the fixed interval, the three
-refusals, the stretch a write restarts, the chat with no list never being asked, the pinned opening, the
-hygiene words, and the app's copy of the note held word for word. `app/scripts/test-bot-page.tsx` holds
+refusals, the stretch a write restarts, the chat with no list never being asked, a write made through
+the tool-search bridge counting as one, a store that could not be read being looked at again, the pinned
+opening, the hygiene words, and the app's copy of the note held word for word. `app/scripts/test-bot-page.tsx` holds
 the setting's absence.
 
 ## Considered and not taken
