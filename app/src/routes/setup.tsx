@@ -1,20 +1,18 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useNavigate } from "react-router"
-import { FingerprintIcon, LogInIcon, TrophyIcon } from "lucide-react"
+import { FingerprintIcon, LogInIcon } from "lucide-react"
 
 import { RecoveryCode, UnlockSync } from "@/components/account-settings"
-import { Refusal } from "@/components/banner"
 import { useCopiedCode } from "@/components/copied-code"
-import { Bot } from "@/components/bot"
-import { SharingNotes } from "@/components/community-settings"
+import { LeaderboardRow, SharingNotes } from "@/components/community-settings"
 import { LinkBots } from "@/components/link-bots"
+import { SetupStep, SetupWaiting } from "@/components/setup-step"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
-import { Switch } from "@/components/ui/switch"
 import { signIn } from "@/lib/account"
 import { joinCommunity, leaveCommunity, useCommunity } from "@/lib/community"
 import { db, getActiveProfile, getSettings, saveSettings } from "@/lib/db"
+import { SETUP_COPY, type SetupState } from "@/lib/setup-copy"
 import {
   needsBotSetup,
   setUpSync,
@@ -26,7 +24,6 @@ import {
 import { type RefusalHold } from "@/lib/refusal"
 import { useRefusal } from "@/lib/use-refusal"
 import { PrfUnsupportedError, supportsPasskeys } from "@/lib/vault"
-import { cn } from "@/lib/utils"
 
 type Step = "sign-in" | "sync" | "community" | "checking" | "link"
 
@@ -58,11 +55,7 @@ export function SetupGate({ children }: { children: ReactNode }) {
   // A returning device opens at once rather than after Identity and the vault answer; if they then
   // say it's signed out or locked, setup takes over.
   if (waiting) {
-    return unlockedBefore && onboarded && !noBots ? (
-      children
-    ) : (
-      <div className="h-dvh bg-background" />
-    )
+    return unlockedBefore && onboarded && !noBots ? children : <SetupWaiting />
   }
   // Without Identity nothing can link, so the seed bot is set up by hand in Settings instead.
   const linking = account.status !== "unavailable" && noBots
@@ -70,7 +63,10 @@ export function SetupGate({ children }: { children: ReactNode }) {
   return <SetupPage setup={setup} setSetup={setSetup} />
 }
 
-/** First-run setup: sign in, unlock sync, join the leaderboard, then link a bot from its Hermes host. */
+/**
+ * First-run setup: sign in, turn on or unlock sync, save the recovery code, choose the leaderboard,
+ * then link a bot from its Hermes host.
+ */
 function SetupPage({
   setup,
   setSetup,
@@ -86,8 +82,8 @@ function SetupPage({
   const { copied, noteCopied } = useCopiedCode(setup?.recoveryCode)
   const [reachable, setReachable] = useState(false)
   const onReachable = useCallback((ok: boolean) => setReachable(ok), [])
-  // Setup's own writes — turning sync on, a passkey, the code itself — are answered where the reader
-  // is in the flow, above the step they are on.
+  // Setup's own writes — turning sync on, a passkey, the code itself — are answered by the step the
+  // reader is on, above its headline.
   const refusal = useRefusal("setup")
 
   const { account } = sync
@@ -155,92 +151,105 @@ function SetupPage({
     navigate("/", { replace: true })
   }
 
-  const steps: Step[] = ["sign-in", "sync", "community", "link"]
+  if (step === "checking") return <SetupWaiting character={profile?.botId} />
+
+  if (step === "sign-in") {
+    return (
+      <SetupStep
+        step={1}
+        character={profile?.botId}
+        copy={SETUP_COPY["sign-in"]}
+        hold={refusal}
+        action={{
+          label: "Sign in with GitHub",
+          icon: <LogInIcon data-icon="inline-start" />,
+          onClick: signIn,
+        }}
+      />
+    )
+  }
+
+  // Sync is one step with four faces — still finding out, off, locked, and the recovery code it
+  // issues — and the dots stay on step 2 whichever one it shows. The gate holds the loader while the
+  // device is still finding out, so a reachable `unknown` here is a vault read that failed: that is
+  // said in its own words, with a way to ask again, rather than wearing the turn-on step's.
+  if (step === "sync") {
+    const face: SetupState =
+      sync.vault === "missing" ? "turn-on" : sync.vault === "locked" ? "unlock" : "sync-error"
+    if (setup) {
+      return (
+        <SetupStep
+          step={2}
+          character={profile?.botId}
+          copy={SETUP_COPY["recovery-code"]}
+          hold={refusal}
+          action={{ label: "Continue", disabled: !copied || busy, onClick: save }}
+        >
+          <RecoveryCode code={setup.recoveryCode} copied={copied} onCopied={noteCopied} />
+          {supportsPasskeys() && (
+            <Button
+              variant="outline"
+              size="lg"
+              className="h-11"
+              disabled={busy}
+              onClick={onAddPasskey}
+            >
+              <FingerprintIcon data-icon="inline-start" />
+              Add a passkey
+            </Button>
+          )}
+        </SetupStep>
+      )
+    }
+    return (
+      <SetupStep
+        step={2}
+        character={profile?.botId}
+        copy={SETUP_COPY[face]}
+        hold={refusal}
+        action={
+          face === "turn-on"
+            ? {
+                label: "Turn on sync",
+                icon: <FingerprintIcon data-icon="inline-start" />,
+                disabled: busy,
+                onClick: turnOn,
+              }
+            : face === "sync-error"
+              ? { label: "Try again", disabled: busy, onClick: () => void syncNow() }
+              : undefined
+        }
+      >
+        {face === "unlock" && (
+          <div className="flex flex-col gap-3">
+            <UnlockSync wide />
+          </div>
+        )}
+        {sync.error && (
+          <p className="text-center text-sm text-destructive" role="alert">
+            {sync.error}
+          </p>
+        )}
+      </SetupStep>
+    )
+  }
+
+  if (step === "community") {
+    return (
+      <CommunityStep character={profile?.botId} hold={refusal} onDone={() => setLinkStep("link")} />
+    )
+  }
 
   return (
-    <div className="flex h-dvh flex-col overflow-y-auto bg-background">
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <Bot id={profile?.botId} animate className="size-20" />
-          {step !== "checking" && <StepDots steps={steps} current={step} />}
-        </div>
-
-        <Refusal hold={refusal} />
-
-        {step === "sign-in" && (
-          <Section title="Welcome to Gots" description="Sign in to get started.">
-            <Button size="lg" className="h-11 self-center" onClick={signIn}>
-              <LogInIcon data-icon="inline-start" />
-              Sign in with GitHub
-            </Button>
-          </Section>
-        )}
-
-        {step === "sync" && setup && (
-          <Section
-            title="Your recovery code"
-            description="Save it. It's the only way back into your chats on a new device."
-          >
-            <RecoveryCode code={setup.recoveryCode} copied={copied} onCopied={noteCopied} />
-            {supportsPasskeys() && (
-              <Button
-                variant="outline"
-                size="lg"
-                className="h-11"
-                disabled={busy}
-                onClick={onAddPasskey}
-              >
-                <FingerprintIcon data-icon="inline-start" />
-                Add a passkey
-              </Button>
-            )}
-            <Button size="lg" className="h-11" disabled={!copied || busy} onClick={save}>
-              Continue
-            </Button>
-          </Section>
-        )}
-
-        {step === "sync" && !setup && (
-          <Section
-            title={sync.vault === "locked" ? "Unlock sync" : "Turn on sync"}
-            description="Your bots, API keys and chat titles are encrypted on this device before they're stored."
-          >
-            {sync.vault === "unknown" && !sync.error && <Spinner className="self-center" />}
-            {sync.vault === "missing" && (
-              <Button size="lg" className="h-11 self-center" disabled={busy} onClick={turnOn}>
-                <FingerprintIcon data-icon="inline-start" />
-                Turn on sync
-              </Button>
-            )}
-            {sync.vault === "locked" && (
-              <div className="flex flex-col gap-3">
-                <UnlockSync />
-              </div>
-            )}
-            {sync.error && (
-              <p className="text-sm text-destructive" role="alert">
-                {sync.error}
-              </p>
-            )}
-          </Section>
-        )}
-
-        {step === "checking" && <Spinner className="self-center" />}
-
-        {step === "community" && (
-          <CommunityStep hold={refusal} onDone={() => setLinkStep("link")} />
-        )}
-
-        {step === "link" && (
-          <Section title="Link your bots">
-            <LinkBots onReachable={onReachable} />
-            <Button size="lg" className="h-11" disabled={!reachable} onClick={finish}>
-              Start chatting
-            </Button>
-          </Section>
-        )}
-      </div>
-    </div>
+    <SetupStep
+      step={4}
+      character={profile?.botId}
+      copy={SETUP_COPY.link}
+      hold={refusal}
+      action={{ label: "Start chatting", disabled: !reachable, onClick: finish }}
+    >
+      <LinkBots onReachable={onReachable} />
+    </SetupStep>
   )
 }
 
@@ -248,10 +257,18 @@ function SetupPage({
  * Joining the leaderboard is on by default, so a new user is counted unless they turn it off here.
  * Settings > Community can still leave it later.
  *
- * The write is the page's, through the hold the page draws: a host that refused said so above the
- * steps, and the step stays where it is rather than advancing over a choice that was never saved.
+ * The write is the page's, through the hold the step draws: a host that refused says so above the
+ * headline, and the step stays where it is rather than advancing over a choice that was never saved.
  */
-function CommunityStep({ hold, onDone }: { hold: RefusalHold; onDone: () => void }) {
+function CommunityStep({
+  character,
+  hold,
+  onDone,
+}: {
+  character?: string
+  hold: RefusalHold
+  onDone: () => void
+}) {
   const { me, setMe } = useCommunity()
   const [on, setOn] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -260,7 +277,8 @@ function CommunityStep({ hold, onDone }: { hold: RefusalHold; onDone: () => void
   const next = async () => {
     setBusy(true)
     const landed = await hold.write("change the leaderboard", async () => {
-      // A read that failed leaves nothing to compare, so the choice is sent as it stands.
+      // Nothing is sent before this device has read its standing (`undefined`); a read that failed
+      // (`null`) is compared as not-joined, so the switch's position is what is sent.
       if (me !== undefined && on !== joined) {
         setMe(on ? await joinCommunity() : await leaveCommunity())
       }
@@ -270,69 +288,23 @@ function CommunityStep({ hold, onDone }: { hold: RefusalHold; onDone: () => void
   }
 
   return (
-    <Section
-      title="Join the leaderboard"
-      description="Climb the public board with your token counts."
+    <SetupStep
+      step={3}
+      character={character}
+      copy={SETUP_COPY.leaderboard}
+      cardBody={<SharingNotes />}
+      hold={hold}
+      // The read is what the choice is compared against, so the step waits for it: advancing before
+      // it lands would carry a switch the account never heard about.
+      action={{ label: "Continue", disabled: busy || me === undefined, onClick: next }}
     >
-      <label
-        htmlFor="community-setup"
-        className="flex min-h-14 cursor-pointer items-center gap-4 rounded-3xl bg-card px-5 py-3 text-card-foreground ring-1 ring-foreground/10"
-      >
-        <TrophyIcon className="size-5 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-base">Join the leaderboard</span>
-          {joined && me.login && (
-            <span className="truncate text-sm text-muted-foreground">Shown as @{me.login}</span>
-          )}
-        </span>
-        <Switch
-          id="community-setup"
-          checked={on}
-          disabled={busy}
-          onCheckedChange={(checked) => setOn(checked)}
-        />
-      </label>
-      <SharingNotes />
-      <Button size="lg" className="h-11" disabled={busy} onClick={next}>
-        Continue
-      </Button>
-    </Section>
-  )
-}
-
-function StepDots({ steps, current }: { steps: Step[]; current: Step }) {
-  const index = steps.indexOf(current)
-  return (
-    <ol className="flex gap-2" aria-label={`Step ${index + 1} of ${steps.length}`}>
-      {steps.map((step, i) => (
-        <li
-          key={step}
-          className={cn(
-            "h-1.5 w-6 rounded-full bg-muted transition-colors",
-            i <= index && "bg-primary",
-          )}
-        />
-      ))}
-    </ol>
-  )
-}
-
-function Section({
-  title,
-  description,
-  children,
-}: {
-  title: string
-  description?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <section className="flex flex-col gap-5">
-      <div className="space-y-1.5 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
-      </div>
-      {children}
-    </section>
+      <LeaderboardRow
+        id="community-setup"
+        checked={on}
+        disabled={busy}
+        shownAs={joined ? me.login : undefined}
+        onCheckedChange={setOn}
+      />
+    </SetupStep>
   )
 }
