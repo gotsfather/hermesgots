@@ -4121,11 +4121,15 @@ function pluginSession(config: HermesConfig, sessionId: string, path: string) {
  * Gives a project session its worktrees (made on the first call, one per repo of the project) and
  * points its tools into the primary one. The pointer only lives in the gateway's memory, so this
  * runs before every turn.
+ *
+ * `repos` is the folders a session chose when it was started. The plugin makes a tree for each and
+ * keeps them as the session's own set; an empty list is refused there, so a call with nothing to
+ * name posts no field at all.
  */
 export async function ensureWorkspace(
   config: HermesConfig,
   sessionId: string,
-  options: { projectId: string; task?: string; mode?: SessionMode },
+  options: { projectId: string; task?: string; mode?: SessionMode; repos?: string[] },
 ): Promise<SessionWorkspace> {
   const response = await request(pluginSession(config, sessionId, "/workspace"), {
     method: "POST",
@@ -4134,6 +4138,7 @@ export async function ensureWorkspace(
       project_id: options.projectId,
       task: options.task,
       mode: options.mode,
+      ...(options.repos?.length ? { repos: options.repos } : {}),
     }),
   })
   const workspace = parseWorkspace(await response.json(), sessionId)

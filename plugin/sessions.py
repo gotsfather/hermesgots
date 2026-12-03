@@ -434,6 +434,24 @@ def _fill_library_folder(path: Path, record: Dict[str, Any], project: Any) -> Di
     return record
 
 
+def _narrowed(roots: List[str], chosen: List[str]) -> List[str]:
+    """The project's git folders among ``chosen``, in the project's own order.
+
+    A chosen folder the project no longer has is refused rather than dropped: a repository taken out
+    between the pick and the send would otherwise start a session in a subset nobody chose, where a
+    refusal leaves the message unsent and says which folder it was.
+    """
+    known = set(roots)
+    gone = [folder for folder in chosen if folder not in known]
+    if gone:
+        names = " and ".join(os.path.basename(folder.rstrip("/\\")) or folder for folder in gone)
+        raise ValueError(f"{names} is not a repository of this project.")
+    kept = [root for root in roots if root in known.intersection(chosen)]
+    if not kept:
+        raise ValueError("None of the chosen folders is a repository of this project.")
+    return kept
+
+
 def ensure(
     path: Path,
     hermes_home: Path,
@@ -441,16 +459,26 @@ def ensure(
     project_id: Any,
     task: Any,
     mode: Any,
+    repos: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """The session's workspace: a worktree in each of the project's repos, made the first time (a
-    missing one is made on a later call, so a half-made workspace heals on retry). Doesn't register
-    the cwd."""
+    """The session's workspace: a worktree in each repository it works in, made the first time (a
+    missing one is made on a later call, so a half-made workspace heals on retry). ``repos`` names
+    the project's folder paths to work in, every git folder when it names none. Once the session has
+    a record, its own repositories are the set, so a later call never adds one the session did not
+    start with. Doesn't register the cwd."""
     if not isinstance(project_id, (str, int)) or isinstance(project_id, bool) or not str(project_id).strip():
         raise ValueError("project_id is required.")
     if mode is not None and LEGACY_MODES.get(mode, mode) not in MODES:
         raise ValueError("mode must be accept_edits, auto or plan.")
     if task is not None and not isinstance(task, str):
         raise ValueError("task must be a string.")
+    chosen: Optional[List[str]] = None
+    if repos is not None:
+        if not isinstance(repos, list) or not all(
+            isinstance(folder, str) and folder.strip() for folder in repos
+        ):
+            raise ValueError("repos must be a list of folder paths.")
+        chosen = [os.path.abspath(os.path.expanduser(folder)) for folder in repos]
     project_id = str(project_id).strip()
     project = _project(hermes_home / "projects.db", project_id)
     record = read(path, session_id)
@@ -462,9 +490,22 @@ def ensure(
 
         if repo_changes.cloning(hermes_home, project_id):
             raise WorkspaceError("A repository is still being added to this project.", 409)
-    roots = _git_folders(project)
-    if not roots:
+    project_roots = _git_folders(project)
+    if not project_roots:
         raise ValueError("This project has no git repository.")
+    # The list is the start's: it narrows the first call, and a call after the record is answered by
+    # the record alone. A list arriving late — a device that kept it, a session whose row the app no
+    # longer holds — is neither checked nor obeyed, so it can neither refuse nor widen the set.
+    picked = _narrowed(project_roots, chosen) if chosen is not None and not record else None
+    known_roots = set(project_roots)
+    if record:
+        roots = [
+            repo["repo_root"]
+            for repo in record.get("repos", [])
+            if repo["repo_root"] in known_roots
+        ]
+    else:
+        roots = picked if picked is not None else project_roots
     existing = {repo["repo_root"]: repo for repo in (record or {}).get("repos", [])}
     if record and all(root in existing and os.path.isdir(existing[root]["path"] or "") for root in roots):
         if mode and mode != record["mode"]:
@@ -481,21 +522,21 @@ def ensure(
         auth, _ = github.token(hermes_home)
     except Exception:
         logger.debug("gots: couldn't resolve GitHub token for fetch", exc_info=True)
-    repos = []
+    trees = []
     for root in roots:
         kept = existing.get(root)
         if kept and os.path.isdir(kept["path"] or ""):
-            repos.append(kept)
+            trees.append(kept)
             continue
         tree = _create_worktree(root, name, auth)
-        repos.append({"name": _repo_name(root), "repo_root": root, **tree})
+        trees.append({"name": _repo_name(root), "repo_root": root, **tree})
     return _upsert(
         path,
         session_id,
         project_id,
-        repos,
+        trees,
         mode or (record or {}).get("mode") or MODES[0],
-        files_dir(project, repos[0]["branch"]),
+        files_dir(project, trees[0]["branch"]),
     )
 
 

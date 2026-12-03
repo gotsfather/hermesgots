@@ -7,6 +7,7 @@ import {
   type Conversation,
   type ModelChoice,
   type Profile,
+  type SessionMode,
 } from "@/lib/db"
 import { labelOf } from "@/lib/bot-name"
 import { newestReplyOf, readListedChats } from "@/lib/chat-rows"
@@ -29,6 +30,29 @@ import { BOT_CHATS, waitsOnUser } from "@/lib/chat-list"
  */
 export async function beginChat(profileId: string, message: { modelChoice?: ModelChoice } = {}) {
   return createConversation(profileId, { modelChoice: message.modelChoice })
+}
+
+/**
+ * The session a new session's first send makes: the project it starts in, the folders still chosen
+ * (`startRepos`, which is the set the first workspace call asks the host to make trees in), the mode
+ * its first turn runs in, and the model pill's pick. Nothing is written before the press, so a
+ * reader who only looked at the screen leaves no "Draft session" in Code's list or in sync.
+ */
+export async function beginSession(
+  profileId: string,
+  message: {
+    projectId: string
+    startRepos: string[]
+    mode?: SessionMode
+    modelChoice?: ModelChoice
+  },
+) {
+  return createConversation(profileId, {
+    projectId: message.projectId,
+    startRepos: message.startRepos,
+    mode: message.mode,
+    modelChoice: message.modelChoice,
+  })
 }
 
 /** The time, moved on each minute, for "5 min ago" labels. */

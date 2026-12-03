@@ -2,11 +2,6 @@
   "ceiling": 32,
   "entries": [
     {
-      "file": "chat-next/use-blank-send.ts",
-      "function": "send",
-      "reason": "not-yet-converted"
-    },
-    {
       "file": "chat-next/chat-body.tsx",
       "function": "onMode",
       "reason": "not-yet-converted"
@@ -20,6 +15,11 @@
       "file": "chat-next/page.tsx",
       "function": "ChatNextThread",
       "reason": "read-at-a-control"
+    },
+    {
+      "file": "chat-next/use-blank-send.ts",
+      "function": "send",
+      "reason": "not-yet-converted"
     },
     {
       "file": "components/afk-prompt.tsx",
@@ -67,6 +67,11 @@
       "reason": "not-yet-converted"
     },
     {
+      "file": "components/project-row.tsx",
+      "function": "cancel",
+      "reason": "not-yet-converted"
+    },
+    {
       "file": "components/project-settings.tsx",
       "function": "act",
       "reason": "not-yet-converted"
@@ -97,6 +102,11 @@
       "reason": "screen-cannot-hold-it"
     },
     {
+      "file": "lib/canvas-outbox.ts",
+      "function": "send",
+      "reason": "screen-cannot-hold-it"
+    },
+    {
       "file": "lib/canvases.ts",
       "function": "refuse",
       "reason": "screen-cannot-hold-it"
@@ -112,6 +122,11 @@
       "reason": "screen-cannot-hold-it"
     },
     {
+      "file": "lib/use-refusal.ts",
+      "function": "say",
+      "reason": "screen-cannot-hold-it"
+    },
+    {
       "file": "lib/workspace.ts",
       "function": "closeSessionWork",
       "reason": "ends-elsewhere"
@@ -124,11 +139,6 @@
     {
       "file": "routes/project.tsx",
       "function": "act",
-      "reason": "not-yet-converted"
-    },
-    {
-      "file": "routes/projects.tsx",
-      "function": "cancel",
       "reason": "not-yet-converted"
     },
     {
@@ -150,16 +160,6 @@
       "file": "routes/share.tsx",
       "function": "sendIntoRoom",
       "reason": "not-yet-converted"
-    },
-    {
-      "file": "lib/use-refusal.ts",
-      "function": "say",
-      "reason": "screen-cannot-hold-it"
-    },
-    {
-      "file": "lib/canvas-outbox.ts",
-      "function": "send",
-      "reason": "screen-cannot-hold-it"
     }
   ]
 }

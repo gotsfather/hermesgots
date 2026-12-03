@@ -37,6 +37,7 @@ import {
 import { tellClose } from "@/lib/close-reports"
 import { syncNow } from "@/lib/sync"
 import { sessionState, type SessionState } from "@/lib/session-work"
+import { startReposOf } from "@/lib/session-start"
 import { tell } from "@/lib/tell"
 
 /**
@@ -45,6 +46,8 @@ import { tell } from "@/lib/tell"
  * own turn (exact here, invisible elsewhere), and `subagents` how many the host still runs for it.
  */
 export { sessionState, type SessionState }
+
+/** What a session's first workspace call asks for, from the pure rule in `src/lib/session-start.ts`. */
 
 /**
  * A project session's workspace: the worktrees the Gots plugin made for it on the Hermes host
@@ -149,6 +152,7 @@ export async function ensureSessionWorkspace(
       projectId: conversation.projectId!,
       task,
       mode: sessionMode(conversation.mode),
+      repos: startReposOf(conversation),
     })
     await store(conversationId, workspace)
     return workspace
@@ -634,10 +638,23 @@ export const isPlanApproval = (text: string) =>
 
 export interface RepoRef {
   name: string
+  /**
+   * The folder this repository is, where the app was given its project: the path is the identity a
+   * Code session's choice is held by, since the host names a tree the same way while `name` is only
+   * what a row reads (`folderName`). A session's own tree, as the plugin answers it, carries none.
+   */
+  path?: string
   /** The session's own branch, or else the one a new session's branch starts from (`base`). */
   branch?: string | null
   base?: boolean
 }
+
+/**
+ * What a repository is called where a choice is held: its folder path where the app was given one,
+ * else its name. A Code session's selection is the path — the one identity the host names a tree by
+ * too — while a session already started is answered by the plugin with names alone.
+ */
+export const repoKey = (repo: RepoRef) => repo.path ?? repo.name
 
 /** A repo as `user/repo`; any other folder by its label or name, never its path. */
 export function folderName(folder: HermesProjectFolder) {
@@ -646,9 +663,18 @@ export function folderName(folder: HermesProjectFolder) {
   )
 }
 
-/** The repos a session of the project works in, primary first; not ones being added or removed. */
+/**
+ * The repos a session of the project works in, primary first; not ones being added or removed.
+ * Each keeps its folder's path beside the name a row reads: a session's choice is the path, which is
+ * the one string the app and the host both name a repository by.
+ */
 export function projectRepos(project: HermesProject): RepoRef[] {
   return project.folders
     .filter((folder) => folder.git && !folder.status)
-    .map((folder) => ({ name: folderName(folder), branch: folder.branch, base: true }))
+    .map((folder) => ({
+      name: folderName(folder),
+      path: folder.path,
+      branch: folder.branch,
+      base: true,
+    }))
 }

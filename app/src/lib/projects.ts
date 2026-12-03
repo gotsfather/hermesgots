@@ -13,7 +13,9 @@ let lists = new Map<string, HermesProject[]>()
 const reading = new Map<string, Promise<HermesProject[]>>()
 const { subscribe, notify } = createSignal()
 
-/** Reads the server's projects now (or joins the read on its way) and shares the answer. */
+/**
+ * Reads the server's projects now (or joins the read on its way) and shares the answer.
+ */
 export function readProjects(server: HermesConfig): Promise<HermesProject[]> {
   const key = connectionKey(server)
   let pending = reading.get(key)
