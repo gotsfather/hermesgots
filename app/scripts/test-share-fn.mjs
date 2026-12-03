@@ -46,7 +46,7 @@ const remove = (env, id, token, caller = user) =>
     { ...env, caller },
   )
 
-const setup = () => ({ store: memoryStore(), now: NOW })
+const setup = () => ({ store: memoryStore(), now: NOW, published: true })
 
 test("an upload needs an account, a lifetime it offers and sealed bytes under the cap", async () => {
   const env = setup()
@@ -144,8 +144,48 @@ test("a burst of uploads from one account spends the day's limit once, and nothi
   )
 })
 
-test("the candidate keeps its shares apart from production's, and the sweep keeps both", () => {
+test("the candidate's store is named literally, and the sweep keeps both", () => {
   assert.equal(shareStoreName(true), "gots-shares")
-  assert.notEqual(shareStoreName(false), shareStoreName(true))
-  assert.deepEqual(SHARE_STORES, [shareStoreName(true), shareStoreName(false)])
+  assert.equal(shareStoreName(false), "gots-shares-candidate")
+  assert.deepEqual(SHARE_STORES, ["gots-shares", "gots-shares-candidate"])
+})
+
+test("the site route answers whether the deploy is published, which is what picks the store", async () => {
+  for (const published of [true, false]) {
+    const res = await handleShare(new Request("https://app.test/share?route=site"), {
+      ...setup(),
+      published,
+    })
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get("Cache-Control"), "no-store")
+    assert.deepEqual(await res.json(), { published })
+  }
+})
+
+// The two functions, not the rule they share: each one is invoked as Netlify invokes it, and the
+// store it opens is recorded. A rename of the candidate's store, or a function that forgot the
+// candidate, fails here — the literal test above can't notice either.
+test("each function opens the store its deploy's own answer picks, and the sweep opens both", async (t) => {
+  const asked = []
+  t.mock.module("@netlify/blobs", {
+    namedExports: {
+      getStore: ({ name }) => {
+        asked.push(name)
+        return memoryStore()
+      },
+    },
+  })
+  const site = () => new Request("https://app.test/share?route=site")
+  const { default: candidate } = await import("../netlify/functions/share.mts?candidate")
+  await candidate(site(), { deploy: { published: false } })
+  const { default: production } = await import("../netlify/functions/share.mts?production")
+  await production(site(), { deploy: { published: true } })
+  const { default: sweep } = await import("../netlify/functions/share-sweep.mts")
+  await sweep()
+  assert.deepEqual(asked, [
+    "gots-shares-candidate",
+    "gots-shares",
+    "gots-shares",
+    "gots-shares-candidate",
+  ])
 })

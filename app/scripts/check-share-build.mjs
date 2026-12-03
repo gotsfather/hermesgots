@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { DEFAULT_PREVIEW, SHARE_PREVIEWS } from "../share-previews/previews.mjs"
+import { shareSite } from "../src/lib/share-site.ts"
 
 const OUT = join(import.meta.dirname, "../dist-share")
 const fail = (message) => {
@@ -49,6 +50,9 @@ if (!redirects.split("\n").includes(`/api/share  ${API}/.netlify/functions/share
 if (!/^\/r\/\*\s+\/share\.html\s+200$/m.test(redirects)) fail("/r/* must serve share.html")
 
 const TYPED_PREVIEW_PAGES = Object.keys(SHARE_PREVIEWS)
+// The address the page was built to name itself by, read from the same variable the build read:
+// a staging build that named production's host would ship links and cards to the wrong site.
+const SITE = shareSite(process.env.VITE_SHARE_URL)
 for (const type of TYPED_PREVIEW_PAGES) {
   const rule = new RegExp(`^/r/${type}/\\*\\s+/${type}\\.html\\s+200$`, "m")
   const at = redirects.search(rule)
@@ -67,7 +71,9 @@ for (const [page, image, preview] of pages) {
   const html = readFileSync(join(OUT, `${page}.html`), "utf8")
   if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html)) fail(`${page}.html carries an inline script`)
   const og = html.match(/<meta property="og:image" content="(https:\/\/[^"]+)" \/>/)?.[1]
-  if (!og?.endsWith(`/previews/${image}.jpg`)) fail(`${page}.html must show previews/${image}.jpg`)
+  if (!og?.startsWith(`${SITE}/previews/`))
+    fail(`${page}.html names its picture by ${og ?? "nothing"}, not ${SITE}`)
+  if (!og.endsWith(`/previews/${image}.jpg`)) fail(`${page}.html must show previews/${image}.jpg`)
   const title = escaped(preview.title)
   if (!html.includes(`<title>${title}</title>`)) fail(`${page}.html must be titled "${title}"`)
   if (!html.includes(`<meta property="og:title" content="${title}" />`))
