@@ -12,6 +12,9 @@ name: Deploy App
 # `app/dist` is the exact build the Tests workflow gated, uploaded as an artifact and downloaded again
 # below, so a candidate and a promotion both carry the tested bytes.
 # docs/adr/0003-deploys-are-built-in-github-actions-and-promoted-by-hand.md has the decision.
+# The share page (share.hermesgots.dev) is published by the same promotion, to its own site: it
+# reads the sealed bytes through the app site's `share` function, so it ships with the production
+# that serves that function and never ahead of it. It has no candidate: its proxy names production.
 on:
   push:
     branches: [main]
@@ -156,3 +159,41 @@ jobs:
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+
+  share:
+    # The share site's one deploy, beside the app's promotion: a production deploy of the share page
+    # the same gates built (`share-dist`, from tests.yml), and 15 credits of its own.
+    name: Publish the share page
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.promote == 'true'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Download the tested share page
+        uses: actions/download-artifact@v7
+        with:
+          name: share-dist
+          # Outside the checkout, so the CLI finds no netlify.toml: the root one is the app site's,
+          # and its functions and its `/*` fallback would land on the share site with it. The page's
+          # own rules are written into the build as `_redirects` and `_headers`.
+          path: ${{ runner.temp }}/share/dist
+
+      - name: Publish the share page
+        working-directory: ${{ runner.temp }}/share
+        run: |
+          if [ -z "$NETLIFY_SITE_ID" ]; then
+            echo "::error::The NETLIFY_SHARE_SITE_ID secret is not set, so there is no share site to publish to."
+            exit 1
+          fi
+          npx --yes netlify-cli@27.12.0 deploy \
+            --dir=dist \
+            --no-build \
+            --prod \
+            --message "${GITHUB_SHA} share page"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SHARE_SITE_ID }}
