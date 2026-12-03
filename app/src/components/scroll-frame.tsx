@@ -8,6 +8,11 @@ import { cn } from "@/lib/utils"
  * a `max-h-*`, and a radius where its sheet's boxes are rounder — and its own rows, which keep their
  * tick, their plus or their one line.
  *
+ * A caller whose box has a height to fill gives the frame `flex-1` and a `min-h-*` floor instead, so
+ * it takes the room its column leaves and still never comes down past that floor: New Project does
+ * this from `lg`, where its sheet is a side drawer, while the phone's sheet below it keeps the
+ * `max-h-*` that is its size.
+ *
  * The padding rides the scroller rather than the frame: it is the list's own room around its rows,
  * it travels with what scrolls, and it is what keeps the bar against the box's edge, where the
  * frame's corner can cut it.

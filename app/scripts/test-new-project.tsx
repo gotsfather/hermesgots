@@ -2,10 +2,13 @@
  * New project, mounted on its own: the bot control, the host's repositories under it, the search over
  * them, a picked repo's chip, and the project a Create posts.
  *
- * Behaviour only: a DOM without layout measures nothing, so the list's 16rem height, its scroll, the
- * cards' row-becoming-a-grid and the sheet's own size are the sweep's. A card's Enter and Space are
- * the browser's own default action on a button and are not reachable here either; what this tier
- * pins is that every card is a real tab stop (`tabIndex` 0) and that a press picks it.
+ * Behaviour, plus the one layout a DOM without layout can carry: a breakpoint's class *is* the rule, so
+ * the drawer's flex chain and the list's 16rem turned from a ceiling into a floor are pinned by the
+ * tokens at the end of this file, with each message saying what the token means. The pixels — the
+ * list's height, its scroll, the drawer's own box — stay the sweep's (`pnpm e2e screens`), as do the
+ * cards' row-becoming-a-grid and the sheet's size. A card's Enter and Space are the browser's own
+ * default action on a button and are not reachable here either; what this tier pins is that every
+ * card is a real tab stop (`tabIndex` 0) and that a press picks it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -247,4 +250,67 @@ test("Create posts the name, the description and the picked repositories", async
       assert.equal(created[0].profile.id, ALPHA.id, "and the bot it was made on")
     },
   )
+})
+
+/**
+ * Whether an element carries a class token exactly. Splitting on whitespace is the token boundary: a
+ * regex for `flex-1` is also satisfied by `lg:flex-1`, `max-h-64` by `lg:max-h-64`.
+ */
+const carries = (node: Element | null | undefined, token: string) =>
+  (node?.getAttribute("class") ?? "").split(/\s+/).includes(token)
+
+test("in the drawer the repository list takes the room the fields leave", async () => {
+  await seed()
+  projectHost({ host: HOST, repos: REPOS })
+
+  await mount(newProject(), async () => {
+    await until(() => repoRows().length === REPOS.length, "the host's repositories")
+
+    const form = find("#project-name")?.closest("form") ?? null
+    const fieldset = form?.querySelector("fieldset") ?? null
+    const field =
+      findText('[data-slot="field-label"]', "Repositories")?.closest('[data-slot="field"]') ?? null
+    const frame = find('[data-slot="scroll-frame"]')
+    const searchBox = frame?.parentElement ?? null
+
+    // Every box between Create's form and the list hands the drawer's leftover height down: from lg
+    // each takes a share of it, and min-h-0 lets a short drawer give height back instead of pushing
+    // Create off the sheet — the pop-up's one Scroll is then the only scrollbar. All of it is `lg:`,
+    // so a phone's sheet is still its content's height.
+    const chain: [string, Element | null][] = [
+      ["the form", form],
+      ["the fieldset under it", fieldset],
+      ["the Repositories field", field],
+      ["the box holding the search and the list", searchBox],
+    ]
+    for (const [name, node] of chain) {
+      assert.ok(node, `${name} is drawn`)
+      assert.ok(carries(node, "lg:flex-1"), `${name} takes the height the fields above it leave`)
+      assert.ok(carries(node, "lg:min-h-0"), `${name} gives height back on a short drawer`)
+    }
+    // The form is the one box that is not a column at a phone's width, so it becomes one only from lg.
+    assert.ok(
+      carries(form, "lg:flex"),
+      "from lg the form is the column the drawer's height runs down",
+    )
+    assert.ok(
+      carries(form, "lg:flex-col"),
+      "its fields stacked, so the repositories are the part that grows",
+    )
+    assert.ok(
+      !carries(form, "flex"),
+      "at a phone's width the form is its content's height, as before",
+    )
+
+    // The list: the 16rem that capped the sheet is the drawer's floor, and the ceiling is lifted there
+    // so flex-1 can grow past it.
+    assert.ok(carries(frame, "lg:flex-1"), "the list fills the room left above Create")
+    assert.ok(carries(frame, "lg:min-h-64"), "and is never shorter than the 16rem it had")
+    assert.ok(carries(frame, "lg:max-h-none"), "with that ceiling lifted where it is a floor")
+    assert.ok(carries(frame, "max-h-64"), "while the phone's sheet keeps its 16rem ceiling")
+    assert.ok(
+      !carries(frame, "flex-1"),
+      "and is never the flex part there, where the sheet scrolls",
+    )
+  })
 })

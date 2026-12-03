@@ -150,14 +150,19 @@ function ProjectForm({
   const shown = (repos ?? []).filter((r) => !needle || r.fullName.toLowerCase().includes(needle))
 
   return (
+    // From lg the sheet is a side drawer with a definite height, so the form is a column that fills
+    // it: the fields keep their size, the repositories take what is left, and Create sits at the
+    // drawer's foot. `min-h-0` lets a short drawer give the height back to the pop-up's own Scroll
+    // rather than pushing Create off the sheet. Below lg none of it applies — a bottom sheet is its
+    // content's height — so every class here is `lg:`.
     <form
-      className="px-6"
+      className="px-6 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col"
       onSubmit={(event) => {
         event.preventDefault()
         void submit()
       }}
     >
-      <fieldset className="flex min-w-0 flex-col gap-5" disabled={creating}>
+      <fieldset className="flex min-w-0 flex-col gap-5 lg:min-h-0 lg:flex-1" disabled={creating}>
         {profiles.length > 1 && (
           <Field>
             <FieldLabel>Bot</FieldLabel>
@@ -196,7 +201,9 @@ function ProjectForm({
           />
         </Field>
 
-        <Field>
+        {/* The repositories are the one field that grows: from lg it takes whatever the fields above
+            it and Create leave, and hands it to the list. */}
+        <Field className="lg:min-h-0 lg:flex-1">
           <FieldLabel htmlFor="project-repo">
             Repositories
             {picked.length > 0 && (
@@ -228,14 +235,14 @@ function ProjectForm({
               <Spinner className="size-4" /> Checking GitHub…
             </p>
           ) : github.connected ? (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2 lg:min-h-0 lg:flex-1">
               <SearchField
                 id="project-repo"
                 label={github.login ? `Search ${github.login}'s repositories` : "Search"}
                 value={query}
                 onChange={setQuery}
               />
-              <ScrollFrame className="max-h-64">
+              <ScrollFrame className="max-h-64 lg:max-h-none lg:min-h-64 lg:flex-1">
                 {!repos ? (
                   <li className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground">
                     <Spinner className="size-4" /> Loading repositories…
