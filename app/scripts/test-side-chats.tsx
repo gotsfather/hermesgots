@@ -291,6 +291,13 @@ test(
         mainRow()?.querySelector("svg.lucide-house"),
         "with a Home glyph where a chat wears its own icon",
       )
+      assert.equal(
+        mainRow()
+          ?.querySelector('[data-slot="row-mark"] span.absolute [role="img"]')
+          ?.getAttribute("aria-label"),
+        LABEL,
+        "and its bot's face on the corner, as every row of the list wears it",
+      )
       const separator = find(`[data-slot="main-separator"]`)
       assert.ok(separator, "and a separator under it")
       assert.ok(

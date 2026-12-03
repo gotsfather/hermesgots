@@ -1,39 +1,37 @@
 /**
- * One row of a chat list: the bot's face, its title, the bot's last word, its age, and the dot the
+ * One row of a chat list: the chat's icon, its title, the bot's last word, its age, and the dot the
  * item's read point decides. The row of the chat drawn beside the list is marked as the one open, as
  * Code's list marks its own.
  *
  * The row carries the bot it belongs to — `row.bot` — rather than being handed one, since a list may
- * draw rows of many bots: that bot is what the row says it is for, and the identity it wears in the
- * disc.
+ * draw rows of many bots.
  *
- * The bot's face stands in the disc at rest, and it is the row's whole identity: the face is named for
- * the bot, so a screen reader hears the name the row does not draw. What the row is *doing* takes the
- * disc in the three states Code's rows use, and the face it displaced moves to the corner the tiny bot
- * badge already stands on: a run in flight — the host's answer, else a reply this device still watches
- * arrive — is a spinner, so a list of quiet rows shows the one that is working; and a row that waits on
- * the reader takes the alert icon in the warning tone, with the reason in place of the line. Yellow is
- * spent on the one thing that wants the reader, never on nothing happening.
+ * The row is drawn as Code's rows and a routine run's are: the disc carries what the row *is* — a
+ * chat's bubble, Main's home glyph, a routine's clock — and the bot's face stands on the corner, so a
+ * row never loses whose it is. What the row is *doing* takes the disc in the three states Code's rows
+ * use: a run in flight — the host's answer, else a reply this device still watches arrive — is a
+ * spinner, so a list of quiet rows shows the one that is working; and a row that waits on the reader
+ * takes the alert icon in the warning tone, with the reason in place of the line. Yellow is spent on
+ * the one thing that wants the reader, never on nothing happening.
  *
  * A routine's delivery is a row of this list too, and its clock takes the disc whether it waits or
  * not, because it is a run rather than a chat with the bot: its line and time are the record's, since
  * the run's words are in the run's own session.
  *
  * A room is one of these rows, drawn by the same rule: it is nobody's bot, so it wears its members'
- * pictures in the face's place and says the last message received in it, and while its own log ends
+ * pictures in the disc's place and says the last message received in it, and while its own log ends
  * asking the reader for something its line is that sentence, in the warning tone, because the line is
  * where the room's own screen says it too (ADR 0115, ADR 0126). The cluster **is** a room's disc, so
- * no state takes it: a chat's alert has a bot's face to move to the corner and a room has none, and a
- * room says what it needs in words — the warning line is the whole of its wait.
+ * no state takes it and no face stands on its corner, a room having no one bot to wear: it says what
+ * it needs in words, and the warning line is the whole of its wait.
  *
  * Where the row leads is the caller's (`link`) and not the row's, and the press is tagged with the bot
  * the row carries — the one a bot's list keeps a lane for, and the one the app's one list names when
  * it draws rows of many bots.
  */
 import type { ReactNode } from "react"
-import { CircleAlertIcon, RotateCcwClockIcon } from "lucide-react"
+import { CircleAlertIcon, MessageCircleIcon, RotateCcwClockIcon } from "lucide-react"
 
-import { Bot } from "@/components/bot"
 import { ItemRow, pinnedLine } from "@/components/item-list"
 import { RoomFaces } from "@/components/room/room-faces"
 import { Spinner } from "@/components/ui/spinner"
@@ -67,7 +65,7 @@ export function BotChatRow({
   /** What the host says of this chat's run: `running` beats a reply still streaming here. */
   live?: LiveRunStatus
   /**
-   * The mark this row wears where the bot's face stands, for a row of the same list that is not a
+   * The mark this row wears where a chat's bubble stands, for a row of the same list that is not a
    * chat's — Main's Home glyph. What a row is *doing* still wins over what it is: a wait takes the
    * alert icon and a run in flight the spinner, whatever stands here.
    */
@@ -79,7 +77,7 @@ export function BotChatRow({
 }) {
   const working = runInFlight(live, { streaming: row.streaming, waiting: Boolean(row.needs) })
   /**
-   * What the row is doing, where it is doing something: the disc is this state's, not the face's. A
+   * What the row is doing, where it is doing something: the disc is this state's, not the icon's. A
    * room has no disc to take — its members' cluster stands there whatever the room is doing — so its
    * wait is said in the warning line alone.
    */
@@ -92,16 +90,15 @@ export function BotChatRow({
   ) : undefined
   return (
     <ItemRow
-      icon={state ?? icon ?? <Bot id={row.bot.botId} label={row.botLabel} className="size-[85%]" />}
+      icon={state ?? icon ?? <MessageCircleIcon />}
       avatar={
         row.room ? (
           <RoomFaces shown={row.room.shown} more={row.room.more} label={row.room.names} />
         ) : undefined
       }
-      // The face moves to the corner wherever a state has taken the disc, so the row never loses the
-      // bot it is of; a room's corner stays bare, since its cluster is already nobody's one face.
-      botId={!row.room && state ? row.bot.botId : undefined}
-      botName={row.botLabel}
+      // A room has no one bot to stand on the corner, so its corner stays bare.
+      botId={row.room ? undefined : row.bot.botId}
+      botName={row.room ? undefined : row.botLabel}
       tone={row.room ? undefined : row.needs ? "warning" : "muted"}
       unread={hasNews(row.at, readPoint)}
       selected={selected}
