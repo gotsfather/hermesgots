@@ -147,7 +147,7 @@ export function SharedView({ shared, expiresAt }: { shared: SharedMission; expir
   )
 }
 
-/** The page at `share.hermesgots.dev/r/<id>#<key>`: one shared mission, or why it can't be shown. */
+/** The page at `share.hermesgots.dev/r/<type>/<id>#<key>`: one shared mission, or why it can't be shown. */
 export function SharePage({ load = loadShare }: { load?: typeof loadShare }) {
   const [loaded, setLoaded] = useState<Loaded>()
   useEffect(() => {

@@ -48,6 +48,7 @@ import { useRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { ReadingStats } from "@/components/reading-stats"
+import { HEADER_ICON_BUTTON } from "@/components/header-menu"
 import { SharedLinksSheet, ShareMissionSheet } from "@/components/share-mission"
 import { canShare, useAccountShares } from "@/lib/mission-shares"
 import {
@@ -116,7 +117,7 @@ import { tell } from "@/lib/tell"
 import { useNow } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { BackButton } from "@/components/back-button"
-import { HEADER_BUTTON, PAGE_BODY, COLUMN } from "@/lib/layout"
+import { PAGE_BODY, COLUMN } from "@/lib/layout"
 import { saveBlob } from "@/lib/save-file"
 
 const FORMAT_ICONS: Record<OutputFormat, typeof BookOpenTextIcon> = {
@@ -288,20 +289,21 @@ function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
           title="Research"
           actions={
             shares && shares.length > 0 ? (
-              <Button
-                variant="outline"
-                size="icon-lg"
-                className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
+              <button
+                type="button"
+                className={HEADER_ICON_BUTTON}
                 onClick={() => setLinksOpen(true)}
                 aria-label="Shared links"
               >
                 <LinkIcon />
-              </Button>
+              </button>
             ) : undefined
           }
         />
       )}
-      <SharedLinksSheet open={linksOpen} onOpenChange={setLinksOpen} />
+      {!ask && shares && shares.length > 0 && (
+        <SharedLinksSheet links={shares} open={linksOpen} onOpenChange={setLinksOpen} />
+      )}
 
       <div
         className={cn(

@@ -21,7 +21,6 @@ import {
   deleteShare,
   expiresLine,
   shareMission,
-  useAccountShares,
   useMissionShares,
   type ShareDays,
 } from "@/lib/mission-shares"
@@ -133,18 +132,29 @@ function ShareMission({ mission }: { mission: Mission }) {
   )
 }
 
-/**
- * Links as rows: a tap on one copies it again, and its Delete takes it down after asking. A row is
- * titled by the day it was made, or, where links to several missions stand together, by its mission.
- */
-export function ShareLinks({ links, named }: { links: MissionShareRow[]; named?: boolean }) {
+/** A link row's words: its title, its line and the name a reader hears, from one choice. */
+function shareRowText(row: MissionShareRow, titledByMission?: boolean) {
+  const made = formatLongDate(row.createdAt)
+  const expires = expiresLine(row.expiresAt)
+  if (!titledByMission) return { title: made, subtitle: expires, label: `Copy link from ${made}` }
+  const title = row.title || "A mission"
+  return { title, subtitle: `${made} · ${expires}`, label: `Copy link to ${title}` }
+}
+
+/** Links as rows: a tap copies one again, and Delete takes it down after asking. */
+export function ShareLinks({
+  links,
+  titledByMission,
+}: {
+  links: MissionShareRow[]
+  titledByMission?: boolean
+}) {
   const [removing, setRemoving] = useState<MissionShareRow>()
   return (
     <>
       <Group>
         {links.map((row) => {
-          const made = formatLongDate(row.createdAt)
-          const title = named ? row.title || "A mission" : made
+          const { title, subtitle, label } = shareRowText(row, titledByMission)
           return (
             <div
               key={row.id}
@@ -154,16 +164,11 @@ export function ShareLinks({ links, named }: { links: MissionShareRow[]; named?:
               <button
                 type="button"
                 className="flex min-w-0 flex-1 items-center gap-4 self-stretch py-3 pl-5 text-left transition-colors hover:bg-muted"
-                aria-label={named ? `Copy link to ${title}` : `Copy link from ${made}`}
+                aria-label={label}
                 onClick={() => copy(row.link)}
               >
                 <LinkIcon className="size-5 shrink-0 text-muted-foreground" />
-                <RowText
-                  title={title}
-                  subtitle={
-                    named ? `${made} · ${expiresLine(row.expiresAt)}` : expiresLine(row.expiresAt)
-                  }
-                />
+                <RowText title={title} subtitle={subtitle} />
               </button>
               <Button
                 variant="ghost"
@@ -193,15 +198,16 @@ export function ShareLinks({ links, named }: { links: MissionShareRow[]; named?:
   )
 }
 
-/** Research's list of every link the account made, opened from the screen's header. */
+/** Every link the account made, opened from Research's header. */
 export function SharedLinksSheet({
+  links,
   open,
   onOpenChange,
 }: {
+  links: MissionShareRow[]
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const links = useAccountShares()
   return (
     <Popup open={open} onOpenChange={onOpenChange}>
       <PopupContent>
@@ -212,13 +218,7 @@ export function SharedLinksSheet({
           data-shared-links
           className="flex flex-col gap-4 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
         >
-          {links && links.length > 0 ? (
-            <ShareLinks links={links} named />
-          ) : (
-            <p className="py-6 text-center text-muted-foreground">
-              Links you share from a mission show here.
-            </p>
-          )}
+          <ShareLinks links={links} titledByMission />
         </div>
       </PopupContent>
     </Popup>

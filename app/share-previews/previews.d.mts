@@ -6,7 +6,7 @@ export interface SharePreview {
   bot: string
 }
 
-export declare const SHARE_PREVIEWS: Record<
-  "learn" | "compare" | "verify" | "literature" | "visit" | "research",
-  SharePreview
->
+/** Keyed by the shareable types, which `scripts/test-share.tsx` holds to `SHAREABLE`. */
+export declare const SHARE_PREVIEWS: Record<string, SharePreview>
+
+export declare const DEFAULT_PREVIEW: SharePreview

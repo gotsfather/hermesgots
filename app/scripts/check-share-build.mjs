@@ -5,7 +5,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-const OUT = new URL("../dist-share/", import.meta.url).pathname
+import { DEFAULT_PREVIEW, SHARE_PREVIEWS } from "../share-previews/previews.mjs"
+
+const OUT = join(import.meta.dirname, "../dist-share")
 const fail = (message) => {
   console.error(`check-share-build: ${message}`)
   process.exit(1)
@@ -29,22 +31,30 @@ if (!/^\/api\/share\s+https:\/\/\S+\/\.netlify\/functions\/share\s+200$/m.test(r
   fail("/api/share must proxy to the app site's share function")
 if (!/^\/r\/\*\s+\/share\.html\s+200$/m.test(redirects)) fail("/r/* must serve share.html")
 
-// A link names its type for its preview, `/r/<type>/<id>`: each type has a page of its own, served
-// ahead of the catch-all, whose head says what kind of research the link opens and nothing more.
-const TYPES = ["learn", "compare", "verify", "literature", "visit"]
-for (const type of TYPES) {
+const TYPED_PREVIEW_PAGES = Object.keys(SHARE_PREVIEWS)
+for (const type of TYPED_PREVIEW_PAGES) {
   const rule = new RegExp(`^/r/${type}/\\*\\s+/${type}\\.html\\s+200$`, "m")
   const at = redirects.search(rule)
   if (at < 0) fail(`/r/${type}/* must serve ${type}.html`)
   if (at > redirects.search(/^\/r\/\*/m)) fail(`/r/${type}/* must come before /r/*`)
   if (!existsSync(join(OUT, `previews/${type}.jpg`))) fail(`previews/${type}.jpg is missing`)
 }
+if (!existsSync(join(OUT, "previews/default.jpg"))) fail("previews/default.jpg is missing")
 
-for (const page of ["share", ...TYPES]) {
+const escaped = (text) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
+const pages = [
+  ["share", "default", DEFAULT_PREVIEW],
+  ...TYPED_PREVIEW_PAGES.map((type) => [type, type, SHARE_PREVIEWS[type]]),
+]
+for (const [page, image, preview] of pages) {
   const html = readFileSync(join(OUT, `${page}.html`), "utf8")
   if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html)) fail(`${page}.html carries an inline script`)
-  if (!/<meta property="og:image" content="https:\/\/[^"]+\/previews\/\w+\.jpg" \/>/.test(html))
-    fail(`${page}.html has no preview picture`)
+  const og = html.match(/<meta property="og:image" content="(https:\/\/[^"]+)" \/>/)?.[1]
+  if (!og?.endsWith(`/previews/${image}.jpg`)) fail(`${page}.html must show previews/${image}.jpg`)
+  const title = escaped(preview.title)
+  if (!html.includes(`<title>${title}</title>`)) fail(`${page}.html must be titled "${title}"`)
+  if (!html.includes(`<meta property="og:title" content="${title}" />`))
+    fail(`${page}.html must carry its og:title`)
   if (!/<meta name="robots" content="noindex, nofollow" \/>/.test(html))
     fail(`${page}.html must not be indexed`)
 }

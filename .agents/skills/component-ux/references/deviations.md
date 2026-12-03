@@ -21,6 +21,7 @@ copy of it. An entry that is still Open after two audits is an exception nobody 
 | E5 | A pull request's state icon | `animate-spin` on the icon while checks run: the icon reports the PR's state, it is not a loader | `chat/pr-look.ts` |
 | E7 | `Screen`'s header | The settings chrome keeps its own sticky header. Whether it becomes `ChatHeader`'s pinned form is undecided; until then it is the one bar outside ADR 0140 | open question |
 | E8 | A dialog that is not a yes-or-no | A reminder (`break-reminder-provider`), a permission question (`canvas-consent`), a one-action notice (`account-settings`), a three-way exit (`session-leave`), a one-field form (`rename-dialog`), the recorder's keep-or-end question (`routes/meetings.tsx`): each says so in its own file | — |
+| E9 | A share link's row (`share-mission.tsx`) | A settings-style row written by hand: copy on the row, a trailing Delete beside it. `ItemRow` is a feature list's row (bot corner, time, open item) and `LinkRow` has no second action, so neither fits a link to copy | — |
 
 ## Open
 

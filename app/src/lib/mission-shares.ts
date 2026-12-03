@@ -3,16 +3,14 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { callFunction, failure, functionUrl } from "@/lib/account"
 import { db, pruneMissionShares, type MissionShareRow } from "@/lib/db"
 import { getResearch } from "@/lib/hermes"
-import type { Mission } from "@/lib/research-model"
+import type { Mission, MissionType } from "@/lib/research-model"
 import { sealShare, toBase64Url, type ShareDays } from "@/lib/share-crypto"
 import { SHAREABLE, shareEnvelope, type ShareOptions } from "@/lib/share-format"
+import { shareSite } from "@/lib/share-site"
 
 export { SHARE_DAYS, type ShareDays } from "@/lib/share-crypto"
 
-const SHARE_SITE = (import.meta.env.VITE_SHARE_URL ?? "https://share.hermesgots.dev").replace(
-  /\/+$/,
-  "",
-)
+const SHARE_SITE = shareSite(import.meta.env.VITE_SHARE_URL)
 
 const DAY_MS = 86_400_000
 
@@ -28,7 +26,7 @@ export function expiresLine(expiresAt: number, now = Date.now()) {
  * A share's link. The type rides in the path so the link's preview can say what it is: a preview is
  * fetched without the fragment, so the path is all a messenger's crawler ever sees.
  */
-export const shareLink = (type: string, id: string, key: string) =>
+export const shareLink = (type: MissionType, id: string, key: string) =>
   `${SHARE_SITE}/r/${type}/${id}#${key}`
 
 /** Whether a mission can be shared: delivered, and of a type the share page draws. */
@@ -121,7 +119,14 @@ export function useMissionShares(missionId: string) {
   )
 }
 
-/** Every live link the account made, to any mission, newest first. */
+/**
+ * Every live link the account made, to any mission, newest first. Read through `expiresAt`, so a
+ * device that kept every row it ever made (a deletion stays until it would have lapsed) reads only
+ * the ones not yet lapsed.
+ */
 export function useAccountShares() {
-  return useLiveQuery(async () => live(await db.missionShares.toArray()), [])
+  return useLiveQuery(async () => {
+    const now = Date.now()
+    return live(await db.missionShares.where("expiresAt").above(now).toArray(), now)
+  }, [])
 }

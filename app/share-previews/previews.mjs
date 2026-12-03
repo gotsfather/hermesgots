@@ -1,7 +1,8 @@
 /**
  * What a share link's preview says, by mission type: the page title and description a messenger
- * shows, and the card drawn for it (`scripts/build-share-previews.mjs`). A link with no type in its
- * path, or a type not named here, shows the generic one.
+ * shows, and the card drawn for it (`scripts/build-share-previews.mjs`). The keys are the shareable
+ * types (`SHAREABLE` in `src/lib/share-format.ts`, which `scripts/test-share.tsx` holds them to), and
+ * the build, its check and the cards all read the type list from here.
  */
 export const SHARE_PREVIEWS = {
   learn: {
@@ -39,11 +40,13 @@ export const SHARE_PREVIEWS = {
     line: "A place researched from its own sources, ready for the trip.",
     bot: "sunny",
   },
-  research: {
-    title: "Research shared from Gots",
-    description: "Research with every claim tied to its source.",
-    heading: "Shared research",
-    line: "Made with Gots, every claim tied to its source.",
-    bot: "bubble",
-  },
+}
+
+/** The card a link shows where its path names no type: `share.html`'s own head. */
+export const DEFAULT_PREVIEW = {
+  title: "Research shared from Gots",
+  description: "Research with every claim tied to its source.",
+  heading: "Shared research",
+  line: "Made with Gots, every claim tied to its source.",
+  bot: "bubble",
 }

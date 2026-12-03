@@ -1,10 +1,11 @@
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import path from "node:path"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
 
-import { SHARE_PREVIEWS } from "./share-previews/previews.mjs"
+import { DEFAULT_PREVIEW, SHARE_PREVIEWS, type SharePreview } from "./share-previews/previews.mjs"
+import { shareSite } from "./src/lib/share-site.ts"
 
 /**
  * The share page's build: `share.html` and nothing of the app's, built into `dist-share/` for the
@@ -17,20 +18,27 @@ import { SHARE_PREVIEWS } from "./share-previews/previews.mjs"
 const API = process.env.SHARE_API_ORIGIN ?? "https://app.hermesgots.dev"
 
 /** The share site's own address, which a preview's picture is named by: a crawler wants it whole. */
-const SITE = (process.env.SHARE_SITE_URL ?? "https://share.hermesgots.dev").replace(/\/+$/, "")
+const SITE = shareSite(process.env.VITE_SHARE_URL)
 
 /** The types a link's path can name, each with a page of its own whose preview says what it is. */
-const TYPES = Object.keys(SHARE_PREVIEWS).filter((type) => type !== "research")
+const TYPED_PREVIEW_PAGES = Object.keys(SHARE_PREVIEWS)
 
 const escape = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
 
+/** `text` with `pattern` replaced, or the build stops: a head that moved must not ship untagged. */
+function replaced(text: string, pattern: RegExp, by: string) {
+  if (!pattern.test(text))
+    throw new Error(`share.html has no ${pattern.source} to put a preview in`)
+  return text.replace(pattern, by)
+}
+
 /**
- * The page's head with one type's preview in it: its title, description and Open Graph card. The
- * content behind a link is sealed, so a crawler sees the type its path names and nothing more.
+ * The page's head with one preview in it: its title, description and Open Graph card, its picture
+ * named `image`. The content behind a link is sealed, so a crawler sees the type its path names and
+ * nothing more.
  */
-export function withPreview(html: string, type: keyof typeof SHARE_PREVIEWS) {
-  const preview = SHARE_PREVIEWS[type]
+export function withPreview(html: string, preview: SharePreview, image: string) {
   const title = escape(preview.title)
   const description = escape(preview.description)
   const tags = [
@@ -38,18 +46,18 @@ export function withPreview(html: string, type: keyof typeof SHARE_PREVIEWS) {
     `<meta property="og:site_name" content="Gots" />`,
     `<meta property="og:title" content="${title}" />`,
     `<meta property="og:description" content="${description}" />`,
-    `<meta property="og:image" content="${SITE}/previews/${type}.jpg" />`,
+    `<meta property="og:image" content="${SITE}/previews/${image}.jpg" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
     `<meta property="og:image:alt" content="${title}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ].join("\n    ")
-  return html
-    .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
-    .replace(
-      /<meta name="description" content="[^"]*" \/>/,
-      `<meta name="description" content="${description}" />\n    ${tags}`,
-    )
+  const titled = replaced(html, /<title>[^<]*<\/title>/, `<title>${title}</title>`)
+  return replaced(
+    titled,
+    /<meta name="description" content="[^"]*" \/>/,
+    `<meta name="description" content="${description}" />\n    ${tags}`,
+  )
 }
 
 /** The page's policy: its own scripts and styles, Commons's pictures, and nothing else. */
@@ -69,56 +77,61 @@ function netlifyRules(): Plugin {
   return {
     name: "gots:share-netlify-rules",
     apply: "build",
-    generateBundle() {
-      this.emitFile({
-        type: "asset",
-        fileName: "favicon.png",
-        source: readFileSync(path.resolve(import.meta.dirname, "public/favicon.png")),
-      })
-      for (const type of Object.keys(SHARE_PREVIEWS))
+    // After the HTML plugin has emitted `share.html`, so its head can be rewritten in the bundle and
+    // each type's page emitted beside it, with nothing read back off the disk.
+    generateBundle: {
+      order: "post",
+      handler(_, bundle) {
+        const page = bundle["share.html"]
+        if (page?.type !== "asset") throw new Error("the share build emitted no share.html")
+        const html = String(page.source)
+        page.source = withPreview(html, DEFAULT_PREVIEW, "default")
+        for (const type of TYPED_PREVIEW_PAGES)
+          this.emitFile({
+            type: "asset",
+            fileName: `${type}.html`,
+            source: withPreview(html, SHARE_PREVIEWS[type], type),
+          })
         this.emitFile({
           type: "asset",
-          fileName: `previews/${type}.jpg`,
-          source: readFileSync(path.resolve(import.meta.dirname, `share-previews/${type}.jpg`)),
+          fileName: "favicon.png",
+          source: readFileSync(path.resolve(import.meta.dirname, "public/favicon.png")),
         })
-      this.emitFile({
-        type: "asset",
-        fileName: "_redirects",
-        source: [
-          `/api/share  ${API}/.netlify/functions/share  200`,
-          ...TYPES.map((type) => `/r/${type}/*  /${type}.html  200`),
-          "/r/*  /share.html  200",
-          "/  https://hermesgots.dev  302",
-          "",
-        ].join("\n"),
-      })
-      this.emitFile({
-        type: "asset",
-        fileName: "_headers",
-        source: [
-          "/*",
-          `  Content-Security-Policy: ${SHARE_CSP}`,
-          "  Referrer-Policy: no-referrer",
-          "  X-Content-Type-Options: nosniff",
-          "  X-Robots-Tag: noindex, nofollow",
-          "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
-          "/previews/*",
-          "  Cache-Control: public, max-age=86400",
-          "/assets/*",
-          "  Cache-Control: public, max-age=31536000, immutable",
-          "",
-        ].join("\n"),
-      })
-    },
-    writeBundle(options) {
-      const dir = options.dir ?? "dist-share"
-      const page = readFileSync(path.join(dir, "share.html"), "utf8")
-      writeFileSync(path.join(dir, "share.html"), withPreview(page, "research"))
-      for (const type of TYPES)
-        writeFileSync(
-          path.join(dir, `${type}.html`),
-          withPreview(page, type as keyof typeof SHARE_PREVIEWS),
-        )
+        for (const type of [...TYPED_PREVIEW_PAGES, "default"])
+          this.emitFile({
+            type: "asset",
+            fileName: `previews/${type}.jpg`,
+            source: readFileSync(path.resolve(import.meta.dirname, `share-previews/${type}.jpg`)),
+          })
+        this.emitFile({
+          type: "asset",
+          fileName: "_redirects",
+          source: [
+            `/api/share  ${API}/.netlify/functions/share  200`,
+            ...TYPED_PREVIEW_PAGES.map((type) => `/r/${type}/*  /${type}.html  200`),
+            "/r/*  /share.html  200",
+            "/  https://hermesgots.dev  302",
+            "",
+          ].join("\n"),
+        })
+        this.emitFile({
+          type: "asset",
+          fileName: "_headers",
+          source: [
+            "/*",
+            `  Content-Security-Policy: ${SHARE_CSP}`,
+            "  Referrer-Policy: no-referrer",
+            "  X-Content-Type-Options: nosniff",
+            "  X-Robots-Tag: noindex, nofollow",
+            "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
+            "/previews/*",
+            "  Cache-Control: public, max-age=86400",
+            "/assets/*",
+            "  Cache-Control: public, max-age=31536000, immutable",
+            "",
+          ].join("\n"),
+        })
+      },
     },
   }
 }

@@ -31,10 +31,6 @@ on:
         description: Publish the build on this ref to production (a production deploy costs 15 credits)
         type: boolean
         default: false
-      share_only:
-        description: Publish the share page alone, leaving the app's production as it is (temporary, for testing the share site)
-        type: boolean
-        default: false
 
 # One deploy at a time per kind of run. A push's group holds the candidate, where cancelling an older
 # run is what keeps the one alias current. A hand-run gets a group of its own: a merge landing part-way
@@ -116,7 +112,7 @@ jobs:
     # By hand only, and only when `promote` is on: dispatching without it runs the gates on a ref and
     # publishes nothing, which is what re-running them is for.
     name: Publish to production
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.promote == 'true' && github.event.inputs.share_only != 'true'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.promote == 'true'
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -165,14 +161,15 @@ jobs:
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
 
   share:
-    # The share site's one deploy, beside the app's promotion: a production deploy of the share page
-    # the same gates built (`share-dist`, from tests.yml), and 15 credits of its own.
+    # After the app's promotion, so the page never ships ahead of the `share` function it reads.
     name: Publish the share page
-    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.promote == 'true' || github.event.inputs.share_only == 'true')
-    needs: tests
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.promote == 'true'
+    needs: [tests, promote]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -181,9 +178,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: share-dist
-          # Outside the checkout, so the CLI finds no netlify.toml: the root one is the app site's,
-          # and its functions and its `/*` fallback would land on the share site with it. The page's
-          # own rules are written into the build as `_redirects` and `_headers`.
+          # Outside the checkout, so the CLI doesn't pick up the app site's netlify.toml.
           path: ${{ runner.temp }}/share/dist
 
       - name: Publish the share page
@@ -198,6 +193,12 @@ jobs:
             --no-build \
             --prod \
             --message "${GITHUB_SHA} share page"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SHARE_SITE_ID }}
+
+      - name: What the run made
+        run: .github/scripts/deploy-summary.sh production
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SHARE_SITE_ID }}

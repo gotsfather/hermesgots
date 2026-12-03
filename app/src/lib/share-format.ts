@@ -232,9 +232,7 @@ export function readShare(value: unknown): SharedMission {
   if (value.v !== SHARE_VERSION) throw new ShareReadError("This share is damaged.")
   const type = value.type as MissionType
   if (!SHAREABLE.includes(type))
-    throw new ShareNewerError(
-      "This share is a kind of mission this page can't show yet. The page catches up on its own, so try again later.",
-    )
+    throw new ShareReadError("This share is a kind of mission this page can't show.")
   const raw = value.mission
   if (!isRaw(raw) || raw.type !== type) throw new ShareReadError("This share is damaged.")
   bounded(raw)

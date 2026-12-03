@@ -2159,9 +2159,12 @@ db.version(58).upgrade((tx) =>
 /** v59: the account's links to delivered missions, read by mission. */
 db.version(59).stores({ missionShares: "id, missionId" })
 
+/** v60: the account's links read by when they lapse, so a list reads only the live ones. */
+db.version(60).stores({ missionShares: "id, missionId, expiresAt" })
+
 /** A lapsed link's row has nothing left to do, a taken-down one's included. */
 export const pruneMissionShares = (now = Date.now()) =>
-  db.missionShares.filter((row) => row.expiresAt <= now).delete()
+  db.missionShares.where("expiresAt").belowOrEqual(now).delete()
 
 /**
  * How many rows of one room's log this device keeps: the page a reader can scroll back through.

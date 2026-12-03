@@ -11,10 +11,9 @@
 import { ListTodoIcon } from "lucide-react"
 import { Link } from "react-router"
 
-import { buttonVariants } from "@/components/ui/button"
+import { HEADER_ICON_BUTTON } from "@/components/header-menu"
 import { botChatsPath } from "@/lib/bot-tabs"
 import { useSideChatsUnread } from "@/lib/chat-rows"
-import { HEADER_BUTTON } from "@/lib/layout"
 import { useSplit } from "@/lib/pane"
 import { cn } from "@/lib/utils"
 
@@ -33,11 +32,7 @@ function SideChatsLink({ profileId }: { profileId: string }) {
       to={botChatsPath(profileId)}
       aria-label="Side chats"
       data-slot="side-chats-button"
-      className={cn(
-        buttonVariants({ variant: "outline", size: "icon-lg" }),
-        HEADER_BUTTON,
-        "relative shrink-0 text-muted-foreground",
-      )}
+      className={cn(HEADER_ICON_BUTTON, "relative")}
     >
       <ListTodoIcon />
       {unread && (

@@ -143,8 +143,7 @@ jobs:
           path: app/dist
           if-no-files-found: error
 
-      # The share page's build, from the same gates (checks.sh builds and checks it beside the app):
-      # Deploy's promotion publishes it to the share site, so this exact build is what a link opens.
+      # Deploy's promotion publishes this exact share page build.
       - name: Upload the share page for the deploy
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7

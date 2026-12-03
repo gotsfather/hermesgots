@@ -13,10 +13,9 @@
 import { mkdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 
-import { SHARE_PREVIEWS } from "../share-previews/previews.mjs"
+import { DEFAULT_PREVIEW, SHARE_PREVIEWS } from "../share-previews/previews.mjs"
 
-const here = path.dirname(new URL(import.meta.url).pathname)
-const root = path.resolve(here, "..")
+const root = path.resolve(import.meta.dirname, "..")
 const out = path.join(root, "share-previews")
 mkdirSync(out, { recursive: true })
 
@@ -29,21 +28,29 @@ const font = dataUrl(
   "font/woff2",
 )
 
+// The light theme's tokens, read off the app's stylesheet so the cards wear its colours.
+const tokens = readFileSync(path.join(root, "src/index.css"), "utf8")
+  .match(/:root \{([^}]*)\}/)[1]
+  .split("\n")
+  .filter((line) => /^\s*--[\w-]+:/.test(line))
+  .join("\n")
+
 const page = (preview) => `<!doctype html>
 <html><head><style>
 @font-face { font-family: Figtree; src: url(${font}) format("woff2"); font-weight: 100 900; }
 * { margin: 0; box-sizing: border-box; }
+:root { ${tokens} }
 body {
   width: 1200px; height: 630px; overflow: hidden; font-family: Figtree, sans-serif;
   background: linear-gradient(160deg, oklch(0.97 0.03 230) 0%, oklch(0.995 0.005 230) 60%);
-  color: oklch(0.145 0 0); display: flex; align-items: center; padding: 0 88px; gap: 48px;
+  color: var(--foreground); display: flex; align-items: center; padding: 0 88px; gap: 48px;
 }
 .text { flex: 1; display: flex; flex-direction: column; gap: 24px; }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 30px; font-weight: 700; }
-.mark { width: 44px; height: 44px; border-radius: 12px; background: oklch(0.527 0.154 150.069);
-  color: white; display: grid; place-items: center; font-size: 28px; font-weight: 800; }
+.mark { width: 44px; height: 44px; border-radius: 12px; background: var(--primary);
+  color: var(--primary-foreground); display: grid; place-items: center; font-size: 28px; font-weight: 800; }
 h1 { font-size: 80px; line-height: 1.02; font-weight: 750; letter-spacing: -0.03em; }
-p { font-size: 34px; line-height: 1.3; color: oklch(0.45 0 0); max-width: 620px; }
+p { font-size: 34px; line-height: 1.3; color: var(--muted-foreground); max-width: 620px; }
 .bot { width: 340px; height: 340px; image-rendering: auto; }
 </style></head><body>
 <div class="text">
@@ -57,7 +64,7 @@ p { font-size: 34px; line-height: 1.3; color: oklch(0.45 0 0); max-width: 620px;
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright")
 const browser = await chromium.launch()
 const tab = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 })
-for (const [type, preview] of Object.entries(SHARE_PREVIEWS)) {
+for (const [type, preview] of [...Object.entries(SHARE_PREVIEWS), ["default", DEFAULT_PREVIEW]]) {
   await tab.setContent(page(preview))
   await tab.evaluate(() => document.fonts.ready)
   await tab.screenshot({ path: path.join(out, `${type}.jpg`), type: "jpeg", quality: 88 })
