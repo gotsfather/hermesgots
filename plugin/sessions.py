@@ -37,6 +37,8 @@ from .store import connect
 logger = logging.getLogger(__name__)
 
 MODES = ("accept_edits", "auto", "plan")
+# The mode a session records when the start names none: Auto, the same default the app opens in.
+DEFAULT_MODE = "auto"
 # What earlier versions wrote for a mode of their own; a session left in one reads as Auto.
 LEGACY_MODES = {"theseus": "auto"}
 FIELDS = (
@@ -535,7 +537,7 @@ def ensure(
         session_id,
         project_id,
         trees,
-        mode or (record or {}).get("mode") or MODES[0],
+        mode or (record or {}).get("mode") or DEFAULT_MODE,
         files_dir(project, trees[0]["branch"]),
     )
 

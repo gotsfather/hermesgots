@@ -164,7 +164,7 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
     const session = await beginSession(bot!.id, {
       projectId: chosen!.id,
       startRepos: selected,
-      mode,
+      mode: shownMode(mode, tracked),
       modelChoice: chosenOf(modelChoice),
     })
     // What a start remembers, not what a tap picked: the next visit opens here, in these. Nothing
