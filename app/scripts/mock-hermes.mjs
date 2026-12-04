@@ -214,7 +214,15 @@ const heldAnswers = new Map()
 /** The plugin's watcher, in miniature: reads the run each tick and answers its open prompt when
  *  it asks the next held question, by its words or those words followed by Hermes's hint. */
 function holdAnswers(runId, answers) {
-  const held = { runId, answers, sent: 0, state: "sending", reason: undefined, timer: undefined }
+  const held = {
+    runId,
+    answers,
+    sent: 0,
+    state: "sending",
+    reason: undefined,
+    timer: undefined,
+    id: randomUUID().replaceAll("-", ""),
+  }
   const end = (state, reason) => {
     held.state = state
     held.reason = reason
@@ -247,6 +255,7 @@ function holdAnswers(runId, answers) {
   held.view = () => ({
     object: "gots.clarify_answers",
     run_id: runId,
+    hold: held.id,
     state: held.state,
     sent: held.sent,
     total: held.answers.length,

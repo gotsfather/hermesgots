@@ -75,6 +75,12 @@ class StepTest(unittest.TestCase):
             ],
         )
 
+    def test_each_hold_is_named_apart(self) -> None:
+        # A run may ask a second call after the first: the app tells the two accounts apart by name.
+        first, second = _hold(("Which city?", "Lisbon")), _hold(("Who is coming?", "Two"))
+        self.assertTrue(first.view()["hold"])
+        self.assertNotEqual(first.view()["hold"], second.view()["hold"])
+
     def test_waits_while_no_prompt_is_open(self) -> None:
         held = _hold(("Which city?", "Lisbon"))
         host = Host([])

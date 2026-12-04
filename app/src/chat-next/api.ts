@@ -466,14 +466,21 @@ export interface HeldAnswers {
   /** What Hermes took so far, in order, as the card handed it: a skip is the empty string. */
   given: HeldAnswer[]
   reason?: string
+  /** The plugin's name for this set of answers: a run asked a second call holds a new one. */
+  hold?: string
 }
 
 /**
  * Hands a call's answers to the plugin, in question order from the question the run is asking: it
  * gives each to Hermes the moment its prompt opens, whether or not any app is open
- * (`plugin/clarify_answers.py`). A refusal throws in the plugin's own words.
+ * (`plugin/clarify_answers.py`). A refusal throws in the plugin's own words; what it answers is the
+ * name it holds them under, which its account of them carries.
  */
-export async function holdAnswers(connection: Connection, runId: string, answers: HeldAnswer[]) {
+export async function holdAnswers(
+  connection: Connection,
+  runId: string,
+  answers: HeldAnswer[],
+): Promise<string> {
   const response = await ask(`${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
     method: "POST",
     headers: { ...headers(connection), "Content-Type": "application/json" },
@@ -481,6 +488,10 @@ export async function holdAnswers(connection: Connection, runId: string, answers
     signal: within(),
   })
   if (!response.ok) throw new Error((await refusal(response)) ?? answered(response))
+  const body = (await response.json().catch(() => undefined)) as { hold?: unknown } | undefined
+  if (typeof body?.hold !== "string" || !body.hold)
+    throw new Error("The plugin didn't say it took your answers.")
+  return body.hold
 }
 
 /** The plugin's account of a run's held answers, or nothing where it could not be read. */
@@ -510,6 +521,7 @@ export async function readHeldAnswers(
           )
         : [],
       ...(typeof body.reason === "string" && body.reason ? { reason: body.reason } : {}),
+      ...(typeof body.hold === "string" && body.hold ? { hold: body.hold } : {}),
     }
   } catch {
     return undefined
