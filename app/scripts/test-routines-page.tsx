@@ -182,15 +182,18 @@ async function seed({
   published = false,
   bots = [BOT_A, BOT_B],
   deleteRefuses = "",
+  active = BOT_B.id,
 }: {
   published?: boolean
   bots?: (typeof BOT_A)[]
   /** The sentence a host refuses a delete with, where it refuses one. */
   deleteRefuses?: string
+  /** The bot the account shows as active, which no screen here reads to choose where to go. */
+  active?: string
 } = {}) {
   // The active bot is the one the page is *not* opened for, so the root address has to read it.
   // A page of a bot's, whose way back is its Side Chat List: Bot Chat v1's screen (ADR 0182).
-  await seedSettings({ developer: true, activeProfileId: BOT_B.id, botChatV1: true })
+  await seedSettings({ developer: true, activeProfileId: active, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
@@ -483,6 +486,53 @@ test("an empty bot's section offers the one action that fills it, and it opens t
     await click(offer)
     await until(async () => path() === `/b/${BOT_F.id}/routines/new`, "the create address")
     assert.ok(find("[data-routine]"), "the screen a routine's own address draws")
+  })
+})
+
+test("New asks which bot, then opens the create form of the bot picked", async () => {
+  // The active bot is the first one: a routine belongs to a bot, and the screen belongs to none, so
+  // the second bot is where the pick goes and the first is where a habit of the active bot would go.
+  await seed({ active: BOT_A.id })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 2, "both bots' routines")
+    const newRoutine = () => find('button[aria-label="New routine"]')
+    assert.ok(newRoutine(), "the bar's one New action")
+    await click(newRoutine())
+    const chooser = () => find("[data-bot-chooser]")
+    await until(async () => Boolean(chooser()), "the bots a routine can belong to")
+    assert.equal(path(), "/routines", "and asking goes nowhere while the reader answers it")
+
+    const rows = findAll("[data-bot-chooser] [data-bot]")
+    assert.deepEqual(
+      rows.map((row) => wordsOf(row)),
+      ["Mainly", "Otherly"],
+      "every enabled bot this device holds, by name",
+    )
+    assert.deepEqual(
+      rows.map((row) => row.querySelector("button")?.getAttribute("aria-label") ?? ""),
+      ["New routine with Mainly", "New routine with Otherly"],
+      "each row saying what pressing it starts",
+    )
+
+    await click(rows[1].querySelector("button"))
+    await until(
+      async () => path() === `/b/${BOT_B.id}/routines/new`,
+      "the picked bot's create address",
+    )
+    assert.ok(find("[data-routine]"), "the create screen that exists today, drawn")
+    assert.ok(missing("[data-bot-chooser]"), "and the question closed behind the pick")
+  })
+})
+
+test("the bar offers New only where this device holds a bot", async () => {
+  await seed({ bots: [] })
+  await mount(oneScreen(), async () => {
+    await until(async () => text().includes("No routines yet."), "the screen's own sentence")
+    assert.ok(missing('[aria-label="New routine"]'), "no bot to ask about means no question to ask")
+    assert.ok(
+      find('[aria-label="Refresh"]'),
+      "while Refresh, which reads none of them, still stands",
+    )
   })
 })
 

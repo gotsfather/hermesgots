@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { useLocation } from "react-router"
-import { RefreshCwIcon } from "lucide-react"
+import { useLocation, useNavigate } from "react-router"
+import { PlusIcon, RefreshCwIcon } from "lucide-react"
 
 import { botsByLabel, labelOf } from "@/lib/bot-name"
+import { botNewRoutinePath } from "@/lib/bot-tabs"
+import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
 import { ItemGroup } from "@/components/item-list"
@@ -26,8 +28,9 @@ import { cn } from "@/lib/utils"
 
 /**
  * `/routines`: every enabled bot's routines on one screen. The app's bar names the screen and leads
- * nowhere (a root screen wears the app's own menu, as Code does), its one Refresh asks every bot
- * again, and the four pills narrow every bot's jobs at once. Under them stands one section per
+ * nowhere (a root screen wears the app's own menu, as Code does), its one New asks which bot a new
+ * routine belongs to and opens that bot's create form, its one Refresh asks every bot again, and the
+ * four pills narrow every bot's jobs at once. Under them stands one section per
  * enabled bot, in label order (`byName` over what each bot is called), each a group heading holding
  * the bot's name and the count the active pill leaves — the app's own words for it, "1 routine",
  * "2 routines" — a mark naming the bot's whole set (Failing over any, else Paused), and, under that
@@ -66,6 +69,10 @@ export function RoutinesScreen() {
   const [opened, setOpened] = useState<string | undefined>(
     () => (location.state as { open?: string } | null)?.open,
   )
+  // New asks which bot before it goes anywhere: a routine belongs to a bot, and this screen belongs
+  // to none of them, so the question is the bar's one action rather than a choice the screen makes.
+  const [asking, setAsking] = useState(false)
+  const navigate = useNavigate()
 
   // The read lives in the routines reads door, one answer per bot, each landing on its own — so a
   // bot that is slow, refused or plugin-less never holds another's cards or the screen itself.
@@ -104,23 +111,39 @@ export function RoutinesScreen() {
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/*
         The app's bar in its pinned form (ADR 0140), with no leading control: this is the app's own
-        screen and wears its menu, as Code's does. Its one action is Refresh, which reads every bot
-        again, and the four states it filters by are pinned under the row inside the same sticky box.
+        screen and wears its menu, as Code's does. Its actions are New — which asks which bot before
+        it opens one — and Refresh, which reads every bot again, and the four states it filters by
+        are pinned under the row inside the same sticky box.
       */}
       <ChatHeader
         pinned
         heading
         title="Routines"
         actions={
-          <Button
-            variant="outline"
-            size="icon-lg"
-            className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
-            onClick={() => askAll(bots)}
-            aria-label="Refresh"
-          >
-            <RefreshCwIcon />
-          </Button>
+          <>
+            {/* One New for the whole screen, offered only where there is a bot to ask about: with
+                none, there is no question to ask and the screen already says there is nothing. */}
+            {ordered.length > 0 && (
+              <Button
+                variant="outline"
+                size="icon-lg"
+                className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
+                onClick={() => setAsking(true)}
+                aria-label="New routine"
+              >
+                <PlusIcon />
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="icon-lg"
+              className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
+              onClick={() => askAll(bots)}
+              aria-label="Refresh"
+            >
+              <RefreshCwIcon />
+            </Button>
+          </>
         }
         below={
           <ChipRow label="Routine states">
@@ -187,6 +210,20 @@ export function RoutinesScreen() {
           ))
         )}
       </div>
+
+      {/* The question the bar's New opens, over this device's enabled bots; a pick goes to that
+          bot's create address, which is the form that exists today, with nothing in it. */}
+      <BotChooser
+        open={asking}
+        onOpenChange={(open) => {
+          if (!open) setAsking(false)
+        }}
+        title="New routine"
+        onPick={(bot) => {
+          setAsking(false)
+          navigate(botNewRoutinePath(bot.id))
+        }}
+      />
     </div>
   )
 }
