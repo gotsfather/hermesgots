@@ -36,8 +36,8 @@ export type SidebarSwitch = "meetings"
  */
 interface SidebarGate {
   /**
-   * Whether the row is a Labs feature: a feature's name wears the pill when it is, while a pin's body
-   * draws the canvas's mark and title (a pin is a canvas, so it carries the flag too).
+   * Whether the row is a Labs feature: a feature's name wears the pill when it is. A pin carries no
+   * flag: its body draws the canvas's mark and title rather than a name.
    */
   lab: boolean
   /** The device switch that can take the row away, where one does. */
@@ -205,12 +205,7 @@ export interface SidebarPinRow<Pin extends SidebarPin> {
   id: string
   label: string
   address: string
-  /**
-   * A pin is a canvas, so it is a Labs feature like Canvas itself — the flag says what the row is,
-   * while a pin's body draws the canvas's mark and title rather than the pill a feature's name wears.
-   */
-  lab: true
-  /** A pin's screen is Canvas's, so Canvas's switch is the one that can take its row away. */
+  /** Canvas runs always (ADR 0198), so no switch takes a pin's row away. */
   switch: null
   /** A pin is a screen of both layouts: the reader's own canvas stands wherever the app draws one. */
   layout: null
@@ -229,7 +224,6 @@ export function sidebarRows<Pin extends SidebarPin>(
       id: `${CANVAS_ROW}${pin.id}`,
       label: pin.title,
       address: `/canvas/${pin.id}`,
-      lab: true,
       switch: null,
       layout: null,
       pin,

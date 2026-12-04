@@ -11,21 +11,19 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { db } from "@/lib/db"
 import { SettingsPage } from "@/routes/settings"
 import {
-  type Call,
   Path,
   absentText,
   botProfile,
   click,
   find,
   findAll,
-  json,
   mount,
   path,
   seedSettings,
   settle,
-  text,
   until,
 } from "./component-kit.tsx"
+import { host } from "./openui-kit.tsx"
 
 const at = (entry: string) => (
   <MemoryRouter initialEntries={[entry]}>
@@ -38,34 +36,12 @@ const at = (entry: string) => (
 
 const MEETINGS = "Meetings"
 const GENUI = "GenUI (Powered by OpenUI)"
-const REMINDERS = "Show progress reminders"
 const COMPOSER = "Composer Model Picker"
 
 const rowOf = (title: string) =>
   findAll("label").find((one) => (one.textContent ?? "").includes(title)) ?? null
 const switchOf = (title: string) => rowOf(title)?.querySelector('[role="switch"]') ?? null
 const checkedOf = (title: string) => switchOf(title)?.getAttribute("aria-checked")
-
-/** A host with the plugin's two answers: what it advertises, and the interface switch it holds. */
-function host({ features = ["openui"], enabled = true } = {}) {
-  const calls: Call[] = []
-  const state = { enabled }
-  const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input))
-    const method = (init?.method ?? "GET").toUpperCase()
-    const body = init?.body ? JSON.parse(String(init.body)) : null
-    calls.push({ method, path: url.pathname, body })
-    if (url.pathname.endsWith("/api/plugins/gots/info"))
-      return json({ name: "gots", version: "0.29.1", features })
-    if (url.pathname.endsWith("/api/plugins/gots/openui")) {
-      if (!features.includes("openui")) return json({ error: { message: "Not Found" } }, 404)
-      if (method === "POST") state.enabled = body?.enabled === true
-      return json({ object: "gots.openui", enabled: state.enabled, version: "1.0.1" })
-    }
-    return json({ error: { message: `No route for ${method} ${url.pathname}` } }, 404)
-  }
-  return { calls, state, fetch: fetch as unknown as typeof globalThis.fetch }
-}
 
 /** The Developer page with a bot whose host answers, which is what GenUI's row reads. */
 async function developer(withHost: ReturnType<typeof host>, body: () => Promise<void>) {
@@ -136,18 +112,5 @@ test("the Meetings switch is off until it is switched on, and writes its own key
     await click(switchOf(MEETINGS))
     assert.equal(checkedOf(MEETINGS), "true", "and on once it is")
     assert.equal((await db.settings.get("settings"))?.meetings, true, "the device kept Meetings")
-  })
-})
-
-test("Developer keeps progress reminders plain, and draws no flat chat list", async () => {
-  await developer(host(), async () => {
-    assert.ok(switchOf(REMINDERS), "progress reminders stays its own switch")
-    assert.equal(
-      Boolean(rowOf(REMINDERS)?.textContent?.includes("Labs")),
-      false,
-      "with no pill: it is no lab feature",
-    )
-    assert.equal(Boolean(rowOf("Flat chat list")), false, "and the deleted layout switch is gone")
-    assert.match(text(), /Developer/, "the screen is Developer's")
   })
 })

@@ -94,6 +94,11 @@ test("/settings/developer with the switch on draws it, and the layout's own swit
     assert.ok(switchOf(LAYOUT), "the Developer page draws the layout's switch")
     assert.doesNotMatch(text(), /Flat chat list/, "and nothing names the list the app has lost")
     assert.ok(switchOf("Show progress reminders"), "the page's own switches are still drawn")
+    assert.equal(
+      Boolean(rowOf("Show progress reminders")?.textContent?.includes("Labs")),
+      false,
+      "with no pill: it is no lab feature",
+    )
     assert.ok(!findText("label", "Bot threads"), "the old switch is gone")
     assert.ok(
       !findText("label", "New chat screen"),

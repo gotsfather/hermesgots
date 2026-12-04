@@ -7,9 +7,10 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { AudioLinesIcon, LayoutGridIcon } from "lucide-react"
 
 import { SwitchRow, useScreenRefusal } from "@/components/settings-chrome"
-import { getActiveProfile, getSettings, saveSettings } from "@/lib/db"
+import { getActiveProfile, saveSettings } from "@/lib/db"
 import { usePluginFeature } from "@/lib/features"
 import { useHostRecord } from "@/lib/host-record"
+import { useMeetingsEnabled } from "@/lib/meetings"
 import { OPENUI_SWITCH, UNANSWERED_IS_ON } from "@/lib/openui-switch"
 
 /**
@@ -46,7 +47,6 @@ export function GenUISwitch() {
 
 /** Meetings is this device's own choice, so its switch is a local key: off until the reader says on. */
 export function MeetingsSwitch() {
-  const settings = useLiveQuery(getSettings, [])
   return (
     <SwitchRow
       id="meetings"
@@ -54,7 +54,7 @@ export function MeetingsSwitch() {
       title="Meetings"
       lab
       subtitle="Transcripts and recordings, written up as notes"
-      checked={Boolean(settings?.meetings)}
+      checked={useMeetingsEnabled() === true}
       onCheckedChange={(checked) => saveSettings({ meetings: checked })}
     />
   )

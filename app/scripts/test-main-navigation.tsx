@@ -26,6 +26,7 @@ import { MemoryRouter } from "react-router"
 import { AppRoutes } from "@/App"
 import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
+import { refreshCanvases } from "@/lib/canvases"
 import { backPathOf } from "@/lib/chat-layout"
 import { db, type Settings } from "@/lib/db"
 import { acknowledgeRead } from "@/lib/read-state"
@@ -421,6 +422,9 @@ const rowName = (row: Element) => (row.textContent ?? "").replace("Labs", "").tr
 test("the sidebar draws today's rows, in today's order, with today's labels", async () => {
   await seed([], { meetings: true, layout: "chats" })
   servePinnedCanvases()
+  // The store is the module's: a case that finds it loaded reads nothing on mount
+  // (`usePinnedCanvases`), so the pins are read here as the change a new device's read would.
+  await refreshCanvases()
   await mount(
     <MemoryRouter initialEntries={["/"]}>
       <ConversationList />

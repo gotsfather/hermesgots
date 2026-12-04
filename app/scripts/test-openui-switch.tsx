@@ -14,12 +14,10 @@ import { GenUISwitch } from "@/components/settings/lab-rows"
 import { Screen } from "@/components/settings-chrome"
 import { db } from "@/lib/db"
 import {
-  type Call,
   botProfile,
   chatScreen,
   click,
   find,
-  json,
   mount,
   seedChat,
   seedSettings,
@@ -28,50 +26,18 @@ import {
   until,
   wordsOf,
 } from "./component-kit.tsx"
-import { SALES, ask, block, cardOf, codeOf, drawn, reply, replyRow, warm } from "./openui-kit.tsx"
-
-/** A host with the plugin's two answers: what it advertises, and the switch it holds. */
-function host({
-  features = ["openui"],
-  enabled = true,
-  refuse,
-  hold,
-}: {
-  features?: string[]
-  enabled?: boolean
-  refuse?: string
-  /** Keep the switch's answer in flight until `release()`: the window before the app may draw. */
-  hold?: boolean
-} = {}) {
-  const calls: Call[] = []
-  const state = { enabled }
-  let release: () => void = () => {}
-  const gate = hold
-    ? new Promise<void>((resolve) => {
-        release = resolve
-      })
-    : Promise.resolve()
-  const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input))
-    const method = (init?.method ?? "GET").toUpperCase()
-    const body = init?.body ? JSON.parse(String(init.body)) : null
-    calls.push({ method, path: url.pathname, body })
-    if (url.pathname.endsWith("/api/plugins/gots/info"))
-      return json({ name: "gots", version: "0.29.1", features })
-    if (url.pathname.endsWith("/api/plugins/gots/openui")) {
-      if (!features.includes("openui")) return json({ error: { message: "Not Found" } }, 404)
-      if (method === "POST") {
-        if (refuse) return json({ error: { message: refuse } }, 500)
-        state.enabled = body?.enabled === true
-      }
-      await gate
-      return json({ object: "gots.openui", enabled: state.enabled, version: "1.0.1" })
-    }
-    if (/\/api\/sessions\/[^/]+\/messages$/.test(url.pathname)) return json({ data: [] })
-    return json({ error: { message: `No route for ${method} ${url.pathname}` } }, 404)
-  }
-  return { calls, state, release, fetch: fetch as unknown as typeof globalThis.fetch }
-}
+import {
+  SALES,
+  ask,
+  block,
+  cardOf,
+  codeOf,
+  drawn,
+  host,
+  reply,
+  replyRow,
+  warm,
+} from "./openui-kit.tsx"
 
 const switchOf = () => find("label[for='interfaces'] [data-slot='switch']")
 const checked = (element: Element | null) => element?.getAttribute("aria-checked") === "true"
