@@ -26,7 +26,6 @@ import { MemoryRouter } from "react-router"
 import { AppRoutes } from "@/App"
 import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
-import { refreshCanvases } from "@/lib/canvases"
 import { backPathOf } from "@/lib/chat-layout"
 import { db, type Settings } from "@/lib/db"
 import { acknowledgeRead } from "@/lib/read-state"
@@ -389,6 +388,32 @@ test("the sidebar's Canvas row is drawn whatever a record still holds", async ()
   )
 })
 
+test("the sidebar draws Canvas and Research with the pill whatever a record holds", async () => {
+  // ADR 0198: the master's off is gone and Canvas has no switch of its own, so neither key is read
+  // again. A device that stored both off still draws both lab rows, still wearing the pill.
+  await seed()
+  const stored = await db.settings.get("settings")
+  await db.settings.put({ ...stored!, labs: false, canvas: false } as Settings)
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList />
+    </MemoryRouter>,
+    async () => {
+      const row = (href: string) => find(`nav[aria-label="Main"] a[href="${href}"]`)
+      await until(async () => Boolean(row("/canvas")), "the Canvas row")
+      for (const href of ["/canvas", "/research"]) {
+        assert.ok(row(href), `${href} is drawn, the stored key deciding nothing`)
+        assert.equal(
+          row(href)?.textContent?.includes("Labs"),
+          true,
+          `${href} still wears the pill`,
+        )
+      }
+    },
+  )
+})
+
 test("the sidebar marks the lab features with the pill, and its own screens with none", async () => {
   await seed([], { meetings: true })
   globalThis.fetch = async () => json({})
@@ -422,9 +447,6 @@ const rowName = (row: Element) => (row.textContent ?? "").replace("Labs", "").tr
 test("the sidebar draws today's rows, in today's order, with today's labels", async () => {
   await seed([], { meetings: true, layout: "chats" })
   servePinnedCanvases()
-  // The store is the module's: a case that finds it loaded reads nothing on mount
-  // (`usePinnedCanvases`), so the pins are read here as the change a new device's read would.
-  await refreshCanvases()
   await mount(
     <MemoryRouter initialEntries={["/"]}>
       <ConversationList />

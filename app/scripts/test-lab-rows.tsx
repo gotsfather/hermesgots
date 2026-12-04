@@ -44,7 +44,7 @@ const switchOf = (title: string) => rowOf(title)?.querySelector('[role="switch"]
 const checkedOf = (title: string) => switchOf(title)?.getAttribute("aria-checked")
 
 /** The Developer page with a bot whose host answers, which is what GenUI's row reads. */
-async function developer(withHost: ReturnType<typeof host>, body: () => Promise<void>) {
+async function developer(withHost: { fetch: typeof fetch }, body: () => Promise<void>) {
   globalThis.fetch = withHost.fetch
   await seedSettings({ developer: true, activeProfileId: "bot-1" })
   await db.profiles.put(botProfile("developer"))
@@ -52,7 +52,10 @@ async function developer(withHost: ReturnType<typeof host>, body: () => Promise<
 }
 
 test("the Labs page is gone, and its address lands on the settings menu", async () => {
-  await seedSettings({ developer: false })
+  // Developer on, so nothing the old page was hidden behind could mask it: `/settings/lab` is no
+  // section this build has, and the menu it lands on draws neither the page's words nor its master
+  // switch.
+  await seedSettings({ developer: true })
   await mount(at("/settings/lab"), async () => {
     await settle()
     assert.equal(path(), "/settings", "the address is no section this build has")
@@ -63,6 +66,7 @@ test("the Labs page is gone, and its address lands on the settings menu", async 
     )
     assert.ok(find('a[href="/settings/data"]'), "the menu it landed on is still the menu")
     absentText("p", "Try experimental features")
+    assert.equal(Boolean(find("#labs")), false, "and no master switch is drawn, under any section")
   })
 })
 
@@ -78,9 +82,18 @@ test("Developer holds both lab switches under Composer Model Picker, wearing the
         `${title} wears the pill`,
       )
     const order = findAll("label").map((row) => row.textContent ?? "")
-    const at = (title: string) => order.findIndex((one) => one.includes(title))
-    assert.ok(at(COMPOSER) < at(GENUI), "GenUI stands directly under Composer Model Picker")
-    assert.ok(at(GENUI) < at(MEETINGS), "and Meetings under GenUI")
+    const indexOfRow = (title: string) => order.findIndex((one) => one.includes(title))
+    const composer = indexOfRow(COMPOSER)
+    const genui = indexOfRow(GENUI)
+    const meetings = indexOfRow(MEETINGS)
+    // Every index first: a missing row is -1, and -1 is less than any index, so an ordering claim
+    // alone would pass with the row the order is measured from gone.
+    assert.ok(
+      composer >= 0 && genui >= 0 && meetings >= 0,
+      "Composer Model Picker, GenUI and Meetings are all drawn",
+    )
+    assert.equal(genui, composer + 1, "GenUI is the row directly under Composer Model Picker")
+    assert.equal(meetings, genui + 1, "and Meetings the row directly under GenUI")
   })
 })
 

@@ -1438,19 +1438,15 @@ export function useCanvases() {
 
 /**
  * The pinned canvases, for a screen that isn't Canvas — the sidebar, on every route. It reads the
- * store and asks for a read of the lists only where there is something to read: a mount with a
- * change to answer, or one over a store no sweep has loaded yet. A nav mounted beside `/canvas`,
- * whose store is already loaded and has nothing new, reads nothing, so it cannot double that
- * screen's poll; a change reads once, and no second effect can fire beside it. Canvas has no
- * switch anywhere (ADR 0198), so nothing takes a pin away.
+ * store and asks for a read of the lists on every mount and again whenever a canvas changes, so the
+ * pins paint from this device's copy and then from the bot's answer. Canvas has no switch anywhere
+ * (ADR 0198), so nothing takes a pin away — not even a store that has already loaded, since a
+ * device that opened with its bot unreachable must read a pin again once it is back.
  */
 export function usePinnedCanvases() {
   const { pinned } = useCanvasStore()
   const changes = useAnyChange("canvas")
   useEffect(() => {
-    // A store already loaded with no change has nothing new to read, and the pins paint from the
-    // copy this device kept before the bot is asked for them.
-    if (!changes && store.get().loaded) return
     void refreshCanvases().catch(quietly("Reading canvases"))
   }, [changes])
   return pinned

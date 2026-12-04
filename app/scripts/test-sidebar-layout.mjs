@@ -238,33 +238,20 @@ test("a pin the record does not name lands after the pin before it", () => {
   )
 })
 
-test("a row whose switch is off keeps its id and its place", () => {
-  // The table reports a row's switch rather than applying it, so a row a switch has taken away
-  // is still a known row: its id stays where the reader put it, and hiding another row leaves it be.
-  const record = {
-    version: 1,
-    order: ["meetings", "projects", "chat", "code", "canvas", "research"],
-    hidden: ["meetings"],
-  }
+test("the table reports the switch a row is drawn under, and Canvas has none", () => {
+  // The table reports a row's switch rather than applying it — the file that draws a switched-off
+  // row is `test-sidebar-edit.tsx`, over the sidebar itself. Here: Meetings names the one device
+  // switch this build has, and Canvas names none, since it runs always (ADR 0198).
+  const rows = sidebarRows([])
   assert.equal(
-    sidebarRows([]).find((row) => row.id === "meetings").switch,
+    rows.find((row) => row.id === "meetings").switch,
     "meetings",
-    "the row is the table's, and says which switch it needs",
+    "Meetings reports the device switch it is drawn under",
   )
-  assert.deepEqual(
-    modeIds(record),
-    ["meetings", "projects", "chat", "code", "canvas", "charm", "research"],
-    "the mode still draws it, in its place",
-  )
-  assert.deepEqual(putAway(record), ["meetings"], "and the record still names it as put away")
-  assert.deepEqual(
-    withHidden(sidebarRows([]), record, "code", true),
-    {
-      version: 1,
-      order: ["meetings", "projects", "chat", "code", "canvas", "charm", "research"],
-      hidden: ["meetings", "code"],
-    },
-    "a write while the switch is off keeps Meetings' id and its place",
+  assert.equal(
+    rows.find((row) => row.id === "canvas").switch,
+    null,
+    "and Canvas reports no switch at all",
   )
 })
 

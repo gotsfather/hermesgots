@@ -16,7 +16,7 @@ import { MemoryRouter } from "react-router"
 
 import { ConversationList } from "@/components/conversation-list"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
-import { CANVAS_UNREACHABLE, refreshCanvases, useCanvasStore } from "@/lib/canvases"
+import { CANVAS_UNREACHABLE, useCanvasStore } from "@/lib/canvases"
 import { adoptAppearance, db, getSettings } from "@/lib/db"
 import { DEFAULT_SIDEBAR_LAYOUT, type SidebarLayoutRecord } from "@/lib/sidebar-layout"
 import { syncedAppearance } from "@/lib/sync"
@@ -51,10 +51,6 @@ async function seed() {
   await db.profiles.put(bot)
   await db.conversations.clear()
   servePinnedCanvases()
-  // The store is the module's, so a case that reseeds the device between mounts finds it loaded,
-  // and a mount with nothing new reads nothing (`usePinnedCanvases`). Read the pins here, as the
-  // canvas change a reseed stands in for would, so a case starts from the pin it seeded.
-  await refreshCanvases()
 }
 
 const sidebar = () => (
