@@ -55,12 +55,20 @@ const BOT_F = botProfile("routine-f", { id: "bot-f", name: "Emptily", hermesProf
  * pill while its heading still says Paused for the bot's whole set.
  */
 const BOT_G = botProfile("routine-g", { id: "bot-g", name: "Dozily", hermesProfile: "dozy" })
+/** A bot whose server serves Hermes's jobs route and has no Gots plugin: the runs route 404s. */
+const BOT_H = botProfile("routine-h", {
+  id: "bot-h",
+  name: "Pluglessly",
+  hermesProfile: "plugless",
+})
 
 interface Host {
   jobs: unknown[]
   runs: Record<string, unknown[]>
   /** The status a host that cannot serve cron answers `/api/jobs` with. */
   refuses?: number
+  /** Whether the host has no Gots plugin at all: its runs route answers 404. */
+  pluginless?: boolean
 }
 
 /** What each bot's Host answers: one job, and one run of it. */
@@ -157,6 +165,20 @@ const HOSTS: Record<string, Host> = {
     ],
     runs: {},
   },
+  // A host with Hermes's jobs route and no Gots plugin: jobs answer, the runs route does not exist,
+  // which the reads door draws as the plugin's install copy rather than a refusal.
+  "routine-h.test": {
+    jobs: [
+      {
+        id: "job-unread",
+        name: "Unread watch",
+        schedule_display: "Every day at 4:00",
+        enabled: true,
+      },
+    ],
+    runs: {},
+    pluginless: true,
+  },
 }
 
 async function seed({
@@ -200,7 +222,9 @@ async function seed({
             ),
           })
     if (url.pathname.endsWith("/plugins/gots/cron/runs"))
-      return json({ object: "cron_runs", jobs: host?.runs ?? {} })
+      return host?.pluginless
+        ? json({ error: { message: "Not found." } }, 404)
+        : json({ object: "cron_runs", jobs: host?.runs ?? {} })
     if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features: [] })
     if (url.pathname.endsWith("/capabilities")) return json({ features: {} })
     return json({})
@@ -911,6 +935,131 @@ test("a pill keeps a bot whose section is evidence, and never empties the screen
       0,
       "and the screen's sentence waits for a screen with no section at all",
     )
+  })
+})
+
+/**
+ * Each bot's section carries its own read state, and the pill narrows jobs, never evidence: a host
+ * that refuses cron, a host with no plugin, a host with nothing scheduled and a healthy host stand
+ * side by side, each saying its own sentence under its own heading while the healthy one draws its
+ * cards. Under Failing the emptied healthy bot goes and the three evidence sections stay. A refresh
+ * that fails over a bot whose jobs already landed keeps those cards and says no refusal over them.
+ */
+test("a refused bot, a plugin-less bot and an empty bot each say so in their own section, a healthy bot beside them still draws its cards, and the refusal is still drawn under Failing", async () => {
+  await seed({ bots: [BOT_A, BOT_E, BOT_F, BOT_H] })
+  // What the screen's reads asked each host for: the refresh below waits on the healthy host's own
+  // ask, since a refusal that keeps the cards says nothing new on screen to wait for.
+  const asked = new Map<string, number>()
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs")) asked.set(url.host, (asked.get(url.host) ?? 0) + 1)
+    return served(input, init)
+  }) as typeof fetch
+  const healthyHost = new URL(BOT_A.baseUrl).host
+
+  const says = (label: string, words: string) =>
+    (find(`section[aria-label="${label}"]`)?.textContent ?? "").includes(words)
+
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 4, "a section for every bot")
+    assert.deepEqual(
+      sectionLabels(),
+      ["Cronless", "Emptily", "Mainly", "Pluglessly"],
+      "one section per bot, in bot-name order, whatever state it is in",
+    )
+    for (const label of sectionLabels()) {
+      assert.ok(
+        wordsOf(find(`section[aria-label="${label}"] h2`)).startsWith(label),
+        `${label}'s heading names its bot, drawn for every state`,
+      )
+    }
+
+    // Each answer draws in the section it was read for, and nowhere else.
+    await until(
+      async () => says("Cronless", "Cron isn't available on this Hermes server."),
+      "the refused bot's sentence",
+    )
+    await until(
+      async () => says("Pluglessly", "Routines need the Gots plugin on this Hermes server."),
+      "the plugin-less bot's install copy",
+    )
+    await until(async () => says("Emptily", "No routines yet."), "the empty bot's sentence")
+    await until(async () => says("Mainly", "Morning watch"), "the healthy bot's card")
+
+    assert.ok(
+      says("Cronless", "Refresh reads this bot again."),
+      "the refusal says what the screen's one Refresh does for it",
+    )
+    assert.ok(
+      !says("Cronless", "No routines yet.") && !says("Pluglessly", "No routines yet."),
+      "no other bot's answer is drawn under the refusal or the missing plugin",
+    )
+    assert.ok(
+      !says("Mainly", "Cron isn't available on this Hermes server."),
+      "and no bot's failure reaches the healthy one beside it",
+    )
+    assert.ok(
+      findAll('section[aria-label="Emptily"] button').some((one) => wordsOf(one) === "New routine"),
+      "the empty bot offers the one action that fills it, in its own section",
+    )
+    assert.deepEqual(jobNames(), ["Morning watch"], "only the healthy bot draws a card")
+
+    // The pill narrows jobs, never evidence: the healthy bot has jobs the pill keeps none of and is
+    // not drawn; the refused, plugin-less and empty sections stand with their own words.
+    await click(pill("Failing"))
+    assert.deepEqual(
+      sectionLabels(),
+      ["Cronless", "Emptily", "Pluglessly"],
+      "the emptied healthy bot goes and the evidence sections stay",
+    )
+    assert.ok(
+      says("Cronless", "Cron isn't available on this Hermes server."),
+      "the refusal survives the pill",
+    )
+    assert.ok(
+      says("Pluglessly", "Routines need the Gots plugin on this Hermes server."),
+      "and so does the missing plugin",
+    )
+    assert.ok(says("Emptily", "No routines yet."), "and the bot with no jobs at all says so")
+    assert.ok(
+      !text().includes("Morning watch"),
+      "the healthy bot's job, emptied by the pill, is gone",
+    )
+    assert.equal(
+      (text().match(/No failing routines\./g) ?? []).length,
+      0,
+      "and the screen says no sentence over sections that stand",
+    )
+
+    await click(pill("All"))
+    assert.deepEqual(
+      sectionLabels(),
+      ["Cronless", "Emptily", "Mainly", "Pluglessly"],
+      "All brings the healthy bot back beside the rest",
+    )
+
+    // A refresh over jobs already landed that the host then refuses: the cards stay, and the
+    // refusal is not said over them — the door kept the bot's last answer.
+    const before = asked.get(healthyHost) ?? 0
+    HOSTS["routine-a.test"].refuses = 500
+    try {
+      await click(find('[aria-label="Refresh"]'))
+      await until(
+        async () => (asked.get(healthyHost) ?? 0) > before,
+        "the healthy bot's host asked again",
+      )
+      await settle()
+      await settle()
+      assert.ok(says("Mainly", "Morning watch"), "a failed read over landed jobs keeps their cards")
+      assert.ok(
+        !says("Mainly", "Cron scheduler is not available."),
+        "and says no refusal where they stand",
+      )
+      assert.equal(headingCount("Mainly"), "1 routine", "the heading still counts what it holds")
+    } finally {
+      delete HOSTS["routine-a.test"].refuses
+    }
   })
 })
 

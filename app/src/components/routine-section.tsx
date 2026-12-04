@@ -2,6 +2,11 @@
  * One bot's routines, drawn: its jobs and their runs, and the states its own read can be in — loading,
  * plugin missing, refused, empty. It takes the bot, the read held for it, the filter in force and the
  * read-again callback, and draws nothing else: the page around it owns the bar, the pills and the read.
+ *
+ * Each state is drawn where this bot's cards would be, so one bot's refusal, missing plugin or empty
+ * list never stands in another section's place. A read that failed over jobs an earlier answer landed
+ * keeps drawing those cards and says no refusal: the door kept the bot's last answer, and evidence of
+ * a job is worth more than the words of a refresh that could not be answered.
  */
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
@@ -62,6 +67,18 @@ function PluginMissing() {
   )
 }
 
+/** A read that failed, in the host's own words, where this bot's cards would stand. */
+function Refused({ words }: { words: string }) {
+  return (
+    <Card className="gap-1 rounded-3xl px-4 py-4">
+      <p className="text-sm">{words}</p>
+      {/* One bar reads every bot again, this one among them, so the words name what the reader's
+          Refresh does for the section they are standing in. */}
+      <p className="text-xs text-muted-foreground">Refresh reads this bot again.</p>
+    </Card>
+  )
+}
+
 export function RoutineSection({
   profile,
   read,
@@ -91,33 +108,35 @@ export function RoutineSection({
 
   return (
     <div className="flex flex-col gap-3">
-      {read?.pluginMissing ? (
-        <PluginMissing />
-      ) : read?.error ? (
-        // A host that answered with a refusal says so where its jobs would be: the page has no bot
-        // header left to wear an Unreachable badge, and a bar with a Refresh is the way to ask again.
-        <Card className="gap-1 rounded-3xl px-4 py-4">
-          <p className="text-sm">{read.error}</p>
-          <p className="text-xs text-muted-foreground">Refresh asks the bot's server again.</p>
-        </Card>
-      ) : !jobs ? (
-        <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
-          <Spinner className="size-4" /> Loading routines…
-        </p>
-      ) : jobs.length === 0 ? (
-        <div className="flex flex-col items-start gap-3 px-1 py-2">
-          {/* A bot with no jobs at all says what All says: no pill is what emptied it. */}
-          <p className="text-sm text-muted-foreground">{emptyRoutines("all")}</p>
-          <Button
-            variant="outline"
-            className="h-11 rounded-full"
-            onClick={() => navigate(botNewRoutinePath(profile.id))}
-          >
-            <PlusIcon data-icon="inline-start" />
-            New routine
-          </Button>
-        </div>
+      {!jobs?.length ? (
+        // This bot's own answer, in place of its cards: a host with no plugin, one that refused the
+        // read, and one that answered with an empty list each say their own thing here. Nothing is
+        // said before an answer lands, and no bot's words stand under another bot's heading.
+        read?.pluginMissing ? (
+          <PluginMissing />
+        ) : read?.error ? (
+          <Refused words={read.error} />
+        ) : read ? (
+          <div className="flex flex-col items-start gap-3 px-1 py-2">
+            {/* A bot with no jobs at all says what All says: no pill is what emptied it. */}
+            <p className="text-sm text-muted-foreground">{emptyRoutines("all")}</p>
+            <Button
+              variant="outline"
+              className="h-11 rounded-full"
+              onClick={() => navigate(botNewRoutinePath(profile.id))}
+            >
+              <PlusIcon data-icon="inline-start" />
+              New routine
+            </Button>
+          </div>
+        ) : (
+          <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
+            <Spinner className="size-4" /> Loading routines…
+          </p>
+        )
       ) : !shown?.length ? (
+        // Only the per-bot page reaches this now: the one screen does not draw a section the pill
+        // empties, so this stands for a page that was asked for one bot alone.
         <p className="px-1 py-2 text-sm text-muted-foreground">{emptyRoutines(filter)}</p>
       ) : (
         shown.map((job) => (
