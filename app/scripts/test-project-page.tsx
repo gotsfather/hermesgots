@@ -158,6 +158,8 @@ const optionsButton = () => labelled("button", "Project options")
 const strip = () => findAll('[data-slot="tabs-trigger"]')
 const stripWords = () => strip().map(wordsOf)
 const activeTab = () => strip().find((one) => one.getAttribute("aria-selected") === "true") ?? null
+/** One of the Pull requests tab's two groups, by the label it is a section of. */
+const group = (label: string) => find(`section[aria-label="${label}"]`)
 /** The totals a project's usage sheet draws: each stat's label and its number, as the row's pair. */
 const totals = () =>
   [...(find('[role="dialog"] dl')?.children ?? [])].map((row) => [...row.children].map(wordsOf))
@@ -271,6 +273,70 @@ test("the strip keeps no gutter of its own, and every panel carries its own", as
     assert.ok(
       carries(find('[data-slot="tabs-content"]'), "px-4"),
       "the Pull requests panel carries the gutter its rows stand inside",
+    )
+  })
+})
+
+test("opening the Pull requests tab reads a closed session's live pull request, and it leaves Open", async () => {
+  const bot = await standUp("held")
+  // A session that shipped and closed, its merge landing after the close: the copy this device holds
+  // still says open, and the list never reads a closed row again.
+  await db.conversations.update("s-held", {
+    resolvedAt: 2,
+    worktree: {
+      branch: "hermes/held",
+      repos: [{ name: REPO, branch: "hermes/held" }],
+      instructions: "",
+    },
+    prs: [
+      {
+        repo: REPO,
+        number: 7,
+        title: "Held open",
+        state: "open",
+        checks: "success",
+        url: `https://github.com/${REPO}/pull/7`,
+        at: 1,
+      },
+    ],
+  })
+  const asked = projectHost({
+    host: "project-page-held",
+    projects: [project()],
+    features: ["afk", "prs"],
+    prs: {
+      "s-held-hermes": [
+        {
+          repo: REPO,
+          number: 7,
+          title: "Held open",
+          state: "merged",
+          checks: null,
+          url: `https://github.com/${REPO}/pull/7`,
+        },
+      ],
+    },
+  })
+  const heldReads = () =>
+    asked.filter((call) => call.path.endsWith("/plugins/gots/sessions/s-held-hermes/prs")).length
+
+  await mount(at(bot), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+    await click(strip()[2])
+    await until(() => wordsOf(activeTab()) === "Pull requests", "the Pull requests tab")
+    await until(
+      () => Boolean(group("Done")?.textContent?.includes("Held open")),
+      "the merged row under Done",
+    )
+    assert.equal(heldReads(), 1, "the tab asked the session's own route, once, as it opened")
+    assert.ok(
+      !(group("Open")?.textContent ?? "").includes("Held open"),
+      "and the row is no longer drawn under Open",
+    )
+    assert.equal(
+      (await db.conversations.get("s-held"))?.prs?.[0].state,
+      "merged",
+      "the device's copy took the host's answer",
     )
   })
 })
@@ -571,7 +637,7 @@ test("the menu's Usage opens a sheet of the project's totals, and closes back", 
     await until(() => Boolean(sheet()), "the Usage sheet")
 
     assert.equal(sheetTitle(), "Usage", "the sheet names the read")
-    assert.ok(wordsOf(sheet()).includes("This project"), "and draws the project's own")
+    assert.ok(wordsOf(sheet()).includes("Breakdown"), "and draws the split by kind of token")
     assert.deepEqual(
       totals().slice(0, 2),
       [

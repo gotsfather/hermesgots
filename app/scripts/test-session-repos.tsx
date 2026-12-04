@@ -1,14 +1,15 @@
 /**
  * A session's repositories, drawn as a vertical list of named rows: each with its repository mark and
- * its name, never its branch, the chosen rows keeping the grey and a row switched off taking the Edit
- * project sheet's dashed outline.
+ * its name, never its branch, the chosen rows keeping the grey and a row switched off taking the
+ * dashed outline. Each row is as wide as its own name, and the rows stand on the
+ * list's centre line rather than on the widest one's left edge.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
 import { EmptyChatState } from "@/components/chat/empty-states"
 import { RepoChoice } from "@/components/repo-choice"
-import { click, findAll, find, mount, text, wordsOf } from "./component-kit.tsx"
+import { carries, click, findAll, find, mount, text, wordsOf } from "./component-kit.tsx"
 
 const repos = [
   { name: "acme/app", branch: "main", base: true },
@@ -41,6 +42,21 @@ test("one row per repository, in order, named without its branch", async () => {
     )
     assert.ok(!text().includes("main"), "no row names a branch")
     assert.ok(!text().includes("release/2.0"), "no row names the branch it starts from")
+  })
+})
+
+test("the pills stand on the list's centre line, each at its own width", async () => {
+  await mount(<RepoChoice repos={repos} selected={repos.map((repo) => repo.name)} />, async () => {
+    const list = find('[aria-label="Repositories"]')
+    assert.ok(
+      carries(list, "items-center"),
+      "the list centres its rows on one line rather than starting them at its left edge",
+    )
+    assert.ok(!carries(list, "items-start"), "so none of them starts at that edge")
+    assert.ok(
+      rows().every((row) => carries(row, "w-fit")),
+      "while each pill stays as wide as its own name, not the list's",
+    )
   })
 })
 

@@ -83,6 +83,7 @@ export function projectHost({
   usage = {},
   running = {},
   waiting = {},
+  prs = {},
 }: {
   /** The bot whose address this answers; every host when it is left empty. */
   host?: string
@@ -101,6 +102,9 @@ export function projectHost({
   running?: Record<string, unknown>
   /** What `runs/live` says waits on the user, by Hermes session id, in the plugin's own shape. */
   waiting?: Record<string, unknown>
+  /** What `GET sessions/{id}/prs` answers, by Hermes session id, in the plugin's own shape; a
+   * session it does not name is a session with no pull requests. */
+  prs?: Record<string, unknown[]>
 } = {}) {
   const asked: Call[] = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -134,6 +138,10 @@ export function projectHost({
     if (url.pathname.endsWith("/plugins/gots/runs/live"))
       return json({ sessions: running, waiting })
     if (url.pathname.endsWith("/usage")) return json(usage)
+    // A session's pull requests, as the project tab's own read asks for them: the plugin answers a
+    // closed session here, which is the whole point of the route.
+    const prsOf = /\/plugins\/gots\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (prsOf) return json({ object: "gots.prs", prs: prs[decodeURIComponent(prsOf[1])] ?? [] })
 
     // The sheet reads nothing a project write answers with, so any project shape will do.
     if (url.pathname.includes("/plugins/gots/projects")) return json({ object: "gots.project" })

@@ -11,8 +11,9 @@ await flow(
   async ({ page, seed, shot }) => {
     // A project session nothing has been said in: its record's clocks are one, so the screen reads it
     // as not started rather than as a session that has moved since it was made, and its worktree names
-    // the one repository this session will work in — its branch and base carried on the record so the
-    // list proves it never draws them.
+    // two repositories this session will work in — one with its branch and base carried on the record
+    // so the list proves it never draws them, and a second, plainly longer name carrying no branch at
+    // all, so the two pills are of different widths and can be measured against one centre line.
     await seed([
       {
         id: "e2e-empty",
@@ -23,7 +24,10 @@ await flow(
         worktree: {
           branch: "main",
           instructions: "",
-          repos: [{ name: "mock-user/gots", branch: "main", base: true }],
+          repos: [
+            { name: "mock-user/gots", branch: "main", base: true },
+            { name: "mock-user/workspace-service" },
+          ],
         },
       },
     ])
@@ -83,14 +87,52 @@ await flow(
     const repos = page.locator('[aria-label="Repositories"]')
     assert.equal(await repos.count(), 1, "the session names its repositories as one list")
     const rows = repos.locator("li")
-    assert.equal(await rows.count(), 1, "one row for the one repository")
-    assert.equal((await rows.first().innerText()).trim(), "mock-user/gots", "named by itself")
+    assert.equal(await rows.count(), 2, "one row for each repository")
+    assert.deepEqual(
+      (await rows.allInnerTexts()).map((one) => one.trim()),
+      ["mock-user/gots", "mock-user/workspace-service"],
+      "each named by itself, in the order the session names them",
+    )
     assert.equal(
       await repos.getByText("new branch from", { exact: true }).count(),
       0,
       "and never says it starts a branch",
     )
     assert.equal(await repos.getByText("main", { exact: true }).count(), 0, "nor names a branch")
+    // The pills stand on the bot picture's centre line (G11): each is as wide as its own name, so a
+    // list that started them at the widest one's left edge would leave the shorter pill hanging half
+    // the width it does not use off that line. One read of the picture and every pill, so no two boxes
+    // are measured a reflow apart.
+    const centred = await page.evaluate(() => {
+      const list = document.querySelector('main [aria-label="Repositories"]')
+      // The picture the list is drawn under: the empty state's own bot, beside the column the list
+      // stands in — not the smaller head the bar above the pane wears.
+      const sibling = list?.parentElement?.previousElementSibling
+      const picture = sibling?.getAttribute("role") === "img" ? sibling : null
+      const box = (node) => {
+        const { left, width } = node.getBoundingClientRect()
+        return { middle: left + width / 2, width }
+      }
+      return {
+        picture: picture ? box(picture).middle : null,
+        pills: [...(list?.querySelectorAll("li") ?? [])].map((pill) => ({
+          name: pill.innerText.trim(),
+          ...box(pill),
+        })),
+      }
+    })
+    assert.ok(centred.picture !== null, "the empty state draws the bot picture the pills answer to")
+    assert.equal(centred.pills.length, 2, "both pills are measured")
+    assert.notEqual(
+      centred.pills[0].width,
+      centred.pills[1].width,
+      "the pills are of different widths, so a shared left edge is not a shared centre line",
+    )
+    for (const pill of centred.pills)
+      assert.ok(
+        Math.abs(pill.middle - centred.picture) <= 2,
+        `${pill.name} stands on the bot picture's centre line (${pill.middle.toFixed(1)} against ${centred.picture.toFixed(1)})`,
+      )
     // The header names no chat: no title of its own in it. The bot's picture beside the title is the
     // bar's own head, drawn wherever no list stands beside it (G2); the usage ring in its corner says
     // how much of the hour's allowance is left, which is not this chat's name.

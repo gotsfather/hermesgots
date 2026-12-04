@@ -286,6 +286,21 @@ test("a resolve or discard carries the time when it is the newest", () => {
 })
 
 
+test("a closed session's pull-request stamps do not carry its time", () => {
+  // A merge found on a closed session is read after the fact, on the tab's own route; it must not
+  // lift a row that has already settled, or reorder the Sessions list and mark it as news.
+  assert.equal(
+    lastActivityAt(session({ updatedAt: 10, resolvedAt: 20, prs: [pr("merged", null, 90)] })),
+    20,
+    "a merge newer than the resolve does not carry a resolved session",
+  )
+  assert.equal(
+    lastActivityAt(session({ updatedAt: 10, discardedAt: 20, prs: [pr("closed", null, 90)] })),
+    20,
+    "and it does not carry a discarded one either",
+  )
+})
+
 test("a session this device has never opened shows no dot", () => {
   const activity = lastActivityAt(session({ updatedAt: 10 }))
   assert.equal(hasNews(activity, undefined), false, "no mark, so nothing to compare")
