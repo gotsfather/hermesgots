@@ -9,6 +9,10 @@ status, which the device's mark is derived from, so a read on one device clears 
 **Superseded in its membership ordering by [ADR 0053](./0053-a-run-in-flight-is-the-code-lists-primary-claim.md)**:
 a run in flight claims the row before any wait on the human.
 
+**Amended in its last-activity sentence by [ADR 0198](./0198-a-projects-tab-reads-the-pull-requests-a-closed-session-holds.md)**:
+a closed session's pull-request stamps no longer count, since a merge found after the fact is a
+read's moment rather than news.
+
 The Code screen listed sessions in date buckets — *Waiting on you*, *Working*, then *Today* down to
 *Earlier*, with *Closed* at the foot — so recency decided the order and a session waiting on the
 user sank under sessions that merely happened lately. The list is now four groups in a fixed order,
