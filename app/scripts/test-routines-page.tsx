@@ -1,8 +1,8 @@
 /**
  * A bot's routines are a screen of its own: `/b/<bot>/routines` draws that bot's jobs and their runs —
  * the group Routines has always drawn — and nothing of another bot's, the bot's list is where its own
- * control opens it, and the page's way back is that list. The root address `/routines` lands on the
- * active bot's routines, since the sidebar no longer carries a row for it (G5, G7).
+ * control opens it, and the page's way back is that list. The app's one screen, `/routines`, draws
+ * every enabled bot's in bot-name order, under one bar with one Refresh for them all (G2, G3, G6).
  *
  * The boundary is Hermes's own: each bot's Host answers `/api/jobs` and the plugin's
  * `/cron/runs`, so the screen is driven through the reads it really makes.
@@ -15,7 +15,7 @@ import { db } from "@/lib/db"
 import { pressBack } from "@/lib/native"
 import { AppShell } from "@/components/app-shell"
 import { SideChatsPage } from "@/routes/side-chats"
-import { RoutinesHome, RoutinesPage } from "@/routes/routines"
+import { RoutinesHome, RoutinesPage, RoutinesScreen } from "@/routes/routines"
 
 import {
   Path,
@@ -583,6 +583,110 @@ test("deleting a routine asks first and takes its card away", async () => {
     await until(async () => !findText("h3", "Morning watch"), "the card gone")
     assert.ok(said.includes("Deleted “Morning watch”"), "said once, where the card was")
   })
+})
+
+/**
+ * The one screen: `/routines` draws every enabled bot's routines, each under a heading naming its bot
+ * and its count, in bot-name order, and the bar's one Refresh asks every bot's host again.
+ */
+test("the one screen draws every enabled bot's routines, in bot-name order, with each heading's count, and Refresh reads them all again", async () => {
+  await seed({ bots: [BOT_A, BOT_B, BOT_C] })
+  // What the screen's reads asked each host for: `/api/jobs`, counted by the host it went to.
+  const reads = new Map<string, number>()
+  const host = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs")) reads.set(url.host, (reads.get(url.host) ?? 0) + 1)
+    return host(input, init)
+  }) as typeof fetch
+
+  await mount(
+    <MemoryRouter initialEntries={["/routines"]}>
+      <Path />
+      <Routes>
+        <Route path="routines" element={<RoutinesScreen />} />
+        <Route path="b/:profileId/routines" element={<p data-bot-routines />} />
+        <Route path="/" element={<p data-home />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      // A redirect here would be the address stepping onto a bot's page again: fail on that rather
+      // than waiting for headings that never come.
+      await until(
+        async () => path() !== "/routines" || findAll("section[aria-label] h2").length > 0,
+        "the one screen, or a step onto a bot's page",
+      )
+      assert.equal(path(), "/routines", "the address is the screen, not a step onto a bot's page")
+      assert.ok(!find("[data-bot-routines]"), "and no bot's own page was drawn in its place")
+
+      await until(
+        async () => findAll("section[aria-label] h2").length === 3,
+        "a heading for every enabled bot",
+      )
+      await until(async () => jobNames().length === 6, "every bot's jobs")
+
+      const sections = findAll("section[aria-label]")
+      assert.deepEqual(
+        sections.map((one) => one.getAttribute("aria-label")),
+        ["Mainly", "Otherly", "Stately"],
+        "one section per bot, in bot-name order",
+      )
+      const headingOf = (label: string) => {
+        const heading = find(`section[aria-label="${label}"] h2`)
+        return {
+          names: wordsOf(heading).startsWith(label),
+          count: wordsOf(heading?.querySelector("span")),
+        }
+      }
+      for (const [label, count] of [
+        ["Mainly", "1 routine"],
+        ["Otherly", "1 routine"],
+        ["Stately", "4 routines"],
+      ] as const) {
+        assert.ok(headingOf(label).names, `${label}'s heading names its bot`)
+        assert.equal(
+          headingOf(label).count,
+          count,
+          `${label}'s heading counts the bot's routines, in the app's own words`,
+        )
+      }
+
+      const says = (label: string, words: string) =>
+        (find(`section[aria-label="${label}"]`)?.textContent ?? "").includes(words)
+      // Each bot's jobs stand under its own heading and under no other's.
+      assert.ok(says("Mainly", "Morning watch"), "the first bot's job under its heading")
+      assert.ok(!says("Mainly", "Night audit"), "and none of another bot's")
+      assert.ok(says("Otherly", "Night audit"), "the second bot's job under its heading")
+      assert.ok(!says("Otherly", "Morning watch"), "and none of another bot's")
+      assert.ok(says("Stately", "Tide watch"), "the third bot's jobs under its heading")
+
+      // The app's own bar: its title, its menu where no bot leads back, the four pills under it, and
+      // one Refresh for every bot.
+      assert.equal(find("header h1")?.textContent, "Routines", "the bar names the screen")
+      assert.ok(
+        find('[aria-label="Open conversations"]'),
+        "the app's menu leads it, as Code's does",
+      )
+      assert.equal(findAll('[data-slot="header-leading"]').length, 0, "with no bot's way back")
+      assert.deepEqual(
+        findAll('[role="group"][aria-label="Routine states"] button').map(wordsOf),
+        ["All", "Healthy", "Paused", "Failing"],
+        "the four pills stand under the bar",
+      )
+
+      const bots = [BOT_A, BOT_B, BOT_C]
+      const asked = (bot: typeof BOT_A) => reads.get(new URL(bot.baseUrl).host) ?? 0
+      for (const bot of bots)
+        assert.ok(asked(bot) > 0, `every enabled bot's host was read: ${bot.name}`)
+
+      const before = new Map(reads)
+      await click(find('[aria-label="Refresh"]'))
+      await until(
+        async () => bots.every((bot) => asked(bot) > (before.get(new URL(bot.baseUrl).host) ?? 0)),
+        "every bot's host asked again by the one Refresh",
+      )
+    },
+  )
 })
 
 test("a delete the host refuses stays in the dialog", async () => {

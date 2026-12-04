@@ -1,25 +1,127 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, useNavigate, useParams } from "react-router"
 import { PlusIcon, RefreshCwIcon } from "lucide-react"
 
 import { botNewRoutinePath, botRoutinesPath } from "@/lib/bot-tabs"
 import { LIST_MS, SAFETY_MS } from "@/lib/freshness"
+import { botsByLabel, labelOf } from "@/lib/bot-name"
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
+import { ItemGroup } from "@/components/item-list"
 import { RoutineSection } from "@/components/routine-section"
 import { Button } from "@/components/ui/button"
-import { ROUTINE_FILTERS, type RoutineFilter } from "@/lib/cron"
+import { ROUTINE_FILTERS, filterRoutineJobs, type RoutineFilter } from "@/lib/cron"
 import { useRoutineReads } from "@/lib/routine-reads"
-import { db, getActiveProfile } from "@/lib/db"
+import { db, getActiveProfile, listEnabledProfiles } from "@/lib/db"
 import { UNNAMED, useChatLead } from "@/lib/chat-lead"
 import { listPathOf, useChatLayout } from "@/lib/chat-layout"
 import { useChanges, useLive } from "@/lib/live"
 import { useNav } from "@/lib/nav"
 import { usePoll } from "@/lib/poll"
 import { HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
+import { plural } from "@/lib/tools"
+import { useBotLabels } from "@/lib/use-bot-labels"
 import { cn } from "@/lib/utils"
+
+/**
+ * `/routines`: every enabled bot's routines on one screen. The app's bar names the screen and leads
+ * nowhere (a root screen wears the app's own menu, as Code does), its one Refresh asks every bot
+ * again, and the four pills narrow every bot's jobs at once. Under them stands one section per
+ * enabled bot, in label order (`byName` over what each bot is called), each a group heading holding
+ * the bot's name and the count the active pill leaves — the app's own words for it, "1 routine",
+ * "2 routines" — and, under that heading, the bot's own cards or its read's own sentence.
+ */
+export function RoutinesScreen() {
+  const labels = useBotLabels()
+  // The bots this device holds and shows. Read live, so a bot turned off here leaves the screen and
+  // one turned on joins it, as it does in every other list of bots.
+  const bots = useLiveQuery(listEnabledProfiles, [])
+  // The app's order for bots: `byName` over what each is called, and the id where two are called the
+  // same, so the screen keeps one order between two draws.
+  const ordered = useMemo(() => botsByLabel(bots ?? [], labels), [bots, labels])
+  // Which state the reader asked the screen for. The screen remembers nothing across visits: this is
+  // the component's own state, and every bot's section reads it.
+  const [filter, setFilter] = useState<RoutineFilter>("all")
+
+  // The read lives in the routines reads door, one answer per bot, each landing on its own — so a
+  // bot that is slow, refused or plugin-less never holds another's cards or the screen itself.
+  const { ask, askAll, of } = useRoutineReads()
+
+  // One read of every bot on open, and again when the set of them changes; the bar's Refresh is the
+  // same asks on demand.
+  useEffect(() => {
+    if (bots) askAll(bots)
+  }, [bots, askAll])
+
+  if (!bots) return null
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      {/*
+        The app's bar in its pinned form (ADR 0140), with no leading control: this is the app's own
+        screen and wears its menu, as Code's does. Its one action is Refresh, which reads every bot
+        again, and the four states it filters by are pinned under the row inside the same sticky box.
+      */}
+      <ChatHeader
+        pinned
+        heading
+        title="Routines"
+        actions={
+          <Button
+            variant="outline"
+            size="icon-lg"
+            className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
+            onClick={() => askAll(bots)}
+            aria-label="Refresh"
+          >
+            <RefreshCwIcon />
+          </Button>
+        }
+        below={
+          <ChipRow label="Routine states">
+            {ROUTINE_FILTERS.map(({ key, label }) => (
+              <Chip key={key} active={filter === key} onClick={() => setFilter(key)}>
+                {label}
+              </Chip>
+            ))}
+          </ChipRow>
+        }
+      />
+
+      <div
+        className={cn(
+          PAGE_BODY,
+          "flex flex-col gap-6 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
+        )}
+      >
+        {ordered.map((bot) => {
+          const read = of(bot.id)
+          // The bot's jobs as the active pill leaves them: the heading's count is this set's length,
+          // and the section draws the same set, so the two cannot disagree.
+          const shown = filterRoutineJobs(read?.cron?.jobs ?? [], filter)
+          return (
+            <ItemGroup
+              key={bot.id}
+              group={{ label: labelOf(labels, bot), items: shown, folded: false }}
+              count={plural(shown.length, "routine", "routines")}
+            >
+              <li>
+                <RoutineSection
+                  profile={bot}
+                  read={read}
+                  filter={filter}
+                  onChanged={() => ask(bot)}
+                />
+              </li>
+            </ItemGroup>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
 
 /**
  * A bot's routines: its jobs and their runs, at `/b/<bot>/routines`. The page names the screen alone:
@@ -139,8 +241,9 @@ export function RoutinesPage() {
 }
 
 /**
- * `/routines`, from before a bot's routines had an address under the bot: it lands on the active
- * bot's, which is somewhere sensible for an address this device kept.
+ * `/routines` from before the one screen: it steps onto the active bot's routines. The address is
+ * `RoutinesScreen` now — the app's one list of every bot's routines — so nothing routes this; it
+ * stands for the move the address used to make.
  */
 export function RoutinesHome() {
   const active = useLiveQuery(async () => (await getActiveProfile()) ?? null, [])

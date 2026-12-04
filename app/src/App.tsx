@@ -55,9 +55,9 @@ const RoutinesPage = lazy(() =>
   import("@/routes/routines").then((m) => ({ default: m.RoutinesPage })),
 )
 const RoutinePage = lazy(() => import("@/routes/routine").then((m) => ({ default: m.RoutinePage })))
-/** The address the sidebar's row used to open: the active bot's routines, in its place. */
-const RoutinesHome = lazy(() =>
-  import("@/routes/routines").then((m) => ({ default: m.RoutinesHome })),
+/** The app's one screen of routines: every enabled bot's, at `/routines`. */
+const RoutinesScreen = lazy(() =>
+  import("@/routes/routines").then((m) => ({ default: m.RoutinesScreen })),
 )
 const SharePage = lazy(() => import("@/routes/share").then((m) => ({ default: m.SharePage })))
 const SettingsPage = lazy(() =>
@@ -211,7 +211,8 @@ export function AppRoutes() {
         <Route path="day" element={<MovedCharm />} />
         <Route path="meetings/:id" element={<MeetingPage />} />
         <Route path="meetings/:id/topics/:topic" element={<TopicPage />} />
-        <Route path="routines" element={<RoutinesHome />} />
+        {/* The app's one screen of routines, every enabled bot's — where the sidebar's row lands. */}
+        <Route path="routines" element={<RoutinesScreen />} />
         <Route
           path="canvas"
           element={

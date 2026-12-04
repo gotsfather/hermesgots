@@ -22,6 +22,9 @@ import { cn } from "@/lib/utils"
  * is answered by that callback, so a screen outside this list can keep a heading open or closed
  * (the Routines screen's bot sections). A caller that gives none leaves the fold to the group, and
  * every list that leaves it there — Code, Meetings, the Chat list — behaves as it always has.
+ *
+ * `count` words the heading's count where a group counts something a reader names ("2 routines"):
+ * the one pill still holds the one count, and a caller that gives none leaves the number alone.
  */
 export function ItemGroup({
   group,
@@ -29,6 +32,7 @@ export function ItemGroup({
   listClassName,
   listSlot,
   fold,
+  count,
   children,
 }: {
   group: ListGroup
@@ -39,6 +43,8 @@ export function ItemGroup({
   listSlot?: string
   /** The fold where its caller holds it: the open state, and what a press answers with. */
   fold?: { open: boolean; onOpenChange: (open: boolean) => void }
+  /** The count as its caller words it, in place of the plain number of items. */
+  count?: ReactNode
   children: ReactNode
 }) {
   const heading = (
@@ -50,7 +56,7 @@ export function ItemGroup({
           group.key === "waiting" ? TONES.warning : TONES.muted,
         )}
       >
-        {group.items.length}
+        {count ?? group.items.length}
       </span>
     </>
   )
