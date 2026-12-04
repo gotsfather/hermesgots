@@ -25,6 +25,12 @@ import { cn } from "@/lib/utils"
 
 const SHOWN = 5
 
+/**
+ * The one heading both sections wear. They are the same rank of thing — a caption over a list of
+ * numbers — so a class written twice is a class that drifts the first time one of them is touched.
+ */
+const HEADING = "text-base text-muted-foreground"
+
 const KINDS = [
   { key: "inputTokens", label: "Input", dot: "bg-usage-input" },
   { key: "outputTokens", label: "Output", dot: "bg-usage-output" },
@@ -121,8 +127,7 @@ function UsageDetails({ usage, projectId }: { usage: ProjectUsage; projectId: st
   return (
     <div className="flex flex-col gap-8 px-5 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-7">
       <section className="flex flex-col">
-        <h3 className="text-base text-muted-foreground">This project</h3>
-        <dl className="mb-6 grid grid-cols-2 gap-x-6 sm:gap-x-8">
+        <dl className="grid grid-cols-2 gap-x-6 sm:gap-x-8">
           {stats.map(([label, value]) => (
             <div key={label} className="flex items-baseline gap-2 border-b border-border py-3.5">
               <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -130,9 +135,12 @@ function UsageDetails({ usage, projectId }: { usage: ProjectUsage; projectId: st
             </div>
           ))}
         </dl>
+      </section>
+      <section className="flex flex-col">
+        <h3 className={HEADING}>Breakdown</h3>
         {tokens > 0 && (
           <div
-            className="flex h-1.5 overflow-hidden rounded-full"
+            className="my-3 flex h-1.5 overflow-hidden rounded-full"
             role="img"
             aria-label={KINDS.map(
               ({ key, label }) => `${label} ${percent.format(usage[key] / tokens)}`,
@@ -147,12 +155,9 @@ function UsageDetails({ usage, projectId }: { usage: ProjectUsage; projectId: st
             ))}
           </div>
         )}
-      </section>
-      <section className="flex flex-col">
-        <h3 className="border-b border-border pb-3 text-base text-muted-foreground">Breakdown</h3>
         <dl>
           {KINDS.map(({ key, label, dot }) => (
-            <div key={key} className="flex min-h-12 items-center gap-3 border-b border-border">
+            <div key={key} className="flex min-h-12 items-center gap-3">
               <span className={cn("size-2.5 shrink-0 rounded-full", dot)} aria-hidden />
               <dt className="flex-1">{label}</dt>
               <dd className="tabular-nums">{formatTokens(usage[key])}</dd>
@@ -212,7 +217,7 @@ function SessionList({
   return (
     <section className="flex flex-col">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-base text-muted-foreground">Sessions</h3>
+        <h3 className={HEADING}>Sessions</h3>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={

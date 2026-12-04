@@ -571,7 +571,7 @@ test("the menu's Usage opens a sheet of the project's totals, and closes back", 
     await until(() => Boolean(sheet()), "the Usage sheet")
 
     assert.equal(sheetTitle(), "Usage", "the sheet names the read")
-    assert.ok(wordsOf(sheet()).includes("This project"), "and draws the project's own")
+    assert.ok(wordsOf(sheet()).includes("Breakdown"), "and draws the split by kind of token")
     assert.deepEqual(
       totals().slice(0, 2),
       [

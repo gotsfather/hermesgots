@@ -425,7 +425,7 @@ for (const width of [390, 1024]) {
         await page.getByRole("menuitem", { name: "Usage" }).click()
         const usage = page.getByRole("dialog")
         await usage.getByRole("heading", { name: "Usage" }).waitFor({ timeout: 15_000 })
-        await usage.getByText("This project").waitFor({ timeout: 15_000 })
+        await usage.getByRole("heading", { name: "Breakdown" }).waitFor({ timeout: 15_000 })
         await settled(page)
         await shot("project-usage")
         await page.keyboard.press("Escape")
