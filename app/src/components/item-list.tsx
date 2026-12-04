@@ -25,6 +25,8 @@ import { cn } from "@/lib/utils"
  *
  * `count` words the heading's count where a group counts something a reader names ("2 routines"):
  * the one pill still holds the one count, and a caller that gives none leaves the number alone.
+ * `null` draws no pill at all — a heading over a set nobody has answered for makes no claim about
+ * how many it holds — which is not the same as `undefined`, the plain number of the group's items.
  *
  * `mark` is a word or two drawn beside the count for what the group's whole set is — the Routines
  * screen's Failing or Paused. It reads as small type beside the count, not as a badge, and a caller
@@ -48,7 +50,7 @@ export function ItemGroup({
   listSlot?: string
   /** The fold where its caller holds it: the open state, and what a press answers with. */
   fold?: { open: boolean; onOpenChange: (open: boolean) => void }
-  /** The count as its caller words it, in place of the plain number of items. */
+  /** The count as its caller words it, in place of the plain number of items; `null` for no pill. */
   count?: ReactNode
   /** What the group's whole set is, drawn beside the count — a small word, not a badge. */
   mark?: ReactNode
@@ -57,14 +59,16 @@ export function ItemGroup({
   const heading = (
     <>
       {group.label}
-      <span
-        className={cn(
-          "rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums",
-          group.key === "waiting" ? TONES.warning : TONES.muted,
-        )}
-      >
-        {count ?? group.items.length}
-      </span>
+      {count !== null && (
+        <span
+          className={cn(
+            "rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums",
+            group.key === "waiting" ? TONES.warning : TONES.muted,
+          )}
+        >
+          {count ?? group.items.length}
+        </span>
+      )}
       {mark && (
         <span data-slot="group-mark" className="shrink-0 text-xs">
           {mark}

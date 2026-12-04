@@ -40,7 +40,9 @@ import { cn } from "@/lib/utils"
  * the bot's name and the count the active pill leaves — the app's own words for it, "1 routine",
  * "2 routines" — a mark naming the bot's whole set (Failing over any, else Paused), and, under that
  * heading, the bot's own cards or its read's own sentence. A bot whose jobs the pill keeps none of is
- * not drawn, and where it leaves every bot empty the screen says the pill's sentence once.
+ * not drawn, and where it leaves every bot empty the screen says the pill's sentence once. A bot
+ * whose host has not answered with its jobs — still loading, refused, plugin-less — wears no count
+ * beside its name: nobody has said how many there are, and an empty answer really does say zero.
  *
  * A heading folds, and the fold is this device's alone (`routine-folds.ts`): the bot's section starts
  * open, a press writes only that record, and the heading keeps its name, count and mark while closed.
@@ -141,7 +143,9 @@ export function RoutinesScreen() {
             <ItemGroup
               key={bot.id}
               group={{ label: labelOf(labels, bot), items: shown, folded: false }}
-              count={plural(shown.length, "routine", "routines")}
+              // Only a host that answered with its jobs has said how many there are: a bot still
+              // loading, refused or plugin-less keeps its heading and its own sentence, no count.
+              count={read?.cron ? plural(shown.length, "routine", "routines") : null}
               mark={
                 mark && (
                   <span

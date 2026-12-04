@@ -287,6 +287,10 @@ const sectionLabels = () =>
 /** A bot's heading, as its count is said — the app's own words, in the heading's count chip. */
 const headingCount = (label: string) => wordsOf(find(`section[aria-label="${label}"] h2 span`))
 
+/** Whether a heading wears a count pill at all — the mark is a span too, and is not it. */
+const wearsCount = (label: string) =>
+  !missing(`section[aria-label="${label}"] h2 span:not([data-slot="group-mark"])`)
+
 /** A bot's heading, as its mark is worn beside the count — nothing where the set wears none. */
 const headingMark = (label: string) =>
   wordsOf(find(`section[aria-label="${label}"] [data-slot="group-mark"]`))
@@ -986,6 +990,18 @@ test("a refused bot, a plugin-less bot and an empty bot each say so in their own
     )
     await until(async () => says("Emptily", "No routines yet."), "the empty bot's sentence")
     await until(async () => says("Mainly", "Morning watch"), "the healthy bot's card")
+
+    // The count is a claim about what the bot's host said: a bot that never answered with jobs
+    // makes none — no "0 routines" over a refusal or a missing plugin — while a host that answered
+    // with none really did say zero.
+    assert.equal(wearsCount("Cronless"), false, "a refused bot's heading draws no count pill")
+    assert.equal(wearsCount("Pluglessly"), false, "and neither does a plugin-less bot's")
+    assert.equal(headingCount("Mainly"), "1 routine", "the bot that answered counts its routine")
+    assert.equal(
+      headingCount("Emptily"),
+      "0 routines",
+      "and one that answered with none counts zero",
+    )
 
     assert.ok(
       says("Cronless", "Refresh reads this bot again."),
