@@ -24,7 +24,7 @@ import { Separator } from "@/components/ui/separator"
 import { botMainPath } from "@/lib/bot-tabs"
 import { stateLine } from "@/lib/bot-chrome"
 import { closeCanvas, useCanvasOpened } from "@/lib/canvas-open"
-import { updateCanvas, useCanvasEnabled, usePinnedCanvases, type Canvas } from "@/lib/canvases"
+import { updateCanvas, usePinnedCanvases, type Canvas } from "@/lib/canvases"
 import { chatOwner } from "@/lib/chat-owner"
 import { useChatsUnread } from "@/lib/chat-rows"
 import { useCharmEnabled, usePairedCharm } from "@/lib/charm"
@@ -396,7 +396,6 @@ export function ConversationList({
   onToggleCollapsed?: () => void
 }) {
   const meetings = useMeetingsEnabled()
-  const canvas = useCanvasEnabled()
   // The layout this device draws (`chat-layout.ts`, ADR 0182): `chats` is the app's own front door and
   // `v1` is today's UX frozen. The rows the layout gates (`open`) are drawn only once it answers, so a
   // device is never drawn under the other layout for a frame — no Chat row that is about to go, no
@@ -408,23 +407,22 @@ export function ConversationList({
   const charmLinked = usePairedCharm() !== null
   const charmEnabled = useCharmEnabled() === true
   const gates: Record<SidebarSwitch, boolean> = {
-    canvas: canvas === true,
     meetings: meetings === true,
   }
-  // The gates decide what is drawn, never what the record says. A pin names no switch of its own: its
-  // screen is Canvas's, so Canvas's switch is the one that draws the row or takes it away.
+  // The gates decide what is drawn, never what the record says. Canvas has no switch left anywhere
+  // (ADR 0198), so a pin is drawn by nothing and a row naming no switch is always drawn.
   const open = (row: SidebarLayoutRow<Canvas>) => {
-    const gate = row.kind === "pin" ? gates.canvas : row.switch === null || gates[row.switch]
+    const gate = row.kind === "pin" || row.switch === null || gates[row.switch]
     return (
       (row.layout === null || row.layout === appLayout) &&
       gate &&
       (row.kind === "pin" || !row.charm || (charmEnabled && charmLinked))
     )
   }
-  // The pins are read only under Canvas's switch, so a build with Canvas off refreshes nothing.
-  const pinned = usePinnedCanvases(gates.canvas)
+  // The pins are always read: Canvas runs always, and a pin is the reader's own row.
+  const pinned = usePinnedCanvases()
   // Every row this build knows, gate or no gate: the rule holds a switched-off row's id in the
-  // account's record, so turning the lab back on returns the row where the reader put it. The gate
+  // account's record, so turning the switch back on returns the row where the reader put it. The gate
   // decides what is drawn, never what the record says.
   const known = sidebarRows(pinned)
   const [layout, saveLayout] = useSidebarLayout()
@@ -435,7 +433,7 @@ export function ConversationList({
   const rows = resting.filter(open)
   const editRows = mode.filter(({ row }) => open(row))
   // The ids the mode draws, in the order it draws them: the list a press moves among, since a row a
-  // lab switch has taken away is no place on screen for the row to be moved past.
+  // switch has taken away is no place on screen for the row to be moved past.
   const shown = editRows.map(({ row }) => row.id)
 
   // The news each main feature's row wears. One badge per feature, read from every item its screen

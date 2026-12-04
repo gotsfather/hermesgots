@@ -1415,17 +1415,6 @@ export function useCanvasStore() {
   }, [state])
 }
 
-/**
- * Whether Canvas is on: its Labs switch, under the page's own master switch, on by default. The nav
- * and the three screens ask this one question, so a canvas is either everywhere or nowhere.
- */
-export function useCanvasEnabled() {
-  return useLiveQuery(async () => {
-    const settings = await getSettings()
-    return settings.labs !== false && settings.canvas !== false
-  }, [])
-}
-
 /** Every bot's canvases, newest first, kept fresh while a screen draws them. */
 export function useCanvases() {
   const held = useCanvasStore()
@@ -1449,23 +1438,21 @@ export function useCanvases() {
 
 /**
  * The pinned canvases, for a screen that isn't Canvas — the sidebar, on every route. It reads the
- * store, asks for a read of the lists when it opens and when a canvas changes while `enabled` — the
- * same read the list screen makes, which paints before it sweeps — and keeps no timer of its own: a
- * nav mounted beside `/canvas` must not double that screen's poll, and the rows it draws are a
- * convenience that a change keeps right. With the Canvas switch off there is no pin to draw, so it
- * asks for nothing; which rows are drawn is the caller's gate.
+ * store, asks for a read of the lists when it opens and when a canvas changes — the same read the
+ * list screen makes, which paints before it sweeps — and keeps no timer of its own: a nav mounted
+ * beside `/canvas` must not double that screen's poll, and the rows it draws are a convenience that
+ * a change keeps right. Canvas has no switch anywhere (ADR 0198), so the pins are always read.
  */
-export function usePinnedCanvases(enabled: boolean) {
+export function usePinnedCanvases() {
   const { pinned } = useCanvasStore()
   const changes = useAnyChange("canvas")
   useEffect(() => {
-    if (!enabled) return
     // The pins paint from the copy this device kept before the bot is asked for them.
     void refreshCanvases().catch(quietly("Reading canvases"))
-  }, [enabled])
+  }, [])
   useEffect(() => {
-    if (enabled && changes) void refreshCanvases().catch(quietly("Reading canvases"))
-  }, [changes, enabled])
+    if (changes) void refreshCanvases().catch(quietly("Reading canvases"))
+  }, [changes])
   return pinned
 }
 

@@ -20,8 +20,8 @@
  */
 export type SidebarLayoutName = "chats" | "v1"
 
-/** The device switches that can take a row away. */
-export type SidebarSwitch = "canvas" | "meetings"
+/** The device switches that can take a row away. Canvas has none: it runs always (ADR 0198). */
+export type SidebarSwitch = "meetings"
 
 /**
  * What a row reports about being drawn: whether it is a Labs feature (`lab`), the device switch that
@@ -111,7 +111,7 @@ export const SIDEBAR_FEATURES = [
     label: "Canvas",
     address: "/canvas",
     lab: true,
-    switch: "canvas",
+    switch: null,
     layout: null,
     charm: false,
     end: true,
@@ -473,7 +473,7 @@ function placedOver<Pin extends SidebarPin>(
  * than twice.
  *
  * `drawn` is the ids of the rows the mode draws, in the order it draws them, and it is the list a
- * press moves among: a row a lab switch has taken away is no place the reader can see, so a press
+ * press moves among: a row a switch has taken away is no place the reader can see, so a press
  * moves past it rather than swapping with it — a swap would leave the drawn list exactly as it was
  * while the live region said the row had moved. The row it reaches is the next row the reader can
  * see, and the place it takes is that row's own (`moveTo`'s), which is the place a drag writes. A

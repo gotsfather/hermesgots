@@ -15,8 +15,9 @@
  * before the sidebar's holds that.
  *
  * The sidebar's rows are one table (`lib/sidebar-layout.ts`): the features, then the canvases the
- * reader pinned. The two cases before it hold which of them a lab switch draws and which wear the
- * pill; the last holds all of them at once, in their order — the one thing those never pinned.
+ * reader pinned. The cases before the last hold that Canvas is drawn whatever a record still holds,
+ * and which rows wear the pill; the last holds all of them at once, in their order — the one thing
+ * those never pinned.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -26,7 +27,7 @@ import { AppRoutes } from "@/App"
 import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
 import { backPathOf } from "@/lib/chat-layout"
-import { db } from "@/lib/db"
+import { db, type Settings } from "@/lib/db"
 import { acknowledgeRead } from "@/lib/read-state"
 import { DeveloperSettings } from "@/routes/settings"
 
@@ -88,7 +89,6 @@ async function seed(
   patch: {
     developer?: boolean
     meetings?: boolean
-    canvas?: boolean
     /** The layout the device draws: Bot Chat v1 unless a case is about the new UX. */
     layout?: "chats" | "v1"
   } = {},
@@ -367,19 +367,12 @@ test("a device that kept the flat flag lands on the new UX, and the page offers 
   )
 })
 
-test("the sidebar's Canvas row follows its Labs switch", async () => {
-  await seed([], { canvas: false })
-  globalThis.fetch = async () => json({})
-  await mount(
-    <MemoryRouter initialEntries={["/"]}>
-      <ConversationList />
-    </MemoryRouter>,
-    async () => {
-      await until(async () => Boolean(find('a[href="/research"]')), "the nav")
-      assert.equal(Boolean(find('a[href="/canvas"]')), false, "Canvas is off, so no row")
-    },
-  )
+test("the sidebar's Canvas row is drawn whatever a record still holds", async () => {
   await seed()
+  // A record from a build that still had the Canvas switch: the key stays and nothing reads it.
+  const stored = await db.settings.get("settings")
+  await db.settings.put({ ...stored!, canvas: false } as Settings)
+  globalThis.fetch = async () => json({})
   await mount(
     <MemoryRouter initialEntries={["/"]}>
       <ConversationList />
@@ -389,7 +382,7 @@ test("the sidebar's Canvas row follows its Labs switch", async () => {
       assert.equal(
         find('a[href="/canvas"]')?.textContent?.includes("Labs"),
         true,
-        "on by default, and wearing the pill",
+        "drawn, and wearing the pill a lab feature wears",
       )
     },
   )
