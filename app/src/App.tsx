@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, Route, Routes, useParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
-import { botMainPath } from "@/lib/bot-tabs"
+import { botMainPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
 import { getActiveProfile } from "@/lib/db"
@@ -165,7 +165,7 @@ function MovedCharm() {
  */
 export function BotRoutinesRoute() {
   const { profileId } = useParams()
-  return <Navigate to="/routines" replace state={{ open: profileId }} />
+  return <Navigate to="/routines" replace state={profileId ? routinesVisit(profileId) : null} />
 }
 
 /** The app's screens behind the setup gate, which is what a test mounts to drive the real routing. */

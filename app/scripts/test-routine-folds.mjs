@@ -10,18 +10,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-/** A `localStorage` in a `Map`, so the cases can read what the module stored and what it did not. */
-const stored = new Map()
-globalThis.localStorage = {
-  getItem: (key) => (stored.has(key) ? stored.get(key) : null),
-  setItem: (key, value) => void stored.set(key, String(value)),
-  removeItem: (key) => void stored.delete(key),
-  clear: () => stored.clear(),
-  key: (index) => [...stored.keys()][index] ?? null,
-  get length() {
-    return stored.size
-  },
-}
+import { installLocalStorage, refuseWrites } from "./local-storage.mjs"
+
+// The record is read once, when the module is first imported, so the store it reads is installed here.
+const stored = installLocalStorage()
 
 const { KEY, folded, isFolded, parseFolds, setFold, withFold } =
   await import("../src/lib/routine-folds.ts")
@@ -75,15 +67,12 @@ test("a record this build cannot read reads as open", () => {
 })
 
 test("storage that refuses the write still folds the section for this session", () => {
-  const setItem = globalThis.localStorage.setItem
-  globalThis.localStorage.setItem = () => {
-    throw new Error("QuotaExceededError")
-  }
+  const restore = refuseWrites()
   try {
     setFold("bot-d", true)
     assert.equal(isFolded("bot-d"), true, "the fold holds while the app is open")
   } finally {
-    globalThis.localStorage.setItem = setItem
+    restore()
     setFold("bot-d", false)
   }
 })

@@ -36,7 +36,7 @@ import { useMeetingsEnabled, useMeetingsUnread } from "@/lib/meetings"
 import { MODE_MS } from "@/lib/motion"
 import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
 import { useResearchUnread } from "@/lib/research"
-import { useRoutineDot } from "@/lib/routine-dot"
+import { ROUTINE_FAILING, useRoutineDot } from "@/lib/routine-dot"
 import {
   DEFAULT_SIDEBAR_LAYOUT,
   move,
@@ -108,14 +108,19 @@ function SidebarRow({
   row,
   collapsed,
   onNavigate,
-  unread = false,
+  news = false,
 }: {
   row: SidebarLayoutRow<Canvas>
   collapsed: boolean
   onNavigate?: () => void
-  /** News the row reports, worn on its mark: Chat, Code, Research and Meetings are the rows with any. */
-  unread?: boolean
+  /**
+   * What this row reports, worn on its mark. Chat, Code, Research and Meetings carry news; Routines
+   * carries a state (ADR 0199), and a string is the words that state is spoken as.
+   */
+  news?: boolean | string
 }) {
+  const unread = Boolean(news)
+  const words = typeof news === "string" ? news : undefined
   if (row.kind === "pin")
     return <CanvasRow row={row} collapsed={collapsed} onNavigate={onNavigate} />
   return (
@@ -124,11 +129,11 @@ function SidebarRow({
       end={row.end}
       onClick={onNavigate}
       // On the rail the label is the row's whole name, so a row's news rides it (`newsName`).
-      aria-label={collapsed ? (unread ? newsName(row.label) : row.label) : undefined}
+      aria-label={collapsed ? (unread ? newsName(row.label, words) : row.label) : undefined}
       data-sidebar-row={row.id}
       className={collapsed ? railClass : rowClass}
     >
-      <SidebarRowBody row={row} collapsed={collapsed} unread={unread} />
+      <SidebarRowBody row={row} collapsed={collapsed} unread={unread} newsWords={words} />
     </RootLink>
   )
 }
@@ -225,7 +230,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
                   44px one: a 36px picture and two lines leave a 44px row no air, and draw the
                   picture against its top edge (ADR 0153, amended 2026-11-14). */}
               {/* A rail shows no line, so the news the dot carries rides the row's own name, as the
-                  four feature rows' does (`newsName`): a label overrides the words inside a link. */}
+                  feature rows' does (`newsName`): a label overrides the words inside a link. */}
               <RootLink
                 to={botMainPath(bot.id)}
                 onClick={onNavigate}
@@ -439,15 +444,16 @@ export function ConversationList({
   // device clears the dot on all of them — and asked where the sidebar is drawn rather than by the
   // row, so one read per feature stands in for one per row the list might draw. Meetings asks nothing
   // at all while its switch is off: no row of this device's leads to a meeting then.
-  // Routines is the one row whose dot is a state rather than news (ADR 0199): it is learnt from this
-  // device's failing record — the screen's own reads plus the slow jobs-only pass this hook runs — and
-  // opening the screen does not clear it.
-  const news: Partial<Record<string, boolean>> = {
+  // Routines is the fifth row, and the one whose dot is a state rather than news (ADR 0199): it is
+  // learnt from this device's failing record — the screen's own reads plus the slow jobs-only pass
+  // the app shell arms — opening the screen does not clear it, and a string is the words it is spoken
+  // as on the rail, where another row says only "new activity".
+  const news: Partial<Record<string, boolean | string>> = {
     chat: useChatsUnread(),
     code: useCodeUnread(),
     research: useResearchUnread(),
     meetings: useMeetingsUnread(gates.meetings),
-    routines: useRoutineDot(),
+    routines: useRoutineDot() ? ROUTINE_FAILING : false,
   }
 
   // The mode is this component's own state and never a stored setting: a reload must not land a
@@ -564,7 +570,7 @@ export function ConversationList({
                 row={row}
                 collapsed={collapsed}
                 onNavigate={onNavigate}
-                unread={news[row.id]}
+                news={news[row.id]}
               />
             ))
           )}

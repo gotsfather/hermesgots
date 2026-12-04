@@ -29,7 +29,7 @@ import type { CronJob } from "@/lib/hermes"
 import { ROUTINE_DOT_MS } from "@/lib/freshness"
 import { readMark } from "@/lib/read-marks"
 import { acknowledgeRead, adoptReadState, readAt } from "@/lib/read-state"
-import { noteRoutineState } from "@/lib/routine-dot"
+import { noteRoutineState, useRoutineDotPass } from "@/lib/routine-dot"
 
 import {
   botProfile,
@@ -490,16 +490,26 @@ const heldJob = {
   prompt: "Watch the site",
   skills: [],
   deliver: "",
-  schedule: { kind: "cron" },
+  schedule: { kind: "cron", display: "Every day at 7:00" },
   enabled: true,
   failureStreak: 2,
   lastStatus: "error",
+} satisfies CronJob
+
+/**
+ * The sidebar as the app mounts it: `ConversationList` with the routines pass armed beside it, the
+ * way `AppShell` arms it. A phone keeps the list in a drawer, so the pass is the shell's and not the
+ * list's, and a case that reads the Routines row mounts it here.
+ */
+function Sidebar({ collapsed }: { collapsed?: boolean }) {
+  useRoutineDotPass()
+  return <ConversationList collapsed={collapsed} />
 }
 
 /** The sidebar and the one Routines screen, so a press on the row lands where a reader's would. */
 const sidebarAndScreen = () => (
   <MemoryRouter initialEntries={["/"]}>
-    <ConversationList />
+    <Sidebar />
     <Routes>
       <Route path="/routines" element={<RoutinesScreen />} />
     </Routes>
@@ -521,7 +531,10 @@ test("the Routines row wears the dot while a bot is failing, wears none once a r
     const dot = row?.querySelector("[data-unread]")
     assert.ok(dot, "the row wears the mark while a routine is failing")
     assert.equal(row?.lastElementChild, dot, "at the row's end, past its name")
-    assert.ok(wordsOf(row).includes("New activity"), "and the words say it at rest")
+    assert.ok(
+      wordsOf(row).includes("A routine is failing"),
+      "and at rest the words say the state it holds, not that it has news",
+    )
 
     // Opening the screen reads every bot again and reports what it read; a read is not a clearance.
     await click(row)
@@ -532,9 +545,28 @@ test("the Routines row wears the dot while a bot is failing, wears none once a r
   // The host recovers. The record still says failing, at a moment a pass is due from: only an answer
   // that finds nothing failing may take the mark away.
   state.failing = false
-  noteRoutineState(bot.id, [heldJob as unknown as CronJob], Date.now() - ROUTINE_DOT_MS - 1)
+  noteRoutineState(bot.id, [heldJob], Date.now() - ROUTINE_DOT_MS - 1)
   await mount(sidebarAndScreen(), async () => {
     await shown(async () => Boolean(rowOf("/routines")), "the Routines row")
     await shown(async () => !dotted("/routines"), "the dot to go once a pass reads nothing failing")
   })
+
+  // On the rail there is no row end to hang the dot's words from, so the row's own name carries the
+  // state — and it is a state, not news: "a routine is failing", never "new activity".
+  state.failing = true
+  noteRoutineState(bot.id, [heldJob], Date.now() - ROUTINE_DOT_MS - 1)
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <Sidebar collapsed />
+    </MemoryRouter>,
+    async () => {
+      await shown(async () => Boolean(rowOf("/routines")), "the Routines rail row")
+      await shown(async () => dotted("/routines"), "the rail row's mark")
+      assert.equal(
+        rowOf("/routines")?.getAttribute("aria-label"),
+        "Routines, a routine is failing",
+        "the rail says the state the row holds, not that it has news",
+      )
+    },
+  )
 })

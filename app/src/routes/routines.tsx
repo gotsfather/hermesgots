@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useLocation, useNavigate } from "react-router"
 import { PlusIcon, RefreshCwIcon } from "lucide-react"
 
-import { botsByLabel, labelOf } from "@/lib/bot-name"
-import { botNewRoutinePath } from "@/lib/bot-tabs"
+import { labelOf } from "@/lib/bot-name"
+import { botNewRoutinePath, openedByVisit } from "@/lib/bot-tabs"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
-import { ItemGroup } from "@/components/item-list"
+import { GroupHeading } from "@/components/item-list"
 import { RoutineSection } from "@/components/routine-section"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import {
   ROUTINE_FILTERS,
+  ROUTINE_ROW_PREFIX,
+  ROUTINE_TONE,
   emptyRoutines,
   filterRoutineJobs,
   routineMark,
@@ -20,10 +23,11 @@ import {
 } from "@/lib/cron"
 import { folded, setFold, useRoutineFolds } from "@/lib/routine-folds"
 import { useRoutineReads } from "@/lib/routine-reads"
-import { listEnabledProfiles } from "@/lib/db"
+import { db, type Conversation } from "@/lib/db"
 import { HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
 import { plural } from "@/lib/tools"
 import { useBotLabels } from "@/lib/use-bot-labels"
+import { useBotOptions } from "@/lib/use-bot-options"
 import { cn } from "@/lib/utils"
 
 /**
@@ -44,17 +48,16 @@ import { cn } from "@/lib/utils"
  *
  * A bot's own address lands here rather than on a page of its own (`BotRoutinesRoute`, at
  * `/b/<bot>/routines`): it carries the bot in navigation state, and this screen opens that heading
- * for the visit over the stored fold without writing the record. The first press on it afterwards is
- * the reader's own answer, and is stored like every other press.
+ * for the visit over the stored fold without writing the record. The visit's claim is spent on the
+ * first draw — the entry's state is cleared — so Back or a reload cannot re-open a heading over the
+ * reader's stored fold. The first press on it afterwards is the reader's own answer, and is stored
+ * like every other press.
  */
 export function RoutinesScreen() {
   const labels = useBotLabels()
-  // The bots this device holds and shows. Read live, so a bot turned off here leaves the screen and
-  // one turned on joins it, as it does in every other list of bots.
-  const bots = useLiveQuery(listEnabledProfiles, [])
-  // The app's order for bots: `byName` over what each is called, and the id where two are called the
-  // same, so the screen keeps one order between two draws.
-  const ordered = useMemo(() => botsByLabel(bots ?? [], labels), [bots, labels])
+  // The bots this device holds and shows, in label order, and nothing until it has answered — the
+  // same read every pick of a bot makes, so this screen cannot order bots differently from one.
+  const bots = useBotOptions()
   // Which state the reader asked the screen for. The screen remembers nothing across visits: this is
   // the component's own state, and every bot's section reads it.
   const [filter, setFilter] = useState<RoutineFilter>("all")
@@ -66,23 +69,49 @@ export function RoutinesScreen() {
   // Nothing is written by arriving here for it, so the reader's stored fold stands when they come
   // back by any other way.
   const location = useLocation()
-  const [opened, setOpened] = useState<string | undefined>(
-    () => (location.state as { open?: string } | null)?.open,
-  )
+  const [opened, setOpened] = useState<string | undefined>(() => openedByVisit(location.state))
   // New asks which bot before it goes anywhere: a routine belongs to a bot, and this screen belongs
   // to none of them, so the question is the bar's one action rather than a choice the screen makes.
   const [asking, setAsking] = useState(false)
   const navigate = useNavigate()
+
+  // The visit's claim on one heading is spent as the screen draws it: clearing the entry's state means
+  // Back or a reload finds `/routines` with no open, so the stored fold stands again. Nothing is
+  // written to the fold record.
+  useEffect(() => {
+    if (!openedByVisit(location.state)) return
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.state, location.pathname, navigate])
+
+  // Every bot's routine rows in one read: a row is keyed `routine-<job>-<session>`, so the prefix is a
+  // primary-key range and one scan answers every section, then grouped by the bot that holds it. A
+  // write to any bot's conversations therefore costs one scan, not one per drawn bot.
+  const published = useLiveQuery(async () => {
+    const rows = await db.conversations.where("id").startsWith(ROUTINE_ROW_PREFIX).toArray()
+    const byBot = new Map<string, Conversation[]>()
+    for (const row of rows) {
+      if (!row.routine) continue
+      const held = byBot.get(row.profileId)
+      if (held) held.push(row)
+      else byBot.set(row.profileId, [row])
+    }
+    return byBot
+  }, [])
 
   // The read lives in the routines reads door, one answer per bot, each landing on its own — so a
   // bot that is slow, refused or plugin-less never holds another's cards or the screen itself.
   const { ask, askAll, of } = useRoutineReads()
 
   // One read of every bot on open, and again when the set of them changes; the bar's Refresh is the
-  // same asks on demand.
+  // same asks on demand. The effect is keyed by the set's ids, not the array's identity, so a bot
+  // renamed (a new labels map, a new ordered array) does not re-read every host.
+  const botIds = bots?.map((bot) => bot.id).join("|")
   useEffect(() => {
-    if (bots) askAll(bots)
-  }, [bots, askAll])
+    if (!bots) return
+    askAll(bots)
+    // `botIds` is the effect's whole dependency on `bots`: a rename re-renders it but reads no host.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botIds, askAll])
 
   if (!bots) return null
 
@@ -91,7 +120,7 @@ export function RoutinesScreen() {
   // at all. A bot whose read has not answered, whose read failed, whose host has no plugin, or whose
   // host answered with no jobs at all is kept whatever the pill says: those are evidence about the
   // bot, not filter results, and hiding them would hide what the reader needs to see.
-  const sections = ordered.map((bot) => {
+  const sections = bots.map((bot) => {
     const read = of(bot.id)
     const jobs = read?.cron?.jobs
     const shown = filterRoutineJobs(jobs ?? [], filter)
@@ -123,7 +152,7 @@ export function RoutinesScreen() {
           <>
             {/* One New for the whole screen, offered only where there is a bot to ask about: with
                 none, there is no question to ask and the screen already says there is nothing. */}
-            {ordered.length > 0 && (
+            {bots.length > 0 && (
               <Button
                 variant="outline"
                 size="icon-lg"
@@ -167,47 +196,48 @@ export function RoutinesScreen() {
           // place of a queue of bodies each saying the same thing.
           <p className="px-1 py-2 text-sm text-muted-foreground">{emptyRoutines(filter)}</p>
         ) : (
-          drawn.map(({ bot, read, shown, mark }) => (
-            <ItemGroup
-              key={bot.id}
-              group={{ label: labelOf(labels, bot), items: shown, folded: false }}
-              // Only a host that answered with its jobs has said how many there are: a bot still
-              // loading, refused or plugin-less keeps its heading and its own sentence, no count.
-              count={read?.cron ? plural(shown.length, "routine", "routines") : null}
-              mark={
-                mark && (
-                  <span
-                    className={cn(
-                      "font-medium",
-                      mark === "Failing" ? "text-destructive" : "text-muted-foreground",
-                    )}
-                  >
-                    {mark}
-                  </span>
-                )
-              }
-              fold={{
+          drawn.map(({ bot, read, shown, mark }) => {
+            const label = labelOf(labels, bot)
+            return (
+              <Collapsible
+                key={bot.id}
                 // An address's bot is open for this visit whatever the record says; every other
                 // heading is the record's, and so is this one after the reader's press.
-                open: bot.id === opened || !folded(folds, bot.id),
-                onOpenChange: (open) => {
+                open={bot.id === opened || !folded(folds, bot.id)}
+                onOpenChange={(open) => {
                   // The press is the reader's own answer, so the visit's claim on this heading ends
                   // here, and the answer is written as any other press is.
                   setOpened((named) => (named === bot.id ? undefined : named))
                   setFold(bot.id, !open)
-                },
-              }}
-            >
-              <li>
-                <RoutineSection
-                  profile={bot}
-                  read={read}
-                  filter={filter}
-                  onChanged={() => ask(bot)}
+                }}
+                render={<section className="flex flex-col gap-1" aria-label={label} />}
+              >
+                <GroupHeading
+                  label={label}
+                  // Only a host that answered with its jobs has said how many there are: a bot still
+                  // loading, refused or plugin-less keeps its heading and its own sentence, no count.
+                  count={read?.cron ? plural(shown.length, "routine", "routines") : null}
+                  mark={
+                    mark && (
+                      <span className={cn("font-medium", ROUTINE_TONE[mark.tone].mark)}>
+                        {mark.word}
+                      </span>
+                    )
+                  }
+                  fold
                 />
-              </li>
-            </ItemGroup>
-          ))
+                <CollapsibleContent>
+                  <RoutineSection
+                    profile={bot}
+                    read={read}
+                    jobs={shown}
+                    published={published?.get(bot.id) ?? []}
+                    onChanged={() => ask(bot)}
+                  />
+                </CollapsibleContent>
+              </Collapsible>
+            )
+          })
         )}
       </div>
 

@@ -10,9 +10,87 @@ import type { RowTone } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 
 /**
- * A titled group of rows with its count; a `folded` group starts closed. `sticky` pins the heading
- * under the screen's own header while the group scrolls (Code's four): the header publishes its
- * height as `--list-header-h` on the list's scroll container, and the heading stops beneath it.
+ * A group's heading: its name, the count beside it, and the word for what the group's whole set is —
+ * drawn by `ItemGroup` over a list of rows, and by a screen whose group is not a list of rows at all
+ * (the one Routines screen's per-bot sections), so both wear the same heading.
+ *
+ * `count` is the count as its caller words it ("2 routines"): `null` draws no pill at all — a heading
+ * over a set nobody has answered for makes no claim about how many it holds. `mark` is a word or two
+ * drawn beside the count for what the group's whole set is, read as small type and not as a badge.
+ *
+ * `fold` draws the heading as the trigger of the collapsible group around it, with the chevron a fold
+ * wears. `sticky` pins the heading under the screen's own header while the group scrolls (Code's
+ * four): the header publishes its height as `--list-header-h` on the list's scroll container, and the
+ * heading stops beneath it.
+ */
+export function GroupHeading({
+  label,
+  count = null,
+  mark,
+  fold,
+  sticky,
+  groupKey,
+}: {
+  label: string
+  /** The count as its caller words it; `null` for no pill. */
+  count?: ReactNode
+  /** What the group's whole set is, drawn beside the count — a small word, not a badge. */
+  mark?: ReactNode
+  /** Drawn as the trigger of the collapsible group around it. */
+  fold?: boolean
+  sticky?: boolean
+  /** The group's kind, whose `waiting` count is drawn in the warning tone. */
+  groupKey?: ListGroup["key"]
+}) {
+  const heading = (
+    <>
+      {label}
+      {count !== null && (
+        <span
+          className={cn(
+            "rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums",
+            groupKey === "waiting" ? TONES.warning : TONES.muted,
+          )}
+        >
+          {count}
+        </span>
+      )}
+      {mark && (
+        <span data-slot="group-mark" className="shrink-0 text-xs">
+          {mark}
+        </span>
+      )}
+    </>
+  )
+  const stickyClass = sticky ? "sticky z-[5] bg-background top-[var(--list-header-h)]" : ""
+  if (!fold)
+    return (
+      <h2
+        className={cn(
+          "flex min-h-8 items-center gap-2 px-1 text-sm font-medium text-muted-foreground",
+          stickyClass,
+        )}
+      >
+        {heading}
+      </h2>
+    )
+  return (
+    <h2 className={cn("flex", stickyClass)}>
+      <CollapsibleTrigger
+        className={cn(
+          "group -mx-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+        )}
+      >
+        {heading}
+        <ChevronUpIcon className="size-4 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none" />
+      </CollapsibleTrigger>
+    </h2>
+  )
+}
+
+/**
+ * A titled group of rows with its count; a `folded` group starts closed. The heading is `GroupHeading`
+ * and the rows are its `<ul>`, so a screen whose group is not rows can draw the heading alone.
  *
  * `listSlot` names the `<ul>` for a screen whose rows are read without the heading — a list that
  * draws its heading only where it divides something (the Side Chat List), so a reader of the DOM
@@ -57,26 +135,15 @@ export function ItemGroup({
   children: ReactNode
 }) {
   const heading = (
-    <>
-      {group.label}
-      {count !== null && (
-        <span
-          className={cn(
-            "rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums",
-            group.key === "waiting" ? TONES.warning : TONES.muted,
-          )}
-        >
-          {count ?? group.items.length}
-        </span>
-      )}
-      {mark && (
-        <span data-slot="group-mark" className="shrink-0 text-xs">
-          {mark}
-        </span>
-      )}
-    </>
+    <GroupHeading
+      label={group.label}
+      groupKey={group.key}
+      count={count === undefined ? group.items.length : count}
+      mark={mark}
+      sticky={sticky}
+      fold={Boolean(fold) || group.folded}
+    />
   )
-  const stickyClass = sticky ? "sticky z-[5] bg-background top-[var(--list-header-h)]" : ""
   const list = (
     <ul data-slot={listSlot} className={cn("flex flex-col", listClassName)}>
       {children}
@@ -85,14 +152,7 @@ export function ItemGroup({
   if (!fold && !group.folded)
     return (
       <section className="flex flex-col gap-1" aria-label={group.label}>
-        <h2
-          className={cn(
-            "flex min-h-8 items-center gap-2 px-1 text-sm font-medium text-muted-foreground",
-            stickyClass,
-          )}
-        >
-          {heading}
-        </h2>
+        {heading}
         {list}
       </section>
     )
@@ -103,16 +163,7 @@ export function ItemGroup({
       defaultOpen={fold ? undefined : false}
       render={<section className="flex flex-col gap-1" aria-label={group.label} />}
     >
-      <h2 className={cn("flex", stickyClass)}>
-        <CollapsibleTrigger
-          className={cn(
-            "group -mx-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-          )}
-        >
-          {heading}
-          <ChevronUpIcon className="size-4 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none" />
-        </CollapsibleTrigger>
-      </h2>
+      {heading}
       <CollapsibleContent>{list}</CollapsibleContent>
     </Collapsible>
   )

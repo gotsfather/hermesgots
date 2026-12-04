@@ -10,21 +10,10 @@ import assert from "node:assert/strict"
 import { register } from "node:module"
 import test from "node:test"
 
-/**
- * A `localStorage` in a `Map`, installed before the record module loads: the record is read once,
- * when the module is first imported, and the cases read back exactly what it stored.
- */
-const stored = new Map()
-globalThis.localStorage = {
-  getItem: (key) => (stored.has(key) ? stored.get(key) : null),
-  setItem: (key, value) => void stored.set(key, String(value)),
-  removeItem: (key) => void stored.delete(key),
-  clear: () => stored.clear(),
-  key: (index) => [...stored.keys()][index] ?? null,
-  get length() {
-    return stored.size
-  },
-}
+import { installLocalStorage, refuseWrites } from "./local-storage.mjs"
+
+// The record is read once, when the module is first imported, so the store it reads is installed here.
+const stored = installLocalStorage()
 
 // The record's pass reads through the app's own client, which speaks the app's aliases: a unit test
 // is given the app's resolver, as `test-session-start.mjs` is.
@@ -170,16 +159,50 @@ test("a record this build cannot read is no entry at all, and no pass has been m
 })
 
 test("storage that refuses the write still keeps the record for this session", () => {
-  const before = globalThis.localStorage.setItem
-  globalThis.localStorage.setItem = () => {
-    throw new Error("QuotaExceededError")
-  }
+  const restore = refuseWrites()
   try {
     noteRoutineState(BOT_B.id, [held("job-b", true)], T)
     assert.equal(failingIn(routineDotSnapshot(), [BOT_B.id]), true, "the dot holds while the app is open")
   } finally {
-    globalThis.localStorage.setItem = before
+    restore()
     noteRoutineState(BOT_B.id, [held("job-b")], T)
   }
   assert.equal(stored.has(KEY), true, "a write that lands keeps the record on this device")
+})
+
+test("a pass writes once at its end, with every answer it got", async () => {
+  noteRoutineState(BOT_A.id, [], T)
+  let writes = 0
+  const setItem = globalThis.localStorage.setItem
+  globalThis.localStorage.setItem = (key, value) => {
+    writes += 1
+    setItem(key, value)
+  }
+  try {
+    await passRoutineDot([BOT_A, BOT_B], {
+      read: async (profile) =>
+        profile.id === BOT_A.id ? [held("job-a", true)] : [held("job-b")],
+      now: () => T + ROUTINE_DOT_MS,
+    })
+  } finally {
+    globalThis.localStorage.setItem = setItem
+  }
+
+  assert.equal(writes, 1, "one storage write for the whole pass")
+  const record = routineDotSnapshot()
+  assert.equal(record.at, T + ROUTINE_DOT_MS, "and the moment of that pass")
+  assert.equal(failingIn(record, [BOT_A.id]), true, "the failing bot's answer stands")
+  assert.equal(failingIn(record, [BOT_B.id]), false, "and the healthy one's")
+})
+
+test("a pass that gets no answer still moves the moment, so an offline device is not due every mount", async () => {
+  noteRoutineState(BOT_A.id, [held("job-a", true)], T)
+  const read = async () => {
+    throw new Error("offline")
+  }
+  await passRoutineDot([BOT_A], { read, now: () => T + ROUTINE_DOT_MS })
+
+  const record = routineDotSnapshot()
+  assert.equal(record.at, T + ROUTINE_DOT_MS, "the asking is what the pace measures")
+  assert.equal(failingIn(record, [BOT_A.id]), true, "and the entry it had is kept")
 })

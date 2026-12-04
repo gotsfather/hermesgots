@@ -1,9 +1,8 @@
 /**
  * This device's record of what the Routines row's dot knows: whether any routine of each bot was
- * failing at the last answer, and the moment of the answer that wrote it. It is the device's own, in
- * the shape `read-marks.ts` and `routine-folds.ts` keep — one localStorage object, read once, written
- * whole, subscribe-able so the sidebar re-draws when an answer lands — and it never reaches the
- * account.
+ * failing at the last answer, and the moment of the answer that wrote it. It is the device's own, one
+ * `deviceRecord` (`store.ts`): read once, written whole, subscribe-able so the sidebar re-draws when
+ * an answer lands — and it never reaches the account.
  *
  * The dot is a state rather than news (ADR 0199): opening the Routines screen does not clear it. It
  * is learned two ways, both writing here — the screen's own reads as they land (`noteRoutineState`,
@@ -11,20 +10,25 @@
  * no more than once every `ROUTINE_DOT_MS` (`passRoutineDot`, run by the sidebar).
  *
  * A bot that did not answer keeps the entry it had: on a phone that lost its signal, silence must not
- * read as recovery. And a bot this device no longer enables stops counting even while its stored
- * entry still says failing — the dot is a fact about the bots the app draws now.
+ * read as recovery. A pass that got no answer at all still moves the record's moment, since the
+ * asking is what its pace measures, not success. And a bot this device no longer enables stops
+ * counting even while its stored entry still says failing — the dot is a fact about the bots the app
+ * draws now.
  */
 
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect } from "react"
 
 import { isFailing, syncJobs } from "./cron.ts"
 import { listEnabledProfiles, type Profile } from "./db.ts"
 import { ROUTINE_DOT_MS } from "./freshness.ts"
 import type { CronJob } from "./hermes.ts"
-import { createStore } from "./store.ts"
+import { usePoll } from "./poll.ts"
+import { deviceRecord } from "./store.ts"
 
 export const KEY = "gots:routine-failing"
+
+/** What the Routines row says where it cannot draw its dot: a state, not news (ADR 0199). */
+export const ROUTINE_FAILING = "A routine is failing"
 
 /** What this device last answered about each bot's routines, and when. */
 export interface DotRecord {
@@ -60,31 +64,9 @@ export function parseRecord(stored: string | null): DotRecord {
   }
 }
 
-const load = (): DotRecord => {
-  if (typeof localStorage === "undefined") return nothing()
-  try {
-    return parseRecord(localStorage.getItem(KEY))
-  } catch {
-    // Storage blocked (private mode): the record still works for this session's life.
-    return nothing()
-  }
-}
+const record = deviceRecord(KEY, parseRecord, nothing)
 
-const record = createStore<DotRecord>(load())
-
-const persist = (next: DotRecord) => {
-  if (typeof localStorage === "undefined") return
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next))
-  } catch {
-    // Storage full or blocked: the in-memory record still holds for this session's life.
-  }
-}
-
-const write = (next: DotRecord) => {
-  record.set(next)
-  persist(next)
-}
+const write = record.set
 
 /**
  * Whether a pass is due: this device never asked, or the record's own moment is a full pace old.
@@ -136,51 +118,62 @@ export interface PassOptions {
 let passing = false
 
 /**
- * One pass: every bot's jobs alone, one at a time, each answer written as it lands. It asks nothing
- * unless the record is due, and nothing at all while another pass is still out — the guard inside is
- * what a second sidebar mount meets, and the timer above it is only the other half of the same rule.
+ * One pass: every bot's jobs alone, one at a time. It asks nothing unless the record is due, and
+ * nothing at all while another pass is still out — the guard inside is what a second mount meets.
  *
- * A bot the pass could not reach keeps the entry it had; a pass that answers nothing still moves the
- * record's moment, since the asking is what the pace measures, not success.
+ * A bot the pass could not reach keeps the entry it had; every answer a pass got is written once, at
+ * its end, and the record's moment moves even where no bot answered, since the asking is what the
+ * pace measures, not success.
  */
 export async function passRoutineDot(
   bots: readonly Profile[],
   { read = syncJobs, now = Date.now }: PassOptions = {},
 ): Promise<void> {
   if (passing) return
-  if (!isStale(record.get(), now())) return
+  const at = now()
+  if (!isStale(record.get(), at)) return
   passing = true
   try {
+    const answers: Record<string, boolean> = {}
     for (const bot of bots) {
       try {
         const jobs = await read(bot)
-        write(withAnswers(record.get(), { [bot.id]: jobs.some(isFailing) }, now()))
+        answers[bot.id] = jobs.some(isFailing)
       } catch {
         // No answer at all: this bot keeps the entry it had.
       }
     }
+    write(withAnswers(record.get(), answers, at))
   } finally {
     passing = false
   }
 }
 
 /**
- * Whether any enabled bot has a failing routine — the news the sidebar's Routines row wears. It is
- * read from this device's record and kept current by the screen's own reads and by the slow pass
- * this hook starts: on mount, and every `ROUTINE_DOT_MS` while the sidebar is open. Opening the
- * Routines screen clears nothing; only a read that finds nothing failing does.
+ * Whether any enabled bot has a failing routine — the news the sidebar's Routines row wears. Read
+ * from this device's record alone: the screen's own reads and `useRoutineDotPass` are what keep it
+ * current, and opening the Routines screen clears nothing.
  */
 export function useRoutineDot(): boolean {
   const state = record.use()
   const bots = useLiveQuery(listEnabledProfiles, [])
-  useEffect(() => {
-    if (!bots?.length) return
-    void passRoutineDot(bots)
-    const timer = window.setInterval(() => void passRoutineDot(bots), ROUTINE_DOT_MS)
-    return () => window.clearInterval(timer)
-  }, [bots])
   return failingIn(
     state,
     (bots ?? []).map((bot) => bot.id),
   )
+}
+
+/**
+ * Arms the Routines row's slow pass: on the app opening, and every `ROUTINE_DOT_MS` while it is
+ * open and on screen. Mounted once by the app shell rather than by the sidebar's list, since a phone
+ * holds that list in a drawer — the pass is about the app being open, not the list being drawn.
+ */
+export function useRoutineDotPass(): void {
+  const bots = useLiveQuery(listEnabledProfiles, [])
+  // Keyed by the set's ids, not the array's identity: a bot renamed re-registers nothing.
+  const ids = bots?.map((bot) => bot.id).join("|")
+  const held = bots ?? []
+  usePoll(() => void passRoutineDot(held), ROUTINE_DOT_MS, [ids], {
+    active: Boolean(bots?.length),
+  })
 }

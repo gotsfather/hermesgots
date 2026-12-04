@@ -122,11 +122,20 @@ function SidebarRowName({ label, lab }: { label: string; lab: SidebarLab | null 
   return <span className="min-w-0 flex-1 truncate">{label}</span>
 }
 
-function SidebarRowEnd({ unread, placement }: { unread: boolean; placement: RowPlacement }) {
+function SidebarRowEnd({
+  unread,
+  placement,
+  words = NEW_ACTIVITY,
+}: {
+  unread: boolean
+  placement: RowPlacement
+  /** What the mark says in words: the generic news, or a state the row names itself. */
+  words?: string
+}) {
   if (!unread || placement === "rail") return null
   return (
     <>
-      <span className="sr-only">{NEW_ACTIVITY}</span>
+      <span className="sr-only">{words}</span>
       <UnreadDot className="ml-auto" />
     </>
   )
@@ -145,6 +154,7 @@ export function SidebarRowBody<Pin extends SidebarPin>({
   row,
   collapsed = false,
   unread = false,
+  newsWords,
 }: {
   row: SidebarLayoutRow<Pin>
   /** The icon rail draws no name: the row's own `aria-label` says it to a reader who hears the list. */
@@ -154,6 +164,8 @@ export function SidebarRowBody<Pin extends SidebarPin>({
    * caller has news for passes it, so a feature that has none draws nothing new.
    */
   unread?: boolean
+  /** The words the mark says at rest, where the dot is a state rather than news (Routines). */
+  newsWords?: string
 }) {
   if (row.kind === "pin")
     // A pin's `lab` is the switch its row is drawn under, never a badge: the pill marks the features
@@ -169,7 +181,7 @@ export function SidebarRowBody<Pin extends SidebarPin>({
     <>
       <SidebarRowMark id={row.id} placement={placement} unread={unread} />
       {!collapsed && <SidebarRowName label={row.label} lab={row.lab} />}
-      <SidebarRowEnd unread={unread} placement={placement} />
+      <SidebarRowEnd unread={unread} placement={placement} words={newsWords} />
     </>
   )
 }

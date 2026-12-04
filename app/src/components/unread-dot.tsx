@@ -13,8 +13,10 @@ import { cn } from "@/lib/utils"
 /** The words the marker is said in where it is not drawn: an sr-only span, a row's spoken name. */
 export const NEW_ACTIVITY = "New activity"
 
-/** A row's own label with the news it carries, for the spoken name a rail's link wears. */
-export const newsName = (label: string) => `${label}, ${NEW_ACTIVITY.toLowerCase()}`
+/** A row's own label with the news it carries, for the spoken name a rail's link wears. A row whose
+ * dot is a state rather than news (Routines, ADR 0199) hands its own words. */
+export const newsName = (label: string, words = NEW_ACTIVITY) =>
+  `${label}, ${words.toLowerCase()}`
 
 export function UnreadDot({
   glow = true,

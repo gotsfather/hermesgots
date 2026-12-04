@@ -1,14 +1,14 @@
 /**
  * This device's fold for each bot's section on the Routines screen: the bots whose heading is kept
  * closed, and nothing else. It is the device's own record — the account's appearance record is never
- * read for it and never written by it — in the shape `read-marks.ts` keeps: one localStorage object,
- * read once, written whole, and subscribe-able so a mounted screen re-draws when a heading folds.
+ * read for it and never written by it — one `deviceRecord` (`store.ts`): read once, written whole,
+ * and subscribe-able so a mounted screen re-draws when a heading folds.
  *
  * A record this build cannot read leaves every heading open: an unreadable value is not evidence that
  * the reader put a bot's routines away, and opening a section is the safer of the two mistakes.
  */
 
-import { createStore } from "./store.ts"
+import { deviceRecord } from "./store.ts"
 
 export const KEY = "gots:routine-folds"
 
@@ -28,26 +28,7 @@ export function parseFolds(stored: string | null): Folds {
   }
 }
 
-const load = (): Folds => {
-  if (typeof localStorage === "undefined") return {}
-  try {
-    return parseFolds(localStorage.getItem(KEY))
-  } catch {
-    // Storage blocked (private mode): every heading is open, and this session's folds still work.
-    return {}
-  }
-}
-
-const folds = createStore<Folds>(load())
-
-const persist = (next: Folds) => {
-  if (typeof localStorage === "undefined") return
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next))
-  } catch {
-    // Storage full or blocked: the in-memory folds still hold for this session's life.
-  }
-}
+const folds = deviceRecord(KEY, parseFolds, () => ({}))
 
 /** Whether one bot's section is folded, as the record says: no entry is open. */
 export const folded = (record: Folds, botId: string) => record[botId] === true
@@ -69,11 +50,8 @@ export const isFolded = (botId: string): boolean => folded(folds.get(), botId)
 
 /** Folds (`closed` true) or opens one bot's section, writing the record on this device alone. */
 export function setFold(botId: string, closed: boolean) {
-  const current = folds.get()
-  const next = withFold(current, botId, closed)
-  if (next === current) return
+  const next = withFold(folds.get(), botId, closed)
   folds.set(next)
-  persist(next)
 }
 
 /** Every fold this device holds, as one snapshot; a write to any bot gives a new one. */

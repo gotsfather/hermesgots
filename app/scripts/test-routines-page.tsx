@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { BotRoutinesRoute } from "@/App"
 import { APPEARANCE_FIELDS, db } from "@/lib/db"
@@ -267,6 +267,11 @@ const oneScreen = (entry = "/routines") => (
     </Routes>
   </MemoryRouter>
 )
+
+/** What the entry's navigation state holds, so a case can see the visit's open spent. */
+function VisitState() {
+  return <p data-visit-state={JSON.stringify(useLocation().state ?? null)} />
+}
 
 /** The jobs the page draws, by the name each card carries — the order it draws them in. */
 const jobNames = () => findAll("h3").map((one) => wordsOf(one))
@@ -882,6 +887,46 @@ test("an address under a bot lands the one screen with that bot's heading open, 
     await click(find('section[aria-label="Mainly"] h2 button'))
     await until(async () => Boolean(findText("h3", "Morning watch")), "the heading opened again")
     assert.deepEqual(record(), {}, "an opened heading keeps no entry in the record")
+  })
+
+  setFold(BOT_A.id, false)
+  localStorage.clear()
+})
+
+/**
+ * A visit's open is spent on the first draw: the entry's state is cleared, so a reload or Back on it
+ * reads the stored fold again, while the visit itself still shows the heading open.
+ */
+test("a visit's open is spent on the first draw, so a reload or Back finds the stored fold again", async () => {
+  setFold(BOT_A.id, false)
+  localStorage.clear()
+  await seed({ bots: [BOT_A] })
+  // The fold this reader left: closed. The entry still carries a leftover open for this visit.
+  setFold(BOT_A.id, true)
+  const record = () => JSON.parse(localStorage.getItem("gots:routine-folds") ?? "{}")
+  assert.deepEqual(record(), { [BOT_A.id]: true }, "the stored fold starts closed")
+
+  await mount(
+    <MemoryRouter initialEntries={[{ pathname: "/routines", state: { open: BOT_A.id } }]}>
+      <VisitState />
+      <Routes>
+        <Route path="routines" element={<RoutinesScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(findText("h3", "Morning watch")), "the visit's open heading")
+      await until(
+        () => find("[data-visit-state]")?.getAttribute("data-visit-state") === "null",
+        "the visit's state to be spent",
+      )
+      assert.deepEqual(record(), { [BOT_A.id]: true }, "and the stored fold still closed")
+    },
+  )
+
+  // The same entry loaded again — a reload, or Back onto it — carries no open, so the fold stands.
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 1, "the bot's section")
+    absentText("h3", "Morning watch")
   })
 
   setFold(BOT_A.id, false)
