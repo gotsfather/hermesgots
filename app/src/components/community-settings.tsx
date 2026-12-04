@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { LEADERBOARD_URL, joinCommunity, leaveCommunity, useCommunity } from "@/lib/community"
 import { tell } from "@/lib/tell"
+import { cn } from "@/lib/utils"
 
 const SHARED = [
   "Your GitHub username, shown as your name on the board",
@@ -20,16 +21,53 @@ const NEVER =
 const format = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
 
 /** What joining shares, and what never leaves the device; shown wherever the join is offered. */
-export function SharingNotes() {
+export function SharingNotes({ className }: { className?: string }) {
   return (
-    <div className="flex flex-col gap-3 px-2 text-sm text-muted-foreground">
+    <div className={cn("flex flex-col gap-3 text-sm text-muted-foreground", className)}>
       <ul className="flex list-disc flex-col gap-1.5 pl-5">
         {SHARED.map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
-      <p>{NEVER}</p>
+      {/* The promise, set off from the list and in the page's own ink: it is the line a reader is
+          deciding on, not one more bullet. */}
+      <p className="border-t border-border pt-3 text-foreground">{NEVER}</p>
     </div>
+  )
+}
+
+/**
+ * The leaderboard's switch, in the one row both places that offer it draw: Settings, and the setup
+ * step that asks the same question. `shownAs` is who the board would name, which the read decides and
+ * the switch's own position does not.
+ */
+export function LeaderboardRow({
+  id,
+  checked,
+  disabled,
+  shownAs,
+  onCheckedChange,
+}: {
+  id: string
+  checked: boolean
+  disabled?: boolean
+  shownAs?: string
+  onCheckedChange: (checked: boolean) => void
+}) {
+  return (
+    <label
+      htmlFor={id}
+      className="flex min-h-14 cursor-pointer items-center gap-4 rounded-3xl bg-card px-5 py-3 text-card-foreground ring-1 ring-foreground/10"
+    >
+      <TrophyIcon className="size-5 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-base">Join the leaderboard</span>
+        {shownAs && (
+          <span className="truncate text-sm text-muted-foreground">Shown as @{shownAs}</span>
+        )}
+      </span>
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
+    </label>
   )
 }
 
@@ -55,24 +93,13 @@ export function CommunitySettings() {
   return (
     <div className="flex flex-col gap-4">
       {me === null && <Banner tone="error">Couldn't read your community status.</Banner>}
-      <label
-        htmlFor="community"
-        className="flex min-h-14 cursor-pointer items-center gap-4 rounded-3xl bg-card px-5 py-3 text-card-foreground ring-1 ring-foreground/10"
-      >
-        <TrophyIcon className="size-5 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-base">Join the leaderboard</span>
-          {joined && (
-            <span className="truncate text-sm text-muted-foreground">Shown as @{me.login}</span>
-          )}
-        </span>
-        <Switch
-          id="community"
-          checked={joined}
-          disabled={busy || me === null}
-          onCheckedChange={(checked) => void change(checked)}
-        />
-      </label>
+      <LeaderboardRow
+        id="community"
+        checked={joined}
+        disabled={busy || me === null}
+        shownAs={joined ? me.login : undefined}
+        onCheckedChange={(checked) => void change(checked)}
+      />
       {joined ? (
         <>
           <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-3xl bg-border ring-1 ring-foreground/10">
@@ -100,7 +127,7 @@ export function CommunitySettings() {
           </Button>
         </>
       ) : (
-        <SharingNotes />
+        <SharingNotes className="px-2" />
       )}
     </div>
   )

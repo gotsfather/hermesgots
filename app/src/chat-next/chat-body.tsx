@@ -406,10 +406,7 @@ function NextComposerBody({
         session={
           session
             ? {
-                mode:
-                  session.mode === "auto" && !tracked
-                    ? "accept_edits"
-                    : (session.mode ?? "accept_edits"),
+                mode: session.mode,
                 autoAvailable: tracked,
                 onMode: (mode) =>
                   setSessionMode(session.id, mode).catch((error) =>

@@ -197,14 +197,14 @@ pnpm mock
 ### 1. Test Approval Flow (Auto vs Accept Edits)
 
 ```bash
-# Default: accept_edits mode — asks for approval
+# Default: auto mode — runs without asking
 pnpm mock
-# In chat: "clean up the logs" → approval card appears
+# In chat: "clean up the logs" → runs without an approval card
 
-# Auto mode: plugin bypasses approval
-# In project session, switch mode to "auto" via UI or:
-# POST /api/plugins/gots/sessions/{id}/mode { "mode": "auto" }
-# Then "clean up" → runs without asking
+# Accept edits: asks before a dangerous command
+# In project session, switch mode to "accept_edits" via UI or:
+# POST /api/plugins/gots/sessions/{id}/mode { "mode": "accept_edits" }
+# Then "clean up" → approval card appears
 ```
 
 ### 2. Test Plan Mode

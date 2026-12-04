@@ -82,6 +82,17 @@ export function formatCount(value: number) {
   return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",")
 }
 
+/**
+ * A list as a sentence names it: "maze", "maze and engine", "maze, engine, and notes". Built once,
+ * since a row asks it on every draw, and in the reader's own locale — the app says a list the way
+ * the device does.
+ */
+const WORD_LIST = new Intl.ListFormat(undefined, { type: "conjunction" })
+
+export function joinWords(list: string[]) {
+  return WORD_LIST.format(list)
+}
+
 /** What the chat says while the run waits on a question: its status line and the thread's own. */
 export const WAITING_FOR_ANSWER = "Waiting for your answer"
 

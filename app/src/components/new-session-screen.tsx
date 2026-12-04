@@ -20,6 +20,7 @@ import { rememberedProject, reposFor } from "@/lib/code-choice"
 import { rememberStart, useChoices } from "@/lib/code-choice-store"
 import { connectionKey, serverConfig } from "@/lib/connection"
 import {
+  DEFAULT_MODE,
   getOpeningBot,
   setActiveProfile,
   type Attachment,
@@ -66,7 +67,7 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
   // be anything but `undefined`.
   const opening = useLiveQuery(async () => ({ bot: await getOpeningBot() }), [])
   const [picked, setPicked] = useState<string>()
-  const [mode, setMode] = useState<SessionMode>("accept_edits")
+  const [mode, setMode] = useState<SessionMode>(DEFAULT_MODE)
   // The project, as the reader decided it: undefined before they have, a key once they pick one, and
   // null once a switch to another server empties it. A key names its host as well as its id, so a
   // switch between two bots on one server keeps it.
@@ -162,6 +163,8 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
     const session = await beginSession(bot!.id, {
       projectId: chosen!.id,
       startRepos: selected,
+      // The pick, not the mode a bot without the plugin shows in its place: the fallback is a fact
+      // of the screen, and a session recorded as Accept edits could never open in Auto again.
       mode,
       modelChoice: chosenOf(modelChoice),
     })

@@ -52,6 +52,10 @@ _Avoid_: biometric login, fingerprint login, WebAuthn credential
 The account session is intact but this device holds no vault key, so sync stays off until it is unlocked (the step Gots shows as "Unlock sync").
 _Avoid_: signed out, re-login, locked account
 
+**Setup**:
+The first run, one step at a time: sign in, turn on or unlock sync, save the recovery code, choose the leaderboard, then link a bot. Its last step writes `onboarded`, which is what stops the app asking again; a device that was set up before opens straight into its chats. A host with no Identity has no sign-in and no sync to do, so its setup is the seed bot linked by hand in Settings.
+_Avoid_: onboarding, wizard, first-run flow
+
 **Derived fact**:
 Something worked out about a bot's data rather than read straight from it — how many tasks are done, what a context is measured against, what usage cost, why a tool call failed.
 _Avoid_: calculated value, computed field, aggregate
@@ -213,6 +217,10 @@ _Avoid_: alert, limit banner, usage warning
 **Bot**:
 One Hermes profile the user has linked to Gots: its own agent, skills and settings, reached at the host it runs on.
 _Avoid_: profile, agent, assistant
+
+**Bot card**:
+One bot drawn as a card — its picture over its name — in the strip a bot is picked from on New project. It is not a **Pick row**: a card leads with the bot's face, and its strip scrolls sideways until the screen has room to lay the cards out as a grid.
+_Avoid_: bot chip, bot tile, bot avatar
 
 **Character**:
 The face and voice a bot wears: its picture, how it moves, who it is and the five lines it says on an empty chat. One of nine, chosen in the bot's settings under Image. It has a picture per **mood** and changes between them in a poof (ADR 0155); an id a device kept for a retired character is the one that replaced it. Its full profile is in Storybook's Characters, not in the app.

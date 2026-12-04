@@ -15,7 +15,7 @@ import {
   type PointerEvent as PointerEventOf,
   type ReactNode,
 } from "react"
-import { EyeIcon, EyeOffIcon, GripVerticalIcon, RotateCcwIcon } from "lucide-react"
+import { EyeIcon, EyeOffIcon, GripVerticalIcon, PinOffIcon, RotateCcwIcon } from "lucide-react"
 
 import { Refusal } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
@@ -28,39 +28,28 @@ import type {
   SidebarPinRow,
   SidebarPlacedRow,
 } from "@/lib/sidebar-layout"
+import { MODE_REVEAL } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { useRefusal } from "@/lib/use-refusal"
 
 /**
- * The palette every quiet control in the mode wears: the muted ink, the hover that lifts it, and the
- * hover a held control keeps off. The disabled dim is the one value the boxes and the word-buttons
- * do not share (40 against 60, since a word is the only thing a held button still says), so each
- * control names its own — and every class here is still written out, so the build keeps them.
+ * The one shape a row's quiet control takes — the eye that hides a feature, the struck pin that lets
+ * one go: a 44px icon-box in the muted ink, lifting on hover and dimming to 40 while held. There is
+ * one dim because there is one shape now; an icon says nothing while it waits, so no second value is
+ * needed. Every class is written out, so the build keeps them.
  *
- * The pointer is here because these controls stand on a row that wears the grab cursor the whole of
- * it is a handle by: without it, a press on the eye would offer the drag it does not start.
+ * The pointer is here because these controls stand on a row whose whole body is the drag handle:
+ * without it, a press on the eye would offer the drag that press does not start.
  */
-const QUIET_CONTROL = cn(
+const ICON_CONTROL = cn(
+  "flex size-11 shrink-0 items-center justify-center rounded-2xl",
   "cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground",
   "disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
-)
-
-/** The one shape a row's word-button takes: the press that lets a canvas go. */
-const WORD_CONTROL = cn(
-  "flex h-11 shrink-0 items-center rounded-2xl px-1.5 text-xs font-medium",
-  QUIET_CONTROL,
-  "disabled:opacity-60",
-)
-
-/**
- * A row's eye: the 44px box a press needs, quiet until it is pressed. It is an icon and no word, since
- * the mode's row is short and the word the row has no room for is still the press's accessible name.
- */
-const EYE_CONTROL = cn(
-  "flex size-11 shrink-0 items-center justify-center rounded-2xl",
-  QUIET_CONTROL,
   "disabled:opacity-40",
 )
+
+/** The reveal a row's trailing control rides, so the eye and the pin arrive as one motion. */
+const ICON_REVEAL = cn(ICON_CONTROL, "transition-opacity", MODE_REVEAL)
 
 /**
  * The mode's foot: the one press that clears the arrangement, drawn as the app's delete control is
@@ -237,7 +226,7 @@ function FeatureModeRow<Pin extends SidebarPin>({
       foot={wiring.foot}
     >
       <RowHandle row={row} handle={wiring.handle} />
-      <SidebarRowBody row={row} mode />
+      <SidebarRowBody row={row} />
       {/* The eye reads the muted row; a reader who hears the list needs the word. */}
       {hidden && <span className="sr-only">Hidden</span>}
       <button
@@ -248,12 +237,7 @@ function FeatureModeRow<Pin extends SidebarPin>({
         // that is put away.
         aria-label={`${hidden ? "Show" : "Hide"} ${row.label}`}
         onClick={() => void onSetHidden(!hidden)}
-        // The eye rides the column's own 300ms, so the mode arrives as one motion.
-        className={cn(
-          EYE_CONTROL,
-          "transition-opacity duration-300 motion-reduce:transition-none",
-          wiring.open ? "opacity-100" : "opacity-0",
-        )}
+        className={cn(ICON_REVEAL, wiring.open ? "opacity-100" : "opacity-0")}
       >
         {hidden ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
       </button>
@@ -265,6 +249,11 @@ function FeatureModeRow<Pin extends SidebarPin>({
  * The one control a pin carries — the press that lets its canvas go on the host — and, where the host
  * refused or never answered, its own words under the row with the control one press from asking
  * again.
+ *
+ * The press is drawn as the eye beside it is drawn: a struck pin in the same 44px box, with no word in
+ * it, since the mode's row has room for one control's worth of width and the name the reader hears is
+ * the whole of what the glyph says. The glyph never changes — the press always means letting the pin
+ * go — and only its name follows what that press is doing: Unpin, Unpinning, or Try again.
  *
  * A canvas's record is the host's, so this write is no part of the layout: nothing here touches
  * `sidebarLayout`. An answer folds the host's record into the store, and the row leaves with the
@@ -287,9 +276,8 @@ function PinModeRow<Pin extends SidebarPin>({
   const [writing, setWriting] = useState(false)
   // A pin's refusal is the pin's: two canvases failing at once are two sentences, each under its row.
   const refusal = useRefusal(row.pin.id)
-  // The control's words and its name both follow what the press does, as Hide and Show's do: a held
-  // control that still read "Unpin" would read as one that never answered.
-  const words = writing ? "Unpinning" : refusal.words ? "Try again" : "Unpin"
+  // The name follows what the press does, as Hide and Show's does: a held control that still said
+  // "Unpin" would read as one that never answered.
   const name = writing
     ? `Unpinning ${row.label}`
     : refusal.words
@@ -324,16 +312,16 @@ function PinModeRow<Pin extends SidebarPin>({
       }
     >
       <RowHandle row={row} handle={wiring.handle} />
-      <SidebarRowBody row={row} mode />
+      <SidebarRowBody row={row} />
       <button
         type="button"
         data-sidebar-unpin=""
         aria-label={name}
         disabled={writing}
         onClick={unpin}
-        className={WORD_CONTROL}
+        className={cn(ICON_REVEAL, wiring.open ? "opacity-100" : "opacity-0")}
       >
-        {words}
+        <PinOffIcon className="size-4" />
       </button>
     </RowShell>
   )
@@ -687,17 +675,29 @@ export function SidebarEdit<Pin extends SidebarPin>({
           the record already reads as today's list — there is nothing to clear, and a save of it would
           move the appearance clock for no change (`saveSettings` skips a write whose fields all match,
           but `saveAppearance` carries a new clock with every one). */}
-      <Button
-        type="button"
-        data-sidebar-reset=""
-        variant="secondary"
-        disabled={atDefault}
-        onClick={() => setAsking(true)}
-        className={RESET_CONTROL}
+      {/* The foot arrives with the mode: the slot fades and slides, so turning reordering on and off
+          is one motion rather than a control appearing on its own. The button keeps its own
+          transition — the fade is the slot's, or a held button's disabled dim would outrank it. */}
+      <div
+        data-sidebar-reset-slot=""
+        className={cn(
+          "flex justify-center transition-[translate,opacity]",
+          MODE_REVEAL,
+          grown ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0",
+        )}
       >
-        <RotateCcwIcon data-icon="inline-start" />
-        Reset to default
-      </Button>
+        <Button
+          type="button"
+          data-sidebar-reset=""
+          variant="secondary"
+          disabled={atDefault}
+          onClick={() => setAsking(true)}
+          className={RESET_CONTROL}
+        >
+          <RotateCcwIcon data-icon="inline-start" />
+          Reset to default
+        </Button>
+      </div>
       <ConfirmDestructive
         open={asking}
         title="Reset the sidebar?"

@@ -436,24 +436,24 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("href")),
-        ["/projects", "/chat", "/code", "/canvas", "/research", "/meetings", "/canvas/p1"],
+        ["/chat", "/projects", "/code", "/research", "/meetings", "/canvas", "/canvas/p1"],
         "today's rows, in today's order: the features, then the pin the reader keeps at their foot",
       )
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("data-sidebar-row")),
-        ["projects", "chat", "code", "canvas", "research", "meetings", "canvas:p1"],
+        ["chat", "projects", "code", "research", "meetings", "canvas", "canvas:p1"],
         "each row named by the id the record files it under, resting as it is in the mode",
       )
       assert.deepEqual(
         mainRows()
           .filter((row) => row.textContent?.includes("Labs"))
           .map((row) => row.getAttribute("href")),
-        ["/canvas", "/meetings"],
+        ["/meetings", "/canvas"],
         "the pill on the lab features, and on no other row",
       )
       assert.deepEqual(
         mainRows().map(rowName),
-        ["Projects", "Chat", "Code", "Canvas", "Research", "Meetings", "A pinned timetable"],
+        ["Chat", "Projects", "Code", "Research", "Meetings", "Canvas", "A pinned timetable"],
         "and today's labels, the pin wearing the canvas's own title",
       )
       assert.ok(
@@ -472,7 +472,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("aria-label")),
-        ["Projects", "Chat", "Code", "Canvas", "Research", "Meetings", "A pinned timetable"],
+        ["Chat", "Projects", "Code", "Research", "Meetings", "Canvas", "A pinned timetable"],
         "the rail's labels, in the same order",
       )
       assert.ok(

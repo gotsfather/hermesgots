@@ -13,7 +13,8 @@ import { MemoryRouter } from "react-router"
 import { forgetRead, markRead } from "@/lib/read-marks"
 import type { Conversation } from "@/lib/db"
 import { db, updateConversation } from "@/lib/db"
-import { SessionItem } from "@/routes/code"
+import type { HermesProject } from "@/lib/hermes"
+import { SessionItem } from "@/components/session-row"
 import { sessionGroup, type LiveTurn, type LocalTurn } from "@/lib/session-work"
 import type { WaitingReason } from "@/lib/waiting"
 import { missing, mount, seedSettings } from "./component-kit.tsx"
@@ -39,6 +40,7 @@ async function drawRow(
     subagents,
     waiting,
     readPoint,
+    project,
     body,
   }: {
     live?: LiveTurn
@@ -47,6 +49,8 @@ async function drawRow(
     /** Why the server says the session waits on the user, if it does. */
     waiting?: WaitingReason
     readPoint?: number
+    /** The project the row names, as its line reads it. */
+    project?: HermesProject
     body: () => Promise<void>
   },
 ) {
@@ -57,7 +61,7 @@ async function drawRow(
   await mount(
     <MemoryRouter>
       <SessionItem
-        row={{ c, state: claim.state, prTick: claim.prTick, key: c.id }}
+        row={{ c, state: claim.state, prTick: claim.prTick, key: c.id, project }}
         showProject={false}
         now={1_000}
         waiting={waiting}
@@ -153,7 +157,9 @@ test("the glyph says why: alert, pull request arrow, spinner, code, check, archi
   }
 })
 
-test("the second line says why the row waits only while the row waits", async () => {
+test("the second line says the wait's reason the row carries", async () => {
+  // Which rows are handed a reason is the composer's rule (`useSessionRows`, held by
+  // `test-code-list.tsx`); the row says what it is given.
   const plan: WaitingReason = { kind: "plan" }
   await drawRow(conversation("wait-plan", { planPending: true }), {
     waiting: plan,
@@ -162,17 +168,6 @@ test("the second line says why the row waits only while the row waits", async ()
         document.body.textContent ?? "",
         /Plan ready for review/,
         "nothing runs, so the plan is what waits",
-      )
-    },
-  })
-  await drawRow(conversation("runs-plan", { planPending: true }), {
-    live: "running",
-    waiting: plan,
-    body: async () => {
-      assert.doesNotMatch(
-        document.body.textContent ?? "",
-        /Plan ready for review/,
-        "the run the host reports has moved past the plan a poll still carries",
       )
     },
   })
@@ -265,6 +260,47 @@ test("a pin write moves the sync clock and leaves the row's time alone", async (
   assert.equal(pinnedRow?.updatedAt, 200, "the row's own time does not move with it")
   await updateConversation("clocked", { pinned: undefined })
   assert.equal((await db.conversations.get("clocked"))?.pinned, undefined, "and unpinning clears it")
+})
+
+test("a folder labelled apart from its path is not a repo the session lost", async () => {
+  const project: HermesProject = {
+    id: "p_labelled",
+    name: "Maze",
+    description: null,
+    createdAt: 1,
+    status: "ready",
+    archived: false,
+    folders: [
+      {
+        path: "/hermes/projects/p_labelled/maze-worktree",
+        label: "maze",
+        git: true,
+        repo: null,
+        branch: null,
+      },
+    ],
+  }
+  await drawRow(
+    conversation("labelled-folder", {
+      worktree: {
+        branch: "a-branch",
+        repos: [{ name: "maze", branch: "a-branch" }],
+        instructions: "",
+      },
+    }),
+    {
+      project,
+      body: async () => {
+        const said = document.body.textContent ?? ""
+        assert.doesNotMatch(
+          said,
+          /maze removed/,
+          "the folder's label is the repo's name, so nothing was removed from the project",
+        )
+        assert.match(said, /a-branch/, "and the row reads the branch it works on")
+      },
+    },
+  )
 })
 
 test("a mark never moves back, and the oldest drop once the store is full", () => {

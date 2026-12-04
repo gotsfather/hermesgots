@@ -8,6 +8,10 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { useState } from "react"
+
+import { AttachMenu } from "@/components/chat/attach-menu"
+import { DEFAULT_MODE, type SessionMode } from "@/lib/db"
 
 import { fakeHost } from "./chat-next-host.ts"
 import {
@@ -50,16 +54,56 @@ const infoReads = (asked: string[]) => asked.filter((path) => path.endsWith("/in
 const seed = (name: string) =>
   seedChat({ id: CHAT, profile: botProfile(name, { id: "bot-1", apiKey: "test-key" }) })
 
-const addContext = () => document.querySelector('[aria-label="Add context"]')
+const CONTEXT_LABEL = "Add context"
+const plus = () => document.querySelector(`[aria-label^="${CONTEXT_LABEL}"]`)
+const addContext = () => document.querySelector(`[aria-label="${CONTEXT_LABEL}"]`)
 const source = (label: string) =>
   findAll("button").find((button) => button.textContent?.trim() === label) ?? null
 
 /** `disabled` would eat the tap, so a source nothing can carry is marked unavailable and stays live. */
 const shut = (label: string) => source(label)?.getAttribute("aria-disabled") === "true"
 
-async function openMenu() {
-  await until(async () => Boolean(addContext()), "the + button")
-  await click(addContext())
+const modeRows = () => findAll('[role="radiogroup"][aria-label="Mode"] [role="radio"]')
+const modeRow = (name: string) => modeRows().find((row) => row.textContent?.trim() === name) ?? null
+/** Each row's text is its name and nothing else, in the order the modes are listed. */
+const namesOnly = () =>
+  assert.deepEqual(
+    modeRows().map((row) => row.textContent?.trim()),
+    ["Accept edits", "Auto", "Plan"],
+    "each row is its name and nothing else",
+  )
+const badge = () => plus()?.querySelector(":scope > span") ?? null
+
+function ProjectMenu({
+  initial = DEFAULT_MODE,
+  autoAvailable,
+  onMode,
+}: {
+  initial?: SessionMode
+  autoAvailable: boolean
+  onMode?: (mode: SessionMode) => void
+}) {
+  const [mode, setMode] = useState<SessionMode>(initial)
+  return (
+    <AttachMenu
+      filesFeature="yes"
+      imagesAvailable
+      onAdd={() => {}}
+      session={{
+        mode,
+        autoAvailable,
+        onMode: (next) => {
+          setMode(next)
+          onMode?.(next)
+        },
+      }}
+    />
+  )
+}
+
+async function openMenu(button = addContext) {
+  await until(async () => Boolean(button()), "the + button")
+  await click(button())
   await until(async () => Boolean(source("Files")), "the menu's sources")
 }
 
@@ -128,5 +172,61 @@ test("the gallery picker offers clips as well as photos, and the camera stays a 
     const camera = document.querySelector('input[name="camera"]')
     assert.equal(camera?.getAttribute("accept"), "image/*", "the camera takes a still, not a clip")
     assert.equal(camera?.hasAttribute("capture"), true)
+  })
+})
+
+test("a project session's three modes read as one list of rows", async () => {
+  const picked: SessionMode[] = []
+  await mount(<ProjectMenu autoAvailable onMode={(mode) => picked.push(mode)} />, async () => {
+    await openMenu(plus)
+    await until(async () => modeRows().length === 3, "the Mode group")
+    namesOnly()
+    assert.equal(modeRow("Auto")?.getAttribute("aria-checked"), "true", "Auto is the mode")
+    assert.equal(badge(), null, "and the + needs no badge for the default")
+
+    await click(modeRow("Plan"))
+    await until(
+      async () => plus()?.getAttribute("aria-label") === "Add context, mode: Plan",
+      "the + to wear Plan",
+    )
+    assert.deepEqual(picked, ["plan"], "the pick reaches the session")
+    assert.ok(badge()?.querySelector("svg.lucide-map"), "with Plan's own mark on it")
+  })
+})
+
+test("a record holding a name older builds wrote still draws, as Auto", async () => {
+  // The wire can put any word on a record: sync copies what a host sends. The sheet reads it.
+  await mount(<ProjectMenu initial={"theseus" as unknown as SessionMode} autoAvailable />, async () => {
+    await openMenu(plus)
+    await until(async () => modeRows().length === 3, "the Mode group")
+    namesOnly()
+    assert.equal(modeRow("Auto")?.getAttribute("aria-checked"), "true", "the sheet reads it as Auto")
+    assert.equal(badge(), null, "and the + needs no badge for it")
+  })
+})
+
+test("a bot without the plugin has Auto out of reach, Accept edits chosen, and no row saying why", async () => {
+  const picked: SessionMode[] = []
+  await mount(<ProjectMenu autoAvailable={false} onMode={(mode) => picked.push(mode)} />, async () => {
+    await openMenu(plus)
+    await until(async () => modeRows().length === 3, "the Mode group")
+    namesOnly()
+    assert.equal(modeRow("Auto")?.hasAttribute("disabled"), true, "Auto cannot be picked")
+    assert.equal(
+      modeRow("Auto")?.getAttribute("aria-checked"),
+      "false",
+      "so it is not the one shown",
+    )
+    assert.equal(
+      modeRow("Accept edits")?.getAttribute("aria-checked"),
+      "true",
+      "the mode the session runs in shows instead",
+    )
+    assert.equal(badge(), null, "the + wears no badge for it")
+    assert.equal(plus()?.getAttribute("aria-label"), "Add context", "and its label is plain")
+
+    await click(modeRow("Accept edits"))
+    await until(async () => picked.length === 1, "the pick")
+    assert.deepEqual(picked, ["accept_edits"], "and the row it shows is still the reader's to pick")
   })
 })

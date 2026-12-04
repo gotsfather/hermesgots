@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { ChevronDownIcon } from "lucide-react"
 
+import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -42,6 +43,35 @@ const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFrac
 
 function formatCost({ usd: value, partial }: { usd: number; partial: boolean }) {
   return `${usd.format(value)}${partial ? "+" : ""}`
+}
+
+/**
+ * A project's usage as the "…" menu opens it: a read, not a place, so it is a sheet rather than a
+ * tab. The pop-up mounts its body only while it is open, so a closed sheet holds no reading of
+ * another project's numbers and every open asks afresh. Gating the view on `open` here as well would
+ * take it off the sheet the moment the flag flips, and the sheet would slide away empty.
+ */
+export function ProjectUsagePopup({
+  open,
+  onOpenChange,
+  config,
+  project,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  config: HermesConfig
+  project: HermesProject
+}) {
+  return (
+    <Popup open={open} onOpenChange={onOpenChange}>
+      <PopupContent className="pb-0">
+        <PopupHeader>
+          <PopupTitle>Usage</PopupTitle>
+        </PopupHeader>
+        <ProjectUsageView config={config} project={project} />
+      </PopupContent>
+    </Popup>
+  )
 }
 
 /** A project's usage: totals, the split by kind of token and each session's share. */
