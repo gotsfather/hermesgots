@@ -9,7 +9,7 @@ import test from "node:test"
 import { PickGroup, PickRow } from "@/components/pick-row"
 import { PrRow } from "@/components/pr-row"
 import type { PullRequestRef } from "@/lib/db"
-import { click, findAll, find, mount } from "./component-kit.tsx"
+import { carries, click, findAll, find, mount } from "./component-kit.tsx"
 
 const noop = () => {}
 
@@ -154,6 +154,54 @@ test("a row with no group goes somewhere", async () => {
     assert.ok(find("svg[class*=chevron-right]"), "it points on")
     assert.equal(findAll("svg[class*=check]").length, 0, "and never ticks")
   })
+})
+
+test("a project's PR row is a list row, and the drawer's keeps its pick shape", async () => {
+  const pr: PullRequestRef = {
+    number: 28,
+    repo: "mock-user/maze",
+    url: "https://github.com/mock-user/maze/pull/28",
+    state: "open",
+    checks: null,
+    at: 1,
+    title: "feat: add a dry-run flag",
+  }
+  // The project's tab draws its rows in a bare list; the drawer's sits in a PickGroup. The same row,
+  // asked for at the two densities: the list one wears a Code row's disc and goes nowhere on its own,
+  // the pick one keeps the 32px mark and the chevron that says it opens somewhere.
+  await mount(
+    <ul>
+      <PrRow pr={pr} density="list" />
+      <PrRow pr={pr} />
+    </ul>,
+    async () => {
+      const [projectRow, drawerRow] = findAll("ul > li")
+      const column = (item: Element | undefined) => item?.querySelector("button > span")
+      const mark = (item: Element | undefined) => column(item)?.querySelector(":scope > span")
+      const glyph = (item: Element | undefined) => mark(item)?.querySelector("svg")
+
+      assert.equal(
+        projectRow?.querySelector("svg[class*=chevron-right]"),
+        null,
+        "a list row points nowhere",
+      )
+      assert.ok(carries(mark(projectRow), "size-10"), "its mark is a Code row's disc")
+      assert.ok(carries(mark(projectRow), "rounded-full"), "round like that disc")
+      assert.ok(carries(glyph(projectRow), "size-5"), "holding a 20px glyph")
+      assert.ok(
+        carries(mark(projectRow), "bg-success/15") && carries(mark(projectRow), "text-success"),
+        "in the state's own colours",
+      )
+
+      assert.ok(
+        drawerRow?.querySelector("svg[class*=chevron-right]"),
+        "the drawer's row still points on",
+      )
+      assert.ok(carries(mark(drawerRow), "size-8"), "its mark keeps the 32px column")
+      assert.ok(carries(mark(drawerRow), "rounded-xl"), "and the rounded square")
+      assert.ok(carries(glyph(drawerRow), "size-4"), "with its 16px glyph")
+    },
+  )
 })
 
 test("a PR row opens on GitHub and never ticks", async () => {

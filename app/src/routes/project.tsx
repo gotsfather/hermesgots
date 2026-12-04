@@ -346,7 +346,7 @@ function ProjectView({
                         fold={group.fold}
                       >
                         {list.map((pr) => (
-                          <PrRow key={prKey(pr)} pr={pr} />
+                          <PrRow key={prKey(pr)} pr={pr} density="list" />
                         ))}
                       </Group>
                     )

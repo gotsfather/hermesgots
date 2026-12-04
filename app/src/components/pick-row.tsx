@@ -8,6 +8,10 @@
  * state means — so the anatomy and the state live here and a caller passes only what its rows say
  * and what a pick means.
  *
+ * A pick may also stand in a list: `markColumn="list"` widens the mark's column to the 40px one a
+ * Code row gives its disc, and `chevron={false}` takes away the promise that the row opens
+ * somewhere, since a list row is a line of the screen rather than an offer of one.
+ *
  * The group carries the mode, because a row is not a radio outside a radiogroup: the list decides
  * what its rows are, and a row that carried its own mode could put `role="option"` inside one.
  * A row with no group is an `open` row: the only promise a list can make without neighbours.
@@ -92,8 +96,10 @@ export function PickRow({
   onActive,
   action,
   data,
+  chevron = true,
+  markColumn = "pick",
 }: {
-  /** The mark: a disc, a picture or an icon, drawn in the one 32px column every title starts after. */
+  /** The mark: a disc, a picture or an icon, drawn in the one column every title starts after. */
   leading?: ReactNode
   title: ReactNode
   /** One muted line under the name. Its presence is what makes a row taller than 44px. */
@@ -112,6 +118,13 @@ export function PickRow({
   action?: { label: string; icon?: ReactNode; onPress: () => void; disabled?: boolean }
   /** The `data-` attribute a flow reads, on the item rather than the button. */
   data?: Record<string, string>
+  /** Whether a row that goes somewhere points on. An open row does unless its caller says not. */
+  chevron?: boolean
+  /**
+   * The mark's column: the 32px one a pick row draws, or the 40px one a list row gives the disc a
+   * Code row wears.
+   */
+  markColumn?: "pick" | "list"
 }) {
   const { mode, plate } = useContext(Surface)
   const stateful = mode === "choose" || mode === "toggle"
@@ -145,7 +158,14 @@ export function PickRow({
         )}
       >
         {leading && (
-          <span className="flex size-8 shrink-0 items-center justify-center">{leading}</span>
+          <span
+            className={cn(
+              "flex shrink-0 items-center justify-center",
+              markColumn === "list" ? "size-10" : "size-8",
+            )}
+          >
+            {leading}
+          </span>
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">{title}</span>
@@ -158,7 +178,7 @@ export function PickRow({
         {stateful && selected && (
           <CheckIcon className="size-4 shrink-0 text-primary" aria-hidden />
         )}
-        {mode === "open" && (
+        {mode === "open" && chevron && (
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         )}
       </button>
