@@ -1442,7 +1442,7 @@ export function useCanvases() {
  * change to answer, or one over a store no sweep has loaded yet. A nav mounted beside `/canvas`,
  * whose store is already loaded and has nothing new, reads nothing, so it cannot double that
  * screen's poll; a change reads once, and no second effect can fire beside it. Canvas has no
- * switch anywhere (ADR 0198), so the pins are always read.
+ * switch anywhere (ADR 0198), so nothing takes a pin away.
  */
 export function usePinnedCanvases() {
   const { pinned } = useCanvasStore()

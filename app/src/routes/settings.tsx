@@ -804,11 +804,6 @@ export function DeveloperSettings() {
           checked={Boolean(settings?.composerModelPicker)}
           onCheckedChange={(checked) => saveSettings({ composerModelPicker: checked })}
         />
-        {/*
-          The two features still being built, each with its own switch (ADR 0198). The Labs mark is
-          a label rather than a gate: GenUI's value is the bot's host record and Meetings' is this
-          device's own key, so neither answers to a master switch any more.
-        */}
         <GenUISwitch />
         <MeetingsSwitch />
       </Group>

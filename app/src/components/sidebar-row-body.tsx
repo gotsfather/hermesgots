@@ -149,8 +149,8 @@ export function SidebarRowBody<Pin extends SidebarPin>({
   unread?: boolean
 }) {
   if (row.kind === "pin")
-    // A pin is a canvas, and a canvas's row is its own: it draws the canvas's mark and title, and no
-    // pill — the flag says what the row is, not what this body draws.
+    // A pin is a canvas, and a canvas's row is its own: it draws the canvas's mark and title, and
+    // no pill.
     return (
       <>
         <CanvasMark mark={row.pin.mark} />

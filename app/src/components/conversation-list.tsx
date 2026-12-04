@@ -409,8 +409,7 @@ export function ConversationList({
   const gates: Record<SidebarSwitch, boolean> = {
     meetings: meetings === true,
   }
-  // The gates decide what is drawn, never what the record says. Canvas has no switch left anywhere
-  // (ADR 0198), so a pin is drawn by nothing and a row naming no switch is always drawn.
+  // Canvas has no switch left anywhere (ADR 0198), so a row naming no switch is always drawn.
   const open = (row: SidebarLayoutRow<Canvas>) => {
     const gate = row.switch === null || gates[row.switch]
     return (
@@ -419,7 +418,7 @@ export function ConversationList({
       (row.kind === "pin" || !row.charm || (charmEnabled && charmLinked))
     )
   }
-  // The pins are always read: Canvas runs always, and a pin is the reader's own row.
+  // The pins are read where the store has not loaded, and again when a canvas changes.
   const pinned = usePinnedCanvases()
   // Every row this build knows, gate or no gate: the rule holds a switched-off row's id in the
   // account's record, so turning the switch back on returns the row where the reader put it. The gate

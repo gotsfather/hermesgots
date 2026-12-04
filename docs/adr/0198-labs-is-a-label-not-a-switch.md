@@ -10,7 +10,8 @@ experiment to change a feature they had already chosen; and the mark and the swi
 for two different claims, "this is still being built" and "none of this runs".
 
 **Decision.** The Labs mark is a label, and nothing more. It names a feature the app is still building
-— on the sidebar's row, on its list screen's Bar, and on the two switches in Developer Settings — and
+— on the sidebar's row and its list screen's Bar for Canvas, Research and Meetings, and on the two
+switches in Developer Settings — and
 no switch is attached to it. The Labs page is deleted, and `/settings/lab` falls back to the settings
 menu like any section this build no longer has. `labs` leaves the device's settings record, so a
 device that had turned it off stops being asked, and no feature is gated by it again.
@@ -18,8 +19,9 @@ device that had turned it off stops being asked, and no feature is gated by it a
 **The boundaries.** Each lab feature owns its own answer, and only its own. Canvas always runs: it has
 no switch left anywhere, its three screens draw no `Gated` door, and the sidebar's Canvas row is a row
 like Chat's — `SidebarSwitch` names Meetings alone and `SIDEBAR_FEATURES` reports Canvas as
-`lab: true, switch: null`. The pins are read on every sidebar mount rather than under a switch, since
-a pin is the reader's own row and nothing can take it away. GenUI keeps the switch it always had, and
+`lab: true, switch: null`. The pins are read on a mount whose store has not loaded yet, and again
+when a canvas changes, rather than under a switch — a pin is the reader's own row and nothing can take
+it away. GenUI keeps the switch it always had, and
 its value is still the bot's host record (`openui-switch.ts`): the row moved to Developer Settings,
 directly under Composer Model Picker, and `openui-draws.ts` no longer asks this device anything — the
 host's answer alone decides whether a reply's block draws as an interface. Meetings keeps its own
@@ -41,9 +43,9 @@ built; the mark says so and does nothing.
 - **Delete `labs` but leave `canvas` in the record.** Rejected: once the master goes, nothing reads a
   Canvas switch, and a stored key nothing reads invites a second reader later. Stored values are
   ignored rather than migrated out.
-- **Mark Research, Chat, Projects or Code as lab features too.** Rejected: the mark is a claim about
-  what a reader can expect of a screen, and those four are the app's own; the plan's step 3 gives the
-  mark to Research alone.
+- **Mark Chat, Projects or Code as lab features too.** Rejected: the mark is a claim about what a
+  reader can expect of a screen, and those three are the app's own. Research, which is still being
+  built, is the one the reader asked to mark.
 
 ## Consequences
 
