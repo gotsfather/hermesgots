@@ -20,7 +20,7 @@
  */
 export type SidebarLayoutName = "chats" | "v1"
 
-/** The device switches that can take a row away. Canvas has none: it runs always (ADR 0198). */
+/** The device switches that can take a row away. Canvas has none: it runs always (ADR 0199). */
 export type SidebarSwitch = "meetings"
 
 /**
@@ -205,7 +205,7 @@ export interface SidebarPinRow<Pin extends SidebarPin> {
   id: string
   label: string
   address: string
-  /** Canvas runs always (ADR 0198), so no switch takes a pin's row away. */
+  /** Canvas runs always (ADR 0199), so no switch takes a pin's row away. */
   switch: null
   /** A pin is a screen of both layouts: the reader's own canvas stands wherever the app draws one. */
   layout: null

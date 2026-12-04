@@ -1,6 +1,6 @@
 /**
  * A settings row an older build left: the Labs master switch and Canvas's own switch, both off,
- * beside keys this build still reads. ADR 0198 makes the mark a label and leaves Canvas always on,
+ * beside keys this build still reads. ADR 0199 makes the mark a label and leaves Canvas always on,
  * so neither key decides anything — and v61 takes both out of the row, since a dead key outlives
  * the page it belonged to and a record another device pushes can still name it. The keys this
  * build knows survive the upgrade.

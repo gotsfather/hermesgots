@@ -1,6 +1,6 @@
 # A feature's list draws one Bar, at Code's step, and the Bar draws a lab feature's mark
 
-**Amended by [ADR 0198](0198-labs-is-a-label-not-a-switch.md):** Research is a third lab feature, and
+**Amended by [ADR 0199](0199-labs-is-a-label-not-a-switch.md):** Research is a third lab feature, and
 the mark is a label rather than a gate — it no longer says a screen can be switched off. The decision
 below, about the Bar owning the step and the mark, stands.
 

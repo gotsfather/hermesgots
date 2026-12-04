@@ -1,5 +1,5 @@
 /**
- * The two lab switches live in Developer Settings (ADR 0198): GenUI, whose value is the bot's host
+ * The two lab switches live in Developer Settings (ADR 0199): GenUI, whose value is the bot's host
  * record, and Meetings, whose value is this device's own key — each wearing the Labs mark, which is
  * a label for a feature still being built rather than a switch that turns one off. The Labs page is
  * gone, so its address lands on the settings menu like any section this build no longer has.

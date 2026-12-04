@@ -389,7 +389,7 @@ test("the sidebar's Canvas row is drawn whatever a record still holds", async ()
 })
 
 test("the sidebar draws Canvas and Research with the pill whatever a record holds", async () => {
-  // ADR 0198: the master's off is gone and Canvas has no switch of its own, so neither key is read
+  // ADR 0199: the master's off is gone and Canvas has no switch of its own, so neither key is read
   // again. A device that stored both off still draws both lab rows, still wearing the pill.
   await seed()
   const stored = await db.settings.get("settings")

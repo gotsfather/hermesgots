@@ -409,7 +409,7 @@ export function ConversationList({
   const gates: Record<SidebarSwitch, boolean> = {
     meetings: meetings === true,
   }
-  // Canvas has no switch left anywhere (ADR 0198), so a row naming no switch is always drawn.
+  // Canvas has no switch left anywhere (ADR 0199), so a row naming no switch is always drawn.
   const open = (row: SidebarLayoutRow<Canvas>) => {
     const gate = row.switch === null || gates[row.switch]
     return (

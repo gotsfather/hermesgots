@@ -1756,7 +1756,7 @@ db.version(22).stores({ prompts: "id" })
  * `rambleBotId` is the bot Settings → Charm picked before the screen and the record took their true
  * names; v56 hands it to `takeBotId`, and the key goes so no later save carries it.
  * `labs` and `canvas` are the Labs master switch and Canvas's own switch: the mark is a label now
- * and Canvas runs always (ADR 0198), so a row that still says either says nothing.
+ * and Canvas runs always (ADR 0199), so a row that still says either says nothing.
  */
 const RETIRED_SETTINGS_KEYS = [
   "foldThinkingByDefault",
@@ -2205,7 +2205,7 @@ db.version(59).stores({ missionShares: "id, missionId" })
 db.version(60).stores({ missionShares: "id, missionId, expiresAt" })
 
 /**
- * v61: the Labs master switch and Canvas's own switch are retired (ADR 0198) — the mark is a label
+ * v61: the Labs master switch and Canvas's own switch are retired (ADR 0199) — the mark is a label
  * and Canvas runs always, so `labs` and `canvas` decide nothing. A dead key outlives the page it
  * belonged to, and a record another device pushes can still name it, so both leave the settings row
  * rather than sitting there waiting to be read again. No store moves.

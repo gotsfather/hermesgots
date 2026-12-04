@@ -1440,7 +1440,7 @@ export function useCanvases() {
  * The pinned canvases, for a screen that isn't Canvas — the sidebar, on every route. It reads the
  * store and asks for a read of the lists on every mount and again whenever a canvas changes, so the
  * pins paint from this device's copy and then from the bot's answer. Canvas has no switch anywhere
- * (ADR 0198), so nothing takes a pin away — not even a store that has already loaded, since a
+ * (ADR 0199), so nothing takes a pin away — not even a store that has already loaded, since a
  * device that opened with its bot unreachable must read a pin again once it is back.
  */
 export function usePinnedCanvases() {

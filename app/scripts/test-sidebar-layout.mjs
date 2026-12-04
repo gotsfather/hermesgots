@@ -241,7 +241,7 @@ test("a pin the record does not name lands after the pin before it", () => {
 test("the table reports the switch a row is drawn under, and Canvas has none", () => {
   // The table reports a row's switch rather than applying it — the file that draws a switched-off
   // row is `test-sidebar-edit.tsx`, over the sidebar itself. Here: Meetings names the one device
-  // switch this build has, and Canvas names none, since it runs always (ADR 0198).
+  // switch this build has, and Canvas names none, since it runs always (ADR 0199).
   const rows = sidebarRows([])
   assert.equal(
     rows.find((row) => row.id === "meetings").switch,

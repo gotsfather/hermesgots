@@ -1,6 +1,6 @@
 /**
  * Developer > the lab features' own switches: the two places a feature still being built is turned
- * on or off for this reader (ADR 0198). Each row wears the Labs mark, which names a feature the app
+ * on or off for this reader (ADR 0199). Each row wears the Labs mark, which names a feature the app
  * is still building and no longer gates one — Canvas has no switch left anywhere.
  */
 import { useLiveQuery } from "dexie-react-hooks"
