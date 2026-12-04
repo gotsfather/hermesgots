@@ -28,7 +28,7 @@ import type { Attachment, Message, ProgressReminder, ToolEvent } from "@/lib/db"
 import { compactionOf } from "@/lib/compactions"
 import type { Compaction } from "@/lib/hermes"
 import type { FootLine } from "@/lib/thinking"
-import { describeActivity, formatCount, formatDuration, WAITING_FOR_APPROVAL } from "@/lib/format"
+import { formatCount, formatDuration, replyActivity } from "@/lib/format"
 import { NOT_SENT } from "@/lib/words"
 import { COLUMN, REPLY_EDGE, REPLY_INSET, REPLY_TEXT } from "@/lib/layout"
 import { drawnCell, mediaKind, type MediaCell } from "@/lib/media-kind"
@@ -742,12 +742,7 @@ export const MessageItem = memo(function MessageItem({
     waiting,
     runningCall: runningTool,
     thinks: rowSaysThinking,
-    activity:
-      message.status === "streaming"
-        ? awaitingApproval
-          ? WAITING_FOR_APPROVAL
-          : describeActivity(message)
-        : undefined,
+    activity: replyActivity(message),
     count: subagentCount,
     countShown: shown,
   })

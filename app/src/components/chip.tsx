@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { AriaRole, ReactNode } from "react"
 import { CheckIcon, PlusIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -30,21 +30,29 @@ export function Chip({
   )
 }
 
-/** The strip a row of `Chip`s lives in: sideways, never wrapped, no scrollbar. */
+/**
+ * The strip a row of `Chip`s lives in: sideways, never wrapped, no scrollbar. The cards New project
+ * picks from are the same strip, so it also takes the role that says what its children are — a
+ * `radiogroup` of faces rather than a `group` of filters — and a `className` whose bleed and grid
+ * classes win over the defaults through `cn`'s tailwind merge.
+ */
 export function ChipRow({
   label,
   children,
   className,
+  role = "group",
 }: {
   label: string
   children: ReactNode
   /** For a row that passes beneath something: the trailing padding is where the hidden chips go. */
   className?: string
+  /** What the row is to assistive tech: a group of filters, or the radiogroup a set of cards is. */
+  role?: AriaRole
 }) {
   return (
     <div
       className={cn("-mx-4 no-scrollbar flex gap-2 overflow-x-auto px-4", className)}
-      role="group"
+      role={role}
       aria-label={label}
     >
       {children}

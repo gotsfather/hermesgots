@@ -1,15 +1,16 @@
 /**
- * Both arrangements of a header. A chat's: the drawer control, then the bot's picture, then the
- * title with its status under it, all left; the actions stay on the right. A coding session's: the
- * caller's back control, then the title centred over its subtitle, with the muted mark beside the
- * actions instead of inside the text.
- * Centring itself is layout — a DOM without layout cannot measure it, so the browser sweep proves
- * it (ADR 0019) — and this asserts the arrangement: what is there, in what order. Nothing here
- * reads a class name, a Tailwind token or a computed style, so a restyle does not fail it.
+ * One arrangement of a header, read from the left: the drawer control (or the caller's way back),
+ * then the picture `head` names, then the title with its line under it, all left; the actions stay
+ * on the right. A bar given no `head` draws no picture at all.
+ * The picture's box and the row's measures are layout — a DOM without layout cannot measure them,
+ * so the browser sweep proves them (ADR 0019) — and this asserts the arrangement: what is there, in
+ * what order. Nothing here reads a class name, a Tailwind token or a computed style, so a restyle
+ * does not fail it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { Bot } from "@/components/bot"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { find, missing, mount } from "./component-kit.tsx"
 
@@ -31,7 +32,8 @@ test("a chat's header reads left: drawer, picture, title over its status, action
   await mount(
     <ChatHeader
       title="A title long enough to need cutting"
-      subtitle="Working"
+      line={{ words: "Working" }}
+      head={<Bot id="bubble" />}
       muted
       actions={options}
     />,
@@ -64,7 +66,7 @@ test("a chat's header reads left: drawer, picture, title over its status, action
 
 test("no picture beside a bot pane or before a chat has started", async () => {
   await mount(
-    <ChatHeader title="A thread's title" subtitle="3 replies" showBot={false} actions={options} />,
+    <ChatHeader title="A thread's title" line={{ words: "3 replies" }} actions={options} />,
     async () => {
       const row = rowParts()
       assert.equal(row.length, 3, "the row is the leading control, text, actions")
@@ -88,7 +90,7 @@ test("no picture beside a bot pane or before a chat has started", async () => {
 })
 
 test("an unstarted chat keeps the row's middle", async () => {
-  await mount(<ChatHeader title="" showBot={false} actions={options} />, async () => {
+  await mount(<ChatHeader title="" actions={options} />, async () => {
     const row = rowParts()
     assert.equal(row.length, 3, "the row still holds its parts without a title")
     assert.equal(row[1].textContent, "", "the middle of the row is empty")
@@ -99,30 +101,39 @@ test("an unstarted chat keeps the row's middle", async () => {
   })
 })
 
-test("a session's header has no picture and reads its title over its repositories", async () => {
+test("a session's bar reads left: back control, picture, title over its line, actions last", async () => {
   await mount(
     <ChatHeader
-      title="Give a session a centred header"
-      subtitle="Gots · hermesgots, gots-app +1"
-      centered
-      showBot={false}
+      title="Give a session a head"
+      line={{ words: "Gots · hermesgots, gots-app +1" }}
+      head={<Bot id="bubble" mood="sleepy" />}
+      muted
       leading={back}
       actions={options}
     />,
     async () => {
       const row = rowParts()
-      assert.equal(row.length, 3, "the row is the leading control, text, actions")
-      const [leading, text, actions] = row
+      assert.equal(row.length, 4, "the row is the leading control, picture, text, actions")
+      const [leading, picture, text, actions] = row
       assert.ok(
         leading.contains(find('[aria-label="Back to Code"]')),
         "the caller's back control leads the row",
       )
       assert.ok(!find('[aria-label="Open conversations"]'), "a session has no drawer to open")
-      assert.ok(!find('[role="img"]'), "a session's header draws no picture")
+      assert.ok(picture.contains(find('[role="img"]')), "the bot's picture comes second")
       assert.deepEqual(
         lines(text),
-        ["Give a session a centred header", "Gots · hermesgots, gots-app +1"],
-        "the title is the line over its subtitle",
+        ["Give a session a head", "Gots · hermesgots, gots-app +1"],
+        "the title is the line over its line",
+      )
+      assert.equal(
+        text.children[1]?.getAttribute("aria-label"),
+        "Muted",
+        "the muted mark sits in the middle, after the title block",
+      )
+      assert.ok(
+        !actions.querySelector('[aria-label="Muted"]'),
+        "and not among the actions, where it had a second home",
       )
       assert.ok(
         actions.contains(find('[aria-label="Chat options"]')),
@@ -132,36 +143,28 @@ test("a session's header has no picture and reads its title over its repositorie
   )
 })
 
-test("a muted centred header keeps the mark beside the actions", async () => {
+test("a bar given no head draws no picture, and still reads left", async () => {
   await mount(
     <ChatHeader
-      title="A session's title"
-      subtitle="2 files"
-      centered
-      muted
-      showBot={false}
+      title="A thread's title"
+      line={{ words: "3 replies" }}
       leading={back}
       actions={options}
     />,
     async () => {
       const row = rowParts()
+      assert.equal(row.length, 3, "the row is the leading control, text, actions")
       const [leading, text, actions] = row
-      assert.ok(leading.contains(find('[aria-label="Back to Code"]')), "the back control leads")
+      assert.ok(leading.contains(find('[aria-label="Back to Code"]')), "the way back still leads")
+      assert.ok(missing('[role="img"]'), "no head is no picture")
       assert.deepEqual(
         lines(text),
-        ["A session's title", "2 files"],
-        "the text block carries exactly its two lines, the mark is not one of them",
+        ["A thread's title", "3 replies"],
+        "the title is the line over its line",
       )
-      assert.ok(
-        !text.querySelector('[aria-label="Muted"]'),
-        "the mark does not sit inside the text block, pulling the title off centre",
-      )
-      const mark = actions.querySelector('[aria-label="Muted"]')
-      assert.ok(mark, "the muted mark is beside the actions, the row's last part")
-      assert.equal(actions.children[0], mark, "the mark comes before the options it sits beside")
       assert.ok(
         actions.contains(find('[aria-label="Chat options"]')),
-        "the actions are still the row's last part",
+        "the actions are the row's last part",
       )
     },
   )
@@ -169,7 +172,7 @@ test("a muted centred header keeps the mark beside the actions", async () => {
 
 test("a caller's way back leads the bar in the drawer's place, in either form", async () => {
   await mount(
-    <ChatHeader title="A chat" subtitle="Working" actions={options} leading={wayBack} />,
+    <ChatHeader title="A chat" line={{ words: "Working" }} actions={options} leading={wayBack} />,
     async () => {
       const row = rowParts()
       const leading = row[0]
@@ -198,21 +201,24 @@ test("a caller's way back leads the bar in the drawer's place, in either form", 
       )
     },
   )
-  await mount(<ChatHeader title="A chat" pinned actions={options} leading={wayBack} />, async () => {
-    const row = rowParts()
-    assert.ok(
-      row[0].contains(find('[aria-label="Back to Mainly"]')),
-      "the pinned bar leads with it in the same place",
-    )
-    assert.ok(
-      row.at(-1)!.contains(find('[aria-label="Chat options"]')),
-      "and the actions are still the row's last part",
-    )
-  })
+  await mount(
+    <ChatHeader title="A chat" pinned actions={options} leading={wayBack} />,
+    async () => {
+      const row = rowParts()
+      assert.ok(
+        row[0].contains(find('[aria-label="Back to Mainly"]')),
+        "the pinned bar leads with it in the same place",
+      )
+      assert.ok(
+        row.at(-1)!.contains(find('[aria-label="Chat options"]')),
+        "and the actions are still the row's last part",
+      )
+    },
+  )
 })
 
 test("a lab feature's bar draws its Labs badge beside the title", async () => {
-  await mount(<ChatHeader pinned heading showBot={false} title="Canvas" lab />, async () => {
+  await mount(<ChatHeader pinned heading title="Canvas" lab />, async () => {
     const title = find('[data-slot="header-title"]')
     assert.ok(title, "the bar draws its title")
     assert.match(
@@ -224,12 +230,9 @@ test("a lab feature's bar draws its Labs badge beside the title", async () => {
 })
 
 test("a bar that is no lab feature draws no badge", async () => {
-  await mount(<ChatHeader pinned heading showBot={false} title="Projects" />, async () => {
+  await mount(<ChatHeader pinned heading title="Projects" />, async () => {
     const title = find('[data-slot="header-title"]')
     assert.ok(title, "the bar draws its title")
-    assert.ok(
-      !/Labs/.test(title.textContent ?? ""),
-      "a plain feature's bar carries no Labs mark",
-    )
+    assert.ok(!/Labs/.test(title.textContent ?? ""), "a plain feature's bar carries no Labs mark")
   })
 })

@@ -30,6 +30,7 @@ component with its importers; `references/deviations.md` is what is currently of
 | Surface | Component | It shows |
 | --- | --- | --- |
 | A screen's top bar | `ChatHeader` (`pinned` form) | Every child screen: a chat, a room, a routine's run, a blank pane, a project, a canvas, a bot's list, a bot's routines. `pinned` for a screen that scrolls rows under it, floating (default) for a thread. ADR 0140 |
+| The `…` a bar trails beside its ring | `BarMenu` (`chat/bar-menu.tsx`) | A conversation's marks and the actions that end it: a chat's, and each other screen's as it moves. One order — what stands above, the marks, the destructive pair — with a separator only where two groups meet, 44px rows, and `variant="destructive"` on the pair. ADR 0196 |
 | A screen's column and its header | `Screen` (`settings-chrome`) | A settings-shaped screen: sticky header over one centred column of groups. Its title slot is for a page that is a row's detail |
 | A row in a list of things | `ItemRow` | Projects, Code, Meetings, Research, a bot's chats, the Canvas list. Icon disc, title, age, one status line, unread dot |
 | A row in a settings-shaped screen | `RowText` / `LinkRow` / `SwitchRow` / `ValueRow` | A value shows, the edit drills in (`settings-ux`). Never an input inside the row |
@@ -43,7 +44,7 @@ component with its importers; `references/deviations.md` is what is currently of
 | A quiet choice from a button | `Popup anchor` (menu) | The composer's `+`, a model field, a project pick. Never a sheet for a two-row pick |
 | A notice inside a screen or sheet | `Banner` | Above what it is about. Tone plus words; no icon where the room is tight |
 | The app talking about the thread | `SystemLine` | A room's system row, a progress reminder. Not for a reply's state |
-| What a reply is doing | `StatusLine` + `WorkRow` | Inside the thread, under the reply's work. Never in the header (ADR 0070, 0076) |
+| What a reply is doing | `StatusLine` + `WorkRow`, and the bar's `BarLineNode` | Inside the thread, under the reply's work; and in the bar's line under the title, the same words by the one rule the thread decided them with — away first, else the thread's word, else the bot's presence (ADR 0070, 0076, 0196) |
 | The result of the user's action | `tell` (`lib/tell`) | After a write: saved, failed, copied. `tell.error`, `.info`, `.success` or `.note` — never sonner directly, since a phone shows its own toast. Never for a state the screen already shows |
 | A list with nothing in it | *(none yet — `EmptyState` is the extraction)* | One icon disc, one sentence saying what would fill it, one action where the screen can make one. Three copies exist today; the fourth is the deviation |
 | A shape about to fill | `Skeleton` | A row, a card, an image cell while its read is out |

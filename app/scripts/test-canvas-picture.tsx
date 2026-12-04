@@ -72,7 +72,6 @@ const options = (
       markable={markable}
       onGrant={async () => true}
       onUpdate={onUpdate}
-      onDelete={async () => {}}
     />
   </MemoryRouter>
 )

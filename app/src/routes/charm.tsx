@@ -36,7 +36,7 @@ import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { usePluginFeature } from "@/lib/features"
-import { APPROVAL_WAITING, MONTHS } from "@/lib/format"
+import { MONTHS } from "@/lib/format"
 import {
   readTakeDay,
   readTakeHeader,
@@ -170,7 +170,6 @@ export function CharmPage() {
       <ChatHeader
         pinned
         heading
-        showBot={false}
         title="Charm"
         below={
           <div className="flex items-center gap-1">
@@ -535,9 +534,9 @@ const cardStatus: Record<TakeAct["kind"], (act: TakeAct) => string> = {
   mission: (act) => {
     if (act.mission) return "Research started"
     if (act.dismissed) return "Dismissed"
-    // The same wait the rest of the app names, in its compact form: a card has a line, not a
-    // sentence, and this is exactly the approval the thread would be waiting on.
-    return APPROVAL_WAITING
+    // A card has a line, not a sentence: the bar and the thread's foot share one wording for this
+    // wait, and this strip keeps the phrase it has always drawn.
+    return "Waiting for approval"
   },
   // A bot to-do's tap makes a session that does the work, and the card follows it: the host derives
   // one word on every read — working, waiting, done or stopped — and the card draws that word in

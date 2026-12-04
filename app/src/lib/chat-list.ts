@@ -454,8 +454,12 @@ const PIN_UNKNOWN_SUBTITLE = "The app's pins are still being read."
 /** The cap as the sentence names it — a line says "Five pins", not "5 pins". */
 const IN_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]
 
-/** The line a switch wears when the app holds its cap, saying what has to happen first. */
-const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most the app holds. Unpin one to make room.`
+/**
+ * The app's own sentence for a full book of pins, saying what has to happen first: the line the
+ * sheet's switch wears where it is offered, and the toast a press from a bar's `…` is answered with,
+ * since a bar holds no cap to read and learns of it only from the refused write (ADR 0196).
+ */
+export const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most the app holds. Unpin one to make room.`
 
 /** What the Edit sheet's Pin switch says: whether this row is pinned, whether it is drawn at all,
  * whether it may be turned, and the line under it. */
@@ -471,6 +475,28 @@ export interface PinSwitch {
   subtitle: string
 }
 
+/** What the mark on one row says without reading the app's book: whether a Pin is offered here,
+ * and whether it is on. The cap is the book's, not the row's — this is the half a bar can afford. */
+export interface PinMark {
+  /** Whether the mark belongs on the row: Main stands where it stands, and an archived row is drawn
+   * by the Archived pill alone, so neither is offered a pin no list could show. */
+  offered: boolean
+  checked: boolean
+}
+
+/**
+ * The mark a Pin row or switch can be offered on, read off the row alone — no book of pins, so a
+ * bar's `…` can ask it without mounting every room's row and its Host's log (ADR 0196). The sheet
+ * composes this with the cap through `pinSwitchOf`; the menu asks only this.
+ */
+export function pinMarkOf(
+  row: Pick<ChatRecord, "pinned" | "archived" | "main">,
+): PinMark {
+  const checked = Boolean(row.pinned)
+  if (row.main || row.archived) return { offered: false, checked }
+  return { offered: true, checked }
+}
+
 /**
  * The Pin switch on one row, read against the app's one book of pins: a pinned row is always
  * turnable — unpinning is what makes room — and an unpinned one is shut once the book holds
@@ -479,23 +505,19 @@ export interface PinSwitch {
  *
  * `rows` is `undefined` until the book's own reads have answered, and a switch read against a count
  * nobody has made would offer a pin the app has no room for: it is shut, saying what it waits on.
- * The archive rule is this function's too, so every surface that draws a switch is told the same
+ * The archive rule is `pinMarkOf`'s too, so every surface that draws a switch is told the same
  * thing about an archived row rather than testing the mark itself.
  */
 export function pinSwitchOf(
   row: Pick<ChatRecord, "pinned" | "archived" | "main">,
   rows: readonly ChatListRow[] | undefined,
 ): PinSwitch {
-  const checked = Boolean(row.pinned)
-  // A bot's Main stands where it stands (ADR 0182): it is the bot's one permanent conversation, so no sheet
-  // offers a pin it may not make. The archive rule is here for the same reason, beside it.
-  if (row.main) return { offered: false, checked, disabled: true, subtitle: PIN_SUBTITLE }
-  if (row.archived) return { offered: false, checked, disabled: true, subtitle: PIN_SUBTITLE }
-  if (!rows) return { offered: true, checked, disabled: true, subtitle: PIN_UNKNOWN_SUBTITLE }
-  const full = !checked && pinsOf(rows).length >= PIN_LIMIT
+  const mark = pinMarkOf(row)
+  if (!mark.offered) return { ...mark, disabled: true, subtitle: PIN_SUBTITLE }
+  if (!rows) return { ...mark, disabled: true, subtitle: PIN_UNKNOWN_SUBTITLE }
+  const full = !mark.checked && pinsOf(rows).length >= PIN_LIMIT
   return {
-    offered: true,
-    checked,
+    ...mark,
     disabled: full,
     subtitle: full ? PIN_FULL_SUBTITLE : PIN_SUBTITLE,
   }

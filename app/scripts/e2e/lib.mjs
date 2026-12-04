@@ -352,7 +352,9 @@ export async function addBot(page, { name, messages, hour = 3_600_000 }) {
       // One chat of its own, holding these rows: a bot's chats are its own, made when one is spoken
       // in (G1) — nothing makes a Main for it.
       const chat =
-        messages.length > 0 ? await createConversation(profile.id, { title: `${name}'s chat` }) : null
+        messages.length > 0
+          ? await createConversation(profile.id, { title: `${name}'s chat` })
+          : null
       if (chat) {
         const now = Date.now()
         await db.messages.bulkPut(
@@ -394,7 +396,8 @@ export async function openChatNext({ page, seed }, { id, title }) {
 }
 
 /** The chat `openChatNext` opened: its own pane, never the bot's Main drawn beside it. */
-export const chatPane = (page) => page.locator('[data-chat-next][data-pane]:not([data-pane="main"])').last()
+export const chatPane = (page) =>
+  page.locator('[data-chat-next][data-pane]:not([data-pane="main"])').last()
 
 /** The button a question offers for `choice`. Anchored at the start of the label, which a
  * recommended first choice carries the badge after, so one label's start never matches inside
@@ -604,6 +607,20 @@ export const centreOf = (page, selector) =>
   }, selector)
 
 /**
+ * One element's box, in the page's own px: its edges and its size, or nothing where the selector
+ * reaches none — so a caller asserts a box it expects and reads `null` for one that may not be
+ * drawn (a pane, a row) without hand-rolling `getBoundingClientRect` around the page again. Every
+ * edge claim in a flow reads a box through this, so two of them cannot measure differently.
+ */
+export const boxOf = (page, selector) =>
+  page.evaluate((sel) => {
+    const node = document.querySelector(sel)
+    if (!node) return null
+    const { x, y, width, height } = node.getBoundingClientRect()
+    return { left: x, top: y, width, height, right: x + width, bottom: y + height }
+  }, selector)
+
+/**
  * How far a row's mark — the picture a row draws for its bot — sits from the row's own centre line,
  * in the page's px: 0 when it hangs on the line. Strict, so a row or a mark the selectors cannot
  * reach fails here rather than measuring nothing and reading as centred.
@@ -781,11 +798,11 @@ function helpers(page) {
           // broke it on, which a transcript's own calls may not answer.
           const held = thinkingOf(turn)
           const calls = new Set(
-            turn.parts.flatMap((part) => (part.kind === "tools" ? part.calls.map((call) => call.id) : [])),
+            turn.parts.flatMap((part) =>
+              part.kind === "tools" ? part.calls.map((call) => call.id) : [],
+            ),
           )
-          const runs = held.length
-            ? runsWithSpans(held, kept)
-            : (anchoredKept(kept, calls) ?? [])
+          const runs = held.length ? runsWithSpans(held, kept) : (anchoredKept(kept, calls) ?? [])
           return {
             status: turn.failed ? "error" : record?.live || !turn.done ? "streaming" : "done",
             length: words.join("\n\n").length,
@@ -1081,40 +1098,34 @@ export async function readHeader(row) {
   return boxes
 }
 
-/** A box's horizontal centre — strict, so a missing box fails rather than comparing zero. */
-const centre = (box) => box.x + box.width / 2
-
 /**
- * The set every room of a centred header gets, under `look`: its line drawn, the header's margins
- * kept on both sides, the title inside the room the controls leave and on that room's and the
- * row's centres, the line on the title's, and the actions ending on the row's right edge. One set
- * for both flows and every width they measure, so the gates cannot drift apart between them.
+ * The set every room of a left-aligned header gets, under `look`: its line drawn where the screen
+ * has one, the header's margins kept on both sides, the title starting at the left of the room the
+ * controls leave and staying inside that room's right edge, the line starting where the title does,
+ * and the actions ending on the row's right edge. One set for every width the flow measures, so a
+ * width cannot drift apart from the next.
  */
-export const centred = (boxes, look, { line = true } = {}) => {
+export const leftAligned = (boxes, look, { line = true } = {}) => {
   // A bot's thread carries its name alone: the line under Main's is the bot's thread count, and a
-  // project session's is its repos, so a header without one is asked to be centred as it is drawn.
+  // project session's is its repos, so a header without one is asked to read left as it is drawn.
   if (line) assert.ok(boxes.line, `the header draws its line (${look})`)
   assert.ok(
     boxes.marginLeft >= 8 && boxes.marginRight >= 8,
     `the header keeps its margins on both sides at ${look} (${Math.round(boxes.marginLeft)}px left, ${Math.round(boxes.marginRight)}px right)`,
   )
   assert.ok(
-    boxes.title.x >= boxes.middle.x - 2 && boxes.title.right <= boxes.middle.right + 2,
-    `the title stays in the room the controls leave at ${look}`,
+    Math.abs(boxes.title.x - boxes.middle.x) <= 2,
+    `the title starts at the left of the room the controls leave at ${look} (${Math.round(boxes.title.x)} against ${Math.round(boxes.middle.x)})`,
   )
   assert.ok(
-    Math.abs(centre(boxes.title) - centre(boxes.middle)) <= 2,
-    `the title is centred in that room at ${look}`,
+    boxes.title.right <= boxes.middle.right + 2,
+    `the title stays inside the room the controls leave at ${look}`,
   )
   if (line)
     assert.ok(
-      Math.abs(centre(boxes.line) - centre(boxes.title)) <= 2,
-      `the line is centred under the title at ${look}`,
+      Math.abs(boxes.line.x - boxes.title.x) <= 2,
+      `the line starts where the title does at ${look} (${Math.round(boxes.line.x)} against ${Math.round(boxes.title.x)})`,
     )
-  assert.ok(
-    Math.abs(centre(boxes.title) - centre(boxes.row)) <= 2,
-    `the title is centred on the row at ${look} (${Math.round(centre(boxes.title))} against ${Math.round(centre(boxes.row))})`,
-  )
   assert.ok(
     Math.abs(boxes.actions.right - boxes.row.right) <= 2,
     `the actions end on the row's right edge at ${look} (${Math.round(boxes.actions.right)} against ${Math.round(boxes.row.right)})`,

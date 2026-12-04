@@ -149,6 +149,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   // The row is the Host's own record — a write's answer or the projection — so it is read first: a
   // rename the user just made is on the row before the room's next read names it (ADR 0123).
   const name = chat?.title || live.name || "Room"
+  const membersLine = chat?.room ? roomMembersLine({ ...chat.room, members: live.members }) : ""
   // The press the room's name answers opens the one Edit sheet: its name and its disband through the
   // Host, its pin and its archive as the reader's own marks, carried to it as a record of their own
   // (ADR 0157). The bar carries no menu of its own and no context ring either, since a room runs no
@@ -160,10 +161,14 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
       <ChatHeader
         title={<ChatTitlePress title={name} open={settingsOpen} />}
         onTitlePress={() => setSettingsOpen(true)}
-        subtitle={chat?.room ? roomMembersLine({ ...chat.room, members: live.members }) : undefined}
-        botId={answerer?.botId}
-        // The bot's list beside this room already names the bot with its face.
-        showBot={!lead.besideList}
+        line={membersLine ? { words: membersLine } : undefined}
+        // The bot's list beside this room already names the bot with its face; with no answerer
+        // read yet, the picture stays the app's default face, as `Bot`'s own fallback had it.
+        head={
+          lead.besideList ? undefined : (
+            <Bot id={answerer?.botId} animate className="size-10" />
+          )
+        }
         leading={lead.leading}
       />
       <MessageScrollerProvider autoScroll defaultScrollPosition="end">

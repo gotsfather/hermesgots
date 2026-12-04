@@ -327,8 +327,9 @@ export type ReplyFacts = {
 
 /**
  * A reply's own facts, as the app reads them off its row: whether a prompt holds it, whether a call
- * still runs, whether a thought row above says thinking, and the activity its words come from. The
- * activity is handed in because `format.ts` owns it and this rule reaches nothing.
+ * still runs, whether a thought row above says thinking, and the activity its words come from — which
+ * the caller words, since `format.ts` owns them and this rule reaches nothing. Absent where the turn
+ * is no longer working, which no line reads.
  */
 export function replyFacts(
   message: {
@@ -341,7 +342,7 @@ export function replyFacts(
     content: string
     statusText?: string
   },
-  activity: string,
+  activity?: string,
 ): ReplyFacts {
   return {
     status: message.status,

@@ -46,6 +46,10 @@ export function BotCard({
   dimmed?: boolean
 }) {
   const ref = useRef<HTMLButtonElement>(null)
+  // A card among a set of them (a strip New project picks from) is a radio: one of N says which is
+  // chosen with `aria-checked`, where a lone toggle says it with `aria-pressed`. An element may not
+  // say both, so the caller's role decides the one attribute it answers.
+  const oneOfMany = props.role === "radio"
 
   // Keep the selected bot visible in a scrolled strip.
   useEffect(() => {
@@ -56,7 +60,8 @@ export function BotCard({
     <button
       ref={ref}
       type="button"
-      aria-pressed={icon ? undefined : selected}
+      aria-pressed={oneOfMany || icon ? undefined : selected}
+      aria-checked={oneOfMany ? selected : undefined}
       className={cn(
         "relative flex w-19 shrink-0 flex-col items-center gap-1 rounded-2xl bg-card px-1.5 pt-2 pb-1.5 text-card-foreground ring-1 ring-foreground/10 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
         selected && "bg-primary/10 ring-2 ring-primary hover:bg-primary/15",

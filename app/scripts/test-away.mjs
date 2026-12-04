@@ -29,7 +29,7 @@ test("the header says nothing while the host answers", () => {
 })
 
 test("a device with a network names the host, one without names itself", () => {
-  assert.equal(awayLine(true, true), "This host isn't answering")
+  assert.equal(awayLine(true, true), "Host unreachable")
   assert.equal(awayLine(true, false), "You're offline")
 })
 

@@ -55,13 +55,18 @@ export async function beginSession(
   })
 }
 
-/** The time, moved on each minute, for "5 min ago" labels. */
-export function useNow() {
+/**
+ * The time, moved on each minute, for "5 min ago" labels. `enabled` is where a screen reads it only
+ * for one of its surfaces — a session's bar has no presence to date — so the timer is not mounted
+ * at all where nothing draws the clock.
+ */
+export function useNow(enabled = true) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
+    if (!enabled) return
     const timer = window.setInterval(() => setNow(Date.now()), 60_000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [enabled])
   return now
 }
 

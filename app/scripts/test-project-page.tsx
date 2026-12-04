@@ -1,0 +1,594 @@
+/**
+ * Project Details' bar, its strip, its menu and its first panel (G5, G7, G8): the header draws the
+ * project's description and its archived line and no repository chips, the title block — the title
+ * and the line under it — is the press that opens "Edit project", the strip runs Sessions, Library
+ * and Pull requests, opening on Sessions, and that panel lists this project's own sessions as Code
+ * does. Edit has left the "…" menu; Usage leads it, then AFK, Pin, Archive and Delete, and the Usage
+ * row opens the project's usage as a sheet.
+ *
+ * Mounted at the route over a seeded device and a faked host, because the claim is the page's own
+ * wiring. A sheet's content lives in a portal, so a sheet is read off `document`. Geometry — the
+ * block's 44px — is the sweep's; a DOM without layout measures nothing.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { act } from "react"
+import { createRoot } from "react-dom/client"
+
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router"
+
+import { ProjectPage } from "@/routes/project"
+import { db, type Conversation, type Profile } from "@/lib/db"
+import type { HermesProject } from "@/lib/hermes"
+import { markRead } from "@/lib/read-marks"
+
+import {
+  absent,
+  botProfile,
+  carries,
+  click,
+  find,
+  findAll,
+  findText,
+  labelled,
+  missing,
+  mount,
+  Path,
+  path,
+  projectHost,
+  seedSettings,
+  text,
+  until,
+  wordsOf,
+} from "./component-kit.tsx"
+
+const PROJECT_ID = "p_page"
+const REPO = "mock-user/maze"
+
+function project(patch: Partial<HermesProject> = {}): HermesProject {
+  return {
+    id: PROJECT_ID,
+    name: "Maze",
+    description: "A maze to solve",
+    createdAt: 1,
+    status: "ready",
+    archived: false,
+    folders: [
+      { path: `/hermes/projects/${PROJECT_ID}/maze`, label: "maze", git: true, repo: REPO },
+    ],
+    ...patch,
+  }
+}
+
+/**
+ * The page over its own connection: a bot whose name is the case's, so the plugin's answer and the
+ * projects list a case's host gave are never the ones the case before it left remembered. A session
+ * is seeded too, since a project's page reads them as it opens.
+ */
+async function standUp(name: string, patch: Partial<HermesProject> = {}) {
+  const bot = botProfile(`project-page-${name}`, { id: `bot-page-${name}`, name: "Page bot" })
+  await seedSettings({ developer: true, activeProfileId: bot.id })
+  await db.profiles.clear()
+  await db.profiles.put(bot)
+  await db.conversations.clear()
+  await db.conversations.bulkPut([
+    {
+      id: `s-${name}`,
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "A session in the project",
+      hermesSessionId: `s-${name}-hermes`,
+      createdAt: 10,
+      updatedAt: 20,
+      changedAt: 20,
+    },
+  ])
+  projectHost({ host: `project-page-${name}`, projects: [project(patch)], features: ["afk"] })
+  return bot
+}
+
+/**
+ * The page over its own connection, with a way to the project whose id is `to` beside it: the list
+ * beside a project moves from one to another at one address, without the route itself leaving.
+ */
+const at = (bot: Profile, to?: string) => (
+  <MemoryRouter initialEntries={[`/projects/${bot.id}/${PROJECT_ID}`]}>
+    <Path />
+    {to && <Link to={`/projects/${bot.id}/${to}`}>Open {to}</Link>}
+    <Routes>
+      <Route path="/projects/:profileId/:projectId" element={<ProjectPage />} />
+      <Route path="/projects" element={<p>the projects list</p>} />
+      <Route path="/c/:id" element={<LandedChat />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/** The page opened from the list, which hands it the project it already read. */
+const handedOver = (bot: Profile) => (
+  <MemoryRouter
+    initialEntries={[
+      { pathname: `/projects/${bot.id}/${PROJECT_ID}`, state: { project: project() } },
+    ]}
+  >
+    <Path />
+    <Routes>
+      <Route path="/projects/:profileId/:projectId" element={<ProjectPage />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/**
+ * The chat a row opens, as the address says it: the session it names, and whether the state Code
+ * hands a session's link came with the press.
+ */
+const LandedChat = () => {
+  const { pathname, state } = useLocation()
+  const code = (state as { code?: boolean } | null)?.code === true
+  return <p data-landed={code ? "code" : "plain"}>{pathname}</p>
+}
+
+/** A session on a project, seeded with its own clock: a started one is what the list draws. */
+const sessionRow = ({
+  id,
+  profileId,
+  projectId,
+  title,
+  hermesSessionId,
+  createdAt,
+  updatedAt,
+}: Pick<
+  Conversation,
+  "id" | "profileId" | "projectId" | "title" | "hermesSessionId" | "createdAt" | "updatedAt"
+>): Conversation => ({
+  id,
+  profileId,
+  projectId,
+  title,
+  hermesSessionId,
+  createdAt,
+  updatedAt,
+  changedAt: updatedAt,
+})
+
+const sheet = () => find('[role="dialog"]')
+const sheetTitle = () => wordsOf(find('[role="dialog"] h2'))
+const titlePress = () => find("[data-chat-settings-open]")
+const menuRows = () => findAll('[role="menuitem"]').map(wordsOf)
+const optionsButton = () => labelled("button", "Project options")
+const strip = () => findAll('[data-slot="tabs-trigger"]')
+const stripWords = () => strip().map(wordsOf)
+const activeTab = () => strip().find((one) => one.getAttribute("aria-selected") === "true") ?? null
+/** The totals a project's usage sheet draws: each stat's label and its number, as the row's pair. */
+const totals = () =>
+  [...(find('[role="dialog"] dl')?.children ?? [])].map((row) => [...row.children].map(wordsOf))
+
+test("the header draws the description and the archived line, and no repository chip", async () => {
+  const bot = await standUp("chips", { archived: true })
+
+  await mount(at(bot), async () => {
+    await until(() => text().includes("A maze to solve"), "the project's description")
+
+    assert.ok(text().includes("Archived"), "the archived line still stands")
+    const line = wordsOf(find('[data-slot="header-line"]'))
+    assert.ok(line.includes("Page bot"), "the line names the bot")
+    assert.ok(line.includes(REPO), "and the repository")
+
+    // A chip is the list item `RepoChips` draws, its words the repository's name. A span reading the
+    // same name is the line above, which is why the claim is about the chip and not the words.
+    const chips = findAll("li").filter((one) => wordsOf(one) === REPO)
+    assert.equal(chips.length, 0, "no repository chip is drawn")
+  })
+})
+
+test("pressing the title opens Edit project", async () => {
+  const bot = await standUp("title")
+
+  await mount(at(bot), async () => {
+    await until(() => Boolean(titlePress()), "the header's title as a press")
+    await click(titlePress())
+    await until(() => Boolean(sheet()), "the Edit project sheet, from the title")
+    assert.equal(sheetTitle(), "Edit project", "the sheet names what it edits")
+  })
+})
+
+test("pressing the line under the title opens it too", async () => {
+  const bot = await standUp("line")
+
+  await mount(at(bot), async () => {
+    await until(() => Boolean(find('[data-slot="header-line"]')), "the line under the title")
+    await click(find('[data-slot="header-line"]'))
+    await until(() => Boolean(sheet()), "the Edit project sheet, from the line")
+    assert.equal(sheetTitle(), "Edit project", "one block, one press, either line")
+  })
+})
+
+test("the back control leaves for the projects list and opens nothing", async () => {
+  const bot = await standUp("back")
+
+  await mount(at(bot), async () => {
+    await until(() => Boolean(labelled("button", "Back to Projects")), "the back control")
+    const back = labelled("button", "Back to Projects")
+    assert.ok(
+      !find('[data-slot="header-middle"]')?.contains(back),
+      "the back control is no part of the title's press",
+    )
+
+    await click(back)
+    await until(() => path() === "/projects", "the projects list")
+    absent('[role="dialog"]', "the press opened no sheet")
+  })
+})
+
+test("the strip runs Sessions, Library and Pull requests, and a project opens on Sessions", async () => {
+  const bot = await standUp("strip")
+  // A project with no sessions yet, so the panel the strip opens on says what it has.
+  await db.conversations.clear()
+
+  await mount(at(bot), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+
+    assert.deepEqual(
+      stripWords(),
+      ["Sessions", "Library", "Pull requests"],
+      "three tabs, in that order",
+    )
+    assert.equal(wordsOf(activeTab()), "Sessions", "a fresh project opens on its sessions")
+    assert.ok(!stripWords().includes("Usage"), "Usage has left the strip for the menu")
+    assert.ok(
+      text().includes("No sessions yet."),
+      "and the panel drawn is the sessions one, saying what it has",
+    )
+  })
+})
+
+test("the strip keeps no gutter of its own, and every panel carries its own", async () => {
+  const bot = await standUp("gutters")
+
+  await mount(at(bot), async () => {
+    await until(() => Boolean(find('[data-slot="tabs"]')), "the tab strip")
+
+    const column = find('[data-slot="tabs"]')
+    assert.ok(
+      !/(^|\s)(p|px|pl|pr)-/.test(column?.getAttribute("class") ?? ""),
+      "the strip carries no gutter of its own, so its hairline spans the reading column",
+    )
+
+    assert.ok(
+      carries(find('[data-slot="tabs-content"]'), "px-4"),
+      "the Sessions panel carries the gutter its rows stand inside",
+    )
+
+    await click(strip()[1])
+    await until(() => text().includes("No files yet."), "the Library panel")
+    const library = find('[data-slot="tabs-content"]')
+    assert.ok(
+      [...(library?.querySelectorAll("*") ?? [])].some((one) => carries(one, "px-3")),
+      "the Library panel keeps the gutter its own tree draws",
+    )
+
+    await click(strip()[2])
+    await until(() => text().includes("No pull requests yet."), "the Pull requests panel")
+    assert.ok(
+      carries(find('[data-slot="tabs-content"]'), "px-4"),
+      "the Pull requests panel carries the gutter its rows stand inside",
+    )
+  })
+})
+
+test("a project opens on Sessions and lists its own sessions as Code does", async () => {
+  const bot = await standUp("rows")
+  await db.conversations.clear()
+  await db.conversations.bulkPut([
+    sessionRow({
+      id: "s-rows-wait",
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "The one that waits",
+      hermesSessionId: "h-rows-wait",
+      createdAt: 10,
+      updatedAt: 20,
+    }),
+    sessionRow({
+      id: "s-rows-read",
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "The one read here",
+      hermesSessionId: "h-rows-read",
+      createdAt: 30,
+      updatedAt: 40,
+    }),
+    sessionRow({
+      id: "s-rows-other",
+      profileId: bot.id,
+      projectId: "p_other",
+      title: "Another project's",
+      hermesSessionId: "h-rows-other",
+      createdAt: 10,
+      updatedAt: 20,
+    }),
+  ])
+  markRead("s-rows-read", 25)
+  // The first waits on a plan, as the host's own `runs/live` says.
+  projectHost({
+    host: "project-page-rows",
+    projects: [project()],
+    features: ["afk"],
+    waiting: { "h-rows-wait": { kind: "plan" } },
+  })
+
+  const rows = () => findAll('[data-slot="session-rows"] li')
+  const rowSaying = (words: string) => rows().find((one) => wordsOf(one).includes(words)) ?? null
+
+  await mount(at(bot), async () => {
+    await until(() => rows().length === 2, "this project's two sessions")
+    const listed = rows().map(wordsOf)
+    assert.ok(
+      listed.some((one) => one.includes("The one that waits")),
+      "the waiting session is listed",
+    )
+    assert.ok(
+      listed.some((one) => one.includes("The one read here")),
+      "and so is the idle one",
+    )
+    assert.ok(
+      !listed.some((one) => one.includes("Another project's")),
+      "another project's session is not",
+    )
+
+    assert.equal(
+      rowSaying("The one that waits")?.querySelector("a")?.getAttribute("href"),
+      "/c/s-rows-wait",
+      "the waiting row opens its own chat",
+    )
+    assert.equal(
+      rowSaying("The one read here")?.querySelector("a")?.getAttribute("href"),
+      "/c/s-rows-read",
+      "and the idle row its own",
+    )
+
+    await until(
+      () =>
+        Boolean(rowSaying("The one that waits")?.textContent?.includes("Plan ready for review")),
+      "the wait's word on its row",
+    )
+    assert.ok(
+      !rowSaying("The one read here")?.textContent?.includes("Plan ready for review"),
+      "a row that waits on nothing says no reason",
+    )
+
+    assert.ok(
+      Boolean(rowSaying("The one read here")?.querySelector("[data-unread]")),
+      "activity since the mark dots the row",
+    )
+    assert.ok(
+      !rowSaying("The one that waits")?.querySelector("[data-unread]"),
+      "a row no read point reaches wears no dot",
+    )
+  })
+
+  for (const id of ["s-rows-wait", "s-rows-read"]) {
+    await mount(at(bot), async () => {
+      const link = () => find(`[data-slot="session-rows"] a[href="/c/${id}"]`)
+      await until(() => Boolean(link()), `the row that opens ${id}`)
+      await click(link())
+      await until(() => path() === `/c/${id}`, `the chat of ${id}`)
+      assert.equal(
+        find("[data-landed]")?.getAttribute("data-landed"),
+        "code",
+        "the chat opened with Code's state",
+      )
+    })
+  }
+})
+
+test("a project opened after another opens on Sessions, with the last one's sheet shut", async () => {
+  const bot = await standUp("identity")
+  const beta = "p_identity_beta"
+  // Beta's own session, and Beta beside the project the page first stands on.
+  await db.conversations.put(
+    sessionRow({
+      id: "s-identity-beta",
+      profileId: bot.id,
+      projectId: beta,
+      title: "Beta's own session",
+      hermesSessionId: "h-identity-beta",
+      createdAt: 10,
+      updatedAt: 20,
+    }),
+  )
+  projectHost({
+    host: "project-page-identity",
+    projects: [project(), project({ id: beta, name: "Beta" })],
+    features: ["afk"],
+  })
+
+  await mount(at(bot, beta), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+    await click(strip()[2])
+    await until(
+      () => wordsOf(activeTab()) === "Pull requests",
+      "Pull requests open on the first project",
+    )
+
+    // A sheet open over the first project, so the next one has one to inherit.
+    await click(optionsButton())
+    await until(() => menuRows().includes("Usage"), "the menu")
+    await click(findText('[role="menuitem"]', "Usage"))
+    await until(() => Boolean(sheet()), "the Usage sheet on the first project")
+
+    await click(findText("a", `Open ${beta}`))
+    await until(() => path() === `/projects/${bot.id}/${beta}`, "the next project's address")
+    assert.equal(wordsOf(activeTab()), "Sessions", "the next project opens on its sessions")
+    await until(() => missing('[role="dialog"]'), "the last project's sheet shut with it", 3_000)
+    await until(() => text().includes("Beta's own session"), "and the next project's own row")
+  })
+})
+
+test("a project whose bot has left the device draws no other bot's sessions", async () => {
+  const bot = await standUp("orphan")
+  // Another bot, with a session in the same project's id: the page has no server of its own to read,
+  // and every server's sessions would answer for it.
+  const other = botProfile("project-page-orphan-other", {
+    id: "bot-orphan-other",
+    name: "Other bot",
+  })
+  await db.profiles.put(other)
+  await db.conversations.put(
+    sessionRow({
+      id: "s-orphan-other",
+      profileId: other.id,
+      projectId: PROJECT_ID,
+      title: "Another bot's session",
+      hermesSessionId: "h-orphan-other",
+      createdAt: 10,
+      updatedAt: 20,
+    }),
+  )
+  await db.profiles.delete(bot.id)
+
+  await mount(at(bot), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+    const panel = () => find('[data-slot="tabs-content"]')?.textContent ?? ""
+    await until(
+      () => panel().includes("No sessions yet.") || panel().includes("Another bot's session"),
+      "the panel's read",
+    )
+    assert.ok(!panel().includes("Another bot's session"), "another bot's session is not drawn here")
+    assert.ok(panel().includes("No sessions yet."), "the panel says the project has none")
+  })
+})
+
+test("the panel never says it has no sessions while its own are being read", async () => {
+  const bot = await standUp("flash")
+  // The list hands the project over, so the strip is drawn before the sessions read answers — the
+  // paint the reader would see an empty line in. Every committed state is read as it lands.
+  const said: string[] = []
+  const watch = new MutationObserver(() => {
+    const words = document.body.textContent ?? ""
+    if (words.includes("No sessions yet.")) said.push(words.slice(-120))
+  })
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+  try {
+    await mount(handedOver(bot), async () => {
+      await until(
+        () => findAll('[data-slot="session-rows"] li').length === 1,
+        "the project's session",
+      )
+    })
+  } finally {
+    watch.disconnect()
+  }
+  assert.deepEqual(
+    said,
+    [],
+    `the panel said it had no sessions ${said.length} time(s) before its read`,
+  )
+})
+
+test("the panel leads with what the reader pinned, as Code does", async () => {
+  const bot = await standUp("pinned")
+  // The pinned one moved last at 20; the unpinned one at 40, so last activity alone would lead it.
+  await db.conversations.update(`s-pinned`, { pinned: true })
+  await db.conversations.put(
+    sessionRow({
+      id: "s-pinned-newer",
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "The newer session",
+      hermesSessionId: "h-pinned-newer",
+      createdAt: 30,
+      updatedAt: 40,
+    }),
+  )
+
+  await mount(at(bot), async () => {
+    await until(() => findAll('[data-slot="session-rows"] li').length === 2, "both sessions")
+    const first = wordsOf(findAll('[data-slot="session-rows"] li')[0])
+    assert.ok(first.includes("A session in the project"), "the pinned session leads")
+  })
+})
+
+test("a project whose bot is missing says it has no sessions rather than drawing nothing", async () => {
+  const bot = await standUp("gone")
+  // The bot's row is gone — its account was signed out, say — while the sessions it held here are
+  // not.
+  await db.profiles.clear()
+
+  await mount(at(bot), async () => {
+    await until(() => strip().length > 0, "the tab strip")
+    await until(() => text().includes("No sessions yet."), "the panel saying what it has")
+    assert.ok(
+      text().includes("No sessions yet."),
+      "the sessions panel says it has none, as the list drawn from the rows says",
+    )
+  })
+})
+
+test("the menu holds Usage, Edit, AFK, Pin, Archive and Delete", async () => {
+  const bot = await standUp("menu")
+
+  await mount(at(bot), async () => {
+    await until(() => Boolean(optionsButton()), "the project's options")
+    await click(optionsButton())
+    await until(() => menuRows().length > 0, "the menu open")
+
+    const rows = menuRows()
+    assert.deepEqual(
+      rows,
+      ["Usage", "Edit", "AFK", "Pin", "Archive", "Delete"],
+      "what the menu holds, in its order",
+    )
+  })
+})
+
+test("the menu's Usage opens a sheet of the project's totals, and closes back", async () => {
+  const bot = await standUp("usage")
+  // The host's own answer to `GET projects/{id}/usage`, so the sheet draws a project's numbers
+  // rather than the zeroes an unanswered read falls back to.
+  const asked = projectHost({
+    host: "project-page-usage",
+    projects: [project()],
+    features: ["afk"],
+    usage: {
+      sessions: 3,
+      input_tokens: 3000,
+      output_tokens: 1200,
+      cache_read_tokens: 4800,
+      cache_write_tokens: 1000,
+      cost_usd: 0.42,
+      threads: [],
+    },
+  })
+  const usageReads = () => asked.filter((call) => call.path.endsWith("/usage")).length
+
+  await mount(at(bot), async () => {
+    await until(() => Boolean(optionsButton()), "the project's options")
+    absent('[role="dialog"]', "Usage is not drawn until it is asked for")
+
+    await click(optionsButton())
+    await until(() => menuRows().includes("Usage"), "Usage in the menu")
+    await click(findText('[role="menuitem"]', "Usage"))
+    await until(() => Boolean(sheet()), "the Usage sheet")
+
+    assert.equal(sheetTitle(), "Usage", "the sheet names the read")
+    assert.ok(wordsOf(sheet()).includes("This project"), "and draws the project's own")
+    assert.deepEqual(
+      totals().slice(0, 2),
+      [
+        ["Sessions", "3"],
+        ["Tokens", "10k"],
+      ],
+      "the totals are the host's answer, drawn in the view's own stats",
+    )
+
+    await click(labelled("button", "Close"))
+    await until(() => missing('[role="dialog"]'), "the sheet closed back to the page")
+
+    // Mounted only while open: a second open reads the host again rather than the last answer.
+    await click(optionsButton())
+    await until(() => menuRows().includes("Usage"), "the menu again")
+    await click(findText('[role="menuitem"]', "Usage"))
+    await until(() => Boolean(sheet()), "the Usage sheet again")
+    assert.equal(usageReads(), 2, "each open asks the host afresh")
+  })
+})

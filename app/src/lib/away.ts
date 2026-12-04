@@ -9,6 +9,12 @@
 
 export const AWAY_SEND_MS = 4_000
 
+/** What the line says while the host cannot be reached and this device has a network. */
+export const HOST_UNREACHABLE = "Host unreachable"
+
+/** What the line says while the host cannot be reached because this device has no network. */
+export const OFFLINE = "You're offline"
+
 /**
  * What the chat's header says while the host cannot be reached, in place of the line it usually
  * carries; nothing while it can. A device with no network at all is told so, since waiting on the
@@ -16,7 +22,7 @@ export const AWAY_SEND_MS = 4_000
  */
 export function awayLine(away: boolean, online: boolean): string | undefined {
   if (!away) return undefined
-  return online ? "This host isn't answering" : "You're offline"
+  return online ? HOST_UNREACHABLE : OFFLINE
 }
 
 /**

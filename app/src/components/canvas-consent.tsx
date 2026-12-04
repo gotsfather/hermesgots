@@ -1,9 +1,9 @@
 /**
  * A canvas's own record and its tools (ADR 0114, issue #933): the options the canvas's header opens —
- * the canvas's name, whether it is pinned to the sidebar, whether it is archived out of the list, and
- * the one way to delete it; and, under them, the reader's answers about the tools this version
- * declared. Every change but a tool's is the canvas's record on the host, so the same page is named,
- * pinned and archived the same way on every device; nothing here is kept on this one alone.
+ * the canvas's mark and name, and, under them, the reader's answers about the tools this version
+ * declared. Every change but a tool's is the canvas's record on the host, so the same page is named
+ * the same way on every device; nothing here is kept on this one alone. Pin, Archive and Delete are
+ * the canvas chat head's now (G7, G9), so this sheet holds none of them.
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -13,16 +13,9 @@ import { Button } from "@/components/ui/button"
 import { CanvasMark } from "@/components/canvas-mark"
 import { CanvasExport } from "@/components/canvas-export"
 import { CanvasMarkPicker } from "@/components/canvas-mark-picker"
-import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { DownloadIcon } from "lucide-react"
 
-import {
-  ActionRow,
-  Caption,
-  DestructiveButton,
-  Group,
-  SwitchRow,
-} from "@/components/settings-chrome"
+import { ActionRow, Caption, Group, SwitchRow } from "@/components/settings-chrome"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -169,12 +162,11 @@ const READ_LIST = (() => {
  *
  * The name is the sheet's own first row — a field and a Save, the way a project's Edit screen draws
  * its name — since a text value is never written as it is typed, and nothing is sent until the Save
- * beside it. Under it, Pin, Archive and, where the host keeps a vault, Back up to a wiki, which write
- * the moment they are flipped. Under them, one row per tool of the union: every tool this version
- * declares, and every tool the host holds an answer for that this version no longer declares, which
- * is still the reader's to revoke. Last is Delete — the app's one destructive shape
- * (`DestructiveButton`), under the last group rather than inside a card of its own, and it asks
- * first, since it takes the page, its data and its chat with it.
+ * beside it. Under it, where the host keeps a vault, Back up to a wiki, which writes the moment it is
+ * flipped. Under that, one row per tool of the union: every tool this version declares, and every
+ * tool the host holds an answer for that this version no longer declares, which is still the
+ * reader's to revoke. Last, where the host saves one, Export. Pin, Archive and Delete are the canvas
+ * chat head's (G7, G9), and the delete's question travelled with the row that opens it.
  *
  * The backup row is drawn only where the host advertises `canvas_vault` (`vaultable`): a plugin from
  * before it has no writer, and a switch that writes nothing is a promise the host can't keep. The
@@ -194,7 +186,6 @@ export function CanvasOptions({
   exportable = false,
   onGrant,
   onUpdate,
-  onDelete,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -208,11 +199,8 @@ export function CanvasOptions({
   onGrant: (tool: string, allow: boolean) => Promise<boolean>
   /** Writes the canvas's own record; the host's answer is what the screens redraw from. */
   onUpdate: (changes: CanvasChanges) => Promise<void>
-  /** Removes the canvas and everything on the host that went with it. */
-  onDelete: () => Promise<void>
 }) {
   const [saving, setSaving] = useState<string | null>(null)
-  const [asking, setAsking] = useState(false)
   const [marking, setMarking] = useState(false)
   const [exporting, setExporting] = useState(false)
   // The mark's own box in the name block: the picker opens anchored to it, so a laptop draws the
@@ -220,7 +208,6 @@ export function CanvasOptions({
   const markButton = useRef<HTMLButtonElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
   const busy = saving !== null
-  const deleting = saving === "delete"
   // The name as the field holds it, and the canvas it was typed for: a sheet opened on another
   // canvas, or a name dropped by closing this one, draws the record's own words again. The record's
   // title moving under a draft — the write that draft made landing — leaves it where it is.
@@ -263,17 +250,6 @@ export function CanvasOptions({
     } finally {
       setSaving(null)
     }
-  }
-
-  const remove = async () => {
-    if (busy) return
-    setSaving("delete")
-    try {
-      await onDelete()
-    } finally {
-      setSaving(null)
-    }
-    setAsking(false)
   }
 
   /**
@@ -354,28 +330,8 @@ export function CanvasOptions({
               </div>
             </section>
 
-            <Group>
-              <SwitchRow
-                id="canvas-pinned"
-                title="Pin to sidebar"
-                subtitle="Keep it in the sidebar under the app's own screens, on every device."
-                checked={canvas?.pinned === true}
-                disabled={!canvas || busy}
-                onCheckedChange={(checked) =>
-                  void change("pinned", () => onUpdate({ pinned: checked }))
-                }
-              />
-              <SwitchRow
-                id="canvas-archived"
-                title="Archive"
-                subtitle="Keep it out of the Canvas list without deleting it."
-                checked={canvas?.archived === true}
-                disabled={!canvas || busy}
-                onCheckedChange={(checked) =>
-                  void change("archived", () => onUpdate({ archived: checked }))
-                }
-              />
-              {vaultable && (
+            {vaultable && (
+              <Group>
                 <SwitchRow
                   id="canvas-vault"
                   title="Back up to a wiki"
@@ -386,8 +342,8 @@ export function CanvasOptions({
                     void change("vault", () => onUpdate({ vault: checked }))
                   }
                 />
-              )}
-            </Group>
+              </Group>
+            )}
 
             {/* Nothing where a version declares no tools and holds no grant: an empty card's fill
                 reads as a gap, which is the same noise as a sentence apologising for it. */}
@@ -436,10 +392,6 @@ export function CanvasOptions({
                 />
               </Group>
             )}
-
-            <DestructiveButton disabled={!canvas || busy} onClick={() => setAsking(true)}>
-              Delete canvas
-            </DestructiveButton>
           </div>
         </PopupContent>
       </Popup>
@@ -463,19 +415,6 @@ export function CanvasOptions({
           title={canvas.title}
         />
       )}
-
-      <ConfirmDestructive
-        open={asking}
-        title={`Delete ${canvas?.title ?? "this canvas"}?`}
-        description="Its page, its data and its chat go with it. This can't be undone."
-        confirmLabel="Delete"
-        cancelLabel="Keep it"
-        busy={deleting}
-        onOpenChange={setAsking}
-        // The promise is the write's own: a refusal then keeps the question up with the host's
-        // words in it, rather than closing over a canvas that is still there.
-        onConfirm={remove}
-      />
     </>
   )
 }

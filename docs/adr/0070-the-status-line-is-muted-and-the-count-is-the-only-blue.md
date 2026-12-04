@@ -1,5 +1,9 @@
 # The status line is muted, the thought row says its own word, and the count is the only blue
 
+**Amended by [ADR 0196](0196-a-conversations-bar-is-one-head-and-one-line.md): the chat's bar says
+the line's words too, by the answer the thread's row already decided — one producer, a second place.
+The row itself is unchanged: its place, its renderer, its muted colour and its count stand.**
+
 **Superseded in its catch-up example by [ADR 0084](0084-a-thread-the-device-holds-opens-ready.md)
 (2026-11-03):** a thread the device holds opens ready, so no rotating "Catching up…" stands where a
 reply would work. Everything else here stands: the line is muted in every state, the count of

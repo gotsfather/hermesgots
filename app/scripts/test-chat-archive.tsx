@@ -1,11 +1,13 @@
 /**
- * A chat's archive is Hermes's own: the sheet's Archive asks the bot to set the session's archive
- * flag, and the row is written here at once so the screen does not wait for a merge (ADR 0159).
+ * A chat's archive is Hermes's own: the bar's `…` Archive asks the bot to set the session's archive
+ * flag, and the row is written here at once so the screen does not wait for a merge (ADR 0159). The
+ * item is the sheet's until ADR 0196 moved a chat's marks into the bar.
  *
  * A bot whose plugin advertises `session_archive` is told; a plugin from before it, or a host that
  * answers that its store can't hold the flag (`host: false`), leaves the device's own mark, which is
  * exactly what every device did before the route existed. A room is not this: its archive is the
- * reader's own mark on the room's record (ADR 0157), and no session flag is written for it.
+ * reader's own mark on the room's record (ADR 0157), its sheet still offering it, and no session flag
+ * is written for it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -20,14 +22,14 @@ import {
   botProfile,
   click,
   find,
-  findText,
+  findAll,
   json,
-  missing,
   mount,
   path,
   seedSettings,
   settle,
   until,
+  wordsOf,
 } from "./component-kit.tsx"
 
 const CHAT = "c-archive"
@@ -71,7 +73,11 @@ const chatRow = (profileId: string, patch: Partial<Conversation> = {}): Conversa
     ...patch,
   }) as Conversation
 
-async function seed(name: string, patch: Partial<Conversation> = {}, advertised: string[] = ["chats"]) {
+async function seed(
+  name: string,
+  patch: Partial<Conversation> = {},
+  advertised: string[] = ["chats"],
+) {
   const bot = botOf(name)
   features = advertised
   host = true
@@ -100,19 +106,19 @@ const screen = (id = CHAT) => (
 )
 
 const titlePress = () => find("[data-chat-settings-open]")
-const sheet = () => findText("[role=dialog]", "Edit chat")
-const archiveButton = () => find("[data-chat-archive]")
+/** A row of the bar's `…`, by the word it says — the archive and its way back. */
+const menuRow = (label: string) =>
+  findAll('[role="menuitem"]').find((one) => wordsOf(one) === label) ?? null
 
-/** The sheet's Archive, pressed on a chat of the bot's. */
-async function pressArchive() {
+/** The bar's `…` Archive (or Unarchive), pressed on a chat of the bot's. */
+async function pressArchive(label: "Archive" | "Unarchive" = "Archive") {
   await until(async () => Boolean(titlePress()), "the chat's bar")
-  await click(titlePress())
-  await until(async () => Boolean(sheet()), "the chat's settings")
-  await until(async () => Boolean(archiveButton()), "the Archive control")
-  await click(archiveButton())
+  await click(find('button[aria-label="Chat options"]'))
+  await until(async () => Boolean(menuRow(label)), `the ${label} row`)
+  await click(menuRow(label))
 }
 
-test("the sheet's Archive tells Hermes, and the row here lands at once", async () => {
+test("the menu's Archive tells Hermes, and the row here lands at once", async () => {
   const bot = await seed("archive-posts", {}, ["chats", "session_archive"])
   await mount(screen(), async () => {
     await pressArchive()
@@ -125,32 +131,26 @@ test("the sheet's Archive tells Hermes, and the row here lands at once", async (
     const row = await db.conversations.get(CHAT)
     assert.equal(row?.archived, true, "and the row written here, without waiting for a merge")
     assert.equal(row?.pinned, undefined, "archiving takes the pin with it, as it always did")
-    await until(async () => missing("[role=dialog]"), "the sheet closed with the press")
     await until(async () => path() === "/chat", "the Chat list, the step back")
   })
 })
 
 /**
  * The way back is the same write the other way round: a chat opened already archived is unarchived
- * from its sheet, the host is asked to take the flag off and the row here is cleared with it. A row
- * coming back is a reason to stay, so the sheet stands on the conversation it was opened from.
+ * from its menu, the host is asked to take the flag off and the row here is cleared with it. A row
+ * coming back is a reason to stay, so the screen stands on the conversation it was opened from.
  */
-test("a chat opened archived is unarchived from its sheet, and the host takes the flag off", async () => {
+test("a chat opened archived is unarchived from its menu, and the host takes the flag off", async () => {
   await seed("archive-back", { archived: true }, ["chats", "session_archive"])
   await mount(screen(), async () => {
-    await until(async () => Boolean(titlePress()), "the chat's bar")
-    await click(titlePress())
-    await until(async () => Boolean(sheet()), "the chat's settings")
-    await until(async () => archiveButton()?.textContent === "Unarchive", "the way back")
-    await click(archiveButton())
+    await pressArchive("Unarchive")
     await until(async () => posts.length === 1, "the write the other way")
     assert.deepEqual(posts[0].body, { archived: false })
     await until(
       async () => (await db.conversations.get(CHAT))?.archived === undefined,
       "unarchived here too",
     )
-    assert.ok(sheet(), "and the sheet stays open, as it always did")
-    assert.equal(path(), `/c/${CHAT}`, "on the chat's own screen")
+    assert.equal(path(), `/c/${CHAT}`, "and the screen stays where it was opened")
   })
 })
 
@@ -181,7 +181,7 @@ test("a host whose store can't hold the flag still leaves the chat archived here
 /**
  * A host that refuses the flag (409) is the truth about the row: the mark written here first comes
  * back off it, and the press takes no step — a row that was never put away is no way out of the
- * conversation. The sheet stands on the chat it was opened from, the latch is cleared with the
+ * conversation. The screen stands on the chat it was opened from, the latch is cleared with the
  * refusal, and the press may be made again.
  */
 test("a host that refuses the flag leaves the chat where it was, and the press may be made again", async () => {
@@ -200,12 +200,10 @@ test("a host that refuses the flag leaves the chat where it was, and the press m
       `/c/${CHAT}`,
       "and the address is unchanged: the step back waits for the mark to stand",
     )
-    assert.ok(sheet(), "the sheet stands on the chat it was opened from")
     // The latch cleared with the refusal, so the press may be made again.
-    await click(archiveButton())
+    await pressArchive()
     await until(async () => posts.length === 2, "a second press is accepted")
     assert.deepEqual(posts[1].body, { archived: true }, "asking the same write again")
-    assert.ok(sheet(), "and the sheet still stands")
   })
 })
 

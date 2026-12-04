@@ -33,6 +33,7 @@ import {
   click,
   composerField,
   find,
+  findAll,
   findText,
   json,
   laptop,
@@ -137,6 +138,18 @@ interface Host {
   absent?: string[]
   /** Every start's request body, in the order they landed, so a start's model can be read. */
   starts?: { prompt?: string; body?: { model?: string; provider?: string } }[]
+  /** The versions the host lists as published builds, so the lane draws a card per version. */
+  builds?: number[]
+  /** Every restore the host was asked for, in the order they landed, by the version it copied. */
+  restored?: number[]
+  /** What a refused restore says, in the host's own words. */
+  failRestore?: string
+  /** The marks a write puts on the record, which the next read answers with. */
+  marks?: { pinned?: boolean; archived?: boolean; title?: string }
+  /** Every change the app posted, in the order they landed. */
+  changes?: { method: string; body?: Record<string, unknown> }[]
+  /** Whether the canvas has been deleted from its host. */
+  removed?: boolean
 }
 
 /**
@@ -149,10 +162,56 @@ function serveCanvases(host: Host) {
   host.calls ??= []
   host.reads ??= []
   host.starts ??= []
+  host.changes ??= []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (host.failAll) throw new TypeError("Failed to fetch")
     const url = new URL(String(input))
-    if (url.pathname.endsWith("/info")) return json({ version: "0.113.0", features: ["canvas"] })
+    if (url.pathname.endsWith("/info"))
+      return json({
+        version: "0.113.0",
+        features: [
+          "canvas",
+          ...(host.builds ? ["canvas_builds", "canvas_versions"] : []),
+        ],
+      })
+    if (/\/canvases\/[^/]+\/builds$/.test(url.pathname)) {
+      return json({
+        object: "gots.canvases.builds",
+        builds: (host.builds ?? []).map((version) => ({
+          id: `b${version}`,
+          phase: "published",
+          session: `s-build-${version}`,
+          requests: [],
+          summary: "",
+          version,
+          at: version,
+          created_at: version,
+        })),
+      })
+    }
+    const kept = /\/canvases\/([^/]+)\/versions\/(\d+)$/.exec(url.pathname)
+    if (kept && init?.method !== "POST") {
+      const version = Number(kept[2])
+      return json({
+        object: "gots.canvas.version",
+        version: { version, html: canvasAt(version, kept[1]).html },
+      })
+    }
+    const restore = /\/canvases\/([^/]+)\/versions\/(\d+)\/restore$/.exec(url.pathname)
+    if (restore) {
+      assert.equal(init?.method, "POST", "a restore is asked for with a POST")
+      if (host.failRestore) return json({ error: { message: host.failRestore } }, 409)
+      const version = Number(restore[2])
+      host.restored = [...(host.restored ?? []), version]
+      host.version += 1
+      return json({
+        object: "gots.canvas",
+        canvas: {
+          ...canvasAt(host.version, restore[1], host.docs),
+          html: canvasAt(version, restore[1]).html,
+        },
+      })
+    }
     const call = /\/canvases\/([^/]+)\/call$/.exec(url.pathname)
     if (call) {
       assert.equal(init?.method, "POST", "a page's call is asked for with a POST")
@@ -192,17 +251,39 @@ function serveCanvases(host: Host) {
     }
     const one = /\/canvases\/([^/]+)$/.exec(url.pathname)
     if (one) {
+      const answer = (docs: CanvasDoc[] | undefined, name = one[1]) => {
+        const canvas = {
+          ...canvasAt(host.version, name, docs),
+          ...(host.builds ? { builds: true } : {}),
+          ...(host.marks ?? {}),
+        }
+        if (host.page) canvas.html = host.page
+        return json({ object: "gots.canvas", canvas })
+      }
+      if (init?.method === "POST") {
+        // A record write — a pin, an archive or a name — answered with the record as it now is.
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        host.changes!.push({ method: "POST", body })
+        host.marks = {
+          ...host.marks,
+          ...(typeof body.pinned === "boolean" ? { pinned: body.pinned } : {}),
+          ...(typeof body.archived === "boolean" ? { archived: body.archived } : {}),
+          ...(typeof body.title === "string" ? { title: body.title } : {}),
+        }
+        host.at = (host.at ?? 5) + 1
+        return answer(host.docs)
+      }
+      if (init?.method === "DELETE") {
+        host.changes!.push({ method: "DELETE" })
+        host.removed = true
+        return json({ object: "gots.canvas.deleted", deleted: true, id: one[1] })
+      }
       host.reads!.push(url.pathname)
       if (host.absent?.includes(one[1])) {
         return json({ error: { message: "This canvas is gone." } }, 404)
       }
       // A case may hand the screen a page of its own — one that asks for a library this file's page
       // does not — and the version it draws is that page: the host answers the record it holds.
-      const answer = (docs: CanvasDoc[] | undefined) => {
-        const canvas = canvasAt(host.version, one[1], docs)
-        if (host.page) canvas.html = host.page
-        return json({ object: "gots.canvas", canvas })
-      }
       if (host.hold) {
         const held = host.hold
         host.hold = undefined
@@ -251,7 +332,11 @@ function serveCanvases(host: Host) {
       return json({
         object: "gots.canvases",
         canvases: (host.listed ?? ["c1", "c2"]).map((id) =>
-          recordOf(canvasAt(host.version, id, undefined, host.at)),
+          recordOf({
+            ...canvasAt(host.version, id, undefined, host.at),
+            ...(host.builds ? { builds: true } : {}),
+            ...(host.marks ?? {}),
+          }),
         ),
       })
     }
@@ -456,14 +541,18 @@ test(
           missing('[aria-label="All canvases"]'),
           "and no way back, where the sidebar is a drawer",
         )
-        await until(() => Boolean(find('button[aria-label="Undo"]')), "the Undo the version offers")
+        await until(() => Boolean(find('[data-canvas-flip="edit"]')), "the Edit the version offers")
         const actions = find('[data-slot="header-actions"]')
         assert.ok(actions, "the row's actions")
-        const button = actions.querySelector('button[aria-label="Undo"]')
-        assert.ok(button, "Undo is one of the row's actions")
+        const button = actions.querySelector('[data-canvas-flip="edit"]')
+        assert.ok(button, "Edit is one of the row's actions")
         for (const look of ["bg-background/80", "backdrop-blur", "rounded-full"]) {
-          assert.ok(button.className.includes(look), `Undo wears the bar's ${look}`)
+          assert.ok(button.className.includes(look), `Edit wears the bar's ${look}`)
         }
+        assert.ok(
+          missing('button[aria-label="Undo"]'),
+          "and no Undo: a version card's Preview → Restore is the way back (G9)",
+        )
         // The bar's controls are borderless: no border-width class draws an edge on them (ADR 0189).
         // The rule is the source's — whether an edge is really painted is the sweep's (ADR 0019).
         const looks = button.className.split(/\s+/)
@@ -526,12 +615,16 @@ test(
 )
 
 test(
-  "a tap on the canvas's header opens its options, and no header offers an ellipsis",
+  "a tap on the canvas's header opens its options, and only the chat head trails an ellipsis",
   atWidth(390, async () => {
     serveCanvases({ version: 3, undos: 0 })
     await seedCanvasChat(CANVAS.id)
     /** The header's one control, shaped, named and then pressed where `part` names. */
-    const press = async (where: string, part: "the title" | "the subtitle" | "the block") => {
+    const press = async (
+      where: string,
+      part: "the title" | "the subtitle" | "the block",
+      ellipsis: boolean,
+    ) => {
       await until(
         () => Boolean(find("[data-canvas-options-open]")),
         "the canvas's title in the shared header",
@@ -548,7 +641,11 @@ test(
         control!.classList.contains("w-full"),
         "as wide as the block gives it, so no press on the title line is dead (w-full)",
       )
-      assert.ok(missing('button[aria-label="Canvas options"]'), "the header offers no ellipsis")
+      assert.equal(
+        Boolean(find('button[aria-label="Canvas options"]')),
+        ellipsis,
+        ellipsis ? "the chat head trails an ellipsis" : "the page head offers no ellipsis",
+      )
 
       const line = find('[data-slot="header-line"]')
       const block = heading!.parentElement
@@ -588,27 +685,32 @@ test(
     const parts = ["the title", "the subtitle", "the block"] as const
     await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
       await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to draw")
-      for (const part of parts) await press("the page screen's", part)
+      for (const part of parts) await press("the page screen's", part, false)
     })
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(composerField()), "the edit screen to draw")
-      for (const part of parts) await press("the edit screen's", part)
+      for (const part of parts) await press("the edit screen's", part, true)
     })
-    // A host this device can't reach says so in the line. The record is read first, so the header has
-    // a title for the name to be compared against — and the line is longest in this state, so it is
-    // the one to press as well.
+    // A host this device can't reach says so in the line, and says nothing else there. The record is
+    // read first, so the header has a title for the name to be compared against — and the line is a
+    // short one that a thumb can still press, which is what opens the options.
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(find("[data-canvas-options-open]")), "the record to land")
     })
     serveCanvases({ version: 3, undos: 0, failAll: true })
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(
-        () => Boolean(find("[data-canvas-offline]")),
-        "the header to say its bot isn't answering",
+        () => Boolean(find("[data-away]")),
+        "the header to say its bot can't be reached",
       )
-      const away = wordsOf(find("[data-canvas-offline]"))
+      const away = wordsOf(find("[data-away]"))
       const control = find("[data-canvas-options-open]")
-      assert.equal(away, awayLine(true, true), "the line says the host isn't answering")
+      assert.equal(away, awayLine(true, true), "the line says the host is unreachable")
+      assert.equal(
+        wordsOf(find('[data-slot="header-line"]')),
+        away,
+        "and the line is the away sentence alone: no bot name, no version, no reading mark",
+      )
       saysTitleAlone(control, CANVAS.title)
       assert.equal(
         wordsOf(control).includes(away),
@@ -622,6 +724,88 @@ test(
     // Leave the host answering for the rest of the file.
     serveCanvases({ version: 3, undos: 0 })
     await refreshCanvas(CANVAS.id)
+  }),
+)
+
+test(
+  "a canvas's chat head holds the menu, and its page head has no Undo",
+  atWidth(390, async () => {
+    // G9, and Q2's decision: the page's own head gives up Undo and gains nothing — its title is
+    // already the options door — while the chat's head trails the `…` a canvas's actions live in.
+    // Delete asks first in the words the options sheet asked it in. A canvas of its own, since this
+    // case deletes the one it manages.
+    const id = "cv3"
+    const title = "Canvas cv3"
+    const host: Host = { version: 3, undos: 0, listed: [id], changes: [] }
+    serveCanvases(host)
+    await seedCanvasChat(id)
+    /** The menu's children in the order they are drawn, a rule between groups drawn as its own mark. */
+    const rows = () =>
+      [...(find('[data-slot="dropdown-menu-content"]')?.children ?? [])].map((child) =>
+        child.getAttribute("data-slot") === "dropdown-menu-separator"
+          ? "—"
+          : wordsOf(child),
+      )
+    // The page: no Undo, and no `…` of its own.
+    await drawCanvas([`/canvas/${id}`], async () => {
+      await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to draw")
+      assert.ok(missing('button[aria-label="Undo"]'), "the page head offers no Undo")
+      assert.ok(missing('button[aria-label="Canvas options"]'), "and no `…` of its own")
+    })
+    // The chat: Pin and Archive, a rule, then Delete — and Undo took nothing's place.
+    await drawCanvas([`/canvas/${id}/edit`], async () => {
+      await until(() => Boolean(composerField()), "the chat to draw")
+      const actions = find('[data-slot="header-actions"]')
+      assert.ok(actions, "the row's actions")
+      assert.ok(
+        actions!.contains(find('button[aria-label="Canvas options"]')!),
+        "the chat head trails the canvas's `…`",
+      )
+      assert.ok(missing('button[aria-label="Undo"]'), "and still no Undo, on either head")
+
+      await click(find('button[aria-label="Canvas options"]'))
+      await until(() => findAll('[role="menuitem"]').length === 3, "the menu to open")
+      assert.deepEqual(rows(), ["Pin", "Archive", "—", "Delete"], "the one order there is")
+
+      // Pin writes the record the page and the sidebar draw.
+      await click(find('[data-bar-menu-item="pin"]'))
+      await until(() => host.changes?.[0] !== undefined, "the pin to be posted")
+      assert.deepEqual(host.changes?.[0], { method: "POST", body: { pinned: true } })
+      await until(
+        () => wordsOf(find('[data-slot="header-title"]')).includes(title),
+        "the record to answer",
+      )
+
+      // Archive writes its own mark, and the row offers the way back.
+      await click(find('button[aria-label="Canvas options"]'))
+      await until(() => findAll('[role="menuitem"]').length === 3, "the menu to open again")
+      assert.deepEqual(rows(), ["Unpin", "Archive", "—", "Delete"], "a pin offers the way off")
+      await click(find('[data-bar-menu-item="archive"]'))
+      await until(() => host.changes?.[1] !== undefined, "the archive to be posted")
+      assert.deepEqual(host.changes?.[1], { method: "POST", body: { archived: true } })
+
+      // Delete asks first — the sheet's own words — and the canvas leaves for the list.
+      await click(find('button[aria-label="Canvas options"]'))
+      await until(() => Boolean(find('[data-bar-menu-item="delete"]')), "the menu to open again")
+      await click(find('[data-bar-menu-item="delete"]'))
+      await until(() => Boolean(find('[role="alertdialog"]')), "the question before the delete")
+      assert.equal(
+        wordsOf(find('[role="alertdialog"]')).includes(`Delete ${title}?`),
+        true,
+        "the question names the canvas, as the sheet asked it",
+      )
+      assert.equal(
+        find('[role="alertdialog"]')?.textContent?.includes(
+          "Its page, its data and its chat go with it. This can't be undone.",
+        ),
+        true,
+        "and says what goes with it, in the sheet's words",
+      )
+      await click(findText('[role="alertdialog"] button', "Delete"))
+      await until(() => host.removed === true, "the delete to be posted")
+      await until(() => nav() === "REPLACE:/canvas", "deleting to leave for the list")
+      assert.ok(find("[data-canvas-list]"), "and the list is what is drawn")
+    })
   }),
 )
 
@@ -654,77 +838,85 @@ test(
 )
 
 test(
-  "a canvas event redraws the new version and Undo draws the previous",
+  "a canvas event redraws the new version, and a version card's Preview restores the one before",
   atWidth(390, async () => {
     // The host's answer moves: a version the bot writes, which the plugin notes on the canvas's own
-    // session, and then the undo that restores the version before as a new one (ADR 0177).
-    const host: Host = { version: 3, undos: 0 }
+    // session. The head carries no Undo any more (G9); the way back is the lane's version card —
+    // Preview the kept one, then Restore, which copies it forward as the new version (ADR 0177). A
+    // canvas of its own, so the version this case moves leaves the file's c1 where it was.
+    const id = "cv1"
+    const host: Host = { version: 3, undos: 0, builds: [1, 2, 3], listed: [id] }
     serveCanvases(host)
-    await seedCanvasChat("c1")
+    await seedCanvasChat(id)
+    // A server of its own: what a connection's plugin answered is remembered for the page, and the
+    // cases before this one were answered by a host that advertises no `canvas_versions`.
+    await db.profiles.put(botProfile("canvas-versions"))
     const bot = (await db.profiles.get("bot-1"))!
     const drawn = () => find("iframe[data-canvas-frame]")?.getAttribute("srcdoc") ?? ""
-    await mount(
-      <MemoryRouter initialEntries={["/canvas/c1"]}>
-        <Routes>
-          <Route path="/canvas/:id" element={<CanvasView />} />
-        </Routes>
-      </MemoryRouter>,
-      async () => {
-        await until(() => drawn().includes("<h1>Tip</h1>"), "the version on screen")
-        assert.ok(find('[data-canvas-flip="edit"]'), "a phone's header offers Edit")
-        // The page says where the reader is, as its own frame; the next version opens there.
-        const frame = find("iframe[data-canvas-frame]")!
-        await act(async () => {
-          window.dispatchEvent(
-            new window.MessageEvent("message", {
-              data: { type: SCROLL_MESSAGE, scroll: 450 },
-              source: frame.contentWindow,
-            }),
-          )
-        })
-        host.version = 4
-        await act(async () => noteChange(connectionKey(bot), "canvas"))
-        await until(
-          () => drawn().includes("<h1>Tip, newest</h1>"),
-          "the change to redraw the canvas",
-        )
-        assert.match(drawn(), /var at=450/, "the redrawn page opens where the reader was")
-        await click(find('button[aria-label="Undo"]'))
-        await until(() => host.undos === 1, "the host to be asked for the undo")
-        await until(() => drawn().includes("<h1>Tip</h1>"), "the version before it to be drawn")
-      },
-    )
+    const line = () => wordsOf(find('[data-slot="header-line"]'))
+    await drawCanvas([`/canvas/${id}/edit`], async () => {
+      await until(() => Boolean(find('[data-version-card="1"]')), "the lane's version cards")
+      assert.ok(missing('button[aria-label="Undo"]'), "the head offers no Undo")
+      host.version = 4
+      host.builds = [1, 2, 3, 4]
+      await act(async () => noteChange(connectionKey(bot), "canvas"))
+      await until(() => /v4/.test(line()), "the new version in the line")
+      // Version 3 is the one the reader saw before the bot wrote 4, and its card still keeps it.
+      await click(find('[data-version-card="3"] [data-version-preview]'))
+      await until(() => nav() === `REPLACE:/canvas/${id}`, "the page the card previews")
+      await until(() => Boolean(find("[data-preview-bar]")), "the preview's bar")
+      assert.match(wordsOf(find("[data-preview-bar]")!), /Previewing version 3/)
+      await until(
+        () => drawn().includes("<h1>Canvas cv1</h1>"),
+        "the kept page in the frame",
+      )
+      await click(find("[data-preview-restore]")!)
+      await until(() => (host.restored ?? []).length === 1, "the host to be asked to restore it")
+      assert.deepEqual(host.restored, [3], "the version the reader previewed")
+      await until(() => /v5/.test(line()), "the restored version in the line")
+      await until(() => missing("[data-preview-bar]"), "and the preview's bar to go")
+      assert.match(drawn(), /<h1>Canvas cv1<\/h1>/, "the page drawn now is the one restored")
+    })
   }),
 )
 
 test(
-  "an undo the host refuses says so in the page, and no toast",
+  "a restore the host refuses says so over the page, and no toast",
   atWidth(390, async () => {
-    const host: Host = { version: 3, undos: 0, failUndo: "That canvas is at its first version." }
+    // A restore is the one way back, so its refusal is drawn where the version was asked for rather
+    // than said in passing — the page's own notice, in the host's words.
+    const id = "cv2"
+    const host: Host = {
+      version: 3,
+      undos: 0,
+      builds: [1, 2, 3],
+      listed: [id],
+      failRestore: "That version is no longer kept.",
+    }
     serveCanvases(host)
-    await seedCanvasChat("c1")
-    const drawn = () => find("iframe[data-canvas-frame]")?.getAttribute("srcdoc") ?? ""
+    await seedCanvasChat(id)
+    await db.profiles.put(botProfile("canvas-version-refusal"))
     await withToasts(async (said) => {
-      await mount(
-        <MemoryRouter initialEntries={["/canvas/c1"]}>
-          <Routes>
-            <Route path="/canvas/:id" element={<CanvasView />} />
-          </Routes>
-        </MemoryRouter>,
-        async () => {
-          await until(() => drawn().includes("<h1>Tip</h1>"), "the version on screen")
-          await click(find('button[aria-label="Undo"]'))
-          await until(() => Boolean(find('[role="alert"]')), "the host's refusal")
-          assert.equal(
-            find('[role="alert"]')?.textContent,
-            "That canvas is at its first version.",
-            "the host's sentence, over the page it refused",
-          )
-          assert.deepEqual(said, [], "and nothing said in passing")
-          await click(labelled("button", "Dismiss"))
-          assert.ok(missing('[role="alert"]'), "Dismiss takes it away")
-        },
-      )
+      await drawCanvas([`/canvas/${id}/edit`], async () => {
+        await until(() => Boolean(find('[data-version-card="1"]')), "the lane's version cards")
+        await click(find('[data-version-card="1"] [data-version-preview]'))
+        await until(() => Boolean(find("[data-preview-bar]")), "the preview's bar")
+        await click(find("[data-preview-restore]")!)
+        await until(() => Boolean(find('[role="alert"]')), "the host's refusal")
+        assert.equal(
+          find('[role="alert"]')?.textContent,
+          "That version is no longer kept.",
+          "the host's sentence, over the page it refused",
+        )
+        assert.deepEqual(
+          said.filter((one) => one.includes("no longer kept")),
+          [],
+          "the refusal is not said in passing as well",
+        )
+        await click(labelled("button", "Dismiss"))
+        assert.ok(missing('[role="alert"]'), "Dismiss takes it away")
+        assert.ok(find("[data-preview-bar]"), "and the preview stays where it was")
+      })
     })
   }),
 )
@@ -957,7 +1149,7 @@ test(
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
         await until(
-          () => /isn't answering/.test(find("header")?.textContent ?? ""),
+          () => /Host unreachable/.test(find("header")?.textContent ?? ""),
           "the header's away words",
         )
         assert.doesNotMatch(
@@ -1508,28 +1700,40 @@ test(
   }),
 )
 
+/**
+ * A canvas's delete, from the chat's `…`: the row, the question, and its own word — the one way the
+ * page's head does not offer, since it holds no menu (G9).
+ */
+async function deleteFromChat() {
+  await click(find('button[aria-label="Canvas options"]'))
+  await until(() => Boolean(find('[data-bar-menu-item="delete"]')), "the chat's menu")
+  await click(find('[data-bar-menu-item="delete"]'))
+  await until(() => Boolean(document.querySelector('[role="alertdialog"]')), "the question")
+  const yes = findText('[role="alertdialog"] button', "Delete")
+  assert.ok(yes, "the question asks the canvas's own word")
+  await click(yes)
+}
+
 test(
   "a canvas the bot is still building can be managed from its chat",
   atWidth(390, async () => {
     // A canvas with no version opens on the edit screen on a phone, and that is the only screen it
-    // has: without the options menu there a reader could never archive it or delete it (ADR 0130).
+    // has: without the chat head's menu a reader could never archive it or delete it (ADR 0130).
     serveCanvases({ version: 0, undos: 0, listed: ["c1", "c9"] })
     await seedCanvasChat(CANVAS.id, "c9")
     const history = atDepth(0)
     try {
       await drawCanvas(["/canvas/c9/edit"], async () => {
         await until(() => Boolean(composerField()), "the chat to draw")
-        const menu = find("[data-canvas-options-open]")
-        assert.ok(menu, "the edit screen's header opens the options")
-        await click(menu)
-        await until(() => Boolean(findText("button", "Delete canvas")), "the options to open")
-        await click(findText("button", "Delete canvas"))
-        await until(() => Boolean(document.querySelector('[role="alertdialog"]')), "the question")
-        const yes = [...document.querySelectorAll('[role="alertdialog"] button')].find(
-          (one) => one.textContent === "Delete",
+        assert.ok(
+          find("[data-canvas-options-open]"),
+          "the edit screen's title still opens the options",
         )
-        assert.ok(yes, "the question asks the canvas's own word")
-        await click(yes)
+        assert.ok(
+          find('button[aria-label="Canvas options"]'),
+          "and its head trails the menu a canvas's actions live in",
+        )
+        await deleteFromChat()
         await until(() => nav() === "REPLACE:/canvas", "deleting to leave for the list")
         assert.ok(find("[data-canvas-list]"), "and the list is what is drawn")
       })
@@ -1545,22 +1749,14 @@ test(
   "deleting a canvas from its edit screen lands on the list",
   atWidth(390, async () => {
     // The canvas the reader is on is the one that just went, so the screen behind it is no screen:
-    // deleting draws the list in this entry's place, from either screen (ADR 0130).
+    // deleting draws the list in this entry's place (ADR 0130).
     serveCanvases({ version: 2, undos: 0, listed: ["c1", "c7"] })
     await seedCanvasChat("c1", "c7")
     const history = atDepth(1)
     try {
       await drawCanvas(["/canvas/c7", "/canvas/c7/edit"], async () => {
         await until(() => Boolean(composerField()), "the edit screen to draw")
-        await click(find("[data-canvas-options-open]"))
-        await until(() => Boolean(findText("button", "Delete canvas")), "the options to open")
-        await click(findText("button", "Delete canvas"))
-        await until(() => Boolean(document.querySelector('[role="alertdialog"]')), "the question")
-        const yes = [...document.querySelectorAll('[role="alertdialog"] button')].find(
-          (one) => one.textContent === "Delete",
-        )
-        assert.ok(yes, "the question asks the canvas's own word")
-        await click(yes)
+        await deleteFromChat()
         await until(() => nav() === "REPLACE:/canvas", "deleting to leave for the list")
         assert.deepEqual(history.backs, [], "and never stepping back to the canvas it deleted")
         assert.ok(find("[data-canvas-list]"), "the list is what is drawn")
@@ -1585,8 +1781,8 @@ test(
     // A record-only screen never asks for the page, so the away bot is a list that didn't answer.
     serveCanvases({ version: 3, undos: 0, failList: true })
     await drawCanvas(["/canvas/c2/edit"], async () => {
-      await until(() => Boolean(find("[data-canvas-offline]")), "the header to say its bot is away")
-      assert.match(find("[data-canvas-offline]")!.textContent ?? "", /isn't answering/)
+      await until(() => Boolean(find("[data-away]")), "the header to say its bot is away")
+      assert.equal(find("[data-away]")!.textContent, awayLine(true, true))
     })
     // Leave the host answering for the rest of the file, which opens c2 on its own page.
     serveCanvases({ version: 3, undos: 0 })
@@ -2183,7 +2379,7 @@ test(
     await drawCanvas(["/canvas/c11"], async () => {
       await until(() => /Loading…/.test(text()), "the loading sentence")
       assert.ok(
-        !/isn't answering/.test(text()),
+        !/Host unreachable|You're offline/.test(text()),
         "and never that its bot is away, since nothing was asked of it",
       )
       assert.ok(!/This canvas is gone/.test(text()), "nor that the canvas is gone")
