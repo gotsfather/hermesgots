@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { PluginMissingError, refusalWords, syncCron, type CronState } from "@/lib/cron"
 import type { Profile } from "@/lib/db"
+import { noteRoutineState } from "@/lib/routine-dot"
 
 /**
  * What a 404 from Hermes's jobs route means where the reader is: the route is not on this host at
@@ -35,6 +36,9 @@ export interface RoutineRead {
 async function readRoutine(profile: Profile): Promise<RoutineRead> {
   try {
     const cron = await syncCron(profile)
+    // What this read just answered is what the sidebar's Routines dot wears (ADR 0199): the record
+    // is the one place the screen and the row agree, and this is the screen's half of it.
+    noteRoutineState(profile.id, cron.jobs)
     return {
       profileId: profile.id,
       cron,

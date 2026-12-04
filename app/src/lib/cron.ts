@@ -288,3 +288,13 @@ export async function syncCron(profile: Profile): Promise<CronState> {
   }
   return { jobs, runs }
 }
+
+/**
+ * A bot's jobs alone, with no run ledger — the read the Routines row's slow pass asks (ADR 0199).
+ * Whether a routine is failing is answered by the job's own fields (`isFailing`), so the ledger is a
+ * second request per bot that a dot does not need. The host's refusal is thrown as it came, for the
+ * caller to draw through `refusalWords`; a pass that gets no answer writes nothing rather than guess.
+ */
+export function syncJobs(profile: Profile): Promise<CronJob[]> {
+  return listCronJobs(profile)
+}

@@ -23,11 +23,25 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { ConversationList } from "@/components/conversation-list"
 import { MeetingPage } from "@/routes/meetings"
 import { MissionPage } from "@/routes/research"
+import { RoutinesScreen } from "@/routes/routines"
 import { db, saveAppearance, type Conversation, type Profile } from "@/lib/db"
+import type { CronJob } from "@/lib/hermes"
+import { ROUTINE_DOT_MS } from "@/lib/freshness"
 import { readMark } from "@/lib/read-marks"
 import { acknowledgeRead, adoptReadState, readAt } from "@/lib/read-state"
+import { noteRoutineState } from "@/lib/routine-dot"
 
-import { botProfile, json, missing, mount, seedSettings, until, wordsOf } from "./component-kit.tsx"
+import {
+  botProfile,
+  click,
+  findText,
+  json,
+  missing,
+  mount,
+  seedSettings,
+  until,
+  wordsOf,
+} from "./component-kit.tsx"
 
 const bot = botProfile("sidebar-unread", {
   id: "bot-1",
@@ -435,4 +449,92 @@ test("opening a meeting reports its read status, which the news the row stops ca
       assert.equal(readMark("mt-2"), 500, "and this device's mark written by the read")
     },
   )
+})
+
+/**
+ * The bot's host as the Routines row's dot reads it: Hermes's jobs route for the slow pass, and the
+ * plugin's own routes for the screen's read. `state.failing` is the one fact a case moves.
+ */
+const failingJob = {
+  id: "job-1",
+  name: "Morning watch",
+  schedule_display: "Every day at 7:00",
+  enabled: true,
+  failure_streak: 2,
+  last_status: "error",
+}
+const healthyJob = { ...failingJob, failure_streak: 0, last_status: "ok" }
+
+function jobHost(state: { failing: boolean }) {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features: [] })
+    if (url.pathname.endsWith("/api/jobs"))
+      return json({ jobs: [state.failing ? failingJob : healthyJob] })
+    if (url.pathname.endsWith("/plugins/gots/cron/runs")) return json({ jobs: {} })
+    return json({})
+  }) as typeof fetch
+}
+
+/**
+ * Waits for the screen's own async work with React watching: the dot's pass answers after a mount,
+ * and its write is an app update like any other rather than a stray one.
+ */
+const shown = (check: () => Promise<boolean>, what: string) => act(async () => until(check, what))
+
+/** A job as the app holds it, for a record a case seeds directly. */
+const heldJob = {
+  id: "job-1",
+  name: "Morning watch",
+  title: "Morning watch",
+  prompt: "Watch the site",
+  skills: [],
+  deliver: "",
+  schedule: { kind: "cron" },
+  enabled: true,
+  failureStreak: 2,
+  lastStatus: "error",
+}
+
+/** The sidebar and the one Routines screen, so a press on the row lands where a reader's would. */
+const sidebarAndScreen = () => (
+  <MemoryRouter initialEntries={["/"]}>
+    <ConversationList />
+    <Routes>
+      <Route path="/routines" element={<RoutinesScreen />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+test("the Routines row wears the dot while a bot is failing, wears none once a read says it is not, and opening the screen does not clear it", async () => {
+  await reset()
+  const state = { failing: true }
+  jobHost(state)
+  // This device last asked before the visit, and found nothing: old enough that the mount is due a
+  // pass, so the mark the row first wears is the pass's own answer.
+  noteRoutineState(bot.id, [], Date.now() - ROUTINE_DOT_MS - 1)
+
+  await mount(sidebarAndScreen(), async () => {
+    await shown(async () => Boolean(rowOf("/routines")), "the Routines row")
+    await shown(async () => dotted("/routines"), "the row's mark, from the pass")
+    const row = rowOf("/routines")
+    const dot = row?.querySelector("[data-unread]")
+    assert.ok(dot, "the row wears the mark while a routine is failing")
+    assert.equal(row?.lastElementChild, dot, "at the row's end, past its name")
+    assert.ok(wordsOf(row).includes("New activity"), "and the words say it at rest")
+
+    // Opening the screen reads every bot again and reports what it read; a read is not a clearance.
+    await click(row)
+    await shown(async () => Boolean(findText("h3", "Morning watch")), "the screen's routine")
+    assert.equal(dotted("/routines"), true, "opening the screen does not clear the dot")
+  })
+
+  // The host recovers. The record still says failing, at a moment a pass is due from: only an answer
+  // that finds nothing failing may take the mark away.
+  state.failing = false
+  noteRoutineState(bot.id, [heldJob as unknown as CronJob], Date.now() - ROUTINE_DOT_MS - 1)
+  await mount(sidebarAndScreen(), async () => {
+    await shown(async () => Boolean(rowOf("/routines")), "the Routines row")
+    await shown(async () => !dotted("/routines"), "the dot to go once a pass reads nothing failing")
+  })
 })

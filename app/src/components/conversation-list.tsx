@@ -36,6 +36,7 @@ import { useMeetingsEnabled, useMeetingsUnread } from "@/lib/meetings"
 import { MODE_MS } from "@/lib/motion"
 import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
 import { useResearchUnread } from "@/lib/research"
+import { useRoutineDot } from "@/lib/routine-dot"
 import {
   DEFAULT_SIDEBAR_LAYOUT,
   move,
@@ -436,13 +437,17 @@ export function ConversationList({
   // The news each main feature's row wears. One badge per feature, read from every item its screen
   // leads to against the item's read point — so a chat, session, mission or meeting opened on any
   // device clears the dot on all of them — and asked where the sidebar is drawn rather than by the
-  // row, so four cheap reads stand in for one per row the list might draw. Meetings asks nothing at
-  // all while its switch is off: no row of this device's leads to a meeting then.
+  // row, so one read per feature stands in for one per row the list might draw. Meetings asks nothing
+  // at all while its switch is off: no row of this device's leads to a meeting then.
+  // Routines is the one row whose dot is a state rather than news (ADR 0199): it is learnt from this
+  // device's failing record — the screen's own reads plus the slow jobs-only pass this hook runs — and
+  // opening the screen does not clear it.
   const news: Partial<Record<string, boolean>> = {
     chat: useChatsUnread(),
     code: useCodeUnread(),
     research: useResearchUnread(),
     meetings: useMeetingsUnread(gates.meetings),
+    routines: useRoutineDot(),
   }
 
   // The mode is this component's own state and never a stored setting: a reload must not land a
