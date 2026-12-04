@@ -82,6 +82,8 @@ const HOSTS: Record<string, Host> = {
       ],
     },
   },
+  // A bot whose one job is failing by its last run, and healthy by nothing else: the pill that keeps
+  // it and the pill that empties this bot are one and the same.
   "routine-b.test": {
     jobs: [
       {
@@ -89,6 +91,7 @@ const HOSTS: Record<string, Host> = {
         name: "Night audit",
         schedule_display: "Every night at 23:00",
         enabled: true,
+        last_status: "error",
       },
     ],
     runs: {
@@ -222,6 +225,26 @@ const routinesScreen = (profileId: string) => (
 const jobNames = () => findAll("h3").map((one) => wordsOf(one))
 /** One filter pill, by the word it carries. */
 const pill = (label: string) => findAll("button").find((one) => wordsOf(one) === label) ?? null
+
+/** `/routines`, the app's one screen, with a bot's own page and home behind it. */
+const oneScreen = () => (
+  <MemoryRouter initialEntries={["/routines"]}>
+    <Path />
+    <Routes>
+      <Route path="routines" element={<RoutinesScreen />} />
+      <Route path="b/:profileId/routines" element={<p data-bot-routines />} />
+      <Route path="/" element={<p data-home />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/** The bots the one screen draws a section for, by each section's own name. */
+const sectionLabels = () =>
+  findAll("section[aria-label]").map((one) => one.getAttribute("aria-label") ?? "")
+
+/** A bot's heading, as its count is said — the app's own words, in the heading's count chip. */
+const headingCount = (label: string) =>
+  wordsOf(find(`section[aria-label="${label}"] h2 span`))
 
 /** A bot's list, with the page its own control opens behind it. */
 const listScreen = (profileId: string) => (
@@ -687,6 +710,90 @@ test("the one screen draws every enabled bot's routines, in bot-name order, with
       )
     },
   )
+})
+
+/**
+ * The pills narrow every bot at once: each bot's kept set is the domain's rule over its own jobs, the
+ * heading's count is that set's length, a bot the pill empties is not drawn at all, and where the
+ * pill empties every bot the screen says the pill's sentence once rather than once per bot.
+ */
+test("a pill narrows every bot at once, its count follows the pill, a bot with nothing left is not drawn, and the screen says so once when nothing matches", async () => {
+  // One bot whose only job is healthy, and one whose only job is failing: each pill keeps exactly one.
+  await seed({ bots: [BOT_A, BOT_B] })
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 2, "a section for each bot")
+    await until(async () => jobNames().length === 2, "each bot's job")
+    assert.deepEqual(sectionLabels(), ["Mainly", "Otherly"], "All draws every bot that answered")
+
+    // Failing keeps the failing bot's one job, and the healthy bot — whose jobs the pill keeps none
+    // of — is not drawn: no heading, no card, and the count on the drawn heading is the pill's.
+    await click(pill("Failing"))
+    assert.deepEqual(sectionLabels(), ["Otherly"], "Failing draws only the bot it keeps a job of")
+    assert.equal(headingCount("Otherly"), "1 routine", "and its heading counts what the pill leaves")
+    assert.ok(findText("h3", "Night audit"), "the failing bot's card")
+    assert.ok(!text().includes("Morning watch"), "the emptied bot's card is not drawn")
+
+    await click(pill("Healthy"))
+    assert.deepEqual(sectionLabels(), ["Mainly"], "Healthy draws only the bot it keeps a job of")
+    assert.equal(headingCount("Mainly"), "1 routine", "with the count the pill leaves")
+    assert.ok(findText("h3", "Morning watch"), "the healthy bot's card")
+    assert.ok(!text().includes("Night audit"), "and the failing bot is gone, not drawn empty")
+
+    // Paused keeps nothing anywhere: no section at all, and the pill's own sentence, once.
+    await click(pill("Paused"))
+    assert.deepEqual(sectionLabels(), [], "no bot is drawn when the pill keeps none of any")
+    assert.equal(
+      (text().match(/No paused routines\./g) ?? []).length,
+      1,
+      "the screen says the pill's sentence once, not once per bot",
+    )
+    absentText("h3", "Morning watch")
+    absentText("h3", "Night audit")
+
+    await click(pill("All"))
+    assert.deepEqual(sectionLabels(), ["Mainly", "Otherly"], "All brings every bot back")
+    assert.equal(headingCount("Mainly"), "1 routine", "each heading counting its bot's whole set")
+    assert.equal(headingCount("Otherly"), "1 routine", "in the app's own words")
+  })
+})
+
+test("a bot's heading counts the jobs the pill leaves, plural and all", async () => {
+  // Four jobs of four states: healthy, paused, failing by its streak, failing by its delivery.
+  await seed({ bots: [BOT_C] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 4, "the bot's jobs")
+    assert.equal(headingCount("Stately"), "4 routines", "All counts the bot's whole set")
+    for (const [label, count] of [
+      ["Healthy", "1 routine"],
+      ["Paused", "1 routine"],
+      ["Failing", "2 routines"],
+    ] as const) {
+      await click(pill(label))
+      assert.equal(headingCount("Stately"), count, `${label} counts what that pill leaves`)
+      assert.deepEqual(sectionLabels(), ["Stately"], "and the bot is still drawn, holding jobs")
+    }
+  })
+})
+
+test("a pill keeps a bot whose section is evidence, and never empties the screen's sentence over one", async () => {
+  // A bot that answered with no jobs and a bot whose host refused cron: neither is a filter result,
+  // so the pill that keeps none of the healthy bot's jobs still draws both, and says no sentence.
+  await seed({ bots: [BOT_A, BOT_E, BOT_F] })
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 3, "a section for every bot")
+    await click(pill("Paused"))
+    assert.deepEqual(
+      sectionLabels(),
+      ["Cronless", "Emptily"],
+      "the refused bot and the empty bot stand, though the pill keeps no job of either",
+    )
+    assert.ok(text().includes("Cron isn't available on this Hermes server."), "in their own words")
+    assert.equal(
+      (text().match(/No paused routines\./g) ?? []).length,
+      0,
+      "and the screen's sentence waits for a screen with no section at all",
+    )
+  })
 })
 
 test("a delete the host refuses stays in the dialog", async () => {

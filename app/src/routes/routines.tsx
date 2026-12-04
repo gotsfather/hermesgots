@@ -12,7 +12,12 @@ import { Chip, ChipRow } from "@/components/chip"
 import { ItemGroup } from "@/components/item-list"
 import { RoutineSection } from "@/components/routine-section"
 import { Button } from "@/components/ui/button"
-import { ROUTINE_FILTERS, filterRoutineJobs, type RoutineFilter } from "@/lib/cron"
+import {
+  ROUTINE_FILTERS,
+  emptyRoutines,
+  filterRoutineJobs,
+  type RoutineFilter,
+} from "@/lib/cron"
 import { useRoutineReads } from "@/lib/routine-reads"
 import { db, getActiveProfile, listEnabledProfiles } from "@/lib/db"
 import { UNNAMED, useChatLead } from "@/lib/chat-lead"
@@ -31,7 +36,9 @@ import { cn } from "@/lib/utils"
  * again, and the four pills narrow every bot's jobs at once. Under them stands one section per
  * enabled bot, in label order (`byName` over what each bot is called), each a group heading holding
  * the bot's name and the count the active pill leaves — the app's own words for it, "1 routine",
- * "2 routines" — and, under that heading, the bot's own cards or its read's own sentence.
+ * "2 routines" — and, under that heading, the bot's own cards or its read's own sentence. A bot whose
+ * jobs the pill keeps none of is not drawn, and where it leaves every bot empty the screen says the
+ * pill's sentence once.
  */
 export function RoutinesScreen() {
   const labels = useBotLabels()
@@ -56,6 +63,19 @@ export function RoutinesScreen() {
   }, [bots, askAll])
 
   if (!bots) return null
+
+  // Each bot's jobs as the active pill leaves them. The heading's count is this set's length and the
+  // section draws the same set, so the two cannot disagree — and a bot the pill empties is not drawn
+  // at all. A bot whose read has not answered, whose read failed, whose host has no plugin, or whose
+  // host answered with no jobs at all is kept whatever the pill says: those are evidence about the
+  // bot, not filter results, and hiding them would hide what the reader needs to see.
+  const sections = ordered.map((bot) => {
+    const read = of(bot.id)
+    const jobs = read?.cron?.jobs
+    const shown = filterRoutineJobs(jobs ?? [], filter)
+    return { bot, read, shown, kept: !jobs?.length || shown.length > 0 }
+  })
+  const drawn = sections.filter((one) => one.kept)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -96,12 +116,12 @@ export function RoutinesScreen() {
           "flex flex-col gap-6 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
         )}
       >
-        {ordered.map((bot) => {
-          const read = of(bot.id)
-          // The bot's jobs as the active pill leaves them: the heading's count is this set's length,
-          // and the section draws the same set, so the two cannot disagree.
-          const shown = filterRoutineJobs(read?.cron?.jobs ?? [], filter)
-          return (
+        {drawn.length === 0 ? (
+          // Every bot was emptied by the pill: the screen says the pill's own sentence, once, in
+          // place of a queue of bodies each saying the same thing.
+          <p className="px-1 py-2 text-sm text-muted-foreground">{emptyRoutines(filter)}</p>
+        ) : (
+          drawn.map(({ bot, read, shown }) => (
             <ItemGroup
               key={bot.id}
               group={{ label: labelOf(labels, bot), items: shown, folded: false }}
@@ -116,8 +136,8 @@ export function RoutinesScreen() {
                 />
               </li>
             </ItemGroup>
-          )
-        })}
+          ))
+        )}
       </div>
     </div>
   )
