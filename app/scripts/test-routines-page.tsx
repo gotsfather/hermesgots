@@ -998,9 +998,10 @@ test("a visit's open is spent on the first draw, so a reload or Back finds the s
   localStorage.clear()
 })
 
-test("a pill keeps a bot whose section is evidence, and never empties the screen's sentence over one", async () => {
+test("a pill that keeps no job anywhere says its sentence once above the sections that stand", async () => {
   // A bot that answered with no jobs and a bot whose host refused cron: neither is a filter result,
-  // so the pill that keeps none of the healthy bot's jobs still draws both, and says no sentence.
+  // so the pill that keeps none of the healthy bot's jobs still draws both — and, since no bot holds
+  // a job the pill keeps, the screen says the pill's sentence once, above them.
   await seed({ bots: [BOT_A, BOT_E, BOT_F] })
   await mount(oneScreen(), async () => {
     await until(async () => sectionLabels().length === 3, "a section for every bot")
@@ -1013,9 +1014,38 @@ test("a pill keeps a bot whose section is evidence, and never empties the screen
     assert.ok(text().includes("Cron isn't available on this Hermes server."), "in their own words")
     assert.equal(
       (text().match(/No paused routines\./g) ?? []).length,
-      0,
-      "and the screen's sentence waits for a screen with no section at all",
+      1,
+      "and the screen says the pill's sentence once, since no bot holds one",
     )
+    assert.ok(
+      text().indexOf("No paused routines.") < text().indexOf("Cronless"),
+      "above the sections that say why their bot has none",
+    )
+  })
+})
+
+test("an empty bot beside a healthy one under Failing keeps its section, and the sentence is said once", async () => {
+  // The healthy bot holds no failing job, so it is not drawn; the empty bot's section is evidence
+  // rather than a filter result, so it stands — and nothing anywhere matches the pill.
+  await seed({ bots: [BOT_A, BOT_F] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 1, "the healthy bot's job")
+    await click(pill("Failing"))
+    assert.deepEqual(
+      sectionLabels(),
+      ["Emptily"],
+      "the empty bot's section stands, though the pill keeps no job of it",
+    )
+    assert.equal(
+      (text().match(/No failing routines\./g) ?? []).length,
+      1,
+      "the screen says the pill's sentence once",
+    )
+    assert.ok(
+      text().indexOf("No failing routines.") < text().indexOf("Emptily"),
+      "above the section that stands",
+    )
+    absentText("h3", "Morning watch")
   })
 })
 
@@ -1023,13 +1053,14 @@ test("a pill keeps a bot whose section is evidence, and never empties the screen
  * Each bot's section carries its own read state, and the pill narrows jobs, never evidence: a host
  * that refuses cron, a host with no plugin, a host with nothing scheduled and a healthy host stand
  * side by side, each saying its own sentence under its own heading while the healthy one draws its
- * cards. Under Failing the emptied healthy bot goes and the three evidence sections stay. A refresh
- * that fails over a bot whose jobs already landed keeps those cards and says no refusal over them.
+ * cards. Under Failing the emptied healthy bot goes, the three evidence sections stay, and the pill's
+ * sentence is said once above them. A refresh that fails over a bot whose jobs already landed keeps
+ * those cards and says a quiet line above them.
  */
 test("a refused bot, a plugin-less bot and an empty bot each say so in their own section, a healthy bot beside them still draws its cards, and the refusal is still drawn under Failing", async () => {
   await seed({ bots: [BOT_A, BOT_E, BOT_F, BOT_H] })
   // What the screen's reads asked each host for: the refresh below waits on the healthy host's own
-  // ask, since a refusal that keeps the cards says nothing new on screen to wait for.
+  // ask before it reads the quiet line the failed refresh draws over that bot's cards.
   const asked = new Map<string, number>()
   const served = globalThis.fetch
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -1121,8 +1152,12 @@ test("a refused bot, a plugin-less bot and an empty bot each say so in their own
     )
     assert.equal(
       (text().match(/No failing routines\./g) ?? []).length,
-      0,
-      "and the screen says no sentence over sections that stand",
+      1,
+      "and the screen says the pill's sentence once, over the sections that stand",
+    )
+    assert.ok(
+      text().indexOf("No failing routines.") < text().indexOf("Cronless"),
+      "above them rather than in a section's place",
     )
 
     await click(pill("All"))
@@ -1132,8 +1167,8 @@ test("a refused bot, a plugin-less bot and an empty bot each say so in their own
       "All brings the healthy bot back beside the rest",
     )
 
-    // A refresh over jobs already landed that the host then refuses: the cards stay, and the
-    // refusal is not said over them — the door kept the bot's last answer.
+    // A refresh over jobs already landed that the host then refuses: the cards stay, and the read's
+    // failure is said in one quiet line above them rather than in the host's words.
     const before = asked.get(healthyHost) ?? 0
     HOSTS["routine-a.test"].refuses = 500
     try {
@@ -1142,8 +1177,10 @@ test("a refused bot, a plugin-less bot and an empty bot each say so in their own
         async () => (asked.get(healthyHost) ?? 0) > before,
         "the healthy bot's host asked again",
       )
-      await settle()
-      await settle()
+      await until(
+        async () => says("Mainly", "Couldn't read this bot just now. Showing what it last said."),
+        "the failed refresh's quiet line",
+      )
       assert.ok(says("Mainly", "Morning watch"), "a failed read over landed jobs keeps their cards")
       assert.ok(
         !says("Mainly", "Cron scheduler is not available."),
@@ -1153,6 +1190,43 @@ test("a refused bot, a plugin-less bot and an empty bot each say so in their own
     } finally {
       delete HOSTS["routine-a.test"].refuses
     }
+  })
+})
+
+test("a refresh that fails over jobs already landed keeps the cards and says the read failed", async () => {
+  await seed({ bots: [BOT_A] })
+  // The host answers the first read, then refuses the one Refresh asks for.
+  let refuses = false
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (refuses && url.pathname.endsWith("/api/jobs"))
+      return json({ error: { message: "Cron scheduler is not available." } }, 500)
+    return served(input, init)
+  }) as typeof fetch
+
+  await mount(oneScreen(), async () => {
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the landed card")
+    refuses = true
+    await click(find('[aria-label="Refresh"]'))
+    await until(
+      async () => text().includes("Couldn't read this bot just now. Showing what it last said."),
+      "the failed refresh's quiet line",
+    )
+    assert.ok(findText("h3", "Morning watch"), "the card the last answer landed still stands")
+    assert.equal(
+      (text().match(/Couldn't read this bot just now\./g) ?? []).length,
+      1,
+      "said once, above the card",
+    )
+    assert.ok(
+      text().indexOf("Couldn't read this bot just now.") < text().indexOf("Morning watch"),
+      "above it rather than in its place",
+    )
+    assert.ok(
+      !text().includes("Cron scheduler is not available."),
+      "and the host's refusal is not drawn over evidence it did not answer",
+    )
   })
 })
 

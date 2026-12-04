@@ -1,19 +1,20 @@
 /**
- * This device's record of what the Routines row's dot knows: whether any routine of each bot was
- * failing at the last answer, and the moment of the answer that wrote it. It is the device's own, one
+ * This device's record of what the Routines row's dot knows: per bot, whether any routine of it was
+ * failing at that bot's last answer and the moment of that answer. It is the device's own, one
  * `deviceRecord` (`store.ts`): read once, written whole, subscribe-able so the sidebar re-draws when
  * an answer lands — and it never reaches the account.
  *
  * The dot is a state rather than news (ADR 0199): opening the Routines screen does not clear it. It
  * is learned two ways, both writing here — the screen's own reads as they land (`noteRoutineState`,
  * called by the routines reads door) and a slow pass that asks every enabled bot for its jobs alone,
- * no more than once every `ROUTINE_DOT_MS` (`passRoutineDot`, run by the sidebar).
+ * no more than once every `ROUTINE_DOT_MS` per bot (`passRoutineDot`, run by the sidebar).
  *
- * A bot that did not answer keeps the entry it had: on a phone that lost its signal, silence must not
- * read as recovery. A pass that got no answer at all still moves the record's moment, since the
- * asking is what its pace measures, not success. And a bot this device no longer enables stops
- * counting even while its stored entry still says failing — the dot is a fact about the bots the app
- * draws now.
+ * Each bot's moment is its own, so one bot's read postpones only that bot's next ask: a bot answered
+ * a minute ago is not read again because another bot is due, and the pass asks only the bots whose
+ * entry is missing or old. A bot that did not answer keeps the entry it had — on a phone that lost
+ * its signal, silence must not read as recovery — and its own moment is unchanged, so the next pass
+ * asks it again. A bot this device no longer enables stops counting even while its stored entry still
+ * says failing: the dot is a fact about the bots the app draws now.
  */
 
 import { useLiveQuery } from "dexie-react-hooks"
@@ -30,32 +31,40 @@ export const KEY = "gots:routine-failing"
 /** What the Routines row says where it cannot draw its dot: a state, not news (ADR 0199). */
 export const ROUTINE_FAILING = "A routine is failing"
 
-/** What this device last answered about each bot's routines, and when. */
-export interface DotRecord {
-  /** The moment of the answer that wrote the record; zero where this device never had one. */
+/** One bot's answer: whether any of its routines was failing, and when its host said so. */
+export interface BotFailing {
+  failing: boolean
+  /** The moment of the answer that wrote it; zero for an entry nothing wrote. */
   at: number
-  /** Per bot, whether any of its jobs was failing at that bot's last answer. */
-  failing: Record<string, boolean>
 }
 
-const nothing = (): DotRecord => ({ at: 0, failing: {} })
+/** What this device last answered about each bot's routines. */
+export interface DotRecord {
+  /** Per bot id, the answer its host gave and the moment it gave it. */
+  bots: Record<string, BotFailing>
+}
+
+const nothing = (): DotRecord => ({ bots: {} })
 
 /**
- * The record as it is stored, or as it was handed over: a readable moment and the bot entries this
- * build understands, kept; anything else is no claim at all rather than a guess. Never throws.
+ * The record as it is stored, or as it was handed over: every bot entry this build understands is
+ * kept, and anything else is no claim at all rather than a guess. Never throws.
  */
 export function parseRecord(stored: string | null): DotRecord {
   try {
     const value: unknown = JSON.parse(stored ?? "{}")
     if (!value || typeof value !== "object" || Array.isArray(value)) return nothing()
-    const { at, failing } = value as { at?: unknown; failing?: unknown }
-    const record: DotRecord = {
-      at: typeof at === "number" && Number.isFinite(at) && at > 0 ? at : 0,
-      failing: {},
-    }
-    if (failing && typeof failing === "object" && !Array.isArray(failing)) {
-      for (const [botId, failingNow] of Object.entries(failing)) {
-        if (typeof failingNow === "boolean") record.failing[botId] = failingNow
+    const { bots } = value as { bots?: unknown }
+    const record = nothing()
+    if (bots && typeof bots === "object" && !Array.isArray(bots)) {
+      for (const [botId, entry] of Object.entries(bots)) {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue
+        const { failing, at } = entry as { failing?: unknown; at?: unknown }
+        if (typeof failing !== "boolean") continue
+        record.bots[botId] = {
+          failing,
+          at: typeof at === "number" && Number.isFinite(at) && at > 0 ? at : 0,
+        }
       }
     }
     return record
@@ -69,29 +78,37 @@ const record = deviceRecord(KEY, parseRecord, nothing)
 const write = record.set
 
 /**
- * Whether a pass is due: this device never asked, or the record's own moment is a full pace old.
- * `at` is the answer's moment and not a timer's, so a read the screen made postpones the pass just
- * as the pass's own last answer does.
+ * Whether any of these bots is due a read: one this device has no entry for, or one whose own answer
+ * is a full pace old. Each bot's moment is its own, so an answer for one never postpones another's.
  */
-export function isStale(record: DotRecord, now = Date.now()): boolean {
-  return record.at <= 0 || now - record.at >= ROUTINE_DOT_MS
+export function isStale(
+  record: DotRecord,
+  enabledIds: readonly string[],
+  now = Date.now(),
+): boolean {
+  return enabledIds.some((botId) => {
+    const entry = record.bots[botId]
+    return !entry || entry.at <= 0 || now - entry.at >= ROUTINE_DOT_MS
+  })
 }
 
 /** Whether any of these bots — the enabled ones the app draws — is failing by the record. */
 export function failingIn(record: DotRecord, enabledIds: readonly string[]): boolean {
-  return enabledIds.some((botId) => record.failing[botId] === true)
+  return enabledIds.some((botId) => record.bots[botId]?.failing === true)
 }
 
+/** One bot's answer, as a pass or a screen's read hands it over: its flag and its own moment. */
+export type FailingAnswer = BotFailing
+
 /**
- * The record these answers leave: each answer replaces its bot's entry, a bot left out keeps the one
- * it had, and the moment becomes this answer's. No bot outside `answers` is touched.
+ * The record these answers leave: each answer replaces its bot's entry and carries its own moment, a
+ * bot left out keeps the entry it had, and no bot outside `answers` is touched.
  */
 export function withAnswers(
   record: DotRecord,
-  answers: Readonly<Record<string, boolean>>,
-  now: number,
+  answers: Readonly<Record<string, FailingAnswer>>,
 ): DotRecord {
-  return { at: now, failing: { ...record.failing, ...answers } }
+  return { bots: { ...record.bots, ...answers } }
 }
 
 /** Every answer this device holds, as one snapshot; a write gives a new one. */
@@ -100,10 +117,10 @@ export const routineDotSnapshot = (): DotRecord => record.get()
 /**
  * Record what one bot's read just answered: whether any of its jobs is failing now. The routines
  * reads door calls this after a successful read, and `at` is that answer's moment — what a screen
- * has just seen postpones the slow pass as surely as the pass's own answer would.
+ * has just seen postpones that bot's own next ask as surely as the pass's own answer would.
  */
 export function noteRoutineState(botId: string, jobs: readonly CronJob[], at = Date.now()) {
-  write(withAnswers(record.get(), { [botId]: jobs.some(isFailing) }, at))
+  write(withAnswers(record.get(), { [botId]: { failing: jobs.some(isFailing), at } }))
 }
 
 /** How a pass reads one bot's jobs, and what it calls the hour: both a seam a test drives. */
@@ -118,32 +135,35 @@ export interface PassOptions {
 let passing = false
 
 /**
- * One pass: every bot's jobs alone, one at a time. It asks nothing unless the record is due, and
- * nothing at all while another pass is still out — the guard inside is what a second mount meets.
+ * One pass: every bot due a read, jobs alone, one at a time. It asks only the bots whose own entry is
+ * missing or a full `ROUTINE_DOT_MS` old, so one bot's answer never makes another bot's pass due; a
+ * second mount during a pass asks nothing, since the guard inside is what it meets.
  *
- * A bot the pass could not reach keeps the entry it had; every answer a pass got is written once, at
- * its end, and the record's moment moves even where no bot answered, since the asking is what the
- * pace measures, not success.
+ * A bot the pass could not reach keeps the entry and the moment it had, so the next pass asks it
+ * again. Every answer a pass got is written once, at its end, each entry carrying the moment that
+ * bot's read answered.
  */
 export async function passRoutineDot(
   bots: readonly Profile[],
   { read = syncJobs, now = Date.now }: PassOptions = {},
 ): Promise<void> {
   if (passing) return
+  const held = record.get()
   const at = now()
-  if (!isStale(record.get(), at)) return
+  const due = bots.filter((bot) => isStale(held, [bot.id], at))
+  if (due.length === 0) return
   passing = true
   try {
-    const answers: Record<string, boolean> = {}
-    for (const bot of bots) {
+    const answers: Record<string, FailingAnswer> = {}
+    for (const bot of due) {
       try {
         const jobs = await read(bot)
-        answers[bot.id] = jobs.some(isFailing)
+        answers[bot.id] = { failing: jobs.some(isFailing), at: now() }
       } catch {
-        // No answer at all: this bot keeps the entry it had.
+        // No answer at all: this bot keeps the entry and the moment it had.
       }
     }
-    write(withAnswers(record.get(), answers, at))
+    if (Object.keys(answers).length > 0) write(withAnswers(record.get(), answers))
   } finally {
     passing = false
   }

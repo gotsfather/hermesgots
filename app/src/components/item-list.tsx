@@ -95,29 +95,12 @@ export function GroupHeading({
  * `listSlot` names the `<ul>` for a screen whose rows are read without the heading — a list that
  * draws its heading only where it divides something (the Side Chat List), so a reader of the DOM
  * finds the rows at every width.
- *
- * `fold` hands the fold to the caller: the heading then opens and closes by that state, and a press
- * is answered by that callback, so a screen outside this list can keep a heading open or closed
- * (the Routines screen's bot sections). A caller that gives none leaves the fold to the group, and
- * every list that leaves it there — Code, Meetings, the Chat list — behaves as it always has.
- *
- * `count` words the heading's count where a group counts something a reader names ("2 routines"):
- * the one pill still holds the one count, and a caller that gives none leaves the number alone.
- * `null` draws no pill at all — a heading over a set nobody has answered for makes no claim about
- * how many it holds — which is not the same as `undefined`, the plain number of the group's items.
- *
- * `mark` is a word or two drawn beside the count for what the group's whole set is — the Routines
- * screen's Failing or Paused. It reads as small type beside the count, not as a badge, and a caller
- * that gives none leaves the heading exactly as it was.
  */
 export function ItemGroup({
   group,
   sticky,
   listClassName,
   listSlot,
-  fold,
-  count,
-  mark,
   children,
 }: {
   group: ListGroup
@@ -126,22 +109,15 @@ export function ItemGroup({
   listClassName?: string
   /** The `data-slot` the `<ul>` wears, where a screen's rows are read apart from its heading. */
   listSlot?: string
-  /** The fold where its caller holds it: the open state, and what a press answers with. */
-  fold?: { open: boolean; onOpenChange: (open: boolean) => void }
-  /** The count as its caller words it, in place of the plain number of items; `null` for no pill. */
-  count?: ReactNode
-  /** What the group's whole set is, drawn beside the count — a small word, not a badge. */
-  mark?: ReactNode
   children: ReactNode
 }) {
   const heading = (
     <GroupHeading
       label={group.label}
       groupKey={group.key}
-      count={count === undefined ? group.items.length : count}
-      mark={mark}
+      count={group.items.length}
       sticky={sticky}
-      fold={Boolean(fold) || group.folded}
+      fold={group.folded}
     />
   )
   const list = (
@@ -149,7 +125,7 @@ export function ItemGroup({
       {children}
     </ul>
   )
-  if (!fold && !group.folded)
+  if (!group.folded)
     return (
       <section className="flex flex-col gap-1" aria-label={group.label}>
         {heading}
@@ -158,9 +134,7 @@ export function ItemGroup({
     )
   return (
     <Collapsible
-      open={fold?.open}
-      onOpenChange={fold?.onOpenChange}
-      defaultOpen={fold ? undefined : false}
+      defaultOpen={false}
       render={<section className="flex flex-col gap-1" aria-label={group.label} />}
     >
       {heading}

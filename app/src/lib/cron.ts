@@ -182,27 +182,6 @@ export function emptyRoutines(filter: RoutineFilter): string {
 /** The tone a routine's state is drawn in, one per state. */
 export type RoutineTone = "secondary" | "warning" | "destructive" | "outline" | "success"
 
-/**
- * How each tone is drawn: the badge's own props for a routine's state, and the colour a plain-text
- * mark (the one screen's heading) wears for the same tone. One table, so a badge and a heading cannot
- * say one state in two colours.
- */
-export const ROUTINE_TONE: Record<
-  RoutineTone,
-  {
-    variant?: "secondary" | "destructive" | "outline"
-    className?: string
-    /** The text colour a heading's mark wears for this tone. */
-    mark: string
-  }
-> = {
-  secondary: { variant: "secondary", mark: "text-muted-foreground" },
-  warning: { className: "bg-warning/15 text-warning", mark: "text-warning" },
-  destructive: { variant: "destructive", mark: "text-destructive" },
-  outline: { variant: "outline", mark: "text-muted-foreground" },
-  success: { className: "bg-success/15 text-success", mark: "text-success" },
-}
-
 /** What a routine's badge says, and the tone it is drawn in. */
 export interface RoutineState {
   word: "Paused" | "Running" | "Failing" | "No runs yet" | "Healthy"

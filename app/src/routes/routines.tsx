@@ -9,13 +9,13 @@ import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
 import { GroupHeading } from "@/components/item-list"
+import { toneText } from "@/components/routine-badge"
 import { RoutineSection } from "@/components/routine-section"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import {
   ROUTINE_FILTERS,
   ROUTINE_ROW_PREFIX,
-  ROUTINE_TONE,
   emptyRoutines,
   filterRoutineJobs,
   routineMark,
@@ -39,7 +39,8 @@ import { cn } from "@/lib/utils"
  * the bot's name and the count the active pill leaves — the app's own words for it, "1 routine",
  * "2 routines" — a mark naming the bot's whole set (Failing over any, else Paused), and, under that
  * heading, the bot's own cards or its read's own sentence. A bot whose jobs the pill keeps none of is
- * not drawn, and where it leaves every bot empty the screen says the pill's sentence once. A bot
+ * not drawn, and where no bot holds a job the pill keeps the screen says the pill's sentence once —
+ * above the sections whose bot said why it has none, or alone where there are none. A bot
  * whose host has not answered with its jobs — still loading, refused, plugin-less — wears no count
  * beside its name: nobody has said how many there are, and an empty answer really does say zero.
  *
@@ -137,6 +138,10 @@ export function RoutinesScreen() {
     }
   })
   const drawn = sections.filter((one) => one.kept)
+  // Whether any bot holds a job the pill keeps. Where none does the pill's sentence is said once,
+  // whatever evidence sections still stand under it: a bot with no jobs, a refusal or a missing
+  // plugin is why that bot holds none, not a job the pill kept.
+  const matched = sections.some((one) => one.shown.length > 0)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -193,54 +198,51 @@ export function RoutinesScreen() {
           "flex flex-col gap-6 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
         )}
       >
-        {drawn.length === 0 ? (
-          // Every bot was emptied by the pill: the screen says the pill's own sentence, once, in
-          // place of a queue of bodies each saying the same thing.
+        {!matched && (
+          // No bot holds a job the pill keeps: the screen says the pill's own sentence once, above
+          // the sections that say why their bot has none, or alone where no section stands.
           <p className="px-1 py-2 text-sm text-muted-foreground">{emptyRoutines(filter)}</p>
-        ) : (
-          drawn.map(({ bot, read, shown, mark }) => {
-            const label = labelOf(labels, bot)
-            return (
-              <Collapsible
-                key={bot.id}
-                // An address's bot is open for this visit whatever the record says; every other
-                // heading is the record's, and so is this one after the reader's press.
-                open={bot.id === opened || !folded(folds, bot.id)}
-                onOpenChange={(open) => {
-                  // The press is the reader's own answer, so the visit's claim on this heading ends
-                  // here, and the answer is written as any other press is.
-                  setOpened((named) => (named === bot.id ? undefined : named))
-                  setFold(bot.id, !open)
-                }}
-                render={<section className="flex flex-col gap-1" aria-label={label} />}
-              >
-                <GroupHeading
-                  label={label}
-                  // Only a host that answered with its jobs has said how many there are: a bot still
-                  // loading, refused or plugin-less keeps its heading and its own sentence, no count.
-                  count={read?.cron ? plural(shown.length, "routine", "routines") : null}
-                  mark={
-                    mark && (
-                      <span className={cn("font-medium", ROUTINE_TONE[mark.tone].mark)}>
-                        {mark.word}
-                      </span>
-                    )
-                  }
-                  fold
-                />
-                <CollapsibleContent>
-                  <RoutineSection
-                    profile={bot}
-                    read={read}
-                    jobs={shown}
-                    published={published?.get(bot.id) ?? []}
-                    onChanged={() => ask(bot)}
-                  />
-                </CollapsibleContent>
-              </Collapsible>
-            )
-          })
         )}
+        {drawn.map(({ bot, read, shown, mark }) => {
+          const label = labelOf(labels, bot)
+          return (
+            <Collapsible
+              key={bot.id}
+              // An address's bot is open for this visit whatever the record says; every other
+              // heading is the record's, and so is this one after the reader's press.
+              open={bot.id === opened || !folded(folds, bot.id)}
+              onOpenChange={(open) => {
+                // The press is the reader's own answer, so the visit's claim on this heading ends
+                // here, and the answer is written as any other press is.
+                setOpened((named) => (named === bot.id ? undefined : named))
+                setFold(bot.id, !open)
+              }}
+              render={<section className="flex flex-col gap-1" aria-label={label} />}
+            >
+              <GroupHeading
+                label={label}
+                // Only a host that answered with its jobs has said how many there are: a bot still
+                // loading, refused or plugin-less keeps its heading and its own sentence, no count.
+                count={read?.cron ? plural(shown.length, "routine", "routines") : null}
+                mark={
+                  mark && (
+                    <span className={cn("font-medium", toneText(mark.tone))}>{mark.word}</span>
+                  )
+                }
+                fold
+              />
+              <CollapsibleContent>
+                <RoutineSection
+                  profile={bot}
+                  read={read}
+                  jobs={shown}
+                  published={published?.get(bot.id) ?? []}
+                  onChanged={() => ask(bot)}
+                />
+              </CollapsibleContent>
+            </Collapsible>
+          )
+        })}
       </div>
 
       {/* The question the bar's New opens, over this device's enabled bots; a pick goes to that

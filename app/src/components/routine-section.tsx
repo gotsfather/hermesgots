@@ -6,8 +6,8 @@
  *
  * Each state is drawn where this bot's cards would be, so one bot's refusal, missing plugin or empty
  * list never stands in another section's place. A read that failed over jobs an earlier answer landed
- * keeps drawing those cards and says no refusal: the door kept the bot's last answer, and evidence of
- * a job is worth more than the words of a refresh that could not be answered.
+ * keeps drawing those cards and says a quiet line above them: the refusal is not swallowed, and the
+ * evidence of a job is still worth more than the words of a refresh that could not be answered.
  */
 import { useState } from "react"
 import { useNavigate } from "react-router"
@@ -130,18 +130,27 @@ export function RoutineSection({
           </p>
         )
       ) : (
-        jobs.map((job) => (
-          <JobCard
-            key={job.id}
-            profile={profile}
-            job={job}
-            runs={read?.cron?.runs[job.id] ?? []}
-            published={published}
-            canEdit={canEdit}
-            now={read?.syncedAt ?? 0}
-            onChanged={onChanged}
-          />
-        ))
+        <>
+          {/* A refresh the host refused over jobs an earlier answer landed: the cards are still the
+              best evidence the section has, so they stay, and one quiet line says the read failed. */}
+          {read?.error && (
+            <p className="px-1 text-xs text-muted-foreground">
+              Couldn't read this bot just now. Showing what it last said.
+            </p>
+          )}
+          {jobs.map((job) => (
+            <JobCard
+              key={job.id}
+              profile={profile}
+              job={job}
+              runs={read?.cron?.runs[job.id] ?? []}
+              published={published}
+              canEdit={canEdit}
+              now={read?.syncedAt ?? 0}
+              onChanged={onChanged}
+            />
+          ))}
+        </>
       )}
     </div>
   )
