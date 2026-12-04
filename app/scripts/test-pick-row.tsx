@@ -176,30 +176,77 @@ test("a project's PR row is a list row, and the drawer's keeps its pick shape", 
     </ul>,
     async () => {
       const [projectRow, drawerRow] = findAll("ul > li")
-      const column = (item: Element | undefined) => item?.querySelector("button > span")
-      const mark = (item: Element | undefined) => column(item)?.querySelector(":scope > span")
-      const glyph = (item: Element | undefined) => mark(item)?.querySelector("svg")
+      const projectButton = projectRow?.querySelector("button")
+      const projectDisc = projectButton?.querySelector('[data-slot="row-mark"] > span > span')
+      // The drawer's pick draws its leading mark as the button's own second span.
+      const drawerDisc = drawerRow?.querySelector("button > span > span")
+      const glyph = (disc: Element | null | undefined) => disc?.querySelector("svg")
 
       assert.equal(
-        projectRow?.querySelector("svg[class*=chevron-right]"),
+        projectButton?.querySelector("svg[class*=chevron-right]"),
         null,
         "a list row points nowhere",
       )
-      assert.ok(carries(mark(projectRow), "size-10"), "its mark is a Code row's disc")
-      assert.ok(carries(mark(projectRow), "rounded-full"), "round like that disc")
-      assert.ok(carries(glyph(projectRow), "size-5"), "holding a 20px glyph")
+      assert.ok(carries(projectButton, "min-h-16"), "it is the height a Code row wears")
+      assert.ok(carries(projectDisc, "size-10"), "its mark is a Code row's disc")
+      assert.ok(carries(projectDisc, "rounded-full"), "round like that disc")
+      assert.ok(carries(projectDisc, "[&_svg]:size-5"), "holding a 20px glyph")
+      assert.ok(carries(glyph(projectDisc), "size-5") === false, "drawn by the disc, not the glyph")
       assert.ok(
-        carries(mark(projectRow), "bg-success/15") && carries(mark(projectRow), "text-success"),
-        "in the state's own colours",
+        carries(projectDisc, "bg-primary/10") && carries(projectDisc, "text-primary"),
+        "in the tone an open state names",
+      )
+      assert.equal(
+        projectButton?.getAttribute("aria-label"),
+        "Pull request 28 in mock-user/maze, open",
+        "and its name says a pull request opens on GitHub",
       )
 
       assert.ok(
         drawerRow?.querySelector("svg[class*=chevron-right]"),
         "the drawer's row still points on",
       )
-      assert.ok(carries(mark(drawerRow), "size-8"), "its mark keeps the 32px column")
-      assert.ok(carries(mark(drawerRow), "rounded-xl"), "and the rounded square")
-      assert.ok(carries(glyph(drawerRow), "size-4"), "with its 16px glyph")
+      assert.ok(carries(drawerDisc, "size-8"), "its mark keeps the 32px column")
+      assert.ok(carries(drawerDisc, "rounded-xl"), "and the rounded square")
+      assert.ok(carries(glyph(drawerDisc), "size-4"), "with its 16px glyph")
+    },
+  )
+})
+
+test("a list row wears the state's tone, and one with no URL cannot be pressed", async () => {
+  const at = (state: PullRequestRef["state"], url: string | null): PullRequestRef => ({
+    number: 28,
+    repo: "mock-user/maze",
+    url,
+    state,
+    checks: null,
+    at: 1,
+    title: "feat: add a dry-run flag",
+  })
+  await mount(
+    <ul>
+      <PrRow pr={at("open", null)} density="list" />
+      <PrRow pr={at("merged", "https://github.com/mock-user/maze/pull/28")} density="list" />
+      <PrRow pr={at("closed", "https://github.com/mock-user/maze/pull/28")} density="list" />
+    </ul>,
+    async () => {
+      const [openRow, mergedRow, closedRow] = findAll("ul > li")
+      const disc = (row?: Element) =>
+        row?.querySelector('[data-slot="row-mark"] > span > span')
+      const button = (row?: Element) => row?.querySelector("button")
+
+      assert.ok(carries(disc(openRow), "bg-primary/10"), "open is the app's success tone")
+      assert.ok(
+        carries(disc(mergedRow), "bg-merged/15") && carries(disc(mergedRow), "text-merged"),
+        "merged names its own hue",
+      )
+      assert.ok(
+        carries(disc(closedRow), "bg-destructive/15") &&
+          carries(disc(closedRow), "text-destructive"),
+        "a closed pull request wears the destructive tone",
+      )
+      assert.equal(button(openRow)?.disabled, true, "no URL, so no press")
+      assert.equal(button(mergedRow)?.disabled, false, "a URL makes the row press")
     },
   )
 })

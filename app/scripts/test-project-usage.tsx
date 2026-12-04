@@ -454,3 +454,73 @@ test("the sort turns around, and Recent reads Tokens and Cost in every row", asy
     )
   })
 })
+
+test("a share too small to round reads under one percent, and no tokens reads zero", async () => {
+  const config = connection("project-usage-share")
+  projectHost({
+    host: "project-usage-share",
+    usage: {
+      sessions: 3,
+      input_tokens: 100_001,
+      output_tokens: 0,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      threads: [
+        {
+          id: "s_big",
+          title: "Big",
+          last_active: 3000,
+          models: [
+            {
+              model: "gpt-5.5",
+              input_tokens: 100_000,
+              output_tokens: 0,
+              cache_read_tokens: 0,
+              cache_write_tokens: 0,
+            },
+          ],
+        },
+        {
+          id: "s_tiny",
+          title: "Tiny",
+          last_active: 2000,
+          models: [
+            {
+              model: "gpt-5.5",
+              input_tokens: 1,
+              output_tokens: 0,
+              cache_read_tokens: 0,
+              cache_write_tokens: 0,
+            },
+          ],
+        },
+        {
+          id: "s_zero",
+          title: "Zero",
+          last_active: 1000,
+          models: [
+            {
+              model: "gpt-5.5",
+              input_tokens: 0,
+              output_tokens: 0,
+              cache_read_tokens: 0,
+              cache_write_tokens: 0,
+            },
+          ],
+        },
+      ],
+    },
+  })
+
+  await mount(<ProjectUsageView config={config} project={project} />, async () => {
+    await until(() => sessionRows().length === 3, "the session rows")
+
+    assert.equal(
+      wordsOf(cellsOf("Tiny")[3]),
+      "<1%",
+      "a session with tokens below one percent says so rather than rounding to nothing",
+    )
+    assert.equal(wordsOf(cellsOf("Zero")[3]), "0%", "a session with no tokens still reads zero")
+    assert.equal(wordsOf(cellsOf("Big")[3]), "100%", "a whole share keeps its percentage")
+  })
+})

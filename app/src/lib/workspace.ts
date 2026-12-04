@@ -255,7 +255,10 @@ export async function refreshLibrary(conversationId: string) {
 export function refreshPrs(conversationId: string, { force = false, keepEmpty = false } = {}) {
   const pending = prsInFlight.get(conversationId)
   if (pending) return pending
-  const read = readPrs(conversationId, force, keepEmpty)
+  const read = (async () => {
+    const found = await tracked(conversationId)
+    if (found) await readPrs(found, conversationId, force, keepEmpty)
+  })()
   trackInFlight([conversationId], read)
   return read
 }
@@ -414,10 +417,21 @@ export async function refreshHeldPrs(conversationIds: string[]) {
   const open = due.filter((one) => !prsFailed.cooling(one.key))
   for (let at = 0; at < open.length; at += PRS_READS_AT_ONCE) {
     const wave = open.slice(at, at + PRS_READS_AT_ONCE)
-    await Promise.all(
-      wave.map(({ conversation }) => refreshPrs(conversation.id, { keepEmpty: true })),
-    )
+    await Promise.all(wave.map((one) => readHeldPrs(one, true)))
   }
+}
+
+/**
+ * Reads a row whose session and bot are already in hand, joining the read already out for it. The
+ * tab resolves a tick's rows once; `refreshPrs` would look the same row and bot up a second time.
+ */
+function readHeldPrs(found: SessionTarget, keepEmpty: boolean) {
+  const id = found.conversation.id
+  const pending = prsInFlight.get(id)
+  if (pending) return pending
+  const read = readPrs(found, id, false, keepEmpty)
+  trackInFlight([id], read)
+  return read
 }
 
 /** When each session's pull requests are already being read: a second ask joins the first. */
@@ -467,8 +481,12 @@ function dueForPrs(conversation: Conversation) {
 }
 
 /** Reads the branch's pull request in each of the session's repos from the plugin. */
-async function readPrs(conversationId: string, force: boolean, keepEmpty: boolean) {
-  const found = await tracked(conversationId)
+async function readPrs(
+  found: SessionTarget | null,
+  conversationId: string,
+  force: boolean,
+  keepEmpty: boolean,
+) {
   if (!prsReadable(found)) return
   const { conversation, profile } = found
   if (!force && !dueForPrs(conversation)) return

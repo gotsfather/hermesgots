@@ -1,4 +1,5 @@
 import { prLook } from "@/components/chat/pr-look"
+import { ItemRow } from "@/components/item-list"
 import { PickRow } from "@/components/pick-row"
 import type { PullRequestRef } from "@/lib/db"
 import { openExternal } from "@/lib/native"
@@ -6,10 +7,12 @@ import { cn } from "@/lib/utils"
 
 /**
  * A pull request as a row the two lists that carry one draw: the state's disc as its mark, the title,
- * then the state word, the number and the repo on the muted line. In a chat's Outputs drawer it is a
- * pick — it goes somewhere rather than choosing, so it draws the chevron and no tick — while on a
- * project's Pull requests tab it is a list row, wearing the 40px disc a Code row wears and pointing
- * nowhere: the chevron would say a row opens a place, and this one only opens GitHub.
+ * then the state word, the number and the repo on the muted line. On a project's Pull requests tab
+ * it is the app's list row — the same `ItemRow` a Code session wears, with its 40px disc, its 20px
+ * glyph and no chevron — because a list of pull requests is a line of the screen; the row still goes
+ * to GitHub when pressed, and says so in its name even though it points nowhere itself. In a chat's
+ * Outputs drawer it is a pick — it goes somewhere rather than choosing, so it keeps the 32px mark
+ * and the chevron and no tick.
  */
 export function PrRow({
   pr,
@@ -20,33 +23,41 @@ export function PrRow({
 }) {
   const look = prLook(pr)
   const Icon = look.icon
-  const list = density === "list"
+  const title = pr.title || `#${pr.number}`
+  const label = `Pull request ${pr.number} in ${pr.repo}, ${look.label}`
+  const open = () => pr.url && openExternal(pr.url)
+  const line = (
+    <>
+      <span className={look.text}>{look.label[0].toUpperCase() + look.label.slice(1)}</span>
+      {` · #${pr.number} · ${pr.repo}`}
+    </>
+  )
+  if (density === "list")
+    return (
+      <li>
+        <ItemRow
+          icon={<Icon className={cn(look.spin && "motion-safe:animate-spin")} />}
+          tone={look.tone}
+          title={title}
+          line={line}
+          label={label}
+          disabled={!pr.url}
+          onOpen={open}
+        />
+      </li>
+    )
   return (
     <PickRow
-      density={density}
       leading={
-        <span
-          className={cn(
-            "flex items-center justify-center",
-            list ? "size-10 rounded-full" : "size-8 rounded-xl",
-            look.className,
-          )}
-        >
-          <Icon
-            className={cn(list ? "size-5" : "size-4", look.spin && "motion-safe:animate-spin")}
-          />
+        <span className={cn("flex size-8 items-center justify-center rounded-xl", look.className)}>
+          <Icon className={cn("size-4", look.spin && "motion-safe:animate-spin")} />
         </span>
       }
-      title={<span className="truncate font-medium">{pr.title || `#${pr.number}`}</span>}
-      line={
-        <>
-          <span className={look.text}>{look.label[0].toUpperCase() + look.label.slice(1)}</span>
-          {` · #${pr.number} · ${pr.repo}`}
-        </>
-      }
-      label={`Pull request ${pr.number} in ${pr.repo}, ${look.label}`}
+      title={<span className="truncate font-medium">{title}</span>}
+      line={line}
+      label={label}
       disabled={!pr.url}
-      onPick={() => pr.url && openExternal(pr.url)}
+      onPick={open}
     />
   )
 }

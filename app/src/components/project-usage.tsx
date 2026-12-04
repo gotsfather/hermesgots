@@ -58,6 +58,16 @@ const total = (usage: Omit<ModelUsage, "model">) =>
 const usd = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" })
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 })
 
+/**
+ * A session's share of the project's tokens. A share above zero that rounds to nothing reads `<1%`
+ * rather than `0%`: a row with a token in it is not a row with none.
+ */
+function shareWords(tokens: number, of: number) {
+  if (!tokens || !of) return percent.format(0)
+  const share = tokens / of
+  return share < 0.005 ? "<1%" : percent.format(share)
+}
+
 function formatCost({ usd: value, partial }: { usd: number; partial: boolean }) {
   return `${usd.format(value)}${partial ? "+" : ""}`
 }
@@ -274,7 +284,7 @@ function SessionList({ usage, projectId }: { usage: ProjectUsage; projectId: str
                 <td className="truncate text-right tabular-nums">{formatCost(row.cost)}</td>
               )}
               <td className="text-right text-muted-foreground tabular-nums">
-                {percent.format(tokens ? row.tokens / tokens : 0)}
+                {shareWords(row.tokens, tokens)}
               </td>
             </tr>
           ))}
