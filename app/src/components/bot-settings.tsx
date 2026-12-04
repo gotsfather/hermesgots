@@ -282,7 +282,7 @@ function PageRow({
  * A bot's own page: the plugin banner when it is out of date, then what the bot is — its switches,
  * its profile and how it connects — under the caption *Bot*, and the settings behind it in one card
  * under *Settings* (ADR 0106). A page the plugin withholds draws no row. Routines is no row of this
- * page: it is one screen for every bot, standing in the sidebar at Code's foot (ADR 0198). The page
+ * page: it is one screen for every bot, standing in the sidebar at Code's foot (ADR 0200). The page
  * ends on *Delete bot* at the foot of its column, asking first; an unlinked bot is left alone where
  * this device holds no other bot to fall back on.
  */

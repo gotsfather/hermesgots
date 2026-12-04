@@ -14,13 +14,13 @@ import { cn } from "@/lib/utils"
 export const NEW_ACTIVITY = "New activity"
 
 /** A row's own label with the news it carries, for the spoken name a rail's link wears. A row whose
- * dot is a state rather than news (Routines, ADR 0199) hands its own words. */
+ * dot is a state rather than news (Routines, ADR 0201) hands its own words. */
 export const newsName = (label: string, words = NEW_ACTIVITY) =>
   `${label}, ${words.toLowerCase()}`
 
 /**
  * What a sidebar row reports at its end: the dot it wears and, for a row whose dot is a state rather
- * than news (Routines, ADR 0199), the words that state is spoken as. One shape for the four news rows
+ * than news (Routines, ADR 0201), the words that state is spoken as. One shape for the four news rows
  * and the Routines row, so a row is never asked which of two kinds it is — whether it wears the dot
  * is one question (`wearsDot`) and what it is called is another (`spokenNews`).
  */

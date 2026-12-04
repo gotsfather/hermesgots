@@ -32,7 +32,6 @@ import { CanvasGallery } from "@/components/canvas-gallery"
 import { importNote } from "@/lib/canvas-transfer"
 import { CanvasMark } from "@/components/canvas-mark"
 import { EmptyPane } from "@/components/empty-pane"
-import { Gated } from "@/components/gated"
 import { Refusal } from "@/components/banner"
 import { CanvasPointsProvider, type CanvasPoints } from "@/components/chat/canvas-points"
 import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
@@ -86,7 +85,6 @@ import {
   updateCanvas,
   useCanvas,
   useCanvasBuilds,
-  useCanvasEnabled,
   useCanvasRecord,
   useCanvases,
   writeCanvasData,
@@ -188,17 +186,6 @@ function CanvasTile({ canvas, now }: { canvas: Canvas; now: number }) {
         </p>
       </div>
     </Link>
-  )
-}
-
-/**
- * Canvas is behind its Labs switch; with it off, its screens send you home and the nav draws no row.
- */
-export function CanvasGate({ children }: { children: ReactNode }) {
-  return (
-    <Gated open={useCanvasEnabled()} to="/">
-      {children}
-    </Gated>
   )
 }
 

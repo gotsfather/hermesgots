@@ -136,7 +136,7 @@ export const ROUTINES_MS = 60_000
 /**
  * The Routines row's dot: how often the sidebar's slow pass asks every enabled bot for its jobs.
  * A dot is a signal and not a control, so it moves at a pace a reader can act on rather than at the
- * list's — and the screen's own reads, whenever they land, stand in for a pass (ADR 0199).
+ * list's — and the screen's own reads, whenever they land, stand in for a pass (ADR 0201).
  */
 export const ROUTINE_DOT_MS = 10 * 60_000
 

@@ -41,7 +41,6 @@ const MeetingPage = lazy(() =>
   import("@/routes/meetings").then((m) => ({ default: m.MeetingPage })),
 )
 const TopicPage = lazy(() => import("@/routes/meetings").then((m) => ({ default: m.TopicPage })))
-const CanvasGate = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasGate })))
 const CanvasPage = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasPage })))
 const CanvasView = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasView })))
 const CanvasEdit = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasEdit })))
@@ -221,30 +220,9 @@ export function AppRoutes() {
         <Route path="meetings/:id/topics/:topic" element={<TopicPage />} />
         {/* The app's one screen of routines, every enabled bot's — where the sidebar's row lands. */}
         <Route path="routines" element={<RoutinesScreen />} />
-        <Route
-          path="canvas"
-          element={
-            <CanvasGate>
-              <CanvasPage />
-            </CanvasGate>
-          }
-        />
-        <Route
-          path="canvas/:id"
-          element={
-            <CanvasGate>
-              <CanvasView />
-            </CanvasGate>
-          }
-        />
-        <Route
-          path="canvas/:id/edit"
-          element={
-            <CanvasGate>
-              <CanvasEdit />
-            </CanvasGate>
-          }
-        />
+        <Route path="canvas" element={<CanvasPage />} />
+        <Route path="canvas/:id" element={<CanvasView />} />
+        <Route path="canvas/:id/edit" element={<CanvasEdit />} />
         <Route path="research" element={<ResearchPage />} />
         <Route path="research/:id" element={<MissionPage />} />
         <Route path="settings/:section?/:botId?/:tab?/:sub?/:leaf?" element={<SettingsPage />} />

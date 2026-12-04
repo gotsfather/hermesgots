@@ -4,7 +4,7 @@
  * `deviceRecord` (`store.ts`): read once, written whole, subscribe-able so the sidebar re-draws when
  * an answer lands — and it never reaches the account.
  *
- * The dot is a state rather than news (ADR 0199): opening the Routines screen does not clear it. It
+ * The dot is a state rather than news (ADR 0201): opening the Routines screen does not clear it. It
  * is learned two ways, both writing here — the screen's own reads as they land (`noteRoutineState`,
  * called by the routines reads door) and a slow pass that asks every enabled bot for its jobs alone,
  * no more than once every `ROUTINE_DOT_MS` per bot (`passRoutineDot`, run by the sidebar).
@@ -28,7 +28,7 @@ import { deviceRecord } from "./store.ts"
 
 export const KEY = "gots:routine-failing"
 
-/** What the Routines row says where it cannot draw its dot: a state, not news (ADR 0199). */
+/** What the Routines row says where it cannot draw its dot: a state, not news (ADR 0201). */
 export const ROUTINE_FAILING = "A routine is failing"
 
 /** One bot's answer: whether any of its routines was failing, and when its host said so. */

@@ -8,13 +8,17 @@ import {
 } from "lucide-react"
 
 import { LIVE_PR_STATES, type PrState, type PullRequestRef } from "@/lib/db"
+import type { RowTone } from "@/lib/session-work"
 
 interface PrLook {
   label: string
   icon: typeof GitPullRequestIcon
   /** The state's text colour on its own. */
   text: string
+  /** The mark's colours, for a pick row that draws the state's disc whole. */
   className: string
+  /** The disc's tone on a list row, which names the colour rather than the disc's classes. */
+  tone: RowTone
   /** The icon spins: the checks are still running. */
   spin?: boolean
 }
@@ -25,24 +29,28 @@ const PR_LOOKS: Record<PrState, PrLook> = {
     icon: GitPullRequestIcon,
     text: "text-success",
     className: "bg-success/15 text-success hover:bg-success/25",
+    tone: "success",
   },
   draft: {
     label: "draft",
     icon: GitPullRequestDraftIcon,
     text: "text-muted-foreground",
     className: "bg-muted text-muted-foreground hover:bg-muted/70",
+    tone: "muted",
   },
   merged: {
     label: "merged",
     icon: GitMergeIcon,
     text: "text-merged",
     className: "bg-merged/15 text-merged hover:bg-merged/25",
+    tone: "merged",
   },
   closed: {
     label: "closed",
     icon: GitPullRequestClosedIcon,
     text: "text-destructive",
     className: "bg-destructive/15 text-destructive hover:bg-destructive/25",
+    tone: "destructive",
   },
 }
 
@@ -51,6 +59,7 @@ const PR_CHECKING: PrLook = {
   icon: Loader2Icon,
   text: "text-warning",
   className: "bg-warning/15 text-warning hover:bg-warning/25",
+  tone: "warning",
   spin: true,
 }
 
@@ -59,6 +68,7 @@ const PR_FAILING: PrLook = {
   icon: CircleAlertIcon,
   text: "text-warning",
   className: "bg-warning/15 text-warning hover:bg-warning/25",
+  tone: "warning",
 }
 
 /** The look a pull request wears: its state's, unless its checks are running or have failed. */

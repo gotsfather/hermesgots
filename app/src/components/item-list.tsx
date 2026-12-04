@@ -208,6 +208,8 @@ const TONES: Record<RowTone, string> = {
   warning: "bg-warning/15 text-warning",
   success: "bg-primary/10 text-primary",
   muted: "bg-muted text-muted-foreground",
+  merged: "bg-merged/15 text-merged",
+  destructive: "bg-destructive/15 text-destructive",
 }
 
 /**
@@ -224,6 +226,7 @@ export function ItemRow({
   botId,
   botName,
   title,
+  label,
   badge,
   when,
   line,
@@ -256,6 +259,8 @@ export function ItemRow({
    */
   botName?: string
   title: string
+  /** The button's own name where the words inside it do not say what pressing it does. */
+  label?: string
   /** A mark beside the title, for what the row is rather than what it's doing. */
   badge?: ReactNode
   when?: string
@@ -361,6 +366,7 @@ export function ItemRow({
       type="button"
       onClick={onOpen}
       disabled={disabled}
+      aria-label={label}
       aria-current={selected || undefined}
       className={className}
     >

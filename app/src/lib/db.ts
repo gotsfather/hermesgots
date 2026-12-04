@@ -93,13 +93,9 @@ export interface Settings {
    */
   botChatV1?: boolean
   /**
-   * The master switch over every lab feature: on unless this device turns it off, and off means none
-   * of them runs — the page's own rows say which are on when it comes back.
+   * Meetings: add a recording or transcript and read the host's notes. Labs, local, and off by
+   * default until the reader turns it on in Developer Settings.
    */
-  labs?: boolean
-  /** Canvas: a page a bot builds and the app draws in a frame. Labs, local, on by default. */
-  canvas?: boolean
-  /** Meetings: add a recording or transcript and read the host's notes. Labs, local. */
   meetings?: boolean
   /**
    * Draws each progress reminder a thread would drop as a row of its own, opening the note the host
@@ -1120,8 +1116,6 @@ export const DEFAULT_SETTINGS: Settings & Appearance & Required<Pick<Settings, "
   sidebarLayout: DEFAULT_SIDEBAR_LAYOUT,
   routineRuns: true,
   sendOnEnter: false,
-  labs: true,
-  canvas: true,
 }
 
 export const DEFAULT_PROFILE = {
@@ -1761,6 +1755,8 @@ db.version(22).stores({ prompts: "id" })
  * nothing, and leaving it behind would keep a switch this build has lost alive on every save.
  * `rambleBotId` is the bot Settings → Charm picked before the screen and the record took their true
  * names; v56 hands it to `takeBotId`, and the key goes so no later save carries it.
+ * `labs` and `canvas` are the Labs master switch and Canvas's own switch: the mark is a label now
+ * and Canvas runs always (ADR 0199), so a row that still says either says nothing.
  */
 const RETIRED_SETTINGS_KEYS = [
   "foldThinkingByDefault",
@@ -1770,6 +1766,8 @@ const RETIRED_SETTINGS_KEYS = [
   "chatThreads",
   "chatThreadsAt",
   "rambleBotId",
+  "labs",
+  "canvas",
 ] as const
 
 // v23: "Fold thinking by default" is retired — a reply's thinking opens in a sheet now, so nothing
@@ -2205,6 +2203,22 @@ db.version(59).stores({ missionShares: "id, missionId" })
 
 /** v60: the account's links read by when they lapse, so a list reads only the live ones. */
 db.version(60).stores({ missionShares: "id, missionId, expiresAt" })
+
+/**
+ * v61: the Labs master switch and Canvas's own switch are retired (ADR 0199) — the mark is a label
+ * and Canvas runs always, so `labs` and `canvas` decide nothing. A dead key outlives the page it
+ * belonged to, and a record another device pushes can still name it, so both leave the settings row
+ * rather than sitting there waiting to be read again. No store moves.
+ */
+db.version(61).upgrade((tx) =>
+  tx
+    .table("settings")
+    .filter((row: Record<string, unknown>) => "labs" in row || "canvas" in row)
+    .modify((row: Record<string, unknown>) => {
+      delete row.labs
+      delete row.canvas
+    }),
+)
 
 /** A lapsed link's row has nothing left to do, a taken-down one's included. */
 export const pruneMissionShares = (now = Date.now()) =>

@@ -15,8 +15,9 @@
  * before the sidebar's holds that.
  *
  * The sidebar's rows are one table (`lib/sidebar-layout.ts`): the features, then the canvases the
- * reader pinned. The two cases before it hold which of them a lab switch draws and which wear the
- * pill; the last holds all of them at once, in their order — the one thing those never pinned.
+ * reader pinned. The cases before the last hold that Canvas is drawn whatever a record still holds,
+ * and which rows wear the pill; the last holds all of them at once, in their order — the one thing
+ * those never pinned.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -26,7 +27,7 @@ import { AppRoutes } from "@/App"
 import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
 import { backPathOf } from "@/lib/chat-layout"
-import { db } from "@/lib/db"
+import { db, type Settings } from "@/lib/db"
 import { acknowledgeRead } from "@/lib/read-state"
 import { DeveloperSettings } from "@/routes/settings"
 
@@ -88,7 +89,6 @@ async function seed(
   patch: {
     developer?: boolean
     meetings?: boolean
-    canvas?: boolean
     /** The layout the device draws: Bot Chat v1 unless a case is about the new UX. */
     layout?: "chats" | "v1"
   } = {},
@@ -367,19 +367,12 @@ test("a device that kept the flat flag lands on the new UX, and the page offers 
   )
 })
 
-test("the sidebar's Canvas row follows its Labs switch", async () => {
-  await seed([], { canvas: false })
-  globalThis.fetch = async () => json({})
-  await mount(
-    <MemoryRouter initialEntries={["/"]}>
-      <ConversationList />
-    </MemoryRouter>,
-    async () => {
-      await until(async () => Boolean(find('a[href="/research"]')), "the nav")
-      assert.equal(Boolean(find('a[href="/canvas"]')), false, "Canvas is off, so no row")
-    },
-  )
+test("the sidebar's Canvas row is drawn whatever a record still holds", async () => {
   await seed()
+  // A record from a build that still had the Canvas switch: the key stays and nothing reads it.
+  const stored = await db.settings.get("settings")
+  await db.settings.put({ ...stored!, canvas: false } as Settings)
+  globalThis.fetch = async () => json({})
   await mount(
     <MemoryRouter initialEntries={["/"]}>
       <ConversationList />
@@ -389,8 +382,34 @@ test("the sidebar's Canvas row follows its Labs switch", async () => {
       assert.equal(
         find('a[href="/canvas"]')?.textContent?.includes("Labs"),
         true,
-        "on by default, and wearing the pill",
+        "drawn, and wearing the pill a lab feature wears",
       )
+    },
+  )
+})
+
+test("the sidebar draws Canvas and Research with the pill whatever a record holds", async () => {
+  // ADR 0199: the master's off is gone and Canvas has no switch of its own, so neither key is read
+  // again. A device that stored both off still draws both lab rows, still wearing the pill.
+  await seed()
+  const stored = await db.settings.get("settings")
+  await db.settings.put({ ...stored!, labs: false, canvas: false } as Settings)
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList />
+    </MemoryRouter>,
+    async () => {
+      const row = (href: string) => find(`nav[aria-label="Main"] a[href="${href}"]`)
+      await until(async () => Boolean(row("/canvas")), "the Canvas row")
+      for (const href of ["/canvas", "/research"]) {
+        assert.ok(row(href), `${href} is drawn, the stored key deciding nothing`)
+        assert.equal(
+          row(href)?.textContent?.includes("Labs"),
+          true,
+          `${href} still wears the pill`,
+        )
+      }
     },
   )
 })
@@ -405,12 +424,13 @@ test("the sidebar marks the lab features with the pill, and its own screens with
     async () => {
       const row = (href: string) => find(`a[href="${href}"]`)
       await until(async () => Boolean(row("/meetings")), "the Meetings row")
-      for (const href of ["/canvas", "/meetings"]) {
+      for (const href of ["/canvas", "/meetings", "/research"]) {
         const mark = row(href)
         assert.ok(mark, `${href} is drawn`)
         assert.equal(mark.textContent?.includes("Labs"), true, `${href} wears the pill`)
       }
-      for (const href of ["/projects", "/code", "/routines", "/research"]) {
+      for (const href of ["/projects", "/code", "/routines"]) {
+
         const own = row(href)
         assert.ok(own, `${href} is drawn`)
         assert.equal(own.textContent?.includes("Labs"), false, `${href} is no lab feature`)
@@ -448,8 +468,8 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
         mainRows()
           .filter((row) => row.textContent?.includes("Labs"))
           .map((row) => row.getAttribute("href")),
-        ["/meetings", "/canvas"],
-        "the pill on the lab features, and on no other row",
+        ["/research", "/meetings", "/canvas"],
+        "the pill on the lab features, in the order the sidebar draws them, and on no other row",
       )
       assert.deepEqual(
         mainRows().map(rowName),

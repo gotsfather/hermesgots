@@ -12,7 +12,7 @@ import {
 } from "lucide-react"
 import { useLocation, useParams } from "react-router"
 
-import { HOST_WORK_MS, SAFETY_MS } from "@/lib/freshness"
+import { HOST_WORK_MS, PR_MS, SAFETY_MS } from "@/lib/freshness"
 import { quietly } from "@/lib/report"
 import { AfkPopup, AFK_FEATURE } from "@/components/afk"
 import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
@@ -54,7 +54,7 @@ import { deleteProject, retryProject, updateProject, type HermesProject } from "
 import { OPEN_TAB, PROJECT_TABS, openedTab, type ProjectTabId } from "@/lib/project-tab"
 import { readProjects, useProjects, cloneLine, CLONE_FAILED, makingProject } from "@/lib/projects"
 import { tell } from "@/lib/tell"
-import { projectRepos } from "@/lib/workspace"
+import { closedWithLivePrs, projectRepos, refreshHeldPrs } from "@/lib/workspace"
 import { BackButton } from "@/components/back-button"
 
 /**
@@ -151,6 +151,19 @@ function ProjectView({
   const sessionRows = useSessionRows(server ? projectKey(server, projectId) : null)
   const sessions = sessionRows.sessions
   useSessionFollowUps(sessions)
+  // The Pull requests tab corrects what the list cannot see: a merge that lands after its session
+  // closed is never read by the batch, so while the tab is the one on screen the closed sessions
+  // still holding a live pull request are asked on their own route, on the app's pull-request
+  // freshness — once as the tab opens, and again on each tick while it stays open. Only those rows
+  // are named: every other one this project holds is a row the read refuses anyway, and a project
+  // with a year of sessions should not have its whole list read to find the handful.
+  const heldIds = (sessions ?? []).filter(closedWithLivePrs).map((c) => c.id)
+  usePoll(
+    () => void refreshHeldPrs(heldIds).catch(quietly("Reading sessions' pull requests")),
+    PR_MS,
+    [heldIds.join()],
+    { active: tab === "prs" },
+  )
   // Each session's title by its worktree's name, so a library file can say which filed it.
   const titles = useMemo(
     () =>
@@ -346,7 +359,7 @@ function ProjectView({
                         fold={group.fold}
                       >
                         {list.map((pr) => (
-                          <PrRow key={prKey(pr)} pr={pr} />
+                          <PrRow key={prKey(pr)} pr={pr} density="list" />
                         ))}
                       </Group>
                     )

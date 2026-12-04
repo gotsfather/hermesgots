@@ -63,7 +63,7 @@ async function readRoutine(profile: Profile): Promise<RoutineRead> {
   const connection = connectionKey(profile)
   try {
     const sync = await syncCron(profile)
-    // What this read just answered is what the sidebar's Routines dot wears (ADR 0199): the record
+    // What this read just answered is what the sidebar's Routines dot wears (ADR 0201): the record
     // is the one place the screen and the row agree, and this is the screen's half of it. The jobs
     // are reported whether or not the ledger could be read.
     noteRoutineState(profile.id, sync.jobs)

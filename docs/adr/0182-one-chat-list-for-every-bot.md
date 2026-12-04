@@ -5,7 +5,7 @@
 row, *Hide routine runs*, whose press shuts the menu. And by
 [ADR 0192](0192-a-chat-row-gives-the-disc-to-its-icon.md): a chat's disc keeps its icon and its bot stands
 on the corner at all times, as Code's rows and a routine's draw them. And by
-[ADR 0198](0198-routines-is-one-screen-for-every-bot.md): a bot's routines are one screen for every
+[ADR 0200](0200-routines-is-one-screen-for-every-bot.md): a bot's routines are one screen for every
 enabled bot under the sidebar's Code row, so the Routines row this record put on a bot's Settings page
 is gone.**
 

@@ -8,8 +8,8 @@ import { Navigate } from "react-router"
  * the screen is drawn when it is on.
  *
  * The fact is the caller's, not this component's: a door names its own switch (`useDeveloper`,
- * `useCharmEnabled`, `useCanvasEnabled`) and its own landing, since a settings section returns to the
- * menu and a feature's own screen to the home screen.
+ * `useCharmEnabled`) and its own landing, since a settings section returns to the menu and a
+ * feature's own screen to the home screen.
  */
 export function Gated({
   open,

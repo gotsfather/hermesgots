@@ -785,49 +785,51 @@ test("a record written on one device draws the same rows on the next", async () 
 })
 
 /**
- * Canvas's switch off: the record still holds Canvas's row between Chat and Code, while the mode draws
- * Projects, Chat, Code, Research and Meetings. The list a press moves among is the one drawn.
+ * Meetings' switch off: the record still holds Meetings' row between Code and Research, while the
+ * mode draws Projects, Chat, Code, Research, Canvas and the pinned canvas. The list a press moves
+ * among is the one drawn.
  */
-const CANVAS_GAP = {
+const MEETINGS_GAP = {
   version: 1,
-  order: ["projects", "chat", "canvas", "code", "research", "meetings"],
+  order: ["projects", "chat", "code", "meetings", "research", "canvas"],
   hidden: [],
 }
 
 test("a grip's arrow beside a row the switch takes away moves the row the reader sees", async () => {
   await seed()
-  // Canvas's switch off, so its row is no row of the mode's list — though the record still names it.
+  // Meetings' switch off, so its row is no row of the mode's list — though the record still names it.
   await seedSettings({
     activeProfileId: bot.id,
-    meetings: true,
-    canvas: false,
-    sidebarLayout: CANVAS_GAP,
+    meetings: false,
+    sidebarLayout: MEETINGS_GAP,
     appearanceAt: 0,
   })
   await mount(sidebar(), async () => {
     await openMode()
     assert.deepEqual(
       rowIds(),
-      ["projects", "chat", "code", "routines", "research", "meetings"],
+      ["projects", "chat", "code", "routines", "research", "canvas", "canvas:p1"],
+
       "the rows the switch lets through",
     )
     assert.equal(
-      missing('[data-sidebar-row="canvas"]'),
+      missing('[data-sidebar-row="meetings"]'),
       true,
-      "and Canvas is no row of the list a press moves among",
+      "and Meetings is no row of the list a press moves among",
     )
 
-    // Code one place down: past Research, the next row the reader can see — not past the Canvas the
+    // Code one place down: past Research, the next row the reader can see — not past the Meetings the
     // record holds between them, which would leave the drawn list exactly as it was.
     await focusOn(gripOf("code"))
     await pressKey("ArrowDown")
     await until(
-      async () => wordsOf(liveRegion()) === "Code moved to 4 of 6",
+      async () => wordsOf(liveRegion()) === "Code moved to 4 of 7",
       "the drawn count, not the record's",
     )
     assert.deepEqual(
       rowIds(),
-      ["projects", "chat", "routines", "code", "research", "meetings"],
+      ["projects", "chat", "routines", "code", "research", "canvas", "canvas:p1"],
+
       "the row past the next one on screen",
     )
     assert.equal(
@@ -839,30 +841,33 @@ test("a grip's arrow beside a row the switch takes away moves the row the reader
       ((await db.settings.get("settings"))?.sidebarLayout?.order ?? []).filter(
         (id) => !id.startsWith("canvas:"),
       ),
-      ["projects", "chat", "canvas", "charm", "routines", "code", "research", "meetings"],
-      "the account's record moves Code past Research and leaves Canvas where it stood",
+      ["projects", "chat", "routines", "code", "meetings", "research", "canvas", "charm"],
+      "the account's record moves Code past Research and leaves Meetings where it stood",
+
     )
 
     // And back up over the same gap: the row the reader sees is the one press away.
     await pressKey("ArrowUp")
-    await until(async () => wordsOf(liveRegion()) === "Code moved to 3 of 6", "the way back")
+    await until(async () => wordsOf(liveRegion()) === "Code moved to 3 of 7", "the way back")
     assert.deepEqual(
       ((await db.settings.get("settings"))?.sidebarLayout?.order ?? []).filter(
         (id) => !id.startsWith("canvas:"),
       ),
-      ["projects", "chat", "canvas", "charm", "code", "routines", "research", "meetings"],
-      "the order the presses started from",
+      ["projects", "chat", "code", "routines", "meetings", "research", "canvas", "charm"],
+      "Code above Research again, with Meetings still where the record holds it",
+
     )
 
-    // Meetings is the last row the mode draws: an arrow there has nowhere to go, and writes nothing.
-    await focusOn(gripOf("meetings"))
+    // The pinned canvas is the last row the mode draws: an arrow there has nowhere to go.
+    await focusOn(gripOf("canvas:p1"))
     await pressKey("ArrowDown")
     assert.deepEqual(
       rowIds(),
-      ["projects", "chat", "code", "routines", "research", "meetings"],
+      ["projects", "chat", "code", "routines", "research", "canvas", "canvas:p1"],
+
       "the last drawn row stays where it stands",
     )
-    assert.equal(wordsOf(liveRegion()), "Code moved to 3 of 6", "and nothing is announced")
+    assert.equal(wordsOf(liveRegion()), "Code moved to 3 of 7", "and nothing is announced")
   })
 })
 
@@ -878,7 +883,6 @@ test("a record that names a row twice draws one row and one control", async () =
   await seedSettings({
     activeProfileId: bot.id,
     meetings: true,
-    canvas: false,
     sidebarLayout: DOUBLED,
     appearanceAt: 0,
   })
@@ -893,8 +897,9 @@ test("a record that names a row twice draws one row and one control", async () =
     await openMode()
     assert.deepEqual(
       rowIds(),
-      ["projects", "chat", "code", "routines", "research", "meetings"],
-      "one row each, the id standing where it first stands, out of the rows the switch draws",
+      ["projects", "chat", "code", "routines", "canvas", "canvas:p1", "research", "meetings"],
+      "one row each, the id standing where it first stands, out of the rows the mode draws",
+
     )
     assert.equal(findAll('button[aria-label="Hide Code"]').length, 1, "one Hide control, not two")
 
@@ -913,7 +918,8 @@ test("a record that names a row twice draws one row and one control", async () =
     assert.deepEqual(written?.hidden, ["code"], "and the row it put away, once")
     assert.deepEqual(
       rowIds(),
-      ["projects", "chat", "code", "routines", "research", "meetings"],
+      ["projects", "chat", "code", "routines", "canvas", "canvas:p1", "research", "meetings"],
+
       "and the mode still draws one row for it",
     )
   })

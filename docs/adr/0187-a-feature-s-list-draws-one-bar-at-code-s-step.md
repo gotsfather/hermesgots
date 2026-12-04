@@ -1,5 +1,9 @@
 # A feature's list draws one Bar, at Code's step, and the Bar draws a lab feature's mark
 
+**Amended by [ADR 0199](0199-labs-is-a-label-not-a-switch.md):** Research is a third lab feature, and
+the mark is a label rather than a gate — it no longer says a screen can be switched off. The decision
+below, about the Bar owning the step and the mark, stands.
+
 The app's one header — the **Bar** (`ChatHeader`, GLOSSARY "Bar") — was already what every feature
 screen drew, but the feature screens had drifted from each other on two things. The title's step
 was not one step: Projects, Code, Canvas and Research stood their title at the list's step (`pinned`
