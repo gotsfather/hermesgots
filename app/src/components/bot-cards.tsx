@@ -78,31 +78,37 @@ export function BotCards({
   }
 
   return (
-    <ChipRow
-      label="Bot"
-      role="radiogroup"
-      // The bleed is the form's own gutter — New project draws its fields at `px-6` — so on a phone
-      // the strip runs to the sheet's edge and its cards still line up with them, as `meetings`
-      // bleeds its chip row. The vertical padding is the room the checked card's 2px ring falls in —
-      // a scroll box cuts everything outside it — and the negative margin gives that room back, so
-      // no card moves. From `md` the bleed is undone, the cards become a grid, and the box stops
-      // clipping at all, so an edge card's ring paints whole.
-      className="-mx-6 -my-1 px-6 py-1 md:mx-0 md:my-0 md:grid md:grid-cols-4 md:overflow-visible md:px-0 md:py-0"
-    >
-      {sorted.map((option, index) => (
-        <BotCard
-          key={option.id}
-          role="radio"
-          botId={option.botId}
-          name={labelOf(labels, option)}
-          selected={option.id === value}
-          tabIndex={index === tabStop ? 0 : -1}
-          onClick={() => onPick(option)}
-          onKeyDown={(event) => onKeyDown(event, index)}
-          className="md:w-full"
-          data-bot={option.id}
-        />
-      ))}
-    </ChipRow>
+    // One plain box between the field and the strip: `Field` pins every direct child to its own
+    // width (`*:w-full`), so the strip has to hang one level in before its negative gutter can
+    // bleed to the sheet's edges.
+    <div>
+      <ChipRow
+        label="Bot"
+        role="radiogroup"
+        // The bleed is the form's own gutter — New project draws its fields at `px-6` — so on a phone
+        // the strip runs to the sheet's edge and its cards still line up with them, as `meetings`
+        // bleeds its chip row. The width is named as well as the margins, because a strip told to
+        // fill its box cannot also be wider than it. The vertical padding is the room the checked
+        // card's 2px ring falls in — a scroll box cuts everything outside it — and the negative
+        // margin gives that room back, so no card moves. From `md` the bleed is undone, the cards
+        // become a grid, and the box stops clipping at all, so an edge card's ring paints whole.
+        className="-mx-6 -my-1 w-[calc(100%_+_3rem)] px-6 py-1 md:mx-0 md:my-0 md:w-full md:grid md:grid-cols-4 md:overflow-visible md:px-0 md:py-0"
+      >
+        {sorted.map((option, index) => (
+          <BotCard
+            key={option.id}
+            role="radio"
+            botId={option.botId}
+            name={labelOf(labels, option)}
+            selected={option.id === value}
+            tabIndex={index === tabStop ? 0 : -1}
+            onClick={() => onPick(option)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            className="md:w-full"
+            data-bot={option.id}
+          />
+        ))}
+      </ChipRow>
+    </div>
   )
 }

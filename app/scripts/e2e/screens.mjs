@@ -208,8 +208,18 @@ for (const width of [390, 1024]) {
             `the cards scroll sideways on a phone at ${look} (${cards.scroll}px of ${cards.client}px)`,
           )
           assert.ok(
-            cards.group.left <= cards.sheet.left + 1,
-            `the strip runs to the sheet's edge at ${look} (${Math.round(cards.group.left)} in ${Math.round(cards.sheet.left)})`,
+            cards.group.left <= cards.sheet.left + 1 && cards.group.right >= cards.sheet.right - 1,
+            `the strip runs to both of the sheet's edges at ${look} (${Math.round(cards.group.left)}–${Math.round(cards.group.right)} in ${Math.round(cards.sheet.left)}–${Math.round(cards.sheet.right)})`,
+          )
+          // A strip that ends flush with its last whole card says the row is complete; one card cut
+          // by the strip's edge is what says there is another past it.
+          const beyond = cards.cards.filter(
+            (card) => card.left < cards.group.right - 1 && card.right > cards.group.right + 1,
+          )
+          assert.equal(
+            beyond.length,
+            1,
+            `the next card shows past the strip's edge at ${look}, so the row says there is more (${cards.cards.map((card) => `${Math.round(card.left)}–${Math.round(card.right)}`).join(", ")} in ${Math.round(cards.group.left)}–${Math.round(cards.group.right)})`,
           )
           // The ring is drawn outside the card's box, so the strip has to hold the cards with its
           // 2px to spare: a box flush with the strip's edge is a ring the scroll box cuts in half.
