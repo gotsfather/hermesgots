@@ -439,7 +439,7 @@ export const FLOWS = {
   screens: {
     script: "e2e/screens.mjs",
     about:
-      "Projects, a project, Code, a bot's routines opened from its list's control, a chat and a started session load at 390 and 1024px, light and dark, the session's header centred with its repositories and no bot picture",
+      "Projects, the New project sheet (a card per bot — a strip that scrolls to a phone's edge at 390 and a grid from 768px, with its repository list 16rem on a phone and the drawer's room from its search down to Create at 1024), a project's page (its header drawing no repository pills, its strip meeting the reading column's edges with each panel's rows standing its own gutter inside and Sessions first, alone at 1024 and beside its list with the sidebar a rail), the Edit sheet's repository picker scrolled to its end with its bar inside the frame's corners, Code, a bot's routines opened from its list's control, a chat and a started session, at 390 and 1024px, light and dark, the session's header centred with its repositories and no bot picture",
   },
   "sidebar-collapse": {
     script: "e2e/sidebar-collapse.mjs",

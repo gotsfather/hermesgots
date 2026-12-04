@@ -19,6 +19,7 @@ import {
   json,
   mount,
   path,
+  projectHost,
   seedSettings,
   until,
 } from "./component-kit.tsx"
@@ -105,6 +106,47 @@ test("the pills are All, AFK, Resolved, Discarded, then a project each, and put-
       await until(
         async () => rows().length === 1 && rows()[0].includes("Session gone"),
         "Discarded",
+      )
+    },
+  )
+})
+
+test("a row the host reports working says no wait, whatever a poll still carries", async () => {
+  // A bot of its own: the runs are kept per connection, and this case's answer must not be read by
+  // the cases above it — nor theirs by this one.
+  const stale = botProfile("code-stale-wait", { id: "bot-stale", name: "Waiter" })
+  await seedSettings({ developer: true, activeProfileId: stale.id })
+  await db.profiles.clear()
+  await db.profiles.put(stale)
+  await db.messages.clear()
+  await db.conversations.clear()
+  await db.conversations.bulkPut([
+    session("work", { profileId: stale.id, title: "Session work", hermesSessionId: "h-work" }),
+    session("parked", { profileId: stale.id, title: "Session parked", hermesSessionId: "h-parked" }),
+  ])
+  projectHost({
+    host: "code-stale-wait",
+    running: { "h-work": "running" },
+    waiting: { "h-work": { kind: "plan" }, "h-parked": { kind: "plan" } },
+  })
+
+  await mount(
+    <MemoryRouter>
+      <CodePage />
+    </MemoryRouter>,
+    async () => {
+      const row = (title: string) =>
+        findAll("[data-slot=session-rows] li").find((li) => (li.textContent ?? "").includes(title)) ??
+        null
+      await until(() => Boolean(row("Session parked")), "the sessions' rows")
+      // The parked one is the control: its reason proves the host's answer has landed.
+      await until(
+        () => (row("Session parked")?.textContent ?? "").includes("Plan ready for review"),
+        "the waiting row's reason",
+      )
+      assert.ok(
+        !(row("Session work")?.textContent ?? "").includes("Plan ready for review"),
+        "the run the host reports has moved past the plan a poll still carries",
       )
     },
   )
