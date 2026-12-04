@@ -120,6 +120,8 @@ const screen = (entry: string, also?: { to: string }) => (
     {also && <SwitchTo to={also.to} />}
     <Routes>
       <Route path="c/:id" element={<ChatPage slot="route" />} />
+      {/* The app's own Routines screen, which the sidebar's row leads to (ADR 0198). */}
+      <Route path="routines" element={<p data-routines-screen />} />
       {/* A chat's way back lands the Side Chat List its row stands in. */}
       <Route path="b/:profileId/sidechats" element={<p data-list />} />
     </Routes>
@@ -433,7 +435,7 @@ test("the sidebar draws Chat and no Bots under the new default, and Bots under B
     const rows = findAll('nav[aria-label="Main"] a')
     assert.deepEqual(
       rows.map((row) => row.getAttribute("data-sidebar-row")),
-      ["chat", "projects", "code", "research", "canvas"],
+      ["chat", "projects", "code", "routines", "research", "canvas"],
       "the Chat row leads the list, as the reader asked for it",
     )
     assert.equal(missing(botRow()), true, "and no Bots section: the bots are Settings' to open")
@@ -446,17 +448,41 @@ test("the sidebar draws Chat and no Bots under the new default, and Bots under B
     assert.equal(missing('a[href="/chat"]'), true, "no Chat row under the frozen layout")
     assert.deepEqual(
       findAll('nav[aria-label="Main"] a').map((row) => row.getAttribute("data-sidebar-row")),
-      ["projects", "code", "research", "canvas"],
+      ["projects", "code", "routines", "research", "canvas"],
       "the rows v1 draws, in the catalogue's order",
     )
   })
 })
 
-test("the sidebar draws no Recents, a Rooms section, a routines row or New chat", async () => {
+test("the sidebar draws the Routines row at Code's foot, in both layouts", async () => {
+  // Routines is one screen for every bot, and its door is the sidebar's rather than a bot's
+  // settings (ADR 0198): one row directly under Code, at the app's own address, under both layouts.
+  await seed({ id: "routines-row", at: 2 })
+  const rows = () =>
+    findAll('nav[aria-label="Main"] a').map((row) => row.getAttribute("data-sidebar-row"))
+  for (const botChatV1 of [false, true]) {
+    await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1 })
+    const layout = botChatV1 ? "Bot Chat v1" : "the Chat layout"
+    await mount(screen("/"), async () => {
+      await until(async () => Boolean(find('a[href="/routines"]')), "the Routines row")
+      const ids = rows()
+      assert.equal(
+        ids.indexOf("routines"),
+        ids.indexOf("code") + 1,
+        `directly under Code under ${layout} (${ids.join(", ")})`,
+      )
+      assert.equal(wordsOf(find('a[href="/routines"]')), "Routines", "named Routines")
+      await click(find('a[href="/routines"]'))
+      await until(async () => path() === "/routines", `the screen the row leads to under ${layout}`)
+    })
+  }
+})
+
+test("the sidebar draws no Recents, a Rooms section or New chat", async () => {
   // The sidebar is the app's screens and its bots (ADR 0161). The Recents list, its bands, the Rooms
-  // section only it drew, its routines row and its New chat button left with the layout that held
-  // them (ADR 0162): a chat is started from the list it belongs to, and a room is a row of every list
-  // whose roster seats it.
+  // section only it drew and its New chat button left with the layout that held them (ADR 0162): a
+  // chat is started from the list it belongs to, and a room is a row of every list whose roster seats
+  // it. Routines is no such leftover — it is the app's own row at Code's foot, above.
   await seed({ id: "sidebar", at: 2 })
   await mount(
     <MemoryRouter initialEntries={["/"]}>
@@ -466,7 +492,6 @@ test("the sidebar draws no Recents, a Rooms section, a routines row or New chat"
       await until(async () => Boolean(botRow()), "the bot's row")
       assert.equal(missing('[aria-labelledby="recents-heading"]'), true, "no Recents list")
       assert.equal(findAll("[data-band]").length, 0, "and no band of one")
-      assert.equal(missing('a[href="/routines"]'), true, "no routines row")
       assert.equal(missing('button[aria-label="New chat"]'), true, "and no New chat button")
       assert.equal(missing('[data-slot="new-room"]'), true, "nor a Rooms section's New room")
       assert.equal(findAll("h2").filter((one) => wordsOf(one) === "Rooms").length, 0, "nor Rooms")

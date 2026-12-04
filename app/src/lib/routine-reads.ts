@@ -72,12 +72,15 @@ export function useRoutineReads(): RoutineReads {
   const latest = useRef(new Map<string, number>())
   const live = useRef(true)
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // StrictMode mounts, cleans up and mounts again: the door is live whenever its effect is, not
+    // only until the first cleanup, or every answer a dev-mode remount asked for lands nowhere and
+    // the screen says it is loading for good.
+    live.current = true
+    return () => {
       live.current = false
-    },
-    [],
-  )
+    }
+  }, [])
 
   const ask = useCallback((profile: Profile) => {
     const seq = (latest.current.get(profile.id) ?? 0) + 1

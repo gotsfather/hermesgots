@@ -15,8 +15,6 @@ import { MemoryRouter, Route, Routes, useParams } from "react-router"
 
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
 import { Screen } from "@/components/settings-chrome"
-import { BotRoutinesRoute } from "@/App"
-import { RoutinesScreen } from "@/routes/routines"
 import { useReadAttempt } from "@/lib/read-attempt"
 import { botSubOf } from "@/lib/bot-subs"
 import { botTabOf } from "@/lib/bot-tabs"
@@ -28,7 +26,6 @@ import {
   click,
   find,
   findAll,
-  findText,
   json,
   labelled,
   laptop,
@@ -133,9 +130,6 @@ const general = (entry = "/settings/bots/bot-1") => (
     <Path />
     <Routes>
       <Route path="/settings/bots/:botId/:tab?/:sub?" element={<LivePage />} />
-      {/* The one screen a bot's Routines row lands on: a screen of the app's own, outside Settings. */}
-      <Route path="/routines" element={<RoutinesScreen />} />
-      <Route path="/b/:profileId/routines" element={<BotRoutinesRoute />} />
     </Routes>
   </MemoryRouter>
 )
@@ -212,20 +206,6 @@ function host({
           },
         ],
       })
-    // The routines page's own reads: the bot's jobs, and the runs they keep.
-    if (url.pathname.endsWith("/api/jobs"))
-      return json({
-        jobs: [
-          {
-            id: "job-morning",
-            name: "Morning watch",
-            schedule_display: "Every day at 7:00",
-            enabled: true,
-          },
-        ],
-      })
-    if (url.pathname.endsWith("/plugins/gots/cron/runs"))
-      return json({ object: "cron_runs", jobs: {} })
     return json({})
   }
   return { calls, fetch: fetch as unknown as typeof globalThis.fetch }
@@ -787,45 +767,26 @@ test("an address into a page this bot doesn't have draws no edit of it, and writ
 })
 
 /**
- * A bot's routines were opened from the control in its list's bar, and that bar is Bot Chat v1's: under
- * the new UX the bot's page keeps their door, on the bot's own address rather than a page of Settings
- * (G13). One row in the list both layouts draw, so a reader on a phone and one beside a pane both find
- * it — and it opens the routines page itself, drawing that bot's jobs.
+ * A bot's settings page draws its settings and nothing else. Routines left it for the sidebar, where
+ * one screen stands at Code's foot for every bot (ADR 0198, taking back ADR 0182's row on this page):
+ * no door to them here, under either layout.
  */
-test("a bot's page offers its routines", async () => {
+test("a bot's page offers no routines row", async () => {
   await seed("routines-door", { hostId: "host-1" })
   await mount(general(), async () => {
-    const door = find("[data-bot-routines]")
-    assert.ok(door, "a Routines row on the bot's page")
+    absent("[data-bot-routines]", "no Routines row on the bot's page")
     assert.equal(
-      wordsOf(door),
-      "RoutinesThe jobs this bot runs, and when they last ran",
-      "its name over the line saying what it holds, as every row beside it is",
+      findAll("a").some((one) => wordsOf(one).startsWith("Routines")),
+      false,
+      "and no row wearing the name under another id",
     )
-    assert.equal(
-      door.getAttribute("href"),
-      "/b/bot-1/routines",
-      "and it opens the bot's routines, not a page of its settings",
-    )
-
-    await click(door)
-    await until(
-      async () => path() === "/routines",
-      "the one screen in the routines address's place",
-    )
-    assert.equal(find("header h1")?.textContent, "Routines", "the screen the row opened")
-    await until(() => Boolean(findText("h3", "Morning watch")), "the bot's own jobs")
-    assert.ok(findText("h3", "Morning watch"), "holding this bot's routines")
+    assert.equal(path(), "/settings/bots/bot-1", "the page it was asked for, drawn as it was")
   })
 
-  // The row is the settings list's, and both layouts draw that list: at split width it still stands.
+  // The page is the same list beside a pane, so the row is no more there either.
   await laptop(async () => {
     await mount(general(), async () => {
-      assert.equal(
-        find("[data-bot-routines]")?.getAttribute("href"),
-        "/b/bot-1/routines",
-        "the row is drawn beside the pane too",
-      )
+      absent("[data-bot-routines]", "the row is not drawn beside the pane")
     })
   })()
 })

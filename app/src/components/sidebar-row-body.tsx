@@ -14,6 +14,7 @@ import {
   FolderKanbanIcon,
   FrameIcon,
   MessagesSquareIcon,
+  RotateCcwClockIcon,
   TelescopeIcon,
 } from "lucide-react"
 
@@ -37,6 +38,7 @@ const FEATURE_ICONS: Record<SidebarFeatureId, typeof FolderKanbanIcon> = {
   projects: FolderKanbanIcon,
   chat: MessagesSquareIcon,
   code: CodeXmlIcon,
+  routines: RotateCcwClockIcon,
   canvas: FrameIcon,
   research: TelescopeIcon,
   meetings: AudioLinesIcon,

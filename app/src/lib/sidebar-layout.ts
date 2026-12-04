@@ -73,6 +73,17 @@ export const SIDEBAR_FEATURES = [
     charm: false,
     end: false,
   },
+  // Routines sits at Code's foot: the screen draws every enabled bot's routines at once (ADR 0198),
+  // and it is the app's own address rather than a bot's, so it asks nothing of a lab switch.
+  {
+    id: "routines",
+    label: "Routines",
+    address: "/routines",
+    lab: null,
+    layout: null,
+    charm: false,
+    end: true,
+  },
   {
     id: "research",
     label: "Research",
