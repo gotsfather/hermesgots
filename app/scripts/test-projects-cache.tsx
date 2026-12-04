@@ -344,7 +344,7 @@ test("a project's bar draws its own glyph alone, and no head beside a list", asy
   })()
 })
 
-test("a project's menu is the one shape: Edit and AFK, then Pin and Archive, then Delete", async () => {
+test("a project's menu is the one shape: Usage, Edit and AFK, then Pin and Archive, then Delete", async () => {
   const bot = botProfile("projects-menu", { id: "bot-menu", name: "Menus" })
   const kept = project("p-menu", "The menu's project")
   await seedDevice([bot])
@@ -363,7 +363,7 @@ test("a project's menu is the one shape: Edit and AFK, then Pin and Archive, the
     await until(() => findAll('[role="menuitem"]').length > 0, "the menu open")
     assert.deepEqual(
       drawn(),
-      ["Edit", "AFK", "—", "Pin", "Archive", "—", "Delete"],
+      ["Usage", "Edit", "AFK", "—", "Pin", "Archive", "—", "Delete"],
       "what stands above, then the marks, then the ending — the groups in their one order",
     )
   })

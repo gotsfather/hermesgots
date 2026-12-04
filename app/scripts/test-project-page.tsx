@@ -524,7 +524,7 @@ test("a project whose bot is missing says it has no sessions rather than drawing
   })
 })
 
-test("the menu holds Usage, AFK, Pin, Archive and Delete, and no Edit", async () => {
+test("the menu holds Usage, Edit, AFK, Pin, Archive and Delete", async () => {
   const bot = await standUp("menu")
 
   await mount(at(bot), async () => {
@@ -533,10 +533,9 @@ test("the menu holds Usage, AFK, Pin, Archive and Delete, and no Edit", async ()
     await until(() => menuRows().length > 0, "the menu open")
 
     const rows = menuRows()
-    assert.ok(!rows.some((one) => one.includes("Edit")), "Edit has left the menu")
     assert.deepEqual(
       rows,
-      ["Usage", "AFK", "Pin", "Archive", "Delete"],
+      ["Usage", "Edit", "AFK", "Pin", "Archive", "Delete"],
       "what the menu holds, in its order",
     )
   })
