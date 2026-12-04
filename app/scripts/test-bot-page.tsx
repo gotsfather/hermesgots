@@ -15,7 +15,8 @@ import { MemoryRouter, Route, Routes, useParams } from "react-router"
 
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
 import { Screen } from "@/components/settings-chrome"
-import { RoutinesPage } from "@/routes/routines"
+import { BotRoutinesRoute } from "@/App"
+import { RoutinesScreen } from "@/routes/routines"
 import { useReadAttempt } from "@/lib/read-attempt"
 import { botSubOf } from "@/lib/bot-subs"
 import { botTabOf } from "@/lib/bot-tabs"
@@ -132,8 +133,9 @@ const general = (entry = "/settings/bots/bot-1") => (
     <Path />
     <Routes>
       <Route path="/settings/bots/:botId/:tab?/:sub?" element={<LivePage />} />
-      {/* The page a bot's Routines row opens: a screen of the bot's own, outside Settings. */}
-      <Route path="/b/:profileId/routines" element={<RoutinesPage />} />
+      {/* The one screen a bot's Routines row lands on: a screen of the app's own, outside Settings. */}
+      <Route path="/routines" element={<RoutinesScreen />} />
+      <Route path="/b/:profileId/routines" element={<BotRoutinesRoute />} />
     </Routes>
   </MemoryRouter>
 )
@@ -807,7 +809,10 @@ test("a bot's page offers its routines", async () => {
     )
 
     await click(door)
-    await until(async () => path() === "/b/bot-1/routines", "the routines page")
+    await until(
+      async () => path() === "/routines",
+      "the one screen in the routines address's place",
+    )
     assert.equal(find("header h1")?.textContent, "Routines", "the screen the row opened")
     await until(() => Boolean(findText("h3", "Morning watch")), "the bot's own jobs")
     assert.ok(findText("h3", "Morning watch"), "holding this bot's routines")
