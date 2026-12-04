@@ -6,8 +6,9 @@
 // repositories picked asks first; the Edit sheet is the screen's full height in that drawer, its
 // picker scrolling inside a frame whose corners cut its bar; a project's header draws no repository
 // pills, its strip runs to the reading column's edges with each panel's rows inset and Sessions
-// first; and the session's bar reads from the left — its bot's picture where it stands alone, none
-// beside Code's list, the title over its repositories and the actions on the row's right edge.
+// first; its Usage sheet's footer is centred under the table; and the session's bar reads from
+// the left — its bot's picture where it stands alone, none beside Code's list, the title over its
+// repositories and the actions on the row's right edge.
 import {
   addBot,
   app,
@@ -428,6 +429,23 @@ for (const width of [390, 1024]) {
         await usage.getByRole("heading", { name: "Breakdown" }).waitFor({ timeout: 15_000 })
         await settled(page)
         await shot("project-usage")
+        // The footer is centred under the table rather than starting at its left edge. A DOM
+        // without layout cannot measure that, so the sheet's own box is read here — the table
+        // spans the content box, so the two centres are one comparison.
+        await usage.getByRole("button", { name: "Show more" }).click()
+        const less = usage.getByRole("button", { name: "Show less" })
+        await less.waitFor({ timeout: 15_000 })
+        await settled(page)
+        const [table, footer] = [
+          await boxOf(page, '[role="dialog"] table'),
+          await less.boundingBox(),
+        ]
+        assert.ok(table && footer, `the Usage footer is drawn at ${look}`)
+        const off = Math.abs((table.left + table.right) / 2 - (footer.x + footer.width / 2))
+        assert.ok(
+          off <= 2,
+          `the Usage footer is centred under the table at ${look} (${off.toFixed(1)}px off)`,
+        )
         await page.keyboard.press("Escape")
         await until(
           async () => (await page.locator('[role="dialog"]').count()) === 0,

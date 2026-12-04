@@ -24,6 +24,10 @@ import { estimateCost, type ModelUsage } from "@/lib/pricing"
 import { cn } from "@/lib/utils"
 
 const SHOWN = 5
+// The sheet lists a project's recent work only, so a project with a year of sessions does not draw
+// a row and a bar for every one of them. The window is cut before the chosen sort: sorting by
+// Tokens must not pull back a session the window left out.
+const RECENT = 50
 
 /**
  * The one heading both sections wear. They are the same rank of thing — a caption over a list of
@@ -205,14 +209,22 @@ function SessionList({
         lastActive: thread.lastActive ?? 0,
       }
     })
+    // Two sessions with the same last activity are ordered by their id, so the window is the same
+    // 50 on every open rather than whichever the sort happened to keep.
+    const recent = listed
+      .sort((a, b) => b.lastActive - a.lastActive || (a.id < b.id ? -1 : 1))
+      .slice(0, RECENT)
     const by = {
       share: (a: (typeof listed)[0], b: (typeof listed)[0]) => b.tokens - a.tokens,
       cost: (a: (typeof listed)[0], b: (typeof listed)[0]) => b.cost.usd - a.cost.usd,
       recent: (a: (typeof listed)[0], b: (typeof listed)[0]) => b.lastActive - a.lastActive,
     }[sort]
-    return listed.sort(by)
+    return recent.sort(by)
   }, [usage.threads, names, sort])
+  // The meter reads off the rows the sheet lists, so a session the window dropped cannot draw
+  // every bar short.
   const largest = Math.max(1, ...rows.map((row) => row.tokens))
+  const dropped = usage.threads.length > RECENT
   const shown = expanded ? rows : rows.slice(0, SHOWN)
   return (
     <section className="flex flex-col">
@@ -285,15 +297,22 @@ function SessionList({
         </tbody>
       </table>
       {rows.length > SHOWN && (
-        <Button
-          variant="ghost"
-          className="mt-2 -ml-3 h-11 gap-1.5 self-start rounded-full px-3 text-muted-foreground"
-          onClick={() => setExpanded((open) => !open)}
-          aria-expanded={expanded}
-        >
-          {expanded ? "Show less" : `Show ${rows.length - SHOWN} more`}
-          <ChevronDownIcon className={cn("transition-transform", expanded && "rotate-180")} />
-        </Button>
+        <div className="mt-2 flex flex-col items-center">
+          {expanded && dropped && (
+            <p className="pb-1 text-center text-sm text-muted-foreground">
+              Only the 50 most recent sessions are listed.
+            </p>
+          )}
+          <Button
+            variant="ghost"
+            className="h-11 gap-1.5 rounded-full px-3 text-muted-foreground"
+            onClick={() => setExpanded((open) => !open)}
+            aria-expanded={expanded}
+          >
+            {expanded ? "Show less" : "Show more"}
+            <ChevronDownIcon className={cn("transition-transform", expanded && "rotate-180")} />
+          </Button>
+        </div>
       )}
     </section>
   )

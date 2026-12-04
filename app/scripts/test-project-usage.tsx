@@ -8,6 +8,11 @@
  * Mounted over a faked `/usage` answer, because the claim is what the sheet draws rather than how
  * the project page opens it. The bar's place is read off the DOM's own order: a DOM without layout
  * has no geometry to measure, so the sweep reads the sheet's shape at a real width.
+ *
+ * The sessions list is a window on the project's recent work: the 50 most recently active, cut
+ * before the chosen sort — so sorting by Tokens cannot draw a session the window dropped — and one
+ * line above "Show less" says so where the window really dropped any. The meter reads that window
+ * too, so a session left out cannot shorten every bar.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -15,7 +20,7 @@ import test from "node:test"
 import { ProjectUsageView } from "@/components/project-usage"
 import type { HermesProject } from "@/lib/hermes"
 
-import { carries, connection, mount, projectHost, until, wordsOf } from "./component-kit.tsx"
+import { carries, click, connection, mount, projectHost, until, wordsOf } from "./component-kit.tsx"
 
 const project: HermesProject = {
   id: "p_usage",
@@ -30,6 +35,44 @@ const project: HermesProject = {
 /** The headings the sheet draws, in the order it draws them. */
 const headings = () => [...document.querySelectorAll("h3")]
 const heading = (name: string) => headings().find((one) => wordsOf(one) === name) ?? null
+
+/** The session rows drawn, and the title each one leads with. */
+const sessionRows = () => [...document.querySelectorAll("tbody tr")]
+const sessionTitles = () => sessionRows().map((row) => wordsOf(row.querySelector("td")))
+
+/** A control by the words it shows, since both footer states are one button. */
+const control = (words: string) =>
+  [...document.querySelectorAll("button")].find((one) => wordsOf(one) === words) ?? null
+
+const NOTE = "Only the 50 most recent sessions are listed."
+
+/** The note above the footer, where the window dropped sessions and the list is expanded. */
+const note = () => [...document.querySelectorAll("p")].find((one) => wordsOf(one) === NOTE) ?? null
+
+/**
+ * A project's sessions as the usage route sums them, newest first: the last eleven carry the
+ * largest token counts, so a sort placed before the window would draw them first and a window
+ * placed before the sort cannot draw them at all.
+ */
+const threadsFor = (count: number) =>
+  Array.from({ length: count }, (_, place) => {
+    const old = place >= count - 11
+    const tokens = old ? 9_000_000 - (place - (count - 11)) * 1000 : 100_000 + place * 1000
+    return {
+      id: `s_${String(place).padStart(2, "0")}`,
+      title: old ? `Old ${place}` : `Session ${place}`,
+      last_active: 1_700_000_000 - place * 3600,
+      models: [
+        {
+          model: "claude-opus-4-1",
+          input_tokens: tokens,
+          output_tokens: 0,
+          cache_read_tokens: 0,
+          cache_write_tokens: 0,
+        },
+      ],
+    }
+  })
 
 /** The row a kind is drawn on: the cell's own parent, which is the row that could wear a hairline. */
 const kindRow = (name: string) => {
@@ -105,5 +148,98 @@ test("the usage sheet draws the numbers, then the breakdown under its own bar", 
       heading("Sessions")?.getAttribute("class"),
       "Breakdown and Sessions are the same heading, styled in one place",
     )
+  })
+})
+
+/** The meter's fill in a row: the bar inside the second cell's track, the one that carries a width. */
+const fill = (row: Element | undefined) =>
+  row?.querySelectorAll("td")[1]?.querySelector<HTMLElement>("div[style]")
+
+test("the sessions list stops at the 50 most recently active, and says so", async () => {
+  const config = connection("project-usage-window")
+  projectHost({
+    host: "project-usage-window",
+    usage: {
+      sessions: 61,
+      input_tokens: 1,
+      output_tokens: 1,
+      cache_read_tokens: 1,
+      cache_write_tokens: 1,
+      threads: threadsFor(61),
+    },
+  })
+
+  await mount(<ProjectUsageView config={config} project={project} />, async () => {
+    await until(() => Boolean(heading("Breakdown")), "the Breakdown heading")
+    await until(() => sessionRows().length > 0, "the session rows")
+
+    assert.equal(sessionRows().length, 5, "the list opens on five rows")
+    assert.ok(control("Show more"), "and offers Show more")
+    assert.equal(note(), null, "no note before the list is expanded")
+
+    await click(control("Show more"))
+
+    assert.equal(
+      sessionRows().length,
+      50,
+      "the window is the 50 most recently active sessions",
+    )
+    assert.ok(control("Show less"), "the footer folds the list back")
+    assert.ok(!control("Show 56 more"), "the footer counts nothing")
+
+    const titles = sessionTitles()
+    assert.ok(
+      titles.every((title) => title.startsWith("Session ")),
+      "the eleven oldest — the largest token counts — are not drawn under Tokens",
+    )
+    assert.deepEqual(
+      [...titles].sort(),
+      Array.from({ length: 50 }, (_, place) => `Session ${place}`).sort(),
+      "the window is the newest 50, then the chosen sort",
+    )
+
+    const said = note()
+    assert.ok(said, "the note says the list is only the recent 50")
+    assert.equal(
+      said.nextElementSibling,
+      control("Show less"),
+      "the note stands above Show less",
+    )
+    assert.ok(carries(said, "text-center"), "and is a centred line")
+
+    const widest = sessionRows().find((row) => wordsOf(row.querySelector("td")) === "Session 49")
+    assert.equal(
+      (fill(widest) as HTMLElement | undefined)?.style.width,
+      "100%",
+      "the meter still reaches its full width on the largest session drawn",
+    )
+
+    await click(control("Show less"))
+    assert.equal(sessionRows().length, 5, "Show less folds the list back")
+    assert.equal(note(), null, "and the note goes with it")
+  })
+})
+
+test("a project of twelve sessions draws no note at either length", async () => {
+  const config = connection("project-usage-window-twelve")
+  projectHost({
+    host: "project-usage-window-twelve",
+    usage: {
+      sessions: 12,
+      input_tokens: 1,
+      output_tokens: 1,
+      cache_read_tokens: 1,
+      cache_write_tokens: 1,
+      threads: threadsFor(12),
+    },
+  })
+
+  await mount(<ProjectUsageView config={config} project={project} />, async () => {
+    await until(() => sessionRows().length > 0, "the session rows")
+
+    assert.equal(note(), null, "no note while the list is folded")
+    await click(control("Show more"))
+    assert.equal(sessionRows().length, 12, "every session is drawn")
+    assert.equal(note(), null, "and no note claims a window that dropped nothing")
   })
 })
