@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useLocation, useNavigate } from "react-router"
 import { PlusIcon, RefreshCwIcon } from "lucide-react"
@@ -103,15 +103,17 @@ export function RoutinesScreen() {
   const { ask, askAll, of } = useRoutineReads()
 
   // One read of every bot on open, and again when the set of them changes; the bar's Refresh is the
-  // same asks on demand. The effect is keyed by the set's ids, not the array's identity, so a bot
-  // renamed (a new labels map, a new ordered array) does not re-read every host.
+  // same asks on demand. The effect names every value it reads, the bots themselves included, and
+  // skips the read while the ids are the ones it last read — so a bot renamed (a new labels map, a
+  // new ordered array) re-renders the screen and reads no host, and a change of set always reads the
+  // array this render was handed rather than the one that carried the old ids.
   const botIds = bots?.map((bot) => bot.id).join("|")
+  const readFor = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (!bots) return
+    if (!bots || botIds === readFor.current) return
+    readFor.current = botIds
     askAll(bots)
-    // `botIds` is the effect's whole dependency on `bots`: a rename re-renders it but reads no host.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [botIds, askAll])
+  }, [bots, botIds, askAll])
 
   if (!bots) return null
 

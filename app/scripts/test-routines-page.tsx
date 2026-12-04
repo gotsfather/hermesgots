@@ -8,7 +8,9 @@
  * `/cron/runs`, so the screen is driven through the reads it really makes.
  */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
+import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { BotRoutinesRoute } from "@/App"
@@ -681,6 +683,69 @@ test("the one screen draws every enabled bot's routines, in bot-name order, with
       )
     },
   )
+})
+
+/**
+ * A bot's own write re-draws the screen and reads no host again (Comment Sicko): the screen's read is
+ * keyed by the set of bots, not by the array the labels rebuild on every profile write. A rename is
+ * the write that moves both the labels map and the ordered array without changing the set of ids, so
+ * it is the one that would re-read every host if the effect were keyed by the array it was handed.
+ */
+test("a profile write re-draws the screen without reading a host again, from a read whose deps are honest", async () => {
+  await seed({ bots: [BOT_A, BOT_B] })
+  // What the screen's reads asked each host for: `/api/jobs`, counted by the host it went to.
+  const reads = new Map<string, number>()
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs")) reads.set(url.host, (reads.get(url.host) ?? 0) + 1)
+    return served(input, init)
+  }) as typeof fetch
+  const asked = (bot: typeof BOT_A) => reads.get(new URL(bot.baseUrl).host) ?? 0
+
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 2, "both bots' routines")
+    const before = new Map(reads)
+    assert.deepEqual(
+      [BOT_A, BOT_B].map(asked),
+      [1, 1],
+      "each host is read once on open, and nothing asks it again by itself",
+    )
+
+    // A write to a bot's own record — a rename, which the labels map and the ordered array both
+    // follow — with the set of bots unchanged: the section is drawn again under the new name...
+    await act(async () => {
+      await db.profiles.update(BOT_A.id, { name: "Mainly Again", updatedAt: 2 })
+    })
+    await until(
+      async () => sectionLabels().includes("Mainly Again"),
+      "the screen re-drawn for the rename",
+    )
+    await settle()
+
+    // ...and no host is read again for it. The screen re-drew from a new array of bots, so this is
+    // the array's identity being kept out of the read, not the screen never hearing of the write.
+    for (const bot of [BOT_A, BOT_B])
+      assert.equal(
+        asked(bot),
+        before.get(new URL(bot.baseUrl).host) ?? 0,
+        `a rename reads no host again: ${bot.name}`,
+      )
+    assert.deepEqual(sectionLabels(), ["Mainly Again", "Otherly"], "both sections still stand")
+
+    // The behaviour above also held under the suppression this read used to carry, so the deps are
+    // what now makes it true rather than the ids key alone: pin them at the source. The effect names
+    // the bots it reads along with the ids, and no suppression hides a dependency it should name.
+    const source = readFileSync(new URL("../src/routes/routines.tsx", import.meta.url), "utf8")
+    assert.ok(
+      source.includes("[bots, botIds, askAll]"),
+      "the read names the bots, the ids that decide when to read them, and the ask",
+    )
+    assert.ok(
+      !source.includes("eslint-disable"),
+      "and no suppression stands in for a dependency the effect names",
+    )
+  })
 })
 
 /**
