@@ -6,8 +6,8 @@
 // repositories picked asks first; the Edit sheet is the screen's full height in that drawer, its
 // picker scrolling inside a frame whose corners cut its bar; a project's header draws no repository
 // pills, its strip runs to the reading column's edges with each panel's rows inset and Sessions
-// first; and the session's header is centred, with its bot and its repositories under the title
-// rather than a picture beside it.
+// first; and the session's bar reads from the left — its bot's picture where it stands alone, none
+// beside Code's list, the title over its repositories and the actions on the row's right edge.
 import {
   addBot,
   app,
@@ -15,9 +15,9 @@ import {
   assert,
   assertOneLine,
   boxOf,
-  centred,
   environmentNoise,
   flow,
+  leftAligned,
   pass,
   readHeader,
   runId,
@@ -25,7 +25,7 @@ import {
 } from "./lib.mjs"
 
 const SESSION_TITLE =
-  "Give a coding session's screen the centred header it was promised, with every repository named"
+  "Give a coding session's screen the left-aligned bar it reads, with every repository named"
 const BRANCH = "hermes/sunny-biscuit-03af"
 const PROJECT = "p_1a2b3c4d"
 
@@ -563,20 +563,16 @@ for (const width of [390, 1024]) {
         await settled(page)
         await shot("session")
 
-        assert.equal(
-          await header.locator('[role="img"]').count(),
-          0,
-          `no bot picture in the session's header at ${look}`,
-        )
         // The owner the repositories share said once, the first name, and the rest counted: one line at
-        // every width, since the count is decided before the line is drawn (`repoLine`).
-        const line = "Test bot · gots +3 more"
-        const subtitle = header.getByText(/^Test bot · /)
+        // every width, since the count is decided before the line is drawn (`repoLine`). The session's
+        // line is its repositories alone — no bot's name rides it (G4).
+        const line = "gots +3 more"
+        const subtitle = header.getByText(/^gots \+3 more$/)
         await subtitle.first().waitFor({ timeout: 5_000 })
         assert.equal(
           (await subtitle.first().innerText()).trim(),
           line,
-          `the session's line names the bot and the repositories at ${look}`,
+          `the session's line names its repositories at ${look}`,
         )
         assert.ok(
           !(await header.innerText()).includes(BRANCH),
@@ -595,7 +591,18 @@ for (const width of [390, 1024]) {
           boxes.lineScroll <= boxes.lineClient + 1,
           `the session's line fits at ${look} (${boxes.lineScroll}px of ${boxes.lineClient}px)`,
         )
-        centred(boxes, look)
+        leftAligned(boxes, look)
+        // The picture is drawn exactly where nothing stands beside the bar, and nowhere else. The
+        // list beside a session is Code's, so whether it is on screen is read off the page rather
+        // than guessed from a width: the shell's own lane is its tell.
+        const beside = (await page.locator('[data-slot="list-lane"]').count()) > 0
+        assert.equal(
+          await header.locator('[role="img"]').count(),
+          beside ? 0 : 1,
+          beside
+            ? `the session's bar draws no picture beside Code's list at ${look}`
+            : `the session's bar draws its bot's picture where no list stands beside it at ${look}`,
+        )
 
         await page.goto(`${app}/new-chat`)
         await send("hello")
@@ -607,9 +614,10 @@ for (const width of [390, 1024]) {
           "the reply to finish",
         )
         await shot("chat")
-        // The width's own boundaries: the session sits beside Code's list, where its room is not the
-        // one measured above — and the same centring gates hold in it. The line is the same count at
-        // every width (`repoLine`), so the width's own claim here is the centring and the fit.
+        // The width's own boundaries, inside this pass: at 768px the bar stands alone as it does on a
+        // phone, and at 1280px Code's list stands beside the session — and the same left-aligned
+        // gates and the same picture rule hold in each. The line is the same count at every width
+        // (`repoLine`), so the width's own claim here is the arrangement and the fit.
         if (width === 1024) {
           for (const [at, expected] of [
             [768, line],
@@ -618,19 +626,27 @@ for (const width of [390, 1024]) {
             await page.setViewportSize({ width: at, height: at === 768 ? 768 : 900 })
             await page.goto(`${app}/c/${sessionId}`)
             const laptop = page.locator("header").filter({ hasText: SESSION_TITLE })
-            const laptopLine = laptop.getByText(/^Test bot · /)
+            const laptopLine = laptop.getByText(/^gots \+3 more$/)
             await laptopLine.first().waitFor({ timeout: 15_000 })
             assert.equal(
               (await laptopLine.first().innerText()).trim(),
               expected,
-              `the session's line names the bot and the repositories at ${at}px (${look})`,
+              `the session's line names its repositories at ${at}px (${look})`,
+            )
+            const beside = (await page.locator('[data-slot="list-lane"]').count()) > 0
+            assert.equal(
+              await laptop.locator('[role="img"]').count(),
+              beside ? 0 : 1,
+              beside
+                ? `the session's bar draws no picture beside Code's list at ${at}px (${look})`
+                : `the session's bar draws its bot's picture where no list stands beside it at ${at}px (${look})`,
             )
             const boxes = await readHeader(laptop.locator('[data-slot="header-row"]'))
-            centred(boxes, `${at}px in ${look}`)
+            leftAligned(boxes, `${at}px in ${look}`)
           }
         }
         pass(
-          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, a bot's routines, a chat and a session's centred header hold at ${look}`,
+          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, a bot's routines, a chat and a session's left-aligned bar hold at ${look}`,
         )
       },
       { viewport: { width, height: width < 768 ? 844 : 900 }, dark },

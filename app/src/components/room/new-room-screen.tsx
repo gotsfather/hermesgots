@@ -189,13 +189,11 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
     <div data-slot="chat-pane" data-pane={slot} className="relative flex min-h-0 flex-1 flex-col">
       <ChatHeader
         title="New room"
-        subtitle={
-          chosen.length
+        line={{
+          words: chosen.length
             ? chosen.map((bot) => labelOf(labels, bot)).join(", ")
-            : "No bots picked yet"
-        }
-        showBot={false}
-        centered
+            : "No bots picked yet",
+        }}
         leading={lead.leading}
       />
       <div className="flex min-h-0 flex-1 items-center justify-center px-6">

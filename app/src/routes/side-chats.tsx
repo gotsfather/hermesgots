@@ -137,10 +137,12 @@ function SideChatsList({
           "Sidechats"
         )
       }
-      subtitle={
+      line={
         mainBeside
           ? undefined
-          : `${labelOf(labels, bot)} · ${count} ${count === 1 ? "side chat" : "side chats"}`
+          : {
+              words: `${labelOf(labels, bot)} · ${count} ${count === 1 ? "side chat" : "side chats"}`,
+            }
       }
       actions={<RoutinesButton profileId={bot.id} />}
       pills={PILLS}

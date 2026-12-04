@@ -4,7 +4,7 @@
 // read for and the guide written again around them, its revisions from the options menu, and a
 // rewrite with another model. At phone, tablet and laptop widths (the mission beside the list from
 // 1280px), with no errors in the console.
-import { app, assert, flow, pass, settled } from "./lib.mjs"
+import { app, assert, environmentNoise, flow, pass, settled } from "./lib.mjs"
 
 const errors = []
 for (const width of [390, 1100, 1440]) {
@@ -13,7 +13,8 @@ for (const width of [390, 1100, 1440]) {
     async ({ page, shot }) => {
       page.on("pageerror", (error) => errors.push(`${width}: ${error.message}`))
       page.on("console", (message) => {
-        if (message.type() === "error") errors.push(`${width}: ${message.text()}`)
+        if (message.type() === "error" && !environmentNoise(message.text()))
+          errors.push(`${width}: ${message.text()}`)
       })
       await page.goto(`${app}/research`)
       await page.getByText("How transformers work").first().waitFor({ timeout: 15_000 })
@@ -118,7 +119,7 @@ for (const width of [390, 1100, 1440]) {
       await page.getByRole("button", { name: "Mission options" }).click()
       await page.getByRole("menuitem", { name: "Rewrite with another model" }).click()
       await page.getByRole("button", { name: /^Anthropic/ }).click()
-      await page.getByRole("button", { name: /^claude-opus-4-1/ }).click()
+      await page.getByRole("radio", { name: /^claude-opus-4-1/ }).click()
       await page.getByRole("dialog").first().waitFor({ state: "hidden", timeout: 5_000 })
       await page.getByRole("button", { name: "Guide", exact: true }).waitFor({ timeout: 45_000 })
       await openRevisions()

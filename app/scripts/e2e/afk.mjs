@@ -4,7 +4,7 @@
 // own route, so the whole pop-up is covered against the mock. A plugin that doesn't advertise `afk`
 // offers no row, and a Host whose GitHub refuses shows its reason instead of a list. Phone and
 // tablet, light and dark, with no console error.
-import { app, assert, flow, mock, pass, runId } from "./lib.mjs"
+import { app, assert, environmentNoise, flow, mock, pass, runId } from "./lib.mjs"
 
 /** A project the mock has finished cloning, so its screen offers the options menu; answers its id. */
 async function makeProject(until) {
@@ -30,7 +30,8 @@ const run = async ({ page, profileId, shot, until }) => {
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text())
+    // The dev image's Reticle presenter dials a debugger no flow runs; the harness names it.
+    if (message.type() === "error" && !environmentNoise(message.text())) errors.push(message.text())
   })
   const screen = `${app}/projects/${profileId}/${await makeProject(until)}`
 
@@ -78,7 +79,9 @@ const run = async ({ page, profileId, shot, until }) => {
   // A plugin that can't read a project's tasks has no row, rather than one that could only fail.
   await page.route("**/api/plugins/gots/info", async (route) => {
     if (route.request().method() !== "GET") return route.continue()
-    const response = await route.fetch()
+    // The host answers at a `.test` name `flow` maps to the mock; a fetch re-issued by the route has to
+    // be asked of the mock itself, since the name has no DNS of its own.
+    const response = await route.fetch({ url: `${mock}${new URL(route.request().url()).pathname}` })
     const body = await response.json()
     await route.fulfill({
       response,

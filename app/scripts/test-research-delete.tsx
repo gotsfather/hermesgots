@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 
 import { ResearchPage, MissionPage } from "@/routes/research"
 import { db } from "@/lib/db"
+import { toDiagnostics } from "@/lib/research-model"
 
 import {
   atWidth,
@@ -97,6 +98,62 @@ const screen = () => (
 /** The refusal a surface draws: an error notice carrying the one control that takes it away. */
 const notice = () =>
   findAll('[role="alert"]').find((one) => one.querySelector('button[aria-label="Dismiss"]')) ?? null
+
+/** The menu's children in the order they are drawn, a rule between groups drawn as its own mark. */
+const drawn = () =>
+  [...(find('[data-slot="dropdown-menu-content"]')?.children ?? [])].map((child) =>
+    child.getAttribute("data-slot") === "dropdown-menu-separator" ? "—" : wordsOf(child),
+  )
+const rules = () => findAll('[data-slot="dropdown-menu-separator"]').length
+
+test(
+  "a mission's menu keeps the one order, and Delete ends it behind one rule",
+  atWidth(390, async () => {
+    const stats = toDiagnostics({
+      searches: 4,
+      claims: 9,
+      cap: 240,
+      sections: { what: 3 },
+    })
+    assert.ok(stats, "a mission that read for something")
+    const plugin = host([
+      {
+        ...mission("r_2", "Worktrees, compared"),
+        diagnostics: stats,
+        // Two revisions are what offers Revisions and the rewrite over them.
+        revisions: [{ number: 1 }, { number: 2 }],
+      },
+    ])
+    await seed(plugin)
+    await mount(screen(), async () => {
+      await until(async () => Boolean(findText("button", "Worktrees, compared")), "the list")
+      await click(findText("button", "Worktrees, compared"))
+      await until(async () => Boolean(labelled("button", "Mission options")), "the mission's menu")
+      await click(labelled("button", "Mission options"))
+      await until(async () => Boolean(find('[role="menuitem"]')), "the menu open")
+      assert.deepEqual(
+        drawn(),
+        [
+          "Copy",
+          "Markdown",
+          "Share",
+          "Reading stats",
+          "Revisions",
+          "Rewrite with another model",
+          "—",
+          "Delete",
+        ],
+        "the mission's set in the one order there is",
+      )
+      assert.equal(rules(), 1, "one rule, where the delete meets everything above it")
+      assert.equal(
+        wordsOf(find('[data-bar-menu-item="delete"]')!),
+        "Delete",
+        "the row that ends the menu is the row the rule stands before",
+      )
+    })
+  }),
+)
 
 test(
   "a refused mission delete says so in the question that asked",

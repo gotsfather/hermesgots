@@ -2,12 +2,11 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArchiveIcon,
-  ArchiveRestoreIcon,
   ChartColumnIcon,
   ChevronUpIcon,
+  FolderKanbanIcon,
   MoonStarIcon,
-  PinIcon,
-  PinOffIcon,
+  PencilIcon,
   RotateCcwIcon,
   Trash2Icon,
   TriangleAlertIcon,
@@ -17,9 +16,9 @@ import { useLocation, useParams } from "react-router"
 import { HOST_WORK_MS, SAFETY_MS } from "@/lib/freshness"
 import { quietly } from "@/lib/report"
 import { AfkPopup, AFK_FEATURE } from "@/components/afk"
+import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { ChatTitlePress } from "@/components/chat/chat-settings"
-import { HeaderMenu } from "@/components/header-menu"
 import { PR_GROUPS } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { PrRow } from "@/components/pr-row"
@@ -30,7 +29,6 @@ import { SessionItem } from "@/components/session-row"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { stopMessage } from "@/lib/chat"
 import { useSessionFollowUps, useSessionRows } from "@/lib/code"
@@ -208,6 +206,38 @@ function ProjectView({
 
   const ready = profile && project?.status === "ready"
 
+  // The bar's `…`, in the one order there is: Edit and AFK above, then Pin and Archive, then the
+  // ending under its own rule (G7). AFK is offered only where the plugin can read a project's tasks.
+  const menu = ready && (
+    <BarMenu
+      label="Project options"
+      above={[
+        { id: "usage", label: "Usage", icon: ChartColumnIcon, onSelect: () => setUsageOpen(true) },
+        { id: "edit", label: "Edit", icon: PencilIcon, onSelect: () => setSettingsOpen(true) },
+        ...(afk
+          ? [{ id: "afk", label: "AFK", icon: MoonStarIcon, onSelect: () => setAfkOpen(true) }]
+          : []),
+      ]}
+      marks={[
+        pinItem(Boolean(project.pinnedAt), () =>
+          void act(
+            () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
+            "Couldn't pin the project.",
+          ),
+        ),
+        archiveItem(project.archived, () =>
+          void act(
+            () => updateProject(profile, projectId, { archived: !project.archived }),
+            "Couldn't archive the project.",
+          ),
+        ),
+      ]}
+      danger={[
+        { id: "delete", label: "Delete", icon: Trash2Icon, onSelect: () => setDeleting(true) },
+      ]}
+    />
+  )
+
   return (
     <div className={cn(PAGE, "flex min-h-0 flex-1 flex-col")}>
       {/* The whole block — the title and the line under it — is the way into Edit, the press a
@@ -216,65 +246,23 @@ function ProjectView({
       <ChatHeader
         className="relative pb-2"
         title={
-          ready ? (
-            <ChatTitlePress title={project.name} open={settingsOpen} />
-          ) : (
-            (project?.name ?? "")
-          )
+          ready ? <ChatTitlePress title={project.name} open={settingsOpen} /> : (project?.name ?? "")
         }
         onTitlePress={ready ? () => setSettingsOpen(true) : undefined}
-        subtitle={subtitle}
-        showBot={false}
-        leading={beside ? null : <BackButton label="Back to Projects" onClick={onLeave} />}
-        actions={
-          ready && (
-            <HeaderMenu label="Project options">
-              <DropdownMenuItem className="min-h-11" onClick={() => setUsageOpen(true)}>
-                <ChartColumnIcon />
-                Usage
-              </DropdownMenuItem>
-              {afk && (
-                <DropdownMenuItem className="min-h-11" onClick={() => setAfkOpen(true)}>
-                  <MoonStarIcon />
-                  AFK
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                className="min-h-11"
-                onClick={() =>
-                  void act(
-                    () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
-                    "Couldn't pin the project.",
-                  )
-                }
-              >
-                {project.pinnedAt ? <PinOffIcon /> : <PinIcon />}
-                {project.pinnedAt ? "Unpin" : "Pin"}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="min-h-11"
-                onClick={() =>
-                  void act(
-                    () => updateProject(profile, projectId, { archived: !project.archived }),
-                    "Couldn't archive the project.",
-                  )
-                }
-              >
-                {project.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-                {project.archived ? "Unarchive" : "Archive"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                className="min-h-11"
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2Icon />
-                Delete
-              </DropdownMenuItem>
-            </HeaderMenu>
+        line={subtitle ? { words: subtitle } : undefined}
+        head={
+          beside ? undefined : (
+            <span
+              data-head="project"
+              aria-hidden
+              className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
+            >
+              <FolderKanbanIcon className="size-5" />
+            </span>
           )
         }
+        leading={beside ? null : <BackButton label="Back to Projects" onClick={onLeave} />}
+        actions={menu}
       />
       {project && (project.description || project.archived) && (
         <div className="flex flex-col gap-3 px-4 pb-4">

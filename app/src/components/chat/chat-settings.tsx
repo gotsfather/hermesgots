@@ -1,15 +1,8 @@
-import { useEffect, useRef, useState } from "react"
-import {
-  ArchiveIcon,
-  ArchiveXIcon,
-  BellOffIcon,
-  CheckIcon,
-  GitForkIcon,
-  PinIcon,
-  RotateCcwIcon,
-} from "lucide-react"
+import { useState } from "react"
+import { ArchiveIcon, BellOffIcon, GitForkIcon, PinIcon } from "lucide-react"
 
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { ChatDeleteConfirm } from "@/components/chat/delete-chat"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import {
   DestructiveButton,
@@ -21,45 +14,26 @@ import {
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupInput } from "@/components/ui/input-group"
 import { mayArchive, pinSwitchOf } from "@/lib/chat-list"
-import { setArchived, setPinned, usePinsInApp } from "@/lib/chat-marks"
-import { deleteConversation, updateConversation, type Conversation, type Profile } from "@/lib/db"
+import { setPinned, useArchivePress, usePinsInApp } from "@/lib/chat-marks"
+import { updateConversation, type Conversation, type Profile } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
 import { setThreadMuted } from "@/lib/push"
 import { disbandRoomNow, renameRoomTo } from "@/lib/room-writes"
-import { stopMessage } from "@/lib/chat"
-import { quietly } from "@/lib/report"
-import { closeSessionWork } from "@/lib/workspace"
 import { randomId } from "@/lib/utils"
-
-const CLOSE_WORDS =
-  "Its run stops and the host closes the session's work now: its worktrees are removed, unless one has uncommitted or unpushed changes, and its pull request is closed and its branch deleted on GitHub."
 
 /**
  * A chat's bar's title as the press that opens its settings (ADR 0153): the header's `onTitlePress`
  * answers the whole block, and this button is what a reader, a tab stop and a keyboard press, its
  * own clicks bubbling to that block.
  */
-export function ChatTitlePress({
-  title,
-  open,
-  centered = false,
-}: {
-  title: string
-  open: boolean
-  /** A session's bar is centred, so its title is too. */
-  centered?: boolean
-}) {
+export function ChatTitlePress({ title, open }: { title: string; open: boolean }) {
   return (
     <button
       type="button"
       aria-haspopup="dialog"
       aria-expanded={open}
       data-chat-settings-open
-      className={
-        centered
-          ? "flex w-full min-w-0 items-center justify-center outline-none"
-          : "flex w-full min-w-0 items-center text-left outline-none"
-      }
+      className="flex w-full min-w-0 items-center text-left outline-none"
     >
       <span className="min-w-0 truncate">{title}</span>
     </button>
@@ -67,10 +41,11 @@ export function ChatTitlePress({
 }
 
 /**
- * The sheet's pin row, and the only surface that reads the app's pins: `usePinsInApp` mounts a second
- * `useRoomNeeds` — every room's row, and a read of its Host's log for each of them — so it is read
- * here, where a sheet that is shut unmounts it. What it answers decides whether a switch is drawn at
- * all and whether it may be turned: both rules are `pinSwitchOf`'s, this row and its line included.
+ * The sheet's pin row, drawn for a room and a run — the two conversations whose bar trails no `…` —
+ * and the only surface that reads the app's pins: `usePinsInApp` mounts a second `useRoomNeeds` —
+ * every room's row, and a read of its Host's log for each of them — so it is read here, where a sheet
+ * that is shut unmounts it. What it answers decides whether a switch is drawn at all and whether it
+ * may be turned: both rules are `pinSwitchOf`'s, this row and its line included.
  *
  * The cap is also held by the writer (`setPinned` counts the app's book before it writes), which
  * answers whether the mark was made. A refused write is what the switch cannot see — the book is read
@@ -109,22 +84,23 @@ function PinRow({ chat }: { chat: Conversation }) {
 /**
  * A conversation's own settings, from the press its bar's title answers.
  *
- * A bar carries no `…` and no way to its bot's list — the list is where a conversation is reached
- * from, and back is how it is left (ADR 0153). What the menus that stood there held is this sheet, as
- * the rows the app's settings screens are drawn with: the name typed where it is shown, the mute and
- * the pin as the switches of one card, the archive as the outline above the delete, and the delete as
- * the same confirmation the menu opened, asked in the same words.
+ * What a bar trails is its own `…`, drawn from `BarMenu` (ADR 0196, G7): a chat's Pin, Archive and
+ * Delete stand there, each with its confirmation, and the sheet is what a chat's name and its mute
+ * are changed in. This sheet is the settings a conversation's *record* holds: the name typed where it
+ * is shown, and the mute as a switch of the app's own card.
  *
  * What is being edited is read off the record it is handed rather than off scalar props beside it. A
  * **room** is its Host's: its name and its disband are the Host's own writes, offered only
  * where the Host advertises `rooms_write`, and each carries an id minted once per opening of its
  * question, so a retry after a dropped answer is the same rename and the same stop (ADR 0123). Its pin
- * and its archive are still the reader's own marks, drawn on any Host. A **run** keeps the name and the
- * mute a chat has, and a chat keeps everything else. A bot's **Main** keeps its mute alone: its title is
- * the Host's, its place is permanent, and nothing on any surface renames, pins, archives or deletes it
- * (ADR 0182). A project session is edited here too, on `code`: the repositories it works in,
- * and its own resolve, discard and delete beside the name, mute and pin; it is never archived, since
- * discarding is its way of being put away. The bot's own mute and delete stay on its settings page.
+ * and its archive are still the reader's own marks, drawn on any Host — a room draws no `…`, so its
+ * sheet keeps them. A **run** keeps the name and the mute a chat has, and its pin, its archive and its
+ * delete with them, since a run's bar trails no menu either. A bot's **Main** keeps its mute alone:
+ * its title is the Host's, its place is permanent, and nothing on any surface renames, pins, archives
+ * or deletes it (ADR 0182). A project session is edited here too, on `code`: the repositories it works
+ * in — its pin, its resolve, its discard and its delete are its bar's `…` (ADR 0196, G7), and it is
+ * never archived, since discarding is its way of being put away. The bot's own mute and delete stay
+ * on its settings page.
  */
 export function ChatSettings({
   chat,
@@ -137,11 +113,10 @@ export function ChatSettings({
 }: {
   chat: Conversation
   /**
-   * What a project session adds to the sheet: the bot it works as (the host that closes its work),
-   * every repository it works in. Its context stays in the bar's ring. Absent for a chat.
+   * What a project session adds to the sheet: every repository it works in. Its context stays in the
+   * bar's ring, and its marks and its delete in the bar's `…`. Absent for a chat.
    */
   code?: {
-    profile: Profile
     repos: readonly string[]
   }
   /**
@@ -152,41 +127,39 @@ export function ChatSettings({
   open: boolean
   onOpenChange: (open: boolean) => void
   /**
-   * Where to go once a chat or a run is gone. A room names none: its row going is what leaves, and the
-   * screen that holds it already steps off a room it no longer holds (`room-chat.tsx`).
+   * Where to go once a run or a session is gone. A room names none: its row going is what leaves, and
+   * the screen that holds it already steps off a room it no longer holds (`room-chat.tsx`). A chat's
+   * delete names its own, in the menu that offers it.
    */
   onDeleted?: () => void
   /**
-   * Where to go once a chat, a room or a run is archived. An archive is a way out of the
-   * conversation, so once the write has answered the screen takes the step back onto the bot's
-   * list — the move the bar's back control answers with (ADR 0154) — and the sheet goes with the
-   * screen. An unarchive names none: a row coming back is a reason to stay, so the sheet stands.
+   * Where to go once a room or a run is archived. An archive is a way out of the conversation, so once
+   * the write has answered the screen takes the step back onto the bot's list — the move the bar's
+   * back control answers with (ADR 0154) — and the sheet goes with the screen. An unarchive names
+   * none: a row coming back is a reason to stay, so the sheet stands. A chat's archive names its own,
+   * in the menu that offers it.
    */
   onArchived?: () => void
 }) {
   const room = Boolean(chat.room)
+  // A routine's run is no chat and draws no `…`: its pin, its archive and its delete stay in the
+  // sheet it has always had (ADR 0196's non-goal).
+  const run = Boolean(chat.routine)
   // A bot's Main is the host's record with the host's title: it may not be renamed, pinned, archived or
   // deleted from any surface (ADR 0182), so the sheet opens with none of those on it. Its mute stays — what a
   // reader says about Main's notifications is still theirs.
   const main = Boolean(chat.main)
+  // The two surfaces whose bar trails no `…`, so this sheet keeps their marks and their delete:
+  // a room and a routine's run keep their pin and archive here, and a run its delete as well.
+  const keepsOwnMarks = room || run
+  const keepsOwnDelete = run
   // A room's writes are its Host's, and a control that can only come back refused is worse than none.
   const canWrite = usePluginFeatureOn(answerer, "rooms_write")
   const roomHost = room && canWrite && answerer ? answerer : undefined
   const [deleting, setDeleting] = useState(false)
-  const [discarding, setDiscarding] = useState(false)
   const [disbanding, setDisbanding] = useState(false)
-  /** Whether this sheet's Archive has been pressed, while the sheet stands through its exit. */
-  const pressed = useRef(false)
   // A sheet opened again asks its own question: the latch held the exit window, not the record.
-  useEffect(() => {
-    if (open) pressed.current = false
-  }, [open])
-  /** Asks the host to close the session, and moves on: the close runs there (ADR 0080). */
-  const closeSession = () => {
-    if (!code) return
-    stopMessage(chat.id)
-    void closeSessionWork(chat, code.profile).catch(quietly("Closing a session"))
-  }
+  const archive = useArchivePress(onArchived, open)
   // One id per opening of each question: a name saved again after a dropped answer is the same
   // rename, and a Disband the same stop, which is the whole of what makes a retry safe (ADR 0123).
   // A question is opened by the sheet it is asked in, so both are let go when that closes and the
@@ -310,87 +283,18 @@ export function ChatSettings({
               )}
               {/* The pin row is a component of its own, so the reads behind its cap are mounted with
                   the sheet and shut with it: a conversation screen would otherwise read every room's
-                  row and its Host's log for a count nobody asked for. */}
-              {open && !code && <PinRow chat={chat} />}
-              {code && (
-                <SwitchRow
-                  id="chat-pin"
-                  data-chat-pin
-                  icon={PinIcon}
-                  title="Pin"
-                  checked={Boolean(chat.pinned)}
-                  onCheckedChange={(checked) =>
-                    void updateConversation(chat.id, { pinned: checked ? true : undefined }).catch(
-                      quietly("Pinning a session"),
-                    )
-                  }
-                />
-              )}
+                  row and its Host's log for a count nobody asked for. A chat and a session draw none
+                  — their pin is the bar's `…`, and a bar could not afford that read (ADR 0196). */}
+              {open && !code && keepsOwnMarks && <PinRow chat={chat} />}
             </Group>
             <div className="flex flex-col gap-2">
-              {code && !chat.discardedAt && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  data-session-resolve
-                  className="h-11 rounded-full"
-                  onClick={() =>
-                    void updateConversation(chat.id, {
-                      resolvedAt: chat.resolvedAt ? undefined : Date.now(),
-                    }).catch(quietly("Resolving a session"))
-                  }
-                >
-                  {chat.resolvedAt ? (
-                    <RotateCcwIcon data-icon="inline-start" />
-                  ) : (
-                    <CheckIcon data-icon="inline-start" />
-                  )}
-                  {chat.resolvedAt ? "Reopen" : "Resolve"}
-                </Button>
-              )}
-              {code && !chat.discardedAt && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  data-session-discard
-                  className="h-11 rounded-full"
-                  onClick={() => setDiscarding(true)}
-                >
-                  <ArchiveXIcon data-icon="inline-start" />
-                  Discard
-                </Button>
-              )}
-              {!code && mayArchive(chat) && (
+              {!code && keepsOwnMarks && mayArchive(chat) && (
                 <Button
                   type="button"
                   variant="outline"
                   data-chat-archive
                   className="h-11 rounded-full"
-                  onClick={() => {
-                    const on = !chat.archived
-                    // The sheet stays interactive while the write is out, so the archive press
-                    // latches: one press is one write and one step back, and a second tap would
-                    // write the mark twice and step back twice.
-                    if (on) {
-                      if (pressed.current) return
-                      pressed.current = true
-                    }
-                    // The mark is written at once, as it always was, and the host's flag is asked
-                    // for behind it (ADR 0159); the step back waits for the write's answer, since
-                    // a row that was never put away is no way out of the conversation.
-                    void setArchived(chat.id, on)
-                      .catch(quietly("Archiving a chat"))
-                      .then((stood) => {
-                        if (!on) return
-                        if (!stood) {
-                          // A refused write is visible as the row simply not archived: the row is
-                          // back as it was, so the sheet stands and the press may be made again.
-                          pressed.current = false
-                          return
-                        }
-                        onArchived?.()
-                      })
-                  }}
+                  onClick={() => archive(chat)}
                 >
                   <ArchiveIcon data-icon="inline-start" />
                   {chat.archived ? "Unarchive" : "Archive"}
@@ -407,10 +311,8 @@ export function ChatSettings({
                   Disband room
                 </DestructiveButton>
               )}
-              {!room && !main && (
-                <DestructiveButton onClick={() => setDeleting(true)}>
-                  {code ? "Delete session" : "Delete chat"}
-                </DestructiveButton>
+              {!main && keepsOwnDelete && (
+                <DestructiveButton onClick={() => setDeleting(true)}>Delete chat</DestructiveButton>
               )}
             </div>
           </div>
@@ -428,40 +330,12 @@ export function ChatSettings({
         />
       )}
 
-      {!room && (
-        <ConfirmDestructive
+      {keepsOwnDelete && (
+        <ChatDeleteConfirm
+          chat={chat}
           open={deleting}
           onOpenChange={setDeleting}
-          title={code ? "Delete this session?" : "Delete this chat?"}
-          description={
-            code
-              ? CLOSE_WORDS +
-                " It's removed from the app; Hermes keeps its own copy of the session."
-              : "It's removed from this device. Hermes keeps its own copy of the session."
-          }
-          confirmLabel="Delete"
-          onConfirm={async () => {
-            // The row goes now, not when the host has finished: it is already closed, and the close
-            // reports a kept worktree or a refusal when it ends (ADR 0080).
-            if (code) closeSession()
-            else stopMessage(chat.id)
-            await deleteConversation(chat.id)
-            onDeleted?.()
-          }}
-        />
-      )}
-
-      {code && (
-        <ConfirmDestructive
-          open={discarding}
-          onOpenChange={setDiscarding}
-          title="Discard this session?"
-          description={CLOSE_WORDS + " The session moves to Discarded meanwhile."}
-          confirmLabel="Discard"
-          onConfirm={async () => {
-            closeSession()
-            await updateConversation(chat.id, { discardedAt: Date.now() })
-          }}
+          onDeleted={onDeleted}
         />
       )}
     </>

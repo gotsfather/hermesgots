@@ -1,10 +1,10 @@
-// The line under a coding session's title: the bot and the first repository it works in, the others
-// counted, and the tool that wins the line while the session streams. The sheet the header opens lists
-// every repository (`repoNames`). The rule is pure (`src/lib/repo-line.ts`).
+// A session's line is its repositories and nothing else: the first, and the others counted, with the
+// owner they share said once. No bot's name rides it. The sheet the header opens lists every
+// repository (`repoNames`). The rule is pure (`src/lib/repo-line.ts`).
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { repoLine, repoNames, sessionSubtitle } from "../src/lib/repo-line.ts"
+import { repoLine, repoNames } from "../src/lib/repo-line.ts"
 
 test("an owner every repository shares is said once", () => {
   assert.deepEqual(repoNames(["gots/hermesgots", "gots/gots-app"]), ["hermesgots", "gots-app"])
@@ -45,30 +45,13 @@ test("no repositories is no line", () => {
   assert.equal(repoLine([]), "")
 })
 
-test("the running tool wins while the session streams", () => {
+test("a session's line is its repositories, and no bot's name rides it", () => {
+  // One, several and none, read as the bar hands them over: the repositories are the whole line, so
+  // the bot a session works as is never one of its words (G4).
+  assert.equal(repoLine(["mock-user/gots"]), "gots")
   assert.equal(
-    sessionSubtitle({ activity: "Running tests…", botName: "Gots", names: ["gots/a"] }),
-    "Running tests…",
+    repoLine(["mock-user/gots", "mock-user/gots-app", "mock-user/docs", "mock-user/website"]),
+    "gots +3 more",
   )
-})
-
-test("an idle session reads the bot and its first repository", () => {
-  assert.equal(sessionSubtitle({ botName: "Gots", names: ["gots/a"] }), "Gots · a")
-  assert.equal(
-    sessionSubtitle({ botName: "Gots", names: ["gots/hermesgots", "gots/gots-app", "gots/docs"] }),
-    "Gots · hermesgots +2 more",
-  )
-})
-
-test("a session in no repositories says the bot alone", () => {
-  assert.equal(sessionSubtitle({ botName: "Gots", names: [] }), "Gots")
-})
-
-test("a session under no bot says the repositories alone", () => {
-  assert.equal(sessionSubtitle({ names: ["gots/a", "gots/b"] }), "a +1 more")
-})
-
-test("no bot and no repositories is no subtitle", () => {
-  assert.equal(sessionSubtitle({ names: [] }), "")
-  assert.equal(sessionSubtitle({ botName: " ", names: [] }), "")
+  assert.equal(repoLine([]), "")
 })

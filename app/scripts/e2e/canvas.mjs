@@ -3,7 +3,7 @@
 // while the bot builds, Preview appears with the first version and draws the page, its head's asks
 // for Chart.js and d3 answered so both libraries run inside the frame (the drawn page a refactor
 // has to leave as it was), a box ticked on the page is kept by the host, an edit sent from the chat
-// lands as a new version, Preview is where Undo is pressed (restoring the version before as a new
+// lands as a new version, a version card's Preview → Restore copies the one before forward as a new
 // one), a page that asks to leave is refused and drawn again, and the chat's Point row sends the
 // reader to the page and takes the element they tap back as the field's chip — and a visit costs
 // only what its page asked: a page that asks for no library fetches none of one, and one that asks
@@ -345,17 +345,38 @@ await flow(
     await shot("edited-page")
     pass("the preview screen: version 2 draws with the box still ticked")
 
-    // Undo is the page's own: it restores the version before as a new one (ADR 0177), so the head
-    // reads v3 while the page is the first version's, and the box is the canvas's data, which no
-    // version replaces.
-    await page.getByRole("button", { name: "Undo", exact: true }).click()
-    await page.getByText("v3", { exact: true }).waitFor({ timeout: 20_000 })
+    // A version's way back is the lane's card now (G9): Preview the kept first version, then Restore,
+    // which copies it forward as a new one (ADR 0177). No head carries Undo any more.
+    await flip("edit").click()
+    await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
+    const keptCard = page.locator('[data-version-card="1"] [data-version-preview]')
+    await keptCard.waitFor({ timeout: 20_000 })
+    await keptCard.click()
+    await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
+    await page.locator("[data-preview-bar]").waitFor({ timeout: 20_000 })
+    assert.equal(
+      await page.getByRole("button", { name: "Undo", exact: true }).count(),
+      0,
+      "the page's head carries no Undo",
+    )
     await frame()
       .getByText("Version 1 of this canvas", { exact: false })
       .waitFor({ timeout: 20_000 })
-    await until(() => frame().locator("#done").isChecked(), 10_000, "Undo to keep the box ticked")
-    await shot("undone")
-    pass("the preview screen: Undo copies the first version forward with the box still ticked")
+    await page.locator("[data-preview-restore]").click()
+    await page.getByText("v3", { exact: true }).waitFor({ timeout: 20_000 })
+    await page.locator("[data-preview-bar]").waitFor({ state: "detached", timeout: 20_000 })
+    await frame()
+      .getByText("Version 1 of this canvas", { exact: false })
+      .waitFor({ timeout: 20_000 })
+    await until(
+      () => frame().locator("#done").isChecked(),
+      10_000,
+      "Restore to keep the box ticked",
+    )
+    await shot("restored")
+    pass(
+      "the preview screen: a version card's Preview → Restore copies the first version forward with the box still ticked",
+    )
 
     // A gap only a browser can measure: the sheet's heading starts 16px below its drag handle.
     await page.locator("[data-canvas-options-open]").click()
@@ -561,8 +582,8 @@ await flow(
     pass("the preview screen: a canvas that asks for three libraries fetches each chunk once")
 
     // How tight the head is under its title, which only a browser can measure: the line's own top
-    // against the words' bottom, in this head and in the code session's — the same row, drawn
-    // centered for a session, with no control around its title.
+    // against the words' bottom, in this head and in the code session's — the same row, read from the
+    // left as every screen reads it.
     const headGap = () =>
       page.evaluate(() => {
         const title = document.querySelector('[data-slot="header-title"]')
@@ -582,8 +603,21 @@ await flow(
     await settled(page)
     const canvasHead = await headGap()
     // A chat in a project draws the code session's head: a seeded one is read as unread rather than
-    // unstarted, so its title and its line are drawn with no turn behind them.
-    await seed([{ id: "gap-session", title: "A session in a project", projectId: "p_1a2b3c4d" }])
+    // unstarted, so its title and the repositories it names are drawn with no turn behind them. A
+    // session names its repositories and nothing else on that line (ADR 0196), so the one it works in
+    // is seeded with it — without one there is no line to compare against.
+    await seed([
+      {
+        id: "gap-session",
+        title: "A session in a project",
+        projectId: "p_1a2b3c4d",
+        worktree: {
+          branch: "hermes/gap-session",
+          instructions: "",
+          repos: [{ name: "mock-user/gots", branch: "hermes/gap-session" }],
+        },
+      },
+    ])
     await page.goto(`${app}/c/gap-session`)
     await until(
       async () =>
@@ -905,9 +939,27 @@ await flow(
     await page.getByRole("searchbox", { name: "Search icons" }).fill("star")
     await page.getByRole("button", { name: "Star", exact: true }).click()
     await options.waitFor({ state: "visible", timeout: 10_000 })
-    // The row's own words are what a thumb presses: the switch's input is the label's, hidden.
-    await options.getByText("Pin to sidebar", { exact: true }).click()
+    // Pin is the chat head's now (G9), and the wide screen's one head is the page's: the reader
+    // narrows to the chat's address to reach it, and the marked row then stands in the docked band.
     await page.keyboard.press("Escape")
+    const wide = new URL(page.url()).pathname.split("/")[2]
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`${app}/canvas/${wide}/edit`)
+    await page.locator('[aria-label="Canvas options"]').waitFor({ timeout: 20_000 })
+    await page.locator('[aria-label="Canvas options"]').click()
+    const pin = page.locator('[data-bar-menu-item="pin"]')
+    await pin.waitFor({ timeout: 10_000 })
+    const pinned = page.waitForResponse(
+      (answer) =>
+        /\/canvases\/[^/]+$/.test(answer.url()) &&
+        answer.request().method() === "POST" &&
+        (answer.request().postData() ?? "").includes('"pinned":true'),
+      { timeout: 20_000 },
+    )
+    await pin.click()
+    await pinned
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${app}/canvas/${wide}`)
     await page.locator("a[data-canvas-pinned] svg.lucide-star").waitFor({ timeout: 20_000 })
     await shot("pinned-mark")
     pass(

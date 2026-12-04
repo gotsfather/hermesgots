@@ -38,10 +38,22 @@ replacement, which is what the two addresses already cost.
 **Amended 2026-12-02, on the line while a page is read**: that empty state now says "Loading…" where
 a canvas with a version and a page still on its way is drawn in it. "Reading the canvas…" claimed an
 act and named nothing of what was being read, and the pane it stands in is drawn only where there is
-nothing to draw yet — a record whose page has not arrived, or one no version has been written of —
-so the words are a statement about the wait rather than about the canvas. The rule above holds: a
+nothing to draw yet — a record whose page has not arrived, or one no version has been written of — so
+the words are a statement about the wait rather than about the canvas. The rule above holds: a
 canvas with a version is never called a build while its page is on its way, and a bot this device
 cannot reach still says so in its own sentence. What changed is the one line the wait is said in.
+
+**Amended 2026-12-02, on the two heads' actions**: the page's head carries no Undo, and nothing
+stands in its place. A version's way back is the lane's version card — Preview the kept version, then
+Restore, which copies it forward as the next one (ADR 0177) — one step further than the head's button
+was, and reached from the chat where the reader who wants it is already typing. The canvas's own
+actions — Pin, Archive and Delete — live in the chat screen's head alone, as a `…` after the Preview
+corner, because the page head's title is already the options door and a second door on the same head
+would be two answers to one question (G7, G9). `CanvasOptions` keeps the mark and name block, the tool
+grants, Back up to a wiki and Export, and the delete's question travelled with the `…` row that opens
+it. The one consequence to name: on a wide screen, where the edit address folds into the canvas's
+own, that head is the page's, so the actions are a phone's — a wide reader manages the canvas by
+narrowing, or from a phone.
 
 The edit screen is a phone's. A wide screen already has room for the session in a lane on the left of
 the page — the canvas's header above it in the same column, the page filling the pane to its right —
@@ -108,8 +120,13 @@ small hand-over keyed by the canvas and taken once, so a point the reader remove
   scroll position are what return.
 - Pointing from the edit screen costs that trip, and the page is drawn again on the way back: the
   frame's own unsaved state does not survive it, as it does not survive a flip.
-- The phone's header now carries back, the title, Undo, the flip and the menu in one row, which
-  crowds a 320px screen.
+- The phone's header now carries back, the title and the flip in one row — and, on the chat, the
+  canvas's `…` after the flip, which crowds a 320px screen. The page's head carries no Undo, so the
+  one thing the row gave up is a version's button; the version cards take it back.
+- Undo costs two steps where it cost one — the chat, then a version card's Preview, then Restore —
+  on the screen where a mistaken edit is the reason to reach for it.
+- The canvas's actions are the chat's alone: at 1440px, where the edit address folds into the page's,
+  the one head is the page's, so Pin, Archive and Delete are a narrow screen's and a phone's.
 - A reader holding the address of a canvas that never got a version now lands on its session rather
   than its page. A plugin older than this change still answers that address, so an old link opens
   the page it always did.

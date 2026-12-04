@@ -3,15 +3,17 @@
  *
  * Main is the bot's own conversation with its host, so its bar is the bot's: the side list sits where
  * every other chat keeps the context ring, the title is the app's own word for it, and the press leads
- * to the bot's settings page rather than an Edit sheet (ADR 0182). Every other chat keeps the ring, its
- * own title and its sheet. One answer, so the two screens cannot drift.
+ * to the bot's settings page rather than an Edit sheet (ADR 0182). Every other chat keeps the ring and
+ * its own title, with the `…` the caller offers after it. One answer for the title, the actions, the
+ * line under the title and the head, so the two screens cannot drift (ADR 0196).
  */
-import type { ReactNode } from "react"
+import { useMemo, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { ChatTitlePress } from "@/components/chat/chat-settings"
 import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ContextRing } from "@/components/chat/usage-sheet"
+import { barLine, type BarLine, type ThreadLine } from "@/lib/bar-line"
 import { botPath } from "@/lib/bot-tabs"
 import { MAIN_TITLE } from "@/lib/chat-list"
 
@@ -44,7 +46,13 @@ export function useChatBar({
   usage,
   onOpenUsage,
   onEdit,
-  centered = false,
+  menu,
+  away = false,
+  online,
+  thread,
+  rest,
+  seed,
+  head,
 }: {
   main: boolean
   /** The bot whose bar this is, where the screen has one armed to answer it. */
@@ -56,18 +64,56 @@ export function useChatBar({
   usage: Parameters<typeof ContextRing>[0]["usage"]
   onOpenUsage: () => void
   onEdit: () => void
-  /** A session's bar is centred, and its title with it. */
-  centered?: boolean
-}): { actions: ReactNode; title: ReactNode; onTitlePress: (() => void) | undefined } {
+  /** The `…` the screen offers, after the ring: a chat's marks and endings, or a session's. */
+  menu?: ReactNode
+  /** This device could not reach the host. Only the screen that reads away passes it (ADR 0196). */
+  away?: boolean
+  /** The device has a network, the only thing that tells a dead host from a dead device. */
+  online: boolean
+  /** What the thread's own live row is showing, where the screen was told. */
+  thread?: ThreadLine
+  /** What the screen says when nothing is live: presence, or a session's repositories. */
+  rest?: string
+  /** What the rotating word is drawn from when the thread draws no line: the chat's own id. */
+  seed: string
+  /** The picture the caller fills the bar's head with, where no list beside it draws one. */
+  head?: ReactNode
+}): {
+  actions: ReactNode
+  title: ReactNode
+  onTitlePress: (() => void) | undefined
+  line: (BarLine & { seed: string }) | undefined
+  head: ReactNode
+} {
   const navigate = useNavigate()
+  // The one line under the title, from the one rule (ADR 0196): away, the thread's word, then rest.
+  // The bar draws it; this answers the object and the seed its rotating word turns from.
+  const decided = useMemo(
+    () => barLine({ away, online, thread, rest }),
+    [away, online, thread, rest],
+  )
+  const line = useMemo(
+    () => (decided ? { ...decided, seed: thread?.seed ?? seed } : undefined),
+    [decided, thread?.seed, seed],
+  )
+  const actions = useMemo(
+    () =>
+      main ? (
+        botId ? (
+          <SideChatsButton profileId={botId} />
+        ) : undefined
+      ) : botId ? (
+        <>
+          <ContextRing usage={usage} onClick={onOpenUsage} />
+          {menu}
+        </>
+      ) : (
+        menu
+      ),
+    [main, botId, menu, usage, onOpenUsage],
+  )
   return {
-    actions: main ? (
-      botId ? (
-        <SideChatsButton profileId={botId} />
-      ) : undefined
-    ) : (
-      <ContextRing usage={usage} onClick={onOpenUsage} />
-    ),
+    actions,
     title: main ? (
       botId ? (
         <MainTitle botId={botId} />
@@ -75,7 +121,7 @@ export function useChatBar({
         MAIN_TITLE
       )
     ) : editable ? (
-      <ChatTitlePress title={title} open={open} centered={centered} />
+      <ChatTitlePress title={title} open={open} />
     ) : (
       title
     ),
@@ -86,5 +132,7 @@ export function useChatBar({
       : editable
         ? onEdit
         : undefined,
+    line,
+    head,
   }
 }

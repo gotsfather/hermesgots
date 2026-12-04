@@ -51,13 +51,13 @@ import { compactionMarks } from "@/lib/compactions"
 import { clarifyWire, questionAt, questionsIn } from "@/lib/clarify"
 import { db, type ApprovalChoice, type ClarifyQuestion, type Message } from "@/lib/db"
 import type { DelegatedAgent } from "@/lib/hermes"
-import { describeActivity } from "@/lib/format"
 import { COLUMN, COMPOSER_SLOT, REPLY_EDGE, THREAD_GUTTER } from "@/lib/layout"
 import { modelChanges } from "@/lib/model-changes"
 import { useDraws } from "@/lib/openui-draws"
 import { retryText } from "@/lib/retry-message"
 import type { RepoRef } from "@/lib/workspace"
-import { carriesCount, replyFacts, threadLineOf } from "@/lib/thinking"
+import { carriesCount } from "@/lib/thinking"
+import { threadLineFor } from "@/lib/bar-line"
 import { cn } from "@/lib/utils"
 
 import { delegated } from "./agents"
@@ -132,6 +132,7 @@ export function AppThreadView({
   unsent,
   waiting,
   inFlight,
+  onLine,
   composer,
   stats,
   thinking,
@@ -259,16 +260,30 @@ export function AppThreadView({
   const last = messages.at(-1)
   const lastId = last?.id
   // The thread decides its one live row (ADR 0076): the last reply draws it in its own foot where
-  // that reply draws a line at all, and everywhere else the thread draws it, once.
+  // that reply draws a line at all, and everywhere else the thread draws it, once. `threadLineFor`
+  // is the one producer both screens read, so the foot's facts cannot word one screen's line alone.
+  const decided = useMemo(() => threadLineFor(messages, running, chatId), [messages, running, chatId])
   const holds = Boolean(last && carriesCount(last))
-  const line = useMemo(
-    () =>
-      threadLineOf({
-        running,
-        ...(holds && last ? { reply: replyFacts(last, describeActivity(last)) } : {}),
-      }),
-    [running, holds, last],
-  )
+  const line = decided?.line
+  // The seed the line's word is drawn from, as `LineRow` is given it below: the reply's own row where
+  // the reply draws the line, else the chat's.
+  const lineSeed = decided?.seed ?? chatId ?? ""
+  // What a bar over this thread repeats: the words the thread's own row is showing, and the seed they
+  // rotate from, so the two draw one word rather than two (ADR 0196). Said only when they change — a
+  // streamed token rebuilds the reply's `Message`, and so this line, on every token, and a screen's
+  // bar has no reason to render for a word that has not moved.
+  const said = useRef<string>(undefined)
+  useEffect(() => {
+    if (!onLine) return
+    const decided = line?.text ? line : undefined
+    const key = decided ? `${lineSeed}\n${decided.text}` : ""
+    if (said.current === key) return
+    said.current = key
+    onLine(decided && { line: decided, seed: lineSeed })
+  }, [line, lineSeed, onLine])
+  // A view that goes takes its word with it, as the away words do: the route draws one bar for
+  // whichever chat follows.
+  useEffect(() => () => onLine?.(undefined), [onLine])
   // Stable, so a reply's own memo holds: a fresh callback would redraw every row on every token.
   const showSubagents = useCallback(() => setSheet(true), [])
 

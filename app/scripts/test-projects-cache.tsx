@@ -19,7 +19,21 @@ import { CodePage } from "@/routes/code"
 import { ProjectPage } from "@/routes/project"
 import { ProjectsPage } from "@/routes/projects"
 
-import { botProfile, findAll, json, mount, seedSettings, text, until } from "./component-kit.tsx"
+import {
+  atWidth,
+  botProfile,
+  click,
+  find,
+  findAll,
+  json,
+  labelled,
+  missing,
+  mount,
+  seedSettings,
+  text,
+  until,
+  wordsOf,
+} from "./component-kit.tsx"
 
 /** One ready project as the plugin hands it over, with its one repo. */
 function project(id: string, name: string): HermesProject {
@@ -70,6 +84,21 @@ const listScreen = () => (
     </Routes>
   </MemoryRouter>
 )
+
+const projectScreen = (botId: string, projectId: string) => (
+  <MemoryRouter initialEntries={[`/projects/${botId}/${projectId}`]}>
+    <Routes>
+      <Route path="/projects/:profileId/:projectId" element={<ProjectPage />} />
+      <Route path="/projects" element={<p>the list</p>} />
+    </Routes>
+  </MemoryRouter>
+)
+
+/** The menu's children in the order they are drawn, a rule between groups drawn as its own mark. */
+const drawn = () =>
+  [...(document.querySelector('[data-slot="dropdown-menu-content"]')?.children ?? [])].map((child) =>
+    child.getAttribute("data-slot") === "dropdown-menu-separator" ? "—" : wordsOf(child),
+  )
 
 test("a cold open draws this device's copy before any host answers", async () => {
   const bot = botProfile("projects-kept", { id: "bot-kept", name: "Keeper" })
@@ -285,4 +314,57 @@ test("a bot moved to another address takes the old connection's answers with it"
     undefined,
     "the old connection's answers go with the last bot that read them",
   )
+})
+
+test("a project's bar draws its own glyph alone, and no head beside a list", async () => {
+  const bot = botProfile("projects-head", { id: "bot-head", name: "Header" })
+  await seedDevice([bot])
+  await keep(bot, [project("p-head", "The headed project")])
+  refuseAll()
+
+  // Alone — a phone has no list beside it — the bar carries the project's own glyph.
+  await atWidth(390, async () => {
+    await mount(projectScreen(bot.id, "p-head"), async () => {
+      await until(() => text().includes("The headed project"), "the project's page")
+      assert.ok(find('[data-head="project"]'), "the project's glyph stands in the bar's head box")
+      assert.equal(findAll('[data-head="project"]').length, 1, "one head, not two")
+      assert.ok(
+        text().includes("Header · gots/p-head"),
+        "the title and its subtitle stand exactly as they did",
+      )
+    })
+  })()
+
+  // Beside its list the row already draws the project, so the bar draws no head at all.
+  await atWidth(1440, async () => {
+    await mount(projectScreen(bot.id, "p-head"), async () => {
+      await until(() => text().includes("The headed project"), "the project beside its list")
+      assert.equal(missing('[data-head="project"]'), true, "no head where a list stands beside it")
+    })
+  })()
+})
+
+test("a project's menu is the one shape: Usage, Edit and AFK, then Pin and Archive, then Delete", async () => {
+  const bot = botProfile("projects-menu", { id: "bot-menu", name: "Menus" })
+  const kept = project("p-menu", "The menu's project")
+  await seedDevice([bot])
+  await keep(bot, [kept])
+  // The host answers with its project and advertises AFK, so the bar offers the whole menu.
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info")) return json({ features: ["afk"] })
+    if (url.pathname.endsWith("/plugins/gots/projects")) return json({ projects: [kept] })
+    return json({ error: { message: "no route" } }, 404)
+  }) as unknown as typeof fetch
+
+  await mount(projectScreen(bot.id, "p-menu"), async () => {
+    await until(() => Boolean(labelled("button", "Project options")), "the project's `…`")
+    await click(labelled("button", "Project options"))
+    await until(() => findAll('[role="menuitem"]').length > 0, "the menu open")
+    assert.deepEqual(
+      drawn(),
+      ["Usage", "Edit", "AFK", "—", "Pin", "Archive", "—", "Delete"],
+      "what stands above, then the marks, then the ending — the groups in their one order",
+    )
+  })
 })

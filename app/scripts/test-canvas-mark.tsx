@@ -150,7 +150,6 @@ const options = (onUpdate: (changes: Record<string, unknown>) => Promise<void>, 
       markable={markable}
       onGrant={async () => true}
       onUpdate={onUpdate}
-      onDelete={async () => {}}
     />
   </MemoryRouter>
 )

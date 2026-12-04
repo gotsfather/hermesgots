@@ -14,6 +14,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router"
 
 import { Refusal } from "@/components/banner"
 import { PointChips } from "@/components/chat/canvas-points"
+import type { ThreadLine } from "@/lib/bar-line"
 import type { ChatMark } from "@/lib/chat-flow"
 import type { TakenForm } from "@/lib/clarify-form"
 import { isPhoto } from "@/lib/attachment-caps"
@@ -430,6 +431,12 @@ export interface ThreadViewProps {
   /** What each child was asked, by its id. */
   goals: Record<string, string>
   agents: Agent[]
+  /**
+   * Told the line this thread's own live row is showing, and the seed its rotating word is drawn
+   * from, whenever they change — and nothing when the view goes. A screen whose bar sits over the
+   * thread repeats the words there (ADR 0196); a view that draws no bar may ignore it.
+   */
+  onLine?: (line: ThreadLine | undefined) => void
   failure?: string
   /**
    * The host has not answered this page's first read, and it has not been found away. What the
@@ -790,6 +797,12 @@ interface ThreadOptions {
   onSettled?: (reason: "opened" | "turn" | "returned", thread: { turns: number }) => void
   /** Told whether the host can be reached, which is the chat header's word while it cannot. */
   onAway?: (away: boolean) => void
+  /**
+   * The line this thread's own live row is showing, and the seed its rotating word is drawn from —
+   * said when it changes, and nothing when the thread goes. A screen with a bar over the thread
+   * repeats the words there (ADR 0196), so a chat says one word in two places rather than two.
+   */
+  onLine?: (line: ThreadLine | undefined) => void
   /** The app's own composer; without it, a bare text box. */
   Composer?: ComponentType<{ controls: ComposerControls }>
   /** What draws the prompt a run is held up on; without it, chat-next's own bare cards. */
@@ -845,6 +858,7 @@ export function ChatNextThread({
   steerTurn,
   onSettled,
   onAway,
+  onLine,
   Composer,
   Prompt,
   View = PlainView,
@@ -2158,6 +2172,7 @@ export function ChatNextThread({
         cards={cards}
         goals={goals}
         agents={agents}
+        onLine={onLine}
         // A refusal's reason is the chat's own error: said above the thread until the next send clears
         // it, never repeated under the row it kept (that row says "Not sent" alone, ADR 0071).
         failure={doing.error}
