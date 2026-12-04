@@ -398,12 +398,12 @@ test("the sidebar marks the lab features with the pill, and its own screens with
     async () => {
       const row = (href: string) => find(`a[href="${href}"]`)
       await until(async () => Boolean(row("/meetings")), "the Meetings row")
-      for (const href of ["/canvas", "/meetings"]) {
+      for (const href of ["/canvas", "/meetings", "/research"]) {
         const mark = row(href)
         assert.ok(mark, `${href} is drawn`)
         assert.equal(mark.textContent?.includes("Labs"), true, `${href} wears the pill`)
       }
-      for (const href of ["/projects", "/code", "/research"]) {
+      for (const href of ["/projects", "/code"]) {
         const own = row(href)
         assert.ok(own, `${href} is drawn`)
         assert.equal(own.textContent?.includes("Labs"), false, `${href} is no lab feature`)
@@ -441,8 +441,8 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
         mainRows()
           .filter((row) => row.textContent?.includes("Labs"))
           .map((row) => row.getAttribute("href")),
-        ["/meetings", "/canvas"],
-        "the pill on the lab features, and on no other row",
+        ["/research", "/meetings", "/canvas"],
+        "the pill on the lab features, in the order the sidebar draws them, and on no other row",
       )
       assert.deepEqual(
         mainRows().map(rowName),

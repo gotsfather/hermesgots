@@ -284,6 +284,7 @@ function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
         <ChatHeader
           pinned
           heading
+          lab
           title="Research"
           actions={
             shares && shares.length > 0 ? (

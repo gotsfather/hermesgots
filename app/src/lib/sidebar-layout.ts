@@ -90,7 +90,7 @@ export const SIDEBAR_FEATURES = [
     id: "research",
     label: "Research",
     address: "/research",
-    lab: false,
+    lab: true,
     switch: null,
     layout: null,
     charm: false,
