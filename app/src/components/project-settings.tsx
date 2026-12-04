@@ -24,7 +24,6 @@ import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 
 const REPO_RE = /^[\w-]+\/[\w.-]+$/
-const SUGGESTIONS = 2
 
 const ROW = "flex min-h-14 w-full items-center gap-4 bg-muted px-5 py-3 text-left"
 const ROW_BUTTON = cn(ROW, "transition-colors outline-none hover:bg-accent focus-visible:bg-accent")
@@ -114,9 +113,6 @@ function SettingsForm({
   const repos = projectRepos(project)
   const listed = new Set([...repos.map((folder) => folder.repo), ...added])
   const shown = repos.filter((folder) => !removed.includes(folder.repo))
-  const suggestions = (ghRepos ?? [])
-    .filter((repo) => !listed.has(repo.fullName))
-    .slice(0, SUGGESTIONS)
   // Removing a cloned repo deletes it on the server; one still being added is just stopped.
   const dropping = repos
     .filter((folder) => removed.includes(folder.repo) && !folder.status)
@@ -254,20 +250,6 @@ function SettingsForm({
               }}
             />
           )}
-          {!picking &&
-            suggestions.map((repo) => (
-              <button
-                key={repo.fullName}
-                type="button"
-                onClick={() => stage(repo.fullName)}
-                className="flex min-h-14 w-full items-center gap-4 rounded-3xl border border-dashed px-5 py-3 text-left text-muted-foreground outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label={`Add ${repo.fullName}`}
-              >
-                <GitForkIcon className="size-5 shrink-0" />
-                <span className="min-w-0 flex-1 truncate text-base">{repo.fullName}</span>
-                <PlusIcon className="size-5 shrink-0" />
-              </button>
-            ))}
         </Section>
       </fieldset>
 

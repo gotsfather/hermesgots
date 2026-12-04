@@ -22,6 +22,7 @@ import {
   mount,
   projectHost,
   seedSettings,
+  settle,
   until,
   wordsOf,
 } from "./component-kit.tsx"
@@ -103,6 +104,44 @@ test("the sheet lists the project's repos, and the picker stages a repo without 
     assert.ok(labelled("button", "Remove mock-user/api"), "the pick is drawn as the project's now")
     assert.ok(!find('[role="dialog"] input[type="search"]'), "and the picker closes on the pick")
     assert.ok(!saveButton()?.hasAttribute("disabled"), "Save offers itself once a repo is staged")
+  })
+})
+
+test("the sheet suggests no repository it has not got; the picker is how one is added", async () => {
+  await seed()
+  projectHost({ host: HOST, repos: HOST_REPOS })
+
+  await mount(settings(), async () => {
+    await until(() => Boolean(findText("button", "Add context")), "the sheet's rows")
+
+    assert.ok(labelled("button", "Remove mock-user/maze"), "a repo the project holds")
+    assert.ok(labelled("button", "Remove mock-user/engine"), "and the other")
+
+    // Open the picker: the host's list landing is what its rows prove, and it is the way a repo
+    // the project has not got is offered at all.
+    await click(findText("button", "Add context"))
+    await until(() => Boolean(findText("button", "mock-user/api")), "the picker's rows")
+
+    // Close it without picking: nothing takes the picker's place.
+    await click(findText("button", "Add context"))
+    await settle()
+    assert.equal(
+      labelled("button", "Add mock-user/api"),
+      null,
+      "no suggestion to add a repo the project has not got",
+    )
+    assert.equal(labelled("button", "Add mock-user/notes"), null, "nor the other")
+    assert.equal(
+      find('[role="dialog"] [class*="border-dashed"]'),
+      null,
+      "and no dashed suggestion row",
+    )
+
+    // Add context still opens the picker, and a row in it still stages the project's repo.
+    await click(findText("button", "Add context"))
+    await until(() => Boolean(findText("button", "mock-user/api")), "the picker's rows again")
+    await click(findText("button", "mock-user/api"))
+    assert.ok(labelled("button", "Remove mock-user/api"), "the pick is drawn as the project's now")
   })
 })
 
