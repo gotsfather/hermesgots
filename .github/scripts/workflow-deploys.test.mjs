@@ -6,17 +6,31 @@
 // shipped `void 0` for both share addresses.
 //
 // A deploy written inline in a workflow is read command by command here. One written into a script
-// is held to naming the flag; that script's own test holds its argv. A deploy folded across lines
-// without a `\` continuation is text this does not join.
+// or a composite action is held to naming the flag; that file's own test holds its argv. A deploy
+// folded across lines without a `\` continuation is text this does not join.
 import assert from "node:assert/strict"
-import { readdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { basename, join } from "node:path"
 import { describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
 import { codeOf, deployCommands, deploysIn, workflows } from "./workflows.mjs"
 
 const NO_BUILD = /(?:^|\s)--no-build(?:\s|$)/
 const SCRIPTS = fileURLToPath(new URL("./", import.meta.url))
+const ACTIONS = fileURLToPath(new URL("../actions/", import.meta.url))
+
+/** Every file here that can hold a deploy without being a workflow: a script, or an action. */
+function writtenFiles() {
+  const scripts = readdirSync(SCRIPTS)
+    .filter((file) => file.endsWith(".sh"))
+    .map((file) => join(SCRIPTS, file))
+  const actions = existsSync(ACTIONS)
+    ? readdirSync(ACTIONS, { recursive: true })
+        .map((entry) => join(ACTIONS, String(entry)))
+        .filter((path) => /action\.ya?ml$/.test(path))
+    : []
+  return [...scripts, ...actions]
+}
 
 describe("a Netlify deploy", () => {
   it("does not build before it uploads", () => {
@@ -93,12 +107,12 @@ describe("a Netlify deploy", () => {
   })
 })
 
-describe("a Netlify deploy a script runs", () => {
+describe("a Netlify deploy a script or an action runs", () => {
   it("names the flag, since the argv is its own test's to hold", () => {
-    for (const name of readdirSync(SCRIPTS).filter((file) => file.endsWith(".sh"))) {
-      const code = codeOf(readFileSync(join(SCRIPTS, name), "utf8"))
+    for (const path of writtenFiles()) {
+      const code = codeOf(readFileSync(path, "utf8"))
       if (deployCommands(code).length === 0) continue
-      assert.match(code, /--no-build\b/, `${name} runs a Netlify deploy without --no-build`)
+      assert.match(code, /--no-build\b/, `${basename(path)} runs a Netlify deploy without --no-build`)
     }
   })
 })
