@@ -9,7 +9,8 @@
  * all. Delete asks before it writes, and the question travels with the item (G8).
  *
  * A code session's bar trails the same `…` after the same ring, holding its own set in the one order:
- * Pin and Resolve, then Discard and Delete — a discarded session offering neither Resolve nor Discard.
+ * Pin, Resolve and Discard over the rule, then Delete alone — a discarded session offering neither
+ * Resolve nor Discard.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -242,7 +243,7 @@ test("Main draws no menu, only the way to its bot's side chats", async () => {
   })
 })
 
-test("a session's bar offers Pin and Resolve, then Discard and Delete", async () => {
+test("a session's bar offers Pin, Resolve and Discard, then Delete alone", async () => {
   await seedSession()
   globalThis.fetch = async () => json({})
   await mount(screen(), async () => {
@@ -257,7 +258,7 @@ test("a session's bar offers Pin and Resolve, then Discard and Delete", async ()
     await openMenu("Session options")
     assert.deepEqual(
       drawn(),
-      ["Pin", "Resolve", "—", "Discard", "Delete"],
+      ["Pin", "Resolve", "Discard", "—", "Delete"],
       "the session's set in the one order there is",
     )
     for (const id of ["pin", "resolve", "discard", "delete"])

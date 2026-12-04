@@ -87,10 +87,12 @@ for itself.
 no list would draw, no `Archive` on a chat nothing was said in, and no menu at all on Main. A `Pin`
 that the app's book cannot hold is not a shut row — the menu does not read that book, for the reason
 above — but a refused write answered with `PIN_FULL_SUBTITLE` in a toast, and the mark stays off. A
-project session's is `Pin` (or `Unpin`), `Resolve` (or `Reopen`) | `Discard`, `Delete`: `Resolve` and
+project session's is `Pin` (or `Unpin`), `Resolve` (or `Reopen`), `Discard` | `Delete`: `Resolve` and
 `Discard` are offered only while the session is not discarded, since a discarded session has nothing
-left to resolve and nothing left to discard, and its `Discard` and `Delete` ask the host to close the
-session's work in the words the sheet asked them in, each with its own confirmation. A room, a
+left to resolve and nothing left to discard. `Discard` stands above the rule beside the states a
+reader sets, not with the danger rows: putting a session away reads as it did in the sheet, and only
+`Delete` wears the danger tone. Its `Discard` and `Delete` each ask the host to close the session's
+work in the words the sheet asked them in, each with its own confirmation. A room, a
 routine's run and Main draw none at all. A mission's is `Copy`, `Markdown`, `Share`, `Reading stats`
 and `Revisions`, then `Missed something?` and `Rewrite with another model` where the mission offers
 them, all above the `Delete` that ends it — the same set, words and order the menu hand-built, now

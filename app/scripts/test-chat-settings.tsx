@@ -8,7 +8,7 @@
  * the ring stands, and its title opens the bot's settings page instead of a sheet (G3, G13) — its
  * case stands near the end.
  *
- * A project session draws the same bar with its own `…`: Pin and Resolve over Discard and Delete, and
+ * A project session draws the same bar with its own `…`: Pin, Resolve and Discard over Delete, and
  * a sheet that keeps only its name, its repositories and its mute. That is what the case before Main
  * holds.
  */
@@ -547,7 +547,7 @@ test("Delete in the menu asks first, and takes the chat away only when answered"
 })
 
 /**
- * A project session's bar trails the ring and then its own `…` — Pin and Resolve over Discard and
+ * A project session's bar trails the ring and then its own `…` — Pin, Resolve and Discard over
  * Delete — and its sheet is only what its record and its repositories are: its name, its
  * repositories and its mute. Every action the sheet used to hold stands in the menu that offers it,
  * with its question (ADR 0196, G7, G8).

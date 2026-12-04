@@ -463,15 +463,17 @@ function closeSession(chat: Conversation, profile: Profile) {
 
 /**
  * A code session's own actions, behind the `…` its bar trails after the context ring (ADR 0196, G7):
- * the mark it can wear and the state a reader sets on it, then the two ways it ends.
+ * the mark it can wear and the states a reader sets on it, then the one way it is taken away.
  *
  * `Pin` is `pinItem`'s, read exactly as a chat's. `Resolve` flips this device's `resolvedAt` on the row
  * — and `Reopen` clears it — which is the write the Edit sheet made. `Resolve` and `Discard` are
  * offered only while the session is not discarded: a discarded session is already put away, so there
- * is nothing left to resolve and nothing left to discard. `Discard` and `Delete` each ask first, in
- * the words the sheet asked them in, and the question travels with the item that opened it: the work
- * is closed on the host and the row is marked discarded or taken away, then the screen leaves the way
- * it left for the sheet.
+ * is nothing left to resolve and nothing left to discard. `Discard` stands among those marks rather
+ * than under the rule, since putting a session away is not the same act as taking it away: it reads
+ * as it did in the sheet, and only `Delete` wears the danger tone. `Discard` and `Delete` each ask
+ * first, in the words the sheet asked them in, and the question travels with the item that opened it:
+ * the work is closed on the host and the row is marked discarded or taken away, then the screen
+ * leaves the way it left for the sheet.
  */
 function SessionMenu({
   chat,
@@ -501,6 +503,14 @@ function SessionMenu({
       },
     })
   }
+  if (!chat.discardedAt) {
+    marks.push({
+      id: "discard",
+      label: "Discard",
+      icon: ArchiveXIcon,
+      onSelect: () => setDiscarding(true),
+    })
+  }
   const danger: BarMenuItem[] = [
     {
       id: "delete",
@@ -509,14 +519,6 @@ function SessionMenu({
       onSelect: () => setDeleting(true),
     },
   ]
-  if (!chat.discardedAt) {
-    danger.unshift({
-      id: "discard",
-      label: "Discard",
-      icon: ArchiveXIcon,
-      onSelect: () => setDiscarding(true),
-    })
-  }
   return (
     <>
       <BarMenu label="Session options" marks={marks} danger={danger} />
@@ -639,8 +641,8 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // A chat is edited from its bar, and so is a session; a chat not yet started is not.
   const editable = Boolean(chat) && !(session && unstarted)
   // A chat's and a session's bar trails its context ring and then its `…` (ADR 0196, G7): a chat's
-  // Pin, Archive and Delete, a session's Pin, Resolve, Discard and Delete. Main keeps its way to the
-  // bot's side chats and no menu at all. Held, so a streamed token does not rebuild the menu.
+  // Pin, Archive and Delete, a session's Pin, Resolve and Discard over Delete. Main keeps its way to
+  // the bot's side chats and no menu at all. Held, so a streamed token does not rebuild the menu.
   const menu = useMemo(
     () =>
       chat && bot && bot.baseUrl.trim() && editable && !chat.main ? (
