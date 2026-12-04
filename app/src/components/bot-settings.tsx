@@ -6,7 +6,6 @@ import {
   BotIcon,
   CodeXmlIcon,
   KeyRoundIcon,
-  MessagesSquareIcon,
   NetworkIcon,
   PlusIcon,
   PlugZapIcon,
@@ -129,7 +128,6 @@ const PAGE_META: Record<BotTab, PageMeta> = {
   // General mirrors the bot's own Hermes, so it needs a plugin that can read the host's schema. A
   // host without it draws no General row, and a general address lands on the bot's own page.
   general: { icon: SlidersHorizontalIcon, feature: GENERAL_PAGE },
-  models: { icon: MessagesSquareIcon },
   // The host's API-key providers: a Hermes whose catalog can't be read withholds the page, so an
   // older plugin draws no row and the address lands on the bot's own page.
   "llm-providers": { icon: KeyRoundIcon, feature: LLM_PROVIDERS },
@@ -414,7 +412,6 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
         close={close}
       />
     ),
-  models: ({ profile }) => <ModelsPage profile={profile} />,
   "llm-providers": ({ profile, sub }) => <LlmProvidersTab profile={profile} sub={sub} />,
   coding: ({ profile }) => <CodingTab profile={profile} />,
   "speech-to-text": ({ profile, sub }) => <DictationTab profile={profile} sub={sub} />,
@@ -1087,38 +1084,6 @@ function BotCard({ profile, onOpen }: { profile: Profile; onOpen: (id: string) =
           }}
         />
       </PickSurface>
-    </div>
-  )
-}
-
-/** The Models page: the bot's Hermes models, each a value that opens its pick. */
-function ModelsPage({ profile }: { profile: Profile }) {
-  const [pick, setPick] = useState<string>()
-  const info = useModelInfo(profile)
-  const own = botModel(profile, info)
-
-  return (
-    <div className="flex flex-col gap-4" data-bot-models>
-      <Caption>Hermes</Caption>
-      <Group>
-        <ValueRow
-          title="Model"
-          purpose="The model a chat runs when it has no pick of its own"
-          value={profile.model}
-          onClick={() => setPick("model")}
-          data-setting="model"
-        />
-      </Group>
-
-      <ModelPick
-        open={pick === "model"}
-        title="Model"
-        profile={profile}
-        choice={own}
-        fallback={{ label: "Default model", model: own?.model }}
-        onPick={(next) => (next ? updateProfile(profile.id, { model: next.model }) : undefined)}
-        onClose={() => setPick(undefined)}
-      />
     </div>
   )
 }

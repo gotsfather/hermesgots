@@ -219,6 +219,22 @@ test("the segments that named pages before the list land on the pages that took 
   })
 })
 
+test("a bot's settings offers no Models page", async () => {
+  await seed("models-gone", ALL)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    assert.ok(missing('[data-bot-page="models"]'), "no Models row among the list's rows")
+  })
+})
+
+test("the address that named the Models page lands on the bot's list", async () => {
+  await seed("models-address", ALL)
+  await mount(settings("/settings/bots/bot-1/models"), async () => {
+    assert.equal(path(), "/settings/bots/bot-1", "the bot's own list, in the address asked for")
+    assert.ok(find("[data-bot-settings-list]"), "the list is what is drawn")
+    assert.ok(find("[data-bot-card]"), "with the bot's own card above it")
+  })
+})
+
 test("an address naming no page of this bot's lands on its list", async () => {
   await seed("unknown-segment", ALL)
   await mount(settings("/settings/bots/bot-1/nonsense"), async () => {
