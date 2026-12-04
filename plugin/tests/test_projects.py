@@ -302,6 +302,39 @@ class TestUsage(unittest.TestCase):
         )
         self.assertEqual(result["sessions"], 1)
 
+    def test_answer_is_the_fifty_most_recent_threads(self) -> None:
+        """A year-old project answers its 50 newest threads, and totals every one of them.
+
+        The five oldest sessions carry nearly all of the project's tokens and cost, so a route
+        that summed only the threads it answers would come back with a fraction of the totals,
+        while one that answered every thread would ship a payload the sheet throws away.
+        """
+        oldest = [f"s{n}" for n in range(5)]
+        # s53 and s54 are the newest moment, so the thread id says which of the pair comes first.
+        activity = [float(n) for n in range(53)] + [54.0, 54.0]
+        for n, last_active in enumerate(activity):
+            old = n < 5
+            self.store.add_session(
+                f"s{n}",
+                input_tokens=(1_000_000 if old else 1000) + n,
+                output_tokens=10,
+                estimated_cost=10.0 if old else 0.01,
+                last_activity_at=last_active,
+            )
+        result = self.store.usage()
+        ids = [thread["id"] for thread in result["threads"]]
+        self.assertEqual(result["sessions"], 55)
+        self.assertEqual(len(ids), 50)
+        self.assertEqual([thread_id for thread_id in ids if thread_id in oldest], [])
+        # Newest first, the id breaking a tie.
+        self.assertEqual(ids, ["s53", "s54"] + [f"s{n}" for n in range(52, 4, -1)])
+        active = [thread["last_active"] for thread in result["threads"]]
+        self.assertEqual(active, sorted(active, reverse=True))
+        # The totals are the project's spend, not the window's: all 55 sessions count.
+        self.assertEqual(result["input_tokens"], sum((1_000_000 if n < 5 else 1000) + n for n in range(55)))
+        self.assertEqual(result["output_tokens"], 55 * 10)
+        self.assertAlmostEqual(result["cost_usd"], 5 * 10.0 + 50 * 0.01)
+
     def test_zero_usage_session_contributes_nothing(self) -> None:
         """A zero-usage session is still a session, but adds no models and no cost."""
         self.store.add_session("s1", estimated_cost=None)

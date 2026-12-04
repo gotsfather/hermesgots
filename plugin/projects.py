@@ -226,6 +226,9 @@ def pins(hermes_home: Path) -> Dict[str, int]:
 
 
 USAGE_COLUMNS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+# The sheet draws a project's 50 most recently active sessions, so the route answers no more of
+# them: a project with a year of work would otherwise ship every thread it ever ran.
+USAGE_THREADS = 50
 
 
 def _columns(conn: sqlite3.Connection) -> set:
@@ -305,7 +308,8 @@ def _fit(
 def usage(hermes_home: Path, project_id: str) -> Optional[Dict[str, Any]]:
     """What the sessions in the project's folders used, summed from Hermes's session store, with
     each session's own share split by model so the app can price it. None when there's no such
-    project; zeros when the store can't be read."""
+    project; zeros when the store can't be read. The totals count every session; the threads are
+    the most recently active ones, since the sheet draws no more than that."""
     from hermes_cli import projects_db as pdb
 
     projects_db = hermes_home / "projects.db"
@@ -410,7 +414,19 @@ def usage(hermes_home: Path, project_id: str) -> Optional[Dict[str, Any]]:
         if cost is not None:
             totals["cost_usd"] = (totals["cost_usd"] or 0.0) + float(cost)
     totals["sessions"] = len(threads)
-    totals["threads"] = [{**t, "models": list(t["models"].values())} for t in threads.values()]
+    # The totals are the project's spend, so they count every session it ever ran; a window that
+    # summed only the threads it answers would understate a year of work by all but its newest
+    # month. The list is what the sheet draws, so it is the 50 most recently active threads, newest
+    # first, a thread with no activity last and the id breaking a tie.
+    recent = sorted(
+        threads.values(),
+        key=lambda thread: (
+            thread["last_active"] is None,
+            -(thread["last_active"] or 0),
+            thread["id"],
+        ),
+    )[:USAGE_THREADS]
+    totals["threads"] = [{**t, "models": list(t["models"].values())} for t in recent]
     return totals
 
 
