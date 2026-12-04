@@ -2,11 +2,11 @@ import { LIBRARY_MS, PR_QUIET_MS, PR_MS, PR_PENDING_MS, READ_TIMEOUT_MS } from "
 import { noteFailure } from "@/lib/report"
 import { connectionKey, hasServer } from "@/lib/connection"
 import { folderName } from "@/lib/project-list"
+import { prIsLive } from "@/lib/pull-state"
 import { closedSession } from "@/lib/session-work"
 import { cooldown, lacksRoute } from "@/lib/cooldown"
 import {
   db,
-  prIsLive,
   prKey,
   sessionMode,
   updateConversation,
@@ -371,6 +371,32 @@ function deferred() {
  */
 function prsReadable(found: SessionTarget | null): found is SessionTarget {
   return Boolean(found?.conversation.worktree && !unsupported.cooling(found.key))
+}
+
+/**
+ * Reads the pull requests a closed session still holds, a few at a time, each on its own route.
+ * A merge that lands after its session closed is never seen by the list's read — the batch names a
+ * closed session unread and the list leaves its row alone — so the project's Pull requests tab asks
+ * the sessions that can be wrong that way: closed, still holding a live pull request, and due by the
+ * same clock the list reads on. The per-session route answers a closed session where the batch
+ * deliberately does not; the batch itself is never asked, since it would refuse every one of these.
+ */
+export async function refreshHeldPrs(conversationIds: string[]) {
+  const due = (await targetsOf(conversationIds))
+    .filter(prsReadable)
+    .filter(
+      ({ conversation }) =>
+        closedSession(conversation) &&
+        (conversation.prs ?? []).some(prIsLive) &&
+        dueForPrs(conversation),
+    )
+  for (let at = 0; at < due.length; at += PRS_READS_AT_ONCE) {
+    // The same cap an older plugin's list is read under, and the same in-flight map: a row already
+    // being read joins that read rather than paying the chain again.
+    await Promise.all(
+      due.slice(at, at + PRS_READS_AT_ONCE).map(({ conversation }) => refreshPrs(conversation.id)),
+    )
+  }
 }
 
 /** When each session's pull requests are already being read: a second ask joins the first. */

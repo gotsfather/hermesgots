@@ -11,6 +11,7 @@ import { db, type PullRequestRef } from "@/lib/db"
 import {
   PRS_READS_AT_ONCE,
   PRS_TICK_MAX,
+  refreshHeldPrs,
   refreshPrs,
   refreshPrsOf,
   refreshWorkspaces,
@@ -321,6 +322,50 @@ test("a closed session's branch is left alone by the list, and read again by its
     (await db.conversations.get("prs-x"))?.prs?.map((one) => one.number),
     [9],
     "and writes what it read",
+  )
+})
+
+test("a resolved session's live pull request is read on its own route, never the batch", async () => {
+  // Two sessions the user is done with: the first still holds a pull request this device has open —
+  // a merge landed after the session closed, so no read the list makes has seen it — and the second
+  // has nothing live left. Only the first can be wrong, and only it is asked.
+  const profile = botProfile("prs-held")
+  await seedChat({ id: "prs-held-a", projectId: "p-1", profile })
+  const first = await db.conversations.get("prs-held-a")
+  assert.ok(first)
+  await db.conversations.put({ ...first, id: "prs-held-b", hermesSessionId: "prs-held-b-hermes" })
+  for (const id of ["prs-held-a", "prs-held-b"])
+    await db.conversations.update(id, { worktree, prs: [pr(1)], resolvedAt: 2 })
+  await db.conversations.update("prs-held-b", { prs: [{ ...pr(1), state: "merged" }] })
+
+  const seen: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["prs", "prs_batch"] })
+    if (url.pathname.endsWith("/gots/prs")) {
+      seen.push("batch")
+      return json({ object: "gots.prs", prs: {}, unread: [] })
+    }
+    const one = /\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (one) {
+      seen.push(`one:${decodeURIComponent(one[1])}`)
+      return json({ object: "gots.prs", prs: [{ ...pr(9), state: "merged" }] })
+    }
+    return json({}, 404)
+  }) as unknown as typeof fetch
+
+  await refreshHeldPrs(["prs-held-a", "prs-held-b"])
+
+  assert.deepEqual(
+    seen,
+    ["one:prs-held-a-hermes"],
+    "the closed session with a live one on its own route, the batch and the settled row never asked",
+  )
+  assert.equal(
+    (await db.conversations.get("prs-held-a"))?.prs?.[0].state,
+    "merged",
+    "and what it read is written",
   )
 })
 
