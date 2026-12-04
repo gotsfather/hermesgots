@@ -106,6 +106,78 @@ const TONES: Record<RowTone, string> = {
 }
 
 /**
+ * A row's leading mark: the 40px disc that says what the row is, the bot whose row it is on that
+ * disc's corner, and the dot of news on its top.
+ *
+ * `className` is the row's business rather than the mark's: a screen row aligns its body from the
+ * top and nudges the disc onto the title's line, while a row that centres its body passes nothing.
+ */
+export type RowMarkProps = {
+  icon: ReactNode
+  /** A mark of its own in the icon's place, for a row that is more than one thing (a room's members). */
+  avatar?: ReactNode
+  /**
+   * The icon's colour, when the list picks it per row (Code: warning for what waits, success for
+   * done or healthy, muted for at rest).
+   */
+  tone?: RowTone
+  /** New activity since this device last rendered the thread: the blue dot on the icon's corner. */
+  unread?: boolean
+  /**
+   * The bot whose face stands on the corner, whatever the disc is showing: the corner is what says
+   * whose a row is, so a list that draws rows of many bots hands it one, and a row with none — a
+   * room, whose mark is already its members — has no corner face.
+   */
+  botId?: string
+  /**
+   * The name the corner's face announces, where the row knows the bot it stands for: the bot's own
+   * name rather than its character's.
+   */
+  botName?: string
+  className?: string
+}
+
+export function RowMark({ icon, avatar, tone, unread, botId, botName, className }: RowMarkProps) {
+  return (
+    /*
+      The mark's column is the icon disc's own height, and whatever stands in it is centred on that
+      column's axis. A row with a disc fills it; a row whose mark is smaller than a disc — a room's
+      cluster of faces — stands on the same centre line as every other row's icon rather than on the
+      column's top edge, which is where a mark of its own height would otherwise sit.
+    */
+    <span data-slot="row-mark" className={cn("flex h-10 shrink-0 items-center", className)}>
+      <span className="relative">
+        {avatar ?? (
+          <span
+            className={cn(
+              "flex size-10 items-center justify-center rounded-full [&_svg]:size-5",
+              tone ? TONES[tone] : TONES.success,
+            )}
+          >
+            {icon}
+          </span>
+        )}
+        {botId && (
+          <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-full bg-background ring-2 ring-background">
+            <Bot id={botId} label={botName} className="size-[85%]" />
+          </span>
+        )}
+        {unread && (
+          <>
+            <span className="sr-only">{NEW_ACTIVITY}</span>
+            <span
+              data-unread
+              aria-hidden
+              className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-background"
+            />
+          </>
+        )}
+      </span>
+    </span>
+  )
+}
+
+/**
  * A row whose mark is not one glyph — a room, wearing its members' pictures — hands it over as
  * `avatar`, which stands in the icon's place with no disc behind it: a cluster of four faces is wider
  * than the icon's circle, and the cluster is the app's own mark for a room wherever it is drawn
@@ -129,28 +201,7 @@ export function ItemRow({
   disabled,
   onOpen,
   link,
-}: {
-  icon: ReactNode
-  /** A mark of its own in the icon's place, for a row that is more than one thing (a room's members). */
-  avatar?: ReactNode
-  /**
-   * The icon's colour, when the list picks it per row (Code: warning for what waits, success for
-   * done or healthy, muted for at rest).
-   */
-  tone?: RowTone
-  /** New activity since this device last rendered the thread: the blue dot on the icon's corner. */
-  unread?: boolean
-  /**
-   * The bot whose face stands on the corner, whatever the disc is showing: the corner is what says
-   * whose a row is, so a list that draws rows of many bots hands it one, and a row with none — a
-   * room, whose mark is already its members — has no corner face.
-   */
-  botId?: string
-  /**
-   * The name the corner's face announces, where the row knows the bot it stands for: the bot's own
-   * name rather than its character's.
-   */
-  botName?: string
+}: Omit<RowMarkProps, "className"> & {
   title: string
   /** The button's own name where the words inside it do not say what pressing it does. */
   label?: string
@@ -182,41 +233,15 @@ export function ItemRow({
   )
   const body = (
     <>
-      {/*
-        The mark's column is the icon disc's own height, and whatever stands in it is centred on that
-        column's axis. A row with a disc fills it; a row whose mark is smaller than a disc — a room's
-        cluster of faces — stands on the same centre line as every other row's icon rather than on the
-        column's top edge, which is where a mark of its own height would otherwise sit.
-      */}
-      <span data-slot="row-mark" className="mt-0.5 flex h-10 shrink-0 items-center">
-        <span className="relative">
-          {avatar ?? (
-            <span
-              className={cn(
-                "flex size-10 items-center justify-center rounded-full [&_svg]:size-5",
-                tone ? TONES[tone] : TONES.success,
-              )}
-            >
-              {icon}
-            </span>
-          )}
-          {botId && (
-            <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-full bg-background ring-2 ring-background">
-              <Bot id={botId} label={botName} className="size-[85%]" />
-            </span>
-          )}
-          {unread && (
-            <>
-              <span className="sr-only">{NEW_ACTIVITY}</span>
-              <span
-                data-unread
-                aria-hidden
-                className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-background"
-              />
-            </>
-          )}
-        </span>
-      </span>
+      <RowMark
+        className="mt-0.5"
+        icon={icon}
+        avatar={avatar}
+        tone={tone}
+        unread={unread}
+        botId={botId}
+        botName={botName}
+      />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
