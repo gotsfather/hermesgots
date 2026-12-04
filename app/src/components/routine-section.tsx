@@ -33,11 +33,13 @@ import {
   HISTORY_LENGTH,
   controlJob,
   deleteRoutine,
-  isFailing,
+  emptyRoutines,
+  filterRoutineJobs,
   isPaused,
   refusalWords,
   runRowOf,
   type CronRun,
+  type RoutineFilter,
 } from "@/lib/cron"
 import { conversationsOf, type Conversation, type Profile } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
@@ -48,25 +50,6 @@ import type { CronJob } from "@/lib/hermes"
 import { INSTALL_PLUGIN } from "@/lib/repo"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
-
-/** The four states the page's pills name, and the page is filtered by. */
-export type Filter = "all" | "healthy" | "paused" | "failing"
-
-/** What each pill keeps, and the one rule the pills and their empty lines both read. */
-const SHOWS: Record<Filter, (job: CronJob) => boolean> = {
-  all: () => true,
-  healthy: (job) => job.enabled && !isFailing(job),
-  paused: isPaused,
-  failing: isFailing,
-}
-
-/** What a pill says when it holds nothing, in the page's own words rather than an empty box. */
-const EMPTY: Record<Filter, string> = {
-  all: "No routines yet.",
-  healthy: "No healthy routines.",
-  paused: "No paused routines.",
-  failing: "No failing routines.",
-}
 
 function PluginMissing() {
   return (
@@ -89,7 +72,7 @@ export function RoutineSection({
   /** The page's read of this bot's routines, and the words its failure is drawn in. */
   read?: RoutineRead
   /** The state the page is asked for: the pills' own rule decides which jobs are drawn. */
-  filter: Filter
+  filter: RoutineFilter
   /** The read asked again, after a card's control wrote to the host. */
   onChanged: () => void
 }) {
@@ -103,7 +86,7 @@ export function RoutineSection({
     [profile.id],
   )
   const jobs = read?.cron?.jobs
-  const shown = jobs?.filter(SHOWS[filter])
+  const shown = jobs && filterRoutineJobs(jobs, filter)
   const navigate = useNavigate()
 
   return (
@@ -123,7 +106,8 @@ export function RoutineSection({
         </p>
       ) : jobs.length === 0 ? (
         <div className="flex flex-col items-start gap-3 px-1 py-2">
-          <p className="text-sm text-muted-foreground">{EMPTY.all}</p>
+          {/* A bot with no jobs at all says what All says: no pill is what emptied it. */}
+          <p className="text-sm text-muted-foreground">{emptyRoutines("all")}</p>
           <Button
             variant="outline"
             className="h-11 rounded-full"
@@ -134,7 +118,7 @@ export function RoutineSection({
           </Button>
         </div>
       ) : !shown?.length ? (
-        <p className="px-1 py-2 text-sm text-muted-foreground">{EMPTY[filter]}</p>
+        <p className="px-1 py-2 text-sm text-muted-foreground">{emptyRoutines(filter)}</p>
       ) : (
         shown.map((job) => (
           <JobCard

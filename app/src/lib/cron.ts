@@ -125,6 +125,43 @@ export const isPaused = (job: CronJob) => !job.enabled || job.state === "paused"
 export const isFailing = (job: CronJob) =>
   job.failureStreak > 0 || job.lastStatus === "error" || job.lastStatus === "delivery_failed"
 
+/** The four states a screen narrows routines by, in the order their pills stand. */
+export type RoutineFilter = "all" | "healthy" | "paused" | "failing"
+
+/**
+ * The pills over routines, each with the words it wears, the jobs it keeps and the sentence it says
+ * when it keeps none. The kept set and the sentence live here beside `isPaused` and `isFailing`, so a
+ * heading's count, a screen's cards and the words an empty pill says all read one rule rather than
+ * each keeping its own copy of it.
+ */
+export const ROUTINE_FILTERS: readonly {
+  key: RoutineFilter
+  label: string
+  empty: string
+  keeps: (job: CronJob) => boolean
+}[] = [
+  { key: "all", label: "All", empty: "No routines yet.", keeps: () => true },
+  {
+    key: "healthy",
+    label: "Healthy",
+    empty: "No healthy routines.",
+    keeps: (job) => job.enabled && !isFailing(job),
+  },
+  { key: "paused", label: "Paused", empty: "No paused routines.", keeps: isPaused },
+  { key: "failing", label: "Failing", empty: "No failing routines.", keeps: isFailing },
+]
+
+/** The jobs one pill keeps, in the order they were handed over. A pill never re-orders them. */
+export function filterRoutineJobs(jobs: readonly CronJob[], filter: RoutineFilter): CronJob[] {
+  const entry = ROUTINE_FILTERS.find((one) => one.key === filter) ?? ROUTINE_FILTERS[0]
+  return jobs.filter(entry.keeps)
+}
+
+/** What a pill says when it keeps nothing, by its key. */
+export function emptyRoutines(filter: RoutineFilter): string {
+  return (ROUTINE_FILTERS.find((entry) => entry.key === filter) ?? ROUTINE_FILTERS[0]).empty
+}
+
 /** The tone a routine's state is drawn in, one per state. */
 export type RoutineTone = "secondary" | "warning" | "destructive" | "outline" | "success"
 

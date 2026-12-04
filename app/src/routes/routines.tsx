@@ -8,8 +8,9 @@ import { LIST_MS, SAFETY_MS } from "@/lib/freshness"
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
-import { RoutineSection, type Filter } from "@/components/routine-section"
+import { RoutineSection } from "@/components/routine-section"
 import { Button } from "@/components/ui/button"
+import { ROUTINE_FILTERS, type RoutineFilter } from "@/lib/cron"
 import { useRoutineReads } from "@/lib/routine-reads"
 import { db, getActiveProfile } from "@/lib/db"
 import { UNNAMED, useChatLead } from "@/lib/chat-lead"
@@ -48,7 +49,7 @@ export function RoutinesPage() {
   const [pollTick, setPollTick] = useState(0)
   // Which state the reader asked the page for. A page remembers nothing across visits: this is the
   // component's own state, not a kept setting.
-  const [filter, setFilter] = useState<Filter>("all")
+  const [filter, setFilter] = useState<RoutineFilter>("all")
   const refresh = useCallback(() => setTick((n) => n + 1), [])
 
   usePoll(() => setPollTick((n) => n + 1), LIST_MS, [], { immediate: false, onShow: false })
@@ -119,7 +120,7 @@ export function RoutinesPage() {
         }
         below={
           <ChipRow label="Routine states">
-            {FILTERS.map(({ key, label }) => (
+            {ROUTINE_FILTERS.map(({ key, label }) => (
               <Chip key={key} active={filter === key} onClick={() => setFilter(key)}>
                 {label}
               </Chip>
@@ -146,11 +147,3 @@ export function RoutinesHome() {
   if (active === undefined) return null
   return active ? <Navigate to={botRoutinesPath(active.id)} replace /> : <Navigate to="/" replace />
 }
-
-/** The four states the page's pills name, and the page is filtered by. */
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "healthy", label: "Healthy" },
-  { key: "paused", label: "Paused" },
-  { key: "failing", label: "Failing" },
-]
