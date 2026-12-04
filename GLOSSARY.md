@@ -793,6 +793,42 @@ _Avoid_: key row, credential entry
 A credential as Gots shows it: its first 4 and last 4 characters with the middle elided (`sk-o...c123`), or `***` for one shorter than twelve, which is Hermes's own masking rule. The mask is made on the bot's host and drawn as it arrives; the app never builds one, and a mask is never taken where a key is written.
 _Avoid_: redacted key, partial key, preview
 
+## Routines
+
+**Routine**:
+A job a bot's Hermes runs on a schedule and delivers as a chat of its own. It belongs to the bot whose
+Hermes holds it and is always read from that host; Gots never stores one. Its state is a word and a
+tone — Paused, Running, Failing, No runs yet, Healthy.
+_Avoid_: cron job, scheduled task, automation, trigger
+
+**Routines screen**:
+The app's one list of routines across every enabled bot, at `/routines` and the sidebar row under
+**Code**: one section per bot in label order, under a heading carrying the bot's name, the count the
+active pill leaves it, and whether any of its routines are failing or paused, with the four pills
+narrowing every bot at once and one Refresh asking every host again. A bot's own address,
+`/b/<bot>/routines`, lands it with that bot's section open for the visit.
+_Avoid_: routines page, routines list, cron dashboard, bot's routines
+
+**Routine section**:
+One bot's routines within the **Routines screen**, under that bot's heading. It draws that bot's own
+read state — loading, missing plugin, refusal, or none scheduled — and never the screen's.
+_Avoid_: group, block, bot panel
+
+**Fold record**:
+This device's memory of which bots' routine sections the reader has closed. A section the record does
+not name stands open, and the record never travels to the account.
+_Avoid_: collapse state, accordion state, fold setting
+
+**Failing record**:
+This device's note of which bots held a failing routine when their host was last read, and when that
+was. It is what the **Routine dot** is drawn from; a bot that answers nothing keeps what it last said.
+_Avoid_: routine news, dot state, failure cache
+
+**Routine dot**:
+The dot on the sidebar's **Routines** row, worn while any routine of any enabled bot is failing. It
+reports a state rather than news behind a read point, so opening the screen does not clear it.
+_Avoid_: unread count, badge, alert
+
 ## Diagnostics
 
 **Network log**:

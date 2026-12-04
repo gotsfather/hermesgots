@@ -4,7 +4,10 @@
 [ADR 0191](0191-the-chat-lists-menu-names-the-state-its-switch-turns-on.md): the bar's three-dot holds one
 row, *Hide routine runs*, whose press shuts the menu. And by
 [ADR 0192](0192-a-chat-row-gives-the-disc-to-its-icon.md): a chat's disc keeps its icon and its bot stands
-on the corner at all times, as Code's rows and a routine's draw them.**
+on the corner at all times, as Code's rows and a routine's draw them. And by
+[ADR 0198](0198-routines-is-one-screen-for-every-bot.md): a bot's routines are one screen for every
+enabled bot under the sidebar's Code row, so the Routines row this record put on a bot's Settings page
+is gone.**
 
 **Supersedes the layout halves of [ADR 0161](0161-a-bot-opens-on-its-main-and-its-chats-are-one-screen-away.md)
 and [ADR 0162](0162-the-developer-switch-stands-for-the-flat-list.md).**
