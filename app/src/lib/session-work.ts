@@ -196,8 +196,12 @@ export function sessionGroup(
   return { state: "idle", prTick: false }
 }
 
-/** What the Code row's round icon wears: the colour that says what is needed. */
-export type RowTone = "warning" | "success" | "muted"
+/**
+ * What a row's round icon wears: the colour that says what is needed. A pull request's own row adds
+ * the two a state can end in — merged and closed — which a session's row never takes, since a
+ * finished pull request claims nothing there.
+ */
+export type RowTone = "warning" | "success" | "muted" | "merged" | "destructive"
 
 /**
  * The colour behind a Code row's glyph, top rule winning (ADR 0046): Discarded grey, Resolved
@@ -219,13 +223,18 @@ export function rowTone(conversation: Pick<Conversation, "prs">, claim: SessionC
 }
 
 /**
- * A session's last activity: the newest of its turn's clock, its pull requests' updates and its
- * resolve or discard — derived from moments that already exist (ADR 0046), never stored, so no
- * field joins sync to carry it. The Code row's trailing time is this, and the unread dot measures
- * against it.
+ * A session's last activity: the newest of its turn's clock, its resolve or discard and — while it
+ * is open — its pull requests' updates, derived from moments that already exist (ADR 0046), never
+ * stored, so no field joins sync to carry it. The Code row's trailing time is this, and the unread
+ * dot measures against it.
+ *
+ * A closed session's pull requests do not count. A merge found after its session closed is read
+ * after the fact, on the project's own route (ADR 0198), so its stamp is a read's moment rather than
+ * news: counting it would lift a months-old row to the top of the Sessions list and mark it unread.
  */
 export function lastActivityAt(session: SessionActivity): number {
   const settled = Math.max(session.updatedAt, session.resolvedAt ?? 0, session.discardedAt ?? 0)
+  if (closedSession(session)) return settled
   return (session.prs ?? []).reduce((newest, pr) => Math.max(newest, pr.at), settled)
 }
 
