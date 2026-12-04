@@ -61,7 +61,11 @@ test("Code draws a pill's rows in sections, Pinned first, under the shared foot"
       const headings = findAll("[data-slot=session-sections] section").map((one) =>
         one.getAttribute("aria-label"),
       )
-      assert.deepEqual(headings, ["Pinned", "Idle"], "Pinned leads, the empty sections are left out")
+      assert.deepEqual(
+        headings,
+        ["Pinned", "Idle"],
+        "Pinned leads, the empty sections are left out",
+      )
       const titles = findAll("[data-slot=session-rows] li").map((li) => li.textContent ?? "")
       assert.ok(titles[0].includes("Session older"), "the pinned session leads")
       assert.ok(titles[1].includes("Session newer"), "then the idle one, by last activity")
@@ -71,10 +75,16 @@ test("Code draws a pill's rows in sections, Pinned first, under the shared foot"
       // A typed search is a narrowing rather than a pill: the list runs flat, its headers removed.
       await click(find('[data-slot="list-foot"] [aria-label^="Search"]'))
       await type(find('input[aria-label="Search sessions"]'), "newer")
-      await until(async () => findAll("[data-slot=session-rows] li").length === 1, "the searched rows")
+      await until(
+        async () => findAll("[data-slot=session-rows] li").length === 1,
+        "the searched rows",
+      )
       assert.equal(findAll("[data-slot=session-sections]").length, 0, "no sections under a search")
       await type(find('input[aria-label="Search sessions"]'), "")
-      await until(async () => findAll("[data-slot=session-rows] li").length === 2, "the sections back")
+      await until(
+        async () => findAll("[data-slot=session-rows] li").length === 2,
+        "the sections back",
+      )
     },
   )
 })
@@ -132,7 +142,11 @@ test("a row the host reports working says no wait, whatever a poll still carries
   await db.conversations.clear()
   await db.conversations.bulkPut([
     session("work", { profileId: stale.id, title: "Session work", hermesSessionId: "h-work" }),
-    session("parked", { profileId: stale.id, title: "Session parked", hermesSessionId: "h-parked" }),
+    session("parked", {
+      profileId: stale.id,
+      title: "Session parked",
+      hermesSessionId: "h-parked",
+    }),
   ])
   projectHost({
     host: "code-stale-wait",
@@ -146,8 +160,9 @@ test("a row the host reports working says no wait, whatever a poll still carries
     </MemoryRouter>,
     async () => {
       const row = (title: string) =>
-        findAll("[data-slot=session-rows] li").find((li) => (li.textContent ?? "").includes(title)) ??
-        null
+        findAll("[data-slot=session-rows] li").find((li) =>
+          (li.textContent ?? "").includes(title),
+        ) ?? null
       await until(() => Boolean(row("Session parked")), "the sessions' rows")
       // The parked one is the control: its reason proves the host's answer has landed.
       await until(
@@ -196,7 +211,9 @@ const chipProject: HermesProject = {
   lastActiveAt: 2,
   status: "ready",
   archived: false,
-  folders: [{ path: "/hermes/projects/p-chip", label: "p-chip", git: true, repo: "gots/one", branch: null }],
+  folders: [
+    { path: "/hermes/projects/p-chip", label: "p-chip", git: true, repo: "gots/one", branch: null },
+  ],
 }
 
 test("Code opens on the pill this device kept, and a project chip is not remembered", async () => {
@@ -211,7 +228,13 @@ test("Code opens on the pill this device kept, and a project chip is not remembe
   await db.hostCache.clear()
   await db.conversations.bulkPut([
     session("plain", { profileId: keeper.id, projectId: "p-chip", createdAt: 30, updatedAt: 40 }),
-    session("robot", { profileId: keeper.id, projectId: "p-chip", createdAt: 29, updatedAt: 40, afk: true }),
+    session("robot", {
+      profileId: keeper.id,
+      projectId: "p-chip",
+      createdAt: 29,
+      updatedAt: 40,
+      afk: true,
+    }),
   ])
   // The chips' project is the copy this device kept, so they stand with the host away: every read
   // but the projects' is an empty answer, and that one is refused rather than read as an empty list.
@@ -234,7 +257,11 @@ test("Code opens on the pill this device kept, and a project chip is not remembe
 
   await mount(screen(), async () => {
     await until(async () => rows().length === 2, "the open sessions under All")
-    assert.equal(chip("All").getAttribute("aria-pressed"), "true", "a device that pressed no pill opens on All")
+    assert.equal(
+      chip("All").getAttribute("aria-pressed"),
+      "true",
+      "a device that pressed no pill opens on All",
+    )
     await click(chip("AFK"))
     await until(async () => rows().length === 1 && rows()[0].includes("Session robot"), "AFK")
   })
@@ -243,7 +270,11 @@ test("Code opens on the pill this device kept, and a project chip is not remembe
   await mount(screen(), async () => {
     await until(async () => rows().length === 1, "the AFK pill's sessions")
     assert.ok(rows()[0].includes("Session robot"), "only the AFK session is drawn")
-    assert.equal(chip("AFK").getAttribute("aria-pressed"), "true", "the AFK pill is the one it opens on")
+    assert.equal(
+      chip("AFK").getAttribute("aria-pressed"),
+      "true",
+      "the AFK pill is the one it opens on",
+    )
     // A project's chip narrows the band beside the pill, and writes nothing.
     await click(chip("Project one"))
     await until(async () => rows().length === 2, "the chip's project")
@@ -255,7 +286,15 @@ test("Code opens on the pill this device kept, and a project chip is not remembe
   await mount(screen(), async () => {
     await until(async () => rows().length === 1, "the pill the chip left alone")
     assert.ok(rows()[0].includes("Session robot"), "the AFK session alone is drawn")
-    assert.equal(chip("AFK").getAttribute("aria-pressed"), "true", "the pill this device kept is the one it opens on")
-    assert.equal(chip("Project one").getAttribute("aria-pressed"), "false", "and the chip is remembered nowhere")
+    assert.equal(
+      chip("AFK").getAttribute("aria-pressed"),
+      "true",
+      "the pill this device kept is the one it opens on",
+    )
+    assert.equal(
+      chip("Project one").getAttribute("aria-pressed"),
+      "false",
+      "and the chip is remembered nowhere",
+    )
   })
 })

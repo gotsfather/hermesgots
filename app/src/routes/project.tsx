@@ -21,6 +21,7 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { ChatTitlePress } from "@/components/chat/chat-settings"
 import { PR_GROUPS } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { ItemGroup } from "@/components/item-list"
 import { PrRow } from "@/components/pr-row"
 import { LibraryTab } from "@/components/library"
 import { ProjectSettings } from "@/components/project-settings"
@@ -31,7 +32,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { stopMessage } from "@/lib/chat"
-import { useSessionFollowUps, useSessionRows } from "@/lib/code"
+import { useSessionFollowUps, useSessionRows, type SessionRow } from "@/lib/code"
+import { PROJECT_SECTIONS, sessionSections } from "@/lib/item-groups"
 import { projectKey } from "@/lib/project-list"
 import {
   byNewestPr,
@@ -151,6 +153,15 @@ function ProjectView({
   const sessionRows = useSessionRows(server ? projectKey(server, projectId) : null)
   const sessions = sessionRows.sessions
   useSessionFollowUps(sessions)
+  // The tab draws its rows in sections — what the reader pinned, then the section each session's
+  // state names, then Closed for everything put away — so a project's own list reads as Code's does,
+  // with the fifth section this tab alone holds (ADR 0200).
+  const sections = sessionSections(
+    sessionRows.rows,
+    PROJECT_SECTIONS,
+    (row) => row.state,
+    (row) => Boolean(row.c.pinned),
+  )
   // The Pull requests tab corrects what the list cannot see: a merge that lands after its session
   // closed is never read by the batch, so while the tab is the one on screen the closed sessions
   // still holding a live pull request are asked on their own route, on the app's pull-request
@@ -314,22 +325,26 @@ function ProjectView({
               (sessionRows.rows.length === 0 ? (
                 <p className="py-6 text-sm text-muted-foreground">No sessions yet.</p>
               ) : (
-                // Code's own rows, drawn as Code draws them: the project's name is left off the
-                // line, since every row here is this project's, and each row's link opens its own
-                // chat.
-                <ul data-slot="session-rows" className="flex flex-col">
-                  {sessionRows.rows.map((row) => (
-                    <li key={row.c.id}>
-                      <SessionItem
-                        row={row}
-                        showProject={false}
-                        now={sessionRows.now}
-                        waiting={row.waiting}
-                        readPoint={sessionRows.readPoint(row.c.id)}
-                      />
-                    </li>
+                // Code's own rows, drawn as Code draws them and in Code's sections: the project's name
+                // is left off the line, since every row here is this project's, and each row's link
+                // opens its own chat.
+                <div className="flex flex-col gap-4" data-slot="session-sections">
+                  {sections.map((group) => (
+                    <ItemGroup key={group.key} group={group} listSlot="session-rows">
+                      {(group.items as SessionRow[]).map((row) => (
+                        <li key={row.c.id}>
+                          <SessionItem
+                            row={row}
+                            showProject={false}
+                            now={sessionRows.now}
+                            waiting={row.waiting}
+                            readPoint={sessionRows.readPoint(row.c.id)}
+                          />
+                        </li>
+                      ))}
+                    </ItemGroup>
                   ))}
-                </ul>
+                </div>
               ))}
           </TabsContent>
           <TabsContent value="library" className="flex-1 overflow-y-auto">

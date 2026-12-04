@@ -27,7 +27,11 @@ test("the Resolved pill keeps resolved sessions alone: a discard wins, as the st
 
 test("an archived session is kept by no pill at all — its project's tab is the only way to it", () => {
   for (const filter of ["all", "afk", "resolved", { project: "k1" }]) {
-    assert.equal(keeps(filter, archived), false, `${JSON.stringify(filter)} hides an archived session`)
+    assert.equal(
+      keeps(filter, archived),
+      false,
+      `${JSON.stringify(filter)} hides an archived session`,
+    )
     assert.equal(
       keeps(filter, archivedResolved),
       false,

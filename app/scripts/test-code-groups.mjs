@@ -93,10 +93,7 @@ test("each section keeps the order its rows arrived in", () => {
 })
 
 test("the project tab's Closed is folded until asked; no other section is", () => {
-  const groups = fold(
-    [row("wait", "waiting"), row("done", "resolved")],
-    PROJECT_SECTIONS,
-  )
+  const groups = fold([row("wait", "waiting"), row("done", "resolved")], PROJECT_SECTIONS)
   assert.deepEqual(
     groups.map((g) => [g.key, Boolean(g.folded)]),
     [

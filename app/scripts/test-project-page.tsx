@@ -574,6 +574,77 @@ test("the panel leads with what the reader pinned, as Code does", async () => {
   })
 })
 
+test("the Sessions tab draws its rows in sections, Closed last and folded", async () => {
+  const bot = await standUp("sections")
+  await db.conversations.clear()
+  await db.conversations.bulkPut([
+    {
+      ...sessionRow({
+        id: "s-sec-pinned",
+        profileId: bot.id,
+        projectId: PROJECT_ID,
+        title: "The pinned one",
+        hermesSessionId: "h-sec-pinned",
+        createdAt: 10,
+        updatedAt: 20,
+      }),
+      pinned: true,
+    },
+    sessionRow({
+      id: "s-sec-wait",
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "The one that waits",
+      hermesSessionId: "h-sec-wait",
+      createdAt: 11,
+      updatedAt: 20,
+    }),
+    sessionRow({
+      id: "s-sec-idle",
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "The one at rest",
+      hermesSessionId: "h-sec-idle",
+      createdAt: 12,
+      updatedAt: 20,
+    }),
+    sessionRow({
+      id: "s-sec-done",
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "The finished one",
+      hermesSessionId: "h-sec-done",
+      createdAt: 13,
+      updatedAt: 20,
+    }),
+  ])
+  await db.conversations.update("s-sec-done", { resolvedAt: 30 })
+  projectHost({
+    host: "project-page-sections",
+    projects: [project()],
+    features: ["afk"],
+    waiting: { "h-sec-wait": { kind: "plan" } },
+  })
+
+  await mount(at(bot), async () => {
+    const headings = () =>
+      findAll("[data-slot=session-sections] section").map((one) => one.getAttribute("aria-label"))
+    await until(async () => headings().length >= 3, "the sections")
+    assert.deepEqual(
+      headings(),
+      ["Pinned", "Waiting for input", "Idle", "Closed"],
+      "Pinned, then what needs the reader, then what rests, then what is put away — Running empty is left out",
+    )
+    assert.ok(text().includes("The pinned one"), "the pinned session is drawn")
+    assert.ok(text().includes("The one that waits"), "the waiting one is drawn")
+    assert.ok(text().includes("The one at rest"), "the idle one is drawn")
+    assert.equal(text().includes("The finished one"), false, "a closed session starts folded away")
+
+    await click(find('section[aria-label="Closed"] [data-slot=collapsible-trigger]'))
+    await until(() => text().includes("The finished one"), "the folded session once asked for")
+  })
+})
+
 test("a project whose bot is missing says it has no sessions rather than drawing nothing", async () => {
   const bot = await standUp("gone")
   // The bot's row is gone — its account was signed out, say — while the sessions it held here are
