@@ -25,6 +25,10 @@ import { cn } from "@/lib/utils"
  *
  * `count` words the heading's count where a group counts something a reader names ("2 routines"):
  * the one pill still holds the one count, and a caller that gives none leaves the number alone.
+ *
+ * `mark` is a word or two drawn beside the count for what the group's whole set is — the Routines
+ * screen's Failing or Paused. It reads as small type beside the count, not as a badge, and a caller
+ * that gives none leaves the heading exactly as it was.
  */
 export function ItemGroup({
   group,
@@ -33,6 +37,7 @@ export function ItemGroup({
   listSlot,
   fold,
   count,
+  mark,
   children,
 }: {
   group: ListGroup
@@ -45,6 +50,8 @@ export function ItemGroup({
   fold?: { open: boolean; onOpenChange: (open: boolean) => void }
   /** The count as its caller words it, in place of the plain number of items. */
   count?: ReactNode
+  /** What the group's whole set is, drawn beside the count — a small word, not a badge. */
+  mark?: ReactNode
   children: ReactNode
 }) {
   const heading = (
@@ -58,6 +65,11 @@ export function ItemGroup({
       >
         {count ?? group.items.length}
       </span>
+      {mark && (
+        <span data-slot="group-mark" className="shrink-0 text-xs">
+          {mark}
+        </span>
+      )}
     </>
   )
   const stickyClass = sticky ? "sticky z-[5] bg-background top-[var(--list-header-h)]" : ""

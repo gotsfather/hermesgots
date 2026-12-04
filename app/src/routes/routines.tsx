@@ -16,8 +16,10 @@ import {
   ROUTINE_FILTERS,
   emptyRoutines,
   filterRoutineJobs,
+  routineMark,
   type RoutineFilter,
 } from "@/lib/cron"
+import { folded, setFold, useRoutineFolds } from "@/lib/routine-folds"
 import { useRoutineReads } from "@/lib/routine-reads"
 import { db, getActiveProfile, listEnabledProfiles } from "@/lib/db"
 import { UNNAMED, useChatLead } from "@/lib/chat-lead"
@@ -36,9 +38,12 @@ import { cn } from "@/lib/utils"
  * again, and the four pills narrow every bot's jobs at once. Under them stands one section per
  * enabled bot, in label order (`byName` over what each bot is called), each a group heading holding
  * the bot's name and the count the active pill leaves — the app's own words for it, "1 routine",
- * "2 routines" — and, under that heading, the bot's own cards or its read's own sentence. A bot whose
- * jobs the pill keeps none of is not drawn, and where it leaves every bot empty the screen says the
- * pill's sentence once.
+ * "2 routines" — a mark naming the bot's whole set (Failing over any, else Paused), and, under that
+ * heading, the bot's own cards or its read's own sentence. A bot whose jobs the pill keeps none of is
+ * not drawn, and where it leaves every bot empty the screen says the pill's sentence once.
+ *
+ * A heading folds, and the fold is this device's alone (`routine-folds.ts`): the bot's section starts
+ * open, a press writes only that record, and the heading keeps its name, count and mark while closed.
  */
 export function RoutinesScreen() {
   const labels = useBotLabels()
@@ -51,6 +56,9 @@ export function RoutinesScreen() {
   // Which state the reader asked the screen for. The screen remembers nothing across visits: this is
   // the component's own state, and every bot's section reads it.
   const [filter, setFilter] = useState<RoutineFilter>("all")
+  // Which headings this reader has folded, as this device's own record. Subscribed, so a press
+  // re-draws the one screen; no bot's entry means open.
+  const folds = useRoutineFolds()
 
   // The read lives in the routines reads door, one answer per bot, each landing on its own — so a
   // bot that is slow, refused or plugin-less never holds another's cards or the screen itself.
@@ -73,7 +81,15 @@ export function RoutinesScreen() {
     const read = of(bot.id)
     const jobs = read?.cron?.jobs
     const shown = filterRoutineJobs(jobs ?? [], filter)
-    return { bot, read, shown, kept: !jobs?.length || shown.length > 0 }
+    return {
+      bot,
+      read,
+      shown,
+      kept: !jobs?.length || shown.length > 0,
+      // The heading's mark names the bot's whole set, never the pill's: under Healthy a bot whose
+      // third routine is paused still says Paused.
+      mark: routineMark(jobs ?? []),
+    }
   })
   const drawn = sections.filter((one) => one.kept)
 
@@ -121,11 +137,27 @@ export function RoutinesScreen() {
           // place of a queue of bodies each saying the same thing.
           <p className="px-1 py-2 text-sm text-muted-foreground">{emptyRoutines(filter)}</p>
         ) : (
-          drawn.map(({ bot, read, shown }) => (
+          drawn.map(({ bot, read, shown, mark }) => (
             <ItemGroup
               key={bot.id}
               group={{ label: labelOf(labels, bot), items: shown, folded: false }}
               count={plural(shown.length, "routine", "routines")}
+              mark={
+                mark && (
+                  <span
+                    className={cn(
+                      "font-medium",
+                      mark === "Failing" ? "text-destructive" : "text-muted-foreground",
+                    )}
+                  >
+                    {mark}
+                  </span>
+                )
+              }
+              fold={{
+                open: !folded(folds, bot.id),
+                onOpenChange: (open) => setFold(bot.id, !open),
+              }}
             >
               <li>
                 <RoutineSection

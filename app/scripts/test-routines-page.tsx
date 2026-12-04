@@ -11,7 +11,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { db } from "@/lib/db"
+import { APPEARANCE_FIELDS, db } from "@/lib/db"
 import { pressBack } from "@/lib/native"
 import { AppShell } from "@/components/app-shell"
 import { SideChatsPage } from "@/routes/side-chats"
@@ -50,6 +50,11 @@ const BOT_D = botProfile("routine-d", { id: "bot-d", name: "Nameless", hermesPro
 const BOT_E = botProfile("routine-e", { id: "bot-e", name: "Cronless", hermesProfile: "cronless" })
 /** A bot whose host has cron and no routines: the empty list is the one that offers to fill it. */
 const BOT_F = botProfile("routine-f", { id: "bot-f", name: "Emptily", hermesProfile: "empty" })
+/**
+ * A bot with a healthy job and a paused one, and nothing failing: under Healthy its count follows the
+ * pill while its heading still says Paused for the bot's whole set.
+ */
+const BOT_G = botProfile("routine-g", { id: "bot-g", name: "Dozily", hermesProfile: "dozy" })
 
 interface Host {
   jobs: unknown[]
@@ -139,6 +144,19 @@ const HOSTS: Record<string, Host> = {
   "routine-e.test": { jobs: [], runs: {}, refuses: 501 },
   // A host with cron and nothing scheduled in it: an empty list is a list to fill, not a refusal.
   "routine-f.test": { jobs: [], runs: {} },
+  // A healthy job and a paused one, so Healthy keeps the bot and its heading still says Paused.
+  "routine-g.test": {
+    jobs: [
+      { id: "job-dawn", name: "Dawn watch", schedule_display: "Every day at 5:00", enabled: true },
+      {
+        id: "job-dusk",
+        name: "Dusk watch",
+        schedule_display: "Every day at 21:00",
+        enabled: false,
+      },
+    ],
+    runs: {},
+  },
 }
 
 async function seed({
@@ -243,8 +261,11 @@ const sectionLabels = () =>
   findAll("section[aria-label]").map((one) => one.getAttribute("aria-label") ?? "")
 
 /** A bot's heading, as its count is said — the app's own words, in the heading's count chip. */
-const headingCount = (label: string) =>
-  wordsOf(find(`section[aria-label="${label}"] h2 span`))
+const headingCount = (label: string) => wordsOf(find(`section[aria-label="${label}"] h2 span`))
+
+/** A bot's heading, as its mark is worn beside the count — nothing where the set wears none. */
+const headingMark = (label: string) =>
+  wordsOf(find(`section[aria-label="${label}"] [data-slot="group-mark"]`))
 
 /** A bot's list, with the page its own control opens behind it. */
 const listScreen = (profileId: string) => (
@@ -729,7 +750,11 @@ test("a pill narrows every bot at once, its count follows the pill, a bot with n
     // of — is not drawn: no heading, no card, and the count on the drawn heading is the pill's.
     await click(pill("Failing"))
     assert.deepEqual(sectionLabels(), ["Otherly"], "Failing draws only the bot it keeps a job of")
-    assert.equal(headingCount("Otherly"), "1 routine", "and its heading counts what the pill leaves")
+    assert.equal(
+      headingCount("Otherly"),
+      "1 routine",
+      "and its heading counts what the pill leaves",
+    )
     assert.ok(findText("h3", "Night audit"), "the failing bot's card")
     assert.ok(!text().includes("Morning watch"), "the emptied bot's card is not drawn")
 
@@ -773,6 +798,99 @@ test("a bot's heading counts the jobs the pill leaves, plural and all", async ()
       assert.deepEqual(sectionLabels(), ["Stately"], "and the bot is still drawn, holding jobs")
     }
   })
+})
+
+/**
+ * A heading opens and closes, and the fold is this device's: it starts open, a press hides only that
+ * bot's cards, the count and the mark stay on the closed heading, a later visit reads the fold back,
+ * and the account's appearance record is neither read for it nor written by it. The mark names the
+ * bot's whole set — Failing over any, else Paused — so the paused bot still says Paused under Healthy,
+ * whose count follows the pill.
+ */
+test("a heading opens and closes, starts open, keeps its fold on this device and not in the account, and wears Failing or Paused for the bot's whole set under All", async () => {
+  localStorage.clear()
+  await seed({ bots: [BOT_A, BOT_B, BOT_C, BOT_G] })
+  // What the account's appearance record says before the reader touches a heading. The fold must not
+  // move any of it: the record travels, and this toggle is this device's own.
+  const appearanceOf = (row: Record<string, unknown> | undefined) =>
+    Object.fromEntries(APPEARANCE_FIELDS.map((field) => [field, row?.[field]]))
+  const appearanceBefore = appearanceOf(await db.settings.get("settings"))
+
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 4, "a section for every bot")
+    await until(async () => jobNames().length === 8, "every bot's jobs")
+    assert.deepEqual(
+      sectionLabels(),
+      ["Dozily", "Mainly", "Otherly", "Stately"],
+      "one section per bot, in bot-name order",
+    )
+
+    // The mark names the bot's whole set, whatever the pill leaves: a healthy bot wears none, a
+    // failing one Failing, a paused one Paused, and failing wins over paused in the same set.
+    assert.equal(headingMark("Mainly"), "", "a bot whose whole set is healthy wears no mark")
+    assert.equal(headingMark("Otherly"), "Failing", "a bot with a failing routine says Failing")
+    assert.equal(headingMark("Dozily"), "Paused", "a bot with a paused routine says Paused")
+    assert.equal(headingMark("Stately"), "Failing", "and a set with both says Failing")
+
+    // Every heading starts open: each bot's cards stand under it.
+    assert.ok(findText("h3", "Morning watch"), "the first bot's card, drawn")
+    assert.ok(findText("h3", "Night audit"), "the second bot's card, drawn")
+
+    // The reader folds one bot's section: its cards go, its heading and every other bot's cards stay.
+    await click(find('section[aria-label="Mainly"] h2 button'))
+    await until(async () => !findText("h3", "Morning watch"), "the folded bot's card gone")
+    assert.ok(findText("h3", "Night audit"), "the bot next to it is untouched")
+    assert.ok(
+      wordsOf(find('section[aria-label="Mainly"] h2')).startsWith("Mainly"),
+      "the heading stays, naming its bot",
+    )
+    assert.equal(headingCount("Mainly"), "1 routine", "and keeps its count")
+
+    // The fold is written to this device's own record, keyed by the bot, and nowhere else.
+    assert.deepEqual(
+      JSON.parse(localStorage.getItem("gots:routine-folds") ?? "{}"),
+      { [BOT_A.id]: true },
+      "the record names the bot whose heading was closed",
+    )
+    assert.deepEqual(
+      appearanceOf(await db.settings.get("settings")),
+      appearanceBefore,
+      "and the account's appearance record is exactly as it was",
+    )
+  })
+
+  // A later visit reads the same record: the fold the reader left is where they left it.
+  await mount(oneScreen(), async () => {
+    await until(
+      async () => sectionLabels().length === 4,
+      "a section for every bot on the later visit",
+    )
+    await until(async () => jobNames().length === 7, "every other bot's cards")
+    absentText("h3", "Morning watch")
+    assert.ok(findText("h3", "Night audit"), "while the other bots still draw theirs")
+
+    // Under Healthy the paused bot's count follows the pill, and its mark still names its whole set.
+    await click(pill("Healthy"))
+    await until(async () => !text().includes("Otherly"), "the failing bot, emptied by the pill")
+    assert.deepEqual(
+      sectionLabels(),
+      ["Dozily", "Mainly", "Stately"],
+      "the bots the pill keeps a job of",
+    )
+    assert.equal(headingCount("Dozily"), "1 routine", "the count follows the Healthy pill")
+    assert.equal(headingMark("Dozily"), "Paused", "while the mark still says Paused for the bot")
+
+    // The closed heading opens again: the press is the reader's own, both ways, and the record drops
+    // the bot it opened.
+    await click(find('section[aria-label="Mainly"] h2 button'))
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the reopened bot's card")
+    assert.deepEqual(
+      JSON.parse(localStorage.getItem("gots:routine-folds") ?? "{}"),
+      {},
+      "an open bot keeps no entry in the record",
+    )
+  })
+  localStorage.clear()
 })
 
 test("a pill keeps a bot whose section is evidence, and never empties the screen's sentence over one", async () => {

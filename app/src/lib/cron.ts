@@ -125,6 +125,17 @@ export const isPaused = (job: CronJob) => !job.enabled || job.state === "paused"
 export const isFailing = (job: CronJob) =>
   job.failureStreak > 0 || job.lastStatus === "error" || job.lastStatus === "delivery_failed"
 
+/**
+ * What a bot's whole set says about it, for its heading's mark: Failing where any job is failing,
+ * else Paused where any job is paused, else nothing. It reads the bot's whole set rather than the
+ * pill's, so a heading counts what the pill leaves and still names what the bot is.
+ */
+export function routineMark(jobs: readonly CronJob[]): "Failing" | "Paused" | undefined {
+  if (jobs.some(isFailing)) return "Failing"
+  if (jobs.some(isPaused)) return "Paused"
+  return undefined
+}
+
 /** The four states a screen narrows routines by, in the order their pills stand. */
 export type RoutineFilter = "all" | "healthy" | "paused" | "failing"
 
