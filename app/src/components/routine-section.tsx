@@ -9,7 +9,7 @@
  * keeps drawing those cards and says a quiet line above them: the refusal is not swallowed, and the
  * evidence of a job is still worth more than the words of a refresh that could not be answered.
  */
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import {
   EllipsisIcon,
@@ -46,6 +46,7 @@ import {
 } from "@/lib/cron"
 import type { Conversation, Profile } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
+import { useChanges } from "@/lib/live"
 import { MISSING_JOBS, type RoutineRead } from "@/lib/routine-reads"
 import { formatDuration, formatRelative } from "@/lib/format"
 import { describeSchedule } from "@/lib/schedule"
@@ -99,6 +100,16 @@ export function RoutineSection({
   // it offers no Edit at all rather than a control that could only fail. Asked once for the section,
   // where every card used to ask it for itself.
   const canEdit = usePluginFeatureOn(profile, "routine_edit")
+  // A host streams a cron change when a job of its moves — a manual run starting, a run ending, a
+  // job paused from another device — and this section reads its bot again on the news, so a run the
+  // reader started draws its own result rather than a moment guessed at afterwards.
+  const cron = useChanges("cron", profile)
+  const heard = useRef(cron)
+  useEffect(() => {
+    if (cron === heard.current) return
+    heard.current = cron
+    onChanged()
+  }, [cron, onChanged])
 
   return (
     <div className="flex flex-col gap-3">
@@ -237,9 +248,9 @@ function JobCard({
       await controlJob(profile, job.id, action)
       const done = { pause: "Paused", resume: "Resumed", run: "Started" }[action]
       tell.success(`${done} “${job.title}”`)
+      // The write is the news at once; a manual run's own state, which the host streams as a cron
+      // change, is what the section's subscription reads again (above).
       onChanged()
-      // A manual run starts in the background; look again once it has had a moment.
-      if (action === "run") setTimeout(onChanged, 5_000)
     } catch (error) {
       tell.error(refusalWords(error, MISSING_JOBS))
     } finally {

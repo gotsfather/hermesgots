@@ -19,7 +19,7 @@ import {
 } from "lucide-react"
 
 import { CanvasMark } from "@/components/canvas-mark"
-import { UnreadDot, NEW_ACTIVITY } from "@/components/unread-dot"
+import { UnreadDot, NEW_ACTIVITY, wearsDot, type SidebarNews } from "@/components/unread-dot"
 import { LabLabel } from "@/components/lab-badge"
 import { MODE_REVEAL } from "@/lib/motion"
 import type {
@@ -153,19 +153,16 @@ function SidebarRowEnd({
 export function SidebarRowBody<Pin extends SidebarPin>({
   row,
   collapsed = false,
-  unread = false,
-  newsWords,
+  news,
 }: {
   row: SidebarLayoutRow<Pin>
   /** The icon rail draws no name: the row's own `aria-label` says it to a reader who hears the list. */
   collapsed?: boolean
   /**
-   * News this row has to report, worn as the same dot an unread chat's row does. Only the row a
+   * What this row has to report, worn as the same dot an unread chat's row does. Only the row a
    * caller has news for passes it, so a feature that has none draws nothing new.
    */
-  unread?: boolean
-  /** The words the mark says at rest, where the dot is a state rather than news (Routines). */
-  newsWords?: string
+  news?: SidebarNews
 }) {
   if (row.kind === "pin")
     // A pin's `lab` is the switch its row is drawn under, never a badge: the pill marks the features
@@ -177,11 +174,12 @@ export function SidebarRowBody<Pin extends SidebarPin>({
       </>
     )
   const placement: RowPlacement = collapsed ? "rail" : "end"
+  const unread = wearsDot(news)
   return (
     <>
       <SidebarRowMark id={row.id} placement={placement} unread={unread} />
       {!collapsed && <SidebarRowName label={row.label} lab={row.lab} />}
-      <SidebarRowEnd unread={unread} placement={placement} words={newsWords} />
+      <SidebarRowEnd unread={unread} placement={placement} words={news?.words} />
     </>
   )
 }

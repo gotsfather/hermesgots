@@ -15,7 +15,10 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { BotRoutinesRoute } from "@/App"
 import { APPEARANCE_FIELDS, db } from "@/lib/db"
+import { connectionKey } from "@/lib/connection"
+import { noteChange } from "@/lib/live"
 import { setFold } from "@/lib/routine-folds"
+import { forgetRoutineReads } from "@/lib/routine-reads"
 import { SideChatsPage } from "@/routes/side-chats"
 import { RoutinesScreen } from "@/routes/routines"
 
@@ -206,6 +209,9 @@ async function seed({
   /** The bot the account shows as active, which no screen here reads to choose where to go. */
   active?: string
 } = {}) {
+  // The door's answers are this device's, so a freshly seeded one holds none: a case reads its own
+  // hosts rather than the jobs another case's bots left behind.
+  forgetRoutineReads()
   // The active bot is the one the page is *not* opened for, so the root address has to read it.
   // A page of a bot's, whose way back is its Side Chat List: Bot Chat v1's screen (ADR 0182).
   await seedSettings({ developer: true, activeProfileId: active, botChatV1: true })
@@ -1438,6 +1444,41 @@ test("a bot re-linked to another server re-reads there and draws that host's job
   })
 })
 
+test("an answer still out for a connection the bot has left never reaches the screen", async () => {
+  await seed({ bots: [BOT_A] })
+  // The first host's jobs read is held, so the reader re-links the bot before it answers.
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const served = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.host === new URL(BOT_A.baseUrl).host && url.pathname.endsWith("/api/jobs")) await gate
+    return served(input, init)
+  }) as typeof fetch
+
+  await mount(oneScreen(), async () => {
+    // The bot is linked to another server while the old host's read is still out: the answers are
+    // held by bot and connection, so the new host is asked and read at once.
+    await act(async () => {
+      await db.profiles.update(BOT_A.id, {
+        baseUrl: "http://routine-z.test/v1",
+        updatedAt: 2,
+      })
+    })
+    await until(async () => Boolean(findText("h3", "Sunset watch")), "the new host's job")
+
+    // The old read answers now, with the job the host it came from holds: it lands under the
+    // connection it was read at, so the screen — asking at the new one — never draws it.
+    release()
+    await settle()
+    assert.ok(findText("h3", "Sunset watch"), "the new connection's job stands")
+    assert.ok(
+      !findText("h3", "Morning watch"),
+      "and the old host's answer, landing late, draws nothing on the new connection",
+    )
+  })
+})
+
 test("coming back to the screen reads every bot again", async () => {
   await seed({ bots: [BOT_A, BOT_B] })
   const reads = new Map<string, number>()
@@ -1463,4 +1504,38 @@ test("coming back to the screen reads every bot again", async () => {
       "every bot read again on the return",
     )
   })
+})
+
+test("a cron change the host streams reads the bot again, and no timer stands in for it", async () => {
+  await seed({ bots: [BOT_A] })
+  const reads: string[] = []
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs")) reads.push(url.host)
+    return served(input, init)
+  }) as typeof fetch
+
+  await mount(oneScreen(), async () => {
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the bot's routine")
+    const before = reads.length
+
+    // The plugin streams a cron change when a job of the bot's moves — a manual run starting, a run
+    // ending — and the section answers the news by reading its bot again.
+    await act(async () => noteChange(connectionKey(BOT_A), "cron"))
+    await until(async () => reads.length > before, "the bot read again on the news")
+  })
+
+  // A manual run's result is the host's to report, not a moment guessed at afterwards: the section
+  // subscribes to the change feed and carries no timer of its own.
+  const source = readFileSync(
+    new URL("../src/components/routine-section.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.ok(
+    source.includes('useChanges("cron", profile)'),
+    "the section hears the host's own cron changes",
+  )
+  assert.ok(!source.includes("setTimeout"), "and no timer stands in for the host's news")
+  assert.ok(!source.includes("5_000"), "no run is waited out on a guessed delay")
 })

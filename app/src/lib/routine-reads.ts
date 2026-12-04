@@ -1,20 +1,22 @@
 /**
- * The routines reads door: one bot's routines, read through `cron.ts` and held with the bot it was
- * read for. It turns a failure into the refusal's own words and the plugin-missing flag, keeps one
- * answer per bot stamped with that bot and the moment it landed, and answers the read again for one
- * bot or for all of them. No screen reaches Hermes's client for a routine itself.
+ * The routines reads door: one bot's routines, read through `cron.ts` and held with the bot and the
+ * connection it was read for. It turns a failure into the refusal's own words and the plugin-missing
+ * flag, keeps one answer per bot and connection stamped with both, and answers the read again for one
+ * bot or for all of them. No screen reaches Hermes's client for a routine itself, and no screen keeps
+ * a read of its own: the answers live here for the app's life, the way `features.ts` holds what each
+ * connection's plugin said.
  *
  * A read that fails keeps the jobs the last one landed for the same bot, so a refresh that could not
  * be answered draws over what was there rather than blanking it — the behaviour the page has always
- * had. A bot re-linked to another server is a different read: its answer is held for the connection
- * it came from, and the screen asks the new host rather than drawing the old host's jobs.
+ * had. A bot re-linked to another server is a different read: its answer is held under the key it was
+ * read at, so a screen asking the new host draws nothing of the old host's jobs, and an answer still
+ * out for the old host can never land on the new one.
  */
-import { useCallback, useEffect, useRef, useState } from "react"
-
 import { connectionKey } from "@/lib/connection"
 import { refusalWords, syncCron, type CronState, type CronSync } from "@/lib/cron"
 import type { Profile } from "@/lib/db"
 import { noteRoutineState } from "@/lib/routine-dot"
+import { createStore } from "@/lib/store"
 
 /**
  * What a 404 from Hermes's jobs route means where the reader is: the route is not on this host at
@@ -37,6 +39,24 @@ export interface RoutineRead {
   /** How the ledger half answered, where the jobs half did: a failed ledger keeps its jobs. */
   ledger?: CronSync["ledger"]
 }
+
+/** The key an answer is held under: the bot it was read for, and the connection it came from. */
+const keyOf = (profileId: string, connection: string) => `${profileId}\n${connection}`
+
+/**
+ * Every answer this device holds, by bot and connection. Replaced rather than mutated, so a screen
+ * subscribed to it is handed a new map.
+ */
+const held = createStore<ReadonlyMap<string, RoutineRead>>(new Map())
+
+/**
+ * The read each key is on. Asking again bumps it, so a read that began before the ask and lands after
+ * it writes nothing: it answers the question the later ask replaced, and a slow host can never put an
+ * older answer over a newer one.
+ */
+const generations = new Map<string, number>()
+
+const generationOf = (key: string) => generations.get(key) ?? 0
 
 /** One bot's routines as its host answered, or the words it refused in. */
 async function readRoutine(profile: Profile): Promise<RoutineRead> {
@@ -70,85 +90,61 @@ async function readRoutine(profile: Profile): Promise<RoutineRead> {
   }
 }
 
-/** The door as a screen holds it: what it has for each bot, and the way to ask again. */
-export interface RoutineReads {
-  /**
-   * The answer held for one bot, where that bot has been read from this connection. An answer read
-   * from another host after a re-link is not this bot's answer.
-   */
-  of(profileId: string, connection?: string): RoutineRead | undefined
-  /** Ask one bot's host again; its answer lands on its own. */
-  ask(profile: Profile): void
-  /** Ask every bot's host again, each one landing on its own — one host never holds another. */
-  askAll(profiles: readonly Profile[]): void
+/**
+ * Ask one bot's host again, and answer with what it said. The answer lands on its own, under that bot
+ * and connection, and only where no later ask for the same key has overtaken it — so one bot's read
+ * never holds out another's, and a slow answer never draws over a newer one.
+ */
+export function askRoutine(profile: Profile): Promise<RoutineRead> {
+  const connection = connectionKey(profile)
+  const key = keyOf(profile.id, connection)
+  const generation = generationOf(key) + 1
+  generations.set(key, generation)
+  return readRoutine(profile).then((answer) => {
+    if (generation !== generationOf(key)) return answer
+    const answers = new Map(held.get())
+    const last = answers.get(key)
+    // A read that failed keeps the jobs the bot's last answer landed, and how that ledger half
+    // answered, so a refresh's failure says its own line rather than the ledger's.
+    const kept = answer.error !== null ? last : undefined
+    answers.set(key, {
+      ...answer,
+      cron: kept?.cron ?? answer.cron,
+      syncedAt: kept?.syncedAt ?? answer.syncedAt,
+      ledger: answer.ledger ?? kept?.ledger,
+    })
+    held.set(answers)
+    return answer
+  })
+}
+
+/** Ask every bot's host again, each one landing on its own — one host never holds another. */
+export function askAll(profiles: readonly Profile[]): Promise<void> {
+  return Promise.all(profiles.map(askRoutine)).then(() => undefined)
 }
 
 /**
- * The door, held for one screen's life. Each bot's answer is filed under its id and the connection it
- * was read from, so one bot's jobs can never stand in for another's while the next read is out, a
- * read overtaken by a later one for the same bot lands nothing, and a bot re-linked to another
- * server never draws the old host's answer.
+ * The answers, as a screen draws them: this subscribes the screen to the door's own store, so an
+ * answer landing draws the headings and cards again with no read state of the screen's own.
  */
-export function useRoutineReads(): RoutineReads {
-  const [held, setHeld] = useState<Record<string, RoutineRead>>({})
-  const latest = useRef(new Map<string, number>())
-  /** The connection each bot was most recently asked at; an older one's answer is dropped. */
-  const current = useRef(new Map<string, string>())
-  const live = useRef(true)
-
-  useEffect(() => {
-    // StrictMode mounts, cleans up and mounts again: the door is live whenever its effect is, not
-    // only until the first cleanup, or every answer a dev-mode remount asked for lands nowhere and
-    // the screen says it is loading for good.
-    live.current = true
-    return () => {
-      live.current = false
-    }
-  }, [])
-
-  const ask = useCallback((profile: Profile) => {
-    const connection = connectionKey(profile)
-    const key = `${profile.id}\n${connection}`
-    const seq = (latest.current.get(key) ?? 0) + 1
-    latest.current.set(key, seq)
-    current.current.set(profile.id, connection)
-    void readRoutine(profile).then((answer) => {
-      if (!live.current || latest.current.get(key) !== seq) return
-      if (current.current.get(answer.profileId) !== answer.connection) return
-      setHeld((prev) => {
-        const last = prev[answer.profileId]
-        // A read that failed keeps the jobs the bot's last answer landed, and how that ledger half
-        // answered, so a refresh's failure says its own line rather than the ledger's.
-        const kept = answer.error !== null ? last : undefined
-        return {
-          ...prev,
-          [answer.profileId]: {
-            ...answer,
-            cron: kept?.cron ?? answer.cron,
-            syncedAt: kept?.syncedAt ?? answer.syncedAt,
-            ledger: answer.ledger ?? kept?.ledger,
-          },
-        }
-      })
-    })
-  }, [])
-
-  const askAll = useCallback(
-    (profiles: readonly Profile[]) => {
-      for (const profile of profiles) ask(profile)
+export function useRoutineReads(): {
+  /** The answer held for this bot at this connection; another host's answer is not it. */
+  of(profileId: string, connection: string): RoutineRead | undefined
+} {
+  const answers = held.use()
+  return {
+    of(profileId, connection) {
+      return answers.get(keyOf(profileId, connection))
     },
-    [ask],
-  )
+  }
+}
 
-  const of = useCallback(
-    (profileId: string, connection?: string) => {
-      const answer = held[profileId]
-      if (!answer) return undefined
-      if (connection !== undefined && answer.connection !== connection) return undefined
-      return answer
-    },
-    [held],
-  )
-
-  return { of, ask, askAll }
+/**
+ * Let go of every answer this device holds. The bots' records were replaced under the door — a link
+ * to another device, a device reseeded — and an answer read for a bot that is gone is no answer for
+ * the one standing there now.
+ */
+export function forgetRoutineReads() {
+  generations.clear()
+  held.set(new Map())
 }

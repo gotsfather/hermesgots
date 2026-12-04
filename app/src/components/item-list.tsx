@@ -10,6 +10,53 @@ import type { RowTone } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 
 /**
+ * The fold a section heading wears: the `<h2>` and the one trigger inside it — the press that opens
+ * and closes the section, its spoken name, and the chevron that says which way it is — so a heading
+ * over a list's rows (`GroupHeading`), a project's pull request groups and a library's folders all
+ * fold the same way. `children` is what the heading says, which each caller words for its own
+ * section: the fold scaffolding is the shared part, not the words.
+ *
+ * `sticky` pins the heading under the screen's own header while its section scrolls: the header
+ * publishes its height as `--list-header-h` on the list's scroll container, and the heading stops
+ * beneath it. `chevron` and the two class props are for a section whose heading is arranged as
+ * something else than small muted text — a library folder is a row with a mark and two lines.
+ */
+export function SectionHeading({
+  children,
+  fold,
+  sticky,
+  name,
+  headingClassName,
+  triggerClassName,
+  chevron: Chevron = ChevronUpIcon,
+  chevronClassName = "size-4 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none",
+}: {
+  children: ReactNode
+  /** Drawn as the trigger of the collapsible section around it, with the chevron a fold wears. */
+  fold?: boolean
+  sticky?: boolean
+  /** What the fold's trigger is called where a screen reader speaks it. */
+  name?: string
+  /** The `<h2>`'s own arrangement. */
+  headingClassName?: string
+  /** The trigger's own arrangement: the press, its spacing, and how its mark and words sit. */
+  triggerClassName?: string
+  chevron?: typeof ChevronUpIcon
+  chevronClassName?: string
+}) {
+  const stickyClass = sticky ? "sticky z-[5] bg-background top-[var(--list-header-h)]" : ""
+  if (!fold) return <h2 className={cn(headingClassName, stickyClass)}>{children}</h2>
+  return (
+    <h2 className={cn(headingClassName, stickyClass)}>
+      <CollapsibleTrigger aria-label={name} className={triggerClassName}>
+        {children}
+        <Chevron className={chevronClassName} />
+      </CollapsibleTrigger>
+    </h2>
+  )
+}
+
+/**
  * A group's heading: its name, the count beside it, and the word for what the group's whole set is —
  * drawn by `ItemGroup` over a list of rows, and by a screen whose group is not a list of rows at all
  * (the one Routines screen's per-bot sections), so both wear the same heading.
@@ -69,30 +116,25 @@ export function GroupHeading({
       )}
     </>
   )
-  const stickyClass = sticky ? "sticky z-[5] bg-background top-[var(--list-header-h)]" : ""
   if (!fold)
     return (
-      <h2
-        className={cn(
-          "flex min-h-8 items-center gap-2 px-1 text-sm font-medium text-muted-foreground",
-          stickyClass,
-        )}
+      <SectionHeading
+        sticky={sticky}
+        headingClassName="flex min-h-8 items-center gap-2 px-1 text-sm font-medium text-muted-foreground"
       >
         {heading}
-      </h2>
+      </SectionHeading>
     )
   return (
-    <h2 className={cn("flex", stickyClass)}>
-      <CollapsibleTrigger
-        aria-label={name}
-        className={cn(
-          "group -mx-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-        )}
-      >
-        {heading}
-        <ChevronUpIcon className="size-4 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none" />
-      </CollapsibleTrigger>
-    </h2>
+    <SectionHeading
+      fold
+      sticky={sticky}
+      name={name}
+      headingClassName="flex"
+      triggerClassName="group -mx-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {heading}
+    </SectionHeading>
   )
 }
 

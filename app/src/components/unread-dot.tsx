@@ -18,6 +18,25 @@ export const NEW_ACTIVITY = "New activity"
 export const newsName = (label: string, words = NEW_ACTIVITY) =>
   `${label}, ${words.toLowerCase()}`
 
+/**
+ * What a sidebar row reports at its end: the dot it wears and, for a row whose dot is a state rather
+ * than news (Routines, ADR 0199), the words that state is spoken as. One shape for the four news rows
+ * and the Routines row, so a row is never asked which of two kinds it is — whether it wears the dot
+ * is one question (`wearsDot`) and what it is called is another (`spokenNews`).
+ */
+export type SidebarNews = { dot: true; words?: string }
+
+/** The news a row's count of unread things makes: the dot, in the app's own words for it. */
+export const newsOf = (unread: number | boolean): SidebarNews | undefined =>
+  unread ? { dot: true } : undefined
+
+/** Whether this row's news is drawn at all: the dot at its end, or on its mark on the rail. */
+export const wearsDot = (news?: SidebarNews) => news?.dot === true
+
+/** What the row's mark is spoken as, where the dot cannot stand beside a name: its own words, or the
+ * news every unread row says. */
+export const spokenNews = (news?: SidebarNews) => news?.words ?? NEW_ACTIVITY
+
 export function UnreadDot({
   glow = true,
   className,

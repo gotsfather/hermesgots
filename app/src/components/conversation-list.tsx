@@ -18,7 +18,7 @@ import { Bot } from "@/components/bot"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
-import { newsName } from "@/components/unread-dot"
+import { newsName, newsOf, spokenNews, wearsDot, type SidebarNews } from "@/components/unread-dot"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -108,19 +108,17 @@ function SidebarRow({
   row,
   collapsed,
   onNavigate,
-  news = false,
+  news,
 }: {
   row: SidebarLayoutRow<Canvas>
   collapsed: boolean
   onNavigate?: () => void
   /**
    * What this row reports, worn on its mark. Chat, Code, Research and Meetings carry news; Routines
-   * carries a state (ADR 0199), and a string is the words that state is spoken as.
+   * carries a state (ADR 0199), which is the same dot spoken in its own words.
    */
-  news?: boolean | string
+  news?: SidebarNews
 }) {
-  const unread = Boolean(news)
-  const words = typeof news === "string" ? news : undefined
   if (row.kind === "pin")
     return <CanvasRow row={row} collapsed={collapsed} onNavigate={onNavigate} />
   return (
@@ -129,11 +127,13 @@ function SidebarRow({
       end={row.end}
       onClick={onNavigate}
       // On the rail the label is the row's whole name, so a row's news rides it (`newsName`).
-      aria-label={collapsed ? (unread ? newsName(row.label, words) : row.label) : undefined}
+      aria-label={
+        collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
+      }
       data-sidebar-row={row.id}
       className={collapsed ? railClass : rowClass}
     >
-      <SidebarRowBody row={row} collapsed={collapsed} unread={unread} newsWords={words} />
+      <SidebarRowBody row={row} collapsed={collapsed} news={news} />
     </RootLink>
   )
 }
@@ -446,14 +446,14 @@ export function ConversationList({
   // at all while its switch is off: no row of this device's leads to a meeting then.
   // Routines is the fifth row, and the one whose dot is a state rather than news (ADR 0199): it is
   // learnt from this device's failing record — the screen's own reads plus the slow jobs-only pass
-  // the app shell arms — opening the screen does not clear it, and a string is the words it is spoken
+  // the app shell arms — opening the screen does not clear it, and its `words` are what it is spoken
   // as on the rail, where another row says only "new activity".
-  const news: Partial<Record<string, boolean | string>> = {
-    chat: useChatsUnread(),
-    code: useCodeUnread(),
-    research: useResearchUnread(),
-    meetings: useMeetingsUnread(gates.meetings),
-    routines: useRoutineDot() ? ROUTINE_FAILING : false,
+  const news: Partial<Record<string, SidebarNews>> = {
+    chat: newsOf(useChatsUnread()),
+    code: newsOf(useCodeUnread()),
+    research: newsOf(useResearchUnread()),
+    meetings: newsOf(useMeetingsUnread(gates.meetings)),
+    routines: useRoutineDot() ? { dot: true, words: ROUTINE_FAILING } : undefined,
   }
 
   // The mode is this component's own state and never a stored setting: a reload must not land a

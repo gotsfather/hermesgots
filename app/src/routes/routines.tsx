@@ -23,7 +23,7 @@ import {
   type RoutineFilter,
 } from "@/lib/cron"
 import { folded, setFold, useRoutineFolds } from "@/lib/routine-folds"
-import { useRoutineReads } from "@/lib/routine-reads"
+import { askAll, askRoutine, useRoutineReads } from "@/lib/routine-reads"
 import { db, type Conversation } from "@/lib/db"
 import { HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
 import { usePoll } from "@/lib/poll"
@@ -101,9 +101,10 @@ export function RoutinesScreen() {
     return byBot
   }, [])
 
-  // The read lives in the routines reads door, one answer per bot, each landing on its own — so a
-  // bot that is slow, refused or plugin-less never holds another's cards or the screen itself.
-  const { ask, askAll, of } = useRoutineReads()
+  // The read lives in the routines reads door, one answer per bot and connection, each landing on its
+  // own — so a bot that is slow, refused or plugin-less never holds another's cards or the screen
+  // itself — and the screen subscribes to what it holds rather than keeping a read of its own.
+  const { of } = useRoutineReads()
 
   // One read of every bot on open, and again when the set of them changes; the bar's Refresh is the
   // same asks on demand. The effect names every value it reads, the bots themselves included, and
@@ -116,14 +117,14 @@ export function RoutinesScreen() {
   useEffect(() => {
     if (!bots || botIds === readFor.current) return
     readFor.current = botIds
-    askAll(bots)
+    void askAll(bots)
   }, [bots, botIds, askAll])
 
   // Coming back reads everything: the screen has no timer, but a return to the app or the network
   // asks every bot again, the way the per-bot page it replaced did.
   usePoll(
     () => {
-      if (bots) askAll(bots)
+      if (bots) void askAll(bots)
     },
     false,
     [],
@@ -202,7 +203,7 @@ export function RoutinesScreen() {
               variant="outline"
               size="icon-lg"
               className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
-              onClick={() => askAll(bots)}
+              onClick={() => void askAll(bots)}
               aria-label="Refresh"
             >
               <RefreshCwIcon />
@@ -269,7 +270,7 @@ export function RoutinesScreen() {
                   read={read}
                   jobs={shown}
                   published={published?.get(bot.id) ?? []}
-                  onChanged={() => ask(bot)}
+                  onChanged={() => void askRoutine(bot)}
                 />
               </CollapsibleContent>
             </Collapsible>
