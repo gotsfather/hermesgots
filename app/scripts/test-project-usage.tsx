@@ -13,6 +13,13 @@
  * before the chosen sort — so sorting by Tokens cannot draw a session the window dropped — and one
  * line above "Show less" says so where the window really dropped any. The meter reads that window
  * too, so a session left out cannot shorten every bar.
+ *
+ * Its order is the app's one sort control, with Tokens, Cost and Recent each read largest first,
+ * and a second press on the chosen key turning the list round. The sheet's order is its own and is
+ * not stored, so every open starts on Tokens descending. Under Recent a row reads both facts that
+ * can be ranked — its tokens and its cost — and the meter follows the cost; under Tokens and Cost
+ * one value column is drawn and the meter keeps following tokens. Share stays the token share of
+ * the project's total in every mode.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -20,7 +27,16 @@ import test from "node:test"
 import { ProjectUsageView } from "@/components/project-usage"
 import type { HermesProject } from "@/lib/hermes"
 
-import { carries, click, connection, mount, projectHost, until, wordsOf } from "./component-kit.tsx"
+import {
+  carries,
+  click,
+  connection,
+  findAll,
+  mount,
+  projectHost,
+  until,
+  wordsOf,
+} from "./component-kit.tsx"
 
 const project: HermesProject = {
   id: "p_usage",
@@ -241,5 +257,200 @@ test("a project of twelve sessions draws no note at either length", async () => 
     await click(control("Show more"))
     assert.equal(sessionRows().length, 12, "every session is drawn")
     assert.equal(note(), null, "and no note claims a window that dropped nothing")
+  })
+})
+
+/** The sort button, found by the order it names: the arrow carries the direction, not the words. */
+const sortButton = () =>
+  document.querySelector<HTMLButtonElement>('button[aria-label^="Sort the sessions by "]')
+
+/** The meter's fill in a row, as the percentage its width spells. */
+const meterWidth = (row: Element | undefined) =>
+  parseFloat((fill(row) as HTMLElement | undefined)?.style.width ?? "0")
+
+/** The row a session's title leads. */
+const rowOf = (title: string) =>
+  sessionRows().find((row) => wordsOf(row.querySelector("td")) === title)
+
+/** The cells a session's row draws, in the table's own order. */
+const cellsOf = (title: string) => [...(rowOf(title)?.querySelectorAll("td") ?? [])]
+
+/** A key pressed in the sort menu, waited for by the key it sorts by rather than by its words. */
+async function pickSort(key: string) {
+  await click(sortButton())
+  await until(() => findAll("[data-sort-key]").length === 3, "the sort menu")
+  const item = findAll("[data-sort-key]").find((one) => one.getAttribute("data-sort-key") === key)
+  assert.ok(item, `the menu offers ${key}`)
+  await click(item)
+  await until(() => findAll("[data-sort-key]").length === 0, "the sort menu to close")
+}
+
+test("the sort turns around, and Recent reads Tokens and Cost in every row", async () => {
+  const config = connection("project-usage-sort")
+  // Three sessions whose three facts rank differently, so each order is told apart by the list
+  // itself: Alpha uses most tokens and costs most, Bravo ran last, Charlie sits between them.
+  projectHost({
+    host: "project-usage-sort",
+    usage: {
+      sessions: 3,
+      input_tokens: 600,
+      output_tokens: 0,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      threads: [
+        {
+          id: "s_a",
+          title: "Alpha",
+          last_active: 2000,
+          models: [
+            {
+              model: "gpt-5.5",
+              input_tokens: 300,
+              output_tokens: 0,
+              cache_read_tokens: 0,
+              cache_write_tokens: 0,
+              cost_usd: 3,
+            },
+          ],
+        },
+        {
+          id: "s_b",
+          title: "Bravo",
+          last_active: 3000,
+          models: [
+            {
+              model: "gpt-5.5",
+              input_tokens: 200,
+              output_tokens: 0,
+              cache_read_tokens: 0,
+              cache_write_tokens: 0,
+              cost_usd: 1,
+            },
+          ],
+        },
+        {
+          id: "s_c",
+          title: "Charlie",
+          last_active: 1000,
+          models: [
+            {
+              model: "gpt-5.5",
+              input_tokens: 100,
+              output_tokens: 0,
+              cache_read_tokens: 0,
+              cache_write_tokens: 0,
+              cost_usd: 2,
+            },
+          ],
+        },
+      ],
+    },
+  })
+
+  await mount(<ProjectUsageView config={config} project={project} />, async () => {
+    await until(() => sessionRows().length === 3, "the session rows")
+
+    assert.ok(sortButton(), "the sheet draws the app's one sort control")
+    assert.equal(
+      sortButton()?.getAttribute("aria-label"),
+      "Sort the sessions by Tokens, descending",
+      "the trigger names Tokens and the arrow it reads in",
+    )
+    assert.equal(wordsOf(sortButton()), "Tokens", "the trigger reads one sign and one name")
+    assert.ok(
+      sortButton()?.querySelector("svg.lucide-arrow-down-narrow-wide"),
+      "the descending arrow stands ahead of the name",
+    )
+    assert.deepEqual(
+      sessionTitles(),
+      ["Alpha", "Bravo", "Charlie"],
+      "the list opens on the most tokens first",
+    )
+    assert.equal(cellsOf("Alpha").length, 4, "Tokens draws one value column")
+    assert.equal(meterWidth(sessionRows()[0]), 100, "with the meter on the largest token count")
+
+    await click(sortButton())
+    await until(() => findAll("[data-sort-key]").length === 3, "the sort menu")
+    assert.deepEqual(
+      findAll("[data-sort-key]").map((one) => one.getAttribute("data-sort-key")),
+      ["tokens", "cost", "recent"],
+      "the menu offers each key once, Tokens first",
+    )
+    await until(
+      () => wordsOf(findAll("[data-sort-key]")[0]).startsWith("Tokens"),
+      "the chosen row to name Tokens",
+    )
+    await click(findAll("[data-sort-key]")[0])
+    await until(() => findAll("[data-sort-key]").length === 0, "the sort menu to close")
+
+    assert.equal(
+      sortButton()?.getAttribute("aria-label"),
+      "Sort the sessions by Tokens, ascending",
+      "pressing the chosen key again flips the arrow",
+    )
+    assert.ok(
+      sortButton()?.querySelector("svg.lucide-arrow-up-narrow-wide"),
+      "the trigger wears the ascending arrow",
+    )
+    assert.deepEqual(
+      sessionTitles(),
+      ["Charlie", "Bravo", "Alpha"],
+      "and the list turns round",
+    )
+
+    await pickSort("recent")
+    assert.equal(
+      sortButton()?.getAttribute("aria-label"),
+      "Sort the sessions by Recent, descending",
+      "another key takes that key's own direction",
+    )
+    assert.deepEqual(
+      sessionTitles(),
+      ["Bravo", "Alpha", "Charlie"],
+      "Recent reads the newest session first",
+    )
+
+    const header = [...document.querySelectorAll("thead th")].map((one) => wordsOf(one))
+    assert.equal(header[2], "Tokens", "under Recent the table names its Tokens column")
+    assert.equal(header[3], "Cost", "and its Cost column")
+
+    const bravo = cellsOf("Bravo")
+    assert.equal(bravo.length, 5, "a row reads its name, meter, tokens, cost and share")
+    assert.equal(wordsOf(bravo[2]), "200", "the Tokens value is the session's own count")
+    assert.equal(wordsOf(bravo[3]), "$1.00", "and the Cost value its own estimate")
+    assert.equal(
+      Math.round(meterWidth(rowOf("Bravo"))),
+      33,
+      "the meter draws the cost's share of the largest cost",
+    )
+    assert.equal(
+      Math.round(meterWidth(rowOf("Alpha"))),
+      100,
+      "the dearest session's meter reaches its full width",
+    )
+    assert.equal(wordsOf(bravo[4]), "33%", "Share stays the token share of the project")
+
+    await pickSort("cost")
+    assert.equal(
+      sortButton()?.getAttribute("aria-label"),
+      "Sort the sessions by Cost, descending",
+      "the trigger names Cost, still dearest first",
+    )
+    assert.deepEqual(
+      sessionTitles(),
+      ["Alpha", "Charlie", "Bravo"],
+      "Cost ranks by the estimate",
+    )
+
+    const alpha = cellsOf("Alpha")
+    assert.equal(alpha.length, 4, "Cost leaves one value column")
+    assert.equal(wordsOf(alpha[2]), "$3.00", "the value column is the cost")
+    assert.equal(meterWidth(rowOf("Alpha")), 100, "the meter keeps following tokens")
+    assert.equal(wordsOf(alpha[3]), "50%", "Share is still the token share of the project")
+    assert.equal(
+      Math.round(meterWidth(rowOf("Charlie"))),
+      33,
+      "and a smaller session's meter follows its tokens",
+    )
   })
 })

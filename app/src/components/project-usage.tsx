@@ -3,14 +3,8 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { ChevronDownIcon } from "lucide-react"
 
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { SortMenu } from "@/components/sort-menu"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
 import { db } from "@/lib/db"
 import { formatTokens } from "@/lib/format"
@@ -21,6 +15,7 @@ import {
   type ProjectUsage,
 } from "@/lib/hermes"
 import { estimateCost, type ModelUsage } from "@/lib/pricing"
+import { defaultSort, withDir, type Sort, type SortKey } from "@/lib/sort"
 import { cn } from "@/lib/utils"
 
 const SHOWN = 5
@@ -42,8 +37,20 @@ const KINDS = [
   { key: "cacheReadTokens", label: "Cache read", dot: "bg-usage-cache-read" },
 ] as const
 
-const SORTS = { share: "Share", cost: "Cost", recent: "Recent" } as const
-type Sort = keyof typeof SORTS
+/** How the sheet's sessions rank themselves; each key reads largest first. */
+type UsageSort = "tokens" | "cost" | "recent"
+
+/**
+ * The keys the sessions rank by, each with the way it reads best (ADR 0091): most tokens first,
+ * dearest first, newest first. The order is the sheet's own and is not stored — ADR 0091 keeps a
+ * sheet's order out of the device's sorts, the model picker's precedent — so every open starts on
+ * Tokens descending, which is what the list read before it had a control.
+ */
+const USAGE_SORTS: readonly SortKey<UsageSort>[] = [
+  { key: "tokens", label: "Tokens", dir: "desc" },
+  { key: "cost", label: "Cost", dir: "desc" },
+  { key: "recent", label: "Recent", dir: "desc" },
+]
 
 const total = (usage: Omit<ModelUsage, "model">) =>
   usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
@@ -185,7 +192,7 @@ function SessionList({
   tokens: number
   projectId: string
 }) {
-  const [sort, setSort] = useState<Sort>("share")
+  const [sort, setSort] = useState<Sort<UsageSort>>(() => defaultSort(USAGE_SORTS))
   const [expanded, setExpanded] = useState(false)
   // A session's name here is the one the user sees in the app, renames included.
   const names = useLiveQuery(
@@ -214,50 +221,27 @@ function SessionList({
     const recent = listed
       .sort((a, b) => b.lastActive - a.lastActive || (a.id < b.id ? -1 : 1))
       .slice(0, RECENT)
-    const by = {
-      share: (a: (typeof listed)[0], b: (typeof listed)[0]) => b.tokens - a.tokens,
-      cost: (a: (typeof listed)[0], b: (typeof listed)[0]) => b.cost.usd - a.cost.usd,
-      recent: (a: (typeof listed)[0], b: (typeof listed)[0]) => b.lastActive - a.lastActive,
-    }[sort]
-    return recent.sort(by)
+    // A key's fact read smallest first, and turned round by the arrow — `withDir` negates it for
+    // `desc` — so the list ranks by one comparison and says its direction in one place.
+    const value = {
+      tokens: (row: (typeof listed)[number]) => row.tokens,
+      cost: (row: (typeof listed)[number]) => row.cost.usd,
+      recent: (row: (typeof listed)[number]) => row.lastActive,
+    }[sort.key]
+    return recent.sort((a, b) => withDir(value(a) - value(b), sort.dir) || (a.id < b.id ? -1 : 1))
   }, [usage.threads, names, sort])
   // The meter reads off the rows the sheet lists, so a session the window dropped cannot draw
-  // every bar short.
-  const largest = Math.max(1, ...rows.map((row) => row.tokens))
+  // every bar short. Recent draws each row's cost, so its bars read cost's share of the largest.
+  const metered = (row: (typeof rows)[number]) =>
+    sort.key === "recent" ? row.cost.usd : row.tokens
+  const largest = Math.max(0, ...rows.map(metered))
   const dropped = usage.threads.length > RECENT
   const shown = expanded ? rows : rows.slice(0, SHOWN)
   return (
     <section className="flex flex-col">
       <div className="flex items-center justify-between gap-3">
         <h3 className={HEADING}>Sessions</h3>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                className="-mr-3 h-11 gap-1.5 rounded-full px-3 text-muted-foreground"
-                aria-label={`Sort by ${SORTS[sort]}`}
-              />
-            }
-          >
-            {SORTS[sort]}
-            <ChevronDownIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-40">
-            <DropdownMenuRadioGroup value={sort} onValueChange={(value) => setSort(value as Sort)}>
-              {(Object.keys(SORTS) as Sort[]).map((option) => (
-                <DropdownMenuRadioItem
-                  key={option}
-                  value={option}
-                  className="min-h-11"
-                  closeOnClick
-                >
-                  {SORTS[option]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <SortMenu by="the sessions" options={USAGE_SORTS} value={sort} onSort={setSort} />
       </div>
       <table className="w-full table-fixed border-separate border-spacing-0">
         <thead>
@@ -265,13 +249,16 @@ function SessionList({
             <th className="font-normal">
               <span className="sr-only">Session</span>
             </th>
-            <th className="w-14 font-normal sm:w-24">
+            <th className="w-12 font-normal sm:w-24">
               <span className="sr-only">Share of the largest</span>
             </th>
-            <th className="w-16 pb-1 text-right font-normal sm:w-20">
-              {sort === "cost" ? "Cost" : "Tokens"}
+            <th className="w-14 pb-1 text-right font-normal sm:w-20">
+              {sort.key === "cost" ? "Cost" : "Tokens"}
             </th>
-            <th className="w-12 pb-1 text-right font-normal">Share</th>
+            {sort.key === "recent" && (
+              <th className="w-14 pb-1 text-right font-normal sm:w-20">Cost</th>
+            )}
+            <th className="w-10 pb-1 text-right font-normal sm:w-12">Share</th>
           </tr>
         </thead>
         <tbody>
@@ -282,13 +269,16 @@ function SessionList({
                 <div className="h-1 overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full min-w-1 rounded-full bg-usage-input"
-                    style={{ width: `${(row.tokens / largest) * 100}%` }}
+                    style={{ width: `${largest ? (metered(row) / largest) * 100 : 0}%` }}
                   />
                 </div>
               </td>
               <td className="text-right tabular-nums">
-                {sort === "cost" ? formatCost(row.cost) : formatTokens(row.tokens)}
+                {sort.key === "cost" ? formatCost(row.cost) : formatTokens(row.tokens)}
               </td>
+              {sort.key === "recent" && (
+                <td className="text-right tabular-nums">{formatCost(row.cost)}</td>
+              )}
               <td className="text-right text-muted-foreground tabular-nums">
                 {percent.format(tokens ? row.tokens / tokens : 0)}
               </td>

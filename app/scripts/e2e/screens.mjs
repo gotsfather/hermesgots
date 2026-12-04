@@ -446,6 +446,67 @@ for (const width of [390, 1024]) {
           off <= 2,
           `the Usage footer is centred under the table at ${look} (${off.toFixed(1)}px off)`,
         )
+
+        // Recent draws both facts a row can be ranked by — its tokens and its cost — and that is
+        // one more numeric column than the sheet held before. The table is the sheet's content
+        // box; every value has to stand inside its own cell, and the session name has to give up
+        // its width (an ellipsis) rather than push a column past the sheet.
+        await usage.getByRole("button", { name: /^Sort the sessions by / }).click()
+        await page.getByRole("menuitem", { name: "Recent" }).click()
+        await usage
+          .getByRole("button", { name: "Sort the sessions by Recent, descending" })
+          .waitFor({ timeout: 15_000 })
+        await settled(page)
+        await shot("project-usage-recent")
+        const recent = await usage.evaluate((sheet) => {
+          const table = sheet.querySelector("table")
+          const sheetBox = sheet.getBoundingClientRect()
+          const tableBox = table.getBoundingClientRect()
+          const spills = []
+          const range = document.createRange()
+          for (const cell of table.querySelectorAll("tbody td")) {
+            if (cell.cellIndex === 0) continue // the name truncates by design
+            const box = cell.getBoundingClientRect()
+            range.selectNodeContents(cell)
+            const words = range.getBoundingClientRect()
+            if (words.width && (words.left < box.left - 0.5 || words.right > box.right + 0.5))
+              spills.push(`${cell.textContent.trim()} in ${Math.round(box.width)}px`)
+          }
+          const cells = [...table.querySelectorAll("th, td")].map((cell) => {
+            const box = cell.getBoundingClientRect()
+            return { left: box.left, right: box.right }
+          })
+          return {
+            spills,
+            widest: Math.max(...cells.map((one) => one.right)),
+            sheetLeft: sheetBox.left,
+            sheetRight: sheetBox.right,
+            tableLeft: tableBox.left,
+            tableRight: tableBox.right,
+            scroll: sheet.scrollWidth - sheet.clientWidth,
+            tableScroll: table.scrollWidth - table.clientWidth,
+            truncates: getComputedStyle(table.querySelector("tbody td")).textOverflow,
+          }
+        })
+        assert.deepEqual(recent.spills, [], `every value fits its own cell under Recent at ${look}`)
+        assert.ok(
+          recent.tableLeft >= recent.sheetLeft - 0.5 &&
+            recent.tableRight <= recent.sheetRight + 0.5,
+          `the Recent table stands inside the sheet's content box at ${look} (${Math.round(recent.tableLeft)}–${Math.round(recent.tableRight)} in ${Math.round(recent.sheetLeft)}–${Math.round(recent.sheetRight)})`,
+        )
+        assert.ok(
+          recent.widest <= recent.sheetRight + 0.5,
+          `no cell reaches past the sheet under Recent at ${look} (${Math.round(recent.widest)} of ${Math.round(recent.sheetRight)})`,
+        )
+        assert.ok(
+          recent.scroll <= 1 && recent.tableScroll <= 1,
+          `the sheet holds its width under Recent at ${look} (${recent.scroll}px and ${recent.tableScroll}px over)`,
+        )
+        assert.equal(
+          recent.truncates,
+          "ellipsis",
+          `the session name truncates rather than pushing a column out at ${look}`,
+        )
         await page.keyboard.press("Escape")
         await until(
           async () => (await page.locator('[role="dialog"]').count()) === 0,
