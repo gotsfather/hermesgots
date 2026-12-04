@@ -10,7 +10,7 @@
 //
 // The last leg is the Bar's own claim (ADR 0187): every feature's list — Chat, Projects, Canvas,
 // Research and Meetings — stands its title at one step, and that step is Code's, measured against
-// Code's own bar; the two lab features' bars wear the Labs mark the Bar draws rather than the screen.
+// Code's own bar; the three lab features' bars wear the Labs mark the Bar draws rather than the screen.
 import { app, assert, flow, pass, rung } from "./lib.mjs"
 
 const LANE = '[data-slot="list-lane"]'
@@ -174,11 +174,11 @@ await flow("chat", async ({ page, until, shot }) => {
   await until(async () => new URL(page.url()).pathname === "/chat", 20_000, "the list again")
 
   // Every feature's list stands its title at one step, and that step is Code's own: each bar is
-  // measured against Code's, so no two can drift apart. The two lab features also wear the Labs mark
+  // measured against Code's, so no two can drift apart. The three lab features also wear the Labs mark
   // the Bar draws itself, so the mark is the component's rather than a screen's (ADR 0187).
   await page.evaluate(async () => {
     const { db } = await import("/src/lib/db.ts")
-    await db.settings.update("settings", { labs: true, canvas: true, meetings: true })
+    await db.settings.update("settings", { meetings: true })
   })
   const barOf = async (path) => {
     await page.goto(`${app}${path}`)
@@ -194,7 +194,7 @@ await flow("chat", async ({ page, until, shot }) => {
     ["/chat", false],
     ["/projects", false],
     ["/canvas", true],
-    ["/research", false],
+    ["/research", true],
     ["/meetings", true],
   ]) {
     const bar = await barOf(path)

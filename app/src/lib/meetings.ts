@@ -344,11 +344,11 @@ function useDecorated(meetings: Meeting[]): Listed[] {
   }))
 }
 
-/** Whether Meetings is on: its Lab switch, under the page's own master switch, off by default. */
+/** Whether Meetings is on: Developer Settings' own switch, on this device, off until it is set. */
 export function useMeetingsEnabled() {
   return useLiveQuery(async () => {
     const settings = await getSettings()
-    return Boolean(settings.labs !== false && settings.meetings)
+    return settings.meetings === true
   }, [])
 }
 

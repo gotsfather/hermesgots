@@ -16,7 +16,6 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   CodeXmlIcon,
-  FlaskConicalIcon,
   FolderXIcon,
   MessageCircleQuestionIcon,
   SlidersHorizontalIcon,
@@ -60,7 +59,7 @@ import { LinkSheet } from "@/components/link-bots"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
-import { LabSettings } from "@/components/settings/lab"
+import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
   ActionRow,
@@ -146,7 +145,6 @@ const SECTIONS: Record<string, { title: string; render: () => ReactNode }> = {
   community: { title: "Community", render: () => <CommunitySettings /> },
   notifications: { title: NOTIFICATIONS, render: () => <NotificationsSettings /> },
   data: { title: "Local data", render: () => <DataSettings /> },
-  lab: { title: "Labs", render: () => <LabSettings /> },
   developer: { title: "Developer", render: () => developerOnly(<DeveloperSettings />) },
   network: { title: "Network log", render: () => developerOnly(<NetworkLogScreen />) },
   "debug-charm": {
@@ -414,11 +412,10 @@ function MenuScreen({
       </Group>
       <Group>
         <CommunityRow />
-        <FeedbackRow />
       </Group>
       <Group>
-        <Row to="lab" icon={FlaskConicalIcon} title="Labs" />
         <Row to="data" icon={DatabaseIcon} title="Local data" />
+        <FeedbackRow />
         {settings?.developer && <Row to="developer" icon={TerminalIcon} title="Developer" />}
       </Group>
       <VersionLabel developer={Boolean(settings?.developer)} />
@@ -807,6 +804,8 @@ export function DeveloperSettings() {
           checked={Boolean(settings?.composerModelPicker)}
           onCheckedChange={(checked) => saveSettings({ composerModelPicker: checked })}
         />
+        <GenUISwitch />
+        <MeetingsSwitch />
       </Group>
       <TestPushRow />
       <Group>

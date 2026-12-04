@@ -2,11 +2,11 @@
  * The sidebar's rows above the boundary, as one table: the features this build draws, in the order it
  * draws them, and then the canvases the reader pinned to their foot.
  *
- * Each entry names its own id, label and address, and **reports** what it needs — the lab switch it
- * is drawn under, the layout it belongs to, and whether a charm must be linked — rather than applying
- * any of them. A row a switch or a layout has taken away is still a row this build knows, which is
- * what keeps an edit made with a lab off, or under the other layout, from dropping that row out of
- * the account's record.
+ * Each entry names its own id, label and address, and **reports** what it needs — whether it is a
+ * Labs feature, the device switch it is drawn under, the layout it belongs to, and whether a charm
+ * must be linked — rather than applying any of them. A row a switch or a layout has taken away is
+ * still a row this build knows, which is what keeps an edit made with a switch off, or under the
+ * other layout, from dropping that row out of the account's record.
  *
  * The icons are the drawing component's, so this holds no JSX and imports nothing at all — a lint rule
  * holds it to that, and `scripts/test-sidebar-layout.mjs` runs it as a pure rule.
@@ -20,18 +20,28 @@
  */
 export type SidebarLayoutName = "chats" | "v1"
 
-/** The lab switches a row can need. `canvas` is also what a pin needs, since a pin is a canvas. */
-export type SidebarLab = "canvas" | "meetings"
+/** The device switches that can take a row away. Canvas has none: it runs always (ADR 0199). */
+export type SidebarSwitch = "meetings"
 
 /**
- * How a row is gated: a lab switch this device holds, the layout the row is a screen of — `null`
- * being both layouts' — and whether a charm is linked. The charm is not a switch and not the host's
- * answer — it is a thing in the reader's hand, and the Charm is that charm's timeline, so its row
- * stands only where one is paired. The screen itself is where a bot whose host cannot take takes is
- * refused (`routes/charm.tsx`), since that is a refusal to say, not a row to leave out.
+ * What a row reports about being drawn: whether it is a Labs feature (`lab`), the device switch that
+ * can take the row away (`switch`), the layout the row is a screen of — `null` being both layouts'
+ * — and whether a charm is linked. The two are separate facts: a feature may wear the pill while a
+ * switch draws it, a row may be a Labs feature with no switch at all, and a switch never decides the
+ * pill.
+ * The charm is not a switch and not the host's answer — it is a thing in the reader's hand, and the
+ * Charm is that charm's timeline, so its row stands only where one is paired. The screen itself is
+ * where a bot whose host cannot take takes is refused (`routes/charm.tsx`), since that is a refusal
+ * to say, not a row to leave out.
  */
 interface SidebarGate {
-  lab: SidebarLab | null
+  /**
+   * Whether the row is a Labs feature: a feature's name wears the pill when it is. A pin carries no
+   * flag: its body draws the canvas's mark and title rather than a name.
+   */
+  lab: boolean
+  /** The device switch that can take the row away, where one does. */
+  switch: SidebarSwitch | null
   layout: SidebarLayoutName | null
   charm: boolean
 }
@@ -50,7 +60,8 @@ export const SIDEBAR_FEATURES = [
     id: "chat",
     label: "Chat",
     address: "/chat",
-    lab: null,
+    lab: false,
+    switch: null,
     layout: "chats",
     charm: false,
     end: true,
@@ -59,7 +70,8 @@ export const SIDEBAR_FEATURES = [
     id: "projects",
     label: "Projects",
     address: "/projects",
-    lab: null,
+    lab: false,
+    switch: null,
     layout: null,
     charm: false,
     end: false,
@@ -68,7 +80,8 @@ export const SIDEBAR_FEATURES = [
     id: "code",
     label: "Code",
     address: "/code",
-    lab: null,
+    lab: false,
+    switch: null,
     layout: null,
     charm: false,
     end: false,
@@ -77,7 +90,8 @@ export const SIDEBAR_FEATURES = [
     id: "research",
     label: "Research",
     address: "/research",
-    lab: null,
+    lab: true,
+    switch: null,
     layout: null,
     charm: false,
     end: false,
@@ -86,7 +100,8 @@ export const SIDEBAR_FEATURES = [
     id: "meetings",
     label: "Meetings",
     address: "/meetings",
-    lab: "meetings",
+    lab: true,
+    switch: "meetings",
     layout: null,
     charm: false,
     end: false,
@@ -95,18 +110,20 @@ export const SIDEBAR_FEATURES = [
     id: "canvas",
     label: "Canvas",
     address: "/canvas",
-    lab: "canvas",
+    lab: true,
+    switch: null,
     layout: null,
     charm: false,
     end: true,
   },
   // The Charm is the charm's own timeline, so its row is drawn only on a phone that holds a charm —
-  // the gate Meetings' row makes with its lab switch, answered by the pairing instead.
+  // the gate Meetings' row makes with its switch, answered by the pairing instead.
   {
     id: "charm",
     label: "Charm",
     address: "/charm",
-    lab: null,
+    lab: false,
+    switch: null,
     layout: null,
     charm: true,
     end: true,
@@ -188,8 +205,8 @@ export interface SidebarPinRow<Pin extends SidebarPin> {
   id: string
   label: string
   address: string
-  /** A pin is a canvas, so the switch it needs is Canvas's — the one its rows are drawn under. */
-  lab: "canvas"
+  /** Canvas runs always (ADR 0199), so no switch takes a pin's row away. */
+  switch: null
   /** A pin is a screen of both layouts: the reader's own canvas stands wherever the app draws one. */
   layout: null
   pin: Pin
@@ -207,7 +224,7 @@ export function sidebarRows<Pin extends SidebarPin>(
       id: `${CANVAS_ROW}${pin.id}`,
       label: pin.title,
       address: `/canvas/${pin.id}`,
-      lab: "canvas",
+      switch: null,
       layout: null,
       pin,
     })),
@@ -257,7 +274,7 @@ function readableRecord(
  * before it in the catalogue that is already placed — or at the front, where none is — so a feature
  * added to the table takes the place the table gives it and a new pin lands after the pin before it,
  * rather than being filed at the foot of a list the reader did not arrange. An id in the record that
- * no row carries is dropped, so a retired feature leaves no dead place. Nothing here asks a row's lab
+ * no row carries is dropped, so a retired feature leaves no dead place. Nothing here asks a row's
  * switch: a row a switch has taken away is still a row this build knows, which is what keeps its id —
  * and the place the reader gave it — through an edit made while the switch was off
  * (`SIDEBAR_FEATURES` reports the gate rather than applying it for this reason).
@@ -450,7 +467,7 @@ function placedOver<Pin extends SidebarPin>(
  * than twice.
  *
  * `drawn` is the ids of the rows the mode draws, in the order it draws them, and it is the list a
- * press moves among: a row a lab switch has taken away is no place the reader can see, so a press
+ * press moves among: a row a switch has taken away is no place the reader can see, so a press
  * moves past it rather than swapping with it — a swap would leave the drawn list exactly as it was
  * while the live region said the row had moved. The row it reaches is the next row the reader can
  * see, and the place it takes is that row's own (`moveTo`'s), which is the place a drag writes. A

@@ -21,12 +21,7 @@ import { CanvasMark } from "@/components/canvas-mark"
 import { UnreadDot, NEW_ACTIVITY } from "@/components/unread-dot"
 import { LabLabel } from "@/components/lab-badge"
 import { MODE_REVEAL } from "@/lib/motion"
-import type {
-  SidebarFeatureId,
-  SidebarLab,
-  SidebarLayoutRow,
-  SidebarPin,
-} from "@/lib/sidebar-layout"
+import type { SidebarFeatureId, SidebarLayoutRow, SidebarPin } from "@/lib/sidebar-layout"
 import { cn } from "@/lib/utils"
 
 /**
@@ -115,7 +110,7 @@ function SidebarRowMark({
  * mode too, beside the grip and the eye: the reader is arranging the same features the resting list
  * draws, and the mark is part of the feature's name.
  */
-function SidebarRowName({ label, lab }: { label: string; lab: SidebarLab | null }) {
+function SidebarRowName({ label, lab }: { label: string; lab: boolean }) {
   if (lab) return <LabLabel fill>{label}</LabLabel>
   return <span className="min-w-0 flex-1 truncate">{label}</span>
 }
@@ -154,8 +149,8 @@ export function SidebarRowBody<Pin extends SidebarPin>({
   unread?: boolean
 }) {
   if (row.kind === "pin")
-    // A pin's `lab` is the switch its row is drawn under, never a badge: the pill marks the features
-    // a switch can take away, and a canvas's row is the canvas's own.
+    // A pin is a canvas, and a canvas's row is its own: it draws the canvas's mark and title, and
+    // no pill.
     return (
       <>
         <CanvasMark mark={row.pin.mark} />
