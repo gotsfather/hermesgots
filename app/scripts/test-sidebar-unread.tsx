@@ -25,7 +25,6 @@ import { MeetingPage } from "@/routes/meetings"
 import { MissionPage } from "@/routes/research"
 import { RoutinesScreen } from "@/routes/routines"
 import { db, saveAppearance, type Conversation, type Profile } from "@/lib/db"
-import type { CronJob } from "@/lib/hermes"
 import { ROUTINE_DOT_MS } from "@/lib/freshness"
 import { readMark } from "@/lib/read-marks"
 import { acknowledgeRead, adoptReadState, readAt } from "@/lib/read-state"
@@ -482,20 +481,6 @@ function jobHost(state: { failing: boolean }) {
  */
 const shown = (check: () => Promise<boolean>, what: string) => act(async () => until(check, what))
 
-/** A job as the app holds it, for a record a case seeds directly. */
-const heldJob = {
-  id: "job-1",
-  name: "Morning watch",
-  title: "Morning watch",
-  prompt: "Watch the site",
-  skills: [],
-  deliver: "",
-  schedule: { kind: "cron", display: "Every day at 7:00" },
-  enabled: true,
-  failureStreak: 2,
-  lastStatus: "error",
-} satisfies CronJob
-
 /**
  * The sidebar as the app mounts it: `ConversationList` with the routines pass armed beside it, the
  * way `AppShell` arms it. A phone keeps the list in a drawer, so the pass is the shell's and not the
@@ -520,53 +505,63 @@ test("the Routines row wears the dot while a bot is failing, wears none once a r
   await reset()
   const state = { failing: true }
   jobHost(state)
-  // This device last asked before the visit, and found nothing: old enough that the mount is due a
-  // pass, so the mark the row first wears is the pass's own answer.
-  noteRoutineState(bot.id, [], Date.now() - ROUTINE_DOT_MS - 1)
+  // A clock this case moves by a full pace between visits: each mount's pass is due without waiting
+  // ten minutes, and every answer written is newer than the one before it (the record keeps the
+  // newer answer per bot).
+  const clock = { now: 1_760_000_000_000 }
+  const realNow = Date.now
+  Date.now = () => clock.now
+  try {
+    // This device last asked before the visit, and found nothing: old enough that the mount is due
+    // a pass, so the mark the row first wears is the pass's own answer.
+    noteRoutineState(bot.id, [], clock.now - ROUTINE_DOT_MS - 1)
 
-  await mount(sidebarAndScreen(), async () => {
-    await shown(async () => Boolean(rowOf("/routines")), "the Routines row")
-    await shown(async () => dotted("/routines"), "the row's mark, from the pass")
-    const row = rowOf("/routines")
-    const dot = row?.querySelector("[data-unread]")
-    assert.ok(dot, "the row wears the mark while a routine is failing")
-    assert.equal(row?.lastElementChild, dot, "at the row's end, past its name")
-    assert.ok(
-      wordsOf(row).includes("A routine is failing"),
-      "and at rest the words say the state it holds, not that it has news",
-    )
-
-    // Opening the screen reads every bot again and reports what it read; a read is not a clearance.
-    await click(row)
-    await shown(async () => Boolean(findText("h3", "Morning watch")), "the screen's routine")
-    assert.equal(dotted("/routines"), true, "opening the screen does not clear the dot")
-  })
-
-  // The host recovers. The record still says failing, at a moment a pass is due from: only an answer
-  // that finds nothing failing may take the mark away.
-  state.failing = false
-  noteRoutineState(bot.id, [heldJob], Date.now() - ROUTINE_DOT_MS - 1)
-  await mount(sidebarAndScreen(), async () => {
-    await shown(async () => Boolean(rowOf("/routines")), "the Routines row")
-    await shown(async () => !dotted("/routines"), "the dot to go once a pass reads nothing failing")
-  })
-
-  // On the rail there is no row end to hang the dot's words from, so the row's own name carries the
-  // state — and it is a state, not news: "a routine is failing", never "new activity".
-  state.failing = true
-  noteRoutineState(bot.id, [heldJob], Date.now() - ROUTINE_DOT_MS - 1)
-  await mount(
-    <MemoryRouter initialEntries={["/"]}>
-      <Sidebar collapsed />
-    </MemoryRouter>,
-    async () => {
-      await shown(async () => Boolean(rowOf("/routines")), "the Routines rail row")
-      await shown(async () => dotted("/routines"), "the rail row's mark")
-      assert.equal(
-        rowOf("/routines")?.getAttribute("aria-label"),
-        "Routines, a routine is failing",
-        "the rail says the state the row holds, not that it has news",
+    await mount(sidebarAndScreen(), async () => {
+      await shown(async () => Boolean(rowOf("/routines")), "the Routines row")
+      await shown(async () => dotted("/routines"), "the row's mark, from the pass")
+      const row = rowOf("/routines")
+      const dot = row?.querySelector("[data-unread]")
+      assert.ok(dot, "the row wears the mark while a routine is failing")
+      assert.equal(row?.lastElementChild, dot, "at the row's end, past its name")
+      assert.ok(
+        wordsOf(row).includes("A routine is failing"),
+        "and at rest the words say the state it holds, not that it has news",
       )
-    },
-  )
+
+      // Opening the screen reads every bot again and reports what it read; a read is not a clearance.
+      await click(row)
+      await shown(async () => Boolean(findText("h3", "Morning watch")), "the screen's routine")
+      assert.equal(dotted("/routines"), true, "opening the screen does not clear the dot")
+    })
+
+    // The host recovers, a full pace after the screen's last read: only an answer that finds nothing
+    // failing may take the mark away, and the next mount's pass is due.
+    clock.now += ROUTINE_DOT_MS
+    state.failing = false
+    await mount(sidebarAndScreen(), async () => {
+      await shown(async () => Boolean(rowOf("/routines")), "the Routines row")
+      await shown(async () => !dotted("/routines"), "the dot to go once a pass reads nothing failing")
+    })
+
+    // On the rail there is no row end to hang the dot's words from, so the row's own name carries the
+    // state — and it is a state, not news: "a routine is failing", never "new activity".
+    clock.now += ROUTINE_DOT_MS
+    state.failing = true
+    await mount(
+      <MemoryRouter initialEntries={["/"]}>
+        <Sidebar collapsed />
+      </MemoryRouter>,
+      async () => {
+        await shown(async () => Boolean(rowOf("/routines")), "the Routines rail row")
+        await shown(async () => dotted("/routines"), "the rail row's mark")
+        assert.equal(
+          rowOf("/routines")?.getAttribute("aria-label"),
+          "Routines, a routine is failing",
+          "the rail says the state the row holds, not that it has news",
+        )
+      },
+    )
+  } finally {
+    Date.now = realNow
+  }
 })

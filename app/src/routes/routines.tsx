@@ -5,6 +5,7 @@ import { PlusIcon, RefreshCwIcon } from "lucide-react"
 
 import { labelOf } from "@/lib/bot-name"
 import { botNewRoutinePath, openedByVisit } from "@/lib/bot-tabs"
+import { connectionKey } from "@/lib/connection"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
@@ -25,6 +26,7 @@ import { folded, setFold, useRoutineFolds } from "@/lib/routine-folds"
 import { useRoutineReads } from "@/lib/routine-reads"
 import { db, type Conversation } from "@/lib/db"
 import { HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
+import { usePoll } from "@/lib/poll"
 import { plural } from "@/lib/tools"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBotOptions } from "@/lib/use-bot-options"
@@ -107,14 +109,26 @@ export function RoutinesScreen() {
   // same asks on demand. The effect names every value it reads, the bots themselves included, and
   // skips the read while the ids are the ones it last read — so a bot renamed (a new labels map, a
   // new ordered array) re-renders the screen and reads no host, and a change of set always reads the
-  // array this render was handed rather than the one that carried the old ids.
-  const botIds = bots?.map((bot) => bot.id).join("|")
+  // array this render was handed rather than the one that carried the old ids. Each bot's key carries
+  // its connection too: a bot re-linked to another server is a different read, not a rename.
+  const botIds = bots?.map((bot) => `${bot.id}\n${connectionKey(bot)}`).join("|")
   const readFor = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!bots || botIds === readFor.current) return
     readFor.current = botIds
     askAll(bots)
   }, [bots, botIds, askAll])
+
+  // Coming back reads everything: the screen has no timer, but a return to the app or the network
+  // asks every bot again, the way the per-bot page it replaced did.
+  usePoll(
+    () => {
+      if (bots) askAll(bots)
+    },
+    false,
+    [],
+    { immediate: false, onShow: true, active: bots !== undefined },
+  )
 
   if (!bots) return null
 
@@ -124,17 +138,25 @@ export function RoutinesScreen() {
   // host answered with no jobs at all is kept whatever the pill says: those are evidence about the
   // bot, not filter results, and hiding them would hide what the reader needs to see.
   const sections = bots.map((bot) => {
-    const read = of(bot.id)
+    const read = of(bot.id, connectionKey(bot))
     const jobs = read?.cron?.jobs
     const shown = filterRoutineJobs(jobs ?? [], filter)
+    const count = read?.cron ? plural(shown.length, "routine", "routines") : null
+    // The heading's mark names the bot's whole set, never the pill's: under Healthy a bot whose
+    // third routine is paused still says Paused.
+    const mark = routineMark(jobs ?? [])
     return {
       bot,
       read,
       shown,
-      kept: !jobs?.length || shown.length > 0,
-      // The heading's mark names the bot's whole set, never the pill's: under Healthy a bot whose
-      // third routine is paused still says Paused.
-      mark: routineMark(jobs ?? []),
+      count,
+      mark,
+      // Evidence wins: a read that failed or a host with no plugin is why no job matches, so its
+      // section stands under every pill.
+      kept: !read || read.error !== null || read.pluginMissing || !jobs?.length || shown.length > 0,
+      // The trigger's spoken name: the visible pieces are separate spans, so they are joined with
+      // separators rather than read as one glued word.
+      name: [labelOf(labels, bot), count, mark?.word].filter(Boolean).join(", "),
     }
   })
   const drawn = sections.filter((one) => one.kept)
@@ -142,6 +164,12 @@ export function RoutinesScreen() {
   // whatever evidence sections still stand under it: a bot with no jobs, a refusal or a missing
   // plugin is why that bot holds none, not a job the pill kept.
   const matched = sections.some((one) => one.shown.length > 0)
+  // The screen's one empty sentence waits for every section's read to settle, and then stands only
+  // where it adds something the sections do not: under All, an answered empty bot says "No routines
+  // yet." in its own section, so the screen says nothing; with no section drawn at all it is the
+  // only sentence there is.
+  const settled = sections.every((one) => one.read !== undefined)
+  const saysEmpty = settled && !matched && (filter !== "all" || drawn.length === 0)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -198,12 +226,15 @@ export function RoutinesScreen() {
           "flex flex-col gap-6 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
         )}
       >
-        {!matched && (
+        {saysEmpty && (
           // No bot holds a job the pill keeps: the screen says the pill's own sentence once, above
-          // the sections that say why their bot has none, or alone where no section stands.
-          <p className="px-1 py-2 text-sm text-muted-foreground">{emptyRoutines(filter)}</p>
+          // the sections that say why their bot has none, or alone where no section stands. It is
+          // announced as it appears, since it can land long after the screen opened.
+          <p role="status" aria-live="polite" className="px-1 py-2 text-sm text-muted-foreground">
+            {emptyRoutines(filter)}
+          </p>
         )}
-        {drawn.map(({ bot, read, shown, mark }) => {
+        {drawn.map(({ bot, read, shown, count, mark, name }) => {
           const label = labelOf(labels, bot)
           return (
             <Collapsible
@@ -221,9 +252,10 @@ export function RoutinesScreen() {
             >
               <GroupHeading
                 label={label}
+                name={name}
                 // Only a host that answered with its jobs has said how many there are: a bot still
                 // loading, refused or plugin-less keeps its heading and its own sentence, no count.
-                count={read?.cron ? plural(shown.length, "routine", "routines") : null}
+                count={count}
                 mark={
                   mark && (
                     <span className={cn("font-medium", toneText(mark.tone))}>{mark.word}</span>

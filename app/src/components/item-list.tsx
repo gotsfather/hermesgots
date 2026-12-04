@@ -30,6 +30,7 @@ export function GroupHeading({
   fold,
   sticky,
   groupKey,
+  name,
 }: {
   label: string
   /** The count as its caller words it; `null` for no pill. */
@@ -41,6 +42,12 @@ export function GroupHeading({
   sticky?: boolean
   /** The group's kind, whose `waiting` count is drawn in the warning tone. */
   groupKey?: ListGroup["key"]
+  /**
+   * What the fold's trigger is called where a screen reader speaks it. The visible heading is
+   * several spans with no space between them, so a caller with more than a label and a count names
+   * the trigger itself, with separators; left out, the trigger is spoken as its visible words.
+   */
+  name?: string
 }) {
   const heading = (
     <>
@@ -77,6 +84,7 @@ export function GroupHeading({
   return (
     <h2 className={cn("flex", stickyClass)}>
       <CollapsibleTrigger
+        aria-label={name}
         className={cn(
           "group -mx-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
         )}

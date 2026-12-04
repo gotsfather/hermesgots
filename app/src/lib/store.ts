@@ -37,8 +37,17 @@ export function createStore<T>(initial: T) {
  * into the record and never throws; `empty` is the record for storage that holds nothing or refuses
  * to be read. Both storage calls are guarded, since private mode and a full quota refuse them — the
  * in-memory record still holds for this session's life either way.
+ *
+ * `merge` is for a record two windows may each hold: when it is given, every write re-reads storage
+ * at that moment and folds this window's record into it — `merge(stored, next)` — before anything is
+ * written back, so a second window's answer is not clobbered by this one's older snapshot.
  */
-export function deviceRecord<T>(key: string, parse: (stored: string | null) => T, empty: () => T) {
+export function deviceRecord<T>(
+  key: string,
+  parse: (stored: string | null) => T,
+  empty: () => T,
+  merge?: (stored: T, next: T) => T,
+) {
   const read = () => {
     try {
       return parse(localStorage.getItem(key))
@@ -52,6 +61,9 @@ export function deviceRecord<T>(key: string, parse: (stored: string | null) => T
     use: store.use,
     subscribe: store.subscribe,
     set(next: T) {
+      // Another window may have written since this one loaded: fold its record in before writing,
+      // never over it.
+      if (merge) next = merge(read(), next)
       if (Object.is(next, store.get())) return
       store.set(next)
       try {

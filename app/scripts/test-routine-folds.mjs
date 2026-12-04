@@ -76,3 +76,19 @@ test("storage that refuses the write still folds the section for this session", 
     setFold("bot-d", false)
   }
 })
+
+test("a second window's fold survives this window's next write", () => {
+  // This window loaded before another one folded bot-b: storage holds that answer, this window's
+  // snapshot does not. The next write folds the two together rather than writing its own whole.
+  stored.clear()
+  stored.set(KEY, JSON.stringify({ "bot-b": true }))
+
+  setFold("bot-a", true)
+
+  assert.deepEqual(
+    record(),
+    { "bot-a": true, "bot-b": true },
+    "the other window's closed bot is kept beside this window's",
+  )
+  assert.equal(isFolded("bot-b"), true, "and the in-memory record knows it too")
+})

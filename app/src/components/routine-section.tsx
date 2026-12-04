@@ -131,6 +131,13 @@ export function RoutineSection({
         )
       ) : (
         <>
+          {/* A ledger the host couldn't answer for: the jobs half still landed, so the cards stand
+              and one quiet line says only the run history is missing. */}
+          {read?.ledger === "failed" && (
+            <p className="px-1 text-xs text-muted-foreground">
+              Run history isn't available from this host.
+            </p>
+          )}
           {/* A refresh the host refused over jobs an earlier answer landed: the cards are still the
               best evidence the section has, so they stay, and one quiet line says the read failed. */}
           {read?.error && (

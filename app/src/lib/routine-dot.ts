@@ -73,7 +73,16 @@ export function parseRecord(stored: string | null): DotRecord {
   }
 }
 
-const record = deviceRecord(KEY, parseRecord, nothing)
+const record = deviceRecord(KEY, parseRecord, nothing, (stored, next) => {
+  // A second window may have answered since this one loaded: keep the newer answer per bot, never
+  // move a bot's entry back in time.
+  const bots = { ...stored.bots }
+  for (const [botId, entry] of Object.entries(next.bots)) {
+    const held = bots[botId]
+    if (!held || entry.at > held.at) bots[botId] = entry
+  }
+  return { bots }
+})
 
 const write = record.set
 
@@ -101,14 +110,21 @@ export function failingIn(record: DotRecord, enabledIds: readonly string[]): boo
 export type FailingAnswer = BotFailing
 
 /**
- * The record these answers leave: each answer replaces its bot's entry and carries its own moment, a
- * bot left out keeps the entry it had, and no bot outside `answers` is touched.
+ * The record these answers leave: an answer replaces its bot's entry only where it is later than the
+ * one already stored — a screen's read at t+1 is never moved back to a pass's t — a bot left out
+ * keeps the entry it had, and no bot outside `answers` is touched.
  */
 export function withAnswers(
   record: DotRecord,
   answers: Readonly<Record<string, FailingAnswer>>,
 ): DotRecord {
-  return { bots: { ...record.bots, ...answers } }
+  const bots = { ...record.bots }
+  for (const [botId, answer] of Object.entries(answers)) {
+    const held = bots[botId]
+    if (held && held.at >= answer.at) continue
+    bots[botId] = answer
+  }
+  return { bots }
 }
 
 /** Every answer this device holds, as one snapshot; a write gives a new one. */

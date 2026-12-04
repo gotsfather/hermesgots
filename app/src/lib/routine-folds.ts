@@ -28,7 +28,24 @@ export function parseFolds(stored: string | null): Folds {
   }
 }
 
-const folds = deviceRecord(KEY, parseFolds, () => ({}))
+const folds = deviceRecord(
+  KEY,
+  parseFolds,
+  () => ({}),
+  /**
+   * A write folds in what storage holds before writing this window's record, so a second window's
+   * closed bot survives this one's older snapshot. The closed ids are a union; a bot this write is
+   * opening is dropped from both, since a fold the reader just opened is this write's answer.
+   */
+  (stored, next) => {
+    const merged: Folds = { ...stored, ...next }
+    if (opening) delete merged[opening]
+    return merged
+  },
+)
+
+/** The bot this write opens, so the merge above cannot keep it closed from another window's record. */
+let opening: string | undefined
 
 /** Whether one bot's section is folded, as the record says: no entry is open. */
 export const folded = (record: Folds, botId: string) => record[botId] === true
@@ -51,7 +68,12 @@ export const isFolded = (botId: string): boolean => folded(folds.get(), botId)
 /** Folds (`closed` true) or opens one bot's section, writing the record on this device alone. */
 export function setFold(botId: string, closed: boolean) {
   const next = withFold(folds.get(), botId, closed)
-  folds.set(next)
+  opening = closed ? undefined : botId
+  try {
+    folds.set(next)
+  } finally {
+    opening = undefined
+  }
 }
 
 /** Every fold this device holds, as one snapshot; a write to any bot gives a new one. */
