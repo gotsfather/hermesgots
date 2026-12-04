@@ -17,12 +17,18 @@ import { cn } from "@/lib/utils"
  * `listSlot` names the `<ul>` for a screen whose rows are read without the heading — a list that
  * draws its heading only where it divides something (the Side Chat List), so a reader of the DOM
  * finds the rows at every width.
+ *
+ * `fold` hands the fold to the caller: the heading then opens and closes by that state, and a press
+ * is answered by that callback, so a screen outside this list can keep a heading open or closed
+ * (the Routines screen's bot sections). A caller that gives none leaves the fold to the group, and
+ * every list that leaves it there — Code, Meetings, the Chat list — behaves as it always has.
  */
 export function ItemGroup({
   group,
   sticky,
   listClassName,
   listSlot,
+  fold,
   children,
 }: {
   group: ListGroup
@@ -31,6 +37,8 @@ export function ItemGroup({
   listClassName?: string
   /** The `data-slot` the `<ul>` wears, where a screen's rows are read apart from its heading. */
   listSlot?: string
+  /** The fold where its caller holds it: the open state, and what a press answers with. */
+  fold?: { open: boolean; onOpenChange: (open: boolean) => void }
   children: ReactNode
 }) {
   const heading = (
@@ -52,7 +60,7 @@ export function ItemGroup({
       {children}
     </ul>
   )
-  if (!group.folded)
+  if (!fold && !group.folded)
     return (
       <section className="flex flex-col gap-1" aria-label={group.label}>
         <h2
@@ -68,7 +76,9 @@ export function ItemGroup({
     )
   return (
     <Collapsible
-      defaultOpen={false}
+      open={fold?.open}
+      onOpenChange={fold?.onOpenChange}
+      defaultOpen={fold ? undefined : false}
       render={<section className="flex flex-col gap-1" aria-label={group.label} />}
     >
       <h2 className={cn("flex", stickyClass)}>

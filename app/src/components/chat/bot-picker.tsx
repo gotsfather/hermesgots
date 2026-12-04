@@ -85,16 +85,24 @@ export function BotPicker({
 /**
  * The sheet New room is started from; the pick carries the bot to the room screen, which begins the
  * room on its own first send. Asking is not starting: dismissing it writes nothing.
+ *
+ * `title` is what a press starts, as the sheet's own title and each row's accessible name say it
+ * ("New room with Ada"). It defaults to New room's words, since that is the sheet the Chat list
+ * opens; a screen that asks the same question about something else — the Routines screen, asking
+ * which bot a new routine belongs to — says so with its own.
  */
 export function BotChooser({
   open,
   onOpenChange,
   onPick,
+  title = NEW_ROOM,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** The bot picked, handed whole to the caller that opens the room screen. */
   onPick: (bot: Profile) => void
+  /** What the pick starts, as its title and each row's name say it; New room's words by default. */
+  title?: string
 }) {
   const profiles = useBotOptions()
   const labels = useBotLabels()
@@ -103,7 +111,7 @@ export function BotChooser({
     <PickSurface
       open={open}
       onOpenChange={onOpenChange}
-      title={NEW_ROOM}
+      title={title}
       data={{ "data-bot-chooser": "" }}
     >
       {profiles === undefined ? (
@@ -123,7 +131,7 @@ export function BotChooser({
             label: labelOf(labels, option),
             // The row shows the bot's name; the button says what pressing it starts, since the
             // sheet's title is the only other word on it.
-            name: `${NEW_ROOM} with ${labelOf(labels, option)}`,
+            name: `${title} with ${labelOf(labels, option)}`,
             leading: <Bot id={option.botId} className="size-6" />,
             data: { "data-bot": option.id },
           }))}
