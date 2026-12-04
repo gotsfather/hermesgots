@@ -38,34 +38,16 @@ import {
   refusalWords,
   runRowOf,
   type CronRun,
-  type CronState,
 } from "@/lib/cron"
 import { conversationsOf, type Conversation, type Profile } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
+import { MISSING_JOBS, type RoutineRead } from "@/lib/routine-reads"
 import { formatDuration, formatRelative } from "@/lib/format"
 import { describeSchedule } from "@/lib/schedule"
 import type { CronJob } from "@/lib/hermes"
 import { INSTALL_PLUGIN } from "@/lib/repo"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
-
-/**
- * What the list says when Hermes's cron routes are not on the host at all: the sentence a 404 is
- * drawn in, supplied by the caller that knows what the missing route meant.
- */
-export const MISSING_JOBS = "This Hermes version can't list routines yet."
-
-/** One read of a bot's routines, held with the bot it was read for. */
-export interface RoutineRead {
-  profileId: string
-  cron?: CronState
-  /** When the jobs were fetched; relative times count from it. */
-  syncedAt: number
-  /** The sentence a failed read is drawn in. */
-  error: string | null
-  /** The host has no Gots plugin at all, which is drawn as its own page rather than a refusal. */
-  pluginMissing: boolean
-}
 
 /** The four states the page's pills name, and the page is filtered by. */
 export type Filter = "all" | "healthy" | "paused" | "failing"

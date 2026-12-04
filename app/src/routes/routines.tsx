@@ -8,14 +8,9 @@ import { LIST_MS, SAFETY_MS } from "@/lib/freshness"
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
-import {
-  MISSING_JOBS,
-  RoutineSection,
-  type Filter,
-  type RoutineRead,
-} from "@/components/routine-section"
+import { RoutineSection, type Filter } from "@/components/routine-section"
 import { Button } from "@/components/ui/button"
-import { PluginMissingError, refusalWords, syncCron } from "@/lib/cron"
+import { useRoutineReads } from "@/lib/routine-reads"
 import { db, getActiveProfile } from "@/lib/db"
 import { UNNAMED, useChatLead } from "@/lib/chat-lead"
 import { listPathOf, useChatLayout } from "@/lib/chat-layout"
@@ -60,48 +55,22 @@ export function RoutinesPage() {
   // Coming back reads everything, not just what's due.
   usePoll(refresh, false, [], { immediate: false })
 
-  // The read lives here, above the bar and the list, because the bar's own actions will have to know
-  // what it answered; the list is handed what it draws. It is held with the bot it was read for, so
-  // one bot's jobs can never stand in for another's while the next read is out.
-  const [read, setRead] = useState<RoutineRead>()
+  // The read lives in the routines reads door, above the bar and the list, because the bar's own
+  // actions will have to know what it answered; the list is handed what the door holds. Each answer
+  // is filed with the bot it was read for, so one bot's jobs can never stand in for another's while
+  // the next read is out.
+  const { ask, of } = useRoutineReads()
   const [ownTick, setOwnTick] = useState(0)
   const live = useLive(bot)
   const cronTick = useChanges("cron", bot)
   const timedTick = live ? Math.floor(pollTick / (SAFETY_MS / LIST_MS)) : pollTick
 
   useEffect(() => {
-    const reading = bot
-    if (!reading) return
-    let cancelled = false
-    syncCron(reading)
-      .then((cron) => {
-        if (cancelled) return
-        setRead({
-          profileId: reading.id,
-          cron,
-          syncedAt: Date.now(),
-          error: null,
-          pluginMissing: false,
-        })
-      })
-      .catch((reason) => {
-        if (cancelled) return
-        // A refresh that failed leaves the jobs it last read on the page, as it always has.
-        setRead((last) => ({
-          profileId: reading.id,
-          cron: last?.profileId === reading.id ? last.cron : undefined,
-          syncedAt: last?.profileId === reading.id ? last.syncedAt : 0,
-          error: refusalWords(reason, MISSING_JOBS),
-          pluginMissing: reason instanceof PluginMissingError,
-        }))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [bot, tick, ownTick, timedTick, cronTick])
+    if (bot) ask(bot)
+  }, [bot, tick, ownTick, timedTick, cronTick, ask])
 
   const resync = useCallback(() => setOwnTick((n) => n + 1), [])
-  const drawn = read?.profileId === bot?.id ? read : undefined
+  const drawn = bot ? of(bot.id) : undefined
 
   if (bot === undefined) return null
   // A bot that is gone — deleted here or on another device — lands home rather than on a page it
