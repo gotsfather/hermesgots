@@ -4,6 +4,7 @@ import { Navigate, useNavigate } from "react-router"
 
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
+import { ItemGroup } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { SessionItem } from "@/components/session-row"
@@ -20,6 +21,7 @@ import { closedAs, emptyLine, keeps, type CodeFilter, type CodePill } from "@/li
 import { connectionKey } from "@/lib/connection"
 import { saveChatFilter } from "@/lib/db"
 import { filterByFuzzy } from "@/lib/fuzzy"
+import { CODE_SECTIONS, sessionSections } from "@/lib/item-groups"
 import { PAGE_BODY } from "@/lib/layout"
 import { useXLarge } from "@/lib/media"
 import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
@@ -83,7 +85,6 @@ const FILTERS: readonly { key: CodePill; label: string }[] = [
   { key: "all", label: "All" },
   { key: "afk", label: "AFK" },
   { key: "resolved", label: "Resolved" },
-  { key: "discarded", label: "Discarded" },
 ]
 
 function CodeList({ pane }: { pane?: FeaturePane }) {
@@ -92,7 +93,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
   const wide = useXLarge()
-  // The pill this device keeps for this list, read against the four pills it draws, and the project
+  // The pill this device keeps for this list, read against the pills it draws, and the project
   // chip pressed beside it: a chip narrows the band for this visit alone and writes nothing, so the
   // next open is on the kept pill (G6).
   const pill = useChatFilter(CODE_PATH, FILTERS)
@@ -142,9 +143,8 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   // was already looking at it, and the screen should open on it.
   const chipped = typeof filter === "object" ? filter.project : undefined
   const filtering = Boolean(query.trim() || filter !== "all")
-  // One flat band: the pill, a chip and the search narrow it, and its order is the rows' own
-  // (`useSessionRows`) — a session's state is on its row, as a chat's is on the bot's list
-  // (ADR 0190).
+  // The rows a pill keeps, in the list's one order: pinned first, then last activity, newest first
+  // (`useSessionRows`).
   const shown = useMemo(
     () =>
       filterByFuzzy(
@@ -153,6 +153,23 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         (r) => [r.c.title, r.project?.name, r.c.worktree?.branch],
       ),
     [rows, filter, query],
+  )
+  // A pill of open sessions draws its rows in sections, in the order a session asks to be seen in
+  // (ADR 0200): what the reader pinned, then what needs them, then what runs, then what rests. A
+  // typed search is a narrowing rather than a pill, and the Resolved pill is one list of finished
+  // work rather than a claim to sort — both run flat, as filtering is the list with its headers
+  // removed.
+  const sections = useMemo(
+    () =>
+      query.trim() || filter === "resolved"
+        ? undefined
+        : sessionSections(
+            shown,
+            CODE_SECTIONS,
+            (row) => row.state,
+            (row) => Boolean(row.c.pinned),
+          ),
+    [shown, filter, query],
   )
 
   const draw = (row: SessionRow) => (
@@ -252,11 +269,20 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
           </div>
         )}
 
-        {shown.length > 0 && (
-          <ul data-slot="session-rows" className="flex flex-col">
-            {shown.map(draw)}
-          </ul>
-        )}
+        {shown.length > 0 &&
+          (sections ? (
+            <div className="flex flex-col gap-4" data-slot="session-sections">
+              {sections.map((group) => (
+                <ItemGroup key={group.key} group={group} sticky listSlot="session-rows">
+                  {(group.items as SessionRow[]).map(draw)}
+                </ItemGroup>
+              ))}
+            </div>
+          ) : (
+            <ul data-slot="session-rows" className="flex flex-col">
+              {shown.map(draw)}
+            </ul>
+          ))}
 
         {/*
           The pill this screen ends a list with (`Show all`), in the ghost variant so it is words over
