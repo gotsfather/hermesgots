@@ -43,7 +43,7 @@ import {
   sidebarPlacement,
   sidebarRows,
   withHidden,
-  type SidebarLab,
+  type SidebarSwitch,
   type SidebarLayoutRow,
   type SidebarPinRow,
 } from "@/lib/sidebar-layout"
@@ -407,15 +407,20 @@ export function ConversationList({
   // for a bot whose host cannot take takes, which is a thing to say and not a row to leave out.
   const charmLinked = usePairedCharm() !== null
   const charmEnabled = useCharmEnabled() === true
-  const gates: Record<SidebarLab, boolean> = {
+  const gates: Record<SidebarSwitch, boolean> = {
     canvas: canvas === true,
     meetings: meetings === true,
   }
-  // The gates decide what is drawn, never what the record says.
-  const open = (row: SidebarLayoutRow<Canvas>) =>
-    (row.layout === null || row.layout === appLayout) &&
-    (row.lab === null || gates[row.lab]) &&
-    (row.kind === "pin" || !row.charm || (charmEnabled && charmLinked))
+  // The gates decide what is drawn, never what the record says. A pin names no switch of its own: its
+  // screen is Canvas's, so Canvas's switch is the one that draws the row or takes it away.
+  const open = (row: SidebarLayoutRow<Canvas>) => {
+    const gate = row.kind === "pin" ? gates.canvas : row.switch === null || gates[row.switch]
+    return (
+      (row.layout === null || row.layout === appLayout) &&
+      gate &&
+      (row.kind === "pin" || !row.charm || (charmEnabled && charmLinked))
+    )
+  }
   // The pins are read only under Canvas's switch, so a build with Canvas off refreshes nothing.
   const pinned = usePinnedCanvases(gates.canvas)
   // Every row this build knows, gate or no gate: the rule holds a switched-off row's id in the

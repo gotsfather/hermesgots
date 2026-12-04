@@ -204,7 +204,8 @@ test("a row this build added takes its place between the two it was added betwee
     id: "search",
     label: "Search",
     address: "/search",
-    lab: null,
+    lab: false,
+    switch: null,
     layout: null,
     charm: false,
     end: false,
@@ -237,8 +238,8 @@ test("a pin the record does not name lands after the pin before it", () => {
   )
 })
 
-test("a row whose lab switch is off keeps its id and its place", () => {
-  // The table reports a row's lab switch rather than applying it, so a row a switch has taken away
+test("a row whose switch is off keeps its id and its place", () => {
+  // The table reports a row's switch rather than applying it, so a row a switch has taken away
   // is still a known row: its id stays where the reader put it, and hiding another row leaves it be.
   const record = {
     version: 1,
@@ -246,7 +247,7 @@ test("a row whose lab switch is off keeps its id and its place", () => {
     hidden: ["meetings"],
   }
   assert.equal(
-    sidebarRows([]).find((row) => row.id === "meetings").lab,
+    sidebarRows([]).find((row) => row.id === "meetings").switch,
     "meetings",
     "the row is the table's, and says which switch it needs",
   )
