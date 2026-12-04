@@ -21,6 +21,7 @@ import {
   path,
   seedSettings,
   settle,
+  text,
   until,
 } from "./component-kit.tsx"
 import { host } from "./openui-kit.tsx"
@@ -67,6 +68,21 @@ test("the Labs page is gone, and its address lands on the settings menu", async 
     assert.ok(find('a[href="/settings/data"]'), "the menu it landed on is still the menu")
     absentText("p", "Try experimental features")
     assert.equal(Boolean(find("#labs")), false, "and no master switch is drawn, under any section")
+  })
+})
+
+test("the menu draws Send feedback between Local data and Developer", async () => {
+  // The three rows the menu's last group holds, in the order it draws them: feedback is offered by
+  // Local data, below the account's own screens and above the one door a developer unlocks.
+  await seedSettings({ developer: true })
+  await mount(at("/settings"), async () => {
+    await settle()
+    const menu = text()
+    const at = (title: string) => menu.indexOf(title)
+    for (const title of ["Local data", "Send feedback", "Developer"])
+      assert.ok(at(title) >= 0, `${title} is drawn`)
+    assert.ok(at("Local data") < at("Send feedback"), "Local data stands above Send feedback")
+    assert.ok(at("Send feedback") < at("Developer"), "and Send feedback above Developer")
   })
 })
 

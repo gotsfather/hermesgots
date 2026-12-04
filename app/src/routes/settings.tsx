@@ -412,10 +412,10 @@ function MenuScreen({
       </Group>
       <Group>
         <CommunityRow />
-        <FeedbackRow />
       </Group>
       <Group>
         <Row to="data" icon={DatabaseIcon} title="Local data" />
+        <FeedbackRow />
         {settings?.developer && <Row to="developer" icon={TerminalIcon} title="Developer" />}
       </Group>
       <VersionLabel developer={Boolean(settings?.developer)} />
