@@ -369,6 +369,133 @@ test("a resolved session's live pull request is read on its own route, never the
   )
 })
 
+test("a held session's own route answering nothing never erases the pull request it holds", async () => {
+  // A deleted or discarded session's host no longer holds its record, so its own route answers
+  // `{prs: []}` where the batch would have named it unread. The device knows better than that.
+  const profile = botProfile("prs-held-empty")
+  await seedChat({ id: "prs-held-empty-a", projectId: "p-1", profile })
+  await db.conversations.update("prs-held-empty-a", {
+    worktree,
+    prs: [pr(5)],
+    resolvedAt: 2,
+  })
+
+  const seen: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["prs", "prs_batch"] })
+    const one = /\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (one) {
+      seen.push(`one:${decodeURIComponent(one[1])}`)
+      return json({ object: "gots.prs", prs: [] })
+    }
+    return json({}, 404)
+  }) as unknown as typeof fetch
+
+  await refreshHeldPrs(["prs-held-empty-a"])
+
+  assert.deepEqual(seen, ["one:prs-held-empty-a-hermes"], "the held row was asked on its own route")
+  assert.deepEqual(
+    (await db.conversations.get("prs-held-empty-a"))?.prs?.map((one) => one.number),
+    [5],
+    "and an empty answer leaves the pull request the device holds",
+  )
+})
+
+test("an empty answer for a session holding nothing writes nothing", async () => {
+  const profile = botProfile("prs-empty-row")
+  await seedChat({ id: "prs-empty-a", projectId: "p-1", profile })
+  await db.conversations.update("prs-empty-a", { worktree })
+
+  const seen: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["prs", "prs_batch"] })
+    const one = /\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (one) {
+      seen.push(`one:${decodeURIComponent(one[1])}`)
+      return json({ object: "gots.prs", prs: [] })
+    }
+    return json({}, 404)
+  }) as unknown as typeof fetch
+
+  await refreshPrs("prs-empty-a", { keepEmpty: true, force: true })
+
+  assert.deepEqual(seen, ["one:prs-empty-a-hermes"], "the row was asked")
+  assert.equal(
+    (await db.conversations.get("prs-empty-a"))?.prs,
+    undefined,
+    "and nothing was written over a row that held nothing",
+  )
+})
+
+test("a pull-request tab asks a tick's worth of held rows, the stalest first", async () => {
+  const profile = botProfile("prs-held-tick")
+  await seedChat({ id: "prs-t0", projectId: "p-1", profile })
+  const first = await db.conversations.get("prs-t0")
+  assert.ok(first)
+  const ids = Array.from({ length: 30 }, (_, n) => `prs-t${n}`)
+  for (const id of ids.slice(1))
+    await db.conversations.put({ ...first, id, hermesSessionId: `${id}-hermes` })
+  for (const id of ids) await db.conversations.update(id, { worktree, prs: [pr(1)], resolvedAt: 2 })
+
+  const seen: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["prs", "prs_batch"] })
+    const one = /\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (one) {
+      seen.push(decodeURIComponent(one[1]))
+      return json({ object: "gots.prs", prs: [pr(9)] })
+    }
+    return json({}, 404)
+  }) as unknown as typeof fetch
+
+  await refreshHeldPrs(ids)
+  assert.equal(seen.length, PRS_TICK_MAX, "one tick asks only its cap, not the whole tab")
+  seen.length = 0
+
+  await refreshHeldPrs(ids)
+  assert.deepEqual(
+    seen,
+    ids.slice(PRS_TICK_MAX).map((id) => `${id}-hermes`),
+    "and the next tick asks the rows the first one left",
+  )
+})
+
+test("a held read the host refuses is cooled, so the next tick asks nothing", async () => {
+  const profile = botProfile("prs-held-error")
+  await seedChat({ id: "prs-x0", projectId: "p-1", profile })
+  const first = await db.conversations.get("prs-x0")
+  assert.ok(first)
+  const ids = Array.from({ length: 20 }, (_, n) => `prs-x${n}`)
+  for (const id of ids.slice(1))
+    await db.conversations.put({ ...first, id, hermesSessionId: `${id}-hermes` })
+  for (const id of ids) await db.conversations.update(id, { worktree, prs: [pr(1)], resolvedAt: 2 })
+
+  let reads = 0
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["prs", "prs_batch"] })
+    const one = /\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (one) {
+      reads += 1
+      return json({ error: { message: "GitHub unreachable" } }, 502)
+    }
+    return json({}, 404)
+  }) as unknown as typeof fetch
+
+  await refreshHeldPrs(ids)
+  assert.equal(reads, 20, "the first tick asks every held row")
+
+  await refreshHeldPrs(ids)
+  assert.equal(reads, 20, "a host that answered 502 is left alone on the tick after")
+})
+
 test("each bot gets its own tick's worth of rows, not the call's", async () => {
   const one = botProfile("prs-pair-a", { id: "bot-pair-a" })
   const two = botProfile("prs-pair-b", { id: "bot-pair-b" })

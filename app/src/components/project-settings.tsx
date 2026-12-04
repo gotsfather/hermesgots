@@ -97,18 +97,25 @@ function SettingsForm({
   useEffect(() => {
     let cancelled = false
     getGitHubStatus(profile)
-      .then(async (status) => {
-        if (cancelled) return
-        setGitHub(status)
-        if (!status.connected) return
-        const list = await listGitHubRepos(profile)
-        if (!cancelled) setGhRepos(list)
-      })
+      .then((status) => !cancelled && setGitHub(status))
       .catch(() => !cancelled && setGitHub({ connected: false }))
     return () => {
       cancelled = true
     }
   }, [profile])
+
+  // Only the picker draws the host's repositories, so they are read when it opens rather than on
+  // every open of the sheet. A host that can't list them falls back to the `owner/name` field.
+  useEffect(() => {
+    if (!picking || !github?.connected || ghRepos) return
+    let cancelled = false
+    listGitHubRepos(profile)
+      .then((list) => !cancelled && setGhRepos(list))
+      .catch(() => !cancelled && setGitHub({ connected: false }))
+    return () => {
+      cancelled = true
+    }
+  }, [picking, github, ghRepos, profile])
 
   const repos = projectRepos(project)
   const listed = new Set([...repos.map((folder) => folder.repo), ...added])

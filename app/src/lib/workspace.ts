@@ -248,11 +248,14 @@ export async function refreshLibrary(conversationId: string) {
   await db.conversations.update(conversationId, { library: { count, at: Date.now() } })
 }
 
-/** Joins the read already out for this session, or starts one. */
-export function refreshPrs(conversationId: string, { force = false } = {}) {
+/**
+ * Joins the read already out for this session, or starts one. `keepEmpty` is the held read's: an
+ * answer with no pull request leaves a row the device already holds exactly as it is.
+ */
+export function refreshPrs(conversationId: string, { force = false, keepEmpty = false } = {}) {
   const pending = prsInFlight.get(conversationId)
   if (pending) return pending
-  const read = readPrs(conversationId, force)
+  const read = readPrs(conversationId, force, keepEmpty)
   trackInFlight([conversationId], read)
   return read
 }
@@ -378,30 +381,42 @@ function prsReadable(found: SessionTarget | null): found is SessionTarget {
  * has not finished. Its own route answers such a session where the batch deliberately does not, so
  * the screen and the read below find them by this one rule.
  */
-export function holdsLivePrs(conversation: Conversation) {
+export function closedWithLivePrs(conversation: Conversation) {
   return closedSession(conversation) && (conversation.prs ?? []).some(prIsLive)
 }
 
 /**
- * Reads the pull requests a closed session still holds, a few at a time, each on its own route.
- * A merge that lands after its session closed is never seen by the list's read — the batch names a
- * closed session unread and the list leaves its row alone — so the project's Pull requests tab asks
- * the sessions that can be wrong that way: closed, still holding a live pull request, and due by the
- * same clock the list reads on. The per-session route answers a closed session where the batch
- * deliberately does not; the batch itself is never asked, since it would refuse every one of these.
+ * Reads the pull requests a closed session still holds, a tick's worth at a time, each on its own
+ * route. A merge that lands after its session closed is never seen by the list's read — the batch
+ * names a closed session unread and the list leaves its row alone — so the project's Pull requests
+ * tab asks the sessions that can be wrong that way: closed, still holding a live pull request, and
+ * due by the same clock the list reads on. The per-session route answers a closed session where the
+ * batch deliberately does not; the batch itself is never asked, since it would refuse every one of
+ * these.
  */
 export async function refreshHeldPrs(conversationIds: string[]) {
+  const askedAt = (one: SessionTarget) =>
+    prsAskedAt.get(one.conversation.id) ??
+    Math.min(...(one.conversation.prs ?? []).map((pr) => pr.at))
+  // A tick takes a bounded number of rows, the stalest first: a tab of a hundred closed rows is
+  // not a hundred requests every thirty seconds, and the rows it leaves keep their turn.
   const due = (await targetsOf(conversationIds))
     .filter(prsReadable)
-    .filter(({ conversation }) => holdsLivePrs(conversation) && dueForPrs(conversation))
-  for (let at = 0; at < due.length; at += PRS_READS_AT_ONCE) {
-    // The same cap an older plugin's list is read under, and the same in-flight map: a row already
-    // being read joins that read rather than paying the chain again. A bot that just timed out is
-    // not asked again, as the list's own read knows — one fifteen-second wait behind another
-    // against a host that isn't answering is what deepens its stall.
-    const wave = due.slice(at, at + PRS_READS_AT_ONCE).filter((one) => !prsFailed.cooling(one.key))
-    if (!wave.length) continue
-    await Promise.all(wave.map(({ conversation }) => refreshPrs(conversation.id)))
+    .filter(({ conversation }) => closedWithLivePrs(conversation) && dueForPrs(conversation))
+    .sort((a, b) => askedAt(a) - askedAt(b))
+    .slice(0, PRS_TICK_MAX)
+  // Stamped as the rows go into the call whether or not a wave reaches them, so the next tick
+  // takes the rows this one left. The cooling is read once, before the waves: a failure this call
+  // sees quiets the tick after rather than cutting short the rows it already named.
+  for (const one of due) prsAskedAt.set(one.conversation.id, Date.now())
+  // The same in-flight map as the list's read: a row already being read joins that read rather
+  // than paying the chain again. A bot that just timed out is not asked at all.
+  const open = due.filter((one) => !prsFailed.cooling(one.key))
+  for (let at = 0; at < open.length; at += PRS_READS_AT_ONCE) {
+    const wave = open.slice(at, at + PRS_READS_AT_ONCE)
+    await Promise.all(
+      wave.map(({ conversation }) => refreshPrs(conversation.id, { keepEmpty: true })),
+    )
   }
 }
 
@@ -452,7 +467,7 @@ function dueForPrs(conversation: Conversation) {
 }
 
 /** Reads the branch's pull request in each of the session's repos from the plugin. */
-async function readPrs(conversationId: string, force: boolean) {
+async function readPrs(conversationId: string, force: boolean, keepEmpty: boolean) {
   const found = await tracked(conversationId)
   if (!prsReadable(found)) return
   const { conversation, profile } = found
@@ -468,13 +483,19 @@ async function readPrs(conversationId: string, force: boolean) {
     noteFailure("Reading a session's pull requests", error)
     // A route that isn't there is the plugin's shape, and an HTTP answer is about this session:
     // only a read with no answer at all is the host, and only that quiets the reads beside it.
+    // The held read is the exception: it asks a tab's rows on their own routes, so an HTTP answer
+    // there is the host refusing every one of them, and a tick's storm is what it would answer next.
     const status = error instanceof HermesError ? error.status : undefined
     if (await lacksRoute(profile, error, "prs")) unsupported.start(found.key)
-    else if (!status) prsFailed.start(found.key)
+    else if (keepEmpty || !status) prsFailed.start(found.key)
     return
   }
   unsupported.clear(found.key)
   prsFailed.clear(found.key)
+  // A host that no longer holds the session's record answers no pull requests. The batch calls
+  // such a row unread; the held read keeps the ones the device already knows rather than erasing
+  // them, since an empty answer is not the news that they closed.
+  if (keepEmpty && !prs.length && conversation.prs?.length) return
   await storePrs(conversationId, prs)
 }
 

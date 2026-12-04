@@ -16,7 +16,6 @@ export function PrRow({
   density = "pick",
 }: {
   pr: PullRequestRef
-  /** The row it stands in: the pick list's, or the list row a project's tab draws. */
   density?: "pick" | "list"
 }) {
   const look = prLook(pr)

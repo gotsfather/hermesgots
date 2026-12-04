@@ -19,6 +19,7 @@ import {
   find,
   findText,
   labelled,
+  missing,
   mount,
   projectHost,
   seedSettings,
@@ -125,15 +126,13 @@ test("the sheet suggests no repository it has not got; the picker is how one is 
     // Close it without picking: nothing takes the picker's place.
     await click(findText("button", "Add context"))
     await settle()
-    assert.equal(
-      labelled("button", "Add mock-user/api"),
-      null,
+    assert.ok(
+      missing('button[aria-label="Add mock-user/api"]'),
       "no suggestion to add a repo the project has not got",
     )
-    assert.equal(labelled("button", "Add mock-user/notes"), null, "nor the other")
-    assert.equal(
-      find('[role="dialog"] [class*="border-dashed"]'),
-      null,
+    assert.ok(missing('button[aria-label="Add mock-user/notes"]'), "nor the other")
+    assert.ok(
+      missing('[role="dialog"] [class*="border-dashed"]'),
       "and no dashed suggestion row",
     )
 

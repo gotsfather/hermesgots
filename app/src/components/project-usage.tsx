@@ -213,9 +213,7 @@ function SessionList({ usage, projectId }: { usage: ProjectUsage; projectId: str
     // sorts take, so the window cut below and the list drawn after it agree on which of a pair
     // comes first.
     type Ranked = (typeof listed)[number]
-    const byId = (a: Ranked, b: Ranked) => (a.id < b.id ? -1 : 1)
-    // Two sessions with the same last activity are ordered by their id, so the window is the same
-    // rows on every open rather than whichever the sort happened to keep.
+    const byId = (a: Ranked, b: Ranked) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
     const recent = listed.sort((a, b) => b.lastActive - a.lastActive || byId(a, b)).slice(0, RECENT)
     // A key's fact read smallest first, and turned round by the arrow — `withDir` negates it for
     // `desc` — so the list ranks by one comparison and says its direction in one place.
@@ -248,11 +246,11 @@ function SessionList({ usage, projectId }: { usage: ProjectUsage; projectId: str
             <th className="w-12 font-normal sm:w-24">
               <span className="sr-only">Share of the largest</span>
             </th>
-            <th className="w-14 pb-1 text-right font-normal sm:w-20">
+            <th className="w-16 pb-1 text-right font-normal sm:w-20">
               {sort.key === "cost" ? "Cost" : "Tokens"}
             </th>
             {sort.key === "recent" && (
-              <th className="w-14 pb-1 text-right font-normal sm:w-20">Cost</th>
+              <th className="w-16 pb-1 text-right font-normal sm:w-20">Cost</th>
             )}
             <th className="w-10 pb-1 text-right font-normal sm:w-12">Share</th>
           </tr>
@@ -269,11 +267,11 @@ function SessionList({ usage, projectId }: { usage: ProjectUsage; projectId: str
                   />
                 </div>
               </td>
-              <td className="text-right tabular-nums">
+              <td className="truncate text-right tabular-nums">
                 {sort.key === "cost" ? formatCost(row.cost) : formatTokens(row.tokens)}
               </td>
               {sort.key === "recent" && (
-                <td className="text-right tabular-nums">{formatCost(row.cost)}</td>
+                <td className="truncate text-right tabular-nums">{formatCost(row.cost)}</td>
               )}
               <td className="text-right text-muted-foreground tabular-nums">
                 {percent.format(tokens ? row.tokens / tokens : 0)}
