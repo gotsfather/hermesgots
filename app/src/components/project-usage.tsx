@@ -176,22 +176,15 @@ function UsageDetails({ usage, projectId }: { usage: ProjectUsage; projectId: st
           ))}
         </dl>
       </section>
-      {usage.threads.length > 0 && (
-        <SessionList usage={usage} tokens={tokens} projectId={projectId} />
-      )}
+      {usage.threads.length > 0 && <SessionList usage={usage} projectId={projectId} />}
     </div>
   )
 }
 
-function SessionList({
-  usage,
-  tokens,
-  projectId,
-}: {
-  usage: ProjectUsage
-  tokens: number
-  projectId: string
-}) {
+function SessionList({ usage, projectId }: { usage: ProjectUsage; projectId: string }) {
+  // The project's total, which is what a row's Share is a share of: read off the same usage the
+  // rows come from, so a caller cannot hand the table a total its own rows don't sum to.
+  const tokens = total(usage)
   const [sort, setSort] = useState<Sort<UsageSort>>(() => defaultSort(USAGE_SORTS))
   const [expanded, setExpanded] = useState(false)
   // A session's name here is the one the user sees in the app, renames included.
@@ -216,19 +209,22 @@ function SessionList({
         lastActive: thread.lastActive ?? 0,
       }
     })
+    // The two sessions a fact cannot order are ordered by their id — the one tie-break both
+    // sorts take, so the window cut below and the list drawn after it agree on which of a pair
+    // comes first.
+    type Ranked = (typeof listed)[number]
+    const byId = (a: Ranked, b: Ranked) => (a.id < b.id ? -1 : 1)
     // Two sessions with the same last activity are ordered by their id, so the window is the same
-    // 50 on every open rather than whichever the sort happened to keep.
-    const recent = listed
-      .sort((a, b) => b.lastActive - a.lastActive || (a.id < b.id ? -1 : 1))
-      .slice(0, RECENT)
+    // rows on every open rather than whichever the sort happened to keep.
+    const recent = listed.sort((a, b) => b.lastActive - a.lastActive || byId(a, b)).slice(0, RECENT)
     // A key's fact read smallest first, and turned round by the arrow — `withDir` negates it for
     // `desc` — so the list ranks by one comparison and says its direction in one place.
     const value = {
-      tokens: (row: (typeof listed)[number]) => row.tokens,
-      cost: (row: (typeof listed)[number]) => row.cost.usd,
-      recent: (row: (typeof listed)[number]) => row.lastActive,
+      tokens: (row: Ranked) => row.tokens,
+      cost: (row: Ranked) => row.cost.usd,
+      recent: (row: Ranked) => row.lastActive,
     }[sort.key]
-    return recent.sort((a, b) => withDir(value(a) - value(b), sort.dir) || (a.id < b.id ? -1 : 1))
+    return recent.sort((a, b) => withDir(value(a) - value(b), sort.dir) || byId(a, b))
   }, [usage.threads, names, sort])
   // The meter reads off the rows the sheet lists, so a session the window dropped cannot draw
   // every bar short. Recent draws each row's cost, so its bars read cost's share of the largest.
@@ -290,7 +286,7 @@ function SessionList({
         <div className="mt-2 flex flex-col items-center">
           {expanded && dropped && (
             <p className="pb-1 text-center text-sm text-muted-foreground">
-              Only the 50 most recent sessions are listed.
+              Only the {RECENT} most recent sessions are listed.
             </p>
           )}
           <Button

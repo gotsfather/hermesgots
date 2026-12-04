@@ -8,9 +8,9 @@
  * state means — so the anatomy and the state live here and a caller passes only what its rows say
  * and what a pick means.
  *
- * A pick may also stand in a list: `markColumn="list"` widens the mark's column to the 40px one a
- * Code row gives its disc, and `chevron={false}` takes away the promise that the row opens
- * somewhere, since a list row is a line of the screen rather than an offer of one.
+ * A pick may also stand in a list: `density="list"` widens the mark's column to the 40px one a
+ * Code row gives its disc and takes away the promise that the row opens somewhere, since a list row
+ * is a line of the screen rather than an offer of one.
  *
  * The group carries the mode, because a row is not a radio outside a radiogroup: the list decides
  * what its rows are, and a row that carried its own mode could put `role="option"` inside one.
@@ -96,8 +96,7 @@ export function PickRow({
   onActive,
   action,
   data,
-  chevron = true,
-  markColumn = "pick",
+  density = "pick",
 }: {
   /** The mark: a disc, a picture or an icon, drawn in the one column every title starts after. */
   leading?: ReactNode
@@ -118,16 +117,16 @@ export function PickRow({
   action?: { label: string; icon?: ReactNode; onPress: () => void; disabled?: boolean }
   /** The `data-` attribute a flow reads, on the item rather than the button. */
   data?: Record<string, string>
-  /** Whether a row that goes somewhere points on. An open row does unless its caller says not. */
-  chevron?: boolean
   /**
-   * The mark's column: the 32px one a pick row draws, or the 40px one a list row gives the disc a
-   * Code row wears.
+   * The row it stands in: the pick row a menu draws, or the list row a project's tab draws — the
+   * 40px mark column a Code row gives its disc, and no chevron, since a list row is a line of the
+   * screen rather than an offer of one.
    */
-  markColumn?: "pick" | "list"
+  density?: "pick" | "list"
 }) {
   const { mode, plate } = useContext(Surface)
   const stateful = mode === "choose" || mode === "toggle"
+  const list = density === "list"
   return (
     <li
       role={mode === "choose" || mode === "option" ? "none" : undefined}
@@ -161,7 +160,7 @@ export function PickRow({
           <span
             className={cn(
               "flex shrink-0 items-center justify-center",
-              markColumn === "list" ? "size-10" : "size-8",
+              list ? "size-10" : "size-8",
             )}
           >
             {leading}
@@ -178,7 +177,7 @@ export function PickRow({
         {stateful && selected && (
           <CheckIcon className="size-4 shrink-0 text-primary" aria-hidden />
         )}
-        {mode === "open" && chevron && (
+        {mode === "open" && !list && (
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         )}
       </button>

@@ -374,6 +374,15 @@ function prsReadable(found: SessionTarget | null): found is SessionTarget {
 }
 
 /**
+ * A session the Pull requests tab has to ask about: closed, and still holding a pull request that
+ * has not finished. Its own route answers such a session where the batch deliberately does not, so
+ * the screen and the read below find them by this one rule.
+ */
+export function holdsLivePrs(conversation: Conversation) {
+  return closedSession(conversation) && (conversation.prs ?? []).some(prIsLive)
+}
+
+/**
  * Reads the pull requests a closed session still holds, a few at a time, each on its own route.
  * A merge that lands after its session closed is never seen by the list's read — the batch names a
  * closed session unread and the list leaves its row alone — so the project's Pull requests tab asks
@@ -384,18 +393,15 @@ function prsReadable(found: SessionTarget | null): found is SessionTarget {
 export async function refreshHeldPrs(conversationIds: string[]) {
   const due = (await targetsOf(conversationIds))
     .filter(prsReadable)
-    .filter(
-      ({ conversation }) =>
-        closedSession(conversation) &&
-        (conversation.prs ?? []).some(prIsLive) &&
-        dueForPrs(conversation),
-    )
+    .filter(({ conversation }) => holdsLivePrs(conversation) && dueForPrs(conversation))
   for (let at = 0; at < due.length; at += PRS_READS_AT_ONCE) {
     // The same cap an older plugin's list is read under, and the same in-flight map: a row already
-    // being read joins that read rather than paying the chain again.
-    await Promise.all(
-      due.slice(at, at + PRS_READS_AT_ONCE).map(({ conversation }) => refreshPrs(conversation.id)),
-    )
+    // being read joins that read rather than paying the chain again. A bot that just timed out is
+    // not asked again, as the list's own read knows — one fifteen-second wait behind another
+    // against a host that isn't answering is what deepens its stall.
+    const wave = due.slice(at, at + PRS_READS_AT_ONCE).filter((one) => !prsFailed.cooling(one.key))
+    if (!wave.length) continue
+    await Promise.all(wave.map(({ conversation }) => refreshPrs(conversation.id)))
   }
 }
 

@@ -24,8 +24,7 @@ export function PrRow({
   const list = density === "list"
   return (
     <PickRow
-      markColumn={list ? "list" : "pick"}
-      chevron={!list}
+      density={density}
       leading={
         <span
           className={cn(

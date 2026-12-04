@@ -6,7 +6,7 @@ import { repoKey, type RepoRef } from "@/lib/workspace"
 /**
  * A session's repositories, one row each: its mark and its name, never the branch it works on or
  * starts from. A chosen row keeps the chip's grey and a row switched off takes the dashed outline
- * the Edit project sheet's suggestions draw. Each pill is as wide as what it holds — a list of short
+ * that says it is not in the session. Each pill is as wide as what it holds — a list of short
  * names is a column of short pills, not a stack of bars — and the column stands on its own centre
  * line, so pills of different widths line up down the middle rather than on the widest one's left
  * edge; only a name longer than the list's width is cut. Rows are presses only where the caller gives
