@@ -68,6 +68,21 @@ class CommunityTest(unittest.TestCase):
         self.assertEqual(day["unknown"], {"anthropic/claude-opus-5-5": 126})
         self.assertNotIn("custom", day)
 
+    def test_a_custom_endpoints_model_id_names_the_provider_it_goes_through(self) -> None:
+        """``litellm/opencode-go/deepseek-v4-1-flash`` goes through ``opencode-go`` and is the model
+        ``deepseek-v4-1-flash``: the segment before the model names the provider, however many a
+        gateway puts in front of it."""
+        self.call(provider="custom:litellm", model="litellm/opencode-go/deepseek-v4-1-flash")
+        self.call(provider="custom", model="litellm/openrouter/anthropic/claude-opus-5-5")
+        body = community.payload(self.home)
+        (day,) = body["providers"].values()
+        self.assertNotIn("custom", day)
+        self.assertEqual(day["opencode-go"], {"litellm/opencode-go/deepseek-v4-1-flash": 126})
+        self.assertEqual(day["anthropic"], {"litellm/openrouter/anthropic/claude-opus-5-5": 126})
+        # The id is still the call's own in the days; naming the model is the board's to do.
+        (days,) = body["days"].values()
+        self.assertEqual(days["litellm/opencode-go/deepseek-v4-1-flash"]["chat"]["calls"], 1)
+
     def test_a_custom_row_an_older_build_wrote_is_not_reported(self) -> None:
         """A custom endpoint names no provider, so a row a build from before that rule left is not
         reported; the day's own counts still are."""

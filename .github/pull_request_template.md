@@ -19,7 +19,7 @@
 
 ## How to test
 
-<!-- Steps a reviewer can follow. `pnpm mock` starts a fake Hermes on :8642; say "clean up" to trigger an approval. -->
+<!-- Steps a reviewer can follow. `pnpm mock` starts a fake Hermes on :8642; say "clean up" to watch a turn run. -->
 
 1. `pnpm install && pnpm mock` in one terminal, `pnpm dev` in another
 2.

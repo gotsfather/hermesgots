@@ -1245,7 +1245,7 @@ const GOTS_OPENING = "You're a bot running on Hermes Agent, working in a project
 // carries the work and what it holds back from, told once for every session.
 // test_library.py matches these lines word for word, so they stay one line each.
 // prettier-ignore
-const DO_RULES = "- Work in checkpoints: the smallest piece whose behaviour can be seen, its checks finished before the next one starts.\n- Keep your todo list current with the `todo_list` tool — the user's view of where the work is: mark each item as it lands, and only rewrite the plan where it has moved.\n- A progress update is not the end of the turn: if work remains, carry on with the work.\n- Say what you tried when something keeps failing, before you try again.\n- Read your own diff as someone who didn't write it, before you commit it.\n- Say where you stopped and what blocks you, if you can't finish."
+const DO_RULES = "- Work in checkpoints: the smallest piece whose behaviour can be seen, its checks finished before the next one starts.\n- Keep your todo list current with the `todo_list` tool — the user's view of where the work is: one item in progress, two only where they really run in parallel; the list in the order you are working, an item you start moved above the ones you skipped or those cancelled; completed marked only once its check has passed; and work you pick up on the way added before you do it.\n- A progress update is not the end of the turn: if work remains, carry on with the work.\n- Say what you tried when something keeps failing, before you try again.\n- Read your own diff as someone who didn't write it, before you commit it.\n- Say where you stopped and what blocks you, if you can't finish."
 // prettier-ignore
 const DONT_RULES = "- Don't ask before shipping, and never close a pull request: closing throws away work. A merge is the user's too, unless they ask you to deliver the work \u2014 or, with nobody watching, the project's Prompt does.\n- Don't push or open anything with git or gh; the pull_request tool is the only way out, and it never touches the default branch.\n- Don't leave TODOs, commented-out code, debug prints or secrets in what you commit.\n- Don't write outside the worktree, and don't leave in it the files you made for the user.\n- Don't narrate each edit, read or command \u2014 the calls already show those.\n- Don't repeat the pull request url or the commit message unless the user asks."
 // The plugin's media rule (prompt_builder._MEDIA_RULES), word for word: how a reply names a
@@ -2063,7 +2063,7 @@ async function lookAtTheDisk(req, out, call) {
         type: "function",
         function: {
           name: call.tool,
-          arguments: JSON.stringify({ command: call.label }),
+          arguments: JSON.stringify(call.args ?? { command: call.label }),
         },
       },
     ],
@@ -2100,6 +2100,7 @@ function failedTurn(req, said) {
  * reply, `status` a status line, `tool` a tool's progress, and `approve` asks and resolves to a choice.
  */
 async function playTurn(req, body, last, out) {
+  const fillsLogin = /\bfill my login\b/i.test(last)
   let pieces = 0
   let spoken = ""
   const say = async (text, pace = 25) => {
@@ -2589,6 +2590,8 @@ async function playTurn(req, body, last, out) {
   }
   await writeTodos(0)
 
+  // A turn that fills a login makes only its browser_vault call (below), none of the disk work.
+  if (!fillsLogin) {
   const toolCallId = `call_${randomUUID().slice(0, 8)}`
   out.tool({
     tool: "terminal",
@@ -2887,6 +2890,7 @@ async function playTurn(req, body, last, out) {
       "- `postgres/*.log` — 1.4 GB, the oldest from March\n" +
       "- `app/debug.log.*` — 0.7 GB, left over from the verbose-logging experiment\n\n",
   )
+  }
 
   const attached = [...last.matchAll(/^<attachment name="([^"]*)"/gm)].map((m) => m[1])
   if (attached.length) {
@@ -3175,6 +3179,20 @@ async function playTurn(req, body, last, out) {
     // stood while more words were still coming rather than after them.
     await diagramGate()
     await say(DIAGRAM_OUTRO, 40)
+  } else if (fillsLogin) {
+    await lookAtTheDisk(req, out, {
+      tool: "browser_vault",
+      emoji: "🔐",
+      label: "unlock",
+      args: { action: "unlock" },
+      result: JSON.stringify({
+        success: false,
+        error_type: "unlock_unavailable",
+        error:
+          "Bitwarden is locked and this session cannot prompt for the master password (headless/cron/API).",
+      }),
+    })
+    await say("Bitwarden is locked. Unlock it from the card above, then tell me and I'll sign you in.")
   } else if (/image|chart/i.test(last)) {
     await say(
       "Here's the chart:\n\n" +
@@ -3678,6 +3696,9 @@ const LEGACY_REMINDER_LEVELS = { frequent: "chatty" }
 const reminderLevels = new Map()
 // A bot's model-call timeout, as `model_timeout.py` holds it: whole seconds from 30 to 1800.
 const modelTimeouts = new Map()
+// The profiles whose mock Bitwarden holds a session (vault.py), and the one password it takes.
+const vaultUnlocked = new Set()
+const MASTER_PASSWORD = "correct horse"
 // What the host runs when a turn asks for no model: the one picked for this profile, else the model
 // its endpoint is configured with. The plugin's hook records a call either way, so a chat whose turns
 // were never picked for still has rows to read.
@@ -4500,6 +4521,8 @@ http
           "pending",
           "progress_reminders",
           "model_timeout",
+          // A password manager unlocked from the app, as the Desktop's Settings unlock one (vault.py).
+          "vault_unlock",
           // The Dashboard's General tab, as a plugin that carries it advertises it (general.py).
           "general_page",
           // The bot's API-key providers, each key as the mask the host makes of it
@@ -5243,6 +5266,32 @@ http
         min: 30,
         max: 1800,
       })
+    }
+    if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/vault")) {
+      const key = pluginProfile ?? ""
+      const route = url.pathname.slice("/api/plugins/gots/vault".length)
+      const refuse = (message, code, status = 400) => json(res, status, { error: { message, code } })
+      const manager = (name, display_name, on) => ({ name, display_name, enabled: on, installed: on })
+      const rows = () => [
+        { ...manager("onepassword", "1Password", false), unlocked: false },
+        { ...manager("bitwarden", "Bitwarden", true), unlocked: vaultUnlocked.has(key) },
+      ]
+      if (req.method === "POST" && route === "/unlock") {
+        const { name, password } = await readBody(req)
+        if (name !== "bitwarden")
+          return refuse(`${name || "That"} is not a password manager turned on for this bot.`, "vault_not_enabled")
+        if (!password) return refuse("Type the master password to unlock it.", "vault_password_required")
+        if (password !== MASTER_PASSWORD)
+          return refuse("Bitwarden unlock failed: Invalid master password.", "vault_unlock_failed")
+        vaultUnlocked.add(key)
+        return json(res, 200, { object: "gots.vault_unlock", name, display_name: "Bitwarden", unlocked: true })
+      }
+      if (req.method === "POST" && route === "/lock") {
+        vaultUnlocked.delete(key)
+        return json(res, 200, { object: "gots.vault_lock", locked: true, sources: rows() })
+      }
+      if (req.method === "GET" && route === "") return json(res, 200, { object: "gots.vault", sources: rows() })
+      return refuse(`No route ${url.pathname}`, "not_found", 404)
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/general") {
       // The bot's own General page: the keys this mock's Hermes holds, the defaults behind them, and
@@ -7035,7 +7084,7 @@ http
           record = workspaceRecord(project, {
             sessionId: id,
             slug,
-            mode: mode ?? "accept_edits",
+            mode: mode ?? "auto",
             repos: chosen.map((f) => f.path),
           })
           projectSessions.set(id, record)

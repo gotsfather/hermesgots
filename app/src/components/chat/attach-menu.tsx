@@ -14,7 +14,7 @@ import { PickGroup, PickRow } from "@/components/pick-row"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
 import { pickRoad } from "@/lib/attachment-caps"
-import type { SessionMode } from "@/lib/db"
+import { DEFAULT_MODE, shownMode, type SessionMode } from "@/lib/db"
 import type { PluginFeatureAnswer } from "@/lib/features"
 import { useRefusal } from "@/lib/use-refusal"
 import { cn } from "@/lib/utils"
@@ -86,7 +86,13 @@ export function AttachMenu({
     if (files.length) onAdd(files)
   }
 
+  // The mode this sheet shows, and the one a session on this bot opens in.
+  const displayMode = session ? shownMode(session.mode, session.autoAvailable) : undefined
+  const sessionDefault = session ? shownMode(DEFAULT_MODE, session.autoAvailable) : undefined
+
   const pickMode = (mode: SessionMode) => {
+    // Against the record's mode, not the one shown: on a bot that cannot run Auto, tapping the Accept
+    // edits the sheet displays is a real choice and the record should keep it.
     if (!session || mode === session.mode) return setOpen(false)
     setOpen(false)
     session.onMode(mode)
@@ -97,8 +103,7 @@ export function AttachMenu({
     point?.onArm()
   }
 
-  // The mode isn't on screen any more, so one that changes what the agent may do marks the button.
-  const flagged = session && session.mode !== "accept_edits"
+  const mark = displayMode && displayMode !== sessionDefault ? displayMode : undefined
 
   return (
     <>
@@ -111,18 +116,18 @@ export function AttachMenu({
         aria-label={
           point?.armed
             ? "Add context, pointing at the page"
-            : flagged
-              ? `Add context, mode: ${MODE_LABELS[session.mode]}`
+            : mark
+              ? `Add context, mode: ${MODE_LABELS[mark]}`
               : "Add context"
         }
         disabled={disabled}
         onClick={() => setOpen(true)}
       >
         <PlusIcon />
-        {flagged || point?.armed ? (
+        {mark || point?.armed ? (
           <span className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background">
-            {flagged ? (
-              <ModeIcon mode={session.mode} className="size-2.5!" />
+            {mark ? (
+              <ModeIcon mode={mark} className="size-2.5!" />
             ) : (
               <CrosshairIcon className="size-2.5!" />
             )}
@@ -159,7 +164,8 @@ export function AttachMenu({
       <Popup open={open} onOpenChange={setOpen} anchor={button}>
         <PopupContent toastAbove>
           <PopupHeader className="pb-2">
-            <PopupTitle>Add context</PopupTitle>
+            {/* This heading stands alone in its header, so it keeps the centre a menu's would move. */}
+            <PopupTitle className="justify-center text-center">Add context</PopupTitle>
           </PopupHeader>
           <Refusal hold={refusal} className="mx-4 mb-2 sm:mx-6" />
           <div
@@ -215,11 +221,11 @@ export function AttachMenu({
               </PickGroup>
             </section>
           )}
-          {session && (
+          {session && displayMode && (
             <section className="flex flex-col gap-2 px-4 pt-2 pb-24 sm:px-6 md:pb-2">
               <h3 className="px-1 text-sm text-muted-foreground">Mode</h3>
               <ModeOptions
-                mode={session.mode}
+                mode={displayMode}
                 autoAvailable={session.autoAvailable}
                 onPick={pickMode}
               />

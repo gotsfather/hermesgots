@@ -32,6 +32,7 @@ import {
 } from "@/lib/pane"
 import { setMenuOpener } from "@/lib/native"
 import { useSidebarCollapsed } from "@/lib/sidebar"
+import { MODE_REVEAL } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { onChatSwap, type HoldSlot } from "@/lib/chat-hold"
 import { PaneTransition } from "@/components/pane-transition"
@@ -270,7 +271,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
           {wide && (
             <aside
               className={cn(
-                `shrink-0 border-r bg-sidebar text-sidebar-foreground transition-[width] duration-300 ${EASE_CLASS} motion-reduce:transition-none`,
+                `shrink-0 border-r bg-sidebar text-sidebar-foreground transition-[width] ${MODE_REVEAL}`,
                 collapsed ? "w-20" : "w-72 lg:w-80",
               )}
             >

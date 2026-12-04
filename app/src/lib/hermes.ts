@@ -4,7 +4,7 @@ import { heardOf } from "@/lib/dictation-log"
 import { namedLevel, type CleanupLevel } from "@/lib/speech"
 import { readHeardBy, type HeardBy, type SpeechPatch } from "@/lib/speech"
 import { pluginRoot, serverRoot } from "@/lib/host-url"
-import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, VAULT_UNLOCK_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import type {
   ApprovalChoice,
   Attachment,
@@ -21,7 +21,7 @@ import type {
   Todo,
   TodoProgress,
 } from "@/lib/db"
-import { MAX_TODO_DEPTH } from "@/lib/db"
+import { MAX_TODO_DEPTH, sessionMode } from "@/lib/db"
 import type { Doc } from "@/lib/merge"
 import { pickFields } from "@/lib/model-pick"
 import type { ModelUsage } from "@/lib/pricing"
@@ -34,6 +34,7 @@ import { promptEntry } from "@/lib/run-prompt"
 import type { CronSchedule } from "@/lib/schedule"
 import type { NtfyState } from "@/lib/push-transport"
 import { readStt, type SttValue } from "@/lib/stt-settings"
+import { vaultSources } from "@/lib/vault-unlock"
 import { readGeneral } from "@/lib/general-settings"
 import { readLlmProviders, type LlmEndpointBody } from "@/lib/llm-providers"
 import { readFirmwareImage, type FirmwareImageProgress } from "@/lib/firmware-image"
@@ -1218,46 +1219,6 @@ export async function setDelegationModel(
   return pickOf((await response.json())?.delegation)
 }
 
-/** The levels a bot's reminders may be set to, `off` asking never. The counts behind each are the
- * host's, so a level it learns before this list does reads as Normal here. */
-export const REMINDER_LEVELS = ["off", "quiet", "normal", "chatty"] as const
-export type ReminderLevel = (typeof REMINDER_LEVELS)[number]
-
-/** The name a store written before the four names holds: the same ten calls as Chatty. */
-const LEGACY_LEVELS = new Map<string, ReminderLevel>([["frequent", "chatty"]])
-
-const isLevel = (value: unknown): value is ReminderLevel =>
-  typeof value === "string" && (REMINDER_LEVELS as readonly string[]).includes(value)
-
-/** The level a host's answer names: what it says, else an older host's name, else Normal. */
-const asLevel = (value: unknown): ReminderLevel =>
-  isLevel(value) ? value : (LEGACY_LEVELS.get(String(value)) ?? "normal")
-
-/** How often Gots asks this bot to say what it is doing (`progress.py`, ADR 0068), held per bot on
- * its host, which owns the counts behind the names. */
-export async function getReminderLevel(config: HermesConfig, signal?: AbortSignal) {
-  const response = await request(`${pluginRoot(config.baseUrl)}/reminders`, {
-    headers: headers(config),
-    signal,
-  })
-  return asLevel((await response.json())?.level)
-}
-
-/** Writes the bot's level, and answers the host's record as it now stands. */
-export async function setReminderLevel(
-  config: HermesConfig,
-  level: ReminderLevel,
-  signal?: AbortSignal,
-) {
-  const response = await request(`${pluginRoot(config.baseUrl)}/reminders`, {
-    method: "POST",
-    headers: headers(config),
-    body: JSON.stringify({ level }),
-    signal,
-  })
-  return asLevel((await response.json())?.level ?? level)
-}
-
 /**
  * The host's speech settings (`speech.py`): its speech model, the models a pick can be made from
  * with their size and the host's own measurement of each, the last pick that didn't load, and the
@@ -1551,6 +1512,29 @@ export async function setModelTimeout(config: HermesConfig, seconds: number, sig
     signal,
   })
   return timeoutSeconds(await response.json(), seconds)
+}
+
+/** The bot's password managers, as the Desktop's Settings list them (`plugin/vault.py`). */
+export async function getVaultSources(config: HermesConfig, signal?: AbortSignal) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/vault`, {
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
+  })
+  return vaultSources(await response.json())
+}
+
+/**
+ * Unlocks one of the bot's password managers with the master password the user typed. It travels on
+ * this one request to the bot's own plugin, which hands it to the manager's CLI: it is never a
+ * message, and nothing here keeps it. A refusal carries its word (`vault_unlock_failed`, …).
+ */
+export async function unlockVault(config: HermesConfig, name: string, password: string) {
+  await request(`${pluginRoot(config.baseUrl)}/vault/unlock`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ name, password }),
+    signal: AbortSignal.timeout(VAULT_UNLOCK_MS),
+  })
 }
 
 export async function checkHealth(config: HermesConfig, signal?: AbortSignal) {
@@ -4082,8 +4066,6 @@ export interface SessionWorkspace {
   blocked: string | null
 }
 
-const MODES = new Set<string>(["accept_edits", "auto", "plan"])
-
 function parseWorkspace(raw: unknown, sessionId: string): SessionWorkspace | null {
   const body = raw as {
     workspace?: Record<string, unknown>
@@ -4096,8 +4078,7 @@ function parseWorkspace(raw: unknown, sessionId: string): SessionWorkspace | nul
   // parent walk, or a stale copy. This session would show its pending plan and approve its file.
   if (typeof record.session_id === "string" && record.session_id && record.session_id !== sessionId)
     return null
-  const mode =
-    typeof record.mode === "string" && MODES.has(record.mode) ? record.mode : "accept_edits"
+  const mode = sessionMode(record.mode)
   const repos = Array.isArray(record.repos) ? record.repos : []
   return {
     projectId: String(record.project_id ?? ""),
@@ -4108,7 +4089,7 @@ function parseWorkspace(raw: unknown, sessionId: string): SessionWorkspace | nul
         name: r.name as string,
         branch: typeof r.branch === "string" ? r.branch : (record.branch as string),
       })),
-    mode: mode as SessionMode,
+    mode,
     planPending: Boolean(record.plan_pending),
     planFile: typeof record.plan_file === "string" && record.plan_file ? record.plan_file : null,
     instructions: typeof body?.instructions === "string" ? body.instructions : "",

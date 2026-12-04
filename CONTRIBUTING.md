@@ -17,7 +17,7 @@ The web application lives in `app/`.
 ```bash
 cd app
 pnpm install
-pnpm mock      # Fake Hermes API on http://localhost:8642 (say "clean up" to trigger an approval)
+pnpm mock      # Fake Hermes API on http://localhost:8642 (say "clean up" to watch a turn run)
 pnpm dev       # Start Vite dev server on http://localhost:5173
 ```
 
@@ -149,6 +149,17 @@ pnpm exec cap open android   # Opens in Android Studio
 # Or build debug APK directly via Gradle:
 cd android && ./gradlew assembleDebug
 ```
+
+---
+
+## Deploy configuration
+
+The deploy workflows read names the repository sets and never a constant in the code, so a change
+that adds one has to add it to the list in
+[docs/self-hosting.md](docs/self-hosting.md#5-the-secrets-and-variables-ci-reads) in the same pull
+request: what reads it, and what an unset one costs. Two of them are baked into the app's build
+(`VITE_SHARE_URL` from `SHARE_URL`, `VITE_SHARE_CANDIDATE_URL` from `SHARE_CANDIDATE_URL`), so a
+change to one takes effect on the next build rather than the next request.
 
 ---
 

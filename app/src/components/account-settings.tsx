@@ -43,6 +43,7 @@ import {
 } from "@/lib/sync"
 import { failed, type AttemptFailure } from "@/lib/refusal"
 import { useRefusal } from "@/lib/use-refusal"
+import { cn } from "@/lib/utils"
 import { supportsPasskeys } from "@/lib/vault"
 
 /** What this screen says for a passkey the reader cancelled: the browser's own words say nothing. */
@@ -221,7 +222,7 @@ export function AccountSettings() {
 }
 
 /** Unlocks sync on this device with a passkey or the recovery code. */
-export function UnlockSync() {
+export function UnlockSync({ wide = false }: { wide?: boolean }) {
   const sync = useSyncState()
   const [busy, setBusy] = useState(false)
   const [code, setCode] = useState("")
@@ -242,7 +243,11 @@ export function UnlockSync() {
     <>
       <Refusal hold={refusal} />
       {sync.passkeys && supportsPasskeys() && (
-        <Button className="self-start" disabled={busy} onClick={() => run(unlockSyncWithPasskey)}>
+        <Button
+          className={cn("self-start", wide && "w-full")}
+          disabled={busy}
+          onClick={() => run(unlockSyncWithPasskey)}
+        >
           <FingerprintIcon data-icon="inline-start" />
           Unlock with passkey
         </Button>
@@ -273,8 +278,8 @@ export function UnlockSync() {
         </Field>
         <Button
           type="submit"
-          variant="outline"
-          className="self-start"
+          variant={wide ? "default" : "outline"}
+          className={cn("h-11", wide ? "w-full" : "self-start")}
           disabled={busy || !code.trim()}
         >
           Unlock

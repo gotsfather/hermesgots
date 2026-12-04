@@ -20,7 +20,7 @@ The site and the sync server are the same Netlify deploy: `netlify.toml` at the 
 1. In Netlify, **Add new site → Import an existing project**, pick your fork. The build settings come from `netlify.toml`; leave them alone.
 2. Let the site deploy once. Note its address — everything below uses it.
 
-> **Two ways to deploy.** This is how a fork works with nothing set up. The upstream project instead builds in GitHub Actions and publishes by hand (`.github/workflows/deploy.yml`), with Netlify's own Git builds switched off for its site; that path needs `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` as repository secrets. Sharing a mission needs the `SHARE_URL` variable, the share page's own address: the app gates build that page, and it doesn't build without it. Staging the share page beside a merge's candidate adds three more: the `NETLIFY_SHARE_SITE_ID` secret names the share page's own site, and the `MEMENTO_CANDIDATE_URL` and `SHARE_CANDIDATE_URL` variables name the app's candidate and that staging page — with either variable unset, a merge stages no share page. Either is fine — pick one and keep it.
+> **Two ways to deploy.** This is how a fork works with nothing set up. The upstream project instead builds in GitHub Actions and publishes by hand (`.github/workflows/deploy.yml`), with Netlify's own Git builds switched off for its site; that path needs `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` as repository secrets. Sharing a mission needs the `SHARE_URL` variable, the share page's own address: the app gates build that page, and it doesn't build without it. Staging the share page beside a merge's candidate adds three more: the `NETLIFY_SHARE_SITE_ID` secret names the share page's own site, and the `MEMENTO_CANDIDATE_URL` and `SHARE_CANDIDATE_URL` variables name the app's candidate and that staging page — with either variable unset, a merge stages no share page. Either is fine — pick one and keep it. [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads) lists every name the workflows take, and what an unset one costs.
 
 ### Turn on Identity
 
@@ -134,19 +134,7 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
 
 ### Building it in CI instead
 
-`.github/workflows/android-release.yml` builds a signed APK for a dated tag (`v2026.09.17`), and `.github/workflows/android.yml` builds one per push to main for the Firebase tester group. Neither needs Firebase: a fork that sets no `FIREBASE_*` name still builds both APKs, publishes the release page and keeps the artifact, and the distribution to testers quietly reaches nobody. To use them in your fork, set these repository secrets and variables:
-
-| Name | Kind | For |
-| --- | --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | secret | your keystore, base64-encoded |
-| `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | secrets | that keystore |
-| `FIREBASE_GOOGLE_SERVICES` | secret | `google-services.json`, as JSON or base64 — without it the APK builds and has no Android push |
-| `FIREBASE_SERVICE_ACCOUNT` | secret | the same service account as on Netlify, for App Distribution |
-| `MEMENTO_SITE_URL` | variable | your site's address, passed to the build as `VITE_SITE_URL` (the name predates Gots; it is still what the workflows read) |
-| `FIREBASE_APP_ID`, `FIREBASE_TESTER_GROUPS` | variables | which Firebase app both channels distribute to — a fork that sets this instead of the optional `google-services` secret still distributes — and which group a merge's build reaches (default `testers`, filled in by `android.yml`'s own `env:`) |
-| `FIREBASE_RELEASE_TESTER_GROUPS` | variable | the testers group a release tag's signed APK reaches; the group must already exist in the Firebase project, since CI never creates one, and unset it means a release reaches no testers — the step still runs, and the distribution script says so and exits 0 |
-| `SHARE_URL` | variable | your share page's address — the app links shared missions to it and the share page's build names its pictures by it; the page doesn't build without it |
-| `SENTRY_DSN` | variable | optional, crash reports |
+`.github/workflows/android-release.yml` builds a signed APK for a dated tag (`v2026.09.17`), and `.github/workflows/android.yml` builds one per push to main for the Firebase tester group. Neither needs Firebase: a fork that sets no `FIREBASE_*` name still builds both APKs, publishes the release page and keeps the artifact, and the distribution to testers quietly reaches nobody. To use them in your fork, set the keystore and Firebase secrets they read — every name the workflows take, with what an unset one costs, is one list in [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads).
 
 ## 4. Push notifications
 
@@ -157,6 +145,47 @@ There are two transports, and the app can use either.
 
 A PWA on a desktop or an Android phone can also subscribe to browser push, which needs no Firebase at all.
 
+## 5. The secrets and variables CI reads
+
+Nothing in the code names a deployment: an address is a repository variable or it is absent, and the
+workflows read these names and nothing else, so a fork that runs them has to set them under
+**Settings → Secrets and variables → Actions**. Sharing is the one piece with no default at all: the
+app links a shared mission to a share site, the share page's build refuses to run without one, and a
+build given no address of its own says so rather than guessing.
+
+Two of these are **baked into the app's build** (`VITE_SHARE_URL` and `VITE_SHARE_CANDIDATE_URL`, read
+from `SHARE_URL` and `SHARE_CANDIDATE_URL`): editing the variable changes the next build, never a
+deploy already serving. That is the one thing about this list worth remembering, because the failure
+looks like a code bug — a candidate deploy with no `SHARE_CANDIDATE_URL` refuses to share with
+*"This build of Gots has no share site to make a link on."*
+
+| Name | Kind | Read by | What it is, and what an unset one costs |
+| --- | --- | --- | --- |
+| `NETLIFY_AUTH_TOKEN` | secret | every deploy job | the Netlify CLI's token. Unset, no run deploys anything. |
+| `NETLIFY_SITE_ID` | secret | `deploy.yml` | the app site's own id: a merge's `candidate` and a promotion both deploy there. Unset, the app isn't deployed. |
+| `NETLIFY_SHARE_SITE_ID` | secret | `deploy.yml` | the share page's own site. Unset, no run can publish or stage that page, so a new link opens nowhere. |
+| `NETLIFY_WEBSITE_SITE_ID` | secret | `deploy-website.yml` | the website's own site. Unset, the website isn't deployed; the app is unaffected. |
+| `MEMENTO_SITE_URL` | variable | `tests.yml`, `deploy.yml`, `android-release.yml` | production's app address. The share page proxies `/api/share` to it and a release APK points at it. Unset, the app gates fail: the share page's build needs it. |
+| `MEMENTO_CANDIDATE_URL` | variable | `deploy.yml`, `android.yml` | the app's `candidate` alias, `https://candidate--<app site>.netlify.app`. The staging share page proxies to it and a merge's test APK signs in through it. Unset, a merge stages no share page — the run stays green and says what it skipped. |
+| `SHARE_URL` | variable | `tests.yml`, `deploy.yml` | production's share address, baked into the app as `VITE_SHARE_URL`. Unset, the app gates fail and production has no page to link to. |
+| `SHARE_CANDIDATE_URL` | variable | `tests.yml`, `deploy.yml` | the share page's `candidate` alias, `https://candidate--<share site>.netlify.app`, baked in as `VITE_SHARE_CANDIDATE_URL`. Unset, a candidate deploy stages no page and makes no links: sharing there says *"This build of Gots has no share site to make a link on."* |
+| `PUBLIC_COMMUNITY_URL` | variable | `tests.yml`, `deploy-website.yml` | the app deployment's base URL, which the website's leaderboard reads. Unset, the leaderboard ships its marked sample data. |
+| `SENTRY_DSN` | variable | the app gates, both Android workflows | crash reports' DSN, as `VITE_SENTRY_DSN`. Unset, nothing is reported. |
+| `SENTRY_AUTH_TOKEN` | secret | the app gates | uploads source maps for a stack trace, then drops them from `dist`. Unset, the build is what it was before Sentry. |
+| `FIREBASE_GOOGLE_SERVICES` | secret | both Android workflows | `google-services.json`, as JSON or base64. Unset, the APK builds without Android push. |
+| `FIREBASE_SERVICE_ACCOUNT` | secret | both Android workflows | the same service account as on Netlify (§1), for App Distribution. Unset, nothing is distributed. |
+| `FIREBASE_APP_ID` | variable | both Android workflows | the Firebase app both channels distribute to. |
+| `FIREBASE_TESTER_GROUPS` | variable | `android.yml` | the group a merge's build reaches; defaults to `testers`. |
+| `FIREBASE_RELEASE_TESTER_GROUPS` | variable | `android-release.yml` | the group a release tag's APK reaches. Unset, a release reaches no testers — the step still runs and says so. |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | secrets | both Android workflows | the keystore a release is signed with. Unset, the APK comes out unsigned. |
+
+`GITHUB_TOKEN` in a workflow is the run's own token, not a secret to add; the one the community
+function wants is a Netlify environment variable (§1). `BENCHLM_DATA_KEY` (`benchlm-match.yml`)
+belongs to the benchmark, not to a deployment.
+
+A fork that only lets Netlify build from Git — the default path in §1 — needs none of this, and gets
+no sharing: there is no share page to link to.
+
 ## Checklist
 
 - [ ] Site deployed, and its address noted.
@@ -166,6 +195,7 @@ A PWA on a desktop or an Android phone can also subscribe to browser push, which
 - [ ] `API_SERVER_ENABLED`, `API_SERVER_KEY` and `API_SERVER_CORS_ORIGINS` in the profile's `.env`, with the gateway restarted after.
 - [ ] `hermes gots link … --site https://your-site` succeeded and the bot shows in the app.
 - [ ] Android build has `VITE_SITE_URL` pointing at the same address.
+- [ ] If you build in CI: the secrets and variables it reads are set — [the list](#5-the-secrets-and-variables-ci-reads) says which, and what an unset one costs.
 
 ## When it doesn't work
 
@@ -177,3 +207,4 @@ A PWA on a desktop or an Android phone can also subscribe to browser push, which
 | Function answers 401 | The session expired, or the Android build's `VITE_SITE_URL` names a different site than the one you're signed in to. |
 | Nothing arrives on Android, web push works | `google-services.json` wasn't in the APK's build, or `FIREBASE_SERVICE_ACCOUNT` is unset, or the FCM registration hasn't happened yet (it happens at app start). |
 | An APK won't install over the last one | The build already on the phone is newer — its minute is later — or this APK was built outside a workflow with no code at all, so it carries Gradle's default of 1 and installs over nothing already there. |
+| Sharing says *"This build of Gots has no share site to make a link on."* | That build was made without a share address: a candidate deploy links to its own staging page (`SHARE_CANDIDATE_URL`), never production's, and production's is `SHARE_URL`. The address is baked into the build, so set the variable and let the next deploy to `main` rebuild — editing it alone changes nothing already served. |

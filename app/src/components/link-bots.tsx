@@ -90,12 +90,11 @@ export function LinkBots({ onReachable }: { onReachable?: (reachable: boolean) =
   return (
     <div className="flex flex-col gap-5">
       <div className="space-y-2 text-sm">
-        <p>Run these on your Hermes host:</p>
         {code ? (
           <CopyBlock label="Copy link commands" text={linkCommands(code.code)} />
         ) : error ? (
           <div className="flex items-center gap-2 rounded-2xl bg-muted p-3">
-            <p className="flex-1 text-destructive" role="alert">
+            <p className="flex-1 text-center text-destructive" role="alert">
               {error}
             </p>
             <Button

@@ -1300,11 +1300,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
             })}
             session={
               session && {
-                // Without the plugin nothing answers for Auto, so the session runs as Accept edits.
-                mode:
-                  session.mode === "auto" && !tracked
-                    ? "accept_edits"
-                    : (session.mode ?? "accept_edits"),
+                mode: session.mode,
                 autoAvailable: tracked,
                 onMode: (mode) => {
                   // The sheet closes as the mode is picked, so the words land on the chat's notice.

@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from . import approvals, chats, events, push
-from .store import connect
+from .store import DEFAULT_MODE, connect
 
 logger = logging.getLogger(__name__)
 
@@ -468,8 +468,12 @@ def ensure(
     start with. Doesn't register the cwd."""
     if not isinstance(project_id, (str, int)) or isinstance(project_id, bool) or not str(project_id).strip():
         raise ValueError("project_id is required.")
-    if mode is not None and LEGACY_MODES.get(mode, mode) not in MODES:
-        raise ValueError("mode must be accept_edits, auto or plan.")
+    if mode is not None:
+        # A start may still name the mode older builds sent; the row keeps the mode it reads as.
+        if isinstance(mode, str):
+            mode = LEGACY_MODES.get(mode, mode)
+        if mode not in MODES:
+            raise ValueError("mode must be accept_edits, auto or plan.")
     if task is not None and not isinstance(task, str):
         raise ValueError("task must be a string.")
     chosen: Optional[List[str]] = None
@@ -530,12 +534,15 @@ def ensure(
             continue
         tree = _create_worktree(root, name, auth)
         trees.append({"name": _repo_name(root), "repo_root": root, **tree})
+    # The start's mode, else the record's own, else the default. A mode the record already holds is
+    # kept as it is: one nothing can read must never be rewritten into the mode that grants autonomy.
+    held = mode if mode is not None else (record or {}).get("mode")
     return _upsert(
         path,
         session_id,
         project_id,
         trees,
-        mode or (record or {}).get("mode") or MODES[0],
+        held if held is not None else DEFAULT_MODE,
         files_dir(project, trees[0]["branch"]),
     )
 
@@ -669,7 +676,8 @@ def stamp(db: Any, record: Dict[str, Any]) -> bool:
 
 def set_mode(path: Path, session_id: str, mode: Any) -> Optional[Dict[str, Any]]:
     """Sets the mode and clears a pending plan, which the app does to dismiss it everywhere."""
-    mode = LEGACY_MODES.get(mode, mode)
+    if isinstance(mode, str):
+        mode = LEGACY_MODES.get(mode, mode)
     if mode not in MODES:
         raise ValueError("mode must be accept_edits, auto or plan.")
     record = read(path, session_id)

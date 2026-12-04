@@ -243,7 +243,7 @@ test("the first send makes the session in the chosen repositories", async () => 
       ["/hermes/projects/app", "/hermes/projects/site"],
       "in the folders still chosen, by path",
     )
-    assert.equal(row.mode, "accept_edits", "with the mode the screen held")
+    assert.equal(row.mode, "auto", "with the mode the screen held")
     await until(async () => path().startsWith("/c/"), "the session's own screen")
     assert.equal(path(), `/c/${row.id}`, "the address of the session just made")
     assert.equal(find("[data-handed]")?.textContent, "Fix the flaky test", "handed its first turn")
