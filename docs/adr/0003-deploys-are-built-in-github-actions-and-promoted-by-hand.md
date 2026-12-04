@@ -9,8 +9,10 @@ when someone runs that workflow by hand on `main` with `promote` on — for a pu
 or by cutting a release, which publishes what moved (ADR 0004): the same gate, and then a
 production deploy of the same build. What is deployed either way is the `app/dist` the Tests app job
 built and uploaded as an artifact, downloaded again in the deploying job rather than rebuilt, so what
-ships is what was tested; the job still checks out and installs the app's dependencies because the
-functions are bundled from source at deploy time.
+ships is what was tested — a rule `.github/scripts/workflow-deploys.test.mjs` holds every deploy in a
+workflow to, because the CLI runs the resolved netlify.toml build command first unless it is told not
+to; the job still checks out and installs the app's dependencies because the functions are bundled
+from source at deploy time.
 
 The merge-time deploy is a branch deploy and not `--prod` because of how a credit-based Netlify plan
 charges: a production deploy costs 15 credits, while branch deploys and Deploy Previews cost none. A
