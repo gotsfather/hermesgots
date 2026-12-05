@@ -1,3 +1,12 @@
+/**
+ * A reply's thinking, as the thread and its work row draw it (ADR 0202): the thread draws one row of
+ * work — the calls the reply ran, and the thinking that fell among them — and every thought reads
+ * inside that row's list, in the order it came, led by a brain mark and cut at two lines with a
+ * control that opens the whole of it. The thread itself draws no row of thinking.
+ *
+ * What the row says of itself is `workTimeline`'s and `thoughtSpan`'s in `thinking.ts`; what the
+ * footer says is `statusLineOf`'s. This file reads what a reader sees.
+ */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { db, type Message, type Settings, type ToolEvent } from "@/lib/db"
@@ -11,18 +20,14 @@ import {
   find,
   findAll,
   json,
-  lineLabel,
   missing,
   mount,
-  onlyThinkingLine,
-  resized,
+  onlyWorkRow,
   saysThinking,
   seedChat,
   settle,
-  shutSheet,
-  spyScrollIntoView,
-  thinkingLines,
   withReducedMotion,
+  workRows,
 } from "./component-kit.tsx"
 
 /** A bot with no key keeps the current screen, the one whose thread is this device's own rows —
@@ -48,10 +53,7 @@ const MARKDOWN = [
 
 const run = (text: string, extra: Partial<ReasoningRun> = {}): ReasoningRun => ({ text, ...extra })
 
-/**
- * A working-out no screen holds: the fixture repeated, with a last line of its own to look for. A
- * sheet draws all of it, down to that line.
- */
+/** A working-out long enough to be cut at two lines, with a last line of its own to look for. */
 const LONG = [...Array.from({ length: 6 }, () => MARKDOWN), "The scan is cheap in the end."].join(
   "\n\n",
 )
@@ -107,29 +109,20 @@ async function screen(
   await mount(chatScreen(id), body)
 }
 
-/** The footer's working line: what the turn is doing, said under the reply. It never thinks. */
+/** The footer's working line: what the turn is doing, said under the reply. */
 const workingLine = () => find("[data-slot=status-line]")
 
 const statusWords = () => find("[data-slot=status-words]")?.textContent ?? ""
 const statusLoader = () => workingLine()?.querySelector('[data-slot="spinner"]')
 
-/** The open sheet's body: a row's words are on the page only while its sheet is open. */
-const sheet = () => find("[data-slot=thinking-body]")
+/** Every thought the open row's list draws, in the order it stands. */
+const thoughts = () => findAll("[data-slot=thought]")
 
-const sheetText = () => sheet()?.textContent ?? ""
-
-/** The sheet's own scroll box, where a live run's newest words land. */
-const sheetScroll = () => {
-  const found = find("[data-slot=thinking-sheet]")
-  assert.ok(found, "the sheet has a scroll box")
-  return found
-}
-
-/** A tap, and the words the sheet opened over it. */
-async function read(row: Element) {
-  await click(row)
-  return sheetText()
-}
+/** The words of the thoughts the open list holds, in one string. */
+const listBody = () =>
+  findAll("[data-slot=thought-item]")
+    .map((one) => one.textContent ?? "")
+    .join(" ")
 
 /** Whether the row is at work: its own words pulse rather than a sign leading them (ADR 0092). */
 const pulses = (line: Element) => line.hasAttribute("data-working")
@@ -138,7 +131,7 @@ const screenText = () => document.body.textContent ?? ""
 
 const item = (line: Element) => {
   const found = line.closest("[data-slot=message-scroller-item]")
-  assert.ok(found, "the line belongs to the reply's turn")
+  assert.ok(found, "the row belongs to the reply's turn")
   return found
 }
 
@@ -150,10 +143,13 @@ const leafWith = (root: Element, needle: string) =>
 const follows = (first: Element, second: Element) =>
   Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-/** The one row the reply's tool calls are drawn as (calls that ran back to back are one group). */
+/** The words a work row says of itself, never the ruler it measures them with. */
+const rowWords = (row: Element) => row.querySelector("[data-slot=work-label]")?.textContent ?? ""
+
+/** The one row the reply's work is drawn as. */
 const toolRow = (root: Element) => {
   const found = root.querySelector("[data-slot=tool-group]")
-  assert.ok(found, "the call was drawn")
+  assert.ok(found, "the row was drawn")
   return found
 }
 
@@ -162,51 +158,37 @@ async function stream(id: string) {
   await settle()
 }
 
-/** The size a browser would report for a box; a DOM without layout has none to report. */
-function sized(element: Element, size: { client: number; scroll: number }) {
-  Object.defineProperty(element, "clientHeight", { value: size.client, configurable: true })
-  Object.defineProperty(element, "scrollHeight", { value: size.scroll, configurable: true })
-}
-
 const WRITING = new RegExp(`(${BUSY_WORDS.writing.join("|")})…`)
 const WRITING_WHOLE = new RegExp(`^(${BUSY_WORDS.writing.join("|")})…$`)
 /** The rotating words the line wears, as against the row's own literal one. */
 const ROTATING_THINKING = new RegExp(`(${BUSY_WORDS.thinking.join("|")})…`)
 const ROTATING_WHOLE = new RegExp(`^(${BUSY_WORDS.thinking.join("|")})…$`)
 
-test("a working row says its own word and pulses it, muted, and the footer never says it too", async () => {
+test("a reply's thinking reads in its row's list, and the thread draws no row of it", async () => {
   host()
   const id = "streaming"
   await screen(undefined, turn({ id, reasoningRuns: [run(REASONING)] }), async () => {
     await stream(id)
-    const line = onlyThinkingLine()
+    const row = onlyWorkRow()
     assert.equal(
-      lineLabel(line),
+      rowWords(row),
       THINKING_WORD,
       "the row owns its word: its own, in sentence case, not the pool's",
     )
-    assert.equal(line.querySelector("[data-slot=spinner]"), null, "no sign ahead of the words")
-    assert.ok(pulses(line), "the row is at work, and its own words are what pulse")
-    assert.match(
-      line.className,
-      /(^|\s)text-muted-foreground(\s|$)/,
-      "in the row's own muted colour",
-    )
-    assert.doesNotMatch(
-      line.className,
-      /(^|\s)text-primary(\s|$)/,
-      "never the accent, which is kept for what a press does",
-    )
-    assert.equal(line.getAttribute("aria-label"), "Thinking…", "named plainly for assistive tech")
-    assert.equal(expanded(line), "false", "its sheet starts shut")
+    assert.equal(row.querySelector("[data-slot=spinner]"), null, "no sign ahead of the words")
+    assert.ok(pulses(row), "the row is at work, and its own words are what pulse")
+    assert.match(row.className, /(^|\s)text-muted-foreground(\s|$)/, "in the row's own muted colour")
+    assert.equal(row.getAttribute("aria-expanded"), "false", "its list starts shut")
+    assert.equal(row.getAttribute("aria-haspopup"), "dialog", "and says it opens a sheet")
     assert.ok(
-      missing("[data-slot=thinking-body]"),
+      missing("[data-slot=thought-item]"),
       "with nothing of the run on the page until it is asked for",
     )
     assert.ok(
       missing("[data-slot=status-line]"),
       "the footer says nothing: the row is the one place the turn's thinking is named",
     )
+    assert.ok(missing("[data-slot=thinking-line]"), "and no row of thinking stands in the thread")
   })
 })
 
@@ -215,13 +197,13 @@ test("a reply that never thinks draws no row, and the line says it is thinking i
   const id = "no-reasoning"
   await screen(undefined, turn({ id }), async () => {
     await stream(id)
-    assert.equal(thinkingLines().length, 0, "no word of thinking has arrived, so no row is drawn")
+    assert.equal(workRows().length, 0, "no word of thinking has arrived, so no row is drawn")
     const line = workingLine()
     assert.ok(line, "and the footer's line says the turn is working from its first moment")
     assert.match(
       statusWords(),
       ROTATING_WHOLE,
-      "in the thinking word the line wears until a thought row arrives, standing whole",
+      "in the thinking word the line wears until a row of thinking arrives, standing whole",
     )
     assert.ok(statusLoader(), "beside a loader")
     assert.match(
@@ -232,14 +214,14 @@ test("a reply that never thinks draws no row, and the line says it is thinking i
 
     await db.messages.put({ ...(await db.messages.get(id))!, content: ANSWER })
     await settle()
-    assert.equal(thinkingLines().length, 0, "the model never thought, so no row appears")
+    assert.equal(workRows().length, 0, "the model never thought, so no row appears")
     assert.match(screenText(), WRITING, "and the line goes on saying what the reply is doing")
     const footer = document.querySelector('[data-slot="status-line"]')
     assert.ok(footer?.classList.contains("min-h-[29px]"), "on the work rows' own height")
   })
 })
 
-test("behind a finished call, a reply that never thought draws no row either", async () => {
+test("behind a finished call, a reply that never thought draws no thought in its row", async () => {
   host()
   const id = "quiet-after-call"
   const TEXT = "I read the parser first."
@@ -252,179 +234,67 @@ test("behind a finished call, a reply that never thought draws no row either", a
     }),
     async () => {
       await stream(id)
+      const row = toolRow(document.body)
       assert.equal(
-        thinkingLines().length,
-        0,
-        "the model is quiet behind its last call, and no empty row stands below it",
+        row.querySelector("[data-slot=thought-span]"),
+        null,
+        "a row that thought nothing says nothing of thinking",
       )
-      assert.match(
-        statusWords(),
-        ROTATING_THINKING,
-        "the line wears its rotating thinking word, so the turn never goes unsaid",
-      )
-      assert.ok(statusLoader(), "beside the line's own loader")
-
-      await db.messages.put({
-        ...(await db.messages.get(id))!,
-        content: `${TEXT} Then its blocks.`,
-      })
-      await settle()
-      assert.equal(thinkingLines().length, 0, "the answer moving on draws no row")
+      await click(row)
+      assert.equal(thoughts().length, 0, "and its list holds no thought at all")
+      assert.ok(workingLine(), "the line goes on naming what the reply is doing")
+      assert.match(statusWords(), ROTATING_THINKING, "with nothing above it saying thinking")
     },
   )
 })
 
-test("while a call runs, nothing empty stands in the thinking row's place", async () => {
-  host()
-  const id = "no-reserve"
-  const TEXT = "I read the parser first."
-  await screen(
-    undefined,
-    turn({
-      id,
-      content: TEXT,
-      tools: [{ ...call("call-1"), contentOffset: TEXT.length }],
-    }),
-    async () => {
-      await stream(id)
-      assert.equal(thinkingLines().length, 0, "a reply that never thought draws no row at all")
-
-      await db.messages.put({
-        ...(await db.messages.get(id))!,
-        tools: [
-          { ...call("call-1"), contentOffset: TEXT.length },
-          { ...call("call-2"), status: "running", contentOffset: TEXT.length },
-        ],
-      })
-      await settle()
-      assert.equal(thinkingLines().length, 0, "the call that runs speaks for the turn")
-      assert.equal(
-        findAll('[aria-hidden="true"].min-h-\\[29px\\]').length,
-        0,
-        "and no hidden row holds a place for a row that is never drawn",
-      )
-    },
-  )
-})
-
-test("a tap opens the whole working-out in a sheet, which never closes itself", async () => {
+test("a tap opens the whole working-out in the row's list, which never closes itself", async () => {
   host()
   const id = "sheet"
   await screen(undefined, turn({ id, reasoningRuns: [run(REASONING)] }), async () => {
     await stream(id)
-    const opened = await read(onlyThinkingLine())
-    assert.equal(expanded(onlyThinkingLine()), "true", "a tap opens the row's sheet")
-    assert.match(opened, /then its blocks/, "the run's words read in it")
+    await click(onlyWorkRow())
+    assert.equal(expanded(onlyWorkRow()), "true", "a tap opens the row's list")
+    assert.match(listBody(), /then its blocks/, "the run's words read in it")
     assert.ok(
-      !item(onlyThinkingLine()).contains(sheet()),
-      "the words open in the sheet, not in the thread under the row",
+      !item(onlyWorkRow()).contains(find('[data-slot="thought-item"]')),
+      "the words read in the sheet, not in the thread under the row",
     )
 
-    // The answer begins: the label under the sheet is what changes, and the sheet stays put.
+    // The answer begins: the row's label is what changes, and the sheet stays put.
     await db.messages.put({ ...(await db.messages.get(id))!, content: ANSWER })
     await settle()
-    assert.equal(lineLabel(onlyThinkingLine()), "Thought it through", "the thinking has ended")
-    assert.equal(expanded(onlyThinkingLine()), "true", "and the sheet the reader opened stays open")
-    assert.match(sheetText(), /then its blocks/, "still holding the run's words")
+    assert.equal(rowWords(onlyWorkRow()), "Thought it through", "the thinking has ended")
+    assert.equal(expanded(onlyWorkRow()), "true", "and the sheet the reader opened stays open")
+    assert.match(listBody(), /then its blocks/, "still holding the run's words")
 
     await db.messages.put({ ...(await db.messages.get(id))!, status: "stopped" })
     await settle()
-    assert.equal(expanded(onlyThinkingLine()), "true", "the turn ending closes nothing either")
-
-    await shutSheet(sheet)
-    assert.equal(expanded(onlyThinkingLine()), "false", "the reader closes it, their own way")
-    assert.ok(missing("[data-slot=thinking-body]"), "and the words leave the page with it")
+    assert.equal(expanded(onlyWorkRow()), "true", "the turn ending closes nothing either")
   })
 })
 
-test("an answered row's sheet opens at the top, a live one lands on its newest words", async () => {
-  host()
-  const spy = spyScrollIntoView()
-  try {
-    // A run already written reads from the start: opening lands nothing anywhere.
-    await screen(
-      undefined,
-      turn({ id: "quiet-open", reasoningRuns: [run(REASONING)], content: ANSWER }),
-      async () => {
-        assert.match(await read(onlyThinkingLine()), /then its blocks/, "the words are all there")
-        assert.equal(spy.into.length, 0, "a finished run's sheet opens at its top")
-        await shutSheet(sheet)
-      },
-    )
-
-    // A run still thinking lands on its newest words, and follows them until the reader scrolls up.
-    const id = "following"
-    await screen(undefined, turn({ id, reasoningRuns: [run(REASONING)] }), async () => {
-      await stream(id)
-      spy.into.length = 0
-      await click(onlyThinkingLine())
-      assert.equal(spy.into.at(-1)?.block, "end", "opening puts the run's end in view")
-      assert.equal(spy.into.at(-1)?.behavior, "smooth", "gliding there, as a sheet's own moves do")
-
-      // The sheet has less room than its words need, so the growth has somewhere to go.
-      sized(sheetScroll(), { client: 400, scroll: 1_200 })
-      spy.into.length = 0
-      await db.messages.put({
-        ...(await db.messages.get(id))!,
-        reasoningRuns: [run(`${REASONING} Then the blocks.`)],
-      })
-      await settle()
-      await resized("[data-slot=thinking-body]")
-      assert.equal(spy.into.length, 0, "the report an observer gets at once is not growth")
-      await resized("[data-slot=thinking-body]")
-      assert.ok(spy.into.length > 0, "growth keeps the end of the sheet in view")
-
-      sheetScroll().dispatchEvent(new window.WheelEvent("wheel", { deltaY: -120, bubbles: true }))
-      spy.into.length = 0
-      await db.messages.put({
-        ...(await db.messages.get(id))!,
-        reasoningRuns: [run(`${REASONING} Then the blocks. Its scan is cheap.`)],
-      })
-      await settle()
-      await resized("[data-slot=thinking-body]")
-      await resized("[data-slot=thinking-body]")
-      assert.equal(spy.into.length, 0, "a scroll up inside the sheet stops the follow, for good")
-    })
-
-    await withReducedMotion(async () => {
-      await screen(
-        undefined,
-        turn({ id: "no-motion", reasoningRuns: [run(REASONING)] }),
-        async () => {
-          await stream("no-motion")
-          spy.into.length = 0
-          await click(onlyThinkingLine())
-          assert.equal(spy.into.at(-1)?.block, "end", "still the run's end")
-          assert.equal(spy.into.at(-1)?.behavior, "auto", "placed with no motion at all")
-        },
-      )
-    })
-  } finally {
-    spy.restore()
-  }
-})
-
-test("the sheet reads the run as the reply's own markdown, whole and uncapped", async () => {
+test("the list reads the run as the reply's own markdown, all of it, with nothing over it", async () => {
   host()
   await screen(
     undefined,
     turn({ id: "markdown", reasoningRuns: [run(LONG)], content: ANSWER }),
     async () => {
-      await click(onlyThinkingLine())
+      await click(onlyWorkRow())
       // The renderer is the app's own, loaded off the startup path; ask for it as a reply does.
       await import("@/components/chat/markdown-renderer")
       await settle()
 
-      const body = sheet()
-      assert.ok(body, "the sheet is open")
+      const body = find('[data-slot="thought-item"]')
+      assert.ok(body, "the list is open")
       assert.equal(
         body.querySelector("strong")?.textContent,
         "Read the parser first",
         "**bold** draws as a <strong>, not as its markers",
       )
-      const items = [...body.querySelectorAll("li")].map((one) => one.textContent?.trim())
+      const entries = [...body.querySelectorAll("li")].map((one) => one.textContent?.trim())
       assert.deepEqual(
-        items.slice(0, 2),
+        entries.slice(0, 2),
         ["parse.ts keeps the scan", "its blocks are what matter"],
         "a list draws as list items",
       )
@@ -433,30 +303,31 @@ test("the sheet reads the run as the reply's own markdown, whole and uncapped", 
         /markdownBlocks\(text\)/,
         "a fence draws as code, as it does in the reply",
       )
-      assert.match(
-        sheetText(),
-        /The scan is cheap in the end/,
-        "the whole run reads, down to its last words, with no cap and no Show more",
+
+      assert.match(listBody(), /The scan is cheap in the end/, "every word of the run reads")
+      assert.equal(
+        [...body.querySelectorAll("button")].filter((one) =>
+          /Read it all|Show less/.test(one.textContent ?? ""),
+        ).length,
+        0,
+        "and nothing stands over it: no cut, no Read it all",
       )
-      assert.doesNotMatch(screenText(), /Show more/, "nowhere on the screen")
-      assert.match(screenText(), new RegExp(ANSWER), "the answer is still drawn under it")
     },
   )
 })
 
 test("a run this device measured reads in whole seconds, not the stats line's figure", async () => {
   host()
-  const id = "watched"
   const reply = {
-    id,
+    id: "watched",
     reasoningRuns: [run(REASONING, { spanMs: 12_000 })],
     content: ANSWER,
     stats: { tokens: 40, estimated: false, durationMs: 12_000 },
   }
   await screen(undefined, turn(reply), async () => {
-    assert.equal(lineLabel(onlyThinkingLine()), "Thought for 12s", "the span this device measured")
-    assert.equal(expanded(onlyThinkingLine()), "false", "its sheet starts shut over an answer")
-    assert.ok(!pulses(onlyThinkingLine()), "and nothing pulses for a run that ended")
+    assert.equal(rowWords(onlyWorkRow()), "Thought for 12s", "the span this device measured")
+    assert.equal(expanded(onlyWorkRow()), "false", "its list starts shut over an answer")
+    assert.ok(!pulses(onlyWorkRow()), "and nothing pulses for a run that ended")
     assert.match(screenText(), /12\.0s/, "and the turn's own duration stays in the stats line")
   })
 })
@@ -470,15 +341,15 @@ test("a restored reply reads Thought it through and keeps its duration in the st
     stats: { tokens: 40, estimated: false, durationMs: 12_000 },
   }
   await screen(undefined, turn(reply), async () => {
-    const line = onlyThinkingLine()
-    assert.equal(lineLabel(line), "Thought it through", "nothing here measured it, so no number")
-    assert.doesNotMatch(lineLabel(line), /\d/, "no figure at all")
-    assert.equal(expanded(line), "false", "and its sheet shut")
+    const row = onlyWorkRow()
+    assert.equal(rowWords(row), "Thought it through", "nothing here measured it, so no number")
+    assert.doesNotMatch(rowWords(row), /\d/, "no figure at all")
+    assert.equal(expanded(row), "false", "and its list shut")
     assert.match(screenText(), /12\.0s/, "while the reply's stats still show its own duration")
   })
 })
 
-test("a stopped or failed reply keeps its run, its words behind the row's sheet", async () => {
+test("a stopped or failed reply keeps its run, its words in the row's list", async () => {
   host()
   const messages: Message[] = [
     ...turn({ id: "stopped", reasoningRuns: [run(REASONING)], status: "stopped" }),
@@ -494,17 +365,16 @@ test("a stopped or failed reply keeps its run, its words behind the row's sheet"
     },
   ]
   await screen(undefined, messages, async () => {
-    const found = thinkingLines()
+    const found = workRows()
     assert.equal(found.length, 2, "each reply keeps what arrived")
-    for (const line of found) {
-      assert.equal(lineLabel(line), "Thought it through", "with no span measured")
-      assert.equal(expanded(line), "false", "and its sheet shut")
+    for (const row of found) {
+      assert.equal(rowWords(row), "Thought it through", "with no span measured")
+      assert.equal(expanded(row), "false", "and its list shut")
     }
     assert.match(screenText(), /Stopped/, "the stopped reply says so")
     assert.match(screenText(), /The host dropped the run\./, "and the failed one says why")
-    assert.match(await read(found[0]), /parse\.ts/, "its thinking still there, in the sheet")
-    await shutSheet(sheet)
-    assert.match(await read(thinkingLines()[1]), /parse\.ts/, "and the other reply's too")
+    await click(found[0])
+    assert.match(listBody(), /parse\.ts/, "its thinking still there, in the list")
   })
 })
 
@@ -523,31 +393,29 @@ test("a reply with no thinking of its own draws no row", async () => {
     },
   ]
   await screen(undefined, messages, async () => {
-    assert.equal(thinkingLines().length, 0, "empty and whitespace-only thinking draw nothing")
+    assert.equal(workRows().length, 0, "empty and whitespace-only thinking draw nothing")
   })
 })
 
-test("a run that already ended keeps its label while the call it broke runs", async () => {
+test("a row the reader opened stays open when the first call lands", async () => {
   host()
-  const id = "ended-run"
-  await screen(
-    undefined,
-    turn({
-      id,
-      // The call that ended the run is still going: its own row says what it is doing.
-      tools: [{ ...call("call-1"), status: "running" }],
-      reasoningRuns: [run(REASONING, { spanMs: 12_000 })],
-    }),
-    async () => {
-      await stream(id)
-      const line = onlyThinkingLine()
-      assert.equal(lineLabel(line), "Thought for 12s", "the number it measured is what it reads")
-      assert.ok(!pulses(line), "an ended run draws no pulse while the call it broke runs")
-    },
-  )
+  const id = "stays-open"
+  await screen(undefined, turn({ id, reasoningRuns: [run(REASONING)] }), async () => {
+    await stream(id)
+    await click(onlyWorkRow())
+    assert.equal(expanded(onlyWorkRow()), "true", "the reader opened the row's list")
+    await db.messages.put({
+      ...(await db.messages.get(id))!,
+      tools: [call("call-1")],
+      reasoningRuns: [run(REASONING), run(SECOND, { afterToolId: "call-1" })],
+    })
+    await settle()
+    assert.equal(expanded(onlyWorkRow()), "true", "and the call landing does not shut it")
+    assert.match(listBody(), /then its blocks/, "the stretch that followed reads in it at once")
+  })
 })
 
-test("the footer names what the turn is doing beside a loader, and a thought row above clears it", async () => {
+test("the footer names what the turn is doing, and a live thought inside a row leaves it the word", async () => {
   host()
   const id = "status-footer"
   const TEXT = "I read the parser first."
@@ -557,22 +425,19 @@ test("the footer names what the turn is doing beside a loader, and a thought row
     assert.ok(line, "the footer says what the turn is doing")
     assert.match(statusWords(), WRITING_WHOLE, "the words stand whole, untyped")
     assert.ok(statusLoader(), "and a loader turns beside them")
-    assert.match(
-      line!.className,
-      /(^|\s)text-muted-foreground(\s|$)/,
-      "the loader and the words it sits by take the row's muted colour",
-    )
 
-    // A call lands and the model goes quiet behind it: the row above is the one place that names
-    // thinking, so the footer's line goes at once.
+    // A call lands and the model thinks behind it: the row holds the thought, and the line says the
+    // turn is thinking, since the row itself does not.
     await db.messages.put({
       ...(await db.messages.get(id))!,
       tools: [{ ...call("call-1"), contentOffset: TEXT.length }],
       reasoningRuns: [run(REASONING, { afterToolId: "call-1" })],
     })
     await settle()
-    assert.ok(!workingLine(), "the footer says nothing beside the row that took over")
-    assert.ok(saysThinking(lineLabel(onlyThinkingLine())), "the row is the one saying it now")
+    assert.ok(workingLine(), "the line still carries the turn's saying")
+    assert.match(statusWords(), ROTATING_WHOLE, "now in its thinking word")
+    await click(toolRow(document.body))
+    assert.match(listBody(), /then its blocks/, "while the thought reads in the row's list")
   })
 })
 
@@ -609,141 +474,123 @@ test("reduced motion stills the pulse rather than taking the words away", async 
   await withReducedMotion(async () => {
     await screen(undefined, turn({ id, reasoningRuns: [run(REASONING)] }), async () => {
       await stream(id)
-      const line = onlyThinkingLine()
-      assert.ok(saysThinking(lineLabel(line)), "the row still says what the turn is doing")
+      const row = onlyWorkRow()
+      assert.ok(saysThinking(rowWords(row)), "the row still says what the turn is doing")
       assert.ok(
-        line.querySelector('[data-slot="work-label"]'),
+        row.querySelector('[data-slot="work-label"]'),
         "and the words are the marked box the stylesheet breathes, which is where motion-safe decides it",
       )
     })
   })
 })
 
-test("a reply whose thinking is broken by tool calls draws one row above them", async () => {
+test("a reply whose thinking is broken by tool calls reads each thought in the row it fell in", async () => {
   host()
   const messages = turn({
     id: "broken-by-calls",
     content: "I read the parser first.\n\nThen I kept its blocks.",
     tools: [call("call-1"), call("call-2", "read_file", "parse.ts")],
-    reasoningRuns: [run(REASONING), run(SECOND, { afterToolId: "call-2" })],
+    reasoningRuns: [run(REASONING), run(SECOND, { afterToolId: "call-1" })],
   })
   await screen(undefined, messages, async () => {
-    const [row] = thinkingLines()
-    assert.ok(row, "the two stretches are one row")
-    assert.equal(lineLabel(row), "Thought it through", "and it says so, neither stretch measured")
+    const rows = workRows()
+    assert.equal(rows.length, 2, "the thought between the calls splits their row in two")
+    const box = item(rows[0])
 
-    const box = item(row)
-    const calls = toolRow(box)
+    await click(rows[0])
+    assert.equal(thoughts().length, 2, "the row of the first call holds both thoughts inside it")
+    const both = thoughts().map((one) => one.textContent ?? "")
+    assert.match(both[0], /then its blocks/, "the one that opened the reply reads first")
+    assert.match(both[1], /blocks are what matter/, "and the one after the call reads under it")
+
     const text = leafWith(box, "I read the parser first.")
     assert.ok(text, "the reply's text is in that turn")
-    assert.ok(follows(row, calls), "the row draws above the calls its stretches led into")
-    assert.ok(follows(calls, text), "and the reply's text follows what it ran")
-
-    assert.match(await read(row), /parse\.ts/, "the stretch before the calls reads in its sheet")
-    assert.match(sheetText(), /blocks are what matter/, "holding the one after them as well")
+    assert.ok(follows(rows[0], text), "the row draws above the words that followed it")
   })
 })
 
-test("two calls back to back draw one row above them, holding every stretch", async () => {
+test("a thought after a question's call reads behind the card it followed", async () => {
   host()
+  const ask: ToolEvent = {
+    toolCallId: "ask-1",
+    tool: "clarify",
+    label: "Which parser?",
+    status: "completed",
+    startedAt: 2,
+    contentOffset: 0,
+  }
   const messages = turn({
-    id: "arrival-order",
-    content: "I ran both, then answered.",
-    // Nothing between the calls, so the thread draws them as one group.
-    tools: [call("call-1"), call("call-2", "read_file", "parse.ts")],
+    id: "card-thought",
+    tools: [ask, call("call-1")],
     reasoningRuns: [
-      run(REASONING),
-      run("What the first call printed.", { afterToolId: "call-1" }),
-      run(SECOND, { afterToolId: "call-2" }),
+      run("Weighing the parser first."),
+      run("Its blocks are what matter.", { afterToolId: "ask-1" }),
     ],
   })
   await screen(undefined, messages, async () => {
-    const rows = thinkingLines()
-    assert.equal(rows.length, 1, "the stretches only tool rows sit between are one row")
-    const box = item(rows[0])
-    assert.ok(follows(rows[0], toolRow(box)), "drawn above the group, never under it")
-    assert.equal(lineLabel(rows[0]), "Thought it through", "one label for the three of them")
-
-    const body = await read(rows[0])
-    const first = body.indexOf("first call printed")
-    const second = body.indexOf("blocks are what matter")
-    assert.ok(first >= 0, "the sheet holds the stretch the first call broke")
-    assert.ok(second >= 0, "and the one the second call broke")
-    assert.ok(first < second, "in the order they arrived")
-    assert.equal(body.match(/first call printed/g)?.length, 1, "each stretch once, not once a row")
-
-    const text = leafWith(box, "I ran both, then answered.")
-    assert.ok(text, "the reply's own words are in that turn")
-    assert.match(
-      rows[0].closest("[data-slot=thinking-line]")?.className ?? "",
-      /\bmb-0\b/,
-      "the row drops the gap under it, so the group meets it",
+    const rows = workRows()
+    assert.equal(
+      rows.length,
+      2,
+      "the thought after the question's call draws a row of its own, behind its card",
     )
-    assert.doesNotMatch(
-      text.closest("[data-slot=markdown]")?.className ?? "",
-      /\bmb-0\b/,
-      "the reply's words keep the gap that stands them off the work",
-    )
-    assert.match(
-      text.closest("[data-slot=message-content]")?.className ?? "",
-      /\bspace-y-3\b/,
-      "and the reply spaces its parts itself, so a part dropping one leaves them touching",
-    )
+    await click(rows[0])
+    assert.match(listBody(), /blocks are what matter/, "and the stretch reads there, not nowhere")
+    assert.doesNotMatch(listBody(), /Weighing the parser first/, "with only its own stretch in it")
   })
 })
 
-test("a merged row adds up the spans it holds, and claims none where a stretch went unwatched", async () => {
+test("a row that thought says so once, whatever its stretches measured", async () => {
   host()
   const reply = (id: string, watches: (number | undefined)[]) => ({
     id,
     content: ANSWER,
-    tools: [call("call-1"), call("call-2", "read_file", "parse.ts")],
+    tools: [call("call-1")],
     reasoningRuns: [
       run(REASONING, { spanMs: watches[0] }),
-      run("What the first call printed.", { afterToolId: "call-1", spanMs: watches[1] }),
-      run(SECOND, { afterToolId: "call-2", spanMs: watches[2] }),
+      run("What the call printed.", { afterToolId: "call-1", spanMs: watches[1] }),
     ],
   })
-  await screen(undefined, turn(reply("merged-watched", [3_000, 5_000, 7_000])), async () => {
-    const rows = thinkingLines()
-    assert.equal(rows.length, 1, "the three stretches are one row")
-    assert.equal(lineLabel(rows[0]), "Thought for 15s", "the row adds the spans it watched")
+  await screen(undefined, turn(reply("merged-watched", [3_000, 5_000])), async () => {
+    const [row] = workRows()
+    assert.equal(rowWords(row), "Ran a command, thought", "the row says what it ran, and that it thought")
+    assert.match(
+      row.getAttribute("aria-label") ?? "",
+      /, thought$/,
+      "and its name says it thought, once, without a count",
+    )
   })
   // A transcript rebuilt on another device carried a span onto one stretch only.
-  await screen(undefined, turn(reply("merged-unwatched", [3_000, 5_000, undefined])), async () => {
-    const rows = thinkingLines()
-    assert.equal(rows.length, 1, "still one row for the stretches that touched")
-    const label = lineLabel(rows[0])
-    assert.equal(label, "Thought it through", "one unmeasured stretch disqualifies the sum")
-    assert.doesNotMatch(label, /\d/, "never the part of it this device measured")
+  await screen(undefined, turn(reply("merged-unwatched", [3_000, undefined])), async () => {
+    const [row] = workRows()
+    assert.match(
+      row.getAttribute("aria-label") ?? "",
+      /, thought$/,
+      "and says the same with one stretch unmeasured",
+    )
+    assert.doesNotMatch(row.getAttribute("aria-label") ?? "", /\d/, "never a count, nor a time")
   })
 })
 
-test("a merged row whose last stretch still streams says thinking and turns its loader", async () => {
+test("a row whose newest stretch still streams says it thought, once", async () => {
   host()
-  const id = "merged-streaming"
+  const id = "streaming-in-a-row"
   const messages = turn({
     id,
-    tools: [call("call-1"), call("call-2", "read_file", "parse.ts")],
-    reasoningRuns: [
-      run(REASONING),
-      run("What the first call printed.", { afterToolId: "call-1", spanMs: 5_000 }),
-      run(SECOND, { afterToolId: "call-2" }),
-    ],
+    tools: [call("call-1")],
+    reasoningRuns: [run(REASONING, { afterToolId: "call-1" })],
   })
   await screen(undefined, messages, async () => {
     await stream(id)
-    const rows = thinkingLines()
-    assert.equal(rows.length, 1, "one row for the stretches that touched")
-    assert.ok(saysThinking(lineLabel(rows[0])), "a stretch still thinking holds the whole row")
-    assert.ok(pulses(rows[0]), "and it pulses, saying the turn is at it now")
-    assert.equal(expanded(rows[0]), "false", "with its sheet shut until a tap")
-    assert.match(await read(rows[0]), /first call printed/, "holding the one that ended")
-    assert.match(sheetText(), /blocks are what matter/, "and the one still going")
+    const row = toolRow(document.body)
+    assert.match(row.getAttribute("aria-label") ?? "", /, thought$/, "the row says it thought")
+    assert.equal(expanded(row), "false", "with its list shut until a tap")
+    await click(row)
+    assert.match(listBody(), /then its blocks/, "holding the stretch still arriving")
   })
 })
 
-test("a steer and an answered approval leave the stretches in one row, adding none", async () => {
+test("a steer and an answered approval leave each stretch in the row of its own call", async () => {
   host()
   const reply = "I read the parser first.\n\nThen I kept its blocks."
   const messages = turn({
@@ -765,21 +612,23 @@ test("a steer and an answered approval leave the stretches in one row, adding no
     ],
   })
   await screen(undefined, messages, async () => {
-    const found = thinkingLines()
-    assert.equal(found.length, 1, "two stretches of thinking, one row — the breaks add none")
-
+    const found = workRows()
+    assert.equal(found.length, 1, "the breaks add no row")
     const box = item(found[0])
     const first = leafWith(box, "I read the parser first.")
     assert.ok(first, "the reply's first text is in that turn")
     assert.ok(follows(found[0], first), "with the row drawn above the text")
-    assert.ok(follows(found[0], toolRow(box)), "and above the call its stretches led into")
     const steer = leafWith(box, "And its blocks?")
     assert.ok(steer, "the steer sits where it reached the agent")
     assert.ok(follows(toolRow(box), steer), "below what it ran, where it happened")
+    await click(found[0])
+    assert.equal(thoughts().length, 2, "both stretches read in its list")
+    assert.match(listBody(), /parse\.ts/, "the one before the call")
+    assert.match(listBody(), /blocks are what matter/, "and the one after it")
   })
 })
 
-test("a reply stored before runs draws its thinking as one row at the top", async () => {
+test("a reply stored before runs draws its thinking in the row of its call", async () => {
   host()
   const messages = turn({
     id: "old-shape",
@@ -788,15 +637,15 @@ test("a reply stored before runs draws its thinking as one row at the top", asyn
     tools: [call("call-1")],
   })
   await screen(undefined, messages, async () => {
-    const line = onlyThinkingLine()
-    assert.equal(lineLabel(line), "Thought it through", "the fold keeps it as one run")
-    const box = item(line)
-    assert.ok(follows(line, toolRow(box)), "drawn at the top of the reply, above what it ran")
-    assert.match(await read(line), /blocks are what matter/, "holding all of it")
+    const row = onlyWorkRow()
+    assert.equal(rowWords(row), "Ran a command, thought", "the row is the calls it ran, and its thought")
+    assert.match(row.getAttribute("aria-label") ?? "", /, thought$/, "and says it thought")
+    await click(row)
+    assert.match(listBody(), /blocks are what matter/, "holding all of it")
   })
 })
 
-test("while the turn waits on the user, the working line says so beside the spinning row", async () => {
+test("while the turn waits on the user, the working line says so beside the pulsing row", async () => {
   host()
   const id = "waiting"
   const messages = turn({
@@ -811,7 +660,7 @@ test("while the turn waits on the user, the working line says so beside the spin
   })
   await screen(undefined, messages, async () => {
     await stream(id)
-    assert.ok(pulses(onlyThinkingLine()), "the thinking is still arriving, so the row pulses")
+    assert.ok(pulses(onlyWorkRow()), "the thinking is still arriving, so the row pulses")
     assert.match(screenText(), /Waiting for your approval…/, "waiting on the user is named")
     assert.equal(
       statusWords(),
@@ -850,33 +699,36 @@ test("a pending approval words the bar as the reply's foot words it", async () =
   })
 })
 
-test("a coding session's thread draws the same row, in place, as the same reply in a chat", async () => {
+test("a coding session's thread draws the same rows, in place, as the same reply in a chat", async () => {
   host()
   const reply = {
     id: "session-reply",
     tools: [call("call-1"), call("call-2", "read_file", "parse.ts")],
-    reasoningRuns: [
-      run(REASONING, { spanMs: 3_000 }),
-      run(SECOND, { afterToolId: "call-2", spanMs: 12_000 }),
-    ],
+    reasoningRuns: [run(REASONING, { spanMs: 3_000 }), run(SECOND, { afterToolId: "call-2" })],
     content: ANSWER,
   }
   await screen(undefined, turn(reply), async () => {
-    const chat = thinkingLines()
-    assert.equal(chat.length, 1, "a chat draws the stretches as one row above the calls")
-    assert.deepEqual(
-      chat.map(lineLabel),
-      ["Thought for 15s"],
-      "the row reads the spans it holds, added",
+    const chat = workRows()
+    assert.equal(chat.length, 1, "a chat draws the reply's work as one row")
+    assert.equal(
+      rowWords(chat[0]),
+      "Ran a command, read a file, thought",
+      "saying what it ran, and that it thought",
+    )
+    assert.match(
+      chat[0].getAttribute("aria-label") ?? "",
+      /, thought$/,
+      "and claims no time, since one stretch went unwatched",
     )
   })
   await screen("project-1", turn(reply), async () => {
     assert.match(screenText(), /The parser reads it/, "the session draws the reply")
-    const session = thinkingLines()
-    assert.equal(session.length, 1, "and the same one row, as a chat does")
-    assert.deepEqual(session.map(lineLabel), ["Thought for 15s"], "with the same words")
+    const session = workRows()
+    assert.equal(session.length, 1, "and the same row, as a chat does")
     const box = item(session[0])
-    assert.ok(follows(session[0], toolRow(box)), "the row drawn above the calls it led into")
+    const answer = leafWith(box, "The parser reads it")
+    assert.ok(answer, "the reply's own words are in that turn")
+    assert.ok(follows(session[0], answer), "the row drawn above the words it led into")
 
     await db.messages.put({
       ...(await db.messages.get("session-reply"))!,
@@ -886,21 +738,16 @@ test("a coding session's thread draws the same row, in place, as the same reply 
       reasoningRuns: [run(REASONING), run(SECOND, { afterToolId: "call-2" })],
     })
     await settle()
-    const streaming = thinkingLines()
-    assert.equal(streaming.length, 1, "a streaming session keeps the one row")
-    assert.ok(saysThinking(lineLabel(streaming[0])), "its newest stretch holds the whole row")
-    assert.ok(pulses(streaming[0]), "pulsing, as a work row pulses everywhere else")
-    assert.ok(
-      missing("[data-slot=status-line]"),
-      "and the session's footer leaves the saying to the row too",
-    )
-
+    const streaming = workRows()
+    assert.equal(streaming.length, 1, "a streaming session keeps its row")
+    assert.equal(pulses(toolRow(document.body)), false, "no call runs, so the row holds still")
     assert.match(
-      await read(streaming[0]),
-      /blocks are what matter/,
-      "a tap opens the sheet here as well",
+      toolRow(document.body).getAttribute("aria-label") ?? "",
+      /, thought$/,
+      "while its name says it thought",
     )
-    await shutSheet(sheet)
+    await click(streaming[0])
+    assert.match(listBody(), /parse\.ts/, "a tap opens the list here as well")
 
     await db.messages.put({
       ...(await db.messages.get("session-reply"))!,
@@ -908,8 +755,7 @@ test("a coding session's thread draws the same row, in place, as the same reply 
       status: "done",
     })
     await settle()
-    const done = thinkingLines()
-    assert.equal(done.length, 1, "the answer draws no row of its own")
-    assert.equal(expanded(done[0]), "false", "with its sheet shut")
+    assert.equal(workRows().length, 1, "the answer draws no row of its own")
+    assert.equal(expanded(workRows()[0]), "true", "and the list the reader opened stays open")
   })
 })

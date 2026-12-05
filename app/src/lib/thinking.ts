@@ -1,13 +1,12 @@
 /**
  * A reply's thinking, kept in runs: one per contiguous stretch of thinking between tool calls, each
- * anchored to the call that broke it, and drawn as the rows it touches: `thinkingRows` is the one
- * rule for the rows a reply draws — its runs marked where the turn still thinks — and
- * `mergeThoughtRows` is the one rule for when two of them are one. `placeThinking` is the one rule
- * for where those rows stand among a reply's parts, and `statusLineOf` the one rule for the line the
- * live cluster ends on: the thought row, the tool group's row, then the status line (ADR 0070).
- * The rules here are pure and reach nothing, so `scripts/test-thinking.mjs` drives them without a
- * screen; the ingest that fills them in is `chat.ts`, and the thread that draws them is
- * `message-item.tsx`. See ADR 0038, ADR 0049 and ADR 0070.
+ * anchored to the call that broke it. `thinkingRows` is the one rule for the runs a reply has, and
+ * `workTimeline` the one rule for where each of them reads: inside the work row that holds its call,
+ * between the calls it fell between (ADR 0202). `statusLineOf` is the one rule for the line the live
+ * cluster ends on — the thought or the work row, then the status line (ADR 0070). The rules here are
+ * pure and reach nothing, so `scripts/test-thinking.mjs` drives them without a screen; the ingest
+ * that fills them in is `chat.ts`, and the thread that draws them is `message-item.tsx`. See ADR
+ * 0038, ADR 0049 and ADR 0070.
  */
 
 /** One stretch of a reply's thinking, and the tool call it followed. */
@@ -62,70 +61,6 @@ export function thinkingLabel({ thinking, spanMs }: { thinking: boolean; spanMs?
   if (thinking) return "Thinking…"
   if (typeof spanMs === "number") return `Thought for ${formatThoughtSpan(spanMs)}`
   return "Thought it through"
-}
-
-/** One stretch of a reply's thinking as a row draws it: its words, and what its label reads from. */
-export type ThoughtStretch = Omit<ReasoningRun, "afterToolId"> & { thinking: boolean }
-
-/** A drawn row and the places it covers in the drawn list, which are the segment's own indices. */
-export type ThoughtRow = {
-  row: ThoughtStretch
-  /** Where the row's first stretch was drawn. */
-  from: number
-  /** Where its last one was, so `from === to` is a stretch nothing merged with. */
-  to: number
-}
-
-/**
- * The rows a reply's thinking is drawn as, from the stretches a segment placed in order — a `null`
- * standing for anything else drawn at that place (a tool group, a card, text, a block), which is what
- * keeps two rows apart. Consecutive stretches become one row: their words joined as paragraphs, in
- * the order they arrived and none dropped; thinking while any of them still is; and carrying a span
- * only where every one of them has one, since a sum over a stretch nobody watched would claim less
- * time than the thinking took. Two replies' lists never meet, so rows in different replies never
- * merge.
- *
- * Each row also answers which places it covers, so this is the only walk that decides where a group
- * of touching stretches ends: a caller draws a row where `from` was and skips to `to`, rather than
- * scanning the list again to find the same edges.
- */
-export function mergeThoughtRows(drawn: readonly (ThoughtStretch | null)[]): ThoughtRow[] {
-  const rows: ThoughtRow[] = []
-  let from = -1
-  const flush = (to: number) => {
-    if (from < 0) return
-    // One stretch nothing touched is the row it was drawn as: nothing to join, so the object the
-    // caller handed over is drawn again rather than rebuilt on every redraw of a common reply.
-    rows.push({
-      row: from === to ? (drawn[from] as ThoughtStretch) : joined(drawn, from, to),
-      from,
-      to,
-    })
-    from = -1
-  }
-  for (let at = 0; at < drawn.length; at++) {
-    if (drawn[at]) {
-      if (from < 0) from = at
-    } else flush(at - 1)
-  }
-  flush(drawn.length - 1)
-  return rows
-}
-
-/** The row a run of touching stretches draws as: their words, their label truth and their span. */
-function joined(
-  drawn: readonly (ThoughtStretch | null)[],
-  from: number,
-  to: number,
-): ThoughtStretch {
-  const group = drawn.slice(from, to + 1).filter((one): one is ThoughtStretch => one !== null)
-  const row: ThoughtStretch = {
-    text: group.map((one) => one.text).join("\n\n"),
-    thinking: group.some((one) => one.thinking),
-  }
-  if (group.every((one) => typeof one.spanMs === "number"))
-    row.spanMs = group.reduce((sum, one) => sum + (one.spanMs ?? 0), 0)
-  return row
 }
 
 /**
@@ -237,21 +172,66 @@ export function thinkingRows(message: {
 }
 
 /**
- * A reply's parts as far as the placing rule reads them: a thought row and the two rows that break
- * it — a call's row, which groups the calls it draws, and a card's row, which draws the one call it
- * followed. Anything else drawn at a place (text, media, an interface block) breaks a run of rows
- * by being neither of them.
+ * One thing a work row's list holds, in the order it happened: a call, or a thought that fell
+ * between two. The call is an index into the tools the row was handed, so this rule reaches no tool
+ * and the row draws the call it already holds.
  */
-export type PlacingPart = {
-  kind: string
-  /** A call's row: the calls it groups. */
-  tools?: readonly { toolCallId: string }[]
-  /** A card's row: the one call it draws. */
-  tool?: { toolCallId: string }
+export type WorkItem = { kind: "call"; index: number } | { kind: "thought"; run: RunPart }
+
+/**
+ * The list a work row opens, read from the calls it groups and the thinking runs among them
+ * (ADR 0202): the thoughts that opened the reply, a call, the thoughts that followed it, and so on
+ * to the last thing it did. The one place the order of calls and thinking is decided, so no row can
+ * show a thought above a call it followed, and nothing has to be threaded back through a rendered
+ * list.
+ *
+ * A run anchored to a call this row doesn't draw follows the last call it does draw — a stream names
+ * its breaks with ids of its own, and a transcript draws the host's — and a row handed no call at
+ * all opens on its thinking, which is what a reply that only thought draws.
+ */
+export function workTimeline(
+  tools: readonly { toolCallId: string }[],
+  runs: readonly RunPart[],
+): WorkItem[] {
+  const known = new Set(tools.map((tool) => tool.toolCallId))
+  const last = tools.at(-1)?.toolCallId
+  const top: RunPart[] = []
+  const under = new Map<string, RunPart[]>()
+  for (const run of runs) {
+    const anchor = run.afterToolId
+    if (!anchor) top.push(run)
+    else {
+      const at = known.has(anchor) ? anchor : last
+      if (at === undefined) top.push(run)
+      else {
+        const batch = under.get(at)
+        if (batch) batch.push(run)
+        else under.set(at, [run])
+      }
+    }
+  }
+  const items: WorkItem[] = top.map((run) => ({ kind: "thought", run }))
+  tools.forEach((tool, index) => {
+    items.push({ kind: "call", index })
+    for (const run of under.get(tool.toolCallId) ?? []) items.push({ kind: "thought", run })
+  })
+  return items
 }
 
 /**
- * The word a thinking row says while its words still arrive — the row's own, never one of the status
+ * What a row may claim of the thinking it holds: the sum of its runs' spans, and only where every
+ * one of them was watched — a sum over a stretch nobody watched would claim less time than the
+ * thinking took. `undefined` leaves the row saying "Thought it through".
+ */
+export function thoughtSpan(runs: readonly { spanMs?: number }[]): number | undefined {
+  if (!runs.length) return undefined
+  return runs.every((run) => typeof run.spanMs === "number")
+    ? runs.reduce((sum, run) => sum + (run.spanMs ?? 0), 0)
+    : undefined
+}
+
+/**
+ * The word a work row says while its thinking still arrives — the row's own, never one of the status
  * line's rotating ones (ADR 0070), and in sentence case like every other word the thread says
  * (ADR 0087). The one home for it, so the row, the tests and the browser flow that read it cannot
  * drift apart.
@@ -259,47 +239,12 @@ export type PlacingPart = {
 export const THINKING_WORD = "Thinking"
 
 /**
- * Where a reply's thinking rows stand among its parts — the one placing rule, asked by the thread
- * that draws a reply and by the tests that pin the order, so no screen can place them differently
- * (ADR 0070). A run's row goes above the tool row whose call it led into, so the working-out reads
- * over the work it led into; a run at the top of a reply stands above everything; a run whose call
- * this reply doesn't draw follows the last call it does draw, and sits at the top when it draws
- * none. Two stretches after the same part arrive in order, so each is spliced where the part stands
- * by then and the later never stacks above the earlier. A stretch that follows a clarify or an
- * agent card stays behind that card, neither of which is a tool row.
+ * The word a row that ran something says it thought, as one more phrase in its line — `Ran a
+ * command, thought` — so it is capitalised where it opens the line and lowercased where it follows
+ * a call, joined by the same comma as the calls are (ADR 0202). One word, whatever the stretches
+ * came to: a thought is one thing however many times a call broke it.
  */
-export function placeThinking<P extends PlacingPart>(
-  parts: P[],
-  runs: readonly RunPart[],
-  row: (run: RunPart) => P,
-): P[] {
-  // Most replies never thought: nothing to place, and nothing to build.
-  if (!runs.length) return parts
-  const leading = runs.filter((run) => !run.afterToolId)
-  const placed: P[] = [...leading.map(row), ...parts]
-  const holdsCall = (part: P) =>
-    part.kind === "tools" || part.kind === "clarify" || part.kind === "agent"
-  const lastCall = placed.findLastIndex(holdsCall)
-  const top = leading.length - 1
-  const inserted = new Map<number, number>()
-  for (const run of runs) {
-    const id = run.afterToolId
-    if (!id) continue
-    const found = placed.findIndex(
-      (one) =>
-        (one.kind === "tools" && Boolean(one.tools?.some((tool) => tool.toolCallId === id))) ||
-        ((one.kind === "clarify" || one.kind === "agent") && one.tool?.toolCallId === id),
-    )
-    const at = found >= 0 ? found : lastCall >= 0 ? lastCall : top
-    const count = inserted.get(at) ?? 0
-    // The stretch of a real call goes above its tool row; a card's own stretch stays behind the
-    // card, where the reader's eye already is.
-    const above = found >= 0 && placed[at].kind === "tools"
-    placed.splice(above ? at + count : at + 1 + count, 0, row(run))
-    inserted.set(at, count + 1)
-  }
-  return placed
-}
+export const THOUGHT_WORD = "Thought"
 
 /**
  * Whether a reply draws a status line at all. A reply whose error is shown, or that the host
@@ -319,7 +264,7 @@ export type ReplyFacts = {
   waiting?: boolean
   /** A call of this reply runs, and its own row says so. */
   runningCall?: boolean
-  /** A thought row above already says the turn is thinking. */
+  /** A work row that holds only thinking already says the turn is thinking (ADR 0202). */
   thinks?: boolean
   /** What the turn is doing, as the app words it, while it is still working. */
   activity?: string
@@ -350,7 +295,7 @@ export function replyFacts(
       Boolean(message.approval && !message.approval.resolved) ||
       Boolean(message.clarify && !message.clarify.resolved),
     runningCall: Boolean(message.tools?.some((tool) => tool.status === "running")),
-    thinks: thinkingRows(message).some((run) => run.thinking),
+    thinks: !message.tools?.length && thinkingRows(message).some((run) => run.thinking),
     activity,
   }
 }
@@ -402,7 +347,7 @@ export function statusLineOf(input: {
   waiting?: boolean
   /** A call of this reply runs, and its own row says so. */
   runningCall?: boolean
-  /** A thought row above already says the turn is thinking. */
+  /** A work row that holds only thinking already says the turn is thinking (ADR 0202). */
   thinks?: boolean
   /** What the turn is doing, as the app words it, while it is still working. */
   activity?: string

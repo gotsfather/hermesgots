@@ -996,21 +996,22 @@ export function atDepth(steps: number) {
   }
 }
 
-/** A reply's thinking rows in the order drawn — the row itself, button or status row alike. */
-export const thinkingLines = () =>
-  findAll("[data-slot=thinking-line]")
-    .map((row) => row.firstElementChild)
-    .filter((row): row is Element => row !== null)
+/**
+ * A reply's work rows in the order drawn — the row that holds its calls and the thinking among them,
+ * and the row a reply that only thought draws instead.
+ */
+export const workRows = () => findAll("[data-slot=tool-group]")
 
-export function onlyThinkingLine() {
-  const found = thinkingLines()
-  assert.equal(found.length, 1, "one thinking line, once per reply")
+/** The one work row a reply that only thought draws. */
+export function onlyWorkRow() {
+  const found = workRows()
+  assert.equal(found.length, 1, "one work row, once per reply")
   return found[0]
 }
 
 export const lineLabel = (line: Element) => line.textContent?.trim() ?? ""
 
-/** Whether a live thinking row says its own word, never one of the status line's (ADR 0070). */
+/** Whether a live row says its own word, never one of the status line's (ADR 0070). */
 export const saysThinking = (text: string) => text === THINKING_WORD
 
 export const expanded = (line: Element) => line.getAttribute("aria-expanded")
