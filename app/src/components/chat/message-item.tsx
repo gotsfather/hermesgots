@@ -516,12 +516,13 @@ export const MessageItem = memo(function MessageItem({
   actions,
 }: MessageItemProps) {
   const remindersShown = useRemindersShown(Boolean(message.reminders?.length))
-  // Replies type out a word at a time, however Hermes delivers them.
-  const content = useReveal(message.role === "assistant" ? message.content : "")
   const spans = useMemo(
     () => rowBlocks(message.content, blocks, message.status === "streaming"),
     [message.content, blocks, message.status],
   )
+  // Replies type out a word at a time, however Hermes delivers them, and anything drawn after a
+  // reply's words waits for them (ADR 0203).
+  const content = useReveal(message.role === "assistant" ? message.content : "")
   const revealing = content.length < message.content.length && message.role === "assistant"
   // Folded into rows once per change: a streaming reply redraws many times a second as its text is
   // revealed, and none of that moves a run or opens one.
@@ -666,10 +667,16 @@ export const MessageItem = memo(function MessageItem({
     })
   }
   breaks.sort((a, b) => a.offset - b.offset || a.time - b.time)
+  // A break past the typing is not drawn yet: it takes its place when the words before it are done,
+  // as a call's row does, so nothing stands under text still moving.
+  const shownBreaks = breaks.filter((one) => one.offset <= content.length)
   const segments: Segment[] = []
   let start = 0
   let since: { time: number; toolsBefore?: number } = { time: -Infinity }
-  for (const b of [...breaks, { offset: content.length, time: Infinity, toolsBefore: undefined }]) {
+  for (const b of [
+    ...shownBreaks,
+    { offset: content.length, time: Infinity, toolsBefore: undefined },
+  ]) {
     const end = Math.min(Math.max(b.offset, start), content.length)
     segments.push({
       start,
@@ -691,7 +698,16 @@ export const MessageItem = memo(function MessageItem({
   }
 
   const thinkingBySegment = new Map<number, RunPart[]>()
+  // A run waits for a call this reply draws and has not drawn yet, so it cannot sit under the words
+  // still typing and move when the call takes its place. One anchored to a call the reply never draws
+  // — a question shown as a form, a call a compaction took — is placed by the rule's own fallback, at
+  // the top or after the last call it does draw, as it always was.
+  const drawnCalls = new Set(segments.flatMap((segment) => segment.tools.map((t) => t.toolCallId)))
+  const heldCalls = new Set(
+    tools.filter((tool) => !drawnCalls.has(tool.toolCallId)).map((tool) => tool.toolCallId),
+  )
   for (const part of thinking) {
+    if (part.afterToolId && heldCalls.has(part.afterToolId)) continue
     const at = segmentOf(part, segments, tools)
     const batch = thinkingBySegment.get(at)
     if (batch) batch.push(part)
@@ -699,15 +715,15 @@ export const MessageItem = memo(function MessageItem({
   }
   // Each segment's parts as it draws them, before anything is rendered: a merged row is one row
   // with one key, and a row holds its own state rather than the thread's.
-  // Each segment draws the reminders filed under its stretch of the reply; one past the revealed
-  // text waits at the end, as the words still being typed do.
+  // Each segment draws the reminders filed under its stretch of the reply; one filed past the
+  // typing waits at the end, as the words still being typed do.
   const storedReminders = remindersShown ? message.reminders : undefined
   let callsBefore = 0
   const drawn = segments.map((segment, i) => {
     const lastSegment = i === segments.length - 1
     const reminders = (storedReminders ?? []).filter((reminder) => {
       const at = reminder.contentOffset
-      return (at >= segment.start && at < segment.end) || (lastSegment && at >= segment.end)
+      return (at >= segment.start && at < segment.end) || (lastSegment && at === segment.end)
     })
     const parts = toParts(
       content.slice(segment.start, segment.end),
@@ -790,8 +806,8 @@ export const MessageItem = memo(function MessageItem({
       {drawn.map((parts, i) => {
         const last = i === drawn.length - 1
         return (
-          <Fragment key={breaks[i - 1]?.key ?? "start"}>
-            {i > 0 && breaks[i - 1].node}
+          <Fragment key={shownBreaks[i - 1]?.key ?? "start"}>
+            {i > 0 && shownBreaks[i - 1].node}
             {(parts.length > 0 || (last && footerShown)) && (
               <AssistantRow conversationId={message.conversationId} busy={busy} parts={parts}>
                 {last && footer}
