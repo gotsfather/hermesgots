@@ -55,6 +55,13 @@ buys earns, and the split rule already gives every thought its place between cal
 opens the row it belongs to, which is where the calls it explains are — and the row's name says
 whether it thought at all, and for how long.
 
+**And a turn read back from the host draws one row.** A host keeps its reasoning as a row's single
+string, so where the calls fell inside it is the live turn's to say: the split between calls is what
+the stream and this device's own record draw. A turn re-read from the transcript — the moment its
+turn ends, and after a reload — draws one row holding every stretch in the order they came, the calls
+that ran after them in its list. The words are all there and in order; what the transcript cannot
+give back is where one stretch ended and a call began.
+
 **Amended: the sheet does not follow a live run.** The old sheet landed on a live stretch's newest
 words and followed them until the reader scrolled away. That belonged to a sheet drawn over one run;
 the list holds the calls too, and scrolling it out from under a reader reading a call would be worse
