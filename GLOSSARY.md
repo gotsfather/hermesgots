@@ -20,6 +20,10 @@ _Avoid_: picker list, options list
 The row a list's keyboard is on, which is not the row that is chosen. The `/` menu has a cursor and no choice; a settings pick has a choice and no cursor.
 _Avoid_: selection, highlight, focus
 
+**Section**:
+One titled band of a list, drawn in a fixed order with its count and left out when it holds nothing: a session list's Pinned, Waiting for input, Running, Idle and, in a project's Sessions tab, Closed.
+_Avoid_: group, band, bucket, heading
+
 **Identity**:
 The sign-in service an account session lives in. The Android app talks to it directly; the browser goes through the library.
 _Avoid_: auth server, login service, GoTrue
@@ -340,7 +344,7 @@ The model a chat's turns name: its own pick where the reader made one, and nothi
 _Avoid_: model choice, selected model, current model
 
 **Default model**:
-The model a bot's next turns run on, set in its Chat settings: the host's own main model where the plugin can write it, else a default the bot holds itself, synced with the bot. As the host's main model, it reaches a chat by that chat naming no model, so a change made here reaches every chat whose reader has not picked one, and a chat whose reader has picked one keeps it. Tapping Default on a chat writes that choice down as a marker with no model in it: the one way a cleared pick travels between devices, and the state that names no model, so the host's configured model and its fallback chain run.
+The model a bot's next turns run on, set on the bot's General page: the host's own main model where the plugin can write it, else a default the bot holds itself, synced with the bot. As the host's main model, it reaches a chat by that chat naming no model, so a change made here reaches every chat whose reader has not picked one, and a chat whose reader has picked one keeps it. Tapping Default on a chat writes that choice down as a marker with no model in it: the one way a cleared pick travels between devices, and the state that names no model, so the host's configured model and its fallback chain run.
 _Avoid_: bot model, base model, default pick
 **Pinned**:
 A session held above the Code list's status groups, in a band of its own: positional and personal, it changes nothing about the session — not its state, not the model it runs, not whether anything sweeps it — and it leaves the group its claim would put it in rather than being drawn twice. It outlives the session changing state, it is ordered by the list's own sort, and a search or a project chip drops the band with the other headers. A project carries the same word in the project list, where it means the same thing — a place above the list rather than a claim about the item — though that list orders its pins by when they were pinned and the Code list orders them by last activity. A chat carries the word on its own record, so a pin travels to every device and lifts that chat above the newer ones in its bot's list — and in the app's one list — where the pinned group reads the order the pins were made, and the five it holds is one book for the app rather than five per list; a room and a routine's run carry it too, a room's through a record of its own in the bot's chat store (ADR 0157).

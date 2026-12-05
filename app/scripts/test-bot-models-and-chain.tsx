@@ -1,8 +1,7 @@
 /**
- * A bot's models, over a seeded device database and a faked host (ADR 0055, ADR 0104): the Models
- * page's model a chat runs, and — on General, where Hermes's Dashboard keeps them — the host's main
- * model and the chain it falls back on, the chain drilling into a screen of its own. Every setting is a title over the line saying what it is for and the value it holds in
- * the accent colour, each value opening its pick as a bottom sheet.
+ * A bot's models, over a seeded device database and a faked host (ADR 0055, ADR 0104): on General,
+ * where Hermes's Dashboard keeps them, the host's main model and the chain it falls back on, the
+ * chain drilling into a screen of its own.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -17,13 +16,11 @@ import { botTabOf } from "@/lib/bot-tabs"
 import { db } from "@/lib/db"
 import {
   Path,
-  absent,
   botProfile,
   click,
   find,
   findAll,
   json,
-  missing,
   mount,
   path,
   seedSettings,
@@ -120,18 +117,10 @@ async function seed(name: string, options: Parameters<typeof host>[0] = {}) {
   return server.calls
 }
 
-/** What a user reads on an element, with its spacing flattened. */
-/** The page this test mounted: Models' block, or General's. */
-const root = () => find("[data-bot-models]") ?? find("[data-bot-general]")
+const root = () => find("[data-bot-general]")
 /** Waits for what this screen draws: a General read lands after the screen does, and the chain is a
  * screen of its own. */
 const drawn = () => until(async () => Boolean(root() ?? chain()), "the page")
-/** Any heading the page still draws: the captions replaced them. */
-const headings = () =>
-  [...(root()?.querySelectorAll("h1, h2, h3") ?? [])].map((one) => one.textContent?.trim())
-/** A caption: the muted line standing over a card of its own. */
-const caption = (title: string) =>
-  [...(root()?.querySelectorAll("p") ?? [])].find((one) => wordsOf(one) === title) ?? null
 /** The settings the page draws, in the order it draws them. */
 const rows = () =>
   [...(root()?.querySelectorAll("[data-setting]") ?? [])].map((one) =>
@@ -175,24 +164,6 @@ async function addReady() {
   return addFallback()
 }
 
-test("the Models page is the model a chat runs, under the bot's Hermes", async () => {
-  await seed("chat-groups")
-  await mount(page("/settings/bots/bot-1/models"), async () => {
-    assert.deepEqual(headings(), [], "no headings: the caption names the card")
-    assert.equal(
-      caption("Hermes")?.textContent?.trim(),
-      "Hermes",
-      "the bot's Hermes owns the page's one card",
-    )
-    assert.deepEqual(rows(), ["model"], "every setting it draws, the model a chat runs")
-    assert.doesNotMatch(
-      wordsOf(root()),
-      /Subagent model/,
-      "Subagent model is General's, not this page's",
-    )
-  })
-})
-
 test("General's fallback row is Fallback providers, saying what the chain is for", async () => {
   await seed("chat-fallbacks", { fallbacks: [{ provider: "openrouter", model: "cheap-model" }] })
   await mount(page("/settings/bots/bot-1/general"), async () => {
@@ -222,17 +193,6 @@ test("the chain's length is what the row says, and None when it holds nothing", 
   await mount(page("/settings/bots/bot-1/general"), async () => {
     await drawn()
     assert.equal(accent("fallback_providers"), "2 providers", "and two of them say 2 providers")
-  })
-})
-
-test("the Models page's model row says what it is for, and the value it holds", async () => {
-  await seed("chat-subtitles")
-  await mount(page("/settings/bots/bot-1/models"), async () => {
-    assert.equal(
-      rowText("model"),
-      "ModelThe model a chat runs when it has no pick of its owntest/model",
-      "the model a chat runs, and the model it holds",
-    )
   })
 })
 
@@ -369,25 +329,6 @@ test("removing a fallback writes the chain without it", async () => {
       "Fallback 1openrouter/own-model",
       "and the row behind it moves up",
     )
-  })
-})
-
-test("picking a model on the Models page writes it to the bot", async () => {
-  await seed("chat-model-pick")
-  await mount(page("/settings/bots/bot-1/models"), async () => {
-    assert.equal(accent("model"), "test/model", "the model the bot runs now")
-
-    await openPick("model")
-    assert.ok(modelOption("cheap-model"), "the host's models, in a sheet")
-    await click(modelOption("cheap-model"))
-
-    assert.equal(
-      (await db.profiles.get("bot-1"))?.model,
-      "cheap-model",
-      "the pick lands on the bot",
-    )
-    await until(async () => !find("[role=radiogroup]"), "the sheet to close behind the pick")
-    assert.equal(accent("model"), "cheap-model", "and the row shows the model it now runs")
   })
 })
 

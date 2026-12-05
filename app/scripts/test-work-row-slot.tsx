@@ -8,35 +8,49 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { ThinkingLine } from "@/components/chat/thinking-line"
+import { ToolGroup } from "@/components/chat/tool-group"
 import { StatusLine } from "@/components/chat/status-line"
 import { THINKING_ACTIVITY } from "@/lib/format"
 import { REPLY_EDGE } from "@/lib/layout"
-import { THINKING_WORD } from "@/lib/thinking"
+import { THINKING_WORD, type RunPart } from "@/lib/thinking"
 
 import { missing, mount } from "./component-kit.tsx"
 
-const rowOf = () => document.querySelector('[data-slot="thinking-line"] button')!
+const rowOf = () => document.querySelector('[data-slot="tool-group"]')!
 const pulses = (row: Element) => row.hasAttribute("data-working")
 
-test("a thought row begins at its words, running or finished", async () => {
-  await mount(<ThinkingLine reasoning="I read the parser." thinking={false} spanMs={1200} />, async () => {
-    const row = rowOf()
-    assert.equal(row.firstElementChild?.tagName, "SPAN", "the label is the first thing in the row")
-    assert.equal(row.firstElementChild?.textContent, "Thought for 1s")
-    assert.equal(row.querySelector('[data-slot="work-sign"]'), null, "no sign ahead of the words")
-    assert.equal(pulses(row), false, "and nothing pulses once the run is measured")
-  })
+/** One stretch of a reply's thinking, as its row keeps it. */
+const thought = (text: string, extra: Partial<RunPart> = {}): RunPart => ({
+  key: "run-0",
+  text,
+  thinking: false,
+  ...extra,
 })
 
-test("a thought row still thinking pulses the same words in the same place", async () => {
-  await mount(<ThinkingLine reasoning="I am still reading." thinking />, async () => {
-    const row = rowOf()
-    assert.equal(row.firstElementChild?.textContent, THINKING_WORD, "the row's own word")
-    assert.equal(THINKING_WORD, "Thinking", "which is said in sentence case like the rest")
-    assert.equal(row.querySelector('[data-slot="work-sign"]'), null, "still no sign")
-    assert.equal(pulses(row), true, "the words say the row is at work")
-  })
+test("a row of thinking begins at its words, running or finished", async () => {
+  await mount(
+    <ToolGroup tools={[]} runs={[thought("I read the parser.", { spanMs: 1_200 })]} />,
+    async () => {
+      const row = rowOf()
+      assert.equal(row.firstElementChild?.tagName, "SPAN", "the label is the first thing in the row")
+      assert.equal(row.firstElementChild?.textContent, "Thought for 1s")
+      assert.equal(row.querySelector('[data-slot="work-sign"]'), null, "no sign ahead of the words")
+      assert.equal(pulses(row), false, "and nothing pulses once the run is measured")
+    },
+  )
+})
+
+test("a row still thinking pulses the same words in the same place", async () => {
+  await mount(
+    <ToolGroup tools={[]} runs={[thought("I am still reading.", { thinking: true })]} />,
+    async () => {
+      const row = rowOf()
+      assert.equal(row.firstElementChild?.textContent, THINKING_WORD, "the row's own word")
+      assert.equal(THINKING_WORD, "Thinking", "which is said in sentence case like the rest")
+      assert.equal(row.querySelector('[data-slot="work-sign"]'), null, "still no sign")
+      assert.equal(pulses(row), true, "the words say the row is at work")
+    },
+  )
 })
 
 test("the status line keeps the sign a work row gave up", async () => {

@@ -1,19 +1,24 @@
-// The Code list drawn as a bot's chat list is: one flat band of rows ranking by last activity with no
-// state headings, what the reader pinned first, and no control on the bar to change the order (ADR
-// 0190) — the project chips in the bar's pill slot reading as their names' words at 44px, a search that
-// stands in the foot below a laptop's width, and the round `+` that starts a session. Then the unread
-// dot — the geometry no DOM without layout can prove: its corner on the round icon, absent until this
-// device has read the row, written by the thread rendering when it is opened, and back when activity
-// lands while the list sits open. The whole of it then runs again at a phone's width in the dark and at
-// a tablet's in the light.
+// The Code list drawn in sections: what the reader pinned, then the section each open session's state
+// names — Waiting for input, Running, Idle — in that fixed order with the empty ones left out (ADR
+// 0202), and no control on the bar to change the order (ADR 0190) — the project chips in the bar's
+// pill slot reading as their names' words at 44px, a search that stands in the foot below a laptop's
+// width and runs the same rows flat, and the round `+` that starts a session. Then the unread dot —
+// the geometry no DOM without layout can prove: its corner on the round icon, absent until this device
+// has read the row, written by the thread rendering when it is opened, and back when activity lands
+// while the list sits open. The whole of it then runs again at a phone's width in the dark and at a
+// tablet's in the light.
 import { app, assert, flow, pass } from "./lib.mjs"
 
 const PROJECT = "p_1a2b3c4d"
-const HEADINGS = ["Waiting for You", "Working", "Idle", "Closed"]
 
 const rows = (page) => page.locator('[data-slot="session-rows"] li')
 const titles = (page) => rows(page).allTextContents()
 const dotsIn = (row) => row.locator("[data-unread]").count()
+/** The sections the list draws, in the order they stand: each one's accessible name. */
+const headings = (page) =>
+  page
+    .locator('[data-slot="session-sections"] section')
+    .evaluateAll((ones) => ones.map((one) => one.getAttribute("aria-label")))
 
 /** Through the read status' own writer, so the list re-draws on the status. */
 const seedMark = (page, id, at) =>
@@ -38,14 +43,20 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
 
   await page.goto(`${app}/code`)
   await until(async () => (await rows(page).count()) === 4, 20_000, "the open rows")
+  await until(async () => (await headings(page)).length === 3, 10_000, "the sections")
+  assert.deepEqual(
+    await headings(page),
+    ["Pinned", "Waiting for input", "Idle"],
+    "Pinned, then what needs the reader, then what rests — Running has nothing and is left out",
+  )
   const text = await page.locator("main, body").first().innerText()
-  for (const heading of HEADINGS)
-    assert.ok(!text.includes(heading), `no "${heading}" heading groups the rows`)
-  assert.ok((await titles(page))[0].includes("Held at the top"), "what the reader pinned leads the band")
-  pass("one flat band, no state headings, the pinned session first")
+  for (const gone of ["Waiting for You", "Working", "Closed"])
+    assert.ok(!text.includes(gone), `no "${gone}" heading: the words are Running and Waiting for input`)
+  assert.ok((await titles(page))[0].includes("Held at the top"), "what the reader pinned leads")
+  pass("sections in their order, the pinned session first, empty Running left out")
 
-  // The band ranks by last activity, newest first, and the bar offers nothing that would change it:
-  // Code's sort control is gone (ADR 0190).
+  // Inside a section the rows rank by last activity, newest first, and the bar offers nothing that
+  // would change it: Code's sort control is gone (ADR 0190).
   await until(async () => {
     const all = await titles(page)
     return (
@@ -54,7 +65,7 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
       all[2]?.includes("At rest") &&
       all[3]?.includes("Another idle")
     )
-  }, 5_000, "the rows in last-activity order under the pin")
+  }, 5_000, "the rows in last-activity order inside their sections")
   const listBar = page.locator("header").first()
   assert.equal(
     await listBar.getByRole("button", { name: /^Sort sessions by/ }).count(),
@@ -69,7 +80,7 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
     "and nothing standing in its place",
   )
   await shot("code-list")
-  pass("the band ranks by last activity, pins first, and the bar offers no order control")
+  pass("inside a section the rows rank by last activity, pins first, and the bar offers no order control")
 
   // The chips come from `readProjects`, a read that lands after the screen draws.
   const chips = page.locator('[aria-label="Filter sessions"] button')
@@ -89,11 +100,13 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
   const search = page.getByLabel("Search sessions")
   await search.waitFor()
   await search.fill("rest")
-  await until(async () => (await rows(page).count()) === 1, 5_000, "the search to narrow the band")
+  await until(async () => (await rows(page).count()) === 1, 5_000, "the search to narrow the list")
   assert.equal(await page.getByLabel("Search sessions").count(), 1, "one field, never two")
+  assert.deepEqual(await headings(page), [], "a search runs the rows flat, its headings removed")
   await search.fill("")
-  await until(async () => (await rows(page).count()) === 4, 5_000, "the band back")
-  pass("a search narrows the same flat band, from the foot or the bar")
+  await until(async () => (await rows(page).count()) === 4, 5_000, "the list back")
+  await until(async () => (await headings(page)).length === 3, 5_000, "the sections back")
+  pass("a search narrows the same rows flat, from the foot or the bar")
 
   assert.equal(await page.getByRole("button", { name: "New session" }).count(), 1, "the foot's round +")
   await shot("foot")
@@ -132,10 +145,10 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
   const after = await titles(page)
   assert.ok(
     after[0]?.includes("Held at the top") &&
-      after[1]?.includes("Another idle") &&
-      after[2]?.includes("Checks in flight") &&
+      after[1]?.includes("Checks in flight") &&
+      after[2]?.includes("Another idle") &&
       after[3]?.includes("At rest"),
-    "the order is the list's own — ranked by activity, the row this run touched above the one it did not",
+    "the order is the list's own — inside Idle, the row this run touched above the one it did not",
   )
   pass("nothing about the order is kept, because nothing chooses it")
 })
@@ -179,9 +192,11 @@ for (const [width, dark] of VARIANTS) {
       const foot = await page.locator('[data-slot="list-foot"]').boundingBox()
       const last = await rows(page).last().boundingBox()
       assert.ok(foot && last, "the foot and the last row measured")
-      await rows(page).last().scrollIntoViewIfNeeded()
+      // Taken before the scroll: a shot after it has every heading off-screen, which is no picture of
+      // the sections this run is about.
       await shot(`code-list-${width}${dark ? "-dark" : ""}`)
-      pass(`at ${look}: the flat band, the yellow wait, the dot and the foot`)
+      await rows(page).last().scrollIntoViewIfNeeded()
+      pass(`at ${look}: the sections, the yellow wait, the dot and the foot`)
     },
     { viewport: { width, height: width < 768 ? 844 : 900 }, dark },
   )

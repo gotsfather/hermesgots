@@ -4,7 +4,7 @@
  * (`runs/live`'s `subagents`) rather than from a read per session — and a question or an approval
  * still comes first, on the thread's pill as in a project session's row. For the Code list the
  * ladder starts one rung higher: a session its own run is running claims Working outright, so no
- * wait mark and no pull request's checks reach Waiting for You while it works (ADR 0053).
+ * wait mark and no pull request's checks reach Waiting for input while it runs (ADR 0053).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -97,7 +97,11 @@ test("a closed session stays closed while a wake is owed, as one whose subagents
 })
 
 test("a wake the host has settled stops the working it owed", () => {
-  assert.equal(sessionState(session({ waking: 0 })), "idle", "the wake run is listed; nothing is owed")
+  assert.equal(
+    sessionState(session({ waking: 0 })),
+    "idle",
+    "the wake run is listed; nothing is owed",
+  )
 })
 
 test("a thread's pill reads working while its subagents run", () => {
@@ -118,7 +122,6 @@ test("a failed reply reads failed, unless something still works", () => {
   assert.equal(threadState({ failed: true }), "failed")
   assert.equal(threadState({ failed: true, subagents: 1 }), "working")
 })
-
 
 test("a pull request's checks running or failed wait on the watcher, not the agent", () => {
   assert.deepEqual(sessionGroup(session({ prs: [pr("open", "pending")] })), {
@@ -194,14 +197,13 @@ test("a session nothing runs and no pull request opens is idle", () => {
   })
 })
 
-
 // A session's claim read as the state it lands in, Resolved and Discarded counted as closed.
 const group = (...claim) => {
   const { state } = sessionGroup(...claim)
   return state === "resolved" || state === "discarded" ? "closed" : state
 }
 
-test("a session with a run in flight is Working, so it never reaches Waiting for You", () => {
+test("a session with a run in flight is Running, so it never reaches Waiting for input", () => {
   assert.equal(
     group(session({ prs: [pr("open", "pending")] }), "running"),
     "working",
@@ -234,14 +236,22 @@ test("a session with a run in flight is Working, so it never reaches Waiting for
   )
 })
 
-test("a session nothing runs for still waits in Waiting for You, or sits idle or closed", () => {
-  assert.equal(group(session(), "waiting_for_approval"), "waiting", "the run is blocked on the user")
+test("a session nothing runs for still waits in Waiting for input, or sits idle or closed", () => {
+  assert.equal(
+    group(session(), "waiting_for_approval"),
+    "waiting",
+    "the run is blocked on the user",
+  )
   assert.equal(
     group(session(), undefined, { waiting: true }),
     "waiting",
     "the host is silent, and this device sees the approval",
   )
-  assert.equal(group(session({ planPending: true })), "waiting", "a plan waits with nothing running")
+  assert.equal(
+    group(session({ planPending: true })),
+    "waiting",
+    "a plan waits with nothing running",
+  )
   assert.equal(
     group(session({ prs: [pr("open", "pending")] })),
     "waiting",
@@ -250,7 +260,6 @@ test("a session nothing runs for still waits in Waiting for You, or sits idle or
   assert.equal(group(session()), "idle", "nothing at all")
   assert.equal(group(session({ resolvedAt: 5 })), "closed", "settled and nothing running")
 })
-
 
 test("a row's time is the newest moment, not just the turn's", () => {
   assert.equal(lastActivityAt(session({ updatedAt: 10 })), 10, "the turn's end, alone")
@@ -265,7 +274,9 @@ test("a row's time is the newest moment, not just the turn's", () => {
     "an older pull request never drags it back",
   )
   assert.equal(
-    lastActivityAt(session({ updatedAt: 10, prs: [pr("open", "success", 25), pr("merged", null, 40)] })),
+    lastActivityAt(
+      session({ updatedAt: 10, prs: [pr("open", "success", 25), pr("merged", null, 40)] }),
+    ),
     40,
     "the newest of several pull requests",
   )
@@ -277,14 +288,17 @@ test("a resolve or discard carries the time when it is the newest", () => {
     40,
     "resolved after everything else",
   )
-  assert.equal(lastActivityAt(session({ updatedAt: 10, discardedAt: 40 })), 40, "discarded after the turn")
+  assert.equal(
+    lastActivityAt(session({ updatedAt: 10, discardedAt: 40 })),
+    40,
+    "discarded after the turn",
+  )
   assert.equal(
     lastActivityAt(session({ updatedAt: 30, resolvedAt: 5, prs: [pr("merged", null, 25)] })),
     30,
     "an older resolve never drags it back",
   )
 })
-
 
 test("a closed session's pull-request stamps do not carry its time", () => {
   // A merge found on a closed session is read after the fact, on the tab's own route; it must not
@@ -307,8 +321,16 @@ test("a session this device has never opened shows no dot", () => {
 })
 
 test("the read point is the later of the device's mark and the account's status", () => {
-  assert.equal(readPointOf(100, 500), 500, "a read elsewhere is the point even where this device read earlier")
-  assert.equal(readPointOf(500, 100), 500, "a render here later than the account's read is the point")
+  assert.equal(
+    readPointOf(100, 500),
+    500,
+    "a read elsewhere is the point even where this device read earlier",
+  )
+  assert.equal(
+    readPointOf(500, 100),
+    500,
+    "a render here later than the account's read is the point",
+  )
   assert.equal(readPointOf(500, 500), 500, "and either at the same moment is that moment")
   assert.equal(readPointOf(500, undefined), 500, "a mark alone")
   assert.equal(readPointOf(undefined, 500), 500, "a status alone")
@@ -323,11 +345,16 @@ test("the dot shows only while activity is newer than the mark", () => {
   assert.equal(hasNews(activity, 30), true, "something landed since")
 })
 
-
 test("Discarded and Resolved outrank every pull request for the colour", () => {
   const claim = (state) => ({ state, prTick: false })
-  assert.equal(rowTone(session({ discardedAt: 5, prs: [pr("open", "pending")] }), claim("discarded")), "muted")
-  assert.equal(rowTone(session({ resolvedAt: 5, prs: [pr("draft", "pending")] }), claim("resolved")), "success")
+  assert.equal(
+    rowTone(session({ discardedAt: 5, prs: [pr("open", "pending")] }), claim("discarded")),
+    "muted",
+  )
+  assert.equal(
+    rowTone(session({ resolvedAt: 5, prs: [pr("draft", "pending")] }), claim("resolved")),
+    "success",
+  )
 })
 
 test("anything waiting on the human or on bad checks is yellow", () => {
@@ -344,9 +371,21 @@ test("anything waiting on the human or on bad checks is yellow", () => {
 
 test("a draft pull request wears grey unless it owes an answer or its checks", () => {
   const draft = session({ prs: [pr("draft", "success")] })
-  assert.equal(rowTone(draft, { state: "waiting", prTick: true }), "muted", "settled, awaiting review")
-  assert.equal(rowTone(draft, { state: "working", prTick: false }), "muted", "the agent runs beside it")
-  assert.equal(rowTone(draft, { state: "waiting", prTick: false }), "warning", "an open question still wins")
+  assert.equal(
+    rowTone(draft, { state: "waiting", prTick: true }),
+    "muted",
+    "settled, awaiting review",
+  )
+  assert.equal(
+    rowTone(draft, { state: "working", prTick: false }),
+    "muted",
+    "the agent runs beside it",
+  )
+  assert.equal(
+    rowTone(draft, { state: "waiting", prTick: false }),
+    "warning",
+    "an open question still wins",
+  )
   assert.equal(
     rowTone(session({ prs: [pr("draft", "pending")] }), { state: "waiting", prTick: true }),
     "warning",
@@ -356,9 +395,21 @@ test("a draft pull request wears grey unless it owes an answer or its checks", (
 
 test("an open pull request needing nothing is green whatever else the session does", () => {
   const open = session({ prs: [pr("open", "success")] })
-  assert.equal(rowTone(open, { state: "waiting", prTick: true }), "success", "waiting for its merge")
-  assert.equal(rowTone(open, { state: "working", prTick: false }), "success", "the agent runs beside it")
-  assert.equal(rowTone(open, { state: "idle", prTick: false }), "success", "idle with the pull request open")
+  assert.equal(
+    rowTone(open, { state: "waiting", prTick: true }),
+    "success",
+    "waiting for its merge",
+  )
+  assert.equal(
+    rowTone(open, { state: "working", prTick: false }),
+    "success",
+    "the agent runs beside it",
+  )
+  assert.equal(
+    rowTone(open, { state: "idle", prTick: false }),
+    "success",
+    "idle with the pull request open",
+  )
 })
 
 test("everything at rest is grey, finished pull requests included", () => {
@@ -377,7 +428,11 @@ test("everything at rest is grey, finished pull requests included", () => {
 test("a run is in flight when the host says so, and otherwise when a reply is arriving here", () => {
   // The host answers first: a wait mark this device still holds never outranks a run it reports.
   assert.equal(runInFlight("running", { waiting: true }), true, "the host's run is running")
-  assert.equal(runInFlight("waiting_for_approval", { streaming: true }), false, "blocked on the user")
+  assert.equal(
+    runInFlight("waiting_for_approval", { streaming: true }),
+    false,
+    "blocked on the user",
+  )
   // With no answer from the host, this device's own newest reply decides.
   assert.equal(runInFlight(undefined, { streaming: true }), true, "a reply arriving here")
   assert.equal(runInFlight(undefined, { streaming: true, waiting: true }), false, "unless it waits")
@@ -396,15 +451,30 @@ const answer = (sessions, subagents = {}, waking = {}) => ({
 
 test("a run ended between two answers is the session gone with nothing still at work", () => {
   assert.deepEqual(
-    endedSessions(answer({ s1: "running", s2: "waiting_for_approval" }), answer({ s2: "waiting_for_approval" })),
+    endedSessions(
+      answer({ s1: "running", s2: "waiting_for_approval" }),
+      answer({ s2: "waiting_for_approval" }),
+    ),
     ["s1"],
     "the session the answer no longer holds, with the one still waiting left out",
   )
   // A turn that ended over subagents still working has not ended: the plugin holds its news until
   // they are gone, and the wake turn it is still owed says the same.
-  assert.deepEqual(endedSessions(answer({ s1: "running" }), answer({}, { s1: 2 })), [], "a subagent of it still works")
-  assert.deepEqual(endedSessions(answer({ s1: "running" }), answer({}, {}, { s1: 1 })), [], "a wake turn is still owed")
+  assert.deepEqual(
+    endedSessions(answer({ s1: "running" }), answer({}, { s1: 2 })),
+    [],
+    "a subagent of it still works",
+  )
+  assert.deepEqual(
+    endedSessions(answer({ s1: "running" }), answer({}, {}, { s1: 1 })),
+    [],
+    "a wake turn is still owed",
+  )
   // Nothing held in flight before is nothing that ended, and a first answer has no before at all.
   assert.deepEqual(endedSessions(answer({}), answer({})), [], "nothing ran before")
-  assert.deepEqual(endedSessions(answer({ s1: "running" }), answer({ s1: "running" })), [], "still running")
+  assert.deepEqual(
+    endedSessions(answer({ s1: "running" }), answer({ s1: "running" })),
+    [],
+    "still running",
+  )
 })

@@ -24,7 +24,7 @@ await flow("foreign-run", async ({ page, seed, send, lastReply, until, shot }) =
   })
   assert.equal(started.status, 202, "the host starts the run")
 
-  const region = page.getByRole("region", { name: "Working" })
+  const region = page.getByRole("region", { name: "Running" })
   await page.goto(`${app}/code`)
   await region.getByText("Elsewhere").waitFor({ timeout: 15_000 })
   pass("Code shows the session working")

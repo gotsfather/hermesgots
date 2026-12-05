@@ -45,12 +45,16 @@ class NoPullRequestNews(unittest.TestCase):
 class TheRecord(unittest.TestCase):
     """The repo's own record says what the plugin does: G1 cut the pull-request news from it too.
 
-    AGENTS.md and `plugin/README.md` are where a reader learns the push table, and they outlived
-    three kinds and three categories that went with the pull-request news: a reader found switches
-    no device has, and a body described as one sentence per kind when a notice carries its own.
+    `docs/agents/sync.md` and `plugin/README.md` are where a reader learns the push table — the sync
+    doc holds it, since the root `AGENTS.md` keeps only the rules that hold everywhere — and they
+    outlived three kinds and three categories that went with the pull-request news: a reader found
+    switches no device has, and a body described as one sentence per kind when a notice carries its
+    own.
     """
 
-    DOCS = ("AGENTS.md", "plugin/README.md")
+    DOCS = ("docs/agents/sync.md", "plugin/README.md")
+    # The doc that holds the push table, and so the one that names every category a device switches.
+    TABLE = "docs/agents/sync.md"
     GONE = ("pr_checks", "pr_merged", "afk_pr", "code_pr_checks", "code_pr_merged", "code_afk_pr")
 
     def read(self, name: str) -> str:
@@ -67,9 +71,9 @@ class TheRecord(unittest.TestCase):
                 )
 
     def test_the_record_names_every_category_the_plugin_has(self) -> None:
-        agents = self.read("AGENTS.md")
+        table = self.read(self.TABLE)
         for category in notice.CATEGORIES:
-            self.assertIn(f"`{category}`", agents, f"AGENTS.md names the category {category}")
+            self.assertIn(f"`{category}`", table, f"{self.TABLE} names the category {category}")
 
 
 class MergedPullRequest(unittest.TestCase):

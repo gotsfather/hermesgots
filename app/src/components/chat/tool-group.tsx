@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   ArrowLeftIcon,
+  BrainIcon,
   BotIcon,
   ClockIcon,
   EyeIcon,
@@ -19,6 +20,7 @@ import {
 import { useCodeFace, useMonoFace } from "@/components/chat/code-face"
 import { StepRail } from "@/components/chat/step-rail"
 import { Details } from "@/components/chat/tool-card"
+import { ThoughtItem } from "@/components/chat/thought-item"
 import {
   WORK_ROW_GAP,
   WorkLabel,
@@ -43,6 +45,14 @@ import {
   type Kind,
   type KindId,
 } from "@/lib/tools"
+import {
+  THINKING_WORD,
+  THOUGHT_WORD,
+  thinkingLabel,
+  thoughtSpan,
+  workTimeline,
+  type RunPart,
+} from "@/lib/thinking"
 import { FAILED, REFUSED } from "@/lib/words"
 import { cn } from "@/lib/utils"
 import { fittingPhrases, summary } from "@/lib/phrase-fit"
@@ -228,74 +238,110 @@ function ToolDetail({ tool, onBack }: { tool: ToolEvent; onBack: () => void }) {
   )
 }
 
-function ToolList({
+/** One call of the row's timeline: what it did, on what, and why it failed where it did. */
+function CallItem({
+  tool,
+  last,
+  onSelect,
+}: {
+  tool: ToolEvent
+  last: boolean
+  onSelect: () => void
+}) {
+  const face = useCodeFace()
+  const mono = useMonoFace()
+  const kind = kindOf(tool)
+  const target = targetOf(tool, kind)
+  const reason = whyFailed(tool)
+  return (
+    <li className="flex gap-3">
+      <StepRail last={last}>
+        <StatusIcon tool={tool} icon={ICONS[kind.id]} />
+      </StepRail>
+      <button
+        type="button"
+        className={cn(
+          "flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          face,
+        )}
+        onClick={onSelect}
+      >
+        <span className="flex min-w-0 flex-1 flex-col py-2">
+          <span className="truncate">
+            {kind.id === "plan" ? (
+              <>
+                {tool.status === "running"
+                  ? `${kind.doing} todos`
+                  : `Todos ${kind.verb.toLowerCase()}`}
+                {target && <span className="text-muted-foreground">, {target}</span>}
+              </>
+            ) : (
+              <>
+                <span>
+                  {tool.status === "running"
+                    ? kind.doing
+                    : tool.status === "refused"
+                      ? REFUSED
+                      : kind.verb}
+                </span>{" "}
+                {target ? (
+                  <span className={cn(mono, "text-[13px] text-muted-foreground")}>{target}</span>
+                ) : (
+                  <span className="text-muted-foreground">{fixedNoun(kind, tool)}</span>
+                )}
+              </>
+            )}
+          </span>
+          {reason && <span className="truncate text-sm text-destructive">{reason}</span>}
+        </span>
+        <DiffBadge tool={tool} />
+      </button>
+    </li>
+  )
+}
+
+/**
+ * The row's whole timeline, as its sheet draws it (ADR 0202): the calls it groups and the thinking
+ * that fell between them, in the order they happened, on one rail — every thought led by its brain
+ * mark, every call by what it did.
+ */
+function WorkList({
+  items,
   tools,
   line,
   onSelect,
 }: {
+  items: ReturnType<typeof workTimeline>
   tools: ToolEvent[]
-  /** The run's whole line, uncut: the sheet holds every call, so it owes no count of them. */
+  /** The row's whole line, uncut: the sheet holds every call, so it owes no count of them. */
   line: string
   onSelect: (index: number) => void
 }) {
-  const face = useCodeFace()
-  const mono = useMonoFace()
   return (
     <>
       <PopupHeader className="pb-2">
         <PopupTitle>{line}</PopupTitle>
       </PopupHeader>
       <ol className="flex flex-col px-6 pt-2">
-        {tools.map((tool, index) => {
-          const kind = kindOf(tool)
-          const target = targetOf(tool, kind)
-          const reason = whyFailed(tool)
+        {items.map((item, index) => {
+          const last = index === items.length - 1
+          if (item.kind === "thought")
+            return (
+              <li key={`thought-${item.run.key}`} className="flex gap-3" data-slot="thought">
+                <StepRail last={last} first>
+                  <BrainIcon className="size-5 text-muted-foreground" aria-hidden />
+                </StepRail>
+                <ThoughtItem run={item.run} />
+              </li>
+            )
+          const tool = tools[item.index]
           return (
-            <li key={`${tool.toolCallId}-${index}`} className="flex gap-3">
-              <StepRail last={index === tools.length - 1}>
-                <StatusIcon tool={tool} icon={ICONS[kind.id]} />
-              </StepRail>
-              <button
-                type="button"
-                className={cn(
-                  "flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                  face,
-                )}
-                onClick={() => onSelect(index)}
-              >
-                <span className="flex min-w-0 flex-1 flex-col py-2">
-                  <span className="truncate">
-                    {kind.id === "plan" ? (
-                      <>
-                        {tool.status === "running"
-                          ? `${kind.doing} todos`
-                          : `Todos ${kind.verb.toLowerCase()}`}
-                        {target && <span className="text-muted-foreground">, {target}</span>}
-                      </>
-                    ) : (
-                      <>
-                        <span>
-                          {tool.status === "running"
-                            ? kind.doing
-                            : tool.status === "refused"
-                              ? REFUSED
-                              : kind.verb}
-                        </span>{" "}
-                        {target ? (
-                          <span className={cn(mono, "text-[13px] text-muted-foreground")}>
-                            {target}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">{fixedNoun(kind, tool)}</span>
-                        )}
-                      </>
-                    )}
-                  </span>
-                  {reason && <span className="truncate text-sm text-destructive">{reason}</span>}
-                </span>
-                <DiffBadge tool={tool} />
-              </button>
-            </li>
+            <CallItem
+              key={`${tool.toolCallId}-${index}`}
+              tool={tool}
+              last={last}
+              onSelect={() => onSelect(item.index)}
+            />
           )
         })}
       </ol>
@@ -303,18 +349,35 @@ function ToolList({
   )
 }
 
-/** Tool calls that ran back to back: one row, which opens the list, and each call opens its details. */
-export function ToolGroup({ tools }: { tools: ToolEvent[] }) {
+/**
+ * A reply's work in one row: the calls that ran back to back, and the thinking that fell between
+ * them, which the row opens as one list (ADR 0202). A row handed no call is a reply that only
+ * thought — it says the span itself, and opens the same list.
+ */
+export function ToolGroup({ tools, runs = [] }: { tools: ToolEvent[]; runs?: RunPart[] }) {
   const [open, setOpen] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState<number>()
   const selected = selectedIndex !== undefined ? tools[selectedIndex] : undefined
   const running = tools.some((t) => t.status === "running")
   const failures = tools.filter((t) => t.status === "failed")
   const failed = failures.length > 0
-  const parts = phrases(tools)
+  const thinking = runs.some((run) => run.thinking)
+  const thought = runs.length
+    ? thinking
+      ? THINKING_WORD
+      : thinkingLabel({ thinking: false, spanMs: thoughtSpan(runs) })
+    : undefined
+  // A row that ran something says it thought as one more phrase, after the calls, so the same rule
+  // capitalises it, the same comma joins it and the same fit cuts it (ADR 0202).
+  const calls = phrases(tools)
+  const parts = runs.length && calls.length ? [...calls, THOUGHT_WORD] : calls
   const { row, text, ruler, after, shown } = useFittingPhrases(parts)
   const full = summary(parts)
-  const label = summary(parts, shown)
+  // The row's whole line: what it ran and thought, or — for a reply that only thought — what it
+  // came to, which is the one thing such a row has to say.
+  const line = full || thought || ""
+  const name = [full || thought, failed ? "failed" : undefined].filter(Boolean).join(", ")
+  const items = workTimeline(tools, runs)
   // From tablet width up the details open in the same sheet, behind a back button; on a phone they
   // open as a sheet stacked on the list's, dismissed back to it.
   const wide = usePopupDrawer()
@@ -330,17 +393,20 @@ export function ToolGroup({ tools }: { tools: ToolEvent[] }) {
         ref={row}
         afterRef={after}
         data-slot="tool-group"
-        aria-label={failed ? `${full}, failed` : full}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={name || line}
         onClick={() => setOpen(true)}
-        working={running}
+        working={running || (thinking && tools.length === 0)}
         after={
           <>
             <WorkRuler ref={ruler} />
+
             <WorkMark />
           </>
         }
       >
-        <WorkLabel ref={text}>{label}</WorkLabel>
+        <WorkLabel ref={text}>{full ? summary(parts, shown) : line}</WorkLabel>
       </WorkRow>
       {failed && (
         <WorkNote className="text-destructive" data-slot="tool-group-reason">
@@ -372,7 +438,12 @@ export function ToolGroup({ tools }: { tools: ToolEvent[] }) {
           {wide && selected ? (
             <ToolDetail tool={selected} onBack={() => setSelectedIndex(undefined)} />
           ) : (
-            <ToolList tools={tools} line={full} onSelect={setSelectedIndex} />
+            <WorkList
+              items={items}
+              tools={tools}
+              line={line}
+              onSelect={setSelectedIndex}
+            />
           )}
         </PopupContent>
       </Popup>

@@ -358,4 +358,5 @@ pnpm mock
 
 - **Source**: `app/scripts/mock-hermes.mjs` — update when adding routes to real API
 - **Package script**: `app/package.json` → `"mock": "node scripts/mock-hermes.mjs"`
-- **Docs**: `AGENTS.md` (lines 27, 65, 100, 120, 137, 154)
+- **Docs**: `AGENTS.md`'s **Commands**, and the rows in `docs/agents/app-layout.md` for `layout.ts`,
+  `canvas-tailwind.ts`, `busy-words.ts` and `dictation-log.ts`

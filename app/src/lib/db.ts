@@ -1165,7 +1165,7 @@ export interface SessionState {
    * The thinking the turns this device watched thought, by the id of the row that opened each: the
    * runs as they arrived, each with the span this device measured. A transcript carries no timings,
    * and a host may keep none of the words either, so this is what a thread reopened on this device
-   * draws its thought rows from (ADR 0038). Never synced, and only the newest turns are held: the
+   * draws its thinking from (ADR 0038). Never synced, and only the newest turns are held: the
    * record is written whole on every flush.
    */
   thinking?: Record<string, ReasoningRun[]>
