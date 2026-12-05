@@ -171,10 +171,10 @@ export interface SessionClaim {
 
 /**
  * Where a Code row's session stands, with its pull requests claimed in: the highest claim wins, and
- * a session something runs for claims the row outright — Working first, before a closed mark and
+ * a session something runs for claims the row outright — the run first, before a closed mark and
  * before every wait, so neither a wait mark a run has moved past nor a live pull request's checks
- * running or failed (which wait on the watcher rather than the agent) move it to Waiting for You
- * while it works. Among sessions nothing runs for: closed first, then anything waiting on the user —
+ * running or failed (which wait on the watcher rather than the agent) move it to Waiting for input
+ * while it runs. Among sessions nothing runs for: closed first, then anything waiting on the user —
  * a question, an approval, a plan or a stall — then a live pull request's checks, then a live pull
  * request with nothing wrong still waiting for its review and merge, as it always has, then idle.
  */

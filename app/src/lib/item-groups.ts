@@ -1,3 +1,5 @@
+import type { SessionState } from "./session-work.ts"
+
 /** What an item needs, which puts it ahead of the dated groups (or, closed, after them). */
 export type ItemNeed = "waiting" | "working" | "closed" | undefined
 
@@ -17,10 +19,10 @@ const DAY_MS = 86_400_000
 
 /**
  * The groups in `labels`' order with the empty ones dropped; each group's members in `order`'s
- * sequence when a list brings one. The dated lists and Code's four are this fold over their own
- * vocabulary, so the anatomy (fixed order, empties gone) lives once.
+ * sequence when a list brings one. The dated lists and a session list's sections are this fold over
+ * their own vocabulary, so the anatomy (fixed order, empties gone) lives once.
  */
-function groupsOf<T, K extends ItemGroupKey>(
+function groupsOf<T, K extends ItemGroupKey | SessionSectionKey>(
   items: T[],
   labels: Record<K, string>,
   keyOf: (item: T) => K,
@@ -69,13 +71,80 @@ export function itemGroups<T>(
   return groupsOf(items, LABELS, of, undefined, DONE_FOLDED)
 }
 
+/**
+ * The sections a session list folds its rows into, and the words it wears. _Waiting for input_ is the
+ * sidebar's own phrase for a session that needs the reader (`conversation-list.tsx`), so one state is
+ * read by one word wherever it is drawn; _Closed_ is the only section that starts folded.
+ */
+const SECTION_LABELS = {
+  pinned: "Pinned",
+  waiting: "Waiting for input",
+  running: "Running",
+  idle: "Idle",
+  closed: "Closed",
+} as const
+
+export type SessionSectionKey = keyof typeof SECTION_LABELS
+
+/**
+ * Code's list: the four sections an open session can be drawn under. A resolved session is the
+ * Resolved pill's and a discarded one is its project's, so neither draws a section here — the pill
+ * that names it is the whole list, unheaded (ADR 0202).
+ */
+export const CODE_SECTIONS: readonly SessionSectionKey[] = ["pinned", "waiting", "running", "idle"]
+
+/** A project's Sessions tab: Code's four, then Closed holding resolved, archived and discarded. */
+export const PROJECT_SECTIONS: readonly SessionSectionKey[] = [...CODE_SECTIONS, "closed"]
+
+/**
+ * Which section a session's own state puts it in: the claim that won names it, with the two put-away
+ * states sharing Closed and a run in flight reading Running rather than Working, the word every other
+ * surface says it in.
+ */
+export function sessionSectionOf(state: SessionState): Exclude<SessionSectionKey, "pinned"> {
+  if (state === "working") return "running"
+  if (state === "resolved" || state === "discarded") return "closed"
+  return state
+}
+
+/**
+ * A session list's sections: the rows the reader pinned lifted into a band above them (ADR 0103),
+ * then each row under the section its state gives it, in the order `sections` names, empty ones
+ * dropped and Closed folded. Each section keeps the order its rows arrived in, so the list's own
+ * ranking is read inside a section and never across one.
+ *
+ * `closedOf` says a row is put away whatever its state claims — an archived one, or one resolved
+ * while its run still shows as working (`closedSession` reads both out of the record) — since a run
+ * that is somehow still in flight outranks Closed in `sessionState`, and Archived is a mark the
+ * state never sees.
+ */
+export function sessionSections<T>(
+  rows: T[],
+  sections: readonly SessionSectionKey[],
+  stateOf: (row: T) => SessionState,
+  pinnedOf: (row: T) => boolean,
+  closedOf?: (row: T) => boolean,
+): ListGroup<T>[] {
+  const held = rows.filter(pinnedOf)
+  const rest = rows.filter((row) => !pinnedOf(row))
+  const labels = Object.fromEntries(sections.map((key) => [key, SECTION_LABELS[key]])) as Record<
+    SessionSectionKey,
+    string
+  >
+  const sectionOf = (row: T) => (closedOf?.(row) ? "closed" : sessionSectionOf(stateOf(row)))
+  const groups = groupsOf(rest, labels, sectionOf, undefined, DONE_FOLDED)
+  return held.length
+    ? [{ key: "pinned", label: SECTION_LABELS.pinned, items: held }, ...groups]
+    : groups
+}
+
 export interface ListGroup<T = unknown> {
   /**
-   * What the group is, where the list's vocabulary says: a dated group, a list's pins or its
-   * archived band. A list that words one group of its own — the Side Chat List's — names no key, since
-   * nothing narrows or folds by it.
+   * What the group is, where the list's vocabulary says: a dated group, a session list's section, a
+   * list's pins or its archived band. A list that words one group of its own — the Side Chat List's —
+   * names no key, since nothing narrows or folds by it.
    */
-  key?: ItemGroupKey | "pinned" | "archived"
+  key?: ItemGroupKey | SessionSectionKey | "archived"
   label: string
   items: T[]
   /** Drawn closed until the reader asks: what a list is done with, or put out of the way. */
