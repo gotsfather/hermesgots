@@ -667,6 +667,10 @@ test("the view menu switches the list to an agenda, today first, and leaves a pa
       (runs[0].textContent ?? "").includes("Agendaly"),
       "a row says whose routine it is",
     )
+    assert.ok(
+      (runs[0].getAttribute("aria-label") ?? "").includes("No runs yet"),
+      "and the dot's state is said in the row's name, not left to its colour",
+    )
     await chooseView("List")
     await until(async () => Boolean(find('section[aria-label="Agendaly"]')), "the list again")
   })
@@ -689,7 +693,7 @@ test("an agenda row opens the routine's own screen", async () => {
   })
 })
 
-test("an agenda with nothing to draw says so once, where every routine it was handed is paused", async () => {
+test("an agenda handed only paused routines says they do not run", async () => {
   await seed({ bots: [BOT_I] })
   await mount(oneScreen(), async () => {
     await until(async () => jobNames().length === 2, "the bot's routines")
@@ -697,7 +701,7 @@ test("an agenda with nothing to draw says so once, where every routine it was ha
     await until(async () => jobNames().length === 1, "the paused routine alone")
     await chooseView("Agenda")
     await until(
-      async () => text().includes("No routine runs in the last or next 30 days."),
+      async () => text().includes("Paused routines don't run, so they aren't on the agenda."),
       "the agenda's own sentence",
     )
   })

@@ -6,7 +6,8 @@
  * What a day holds is `agendaRuns`' answer (`lib/agenda.ts`), so the screen draws days and runs
  * rather than parsing a schedule itself. A paused routine is not drawn: it does not run, and putting
  * its old times on the calendar would say it does. The four state pills still narrow what is handed
- * over, so the agenda and the list always agree about which routines the screen is showing.
+ * over, so the agenda draws the set the list would, less the paused routines it cannot place — and
+ * where that leaves nothing, the agenda says which of the two reasons emptied it.
  *
  * Today opens the screen: the next thirty days first, then the past thirty newest first, because a
  * phone should not need a scroll through last month to reach this morning.
@@ -106,9 +107,15 @@ export function RoutineAgenda({ bots, now = new Date() }: { bots: AgendaBot[]; n
   if (past.length > 0) sections.push({ key: "past", label: "Past 30 days", days: past })
 
   if (sections.length === 0) {
+    // Two reasons a window can be empty, and they are not one sentence: a set of routines that is
+    // all paused holds nothing that runs, while a screen handed nothing has nothing to draw at all.
+    const handed = bots.flatMap((bot) => bot.jobs)
+    const allPaused = handed.length > 0 && handed.every(isPaused)
     return (
       <p role="status" className="px-1 py-2 text-sm text-muted-foreground">
-        No routine runs in the last or next 30 days.
+        {allPaused
+          ? "Paused routines don't run, so they aren't on the agenda."
+          : "No routine runs in the last or next 30 days."}
       </p>
     )
   }
@@ -134,6 +141,7 @@ function itemOf(id: string, run: Run, slot: AgendaSlot, day: AgendaDayRuns): Tim
   const at = new Date(day.date)
   at.setMinutes(slot.start)
   const repeats = slot.count > 1 ? `${slot.count} runs` : null
+  const state = routineState(run.job)
   return {
     id,
     title: run.job.title,
@@ -141,7 +149,10 @@ function itemOf(id: string, run: Run, slot: AgendaSlot, day: AgendaDayRuns): Tim
       .filter(Boolean)
       .join(" · "),
     time: TIME.format(at),
-    tone: TONE[routineState(run.job).tone],
+    // The mark is a colour, so the state is said in words too: a row that is failing must not read
+    // differently from a healthy one only to a reader who can see the dot.
+    status: state.word,
+    tone: TONE[state.tone],
     past: day.offset < 0,
   }
 }

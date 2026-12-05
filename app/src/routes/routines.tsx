@@ -9,12 +9,11 @@ import { connectionKey } from "@/lib/connection"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
-import { HeaderMenu } from "@/components/header-menu"
+import { HeaderMenu, HEADER_ICON_BUTTON } from "@/components/header-menu"
 import { GroupHeading } from "@/components/item-list"
 import { RoutineAgenda } from "@/components/routine-agenda"
 import { toneText } from "@/components/routine-badge"
 import { RoutineSection } from "@/components/routine-section"
-import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import {
   DropdownMenu,
@@ -35,7 +34,7 @@ import {
 import { folded, setFold, useRoutineFolds } from "@/lib/routine-folds"
 import { askAll, askRoutine, useRoutineReads } from "@/lib/routine-reads"
 import { db, type Conversation } from "@/lib/db"
-import { HEADER_BUTTON, PAGE_BODY } from "@/lib/layout"
+import { PAGE_BODY } from "@/lib/layout"
 import { usePoll } from "@/lib/poll"
 import { plural } from "@/lib/tools"
 import { useBotLabels } from "@/lib/use-bot-labels"
@@ -231,10 +230,9 @@ export function RoutinesScreen() {
             <DropdownMenu open={viewOpen} onOpenChange={setViewOpen}>
               <DropdownMenuTrigger
                 render={
-                  <Button
-                    variant="outline"
-                    size="icon-lg"
-                    className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
+                  <button
+                    type="button"
+                    className={HEADER_ICON_BUTTON}
                     aria-label={view === "list" ? "View: list" : "View: agenda"}
                   />
                 }

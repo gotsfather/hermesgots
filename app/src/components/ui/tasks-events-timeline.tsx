@@ -28,6 +28,8 @@ export interface TimelineItem {
   line?: string
   /** The time it starts, in the app's own words. */
   time: string
+  /** The state the dot carries, in words for assistive tech: the mark's colour alone is not it. */
+  status?: string
   tone?: TimelineTone
   /** A day that has gone is drawn quieter, so today stands out of the list. */
   past?: boolean
@@ -119,7 +121,7 @@ export function TasksEventsTimeline({ sections, onPick, className }: TasksEvents
                       key={item.id}
                       type="button"
                       onClick={() => onPick(item.id)}
-                      aria-label={[day.label, item.time, item.title, item.line]
+                      aria-label={[day.label, item.time, item.title, item.status, item.line]
                         .filter(Boolean)
                         .join(", ")}
                       className={cn(
