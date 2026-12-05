@@ -6,20 +6,21 @@ import {
   anchoredKept,
   appendThinking,
   carrySpans,
+  clippedThought,
   closeRun,
   formatThoughtSpan,
   forgetRuns,
-  mergeThoughtRows,
   noteRunThinking,
-  placeThinking,
   replyFacts,
   runsOf,
   runsWithSpans,
   statusLineOf,
+  thoughtSpan,
   threadLineOf,
   thinkingLabel,
   thinkingRows,
   watchedSpan,
+  workTimeline,
 } from "../src/lib/thinking.ts"
 
 const source = (path) =>
@@ -269,110 +270,6 @@ test("a run with no span measured reads that it thought it through", () => {
   assert.doesNotMatch(label, / for$/, 'no stray "for"')
 })
 
-test("two thought rows drawn with nothing between them are one row", () => {
-  const rows = mergeThoughtRows([
-    { text: "Read the parser first.", thinking: false },
-    { text: "Its blocks are what matter.", thinking: false },
-  ])
-  assert.equal(rows.length, 1, "rows that touch are drawn once")
-  assert.equal(
-    rows[0].row.text,
-    "Read the parser first.\n\nIts blocks are what matter.",
-    "their words joined as paragraphs",
-  )
-  assert.equal(rows[0].row.thinking, false, "and nothing of it is still thinking")
-  assert.deepEqual(
-    { from: rows[0].from, to: rows[0].to },
-    { from: 0, to: 1 },
-    "the row says the places it covers, so no caller counts where it ends",
-  )
-})
-
-test("something else drawn between two rows keeps them apart", () => {
-  const drawn = [
-    { text: "Before the call.", thinking: false },
-    null,
-    { text: "After the call.", thinking: false },
-  ]
-  const rows = mergeThoughtRows(drawn)
-  assert.equal(rows.length, 2, "a tool group between them splits the row")
-  assert.equal(rows[0].row.text, "Before the call.", "each keeps its own words")
-  assert.equal(rows[1].row.text, "After the call.", "in the order they arrived")
-  assert.deepEqual(
-    rows.map((one) => [one.from, one.to]),
-    [
-      [0, 0],
-      [2, 2],
-    ],
-    "each row answers the place it was drawn and covers nothing the other side of the break",
-  )
-  assert.equal(rows[0].row, drawn[0], "a stretch nothing merged with is drawn as it was given")
-})
-
-test("a row after a break answers the place it was drawn, past what was dropped", () => {
-  const rows = mergeThoughtRows([
-    { text: "One.", thinking: false },
-    { text: "Two.", thinking: false },
-    null,
-    null,
-    { text: "Three.", thinking: false },
-    { text: "Four.", thinking: false },
-    { text: "Five.", thinking: false },
-  ])
-  assert.deepEqual(
-    rows.map((one) => [one.from, one.to]),
-    [
-      [0, 1],
-      [4, 6],
-    ],
-    "inclusive places into the list the caller drew from",
-  )
-})
-
-test("three touching rows join into one, in the order they arrived", () => {
-  const rows = mergeThoughtRows([
-    { text: "One.", thinking: false },
-    { text: "Two.", thinking: false },
-    { text: "Three.", thinking: false },
-  ])
-  assert.equal(rows.length, 1, "a run of touching rows is one row")
-  assert.equal(rows[0].row.text, "One.\n\nTwo.\n\nThree.", "none lost, none reordered")
-})
-
-test("a merged row adds up the spans this device measured for every stretch", () => {
-  const rows = mergeThoughtRows([
-    { text: "Weighing it.", thinking: false, spanMs: 5_000 },
-    { text: "Then listing it.", thinking: false, spanMs: 7_000 },
-  ])
-  assert.equal(rows[0].row.spanMs, 12_000, "the spans added")
-  assert.equal(thinkingLabel(rows[0].row), "Thought for 12s", "and read as the row's own label")
-})
-
-test("one unmeasured stretch leaves a merged row with no number at all", () => {
-  const rows = mergeThoughtRows([
-    { text: "Weighing it.", thinking: false, spanMs: 5_000 },
-    { text: "Then listing it.", thinking: false },
-  ])
-  assert.equal(rows[0].row.spanMs, undefined, "a stretch nobody watched disqualifies the sum")
-  const label = thinkingLabel(rows[0].row)
-  assert.equal(label, "Thought it through", "so the row claims no time")
-  assert.doesNotMatch(label, /\d/, "not even the half of it this device measured")
-})
-
-test("a merged row still thinking reads as thinking", () => {
-  const rows = mergeThoughtRows([
-    { text: "Weighing it.", thinking: false, spanMs: 5_000 },
-    { text: "Then listing it.", thinking: true },
-  ])
-  assert.equal(rows[0].row.thinking, true, "any stretch still going holds the row open")
-  assert.equal(thinkingLabel(rows[0].row), "Thinking…", "and the row says so over any number")
-})
-
-test("nothing drawn, or nothing but other things, draws no thought row", () => {
-  assert.deepEqual(mergeThoughtRows([]), [], "an empty list draws nothing")
-  assert.deepEqual(mergeThoughtRows([null, null]), [], "and other things alone draw no thought row")
-})
-
 test("the span formatter is whole seconds, rounded", () => {
   assert.equal(formatThoughtSpan(59_000), "59s")
   assert.equal(formatThoughtSpan(60_000), "1m 0s")
@@ -478,69 +375,73 @@ test("a transcript's run keeps its span though a row arrived above it", () => {
   )
 })
 
-test("the three rows a working reply ends on stand thought, tools, status", () => {
-  const row = (run) => ({ kind: "thinking", ...run })
-  const text = (at) => ({ kind: "text", at, text: `words ${at}` })
-  const call = (...ids) => ({ kind: "tools", tools: ids.map((id) => ({ toolCallId: id })) })
-  const card = (id) => ({ kind: "agent", tool: { toolCallId: id } })
-  const kinds = (parts) => parts.map((one) => one.kind)
+
+test("a work row lists each thought where it fell, between the calls it broke", () => {
+  const run = (key, afterToolId) => ({
+    key,
+    text: key,
+    thinking: false,
+    ...(afterToolId ? { afterToolId } : {}),
+  })
+  const tools = [{ toolCallId: "c1" }, { toolCallId: "c2" }]
+  const shape = (items) =>
+    items.map((one) =>
+      one.kind === "call" ? `call:${tools[one.index].toolCallId}` : `thought:${one.run.key}`,
+    )
 
   assert.deepEqual(
-    placeThinking([text(0), call("c1")], [], row),
-    [text(0), call("c1")],
-    "a turn with no word of thinking draws no row, so the foot is its text and its call",
+    shape(workTimeline(tools, [run("top"), run("after-1", "c1"), run("after-2", "c2")])),
+    ["thought:top", "call:c1", "thought:after-1", "call:c2", "thought:after-2"],
+    "each thought follows the call it came after, and the last one still ends the list",
   )
-
   assert.deepEqual(
-    kinds(
-      placeThinking(
-        [text(0), call("c1")],
-        [row({ key: "r", text: "why", thinking: true, afterToolId: "c1" })],
-        row,
-      ),
-    ),
-    ["text", "thinking", "tools"],
-    "the thought row stands above the call it led into, never below it",
+    shape(workTimeline(tools, [])),
+    ["call:c1", "call:c2"],
+    "a row that never thought lists its calls alone",
   )
-
-  const runs = [
-    { key: "r1", text: "first", thinking: false, afterToolId: "c1" },
-    { key: "r2", text: "second", thinking: true, afterToolId: "c2" },
-  ]
   assert.deepEqual(
-    kinds(placeThinking([text(0), call("c1"), text(1), call("c2")], runs, row)),
-    ["text", "thinking", "tools", "text", "thinking", "tools"],
-    "the order is per cluster, and nothing already placed moves",
+    shape(workTimeline([{ toolCallId: "c1" }], [run("only")])),
+    ["thought:only", "call:c1"],
+    "thinking before the first call opens the list",
   )
-
   assert.deepEqual(
-    kinds(
-      placeThinking(
-        [text(0), call("c1", "c2")],
-        [row({ key: "r", text: "why", thinking: false, afterToolId: "c2" })],
-        row,
-      ),
-    ),
-    ["text", "thinking", "tools"],
-    "a call the reply grouped with another is still found, and its row stands above the whole group",
+    shape(workTimeline([], [run("a"), run("b")])),
+    ["thought:a", "thought:b"],
+    "a row handed no call is its thinking alone",
   )
-
   assert.deepEqual(
-    kinds(
-      placeThinking(
-        [card("a1"), text(0)],
-        [row({ key: "r", text: "why", thinking: false, afterToolId: "a1" })],
-        row,
-      ),
-    ),
-    ["agent", "thinking", "text"],
-    "a stretch that follows a card stays behind it, not above it",
+    shape(workTimeline(tools, [run("from elsewhere", "c-elsewhere")])),
+    ["call:c1", "call:c2", "thought:from elsewhere"],
+    "a run anchored to a call this row doesn't draw follows the last one it does",
   )
-
   assert.deepEqual(
-    kinds(placeThinking([text(0)], [row({ key: "r", text: "top", thinking: false })], row)),
-    ["thinking", "text"],
-    "a run at the top of a reply opens it",
+    shape(workTimeline(tools, [run("first", "c1"), run("second", "c1")])),
+    ["call:c1", "thought:first", "thought:second", "call:c2"],
+    "two stretches after one call keep the order they arrived in",
+  )
+})
+
+test("a row's span is the sum of its runs, and none where one went unwatched", () => {
+  assert.equal(thoughtSpan([]), undefined, "no thinking is nothing to claim")
+  assert.equal(
+    thoughtSpan([{ spanMs: 3_000 }, { spanMs: 5_000 }]),
+    8_000,
+    "a row adds the spans it watched",
+  )
+  assert.equal(
+    thoughtSpan([{ spanMs: 3_000 }, {}]),
+    undefined,
+    "one unmeasured stretch disqualifies the sum",
+  )
+})
+
+test("a thought is cut only where there is something more to read, and one rule says so", () => {
+  assert.equal(clippedThought("Two words."), false, "a short thought reads whole")
+  assert.equal(clippedThought(`${"word ".repeat(30)}`), true, "a long one is cut at two lines")
+  assert.equal(
+    clippedThought("One line.\n\nThen another paragraph."),
+    true,
+    "a thought with more than one paragraph is cut too",
   )
 })
 
@@ -642,8 +543,18 @@ test("a reply's facts are read off its own row", () => {
   )
   assert.equal(facts.waiting, true, "an unresolved approval is a reply waiting on the reader")
   assert.equal(facts.runningCall, true, "and a call with no result is still running")
-  assert.equal(facts.thinks, true, "a turn with nothing said yet is still thinking")
+  assert.equal(
+    facts.thinks,
+    false,
+    "a reply whose work row holds a call leaves the thinking word to its line",
+  )
   assert.equal(facts.activity, "Thinking…")
+  // A reply that only thought has no call for its line to leave the word to, so its row says it.
+  assert.equal(
+    replyFacts({ status: "streaming", content: "", reasoningRuns: [{ text: "Weighing it." }] }).thinks,
+    true,
+    "a reply with no call at all says thinking on its own row",
+  )
   assert.deepEqual(
     replyFacts(
       {

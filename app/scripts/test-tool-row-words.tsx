@@ -185,3 +185,90 @@ test("a call the reader refused wears no failure, and its sheet says so", async 
     },
   )
 })
+
+/** The row's timeline, read as what each item of the list is, in the order it stands. */
+const timeline = () =>
+  findAll("ol li").map((row) => (row.getAttribute("data-slot") === "thought" ? "thought" : "call"))
+
+/** One stretch of a reply's thinking, as its row keeps it. */
+const run = (text: string, afterToolId?: string) => ({
+  text,
+  ...(afterToolId ? { afterToolId } : {}),
+})
+
+test("a thought reads in the row's list where it fell, under a brain mark", async () => {
+  await mount(
+    <MessageItem
+      message={{
+        ...reply([call("c-1", "terminal", "ls"), call("c-2", "read_file", "parse.ts")]),
+        reasoningRuns: [run("Weighing the parser first."), run("Its blocks, then.", "c-1")],
+      }}
+    />,
+    async () => {
+      const rows = findAll('[data-slot="tool-group"]')
+      assert.equal(rows.length, 2, "the thought between the calls splits their row in two")
+      assert.ok(
+        rows[0].querySelector('[data-slot="brain"]'),
+        "the row that holds thinking wears the brain mark",
+      )
+      assert.ok(
+        !rows[1].querySelector('[data-slot="brain"]'),
+        "and the row that holds none does not",
+      )
+      assert.match(
+        rows[0].getAttribute("aria-label") ?? "",
+        /thought it through/,
+        "the row's name says what the thinking came to",
+      )
+
+      await click(rows[0])
+      assert.deepEqual(
+        timeline(),
+        ["thought", "call", "thought"],
+        "the list reads the thought that opened it, the call, then the thought it led into",
+      )
+      const thoughts = findAll('[data-slot="thought"]')
+      assert.equal(thoughts.length, 2, "each stretch is its own row")
+      assert.ok(
+        thoughts[0].querySelector("svg"),
+        "each thought is led by a brain mark of its own",
+      )
+      assert.match(thoughts[0].textContent ?? "", /Weighing the parser first/, "its words read")
+      assert.match(thoughts[1].textContent ?? "", /Its blocks, then/, "in the order they came")
+      assert.ok(
+        !thoughts[0].textContent?.includes("Read it all"),
+        "a thought short enough to read whole offers no control",
+      )
+    },
+  )
+})
+
+test("a long thought is cut at two lines, and a tap opens the whole of it", async () => {
+  const long = `${"The parser keeps its scan. ".repeat(8)}That is the whole of it.`
+  await mount(
+    <MessageItem
+      message={{ ...reply([call("c-1", "terminal", "ls")]), reasoningRuns: [run(long, "c-1")] }}
+    />,
+    async () => {
+      await click(find('[data-slot="tool-group"]'))
+      const item = find('[data-slot="thought-item"]')
+      const words = item?.querySelector('[data-slot="markdown"]')
+      assert.match(words?.className ?? "", /\bline-clamp-2\b/, "the words are cut at two lines")
+      const control = find('[data-slot="thought-item"] button')
+      assert.equal(control?.textContent, "Read it all", "with one control under them")
+      assert.equal(control?.getAttribute("aria-expanded"), "false", "shut to start with")
+
+      await click(control)
+      assert.doesNotMatch(
+        words?.className ?? "",
+        /\bline-clamp-2\b/,
+        "a tap opens the whole of the thought where it stands",
+      )
+      assert.equal(
+        find('[data-slot="thought-item"] button')?.textContent,
+        "Show less",
+        "and the control offers the way back",
+      )
+    },
+  )
+})

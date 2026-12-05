@@ -14,7 +14,6 @@ import { ClarifyCard, PlanApprovedCard, useThreadRefusal } from "@/components/ch
 import { VaultUnlockCard } from "@/components/chat/vault-unlock-card"
 import { asksForUnlock } from "@/lib/vault-unlock"
 import { LineRow } from "@/components/chat/status-line"
-import { ThinkingLine } from "@/components/chat/thinking-line"
 import { ToolGroup } from "@/components/chat/tool-group"
 import { ReminderRow } from "@/components/chat/reminder-row"
 import { useRemindersShown } from "@/components/chat/use-reminders-shown"
@@ -37,13 +36,7 @@ import { attachmentSources, mediaRead, useMediaSources } from "@/lib/media-sourc
 import { mediaStage } from "@/lib/media-stage"
 import { openuiParts } from "@/lib/openui-block.ts"
 import type { InterfaceDraw, ThreadBlock } from "@/lib/openui-thread.ts"
-import {
-  mergeThoughtRows,
-  placeThinking,
-  statusLineOf,
-  thinkingRows,
-  type RunPart,
-} from "@/lib/thinking"
+import { statusLineOf, thinkingRows, type RunPart } from "@/lib/thinking"
 import { cn } from "@/lib/utils"
 import { useReveal } from "@/lib/reveal"
 import { isPlanApproval } from "@/lib/workspace"
@@ -64,13 +57,13 @@ type Part =
   | { kind: "text"; at: number; text: string }
   | { kind: "media"; at: number; paths: string[] }
   | { kind: "openui"; at: number; block: RowBlock }
-  | { kind: "tools"; tools: ToolEvent[] }
+  /** A row of work: the calls it groups, and the thinking that fell among them (ADR 0202). */
+  | { kind: "tools"; tools: ToolEvent[]; runs: RunPart[] }
   /** A reminder's note, drawn as a row of its own: never part of the group beside it (ADR 0068). */
   | { kind: "reminder"; reminder: ProgressReminder }
   | { kind: "clarify"; tool: ToolEvent }
   | { kind: "agent"; tool: ToolEvent }
   | { kind: "vault"; tool: ToolEvent }
-  | ({ kind: "thinking" } & RunPart)
 
 /** One stretch of a reply: the text between breaks, and the calls started inside it. */
 type Segment = { start: number; end: number; tools: ToolEvent[] }
@@ -117,49 +110,12 @@ function segmentOf(part: RunPart, segments: Segment[], tools: ToolEvent[]) {
 }
 
 /**
- * A segment's parts with its runs placed among them: the `Part` constructor for the one placing
- * rule, which is `placeThinking`'s in `thinking.ts` and stays there so both screens share it.
- */
-function withThinking(parts: Part[], runs: RunPart[]): Part[] {
-  return placeThinking(parts, runs, (run) => ({ kind: "thinking", ...run }))
-}
-
-/**
- * A thought row and the tool row it accounts for are one unit of the work, so the upper of the two
- * drops the space the reply puts under it — see `PARTS` for why that is enough.
+ * A work row and the row after it are one unit, so the upper of the two drops the space the reply
+ * puts under it — see `PARTS` for why that is enough.
  */
 function huggingWork(part: Part, next: Part | undefined) {
-  const work = (one: Part | undefined) =>
-    one?.kind === "thinking" || one?.kind === "tools" || one?.kind === "reminder"
+  const work = (one: Part | undefined) => one?.kind === "tools" || one?.kind === "reminder"
   return work(part) && work(next) ? "mb-0" : undefined
-}
-
-/**
- * Joins the rows a segment placed with nothing between them: consecutive thought rows are drawn as
- * one, where the first of them was, keeping its key and taking the joined words and the label truth
- * from `mergeThoughtRows` — the one walk that says where a group ends, so nothing here counts rows
- * again. Anything else drawn at a place in the segment — a tool group, a card, text, media, an
- * interface block — is a part of its own, which is what keeps two rows apart, and each segment merges
- * alone, so the steer or approval that split the reply splits its rows too.
- */
-function mergeThinking(parts: Part[]): Part[] {
-  // The stretch is the drawn value itself, so a row nothing merged with is the object that was placed.
-  const rows = mergeThoughtRows(parts.map((part) => (part.kind === "thinking" ? part : null)))
-  // Nothing touched anything, which is most replies: drawn as placed, and nothing rebuilt per redraw.
-  if (rows.every((one) => one.from === one.to)) return parts
-  const merged: Part[] = []
-  let at = 0
-  for (const { row, from, to } of rows) {
-    const head = parts[from]
-    // A row is only ever drawn where a thought stretch was placed.
-    if (head.kind !== "thinking") continue
-    for (; at < from; at++) if (parts[at].kind !== "thinking") merged.push(parts[at])
-    // The first stretch's key, so the row survives the merge as the same tree node.
-    merged.push({ ...row, kind: "thinking", key: head.key })
-    at = to + 1
-  }
-  for (; at < parts.length; at++) if (parts[at].kind !== "thinking") merged.push(parts[at])
-  return merged
 }
 
 /**
@@ -167,6 +123,11 @@ function mergeThinking(parts: Part[]): Part[] {
  * call is a card of its own (its question and the answer) rather than a tool row, so is a
  * delegation (the agent it started), and the media a reply sends together — only whitespace between
  * their `MEDIA:<path>` tags — are one part, which draws as one Gallery.
+ *
+ * A group of calls carries the thinking that fell among them, so the row it draws opens on what it
+ * thought and what it ran, in the order both happened (ADR 0202). A thought anchored to the call
+ * before another breaks their row in two: the later call is drawn on its own, under the thought that
+ * split them.
  */
 function toParts(
   content: string,
@@ -177,10 +138,28 @@ function toParts(
   reminders: ProgressReminder[],
   callsBefore: number,
   unlockCall?: ToolEvent,
-): Part[] {
+): { parts: Part[]; placed: Set<string> } {
   const end = start + content.length
   const parts: Part[] = []
   let cursor = start
+  // The runs by the call each one followed, and the ones that opened the reply, which the first row
+  // of the segment holds.
+  const byCall = new Map<string, RunPart[]>()
+  for (const run of runs) {
+    const id = run.afterToolId
+    if (!id) continue
+    const held = byCall.get(id)
+    if (held) held.push(run)
+    else byCall.set(id, [run])
+  }
+  const top = runs.filter((run) => !run.afterToolId)
+  // Every run this segment has given a home, so none is lost and none is drawn twice.
+  const given = new Set<string>()
+  const place = (held: RunPart[]) => {
+    for (const run of held) given.add(run.key)
+    return held
+  }
+  let opened = false
   const emit = (from: number, to: number) => {
     const text = content.slice(from - start, to - start)
     if (!text.trim()) return
@@ -234,18 +213,37 @@ function toParts(
       continue
     }
     const { tool } = entry
-    const last = parts.at(-1)
-    if (tool.tool === "clarify") parts.push({ kind: "clarify", tool })
-    // A card is drawn only where the call set a subagent to work; a control call is a tool row like
-    // any other, which the same classifier decides (ADR 0053).
-    else if (spawnedAgent(tool)) parts.push({ kind: "agent", tool })
-    else if (last?.kind === "tools") last.tools.push(tool)
-    else parts.push({ kind: "tools", tools: [tool] })
+    // A card draws in place of a call's row, so the thinking that call broke is drawn behind the
+    // card instead: a row of its own, where the card leaves the reader (ADR 0202).
+    const card: "clarify" | "agent" | undefined =
+      tool.tool === "clarify" ? "clarify" : spawnedAgent(tool) ? "agent" : undefined
+    if (card) parts.push({ kind: card, tool })
+    if (card) {
+      const after = byCall.get(tool.toolCallId)
+      if (after?.length) parts.push({ kind: "tools", tools: [], runs: place(after) })
+    } else {
+      const held = parts.at(-1)
+      // Only a row that holds a call takes the next one: a row of thinking alone, behind a card or
+      // opened by a reply that only thought, stays what it is.
+      const open = held?.kind === "tools" && held.tools.length > 0 ? held : undefined
+      const last = open?.tools.at(-1)
+      // The thought after the last call splits the row there, so the next call is drawn under it.
+      const split = Boolean(last && byCall.has(last.toolCallId))
+      let group = split ? undefined : open
+      if (!group) {
+        group = { kind: "tools", tools: [], runs: opened ? [] : place(top) }
+        opened = true
+        parts.push(group)
+      }
+      group.tools.push(tool)
+      for (const run of byCall.get(tool.toolCallId) ?? []) group.runs.push(run)
+      place(group.runs)
+    }
     // One card a reply, under its first call that asked, whichever segment that call is in.
     if (tool === unlockCall) parts.push({ kind: "vault", tool })
   }
   if (cursor < end) pushText(end)
-  return mergeThinking(withThinking(parts, runs))
+  return { parts, placed: given }
 }
 
 function Stats({ message }: { message: Message }) {
@@ -709,26 +707,34 @@ export const MessageItem = memo(function MessageItem({
       const at = reminder.contentOffset
       return (at >= segment.start && at < segment.end) || (lastSegment && at >= segment.end)
     })
-    const parts = toParts(
+    const runs = thinkingBySegment.get(i) ?? NO_RUNS
+    const { parts, placed } = toParts(
       content.slice(segment.start, segment.end),
       segment.tools,
       segment.start,
       spans,
-      thinkingBySegment.get(i) ?? NO_RUNS,
+      runs,
       reminders,
       callsBefore,
       unlockCall,
     )
+    // A stretch no row of the segment took has none to open: the ones that opened the reply, or a
+    // reply that only thought, draw as one work row at the top of the segment (ADR 0202).
+    const rest = runs.filter((run) => !placed.has(run.key))
+    if (rest.length) parts.unshift({ kind: "tools", tools: [], runs: rest })
     callsBefore += segment.tools.length
     return parts
   })
   // A reply's stats come only once it is done and fully revealed, so they never count up.
   const statsShown = showStats && !streaming && !revealing && Boolean(message.stats)
   // The three rows a working reply ends on stand thought, tools, status, in one order that the
-  // placing above and this footer below hold between them (ADR 0070). A thought row of this reply
-  // that says it is thinking owns that word, so the line stays out of it.
+  // placing above and this footer below hold between them (ADR 0070). A work row that holds only
+  // thinking says the word itself, so the line stays out of it.
   const rowSaysThinking = drawn.some((parts) =>
-    parts.some((part) => part.kind === "thinking" && part.thinking),
+    parts.some(
+      (part) =>
+        part.kind === "tools" && part.tools.length === 0 && part.runs.some((run) => run.thinking),
+    ),
   )
   // A subagent at work is the chat's news even while a tool card speaks for this reply. A count is
   // data rather than a word: `0 && <line/>` is the numeral 0, which React would draw, so the count
@@ -872,9 +878,9 @@ function AssistantRow({
             if (part.kind === "vault") return <VaultUnlockCard key={part.tool.toolCallId} />
             if (part.kind === "tools")
               return (
-                <div key={part.tools[0].toolCallId} className={cn(edge, hug)}>
+                <div key={part.tools[0]?.toolCallId ?? part.runs[0]?.key} className={cn(edge, hug)}>
                   <div className="w-full max-w-xl">
-                    <ToolGroup tools={part.tools} />
+                    <ToolGroup tools={part.tools} runs={part.runs} />
                   </div>
                 </div>
               )
@@ -885,16 +891,6 @@ function AssistantRow({
                     <ReminderRow reminder={part.reminder} />
                   </div>
                 </div>
-              )
-            if (part.kind === "thinking")
-              return (
-                <ThinkingLine
-                  key={part.key}
-                  reasoning={part.text}
-                  thinking={part.thinking}
-                  spanMs={part.spanMs}
-                  className={cn(REPLY_INSET, hug)}
-                />
               )
             if (part.kind === "media")
               return (
