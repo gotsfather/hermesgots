@@ -876,9 +876,11 @@ function AssistantRow({
             if (part.kind === "agent")
               return <AgentCards key={part.tool.toolCallId} tool={part.tool} />
             if (part.kind === "vault") return <VaultUnlockCard key={part.tool.toolCallId} />
+            // Keyed by the thinking that opened it, so a row a reader opened is not remounted — and
+            // its sheet not shut — the moment its first call lands (ADR 0202).
             if (part.kind === "tools")
               return (
-                <div key={part.tools[0]?.toolCallId ?? part.runs[0]?.key} className={cn(edge, hug)}>
+                <div key={part.runs[0]?.key ?? part.tools[0].toolCallId} className={cn(edge, hug)}>
                   <div className="w-full max-w-xl">
                     <ToolGroup tools={part.tools} runs={part.runs} />
                   </div>

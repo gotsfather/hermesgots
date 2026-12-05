@@ -396,6 +396,24 @@ test("a reply with no thinking of its own draws no row", async () => {
   })
 })
 
+test("a row the reader opened stays open when the first call lands", async () => {
+  host()
+  const id = "stays-open"
+  await screen(undefined, turn({ id, reasoningRuns: [run(REASONING)] }), async () => {
+    await stream(id)
+    await click(onlyWorkRow())
+    assert.equal(expanded(onlyWorkRow()), "true", "the reader opened the row's list")
+    await db.messages.put({
+      ...(await db.messages.get(id))!,
+      tools: [call("call-1")],
+      reasoningRuns: [run(REASONING), run(SECOND, { afterToolId: "call-1" })],
+    })
+    await settle()
+    assert.equal(expanded(onlyWorkRow()), "true", "and the call landing does not shut it")
+    assert.match(listBody(), /then its blocks/, "the stretch that followed reads in it at once")
+  })
+})
+
 test("the footer names what the turn is doing, and a live thought inside a row leaves it the word", async () => {
   host()
   const id = "status-footer"
