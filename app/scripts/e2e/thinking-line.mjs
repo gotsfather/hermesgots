@@ -155,10 +155,15 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
             kind: one.getAttribute("data-slot") === "thought" ? "thought" : "call",
             text: (one.textContent ?? "").trim(),
             brain: Boolean(one.querySelector("svg")),
-            cut:
-              one.querySelector("[data-slot=thought-item]")?.querySelector("[data-slot=markdown]")
-                ?.className.includes("line-clamp-2") ?? false,
-            control: one.querySelector("button")?.textContent?.trim() ?? null,
+            cut: Boolean(
+              one
+                .querySelector("[data-slot=markdown]")
+                ?.className.match(/line-clamp-\d/),
+            ),
+            control:
+              [...one.querySelectorAll("button")].find((button) =>
+                /Read it all|Show less/.test(button.textContent ?? ""),
+              )?.textContent ?? null,
           })),
           sheetOpen: Boolean(sheet),
           text: [...(own?.querySelectorAll("[data-slot=markdown]") ?? [])].map(edge),
@@ -279,10 +284,11 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   )
   assert.match(opened.list[0].text, new RegExp(FIRST), "its own words, in its own order")
   assert.equal(opened.list[0].brain, true, "led by the brain mark")
-  assert.equal(opened.list[0].cut, true, "cut at two lines")
-  assert.equal(opened.list[0].control, "Read it all", "with one control that opens the whole of it")
+  assert.match(opened.list[0].text, /safe to drop/, "its whole stretch reads, the last piece too")
+  assert.equal(opened.list[0].cut, false, "nothing is cut at a line")
+  assert.equal(opened.list[0].control, null, "and no control stands over it")
   await shot("opened")
-  pass("a tap opens the row's list, the stretch cut at two lines under its brain mark")
+  pass("a tap opens the row's list, the whole stretch reading under its brain mark")
 
   // The first call lands and breaks the stretch; the next stretch joins the row after it — a thought
   // reads between the calls it fell between, and the call it followed comes before it.
@@ -427,7 +433,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   }
   await page.emulateMedia({ colorScheme: "light" })
   pass("every row stands 29px on the reply's one left edge, at 390px and 1024px in both themes")
-  pass("the list reads the cuts and the control at 390px and 1024px, in light and in dark")
+  pass("the list reads whole at 390px and 1024px, in light and in dark")
 
   // A turn that hands the digging to a subagent: the count of them at work is the status line's own,
   // never a row below it (ADR 0070), so the line is read at both moments the count has. The mock's

@@ -172,16 +172,6 @@ export function thinkingRows(message: {
 }
 
 /**
- * How much of a thought reads before the list cuts it: about two lines of words, measured by their
- * letters because a DOM without layout has nothing else to measure — and the one rule the cut and
- * the control that opens it both ask, so nothing is ever hidden without a control to read it.
- */
-const CLIP_ABOVE = 120
-
-/** Whether a thought reads cut at two lines, with a control under it opening the whole of it. */
-export const clippedThought = (text: string) => text.length > CLIP_ABOVE || text.includes("\n")
-
-/**
  * One thing a work row's list holds, in the order it happened: a call, or a thought that fell
  * between two. The call is an index into the tools the row was handed, so this rule reaches no tool
  * and the row draws the call it already holds.

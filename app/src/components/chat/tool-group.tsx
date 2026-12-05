@@ -325,7 +325,7 @@ function WorkList({
           if (item.kind === "thought")
             return (
               <li key={`thought-${item.run.key}`} className="flex gap-3" data-slot="thought">
-                <StepRail last={last}>
+                <StepRail last={last} first>
                   <BrainIcon className="size-5 text-muted-foreground" aria-hidden />
                 </StepRail>
                 <ThoughtItem run={item.run} />

@@ -6,7 +6,6 @@ import {
   anchoredKept,
   appendThinking,
   carrySpans,
-  clippedThought,
   closeRun,
   formatThoughtSpan,
   forgetRuns,
@@ -432,16 +431,6 @@ test("a row's span is the sum of its runs, and none where one went unwatched", (
     thoughtSpan([{ spanMs: 3_000 }, {}]),
     undefined,
     "one unmeasured stretch disqualifies the sum",
-  )
-})
-
-test("a thought is cut only where there is something more to read, and one rule says so", () => {
-  assert.equal(clippedThought("Two words."), false, "a short thought reads whole")
-  assert.equal(clippedThought(`${"word ".repeat(30)}`), true, "a long one is cut at two lines")
-  assert.equal(
-    clippedThought("One line.\n\nThen another paragraph."),
-    true,
-    "a thought with more than one paragraph is cut too",
   )
 })
 

@@ -14,8 +14,8 @@ one tap away, in a sheet opened over a row that named nothing of what was in it.
 
 **A thought reads where it fell.** The work row — the calls that ran back to back and the thinking
 that fell among them — opens one list: thought, call, thought, call, in the order they happened, on
-one rail. Each thought is led by a brain icon, its words are cut at two lines, and a control under
-them opens the whole of it where it stands. Nothing of the thinking is drawn in the thread itself.
+one rail. Each thought is led by a brain icon and reads whole, its first line standing level with
+the mark beside it. Nothing of the thinking is drawn in the thread itself.
 
 **The calls keep their grouping, and a thought splits it.** Back-to-back calls with nothing between
 them are still one row, saying as many of their phrases as it holds with `(+N)` for the rest
@@ -35,10 +35,14 @@ thinking under that card, where the reader already is and where the stretch fell
 alone never takes the next call: only a row that holds a call groups the next one into it.
 
 **The rules live in `thinking.ts`, and they are pure.** `workTimeline` reads one row's calls and runs
-into the ordered list; `thoughtSpan` answers what a row may claim of the time; `clippedThought` says
-whether a thought is cut at all — the same rule the cut and the control that opens it both ask, so
-nothing is ever hidden without a way to read it. `placeThinking` and `mergeThoughtRows` are gone: there
-is no placing to do, and nothing merges.
+into the ordered list; `thoughtSpan` answers what a row may claim of the time. `placeThinking` and
+`mergeThoughtRows` are gone: there is no placing to do, and nothing merges.
+
+**Nothing is cut.** A thought used to be clipped at two lines behind a `Read it all` control, on the
+argument that a long stretch would bury the calls beside it. The control was the worst of both: a
+second tap inside a list the reader had already opened, and a line of chrome in a rail of marks. The
+list is where a reader goes to read, so every thought reads whole — and the row that holds it still
+says its span, which is the part a reader skimming wants.
 
 **The footer keeps its rule.** A work row that holds only thinking says the word itself, so the status
 line still stands down before it (ADR 0070's one-place rule). While a row holds calls, the row speaks

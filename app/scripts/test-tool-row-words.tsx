@@ -243,7 +243,7 @@ test("a thought reads in the row's list where it fell, under a brain mark", asyn
   )
 })
 
-test("a long thought is cut at two lines, and a tap opens the whole of it", async () => {
+test("a thought reads whole in the list, with no control over it", async () => {
   const long = `${"The parser keeps its scan. ".repeat(8)}That is the whole of it.`
   await mount(
     <MessageItem
@@ -253,21 +253,18 @@ test("a long thought is cut at two lines, and a tap opens the whole of it", asyn
       await click(find('[data-slot="tool-group"]'))
       const item = find('[data-slot="thought-item"]')
       const words = item?.querySelector('[data-slot="markdown"]')
-      assert.match(words?.className ?? "", /\bline-clamp-2\b/, "the words are cut at two lines")
-      const control = find('[data-slot="thought-item"] button')
-      assert.equal(control?.textContent, "Read it all", "with one control under them")
-      assert.equal(control?.getAttribute("aria-expanded"), "false", "shut to start with")
-
-      await click(control)
+      assert.match(words?.textContent ?? "", /That is the whole of it\./, "every word is drawn")
       assert.doesNotMatch(
         words?.className ?? "",
-        /\bline-clamp-2\b/,
-        "a tap opens the whole of the thought where it stands",
+        /\bline-clamp-\d\b/,
+        "nothing is cut at a line",
       )
       assert.equal(
-        find('[data-slot="thought-item"] button')?.textContent,
-        "Show less",
-        "and the control offers the way back",
+        [...(item?.querySelectorAll("button") ?? [])].filter((one) =>
+          /Read it all|Show less/.test(one.textContent ?? ""),
+        ).length,
+        0,
+        "and no control stands over it",
       )
     },
   )

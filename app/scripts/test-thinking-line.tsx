@@ -274,7 +274,7 @@ test("a tap opens the whole working-out in the row's list, which never closes it
   })
 })
 
-test("the sheet reads the run as the reply's own markdown, all of it on a tap", async () => {
+test("the list reads the run as the reply's own markdown, all of it, with nothing over it", async () => {
   host()
   await screen(
     undefined,
@@ -304,13 +304,14 @@ test("the sheet reads the run as the reply's own markdown, all of it on a tap", 
         "a fence draws as code, as it does in the reply",
       )
 
-      const control = [...body.querySelectorAll("button")].find(
-        (one) => one.textContent === "Read it all",
+      assert.match(listBody(), /The scan is cheap in the end/, "every word of the run reads")
+      assert.equal(
+        [...body.querySelectorAll("button")].filter((one) =>
+          /Read it all|Show less/.test(one.textContent ?? ""),
+        ).length,
+        0,
+        "and nothing stands over it: no cut, no Read it all",
       )
-      assert.ok(control, "a long run is cut at two lines, with a control that opens it")
-      await click(control)
-      assert.match(listBody(), /The scan is cheap in the end/, "a tap opens the whole of it")
-      assert.ok(missing("[data-slot=thinking-body]"), "nothing of it is drawn as a second sheet")
     },
   )
 })
