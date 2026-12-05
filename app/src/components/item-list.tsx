@@ -3,7 +3,7 @@ import { ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
-import { NEW_ACTIVITY, UnreadDot } from "@/components/unread-dot"
+import { UnreadNews } from "@/components/unread-dot"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { ListGroup } from "@/lib/item-groups"
 import type { RowTone } from "@/lib/session-work"
@@ -346,8 +346,7 @@ export function ItemRow({
               dot that stands in its place while there is news (WhatsApp's own rule). */}
           {unread ? (
             <span data-slot="row-unread" className="flex shrink-0 items-center self-center">
-              <span className="sr-only">{NEW_ACTIVITY}</span>
-              <UnreadDot />
+              <UnreadNews />
             </span>
           ) : (
             when && (

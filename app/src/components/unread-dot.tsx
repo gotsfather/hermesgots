@@ -19,6 +19,28 @@ export const newsName = (label: string, words = NEW_ACTIVITY) =>
   `${label}, ${words.toLowerCase()}`
 
 /**
+ * The mark as a row's trailing slot draws it: the words a reader who cannot see the dot is told, and
+ * the dot itself. One shape for a list row's end and the sidebar's, so the two cannot say it
+ * differently, and `className` is the placement the dot wears.
+ */
+export function UnreadNews({
+  words = NEW_ACTIVITY,
+  className,
+}: {
+  /** What the mark says in words: the news, or a state the row names itself (Routines, ADR 0201). */
+  words?: string
+  /** The dot's placement, as `UnreadDot` takes it. */
+  className?: string
+}) {
+  return (
+    <>
+      <span className="sr-only">{words}</span>
+      <UnreadDot className={className} />
+    </>
+  )
+}
+
+/**
  * What a sidebar row reports at its end: the dot it wears and, for a row whose dot is a state rather
  * than news (Routines, ADR 0201), the words that state is spoken as. One shape for the four news rows
  * and the Routines row, so a row is never asked which of two kinds it is — whether it wears the dot
