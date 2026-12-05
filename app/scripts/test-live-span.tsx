@@ -10,7 +10,7 @@ import {
   json,
   lineLabel,
   mount,
-  onlyThinkingLine,
+  onlyWorkRow,
   seedChat,
   until,
 } from "./component-kit.tsx"
@@ -131,7 +131,7 @@ test("a turn this device watched keeps its span on the reply's own run", async (
 
   await reopenKeyless()
   await mount(screen(), async () => {
-    const line = onlyThinkingLine()
+    const line = onlyWorkRow()
     assert.match(
       lineLabel(line),
       /^Thought for \d+s?m?/,
@@ -185,7 +185,7 @@ test("a turn picked up mid-thought reads Thought it through", async () => {
 
   await reopenKeyless()
   await mount(screen(), async () => {
-    const line = onlyThinkingLine()
+    const line = onlyWorkRow()
     assert.equal(
       lineLabel(line),
       "Thought it through",
@@ -219,7 +219,7 @@ test("a fresh turn on a host with runs measures the run's reasoning block", asyn
 
   await reopenKeyless()
   await mount(screen(), async () => {
-    const line = onlyThinkingLine()
+    const line = onlyWorkRow()
     assert.match(
       lineLabel(line),
       /^Thought for \d+s?m?/,

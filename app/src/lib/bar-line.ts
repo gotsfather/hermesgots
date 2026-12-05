@@ -65,8 +65,9 @@ export function threadLineFor(
     running,
     ...(holds && reply ? { reply: replyFacts(reply, replyActivity(reply)) } : {}),
   })
-  // A working reply can draw no line of its own — a thought row above it, or a call's row, is saying
-  // what it is doing (ADR 0070) — and the thread then has nothing under it to repeat. The bar still
+  // A working reply can draw no line of its own — its work row, or the row that holds only its
+  // thinking, is saying what it is doing (ADR 0070) — and the thread then has nothing under it to
+  // repeat. The bar still
   // has to say what the thread is doing rather than fall to the bot's presence, so it takes the words
   // the reply would be saying: the call it runs, or the state it is in.
   if (!line) {
