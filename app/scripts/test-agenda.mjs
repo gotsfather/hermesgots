@@ -93,6 +93,16 @@ test("an interval counts from the next run the host named, both ways", () => {
   assert.deepEqual(runsOnDay(halfHourly, day(2026, 12, 4)), { start: 0, count: 48 })
 })
 
+test("a minute-by-minute interval fills its day, every minute of it", () => {
+  // The day's own end is the only bound: nothing counted in a twenty-four-hour day may stop short of
+  // a day that runs longer, as one does when the clocks go back.
+  const everyMinute = job(
+    { kind: "interval", minutes: 1, display: "every 1m" },
+    { nextRunAt: day(2026, 12, 5, 0, 0).toISOString() },
+  )
+  assert.deepEqual(runsOnDay(everyMinute, day(2026, 12, 5)), { start: 0, count: 24 * 60 })
+})
+
 test("an interval with no anchor draws nothing rather than guessing where it starts", () => {
   const unanchored = job({ kind: "interval", minutes: 30, display: "every 30m" })
   assert.equal(runsOnDay(unanchored, day(2026, 12, 5)), undefined)
@@ -110,6 +120,40 @@ test("a one-shot runs on its own day alone", () => {
 test("an expression nothing here reads draws nothing, as its card says Hermes's own words", () => {
   const unknown = job({ kind: "cron", expr: "0 9 L * *", display: "last day of the month" })
   assert.equal(runsOnDay(unknown, day(2026, 12, 31)), undefined)
+})
+
+test("a day's runs stand in the order of the day, whatever order the routines arrived in", () => {
+  // Two daily routines handed over the wrong way round: the evening one first, the morning second.
+  const dusk = job(
+    { kind: "cron", expr: "0 21 * * *", display: "0 21 * * *" },
+    { id: "job-dusk", title: "Dusk watch" },
+  )
+  const dawn = job(
+    { kind: "cron", expr: "0 9 * * *", display: "0 9 * * *" },
+    { id: "job-dawn", title: "Dawn watch" },
+  )
+  assert.deepEqual(
+    agendaRuns(day(2026, 12, 5), [dusk, dawn], 0, 0)[0].runs.map(({ job, slot }) => [
+      job.id,
+      slot.start,
+    ]),
+    [
+      ["job-dawn", minute(9)],
+      ["job-dusk", minute(21)],
+    ],
+    "the morning above the evening, not the order the screen happened to read them in",
+  )
+
+  // Two routines at one minute keep the order they were handed over, so the day never shuffles
+  // between draws.
+  const alsoNine = job(
+    { kind: "cron", expr: "0 9 * * *", display: "0 9 * * *" },
+    { id: "job-also-nine" },
+  )
+  assert.deepEqual(
+    agendaRuns(day(2026, 12, 5), [dawn, alsoNine], 0, 0)[0].runs.map(({ job }) => job.id),
+    ["job-dawn", "job-also-nine"],
+  )
 })
 
 test("the agenda puts each routine on the days it runs, and keeps a quiet day's place", () => {

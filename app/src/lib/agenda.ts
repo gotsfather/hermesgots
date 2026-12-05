@@ -35,8 +35,6 @@ export interface AgendaDayRuns extends AgendaDay {
 }
 
 const MINUTE = 60_000
-/** A day cannot hold more runs than it holds minutes, so an interval can never spin. */
-const MOST_IN_A_DAY = 24 * 60
 
 const MONTH_NAMES = [
   "jan",
@@ -221,7 +219,10 @@ function intervalMinutes(step: number, anchor: number, day: Date) {
   end.setDate(end.getDate() + 1)
   const minutes: number[] = []
   const first = anchor + Math.ceil((start - anchor) / step) * step
-  for (let at = first; at < end.getTime() && minutes.length < MOST_IN_A_DAY; at += step) {
+  // The day's own end is the bound: a step is at least a minute, so the loop cannot run away, and a
+  // day that is twenty-five hours long (a clock falling back) holds twenty-five hours of runs rather
+  // than losing the last hour to a cap counted in a day of sixty minutes an hour.
+  for (let at = first; at < end.getTime(); at += step) {
     minutes.push(Math.round((at - start) / MINUTE))
   }
   return minutes
@@ -255,8 +256,9 @@ export function runsOnDay(job: CronJob, day: Date): AgendaSlot | undefined {
 
 /**
  * The agenda as the screen draws it: every day of the window, each holding the routines that run on
- * it, in the order the routines were handed over. A day nothing runs on holds an empty list rather
- * than vanishing, so a caller can keep today even when it is quiet.
+ * it, in the order of the day — the earliest run first, and two runs at the same minute in the order
+ * the routines were handed over. A day nothing runs on holds an empty list rather than vanishing, so
+ * a caller can keep today even when it is quiet.
  */
 export function agendaRuns(
   now: Date,
@@ -264,14 +266,17 @@ export function agendaRuns(
   back = 30,
   ahead = 30,
 ): AgendaDayRuns[] {
-  const prepared = jobs.map((job) => ({ job, prepared: prepare(job) }))
+  const prepared = jobs.map((job, index) => ({ job, index, prepared: prepare(job) }))
   return agendaWindow(now, back, ahead).map(({ key, date, offset }) => ({
     key,
     date,
     offset,
-    runs: prepared.flatMap(({ job, prepared }) => {
-      const slot = slotsFor(prepared, date)
-      return slot ? [{ job, slot }] : []
-    }),
+    runs: prepared
+      .flatMap(({ job, index, prepared }) => {
+        const slot = slotsFor(prepared, date)
+        return slot ? [{ job, index, slot }] : []
+      })
+      .sort((a, b) => a.slot.start - b.slot.start || a.index - b.index)
+      .map(({ job, slot }) => ({ job, slot })),
   }))
 }
