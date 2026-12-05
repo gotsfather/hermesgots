@@ -53,11 +53,15 @@ jobs:
           # (whose `hermes_agent` bootstrap sets up the module moves), so all three come along.
           # `approval` rides with them: the scanner's context imports Hermes's threat patterns from
           # it, and a checkout without that package fails to import at all rather than scanning.
+          # `utils` rides too: main's `hermes_cli.plugins_cmd_git`, which the scanner's import chain
+          # reaches, imports `utils` from the repository root, and a checkout without it fails the
+          # scan with `ModuleNotFoundError: No module named 'utils'` before any rule runs.
           sparse-checkout: |
             tools
             hermes_cli
             hermes_agent
             approval
+            utils
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
