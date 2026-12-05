@@ -1,6 +1,6 @@
 /**
  * A chat's pin is Hermes's own: the pin switch asks the bot to set the session's pin flag, and the
- * row is written here at once so the screen does not wait for a merge (ADR 0203).
+ * row is written here at once so the screen does not wait for a merge (ADR 0204).
  *
  * The flag is what spares the chat from Hermes's idle auto-archive sweep — the sweep knows nothing of
  * the app's own record — and what stands it at the top of `hermes sessions list`. A bot whose plugin

@@ -1009,7 +1009,7 @@ def set_archived(home: Path, session_id: str, archived: bool) -> Optional[str]:
     A **deliberate** archive clears ``auto_archived``, the idle sweep's provenance, exactly as
     Hermes's own ``set_session_archived`` does: a chat the sweep hid and the reader then put away (or
     brought back) here must not be un-hidden by a later resume in Hermes while Gots still reads it as
-    archived (ADR 0159, ADR 0203). A store from before that column keeps its one flag.
+    archived (ADR 0159, ADR 0204). A store from before that column keeps its one flag.
 
     One flag, and nothing else: an older store's schema is not ours to migrate. A profile with no
     store, a store whose schema has no ``archived`` column (or no ``sessions`` table), and an id the
@@ -1038,7 +1038,7 @@ def set_archived(home: Path, session_id: str, archived: bool) -> Optional[str]:
 def set_pinned(home: Path, session_id: str, pinned: bool) -> Optional[str]:
     """Sets Hermes's own pin flag on a chat's session, or says why it couldn't.
 
-    A pin is Hermes's, as an archive is (ADR 0203): the column is what keeps the session at the top
+    A pin is Hermes's, as an archive is (ADR 0204): the column is what keeps the session at the top
     of ``hermes sessions list`` and the Desktop's list, and — the reason this write exists — it is
     what spares the chat from Hermes's idle auto-archive sweep, which knows nothing of Gots's own
     record and would otherwise put away a chat the reader pinned here.
@@ -1088,7 +1088,7 @@ def list_state(home: Path) -> ListState:
 
     One read for one list answer, and all three readings ride it: an archive made on the Dashboard
     hides the row in Gots and an unarchive there brings it back (ADR 0159), a pin made there stands
-    the row in Gots's pinned group (ADR 0203), and the row titled ``"Bot Chat"`` is Main (ADR 0160).
+    the row in Gots's pinned group (ADR 0204), and the row titled ``"Bot Chat"`` is Main (ADR 0160).
     Empty and None where this Hermes has no store, no ``sessions`` table, no ``archived`` column or no
     such row — a host that can't say keeps every row as the device holds it, and names no Main for
     the projection to fall back from.

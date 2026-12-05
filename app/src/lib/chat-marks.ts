@@ -204,7 +204,7 @@ async function writeSessionArchive(row: Conversation, on: boolean): Promise<bool
  * Hermes's pin flag for one chat's session, where the Host can be asked for it, answering whether the
  * Host **refused** it.
  *
- * A pin is Hermes's, as an archive is (ADR 0203): the flag is what spares the chat from Hermes's idle
+ * A pin is Hermes's, as an archive is (ADR 0204): the flag is what spares the chat from Hermes's idle
  * auto-archive sweep and stands it at the top of `hermes sessions list` too. The same two gates as
  * the archive, held here and not by the switch: a bot this device can call at all (`hasServer`), and
  * a plugin new enough to write the flag — `session_pin`. A failed ask is swallowed and noted, since

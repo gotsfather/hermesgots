@@ -164,7 +164,7 @@ class Provenance(TempHome):
 
     Without it, a chat the sweep hid and the reader then archived here keeps `auto_archived`, so a
     later resume of that session un-hides it in Hermes while Gots still reads it as archived — the
-    two surfaces disagree until the next list answer (ADR 0159, ADR 0203).
+    two surfaces disagree until the next list answer (ADR 0159, ADR 0204).
     """
 
     def stamp(self, path: Path, archived: int = 1) -> None:

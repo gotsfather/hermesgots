@@ -719,7 +719,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # A chat's and a run's pin written into Hermes's own ``sessions.pinned`` flag
                     # (`POST chats/{id}/pinned`), so a chat pinned here is spared Hermes's idle
                     # auto-archive sweep and stands at the top of `hermes sessions list` too, and a
-                    # pin made on the Dashboard stands it in this list (ADR 0203). Advertised apart
+                    # pin made on the Dashboard stands it in this list (ADR 0204). Advertised apart
                     # from `session_archive`: a plugin from before this row leaves the app its
                     # device-only pin, and the sweep knows nothing of it.
                     "session_pin",
@@ -1542,7 +1542,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
         Hermes's pin comes with it, from the same pass: a pin made on the Dashboard stands the row in
         this list's pinned group, and a pin made here is already Hermes's (chats.carrying_pin, ADR
-        0203). It is laid in one way only, so a device's own pin is never taken off it.
+        0204). It is laid in one way only, so a device's own pin is never taken off it.
 
         Main is laid over that, last and on top: exactly one record flagged ``main``, the profile's
         canonical Bot Chat (chats.carrying_main, G9), keyed by the bot and the session. It runs after
@@ -1662,7 +1662,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     async def pin_chat(request: "web.Request") -> "web.Response":
         """A chat pinned, or unpinned: Hermes's own pin flag, which is what spares it from the sweep.
 
-        A pin is Hermes's, as an archive is (ADR 0159, ADR 0203): the flag in the profile's
+        A pin is Hermes's, as an archive is (ADR 0159, ADR 0204): the flag in the profile's
         ``state.db`` is what keeps the session at the top of `hermes sessions list` and — the reason
         this route exists — what makes Hermes's idle auto-archive sweep leave it alone, since the
         sweep knows nothing of Gots's own record. The chat's record is the app's own write: it carries

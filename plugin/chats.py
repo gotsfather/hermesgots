@@ -148,7 +148,7 @@ def carrying_pin(records: Dict[str, Dict[str, Any]], flags: Dict[str, bool]) -> 
     """Every record, with the pin Hermes holds for its session laid in — one way only.
 
     A pin made on the Dashboard or the Desktop stands the row in Gots's pinned group, as an archive
-    made there puts the row away (ADR 0203). The lay is **add-only**: Hermes's column carries no
+    made there puts the row away (ADR 0204). The lay is **add-only**: Hermes's column carries no
     clock, and an app from before the pin route pins on its device alone, so a projection that
     cleared a pin would strip a reader's own mark on every sync. A pin taken off in Hermes therefore
     stays in Gots until the reader unpins it here.

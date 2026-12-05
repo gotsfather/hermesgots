@@ -1,5 +1,5 @@
 """A chat's pin is Hermes's own ``sessions.pinned`` flag, and that flag is what spares it from the
-idle auto-archive sweep (ADR 0203).
+idle auto-archive sweep (ADR 0204).
 
 Hermes archives a session nobody has touched for ``sessions.auto_archive_days``, and Gots already
 draws an archived session as archived (ADR 0159). The sweep spares a pinned session, but a pin made
@@ -352,7 +352,7 @@ class ThePinRoute(TempHome):
             self.assertEqual(
                 ask(self, plugin.PREFIX + "/chats")["payload"]["chats"]["c1"]["value"].get("pinned"),
                 True,
-                "a pin made on the Dashboard stands the row here (ADR 0203)",
+                "a pin made on the Dashboard stands the row here (ADR 0204)",
             )
 
 

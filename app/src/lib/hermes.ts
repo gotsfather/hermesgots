@@ -3816,7 +3816,7 @@ export async function setSessionArchived(
  * A chat's pin on Hermes's own session flag, and whether the host's store took it.
  *
  * The flag is what spares the chat from Hermes's idle auto-archive sweep and stands it at the top of
- * `hermes sessions list` too (ADR 0203), the way `sessions.archived` is the archive (ADR 0159). The
+ * `hermes sessions list` too (ADR 0204), the way `sessions.archived` is the archive (ADR 0159). The
  * app keeps its own clock for the pinned group; this is the flag the host reads.
  */
 export async function setSessionPinned(
