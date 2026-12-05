@@ -1,7 +1,7 @@
-// Projects, a project, Code, a bot's routines, a chat and a coding session load their data at phone
-// and tablet widths, in light and dark mode, with no errors in the console; the New project sheet's
-// cards are a strip on a phone, holding each card inside it with the room its ring needs, and a grid
-// from 768px that stops clipping them, with its repository list a box hugging its rows and filled by
+// Projects, a project, Code, the one Routines screen, a chat and a coding session load their data at
+// phone and tablet widths, in light and dark mode, with no errors in the console; the New project
+// sheet's cards are a strip on a phone, holding each card inside it with the room its ring needs, and
+// a grid from 768px that stops clipping them, with its repository list a box hugging its rows and
 // its scroller and the 1024 drawer drawing the strip and that list together; switching bot with
 // repositories picked asks first; the Edit sheet is the screen's full height in that drawer, its
 // picker scrolling inside a frame whose corners cut its bar; a project's header draws no repository
@@ -613,25 +613,34 @@ for (const width of [390, 1024]) {
         await page.goto(`${app}/code`)
         await page.getByRole("button", { name: "New session" }).first().waitFor({ timeout: 15_000 })
         await shot("code")
-        // A bot's routines are the bot's own screen: its list's control opens it, at both widths. The
-        // control is the link it is, not a button wearing a link's clothes. Under the app's front door a
-        // bot's address lands the Chat list, which draws no bot's list; the list with the control is
-        // Bot Chat v1's, so this leg turns that layout on for the bot it is about, then turns it back.
-        await page.evaluate(async () => {
-          const { saveSettings } = await import("/src/lib/db.ts")
-          await saveSettings({ botChatV1: true })
-        })
-        await page.goto(`${app}/b/${profileId}`)
-        await page.getByRole("link", { name: "Routines" }).first().waitFor({ timeout: 15_000 })
-        await shot("bot-chats")
-        await page.getByRole("link", { name: "Routines" }).first().click()
-        await page.waitForURL(`**/b/${profileId}/routines`, { timeout: 15_000 })
+        // Routines is one screen for every bot, and the sidebar's row at Code's foot opens it (ADR
+        // 0198). A docked sidebar draws that row, so this leg arrives by it; a phone's drawer is
+        // closed, so the phone asks the address itself. Either way the bot's heading is open and its
+        // job is drawn, at both widths.
+        if (width === 1024) {
+          const rows = await page
+            .locator('nav[aria-label="Main"] a')
+            .evaluateAll((links) => links.map((link) => link.getAttribute("data-sidebar-row")))
+          assert.equal(
+            rows.indexOf("routines"),
+            rows.indexOf("code") + 1,
+            `the Routines row stands directly under Code at ${look} (${rows.join(", ")})`,
+          )
+          await page.getByRole("link", { name: "Routines" }).first().click()
+        } else {
+          await page.goto(`${app}/routines`)
+        }
+        await page.waitForURL("**/routines", { timeout: 15_000 })
+        const heading = page.locator('section[aria-label="Test bot"] h2 button')
+        await heading.waitFor({ timeout: 15_000 })
+        assert.equal(
+          await heading.getAttribute("aria-expanded"),
+          "true",
+          `the bot's heading is open at ${look}`,
+        )
         await page.getByText("Inbox triage").first().waitFor({ timeout: 15_000 })
+        await settled(page)
         await shot("routines")
-        await page.evaluate(async () => {
-          const { saveSettings } = await import("/src/lib/db.ts")
-          await saveSettings({ botChatV1: false })
-        })
 
         // The session seeded above is drawn beside Code's list, as every chat is.
         await page.goto(`${app}/c/${sessionId}`)
@@ -725,7 +734,7 @@ for (const width of [390, 1024]) {
           }
         }
         pass(
-          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, a bot's routines, a chat and a session's left-aligned bar hold at ${look}`,
+          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, the one Routines screen, a chat and a session's left-aligned bar hold at ${look}`,
         )
       },
       { viewport: { width, height: width < 768 ? 844 : 900 }, dark },

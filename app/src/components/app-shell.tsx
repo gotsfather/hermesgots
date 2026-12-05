@@ -31,6 +31,7 @@ import {
   useResearchPane,
 } from "@/lib/pane"
 import { setMenuOpener } from "@/lib/native"
+import { useRoutineDotPass } from "@/lib/routine-dot"
 import { useSidebarCollapsed } from "@/lib/sidebar"
 import { MODE_REVEAL } from "@/lib/motion"
 import { cn } from "@/lib/utils"
@@ -198,6 +199,9 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const wide = useWide()
   useBubbleMirror()
   useBubbleTakeaways()
+  // The Routines row's slow pass runs from the shell, so it is the app being open that arms it at
+  // any width — the sidebar's list is only inside a drawer on a phone.
+  useRoutineDotPass()
   const [open, setOpen] = useState(false)
   const openDrawer = useCallback(() => setOpen(true), [])
   // The drawer is the phone's menu: where the sidebar stands, the menu is already on screen, so the

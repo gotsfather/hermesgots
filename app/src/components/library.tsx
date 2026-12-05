@@ -2,8 +2,9 @@ import { useCallback, useMemo, useState } from "react"
 import { ChevronDownIcon, FileIcon, FileTextIcon, FolderIcon, ImageIcon } from "lucide-react"
 
 import { PreviewerProvider, usePreviewerAbove } from "@/components/chat/previewer"
+import { SectionHeading } from "@/components/item-list"
 import { SortMenu } from "@/components/sort-menu"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { cooldown, lacksRoute } from "@/lib/cooldown"
 import { byName } from "@/lib/compare"
 import { connectionKey } from "@/lib/connection"
@@ -138,7 +139,14 @@ function FolderSection({
   const { open, busy } = useOpenHostFile(config)
   return (
     <Collapsible defaultOpen={false} render={<section />}>
-      <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring">
+      {/* The app's own fold heading, arranged as a folder's row: its mark, its name and the
+          sessions that filed it, then the chevron that says which way it is. */}
+      <SectionHeading
+        fold
+        triggerClassName="group flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+        chevron={ChevronDownIcon}
+        chevronClassName="size-4 shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none"
+      >
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
           <FolderIcon className="size-5 text-muted-foreground" />
         </span>
@@ -148,8 +156,7 @@ function FolderSection({
             <span className="block truncate text-sm text-muted-foreground">{sessions}</span>
           )}
         </span>
-        <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none" />
-      </CollapsibleTrigger>
+      </SectionHeading>
       <CollapsibleContent>
         <div className={cn("space-y-0.5 pl-[3.25rem]", own && "pb-3")}>
           {folder.files.map((file, at) => (

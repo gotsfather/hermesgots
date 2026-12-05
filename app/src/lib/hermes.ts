@@ -1702,10 +1702,17 @@ function toCronJob(raw: any): CronJob | null {
   }
 }
 
-/** Every cron job on the profile, paused ones included. */
-export async function listCronJobs(config: HermesConfig): Promise<CronJob[]> {
+/**
+ * Every cron job on the profile, paused ones included. `signal` is the deadline the caller holds the
+ * read to — a pass that must settle even when a host never answers hands its own in.
+ */
+export async function listCronJobs(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<CronJob[]> {
   const response = await request(`${serverRoot(config.baseUrl)}/api/jobs?include_disabled=true`, {
     headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   const body = await response.json()
   const jobs: unknown[] = Array.isArray(body?.jobs) ? body.jobs : []
@@ -3475,9 +3482,11 @@ export function generateApiKey() {
 export async function listCronRuns(
   config: HermesConfig,
   perJob: number,
+  signal?: AbortSignal,
 ): Promise<Record<string, CronExecutionRun[]>> {
   const response = await request(`${pluginRoot(config.baseUrl)}/cron/runs?per_job=${perJob}`, {
     headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   const body = await response.json()
   const jobs: unknown = body?.jobs
