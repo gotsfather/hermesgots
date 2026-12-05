@@ -160,8 +160,10 @@ test("a gallery waits for its own words too", async () => {
   })
 })
 
-test("a thought row waits with the call it follows", async () => {
+test("a thought waits with the call it led into, and its row takes its place once they are done", async () => {
   await draw(async () => {
+    // ADR 0202: a reply's thinking reads in the work row that holds the call it led into, so the row
+    // and the words wait on each other the same way a call's row does.
     await write(
       reply({
         content: REPLY,
@@ -174,22 +176,22 @@ test("a thought row waits with the call it follows", async () => {
     assert.deepEqual(
       kinds(),
       ["markdown"],
-      "neither the row nor the call is drawn under words still typing",
+      "no work row is drawn under words still typing — not even one holding only the thought",
     )
 
     await pumpUntil(() => kinds().includes("tool-group"))
     assert.deepEqual(
-      kinds().slice(0, 3),
-      ["markdown", "thinking-line", "tool-group"],
-      "the row and the call it led into take their place together, once the words are done",
+      kinds().slice(0, 2),
+      ["markdown", "tool-group"],
+      "the row takes its place once the words are done, the thought inside it",
     )
   })
 })
 
-test("a thought row whose call the reply never draws still takes its place", async () => {
+test("a thought whose call the reply never draws still takes its place", async () => {
   await draw(async () => {
     // The call this stretch followed is one the reply draws no row for — a question shown as a form,
-    // or a call a compaction took. The placing rule's own fallback puts it at the top.
+    // or a call a compaction took. The rule's own fallback puts the row at the top.
     await write(
       reply({
         content: REPLY,
@@ -200,7 +202,7 @@ test("a thought row whose call the reply never draws still takes its place", asy
     await pump(1)
     assert.deepEqual(
       kinds().slice(0, 2),
-      ["thinking-line", "markdown"],
+      ["tool-group", "markdown"],
       "the row is drawn, above the words, rather than dropped",
     )
   })

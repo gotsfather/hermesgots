@@ -6,7 +6,7 @@ A reply's words are paced out word by word (`useReveal`, `src/lib/reveal.ts`): w
 holds shows at once when it opens, and what arrives after that types. That reads as a model writing,
 which is what it is.
 
-Not everything in a reply is words. A call's row, a thought row, a gallery of images, a question card,
+Not everything in a reply is words. A work row and the thinking it holds, a gallery of images, a question card,
 an interface block, and the approval, steer or compaction break between two stretches each stand at one
 offset in the text — where the words had got when it arrived. The reply is drawn from the typing's own
 front: the parts are built from the stretch of text the typing has reached.
@@ -27,8 +27,11 @@ after a card type under it, and the next card waits for them in turn.
 
 Three things had to stop riding the front for that to hold, and they are the rule's own conditions:
 
-- **A thought row waits with the call it followed.** It stands by that call's row, so drawing it before
-  the call is drawn would leave it under the typing words and move it when the call arrived.
+- **A work row waits with the calls it holds, and its thinking with it.** A reply's thinking reads
+  inside the row that holds the call it led into (ADR 0202), so drawing the row before those calls are
+  drawn would leave the thought — and then the row — under the typing words, moving when the calls
+  arrived. A stretch anchored to a call this reply never draws keeps the rule's own fallback: a row of
+  its own at the top, with no call to wait for.
 - **A reminder row filed past the typing waits.** It used to be drawn at the front, under the words it
   was filed after.
 - **A break — an approval card, a steer, a compaction divider — waits for its own offset.** It used to
@@ -66,6 +69,6 @@ call landed mid-paragraph — which reads worse than a card arriving a second la
 - A reply whose words arrive in one write and whose call follows types the words first and shows the
   call after them, even though both were known at once.
 - `scripts/test-reply-typing.tsx` holds the rule: the words typing with the call held back, the call
-  taking its place once they are done, a gallery and a thought row waiting the same way, a thought row
-  whose call the reply never draws still taking its place, a reminder and a steer waiting for the words
+  taking its place once they are done, a gallery waiting the same way, a work row and its thinking
+  waiting together, a thought whose call the reply never draws still taking its place, a reminder and a steer waiting for the words
   before them, a reply with no card typing all of it, and a long paragraph finishing inside the cap.
