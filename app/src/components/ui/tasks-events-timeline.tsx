@@ -78,11 +78,11 @@ export function TasksEventsTimeline({ days, onPick, className }: TasksEventsTime
             )}
           </h3>
           {day.items.length > 0 && (
-            <Card className="gap-0 divide-y divide-border/60 rounded-3xl py-0">
+            <Card className="gap-0 rounded-3xl py-0">
               {day.items.map((item) => {
                 const row = (
                   <>
-                    <span className="w-16 shrink-0 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+                    <span className="w-14 shrink-0 text-left font-mono text-[11px] text-muted-foreground tabular-nums">
                       {item.time}
                     </span>
                     <span
@@ -111,7 +111,7 @@ export function TasksEventsTimeline({ days, onPick, className }: TasksEventsTime
                   </>
                 )
                 const className = cn(
-                  "flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left",
+                  "flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left",
                   onPick && "transition-colors hover:bg-accent",
                 )
                 return onPick ? (

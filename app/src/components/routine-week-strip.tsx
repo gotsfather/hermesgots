@@ -48,7 +48,9 @@ export function RoutineWeekStrip({
 }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <p className="px-1 text-xs font-medium text-muted-foreground">{MONTH.format(day)}</p>
+      <p className="px-1 text-center text-xs font-medium text-muted-foreground">
+        {MONTH.format(day)}
+      </p>
       <div role="group" aria-label="Week" className="grid grid-cols-7 gap-1">
         {weekOf(day).map((date) => {
           const shown = sameDay(date, day)
@@ -61,7 +63,7 @@ export function RoutineWeekStrip({
               aria-label={`${LONG.format(date)}${isToday ? ", today" : ""}`}
               onClick={() => onPick(date)}
               className={cn(
-                "flex h-11 flex-col items-center justify-center rounded-xl transition-colors",
+                "flex h-12 flex-col items-center justify-center rounded-xl transition-colors",
                 shown ? "bg-muted" : "hover:bg-muted/60",
               )}
             >
@@ -70,7 +72,7 @@ export function RoutineWeekStrip({
               </span>
               <span
                 className={cn(
-                  "grid size-6 place-items-center rounded-full text-sm tabular-nums",
+                  "grid size-7 place-items-center rounded-full text-sm tabular-nums",
                   shown
                     ? "bg-foreground font-semibold text-background"
                     : isToday
