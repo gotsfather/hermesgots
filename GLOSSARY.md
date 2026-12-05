@@ -20,6 +20,10 @@ _Avoid_: picker list, options list
 The row a list's keyboard is on, which is not the row that is chosen. The `/` menu has a cursor and no choice; a settings pick has a choice and no cursor.
 _Avoid_: selection, highlight, focus
 
+**Section**:
+One titled band of a list, drawn in a fixed order with its count and left out when it holds nothing: a session list's Pinned, Waiting for input, Running, Idle and, in a project's Sessions tab, Closed.
+_Avoid_: group, band, bucket, heading
+
 **Identity**:
 The sign-in service an account session lives in. The Android app talks to it directly; the browser goes through the library.
 _Avoid_: auth server, login service, GoTrue
