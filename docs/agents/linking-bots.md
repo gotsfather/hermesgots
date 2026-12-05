@@ -2,7 +2,8 @@
 
 How a bot is installed, linked and brought online.
 
-Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root `AGENTS.md` is where a run starts; this file is read when its map names it.
+Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root
+`AGENTS.md` is where a run starts; this file is read when its map names it.
 
 Bots register themselves instead of being typed in (design: https://claude.ai/code/artifact/2ecc0ba3-e01e-4604-a8d5-bdacd8285650). The app shows a link code; on the host, `hermes gots link <code> --site <app>` (or the Hermes dashboard's Gots tab) claims it and publishes the profile's sealed record; every device turns the record into a bot.
 

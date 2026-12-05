@@ -2,7 +2,8 @@
 
 A research mission, from its brief to its delivery, and the two kinds of it.
 
-Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root `AGENTS.md` is where a run starts; this file is read when its map names it.
+Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root
+`AGENTS.md` is where a run starts; this file is read when its map names it.
 
 - **A mission runs on the plugin** (`plugin/research.py`, `gots.db`'s `research_missions`, `research_sources`, `research_claims` and `research_outputs`), so it carries on with the app closed. Its `stage` is `brief → scope → reading → drafting → reviewing → delivered`; `busy` is a model call under way (`brief`, `outline`) and `error` a step that failed, which `…/retry` runs again. `info` lists the `research` feature and `research: { ready, reason }` (not ready without `ctx.llm`). Missions belong to the profile that started them; the app lists every bot's (`useMissions`) and starts one on the bot Research last picked, else the first its picker lists (`use-section-bot.ts`).
 - **Brief and outline are `ctx.llm.complete_structured` calls** on the profile's own model (no override, so no extra trust): the question read back as title, goal, format, audience and depth, which the user edits and confirms (`…/brief`), then an outline of 3 to 6 points. The Scope Gate (`…/start` `{ outline, source_kinds }`) is the mission's one designed pause: nothing is read before it.

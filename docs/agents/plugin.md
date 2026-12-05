@@ -2,7 +2,8 @@
 
 The Gots plugin on a Hermes host: its rules, its routes and what it may reach.
 
-Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root `AGENTS.md` is where a run starts; this file is read when its map names it.
+Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root
+`AGENTS.md` is where a run starts; this file is read when its map names it.
 
 - `plugin/` installs with `hermes plugins install gotsfather/hermesgots/plugin --enable` (Hermes clones the subdirectory into `~/.hermes/plugins/gots`). `plugin.yaml` holds the version; `dashboard/manifest.json` repeats it, so bump both.
 - **The plugin needs Hermes 0.22.5 or newer** (`requires_hermes: ">=0.22.5"` in `plugin.yaml`, Hermes's own manifest gate, read by its loader since 0.21.3: an older Hermes skips the plugin before importing it and logs why). It is the same floor as the chat's (`MIN_HERMES` in `src/chat-next/api.ts`), and `scripts/test-chat-next-version.mjs` fails when the two disagree. Hermes lets a version it can't read through.

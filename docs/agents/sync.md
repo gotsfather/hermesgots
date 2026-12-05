@@ -2,7 +2,8 @@
 
 Sign-in, sync, chat lists, live changes and the pushes a device is sent.
 
-Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root `AGENTS.md` is where a run starts; this file is read when its map names it.
+Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root
+`AGENTS.md` is where a run starts; this file is read when its map names it.
 
 - Sign-in is Netlify Identity with the GitHub provider (`@netlify/identity`). It only identifies the owner. **Never send plaintext, a key or anything that derives one to the server.** Every document the function stores is sealed with `vault.ts` first, and the associated data names its owner and slot (`gots:<userId>:<doc>`).
 - **In the Android app** the page is `https://localhost`, and `@netlify/identity` only talks to its own origin. So `account.ts` hands off to `native-account.ts`, which calls `${VITE_SITE_URL}/.netlify/identity` and the sync function through `CapacitorHttp.request` with a Bearer token. Don't turn on `CapacitorHttp`'s fetch patching: it would buffer Hermes's SSE streams. Identity ignores `redirect_to` and returns to the page that started sign-in (its `Referer`, when on the site's host), so sign-in starts from `/auth/native.html`. The function skips its origin check for Bearer requests. Passkeys are off in the app, so it unlocks with the recovery code.

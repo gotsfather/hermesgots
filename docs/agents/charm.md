@@ -2,7 +2,8 @@
 
 The Gots Charm: the BLE page, the firmware update and the wire between them.
 
-Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root `AGENTS.md` is where a run starts; this file is read when its map names it.
+Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root
+`AGENTS.md` is where a run starts; this file is read when its map names it.
 
 **The whole charm is behind Developer Settings' Charm switch** — `Settings.charm`, local, off by default, and read through one rule (`app/src/lib/charm-feature.ts`: this is the app, and the switch is on). Off draws none of it: no Settings row, no `/settings/charm` or `/settings/charm-firmware` (their addresses are the menu), no Charm row and neither `/charm` nor the `/day` that still leads there (both the home screen), and none of Developer's own Charm rows; and `main.tsx` reads no capture off a paired charm either, since the app's opening and its return both go through `startCharmCapture`. On is everything below. The switch hides nothing else: a paired charm stays paired, and turning the switch back on finds it where it was.
 

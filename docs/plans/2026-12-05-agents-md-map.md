@@ -20,7 +20,7 @@
 | `AGENTS.md` (the map) | changed | G1, G2 | the preservation check |
 | `docs/agents/*.md` (twelve reference docs) | new | G2 | the preservation check |
 | `plugin/tests/test_notice.py` (reads the doc's push categories) | changed | G3 | `python3 -m unittest plugin.tests.test_notice` |
-| `.prettierignore` (the file's tables are never re-wrapped) | changed | G3 | `npx prettier --check --ignore-path ../.prettierignore ../docs/agents/app-layout.md`, from `app/` |
+| `.prettierignore` (the file's tables are never re-wrapped) | changed | G3 | from `app/`, `npx prettier --check --ignore-path ../.prettierignore ../docs/agents/app-layout.md` is clean while the same command with `--ignore-path /dev/null` warns: the entry is what skips it |
 
 No flow crosses layers.
 

@@ -18,7 +18,7 @@ before you change that area; nothing else in this file repeats it.
 
 | Doc | Read it when |
 | --- | --- |
-| `docs/agents/app-layout.md` | You need to know which file a screen, a rule or a component lives in. One row a file — grep it for the path. |
+| `docs/agents/app-layout.md` | You need to know which file a screen, a rule or a component lives in. One row a file, or the few files that make one thing — grep it for the path. |
 | `docs/agents/hermes-api.md` | You are changing how the app talks to a Hermes host: runs, events, approvals, sessions, prompts. |
 | `docs/agents/plugin.md` | You are changing the plugin: its rules, its routes, or what it may reach on the host. |
 | `docs/agents/sync.md` | You are changing sign-in, sync, chat lists, live changes, pushes or the news a device gets. |

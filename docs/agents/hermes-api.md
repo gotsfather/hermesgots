@@ -2,7 +2,8 @@
 
 What a Hermes host answers, and what the app does with each answer.
 
-Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root `AGENTS.md` is where a run starts; this file is read when its map names it.
+Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root
+`AGENTS.md` is where a run starts; this file is read when its map names it.
 
 These behaviours were verified against Hermes's `gateway/platforms/api_server*.py`. Check the source again before relying on anything new.
 

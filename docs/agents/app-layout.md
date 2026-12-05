@@ -1,8 +1,10 @@
 # Layout
 
-Where a file lives in the app: one row a file, found by grepping the path.
+Where a file lives in the app: one row a file, or the few files that make one thing, found by
+grepping the path.
 
-Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root `AGENTS.md` is where a run starts; this file is read when its map names it.
+Paths are relative to `app/` unless they start with `plugin/`, `bench/` or `website/`. The root
+`AGENTS.md` is where a run starts; this file is read when its map names it.
 
 | Path | What lives there |
 | --- | --- |
