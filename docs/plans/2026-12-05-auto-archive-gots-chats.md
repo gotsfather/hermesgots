@@ -84,13 +84,13 @@ sequenceDiagram
 1. **A chat's pin reaches Hermes's own flag.** Goals: G2. After: none. Layers: plugin session
    metadata. Check: `python3 -m unittest plugin.tests.test_chat_pin -v` — the lineage cases fail
    before the write exists and pass after; `plugin/tests/test_chat_archive.py` stays green with the
-   provenance case added.
+   provenance case added. Done.
 2. **The route and the list answer agree about a pin.** Goals: G2, G3. After: 1. Layers: plugin chat
    routes, plugin chat list projection. Check: the same module's route and projection cases, red then
-   green.
+   green. Done.
 3. **The app asks the host to pin, and Hermes's pin shows in Gots.** Goals: G2, G3. After: 2. Layers:
    app host client, app marks writer, mock host. Check: `node --import ./scripts/component-hooks.mjs
-   --test scripts/test-chat-pin.tsx`, red then green.
+   --test scripts/test-chat-pin.tsx`, red then green. Done.
 
 ## Decisions
 
@@ -107,6 +107,9 @@ sequenceDiagram
   build from before this route pins on the device alone, and a projection that cleared it would strip
   a reader's pin on every sync. A pin removed on the Desktop therefore stays until the reader unpins
   it here.
+- **A record the projection changes takes the next clock.** Made by the agent after the review: the
+  app applies a remote record only when its clock is strictly newer (`mergeDocs`), so a flag laid in
+  without one was answered and never applied — for the pin and for the archive the sweep makes.
 - **A pin read back from Hermes carries no `pinnedAt`.** Made by the agent: Hermes's column is a bare
   flag with no clock, and the app's order already reads a clockless pin as the earliest, then by the
   row's own activity — which is the order the request's "every X days" case needs.
