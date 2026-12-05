@@ -857,7 +857,10 @@ function helpers(page) {
      * Holds every request matching `pattern` back, so a placeholder can be looked at while the bytes
      * are still coming: `hold()` holds what arrives from then on, `release()` lets it all through. A
      * hold lasts 10s at most, so a flow that throws can't hang. With `fail`, a url ending in it is
-     * answered as a file the host can't serve (which reads as "Couldn't load").
+     * answered as a file the host can't serve (which reads as "Couldn't load"). This route answers
+     * before the flow's own test-host route does, so the request is handed on to that route rather
+     * than to the network — `fallback()` is the call for that, where `continue()` would skip it and
+     * leave a bot's `.test` host to fail at DNS.
      */
     async held(pattern, fail) {
       const waiting = []
@@ -870,7 +873,7 @@ function helpers(page) {
             waiting.push(done)
             setTimeout(done, 10_000)
           })
-        await route.continue().catch(() => {})
+        await route.fallback().catch(() => {})
       })
       return {
         hold: () => {

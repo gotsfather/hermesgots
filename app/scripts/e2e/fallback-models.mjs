@@ -9,14 +9,15 @@ await flow("fallback-models", async ({ page, profileId, until, shot, held }) => 
     return (await response.json()).fallbacks
   }
   // The picker is a dialog over the settings screen, where a row for the same model may already be
-  // on show, so every pick inside it is scoped to it.
+  // on show, so every pick inside it is scoped to it. Its search field is `type="search"`, which is
+  // a searchbox to the accessibility tree rather than a textbox.
   const picker = page.getByRole("dialog")
   const pick = async (query, label) => {
-    await picker.getByRole("textbox", { name: "Search models" }).fill(query)
+    await picker.getByRole("searchbox", { name: "Search models" }).fill(query)
     await picker.getByRole("radio", { name: label }).first().click()
   }
-  // The drill-in page the row opens: the rows it holds, and the aria-busy they wear while a write
-  // is on its way (ADR 0055).
+  // General's Fallback providers row opens the drill-in page the chain lives on: the rows it holds,
+  // and the aria-busy they wear while a write is on its way (ADR 0055).
   const row1 = page.locator('[data-fallback="1"]')
   const row2 = page.locator('[data-fallback="2"]')
   // Every fallback write the page sends, so the greying out is checked against what goes to the host
@@ -35,12 +36,14 @@ await flow("fallback-models", async ({ page, profileId, until, shot, held }) => 
   })
   assert.deepEqual(await hosted(), [])
 
-  await page.goto(`${app}/settings/bots/${profileId}/models`)
-  await page.locator('[data-setting="fallbacks"]').waitFor({ timeout: 15_000 })
-  await page.locator('[data-setting="fallbacks"]').click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/models/fallbacks`, {
-    timeout: 15_000,
-  })
+  await page.goto(`${app}/settings/bots/${profileId}/general`)
+  const row = page.locator('[data-setting="fallback_providers"]')
+  await row.waitFor({ timeout: 15_000 })
+  await row.click()
+  await page.waitForURL(
+    (url) => url.pathname === `/settings/bots/${profileId}/general/fallback_providers`,
+    { timeout: 15_000 },
+  )
   const add = page.getByRole("button", { name: "Add fallback" })
   await add.waitFor({ timeout: 15_000 })
 
@@ -85,9 +88,9 @@ await flow("fallback-models", async ({ page, profileId, until, shot, held }) => 
   await row2.getByText("anthropic/claude-opus-4-1").waitFor()
   assert.equal(writes.length, 2, "and the second pick is a write of its own")
   await shot("two")
-  // Two is what a bot takes: with both recorded there is no row to add a third, and no arrow to
-  // reorder them.
-  assert.equal(await add.count(), 0)
+  // Two is what a bot takes: with both recorded the header's add is shut — there is no third pick to
+  // make — and there is no arrow to reorder the rows.
+  assert.ok(await add.isDisabled(), "at the cap there is no third pick to add")
   assert.equal(await page.getByRole("button", { name: /Move fallback/ }).count(), 0)
 
   await page.getByRole("button", { name: "Remove fallback 1" }).click()

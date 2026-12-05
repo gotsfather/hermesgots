@@ -16,7 +16,6 @@ const bannerOf = (page) =>
 const CODING = "Away From Keyboard and this bot's pick budget"
 const PACES = [
   ["general", "General"],
-  ["models", "Models"],
   ["coding", "Coding"],
   ["delegation", "Delegation"],
 ]
@@ -268,10 +267,11 @@ const wide = async ({ page, profileId, shot }) => {
   )
   await shot("general")
 
-  // The click's own scroll moves the list's box: the pane holds more rows than a laptop's height, so
-  // reaching Models scrolls it. The box the swap is measured from is taken with the row already in
-  // view, and the scroll itself is asserted, so what the swap is judged on is its own doing.
-  const models = list.locator('[data-bot-page="models"]')
+  // The pane holds more rows than a laptop's height does — General's row only just fits, and Coding's
+  // sits below it — so reaching Coding scrolls the pane. The box the swap is measured from is taken
+  // with the row already in view, and the scroll itself is asserted, so what the swap is judged on
+  // is its own doing.
+  const coding = list.locator('[data-bot-page="coding"]')
   const scrolledTo = () =>
     list.evaluate((element) => {
       // The pane the rows scroll in is the list's own column, not the list: ask the ancestor that
@@ -280,24 +280,24 @@ const wide = async ({ page, profileId, shot }) => {
         if (node.scrollHeight > node.clientHeight + 1) return node.scrollTop
       return 0
     })
-  await models.scrollIntoViewIfNeeded()
+  await coding.scrollIntoViewIfNeeded()
   await settled(page)
   const before = await list.boundingBox()
   const scroll = await scrolledTo()
   assert.ok(before, "the list has a box to hold its place by")
-  assert.ok(scroll > 0, `reaching Models scrolled the list's pane (${scroll}px)`)
-  await models.click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/models`, {
+  assert.ok(scroll > 0, `reaching Coding scrolled the list's pane (${scroll}px)`)
+  await coding.click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/coding`, {
     timeout: 15_000,
   })
   await settled(page)
-  await page.getByRole("heading", { level: 1, name: "Models", exact: true }).waitFor({
+  await page.getByRole("heading", { level: 1, name: "Coding", exact: true }).waitFor({
     timeout: 15_000,
   })
   assert.equal(
     await page.getByRole("heading", { level: 1, name: "General", exact: true }).count(),
     0,
-    "the pane beside the list swapped from General to Models",
+    "the pane beside the list swapped from General to Coding",
   )
   assert.ok(
     await kept.evaluate((element) => element.isConnected),
@@ -308,7 +308,7 @@ const wide = async ({ page, profileId, shot }) => {
   const after = await list.boundingBox()
   assert.ok(after, "the list still has a box")
   assert.ok(same(before, after), "the list's box did not move while the pane beside it swapped")
-  await shot("models")
+  await shot("coding")
 
   await page.goto(`${app}/settings/dictation`)
   await page.getByRole("tab", { name: "Bots" }).waitFor({ timeout: 15_000 })
@@ -356,12 +356,12 @@ const phone = async ({ page, profileId, shot }) => {
   await assertDeleteAtFoot(page, list)
   await shot("list")
 
-  await list.locator('[data-bot-page="models"]').click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/models`, {
+  await list.locator('[data-bot-page="coding"]').click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/coding`, {
     timeout: 15_000,
   })
   await settled(page)
-  await page.getByRole("heading", { level: 1, name: "Models", exact: true }).waitFor({
+  await page.getByRole("heading", { level: 1, name: "Coding", exact: true }).waitFor({
     timeout: 15_000,
   })
   assert.ok(await back.isVisible(), "the page pushes with a back control of its own")
@@ -407,5 +407,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and tap Models swaps that pane while the same list element stays put at the same box; on a 390px phone the list pushes over the menu and a page over the list, both with a back control, and back returns to the list and then to the menu; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px — light and dark at both widths",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone the list pushes over the menu and a page over the list, both with a back control, and back returns to the list and then to the menu; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px — light and dark at both widths",
 )
