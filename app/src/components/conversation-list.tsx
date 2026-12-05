@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 
 import { Bot } from "@/components/bot"
+import { RowMark } from "@/components/item-list"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
@@ -327,16 +328,16 @@ function Waiting({
                     collapsed ? railClass(state) : cn(rowClass(state), "min-h-14 py-2")
                   }
                 >
-                  <Icon
-                    className={
-                      collapsed
-                        ? "size-5 shrink-0 text-warning"
-                        : "size-5 shrink-0 self-start text-warning"
-                    }
-                  />
+                  {/* The row wears the app's row mark, as Code's rows do, so the same session reads
+                      the same on both screens. */}
+                  {collapsed ? (
+                    <Icon className="size-5 shrink-0 text-warning" />
+                  ) : (
+                    <RowMark icon={<Icon />} tone="warning" />
+                  )}
                   {!collapsed && (
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate">{title}</span>
+                      <span className="block truncate font-medium">{title}</span>
                       <span className="flex gap-1 text-xs text-muted-foreground">
                         <span className="max-w-full shrink-0 truncate">{reasonText(reason)}</span>
                         {project && <span className="min-w-0 truncate">· {project}</span>}
