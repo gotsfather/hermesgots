@@ -82,6 +82,11 @@
       "reason": "not-yet-converted"
     },
     {
+      "file": "components/routine-section.tsx",
+      "function": "act",
+      "reason": "not-yet-converted"
+    },
+    {
       "file": "components/skill-detail-sheet.tsx",
       "function": "SkillDetail",
       "reason": "not-yet-converted"
@@ -129,11 +134,6 @@
     {
       "file": "components/project-row.tsx",
       "function": "cancel",
-      "reason": "not-yet-converted"
-    },
-    {
-      "file": "routes/routines.tsx",
-      "function": "act",
       "reason": "not-yet-converted"
     },
     {

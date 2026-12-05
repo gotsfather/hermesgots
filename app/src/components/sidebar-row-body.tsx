@@ -14,11 +14,12 @@ import {
   FolderKanbanIcon,
   FrameIcon,
   MessagesSquareIcon,
+  RotateCcwClockIcon,
   TelescopeIcon,
 } from "lucide-react"
 
 import { CanvasMark } from "@/components/canvas-mark"
-import { UnreadDot, NEW_ACTIVITY } from "@/components/unread-dot"
+import { UnreadDot, NEW_ACTIVITY, wearsDot, type SidebarNews } from "@/components/unread-dot"
 import { LabLabel } from "@/components/lab-badge"
 import { MODE_REVEAL } from "@/lib/motion"
 import type { SidebarFeatureId, SidebarLayoutRow, SidebarPin } from "@/lib/sidebar-layout"
@@ -32,6 +33,7 @@ const FEATURE_ICONS: Record<SidebarFeatureId, typeof FolderKanbanIcon> = {
   projects: FolderKanbanIcon,
   chat: MessagesSquareIcon,
   code: CodeXmlIcon,
+  routines: RotateCcwClockIcon,
   canvas: FrameIcon,
   research: TelescopeIcon,
   meetings: AudioLinesIcon,
@@ -115,11 +117,20 @@ function SidebarRowName({ label, lab }: { label: string; lab: boolean }) {
   return <span className="min-w-0 flex-1 truncate">{label}</span>
 }
 
-function SidebarRowEnd({ unread, placement }: { unread: boolean; placement: RowPlacement }) {
+function SidebarRowEnd({
+  unread,
+  placement,
+  words = NEW_ACTIVITY,
+}: {
+  unread: boolean
+  placement: RowPlacement
+  /** What the mark says in words: the generic news, or a state the row names itself. */
+  words?: string
+}) {
   if (!unread || placement === "rail") return null
   return (
     <>
-      <span className="sr-only">{NEW_ACTIVITY}</span>
+      <span className="sr-only">{words}</span>
       <UnreadDot className="ml-auto" />
     </>
   )
@@ -137,16 +148,16 @@ function SidebarRowEnd({ unread, placement }: { unread: boolean; placement: RowP
 export function SidebarRowBody<Pin extends SidebarPin>({
   row,
   collapsed = false,
-  unread = false,
+  news,
 }: {
   row: SidebarLayoutRow<Pin>
   /** The icon rail draws no name: the row's own `aria-label` says it to a reader who hears the list. */
   collapsed?: boolean
   /**
-   * News this row has to report, worn as the same dot an unread chat's row does. Only the row a
+   * What this row has to report, worn as the same dot an unread chat's row does. Only the row a
    * caller has news for passes it, so a feature that has none draws nothing new.
    */
-  unread?: boolean
+  news?: SidebarNews
 }) {
   if (row.kind === "pin")
     // A pin is a canvas, and a canvas's row is its own: it draws the canvas's mark and title, and
@@ -158,11 +169,12 @@ export function SidebarRowBody<Pin extends SidebarPin>({
       </>
     )
   const placement: RowPlacement = collapsed ? "rail" : "end"
+  const unread = wearsDot(news)
   return (
     <>
       <SidebarRowMark id={row.id} placement={placement} unread={unread} />
       {!collapsed && <SidebarRowName label={row.label} lab={row.lab} />}
-      <SidebarRowEnd unread={unread} placement={placement} />
+      <SidebarRowEnd unread={unread} placement={placement} words={news?.words} />
     </>
   )
 }

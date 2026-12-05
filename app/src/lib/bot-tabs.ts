@@ -135,6 +135,26 @@ export function botNewRoutinePath(botId: string): string {
   return botRoutinePath(botId, "new")
 }
 
+/**
+ * What a bot's routines address hands the one screen: the bot whose heading to open for this visit.
+ * Written by `BotRoutinesRoute` and read by the screen, both through here, so neither end casts an
+ * untyped navigation state.
+ */
+export interface RoutinesVisit {
+  open?: string
+}
+
+/** The state a bot's routines address lands with: this bot's heading open for the visit alone. */
+export function routinesVisit(botId: string): RoutinesVisit {
+  return { open: botId }
+}
+
+/** The bot a routines visit names, where the entry carries one, and nothing for any other state. */
+export function openedByVisit(state: unknown): string | undefined {
+  const open = (state as RoutinesVisit | null | undefined)?.open
+  return typeof open === "string" ? open : undefined
+}
+
 /** A page's address: every page carries its own segment, General's included. */
 export function botTabPath(botId: string, tab: BotTab): string {
   return `${botPath(botId)}/${tab}`

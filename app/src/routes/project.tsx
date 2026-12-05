@@ -3,7 +3,6 @@ import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArchiveIcon,
   ChartColumnIcon,
-  ChevronUpIcon,
   FolderKanbanIcon,
   MoonStarIcon,
   PencilIcon,
@@ -21,6 +20,7 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { ChatTitlePress } from "@/components/chat/chat-settings"
 import { PR_GROUPS } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { SectionHeading } from "@/components/item-list"
 import { PrRow } from "@/components/pr-row"
 import { LibraryTab } from "@/components/library"
 import { ProjectSettings } from "@/components/project-settings"
@@ -28,7 +28,7 @@ import { ProjectUsagePopup } from "@/components/project-usage"
 import { SessionItem } from "@/components/session-row"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { stopMessage } from "@/lib/chat"
 import { useSessionFollowUps, useSessionRows } from "@/lib/code"
@@ -475,7 +475,8 @@ const FOLD_OVER = 5
 
 /**
  * A titled list that folds away; a finished one (`fold`) longer than `FOLD_OVER` starts folded.
- * It's mounted once its first item is known, so that count decides.
+ * It's mounted once its first item is known, so that count decides. Its heading is the app's own
+ * (`SectionHeading`), worded as this screen has always worded it, `Open (3)`.
  */
 function Group({
   label,
@@ -490,12 +491,12 @@ function Group({
 }) {
   return (
     <Collapsible defaultOpen={!fold || count <= FOLD_OVER} render={<section aria-label={label} />}>
-      <h2>
-        <CollapsibleTrigger className="group -mx-1 flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-          {label} ({count})
-          <ChevronUpIcon className="size-4 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none" />
-        </CollapsibleTrigger>
-      </h2>
+      <SectionHeading
+        fold
+        triggerClassName="group -mx-1 flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {label} ({count})
+      </SectionHeading>
       <CollapsibleContent>
         <ul>{children}</ul>
       </CollapsibleContent>

@@ -13,7 +13,8 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
-import { RoutinesPage } from "@/routes/routines"
+import { BotRoutinesRoute } from "@/App"
+import { RoutinesScreen } from "@/routes/routines"
 import { RoutinePage } from "@/routes/routine"
 
 import {
@@ -160,23 +161,28 @@ async function seedHost({
   return writes
 }
 
-/** A routine's screen at the address its card's Edit opens. */
+/**
+ * A routine's screen at the address its card's Edit opens, with the app's one screen of routines behind
+ * the way back its bar carries: that address is the doorway onto it now.
+ */
 const routineScreen = (botId = BOT.id, jobId = JOB.id) => (
   <MemoryRouter initialEntries={[`/b/${botId}/routines/${jobId}`]}>
     <Path />
     <Routes>
       <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
-      <Route path="b/:profileId/routines" element={<p data-list />} />
+      <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
+      <Route path="routines" element={<RoutinesScreen />} />
     </Routes>
   </MemoryRouter>
 )
 
-/** A bot's routines, with the routine's own screen behind the address its Edit opens. */
-const listScreen = (botId: string) => (
-  <MemoryRouter initialEntries={[`/b/${botId}/routines`]}>
+/** The one screen, with a routine's own screen behind the address its card's Edit opens. */
+const listScreen = () => (
+  <MemoryRouter initialEntries={["/routines"]}>
     <Path />
     <Routes>
-      <Route path="b/:profileId/routines" element={<RoutinesPage />} />
+      <Route path="routines" element={<RoutinesScreen />} />
+      <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
       <Route path="b/:profileId/routines/:jobId" element={<p data-routine />} />
     </Routes>
   </MemoryRouter>
@@ -254,15 +260,22 @@ test("a routine opens in its own screen with the settings the host holds", async
   })
 })
 
-test("a routine that is gone says so, and leads back to the list", async () => {
+test("a routine that is gone says so, and leads back to the one screen", async () => {
   await seedHost({ missing: true })
   await mount(routineScreen(), async () => {
     await until(async () => text().includes("This routine is gone."), "the screen's sentence")
     assert.ok(findText("p", "This routine is gone."), "the screen says the routine is gone")
     absent("#routine-name", "and draws no form for a routine the host doesn't have")
     await click(buttonSaying("Back to routines"))
-    await until(async () => path() === `/b/${BOT.id}/routines`, "the bot's routines")
-    assert.ok(find("[data-list]"), "the list in the routine's place")
+    // The way back is the bot's routines address, which is the doorway onto the one screen: it lands
+    // there with this bot's heading open.
+    await until(async () => path() === "/routines", "the one screen in the address's place")
+    assert.equal(find("header h1")?.textContent, "Routines", "the screen the way back names")
+    await until(async () => Boolean(findText("h3", "Morning watch")), "this bot's routines")
+    assert.ok(
+      find('section[aria-label="Editable"]'),
+      "with the bot the routine belongs to drawn open",
+    )
   })
 })
 
@@ -333,12 +346,13 @@ test("a card's Edit opens the routine only where the host advertises it", async 
     jobs: [{ ...JOB, schedule_display: "every 30m" }],
     features: ["routine_edit"],
   })
-  await mount(listScreen(BOT_EDIT.id), async () => {
+  await mount(listScreen(), async () => {
     await until(
-      async () => Boolean(find('[aria-label="Morning watch options"]')),
+      async () =>
+        Boolean(find('section[aria-label="Editable"] [aria-label="Morning watch options"]')),
       "the card's options",
     )
-    await click(find('[aria-label="Morning watch options"]'))
+    await click(find('section[aria-label="Editable"] [aria-label="Morning watch options"]'))
     const edit = () => findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Edit") ?? null
     await until(async () => Boolean(edit()), "the card's Edit")
     await click(edit())
@@ -350,12 +364,12 @@ test("a card's Edit opens the routine only where the host advertises it", async 
   })
 
   // The same card on a host whose plugin is too old to write a routine: no Edit to fail.
-  await mount(listScreen(BOT_OLD.id), async () => {
+  await mount(listScreen(), async () => {
     await until(
-      async () => Boolean(find('[aria-label="Morning watch options"]')),
+      async () => Boolean(find('section[aria-label="Oldly"] [aria-label="Morning watch options"]')),
       "the card's options",
     )
-    await click(find('[aria-label="Morning watch options"]'))
+    await click(find('section[aria-label="Oldly"] [aria-label="Morning watch options"]'))
     await until(
       async () => Boolean(findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Run now")),
       "the card's options",

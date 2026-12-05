@@ -1,5 +1,9 @@
 # The read status travels with the account, and every main feature's row wears its news
 
+**Amended by [ADR 0201](0201-the-routines-dot-reports-what-is-failing-now.md): the sidebar's Routines
+row wears its dot for a state — a routine is failing now — not for news behind a read point, so
+opening its screen does not clear it.**
+
 Supersedes one sentence each of [ADR 0046](./0046-the-code-list-is-arranged-by-status-and-a-dot-marks-what-this-device-hasnt-read.md)
 and [ADR 0056](./0056-a-code-rows-dot-needs-a-read-mark-before-it-can-show.md): a dot no longer measures
 the device's own read mark alone. It measures the item's **read point**, the later of that mark and the

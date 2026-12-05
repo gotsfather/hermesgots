@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, Route, Routes, useParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
-import { botMainPath } from "@/lib/bot-tabs"
+import { botMainPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
 import { getActiveProfile } from "@/lib/db"
@@ -50,13 +50,10 @@ const ResearchPage = lazy(() =>
 const MissionPage = lazy(() =>
   import("@/routes/research").then((m) => ({ default: m.MissionPage })),
 )
-const RoutinesPage = lazy(() =>
-  import("@/routes/routines").then((m) => ({ default: m.RoutinesPage })),
-)
 const RoutinePage = lazy(() => import("@/routes/routine").then((m) => ({ default: m.RoutinePage })))
-/** The address the sidebar's row used to open: the active bot's routines, in its place. */
-const RoutinesHome = lazy(() =>
-  import("@/routes/routines").then((m) => ({ default: m.RoutinesHome })),
+/** The app's one screen of routines: every enabled bot's, at `/routines`. */
+const RoutinesScreen = lazy(() =>
+  import("@/routes/routines").then((m) => ({ default: m.RoutinesScreen })),
 )
 const SharePage = lazy(() => import("@/routes/share").then((m) => ({ default: m.SharePage })))
 const SettingsPage = lazy(() =>
@@ -159,6 +156,17 @@ function MovedCharm() {
   return <Navigate to="/charm" replace />
 }
 
+/**
+ * A bot's routines address. It is a doorway rather than a screen: routines are every bot's on one
+ * screen now, so the address lands that screen in its own place with the bot it named open for the
+ * visit. The bot rides navigation state, never the address, so a kept or reloaded link does not
+ * encode a one-visit fold — and the screen writes nothing, so the reader's own fold stands.
+ */
+export function BotRoutinesRoute() {
+  const { profileId } = useParams()
+  return <Navigate to="/routines" replace state={profileId ? routinesVisit(profileId) : null} />
+}
+
 /** The app's screens behind the setup gate, which is what a test mounts to drive the real routing. */
 export function AppRoutes() {
   useShareReceiver()
@@ -175,7 +183,7 @@ export function AppRoutes() {
         {/* A bot's entry opens on its Main; its list has an address of its own. */}
         <Route path="b/:profileId" element={<BotMain />} />
         <Route path="b/:profileId/sidechats" element={<SideChatsRoute />} />
-        <Route path="b/:profileId/routines" element={<RoutinesPage />} />
+        <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
         {/* The app's one list of every enabled bot's chats and rooms. */}
         <Route path="chat" element={<ChatsPage />} />
         <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
@@ -210,7 +218,8 @@ export function AppRoutes() {
         <Route path="day" element={<MovedCharm />} />
         <Route path="meetings/:id" element={<MeetingPage />} />
         <Route path="meetings/:id/topics/:topic" element={<TopicPage />} />
-        <Route path="routines" element={<RoutinesHome />} />
+        {/* The app's one screen of routines, every enabled bot's — where the sidebar's row lands. */}
+        <Route path="routines" element={<RoutinesScreen />} />
         <Route path="canvas" element={<CanvasPage />} />
         <Route path="canvas/:id" element={<CanvasView />} />
         <Route path="canvas/:id/edit" element={<CanvasEdit />} />
