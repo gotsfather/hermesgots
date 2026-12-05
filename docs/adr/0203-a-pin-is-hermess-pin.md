@@ -72,6 +72,17 @@ sync. So a pin taken off in Hermes stays in Gots until the reader unpins it ther
 carries no `pinnedAt`, and the app's order already reads a clockless pin as the earliest, then by the
 row's own activity (`compareChatOrder`).
 
+A record the projection changes takes the next clock (`_ahead`), as a Main the projection adopts
+does. The app applies a remote record only when its clock is strictly newer (`mergeDocs`), so a flag
+laid in without one would be answered and never applied — the same fix `carrying_archive` now needs,
+since the idle sweep's archive reaches a device by that projection and by nothing else.
+
+One consequence of the one-way lay: a reader who unpins while the host can't be asked — away, or a
+store whose write fails — sees the pin come back on the next list answer, because Hermes's flag is
+still set. The host is the truth here, as it is for the archive (ADR 0159), and the press sticks as
+soon as the host answers. The alternative, reverting the local unpin, would make an unpin impossible
+while a host is away, which is worse than a switch that comes back.
+
 ## Considered options
 
 - **A plugin sweep beside `cleanup.run_daily`, archiving chats itself at `auto_archive_days`.** Two

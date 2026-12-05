@@ -105,6 +105,11 @@ def carrying_archive(
 
     A room's mark record is skipped: a room has no session of its own, and its archive is the
     reader's own mark (``carries_room_marks``, ADR 0157). A deletion is a deletion.
+
+    A record whose value the flag changes takes the next clock (``_ahead``): the app applies a remote
+    record only when its clock is strictly newer (``mergeDocs``), so a flag laid in without one would
+    never reach a device that already holds the chat — an archive made on the Dashboard, or the idle
+    sweep's, would be answered and never applied.
     """
     if not flags:
         return records
@@ -121,7 +126,9 @@ def carrying_archive(
             carried[chat_id] = record
             continue
         updated = _with_archive(value, flags[session_id])
-        carried[chat_id] = {**record, "value": updated} if updated != value else record
+        carried[chat_id] = (
+            {**record, "at": _ahead(record), "value": updated} if updated != value else record
+        )
     return carried
 
 
@@ -147,7 +154,10 @@ def carrying_pin(records: Dict[str, Dict[str, Any]], flags: Dict[str, bool]) -> 
     stays in Gots until the reader unpins it here.
 
     A room's mark record is skipped, as it is for the archive (ADR 0157), and a record whose session
-    the store doesn't name keeps what it holds.
+    the store doesn't name keeps what it holds. A record the flag changes takes the next clock
+    (``_ahead``), for the archive's reason: the app applies a remote record only when its clock is
+    strictly newer, so a pin made on the Dashboard would otherwise never reach a device holding the
+    chat.
     """
     if not flags:
         return records
@@ -164,7 +174,9 @@ def carrying_pin(records: Dict[str, Dict[str, Any]], flags: Dict[str, bool]) -> 
             carried[chat_id] = record
             continue
         updated = _with_pin(value, True)
-        carried[chat_id] = {**record, "value": updated} if updated != value else record
+        carried[chat_id] = (
+            {**record, "at": _ahead(record), "value": updated} if updated != value else record
+        )
     return carried
 
 

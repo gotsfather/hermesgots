@@ -209,7 +209,8 @@ async function writeSessionArchive(row: Conversation, on: boolean): Promise<bool
  * the archive, held here and not by the switch: a bot this device can call at all (`hasServer`), and
  * a plugin new enough to write the flag — `session_pin`. A failed ask is swallowed and noted, since
  * the pin on the record above is already the reader's mark; a 409 is the one answer about the row,
- * and the caller takes the pin back off.
+ * and the caller takes the pin back off. A failed **unpin** leaves Hermes's flag standing, so the next
+ * list answer lays the pin back: the host is the truth, as it is for the archive (ADR 0159).
  */
 async function writeSessionPin(row: Conversation, on: boolean): Promise<boolean> {
   const bot = await db.profiles.get(row.profileId)

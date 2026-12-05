@@ -239,6 +239,19 @@ class CarryingArchive(unittest.TestCase):
         records = {"c1": {"at": 5, "deleted": True}}
         self.assertEqual(chats.carrying_archive(records, {"c1": True}), records)
 
+    def test_a_flag_it_lays_in_takes_the_next_clock(self) -> None:
+        records = {"c1": {"at": 5, "value": {"hermesSessionId": "s1"}}}
+        carried = chats.carrying_archive(records, {"s1": True})
+        self.assertGreater(
+            carried["c1"]["at"],
+            5,
+            "the app applies a remote record only when its clock is strictly newer (mergeDocs)",
+        )
+
+    def test_a_record_it_leaves_alone_keeps_its_clock(self) -> None:
+        records = {"c1": {"at": 5, "value": {"hermesSessionId": "s1"}}}
+        self.assertEqual(chats.carrying_archive(records, {"s1": False})["c1"]["at"], 5)
+
 
 class _Url:
     """A request's URL, as far as a chat route reads one."""
