@@ -77,6 +77,8 @@ import { formatRelative } from "@/lib/format"
 import { getResearchWriters } from "@/lib/hermes"
 import { useModelInfo } from "@/lib/model-info"
 import { setBackGuard } from "@/lib/native"
+import { useReadPoint } from "@/lib/read-point"
+import { hasNews, type ReadPoint } from "@/lib/session-work"
 import { useNav } from "@/lib/nav"
 import { itemToOpen, useRememberOpened, useResearchPane, type FeaturePane } from "@/lib/pane"
 import { useDismissPushes } from "@/lib/push"
@@ -275,6 +277,7 @@ function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
   const shares = useAccountShares()
   const [linksOpen, setLinksOpen] = useState(false)
   const now = useNow()
+  const readPoint = useReadPoint()
   const shown = missions.filter((m) => matches(m, query))
   const groups = missionGroups(shown, now)
 
@@ -376,6 +379,7 @@ function ResearchHome({ ask, list }: { ask?: boolean; list?: FeaturePane }) {
                     <MissionRow
                       mission={mission}
                       now={now}
+                      readPoint={readPoint}
                       selected={mission.id === list?.selected}
                     />
                   </li>
@@ -480,10 +484,13 @@ function missionLine(mission: Mission) {
 function MissionRow({
   mission,
   now,
+  readPoint,
   selected,
 }: {
   mission: Mission
   now: number
+  /** The item's read point: newer activity dots the row, and one read nowhere shows no dot. */
+  readPoint: ReadPoint
   selected: boolean
 }) {
   const navigate = useNavigate()
@@ -496,6 +503,7 @@ function MissionRow({
       icon={isWorking(mission) ? <Spinner /> : <Icon />}
       tone={needsYou(mission) ? "warning" : "success"}
       botId={botId}
+      unread={hasNews(mission.updatedAt, readPoint(mission.id))}
       title={mission.title}
       when={formatRelative(mission.createdAt, now)}
       line={<span className="truncate">{missionLine(mission)}</span>}

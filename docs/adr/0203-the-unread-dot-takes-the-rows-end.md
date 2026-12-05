@@ -40,7 +40,12 @@ still spoken as "New activity" and a row with a time is spoken as it was.
 - `ItemRow`'s `unread` draws the trailing slot; `when` draws nothing while it is set. `RowMark` loses
   its `unread` prop, so no caller can put the dot back on a disc.
 - The dot at the end is `UnreadDot` with its glow, the same mark the sidebar's rows wear; the flat span
-  `RowMark` drew (with its `ring-2`) is gone.
+  `RowMark` drew (with its `ring-2`) is gone. The words and the dot are one shape (`UnreadNews`), drawn
+  by a list row's end and by the sidebar's alike.
+- Research's and Meetings' rows never carried the dot: their screens read their lists from a host, and
+  nothing handed a row the news. They now hand `ItemRow` the read point they hold, so a mission or a
+  meeting past it wears the dot its sidebar row already reported — the four lists that show a time now
+  say the same thing in the same place.
 - A row whose mark is the thing the reader looks at no longer says "unread" on the disc: the end of the
   row says it, which is the whole of this record.
 - The sidebar's rows are outside this: its four feature rows wear the dot at the row's end already, and

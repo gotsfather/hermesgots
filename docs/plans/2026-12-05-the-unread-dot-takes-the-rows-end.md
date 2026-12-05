@@ -29,7 +29,7 @@ No flow crosses layers: one component's DOM changes, and every list that draws i
 
 ## Decisions
 
-- **The swap lives in `ItemRow`, not in each row component.** Made by the agent: every list already hands `ItemRow` both `unread` and `when`, so one swap serves all five callers; drawing it per row would copy the same three lines five times. The boundary could instead sit in each caller — that is the other place it could go, and it is more code for the same rule.
+- **The swap lives in `ItemRow`, not in each row component.** Made by the agent: a row that has news already says so through `ItemRow`'s `unread`, so one swap serves every caller; drawing it per row would copy the same three lines six times. The boundary could instead sit in each caller — that is the other place it could go, and it is more code for the same rule. The review found two callers that never handed it one: Research's and Meetings' rows, which now pass the read point their screens hold, so G1's missions and meetings are met rather than assumed.
 - **The dot at the end is `UnreadDot`, the app's shared marker, not the flat span `RowMark` drew.** Made by the agent, from the request's "the new unread dot": one mark, one glow rule.
 - **The words still travel with the mark.** Made by the agent: the dot is `aria-hidden`, so the row keeps the `sr-only` "New activity" the corner dot carried.
 - **This session decides its own gates.** Made by the agent, as the app's prompt ships without asking: the request states the behaviour exactly, and the plan is read with the pull request.
