@@ -45,7 +45,14 @@ import {
   type Kind,
   type KindId,
 } from "@/lib/tools"
-import { THINKING_WORD, thinkingLabel, thoughtSpan, workTimeline, type RunPart } from "@/lib/thinking"
+import {
+  THINKING_WORD,
+  THOUGHT_WORD,
+  thinkingLabel,
+  thoughtSpan,
+  workTimeline,
+  type RunPart,
+} from "@/lib/thinking"
 import { FAILED, REFUSED } from "@/lib/words"
 import { cn } from "@/lib/utils"
 import { fittingPhrases, summary } from "@/lib/phrase-fit"
@@ -302,22 +309,18 @@ function WorkList({
   items,
   tools,
   line,
-  note,
   onSelect,
 }: {
   items: ReturnType<typeof workTimeline>
   tools: ToolEvent[]
   /** The row's whole line, uncut: the sheet holds every call, so it owes no count of them. */
   line: string
-  /** What the row's thinking came to, where it holds any. */
-  note?: string
   onSelect: (index: number) => void
 }) {
   return (
     <>
       <PopupHeader className="pb-2">
         <PopupTitle>{line}</PopupTitle>
-        {note && <p className="text-sm text-muted-foreground">{note}</p>}
       </PopupHeader>
       <ol className="flex flex-col px-6 pt-2">
         {items.map((item, index) => {
@@ -364,17 +367,16 @@ export function ToolGroup({ tools, runs = [] }: { tools: ToolEvent[]; runs?: Run
       ? THINKING_WORD
       : thinkingLabel({ thinking: false, spanMs: thoughtSpan(runs) })
     : undefined
-  const parts = phrases(tools)
+  // A row that ran something says it thought as one more phrase, after the calls, so the same rule
+  // capitalises it, the same comma joins it and the same fit cuts it (ADR 0202).
+  const calls = phrases(tools)
+  const parts = runs.length && calls.length ? [...calls, THOUGHT_WORD] : calls
   const { row, text, ruler, after, shown } = useFittingPhrases(parts)
   const full = summary(parts)
-  // The row's whole line: what it ran, or — for a reply that only thought — what it came to.
+  // The row's whole line: what it ran and thought, or — for a reply that only thought — what it
+  // came to, which is the one thing such a row has to say.
   const line = full || thought || ""
-  // A row that thought says so once, mid-sentence in its name: not a count of stretches and not the
-  // time they took, since a thought is one thing however many times it was interrupted.
-  const note = full && runs.length ? "thought" : undefined
-  const name = [full || undefined, full ? note : thought, failed ? "failed" : undefined]
-    .filter(Boolean)
-    .join(", ")
+  const name = [full || thought, failed ? "failed" : undefined].filter(Boolean).join(", ")
   const items = workTimeline(tools, runs)
   // From tablet width up the details open in the same sheet, behind a back button; on a phone they
   // open as a sheet stacked on the list's, dismissed back to it.
@@ -399,11 +401,7 @@ export function ToolGroup({ tools, runs = [] }: { tools: ToolEvent[]; runs?: Run
         after={
           <>
             <WorkRuler ref={ruler} />
-            {full && runs.length > 0 && (
-              <span data-slot="thought-span" className="shrink-0 text-sm text-muted-foreground">
-                Thought
-              </span>
-            )}
+
             <WorkMark />
           </>
         }
@@ -444,7 +442,6 @@ export function ToolGroup({ tools, runs = [] }: { tools: ToolEvent[]; runs?: Run
               items={items}
               tools={tools}
               line={line}
-              note={note}
               onSelect={setSelectedIndex}
             />
           )}

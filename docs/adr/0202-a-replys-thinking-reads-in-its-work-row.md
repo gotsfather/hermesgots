@@ -23,15 +23,16 @@ them are still one row, saying as many of their phrases as it holds with `(+N)` 
 row of its own, under the thought that split them, which is the only thing that lets a thought read
 between calls at all.
 
-**The row says what it holds, in one word.** A row holding thinking ends on `Thought` — the word
-once, with no count of stretches and no time — and its accessible name carries the same
-mid-sentence (`Ran 2 commands, thought`). The calls count themselves (`Ran 3 commands`) because
-each is a separate thing the reader asked for; thinking is one thing however many times a call
-interrupted it, so it is said once. The brain mark belongs to the thoughts inside the list, where
-it stands on each thought's first line; the row itself wears none. The span is
-the sum of the runs the row holds, and only where every one of them was watched, as before. A reply
-that thought and drew no call is one row of its own: it says `Thinking` while the words arrive and
-the span after, and opens the same list.
+**The row says what it holds, as one more phrase.** A row that ran something says it thought in its
+own line, after the calls — `Ran a command, thought` — so the rule that capitalises a line's first
+phrase and lowercases the rest is the one that sets it, the same comma joins it to the calls, and
+the same fit cuts it with `(+N)` when the row is narrow. It is one word, with no count of stretches and no
+time: the calls count themselves (`Ran 3 commands`) because each is a separate thing the reader
+asked for, and thinking is one thing however many times a call interrupted it. A reply that only
+thought has no call to follow, so its row says what the thinking came to in its place
+(`Thought for 12s`), which is the sum of the stretches it holds and only where every one of them was
+watched. The brain mark belongs to the thoughts inside the list, where it stands on each thought's
+first line; the row itself wears none.
 
 **A card is not a row of work, so a thought behind one stays behind it.** A stretch anchored to a
 call the thread draws as a card — a question asked as a form, a delegation — is drawn as a row of

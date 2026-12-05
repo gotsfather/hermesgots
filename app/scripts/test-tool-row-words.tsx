@@ -196,7 +196,7 @@ const run = (text: string, afterToolId?: string) => ({
   ...(afterToolId ? { afterToolId } : {}),
 })
 
-test("a thought reads in the row's list where it fell, and its span words on the row", async () => {
+test("a thought reads in the row's list where it fell, and as a phrase on the row", async () => {
   await mount(
     <MessageItem
       message={{
@@ -208,13 +208,13 @@ test("a thought reads in the row's list where it fell, and its span words on the
       const rows = findAll('[data-slot="tool-group"]')
       assert.equal(rows.length, 2, "the thought between the calls splits their row in two")
       assert.equal(
-        rows[0].querySelector('[data-slot="thought-span"]')?.textContent,
-        "Thought",
-        "the row that holds thinking says it once, in a word",
+        rows[0].querySelector('[data-slot="work-label"]')?.textContent,
+        "Ran a command, thought",
+        "the row that holds thinking says it as one more phrase, comma-joined",
       )
       assert.equal(
-        rows[1].querySelector('[data-slot="thought-span"]'),
-        null,
+        rows[1].querySelector('[data-slot="work-label"]')?.textContent,
+        "Read a file",
         "and the row that holds none says nothing of thinking",
       )
       assert.match(

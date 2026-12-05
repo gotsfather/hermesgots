@@ -553,7 +553,7 @@ test("a row that thought says so once, whatever its stretches measured", async (
   })
   await screen(undefined, turn(reply("merged-watched", [3_000, 5_000])), async () => {
     const [row] = workRows()
-    assert.equal(rowWords(row), "Ran a command", "the row says what it ran")
+    assert.equal(rowWords(row), "Ran a command, thought", "the row says what it ran, and that it thought")
     assert.match(
       row.getAttribute("aria-label") ?? "",
       /, thought$/,
@@ -638,7 +638,7 @@ test("a reply stored before runs draws its thinking in the row of its call", asy
   })
   await screen(undefined, messages, async () => {
     const row = onlyWorkRow()
-    assert.equal(rowWords(row), "Ran a command", "the row is the calls it ran")
+    assert.equal(rowWords(row), "Ran a command, thought", "the row is the calls it ran, and its thought")
     assert.match(row.getAttribute("aria-label") ?? "", /, thought$/, "and says it thought")
     await click(row)
     assert.match(listBody(), /blocks are what matter/, "holding all of it")
@@ -710,7 +710,11 @@ test("a coding session's thread draws the same rows, in place, as the same reply
   await screen(undefined, turn(reply), async () => {
     const chat = workRows()
     assert.equal(chat.length, 1, "a chat draws the reply's work as one row")
-    assert.equal(rowWords(chat[0]), "Ran a command, read a file", "saying what it ran")
+    assert.equal(
+      rowWords(chat[0]),
+      "Ran a command, read a file, thought",
+      "saying what it ran, and that it thought",
+    )
     assert.match(
       chat[0].getAttribute("aria-label") ?? "",
       /, thought$/,

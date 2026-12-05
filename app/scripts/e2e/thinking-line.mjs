@@ -145,8 +145,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
               name: drawn.getAttribute("aria-label"),
               expanded: drawn.getAttribute("aria-expanded"),
               pulses: drawn.hasAttribute("data-working"),
-              says:
-                drawn.querySelector("[data-slot=thought-span]")?.textContent?.trim() ?? null,
+
               colour: getComputedStyle(drawn).color,
               ...edge(drawn),
             }
@@ -256,7 +255,10 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   assert.ok(first.rows[0].pulses, "the row says it is at work by pulsing its own words")
   assert.equal(first.rows[0].expanded, "false", "its list starts shut")
   assert.equal(first.rows[0].colour, tone.muted, "the row reads muted")
-  assert.equal(first.rows[0].says, null, "its own words say it, with no span beside them")
+  assert.ok(
+    saysThinking(first.rows[0].label ?? ""),
+    "its own words say it, being the only thing the row has to say",
+  )
   assert.ok(
     !first.thread.includes(FIRST),
     "nothing of the working-out is drawn in the thread while the row is shut",
@@ -359,10 +361,10 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
     "the turn to answer and its row to read what it measured",
   )
   assert.ok(!answered.rows[0].pulses, "nothing pulses once the turn has ended")
-  assert.equal(
-    answered.rows[0].says,
-    "Thought",
-    "and its end says it thought, once, in a word rather than a mark",
+  assert.match(
+    answered.rows[0].label ?? "",
+    /, thought$/,
+    "and its line says it thought, once, as one more phrase",
   )
   await shot("answered")
   pass(`the answered reply draws one row reading "${answered.rows[0].name}"`)
@@ -394,7 +396,11 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   )
   assert.equal(restored.rows[0].expanded, "false", "with its list shut, as a reload draws it")
   assert.ok(!restored.thread.includes(FIRST), "and no word of the working-out in the thread")
-  assert.equal(restored.rows[0].says, "Thought", "the word is read back with the row")
+  assert.match(
+    restored.rows[0].label ?? "",
+    /, thought$/,
+    "the word is read back with the row",
+  )
   await shot("restored")
   pass("a reload draws the same row, still reading the span this device measured")
 
