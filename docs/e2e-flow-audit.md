@@ -73,8 +73,8 @@ browser's own download — the file saved under the name the message kept — is
 stands in for (the component test fakes the anchor the browser clicks); and `image-viewer`, a delete,
 left with #480, when a sent message's media began opening in the platform's own viewer rather than a
 pop-up of the app's. So the registry holds 59 + 12 = **71** keys, less `image-viewer`'s own: **70**.
-And a thirteenth with #536: `code-list`, a stay, because where an unread dot sits on an icon's
-corner is geometry, and that opening the thread clears it while new activity brings it back with
+And a thirteenth with #536: `code-list`, a stay, because where an unread dot sits at a row's end
+is geometry, and that opening the thread clears it while new activity brings it back with
 no reload is wiring no DOM test has. So the registry holds 59 + 13 = 72 keys, less
 `image-viewer`'s own: **71**. The component verdicts are still **52**, the stays are the plan's 7
 plus eight: **15**, and the deletes are **3** less one: **2**.
