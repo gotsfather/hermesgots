@@ -267,10 +267,6 @@ const wide = async ({ page, profileId, shot }) => {
   )
   await shot("general")
 
-  // The pane holds more rows than a laptop's height does — General's row only just fits, and Coding's
-  // sits below it — so reaching Coding scrolls the pane. The box the swap is measured from is taken
-  // with the row already in view, and the scroll itself is asserted, so what the swap is judged on
-  // is its own doing.
   const coding = list.locator('[data-bot-page="coding"]')
   const scrolledTo = () =>
     list.evaluate((element) => {

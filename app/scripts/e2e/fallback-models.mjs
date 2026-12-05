@@ -1,6 +1,6 @@
 // A bot's fallback models: its settings screen records them on the host, in order, takes one away,
 // never offers a third, and greys the rows out while a write is on its way there.
-import { app, assert, flow, mock, pass } from "./lib.mjs"
+import { assert, flow, mock, openFallbacks, pass, pickModel } from "./lib.mjs"
 
 await flow("fallback-models", async ({ page, profileId, until, shot, held }) => {
   // The host's own record, which is what the screen must be writing.
@@ -8,16 +8,6 @@ await flow("fallback-models", async ({ page, profileId, until, shot, held }) => 
     const response = await fetch(`${mock}/api/plugins/gots/fallbacks`)
     return (await response.json()).fallbacks
   }
-  // The picker is a dialog over the settings screen, where a row for the same model may already be
-  // on show, so every pick inside it is scoped to it. Its search field is `type="search"`, which is
-  // a searchbox to the accessibility tree rather than a textbox.
-  const picker = page.getByRole("dialog")
-  const pick = async (query, label) => {
-    await picker.getByRole("searchbox", { name: "Search models" }).fill(query)
-    await picker.getByRole("radio", { name: label }).first().click()
-  }
-  // General's Fallback providers row opens the drill-in page the chain lives on: the rows it holds,
-  // and the aria-busy they wear while a write is on its way (ADR 0055).
   const row1 = page.locator('[data-fallback="1"]')
   const row2 = page.locator('[data-fallback="2"]')
   // Every fallback write the page sends, so the greying out is checked against what goes to the host
@@ -36,14 +26,7 @@ await flow("fallback-models", async ({ page, profileId, until, shot, held }) => 
   })
   assert.deepEqual(await hosted(), [])
 
-  await page.goto(`${app}/settings/bots/${profileId}/general`)
-  const row = page.locator('[data-setting="fallback_providers"]')
-  await row.waitFor({ timeout: 15_000 })
-  await row.click()
-  await page.waitForURL(
-    (url) => url.pathname === `/settings/bots/${profileId}/general/fallback_providers`,
-    { timeout: 15_000 },
-  )
+  await openFallbacks(page, profileId)
   const add = page.getByRole("button", { name: "Add fallback" })
   await add.waitFor({ timeout: 15_000 })
 
@@ -52,7 +35,7 @@ await flow("fallback-models", async ({ page, profileId, until, shot, held }) => 
   const write = await held("**/api/plugins/gots/fallbacks")
   write.hold()
   await add.click()
-  await pick("gpt-5-mini", "openai/gpt-5-mini")
+  await pickModel(page, "gpt-5-mini", "openai/gpt-5-mini")
   await row1.waitFor()
   assert.ok(await row1.isDisabled(), "the row is greyed out while saving")
   assert.ok(
@@ -75,7 +58,7 @@ await flow("fallback-models", async ({ page, profileId, until, shot, held }) => 
   assert.ok(!(await add.isDisabled()), "and the rows are usable again")
 
   await add.click()
-  await pick("claude-opus-4-1", "claude-opus-4-1")
+  await pickModel(page, "claude-opus-4-1", "claude-opus-4-1")
   await until(
     async () => (await hosted()).length === 2,
     10_000,
@@ -88,8 +71,6 @@ await flow("fallback-models", async ({ page, profileId, until, shot, held }) => 
   await row2.getByText("anthropic/claude-opus-4-1").waitFor()
   assert.equal(writes.length, 2, "and the second pick is a write of its own")
   await shot("two")
-  // Two is what a bot takes: with both recorded the header's add is shut — there is no third pick to
-  // make — and there is no arrow to reorder the rows.
   assert.ok(await add.isDisabled(), "at the cap there is no third pick to add")
   assert.equal(await page.getByRole("button", { name: /Move fallback/ }).count(), 0)
 

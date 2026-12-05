@@ -463,6 +463,32 @@ export async function watchQuestion(page) {
   })
 }
 
+/**
+ * Opens General's Fallback providers drill-in — where the chain Hermes tries after a bot's main model
+ * lives — and answers once its rows are on screen.
+ */
+export async function openFallbacks(page, profileId) {
+  await page.goto(`${app}/settings/bots/${profileId}/general`)
+  const row = page.locator('[data-setting="fallback_providers"]')
+  await row.waitFor({ timeout: 15_000 })
+  await row.click()
+  await page.waitForURL(
+    (url) => url.pathname === `/settings/bots/${profileId}/general/fallback_providers`,
+    { timeout: 15_000 },
+  )
+}
+
+/**
+ * Picks a model in the model picker's sheet. The sheet's field is an `input type=search`, a searchbox
+ * to the accessibility tree rather than a textbox, and every pick is scoped to the dialog because the
+ * screen under it may show a row for the same model.
+ */
+export async function pickModel(page, query, label) {
+  const picker = page.getByRole("dialog")
+  await picker.getByRole("searchbox", { name: "Search models" }).fill(query)
+  await picker.getByRole("radio", { name: label }).first().click()
+}
+
 /** The signed-in account the wizard flows start from, and the one `flow`'s `account` seeds. */
 export const accountUser = {
   id: "11111111-2222-4333-8444-555555555555",

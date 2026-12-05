@@ -1,8 +1,7 @@
 /**
  * A bot's models, over a seeded device database and a faked host (ADR 0055, ADR 0104): on General,
  * where Hermes's Dashboard keeps them, the host's main model and the chain it falls back on, the
- * chain drilling into a screen of its own. Every setting is a title over the line saying what it is
- * for and the value it holds in the accent colour, each value opening its pick as a bottom sheet.
+ * chain drilling into a screen of its own.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -118,7 +117,6 @@ async function seed(name: string, options: Parameters<typeof host>[0] = {}) {
   return server.calls
 }
 
-/** The page this test mounted: General's block. */
 const root = () => find("[data-bot-general]")
 /** Waits for what this screen draws: a General read lands after the screen does, and the chain is a
  * screen of its own. */

@@ -1,13 +1,6 @@
 /**
- * A bot's settings as a multi-step screen (ADR 0055): two cards with no headings and no captions —
- * General alone, then every other page together — the rows in the order they are drawn and the copy
- * each carries, an icon a row and no chevron, the rows a host's features leave out and the addresses
- * that land on General instead, the segment that named a page before the list landing on the page
- * that took its place, the segment whose page is gone landing on the list, a fourth segment that
- * names nothing landing on the page it was asked under,
- * the out-of-date banner leading the list, a row pushing its page on a phone and swapping the pane
- * beside the list on a laptop, the list ending on the button that deletes the bot, and each page still
- * holding what its tab held — values that open their edits.
+ * A bot's settings as a multi-step screen (ADR 0055): the rows it draws, the pages they open, and
+ * the addresses that land where.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
