@@ -4,7 +4,7 @@ Guidance for AI coding agents (and humans) working on Gots: a playful, minimal P
 
 ## Repository
 
-- `app/` is the web and Android app. Run every command in **Commands** from `app/`; paths in that section, and in every doc under `docs/agents/` this file points at, are relative to it unless they start with `plugin/`, `bench/` or `website/`.
+- `app/` is the web and Android app. Run every command in **Commands** from `app/`; paths in that section, and in every doc under `docs/agents/`, are relative to it unless they start with `plugin/`, `bench/` or `website/`.
 - `plugin/` is the Gots Hermes plugin (Python, no build step). See `docs/agents/plugin.md`.
 - `bench/` holds what a run measures on a host rather than in a test: the dictation bench and the canvas bench, each with the command that runs it. `docs/agents/repository.md` says what an install, a record and a baseline look like.
 - `website/` is the public site at hermesgots.dev and the community leaderboard at `/community`. `docs/agents/repository.md` describes the landing page, its drawn hero and its rehearsal record.

@@ -58,7 +58,7 @@ opening a page still costs the host only what the page draws.
   health probe and no model list.
 - The test row's two side effects are gone. A profile pointing at a model its host no longer lists is
   no longer repaired from this page, and the context window is no longer re-synced by it. Chat actions
-  still sync on a model pick, and Models is where a model is chosen.
+  still sync on a model pick, and General's Model row is where a model is chosen.
 - The banner can appear or disappear as a bot's page is opened, because the stored version follows the
   host rather than a tap.
 - A version-only `info` answer is not remembered — an answer naming neither features nor rooms keeps
