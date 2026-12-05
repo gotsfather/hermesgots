@@ -20,7 +20,7 @@
 | `AGENTS.md` (the map) | changed | G1, G2 | the preservation check |
 | `docs/agents/*.md` (twelve reference docs) | new | G2 | the preservation check |
 | `plugin/tests/test_notice.py` (reads the doc's push categories) | changed | G3 | `python3 -m unittest plugin.tests.test_notice` |
-| `.prettierignore` (the file's tables are never re-wrapped) | changed | G3 | `pnpm exec prettier --check docs/agents/app-layout.md` |
+| `.prettierignore` (the file's tables are never re-wrapped) | changed | G3 | `npx prettier --check --ignore-path ../.prettierignore ../docs/agents/app-layout.md`, from `app/` |
 
 No flow crosses layers.
 
