@@ -1,6 +1,7 @@
-// A host that takes a fallback write and never answers it: the drill-in's rows are given up on and
-// come back on their own, rather than staying greyed out with a save that never lands.
-import { app, assert, flow, mock, pass } from "./lib.mjs"
+// A host that takes a fallback write and never answers it: the rows of General's Fallback providers
+// drill-in are given up on and come back on their own, rather than staying greyed out with a save
+// that never lands.
+import { assert, flow, mock, openFallbacks, pass, pickModel } from "./lib.mjs"
 
 await flow("fallbacks-silent-host", async ({ page, profileId, until, shot }) => {
   const add = page.getByRole("button", { name: "Add fallback" })
@@ -19,23 +20,19 @@ await flow("fallbacks-silent-host", async ({ page, profileId, until, shot }) => 
   })
   assert.deepEqual(await hosted(), [])
 
-  await page.goto(`${app}/settings/bots/${profileId}/models`)
-  await page.locator('[data-setting="fallbacks"]').waitFor({ timeout: 15_000 })
-  await page.locator('[data-setting="fallbacks"]').click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/models/fallbacks`, {
-    timeout: 15_000,
-  })
+  await openFallbacks(page, profileId)
   await add.waitFor({ timeout: 15_000 })
 
-  // Reads are answered as usual; the write is left hanging, as a host that took it and stalled.
-  await page.route("**/api/plugins/gots/fallbacks", (route) =>
-    route.request().method() === "POST" ? new Promise(() => {}) : route.continue(),
-  )
+  // The route answers before the flow's own test-host route does, so a read is handed on to that
+  // route — `fallback()` is the call for that, where `continue()` would skip it and send the read to
+  // the network, where a bot's `.test` host has no answer at all.
+  await page.route("**/api/plugins/gots/fallbacks", (route) => {
+    if (route.request().method() === "POST") return new Promise(() => {})
+    return route.fallback()
+  })
 
   await add.click()
-  const picker = page.getByRole("dialog")
-  await picker.getByRole("textbox", { name: "Search models" }).fill("gpt-5-mini")
-  await picker.getByRole("radio", { name: "openai/gpt-5-mini" }).first().click()
+  await pickModel(page, "gpt-5-mini", "openai/gpt-5-mini")
 
   // While it waits, the pick is on show, greyed out, with the row wearing its saving state.
   await row1.waitFor({ timeout: 15_000 })

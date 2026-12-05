@@ -22,11 +22,6 @@ export const BOT_PAGES = [
     subtitle: "Model, limits, session timeouts and update settings",
   },
   {
-    segment: "models",
-    title: "Models",
-    subtitle: "The model this bot's chats run",
-  },
-  {
     segment: "llm-providers",
     title: "LLM Providers",
     subtitle: "The API keys this bot's providers use",
@@ -66,9 +61,7 @@ export const BOT_PAGES = [
 /** The segment naming a page: the list names each one once. */
 export type BotTab = (typeof BOT_PAGES)[number]["segment"]
 
-/** The segments that named a page before the list, and the page that took each one's place. */
 const OLD_TABS: Record<string, BotTab> = {
-  chat: "models",
   dictation: "speech-to-text",
   // The page General held before its rows moved onto the bot's own page.
   "general-old": "bot",
