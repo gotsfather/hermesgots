@@ -3,7 +3,7 @@ import { ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
-import { NEW_ACTIVITY } from "@/components/unread-dot"
+import { UnreadNews } from "@/components/unread-dot"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { ListGroup } from "@/lib/item-groups"
 import type { RowTone } from "@/lib/session-work"
@@ -213,8 +213,8 @@ const TONES: Record<RowTone, string> = {
 }
 
 /**
- * A row's leading mark: the 40px disc that says what the row is, the bot whose row it is on that
- * disc's corner, and the dot of news on its top.
+ * A row's leading mark: the 40px disc that says what the row is, and the bot whose row it is on that
+ * disc's corner.
  *
  * `className` is the row's business rather than the mark's: a screen row aligns its body from the
  * top and nudges the disc onto the title's line, while a row that centres its body passes nothing.
@@ -228,8 +228,6 @@ export type RowMarkProps = {
    * done or healthy, muted for at rest).
    */
   tone?: RowTone
-  /** New activity since this device last rendered the thread: the blue dot on the icon's corner. */
-  unread?: boolean
   /**
    * The bot whose face stands on the corner, whatever the disc is showing: the corner is what says
    * whose a row is, so a list that draws rows of many bots hands it one, and a row with none — a
@@ -244,7 +242,7 @@ export type RowMarkProps = {
   className?: string
 }
 
-export function RowMark({ icon, avatar, tone, unread, botId, botName, className }: RowMarkProps) {
+export function RowMark({ icon, avatar, tone, botId, botName, className }: RowMarkProps) {
   return (
     /*
       The mark's column is the icon disc's own height, and whatever stands in it is centred on that
@@ -268,16 +266,6 @@ export function RowMark({ icon, avatar, tone, unread, botId, botName, className 
           <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-full bg-background ring-2 ring-background">
             <Bot id={botId} label={botName} className="size-[85%]" />
           </span>
-        )}
-        {unread && (
-          <>
-            <span className="sr-only">{NEW_ACTIVITY}</span>
-            <span
-              data-unread
-              aria-hidden
-              className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-background"
-            />
-          </>
         )}
       </span>
     </span>
@@ -309,6 +297,8 @@ export function ItemRow({
   onOpen,
   link,
 }: Omit<RowMarkProps, "className"> & {
+  /** New activity since this device last rendered the item: the app's dot at the row's end. */
+  unread?: boolean
   title: string
   /** The button's own name where the words inside it do not say what pressing it does. */
   label?: string
@@ -345,7 +335,6 @@ export function ItemRow({
         icon={icon}
         avatar={avatar}
         tone={tone}
-        unread={unread}
         botId={botId}
         botName={botName}
       />
@@ -353,10 +342,18 @@ export function ItemRow({
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
           {badge}
-          {when && (
-            <span data-slot="row-when" className="shrink-0 text-xs text-muted-foreground">
-              {when}
+          {/* One slot at the row's end, holding whichever the row has to say there: the time, or the
+              dot that stands in its place while there is news (WhatsApp's own rule). */}
+          {unread ? (
+            <span data-slot="row-unread" className="flex shrink-0 items-center self-center">
+              <UnreadNews />
             </span>
+          ) : (
+            when && (
+              <span data-slot="row-when" className="shrink-0 text-xs text-muted-foreground">
+                {when}
+              </span>
+            )
           )}
         </span>
         {line && (

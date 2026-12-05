@@ -186,6 +186,10 @@ test("a dot needs a read mark to measure against, and a read mark clears it", as
     readPoint: Date.now(),
     body: async () => {
       assert.ok(missing("[data-unread]"), "read: the dot is gone")
+      assert.ok(
+        document.querySelector('[data-slot="row-when"]'),
+        "and the time is back in the slot the dot took",
+      )
     },
   })
   await drawRow(conversation("older", { updatedAt: Date.now() }), {
@@ -193,8 +197,10 @@ test("a dot needs a read mark to measure against, and a read mark clears it", as
     body: async () => {
       const drawn = dot()
       assert.ok(drawn, "activity landed since the mark")
-      const circle = icon().circle
-      assert.equal(drawn.parentElement, circle.parentElement, "the dot sits on the icon's own wrapper")
+      const end = document.querySelector('[data-slot="row-unread"]')
+      assert.ok(end, "the dot stands in the row's end slot")
+      assert.ok(end.contains(drawn), "the dot is that slot's own")
+      assert.ok(missing('[data-slot="row-when"]'), "and the time gives way to it")
       assert.ok([...(drawn as HTMLElement).classList].includes("bg-info"), "the dot is the blue one")
       assert.match(document.body.textContent ?? "", /New activity/, "the dot is said in words too")
     },

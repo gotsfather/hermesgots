@@ -3,10 +3,10 @@
 // 0202), and no control on the bar to change the order (ADR 0190) — the project chips in the bar's
 // pill slot reading as their names' words at 44px, a search that stands in the foot below a laptop's
 // width and runs the same rows flat, and the round `+` that starts a session. Then the unread dot —
-// the geometry no DOM without layout can prove: its corner on the round icon, absent until this device
-// has read the row, written by the thread rendering when it is opened, and back when activity lands
-// while the list sits open. The whole of it then runs again at a phone's width in the dark and at a
-// tablet's in the light.
+// the geometry no DOM without layout can prove: at the row's end, in the time's place, absent until
+// this device has read the row, written by the thread rendering when it is opened, and back when
+// activity lands while the list sits open. The whole of it then runs again at a phone's width in the
+// dark and at a tablet's in the light.
 import { app, assert, flow, pass } from "./lib.mjs"
 
 const PROJECT = "p_1a2b3c4d"
@@ -131,14 +131,26 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
   })
   await until(async () => (await dotsIn(target)) === 1, 10_000, "the dot once activity lands past the mark")
   const dotBox = await target.locator("[data-unread]").boundingBox()
-  const iconBox = await target.locator("span.size-10").boundingBox()
-  assert.ok(dotBox && iconBox, "both boxes measured")
-  assert.ok(dotBox.x + dotBox.width / 2 > iconBox.x + iconBox.width / 2, "the dot is on the icon's right half")
-  assert.ok(dotBox.y + dotBox.height / 2 < iconBox.y + iconBox.height / 2, "and its top half")
+  const rowBox = await target.locator("a").first().boundingBox()
+  assert.ok(dotBox && rowBox, "both boxes measured")
+  assert.ok(
+    dotBox.x + dotBox.width > rowBox.x + rowBox.width - 24,
+    "the dot stands at the row's end",
+  )
+  assert.equal(
+    await target.locator('[data-slot="row-when"]').count(),
+    0,
+    "and the time gives way to it",
+  )
   await target.locator("a").first().click()
   await page.waitForURL("**/c/cl-idle2", { timeout: 10_000 })
   await until(async () => (await dotsIn(target)) === 0, 5_000, "the dot to clear once the thread renders")
-  pass("the dot sits at the icon's corner, needs a mark to be against, clears when read and returns with new activity")
+  assert.equal(
+    await target.locator('[data-slot="row-when"]').count(),
+    1,
+    "and the time to come back with the row read",
+  )
+  pass("the dot stands at the row's end in place of the time, needs a mark to be against, clears when read and returns with new activity")
 
   await page.reload()
   await until(async () => (await rows(page).count()) === 4, 20_000, "the list after a reload")
