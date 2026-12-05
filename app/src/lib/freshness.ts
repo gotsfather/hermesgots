@@ -133,6 +133,13 @@ export const LIBRARY_MS = 60_000
  * moves only when a delivery lands, and the chip it draws is worth one read a minute. */
 export const ROUTINES_MS = 60_000
 
+/**
+ * The Routines row's dot: how often the sidebar's slow pass asks every enabled bot for its jobs.
+ * A dot is a signal and not a control, so it moves at a pace a reader can act on rather than at the
+ * list's — and the screen's own reads, whenever they land, stand in for a pass (ADR 0201).
+ */
+export const ROUTINE_DOT_MS = 10 * 60_000
+
 /** A bot's MCP servers, while a server is connecting or the Server access sheet is open: a state that
  * moves on its own is watched; one the screen can't change is read once on open and left. */
 export const MCP_WORK_MS = 3_000

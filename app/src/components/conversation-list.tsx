@@ -15,10 +15,11 @@ import {
 } from "lucide-react"
 
 import { Bot } from "@/components/bot"
+import { RowMark } from "@/components/item-list"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
-import { newsName } from "@/components/unread-dot"
+import { newsName, newsOf, spokenNews, wearsDot, type SidebarNews } from "@/components/unread-dot"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { botMainPath } from "@/lib/bot-tabs"
@@ -36,6 +37,7 @@ import { useMeetingsEnabled, useMeetingsUnread } from "@/lib/meetings"
 import { MODE_MS } from "@/lib/motion"
 import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
 import { useResearchUnread } from "@/lib/research"
+import { ROUTINE_FAILING, useRoutineDot } from "@/lib/routine-dot"
 import {
   DEFAULT_SIDEBAR_LAYOUT,
   move,
@@ -107,13 +109,16 @@ function SidebarRow({
   row,
   collapsed,
   onNavigate,
-  unread = false,
+  news,
 }: {
   row: SidebarLayoutRow<Canvas>
   collapsed: boolean
   onNavigate?: () => void
-  /** News the row reports, worn on its mark: Chat, Code, Research and Meetings are the rows with any. */
-  unread?: boolean
+  /**
+   * What this row reports, worn on its mark. Chat, Code, Research and Meetings carry news; Routines
+   * carries a state (ADR 0201), which is the same dot spoken in its own words.
+   */
+  news?: SidebarNews
 }) {
   if (row.kind === "pin")
     return <CanvasRow row={row} collapsed={collapsed} onNavigate={onNavigate} />
@@ -123,11 +128,13 @@ function SidebarRow({
       end={row.end}
       onClick={onNavigate}
       // On the rail the label is the row's whole name, so a row's news rides it (`newsName`).
-      aria-label={collapsed ? (unread ? newsName(row.label) : row.label) : undefined}
+      aria-label={
+        collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
+      }
       data-sidebar-row={row.id}
       className={collapsed ? railClass : rowClass}
     >
-      <SidebarRowBody row={row} collapsed={collapsed} unread={unread} />
+      <SidebarRowBody row={row} collapsed={collapsed} news={news} />
     </RootLink>
   )
 }
@@ -224,7 +231,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
                   44px one: a 36px picture and two lines leave a 44px row no air, and draw the
                   picture against its top edge (ADR 0153, amended 2026-11-14). */}
               {/* A rail shows no line, so the news the dot carries rides the row's own name, as the
-                  four feature rows' does (`newsName`): a label overrides the words inside a link. */}
+                  feature rows' does (`newsName`): a label overrides the words inside a link. */}
               <RootLink
                 to={botMainPath(bot.id)}
                 onClick={onNavigate}
@@ -327,16 +334,16 @@ function Waiting({
                     collapsed ? railClass(state) : cn(rowClass(state), "min-h-14 py-2")
                   }
                 >
-                  <Icon
-                    className={
-                      collapsed
-                        ? "size-5 shrink-0 text-warning"
-                        : "size-5 shrink-0 self-start text-warning"
-                    }
-                  />
+                  {/* The row wears the app's row mark, as Code's rows do, so the same session reads
+                      the same on both screens. */}
+                  {collapsed ? (
+                    <Icon className="size-5 shrink-0 text-warning" />
+                  ) : (
+                    <RowMark icon={<Icon />} tone="warning" />
+                  )}
                   {!collapsed && (
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate">{title}</span>
+                      <span className="block truncate font-medium">{title}</span>
                       <span className="flex gap-1 text-xs text-muted-foreground">
                         <span className="max-w-full shrink-0 truncate">{reasonText(reason)}</span>
                         {project && <span className="min-w-0 truncate">· {project}</span>}
@@ -438,13 +445,18 @@ export function ConversationList({
   // The news each main feature's row wears. One badge per feature, read from every item its screen
   // leads to against the item's read point — so a chat, session, mission or meeting opened on any
   // device clears the dot on all of them — and asked where the sidebar is drawn rather than by the
-  // row, so four cheap reads stand in for one per row the list might draw. Meetings asks nothing at
-  // all while its switch is off: no row of this device's leads to a meeting then.
-  const news: Partial<Record<string, boolean>> = {
-    chat: useChatsUnread(),
-    code: useCodeUnread(),
-    research: useResearchUnread(),
-    meetings: useMeetingsUnread(gates.meetings),
+  // row, so one read per feature stands in for one per row the list might draw. Meetings asks nothing
+  // at all while its switch is off: no row of this device's leads to a meeting then.
+  // Routines is the fifth row, and the one whose dot is a state rather than news (ADR 0201): it is
+  // learnt from this device's failing record — the screen's own reads plus the slow jobs-only pass
+  // the app shell arms — opening the screen does not clear it, and its `words` are what it is spoken
+  // as on the rail, where another row says only "new activity".
+  const news: Partial<Record<string, SidebarNews>> = {
+    chat: newsOf(useChatsUnread()),
+    code: newsOf(useCodeUnread()),
+    research: newsOf(useResearchUnread()),
+    meetings: newsOf(useMeetingsUnread(gates.meetings)),
+    routines: useRoutineDot() ? { dot: true, words: ROUTINE_FAILING } : undefined,
   }
 
   // The mode is this component's own state and never a stored setting: a reload must not land a
@@ -561,7 +573,7 @@ export function ConversationList({
                 row={row}
                 collapsed={collapsed}
                 onNavigate={onNavigate}
-                unread={news[row.id]}
+                news={news[row.id]}
               />
             ))
           )}

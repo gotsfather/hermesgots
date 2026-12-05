@@ -91,6 +91,34 @@ test("a project session that waits on a question is listed in Waiting for input"
   })
 })
 
+test("a waiting row wears the mark a Code row does, and none of its extras", async () => {
+  await seed()
+  serveLive(() => ({ waiting: { "gots-marked": { kind: "question", count: 1 } } }))
+  await seedSession("waiting-marked", "gots-marked", "A session that waits")
+  await mount(sidebar(), async () => {
+    await until(async () => Boolean(waitingNav()?.querySelector("a")), "the waiting row")
+    const row = waitingNav()!.querySelector("a")!
+    // The row's leading mark is the app's row mark — the 40px disc a Code row wears, holding the
+    // glyph of what the row is doing: here, the question the session waits on.
+    const mark = row.querySelector('[data-slot="row-mark"]')
+    assert.ok(mark, "the row draws the shared row mark")
+    assert.ok(
+      mark!.querySelector("svg.lucide-message-circle-question-mark"),
+      "with the reason's own glyph in its disc",
+    )
+    // A Code row's extras stay with Code: this is not a session's row, so it is two lines — the title
+    // and the reason — and nothing after them, with no pin and no bot's face on the corner.
+    const lines = row.querySelector('[data-slot="row-mark"]')?.nextElementSibling
+    assert.equal(lines?.children.length, 2, "the title and the reason, and nothing after them")
+    assert.equal(row.querySelector('svg.lucide-pin'), null, "nor a pin")
+    assert.equal(
+      row.querySelector('[data-slot="row-mark"] span.absolute [role="img"]'),
+      null,
+      "and no bot's face on the corner",
+    )
+  })
+})
+
 test("a side chat that waits on an approval is listed in Waiting for input", async () => {
   await seed()
   serveLive(() => ({

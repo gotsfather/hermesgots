@@ -432,7 +432,8 @@ at 2.55:1.
 `{colors.merged}`. Something this device hasn't read is one `{colors.info}` dot on the corner of the
 row's icon or avatar — a chat's row and a bot's sidebar row alike — at 10px, and it glows nothing.
 The unread marker is the second kind: 8px in `{colors.info}`, with a soft halo a step wider than the
-dot, worn at the end of each of the sidebar's four feature rows and on the leading icon's corner in
+dot, worn at the end of each of the sidebar's four news rows — Chat, Code, Research and Meetings —
+and of the Routines row, whose mark is a state rather than news, and on the leading icon's corner in
 the rail. The flat variant drops the halo, and that is the variant a reader who asked for reduced
 motion gets; Storybook draws both states under `Components/UnreadDot`, **Glowing** and
 **NotGlowing**. A project's token use is four dots, `{colors.usage-input}` through

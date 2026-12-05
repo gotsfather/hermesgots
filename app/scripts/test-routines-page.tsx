@@ -1,26 +1,29 @@
 /**
- * A bot's routines are a screen of its own: `/b/<bot>/routines` draws that bot's jobs and their runs —
- * the group Routines has always drawn — and nothing of another bot's, the bot's list is where its own
- * control opens it, and the page's way back is that list. The root address `/routines` lands on the
- * active bot's routines, since the sidebar no longer carries a row for it (G5, G7).
+ * Routines are one screen for every bot, at `/routines`: it draws each enabled bot's jobs and their
+ * runs in bot-name order, under one bar with one Refresh for them all (G2, G3, G6). A bot's own
+ * address, `/b/<bot>/routines`, is a doorway onto that screen, landing it with that bot's heading
+ * open for the visit and writing none of the fold the reader left (G10).
  *
  * The boundary is Hermes's own: each bot's Host answers `/api/jobs` and the plugin's
  * `/cron/runs`, so the screen is driven through the reads it really makes.
  */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { act } from "react"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
-import { db } from "@/lib/db"
-import { pressBack } from "@/lib/native"
-import { AppShell } from "@/components/app-shell"
+import { BotRoutinesRoute } from "@/App"
+import { APPEARANCE_FIELDS, db } from "@/lib/db"
+import { connectionKey } from "@/lib/connection"
+import { noteChange } from "@/lib/live"
+import { setFold } from "@/lib/routine-folds"
+import { forgetRoutineReads } from "@/lib/routine-reads"
 import { SideChatsPage } from "@/routes/side-chats"
-import { RoutinesHome, RoutinesPage } from "@/routes/routines"
+import { RoutinesScreen } from "@/routes/routines"
 
 import {
   Path,
-  absent,
-  atDepth,
   absentText,
   botProfile,
   click,
@@ -28,7 +31,6 @@ import {
   findAll,
   findText,
   json,
-  laptop,
   missing,
   mount,
   path,
@@ -50,12 +52,25 @@ const BOT_D = botProfile("routine-d", { id: "bot-d", name: "Nameless", hermesPro
 const BOT_E = botProfile("routine-e", { id: "bot-e", name: "Cronless", hermesProfile: "cronless" })
 /** A bot whose host has cron and no routines: the empty list is the one that offers to fill it. */
 const BOT_F = botProfile("routine-f", { id: "bot-f", name: "Emptily", hermesProfile: "empty" })
+/**
+ * A bot with a healthy job and a paused one, and nothing failing: under Healthy its count follows the
+ * pill while its heading still says Paused for the bot's whole set.
+ */
+const BOT_G = botProfile("routine-g", { id: "bot-g", name: "Dozily", hermesProfile: "dozy" })
+/** A bot whose server serves Hermes's jobs route and has no Gots plugin: the runs route 404s. */
+const BOT_H = botProfile("routine-h", {
+  id: "bot-h",
+  name: "Pluglessly",
+  hermesProfile: "plugless",
+})
 
 interface Host {
   jobs: unknown[]
   runs: Record<string, unknown[]>
   /** The status a host that cannot serve cron answers `/api/jobs` with. */
   refuses?: number
+  /** Whether the host has no Gots plugin at all: its runs route answers 404. */
+  pluginless?: boolean
 }
 
 /** What each bot's Host answers: one job, and one run of it. */
@@ -82,6 +97,8 @@ const HOSTS: Record<string, Host> = {
       ],
     },
   },
+  // A bot whose one job is failing by its last run, and healthy by nothing else: the pill that keeps
+  // it and the pill that empties this bot are one and the same.
   "routine-b.test": {
     jobs: [
       {
@@ -89,6 +106,7 @@ const HOSTS: Record<string, Host> = {
         name: "Night audit",
         schedule_display: "Every night at 23:00",
         enabled: true,
+        last_status: "error",
       },
     ],
     runs: {
@@ -136,21 +154,67 @@ const HOSTS: Record<string, Host> = {
   "routine-e.test": { jobs: [], runs: {}, refuses: 501 },
   // A host with cron and nothing scheduled in it: an empty list is a list to fill, not a refusal.
   "routine-f.test": { jobs: [], runs: {} },
+  // A healthy job and a paused one, so Healthy keeps the bot and its heading still says Paused.
+  "routine-g.test": {
+    jobs: [
+      { id: "job-dawn", name: "Dawn watch", schedule_display: "Every day at 5:00", enabled: true },
+      {
+        id: "job-dusk",
+        name: "Dusk watch",
+        schedule_display: "Every day at 21:00",
+        enabled: false,
+      },
+    ],
+    runs: {},
+  },
+  // A host with Hermes's jobs route and no Gots plugin: jobs answer, the runs route does not exist,
+  // which the reads door draws as the plugin's install copy rather than a refusal.
+  "routine-h.test": {
+    jobs: [
+      {
+        id: "job-unread",
+        name: "Unread watch",
+        schedule_display: "Every day at 4:00",
+        enabled: true,
+      },
+    ],
+    runs: {},
+    pluginless: true,
+  },
+  // Another server a bot may be re-linked to: a different job, so a re-point that re-reads is
+  // visible in what the screen draws.
+  "routine-z.test": {
+    jobs: [
+      {
+        id: "job-sunset",
+        name: "Sunset watch",
+        schedule_display: "Every day at 18:00",
+        enabled: true,
+      },
+    ],
+    runs: {},
+  },
 }
 
 async function seed({
   published = false,
   bots = [BOT_A, BOT_B],
   deleteRefuses = "",
+  active = BOT_B.id,
 }: {
   published?: boolean
   bots?: (typeof BOT_A)[]
   /** The sentence a host refuses a delete with, where it refuses one. */
   deleteRefuses?: string
+  /** The bot the account shows as active, which no screen here reads to choose where to go. */
+  active?: string
 } = {}) {
+  // The door's answers are this device's, so a freshly seeded one holds none: a case reads its own
+  // hosts rather than the jobs another case's bots left behind.
+  forgetRoutineReads()
   // The active bot is the one the page is *not* opened for, so the root address has to read it.
   // A page of a bot's, whose way back is its Side Chat List: Bot Chat v1's screen (ADR 0182).
-  await seedSettings({ developer: true, activeProfileId: BOT_B.id, botChatV1: true })
+  await seedSettings({ developer: true, activeProfileId: active, botChatV1: true })
   await db.profiles.clear()
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
@@ -179,7 +243,9 @@ async function seed({
             ),
           })
     if (url.pathname.endsWith("/plugins/gots/cron/runs"))
-      return json({ object: "cron_runs", jobs: host?.runs ?? {} })
+      return host?.pluginless
+        ? json({ error: { message: "Not found." } }, 404)
+        : json({ object: "cron_runs", jobs: host?.runs ?? {} })
     if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features: [] })
     if (url.pathname.endsWith("/capabilities")) return json({ features: {} })
     return json({})
@@ -205,53 +271,89 @@ const RUN_ROW = {
   line: "The tide turns at 06:40.",
 }
 
-/** A bot's routines, at the address its list's control takes. */
-const routinesScreen = (profileId: string) => (
-  <MemoryRouter initialEntries={[`/b/${profileId}/routines`]}>
+/**
+ * `/routines`, the app's one screen, with a bot's routines address stepping onto it, a routine's own
+ * address, a bot's list, a chat and home behind it — the table a case needs, at the entry it lands on.
+ */
+const oneScreen = (entry = "/routines") => (
+  <MemoryRouter initialEntries={[entry]}>
     <Path />
     <Routes>
-      <Route path="b/:profileId/routines" element={<RoutinesPage />} />
+      <Route path="routines" element={<RoutinesScreen />} />
+      <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
       <Route path="b/:profileId/routines/:jobId" element={<p data-routine />} />
       <Route path="b/:profileId/sidechats" element={<p data-list />} />
       <Route path="c/:id" element={<p data-chat />} />
+      <Route path="/" element={<p data-home />} />
     </Routes>
   </MemoryRouter>
 )
+
+/** What the entry's navigation state holds, so a case can see the visit's open spent. */
+function VisitState() {
+  return <p data-visit-state={JSON.stringify(useLocation().state ?? null)} />
+}
 
 /** The jobs the page draws, by the name each card carries — the order it draws them in. */
 const jobNames = () => findAll("h3").map((one) => wordsOf(one))
 /** One filter pill, by the word it carries. */
 const pill = (label: string) => findAll("button").find((one) => wordsOf(one) === label) ?? null
 
-/** A bot's list, with the page its own control opens behind it. */
+/** The bots the one screen draws a section for, by each section's own name. */
+const sectionLabels = () =>
+  findAll("section[aria-label]").map((one) => one.getAttribute("aria-label") ?? "")
+
+/** A bot's heading, as its count is said — the app's own words, in the heading's count chip. */
+const headingCount = (label: string) => wordsOf(find(`section[aria-label="${label}"] h2 span`))
+
+/** Whether a heading wears a count pill at all — the mark is a span too, and is not it. */
+const wearsCount = (label: string) =>
+  !missing(`section[aria-label="${label}"] h2 span:not([data-slot="group-mark"])`)
+
+/** A bot's heading, as its mark is worn beside the count — nothing where the set wears none. */
+const headingMark = (label: string) =>
+  wordsOf(find(`section[aria-label="${label}"] [data-slot="group-mark"]`))
+
+/** A bot's list, with the one screen behind the control its own bar carries. */
 const listScreen = (profileId: string) => (
   <MemoryRouter initialEntries={[`/b/${profileId}/sidechats`]}>
     <Path />
     <Routes>
       <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
-      <Route path="b/:profileId/routines" element={<p data-routines />} />
+      <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
+      <Route path="routines" element={<RoutinesScreen />} />
       <Route path="c/:id" element={<p data-chat />} />
     </Routes>
   </MemoryRouter>
 )
 
-test("a bot's routines draw its jobs and their runs, and no other bot's", async () => {
+test("a bot's routines draw its jobs and their runs under its own heading, and no other bot's", async () => {
   await seed()
-  await mount(routinesScreen(BOT_A.id), async () => {
+  await mount(oneScreen(), async () => {
     await until(async () => Boolean(findText("h3", "Morning watch")), "the bot's routine")
-    assert.ok(findText("h3", "Morning watch"), "the bot's own job, with its name")
-    assert.ok(text().includes("Every day at 7:00"), "its when, as the page has always drawn it")
-    // The bar a run is drawn as, named for what happened and when it started.
-    const bar = find('button[aria-label^="Succeeded, "]')
-    assert.ok(bar, "its run, as the bar the page draws")
-    assert.ok(!text().includes("Night audit"), "another bot's routine is not on this page")
-    assert.ok(!find('button[aria-label^="Failed, "]'), "and neither is another bot's run")
+    const says = (label: string, words: string) =>
+      (find(`section[aria-label="${label}"]`)?.textContent ?? "").includes(words)
+    assert.ok(
+      says("Mainly", "Morning watch"),
+      "the bot's own job, with its name, under its heading",
+    )
+    assert.ok(says("Mainly", "Every day at 7:00"), "its when, as the screen has always drawn it")
+    assert.ok(
+      find('section[aria-label="Mainly"] button[aria-label^="Succeeded, "]'),
+      "its run, as the bar the screen draws, in its own section",
+    )
+    assert.ok(!says("Mainly", "Night audit"), "and no other bot's routine stands in it")
+    assert.ok(says("Otherly", "Night audit"), "while the other bot's stands under its own heading")
+    assert.ok(
+      !find('section[aria-label="Mainly"] button[aria-label^="Failed, "]'),
+      "with another bot's run left out of it too",
+    )
   })
 })
 
 test("a job the host stores with no name is drawn by the id it is stored under", async () => {
   await seed({ bots: [BOT_D] })
-  await mount(routinesScreen(BOT_D.id), async () => {
+  await mount(oneScreen(), async () => {
     await until(async () => Boolean(find('[aria-label="job-nameless"]')), "the nameless job's card")
     assert.deepEqual(jobNames(), ["job-nameless"], "the heading is the id the host stores it under")
     assert.ok(
@@ -280,26 +382,9 @@ test("a job the host stores with no name is drawn by the id it is stored under",
   })
 })
 
-test("the page says nothing of its bot: a routine belongs to the bot whose list opened it", async () => {
-  await seed()
-  await mount(routinesScreen(BOT_A.id), async () => {
-    await until(async () => Boolean(findText("h3", "Morning watch")), "the bot's routine")
-    assert.ok(
-      !(find("header")?.textContent ?? "").includes("Mainly"),
-      "the bar says nothing of the bot, though its lane's row carries its name",
-    )
-    assert.ok(!text().includes("1 routine"), "nor its count of routines")
-    assert.equal(find("header h1")?.textContent, "Routines", "the bar names the screen alone")
-    absent(
-      "header [data-slot=routines-bot]",
-      "and draws no face and no fold for the bot whose jobs these are",
-    )
-  })
-})
-
 test("the pills show each state's own jobs and hide the others'", async () => {
   await seed({ bots: [BOT_C] })
-  await mount(routinesScreen(BOT_C.id), async () => {
+  await mount(oneScreen(), async () => {
     await until(async () => jobNames().length === 4, "the bot's jobs")
     assert.deepEqual(
       jobNames().sort(),
@@ -320,16 +405,23 @@ test("the pills show each state's own jobs and hide the others'", async () => {
   })
 })
 
-test("a filter with no jobs says so in the page's own words", async () => {
+test("a filter with no jobs says so in the screen's own words", async () => {
   // One healthy job: three of the four pills hold nothing at all.
-  await seed()
-  await mount(routinesScreen(BOT_A.id), async () => {
+  await seed({ bots: [BOT_A] })
+  await mount(oneScreen(), async () => {
     await until(async () => jobNames().length === 1, "the bot's job")
     await click(pill("Paused"))
     assert.deepEqual(jobNames(), [], "no job of this state is drawn")
+    const sentence = find('p[role="status"]')
     assert.ok(
       findText("p", "No paused routines."),
-      "and the page says so rather than drawing an empty box",
+      "and the screen says so rather than drawing a bot with nothing left",
+    )
+    assert.equal(sentence?.textContent, "No paused routines.", "one sentence, alone")
+    assert.equal(
+      sentence?.getAttribute("aria-live"),
+      "polite",
+      "announced as it appears, as the house's live line is",
     )
     await click(pill("Healthy"))
     assert.deepEqual(jobNames(), ["Morning watch"], "the healthy pill keeps the one job")
@@ -337,12 +429,12 @@ test("a filter with no jobs says so in the page's own words", async () => {
   })
 })
 
-test("a host with no cron says so in the page's own words", async () => {
+test("a host with no cron says so in its own section's words", async () => {
   await seed({ bots: [BOT_E] })
-  await mount(routinesScreen(BOT_E.id), async () => {
+  await mount(oneScreen(), async () => {
     await until(
       async () => text().includes("Cron isn't available on this Hermes server."),
-      "the page's sentence",
+      "the section's sentence",
     )
     assert.ok(
       findText("p", "Cron isn't available on this Hermes server."),
@@ -350,7 +442,11 @@ test("a host with no cron says so in the page's own words", async () => {
     )
     assert.ok(
       !text().includes("Cron scheduler is not available."),
-      "and the page says it, not the host's own words",
+      "and the app says it, not the host's own words",
+    )
+    assert.ok(
+      !text().includes("No routines yet."),
+      "and the screen does not claim the bot is empty over a refusal",
     )
     assert.deepEqual(jobNames(), [], "with no routine drawn under it")
   })
@@ -358,7 +454,7 @@ test("a host with no cron says so in the page's own words", async () => {
 
 test("a run's bar opens the row its delivery published, so the run reads as its own screen does", async () => {
   await seed({ published: true })
-  await mount(routinesScreen(BOT_A.id), async () => {
+  await mount(oneScreen(), async () => {
     await until(async () => Boolean(find('button[aria-label^="Succeeded, "]')), "the run's bar")
     await click(find('button[aria-label^="Succeeded, "]'))
     await until(async () => path() === `/c/${RUN_ROW.id}`, "the run's own row")
@@ -368,71 +464,18 @@ test("a run's bar opens the row its delivery published, so the run reads as its 
 
 test("a run with no row of its own still says what happened under the bars", async () => {
   await seed()
-  await mount(routinesScreen(BOT_A.id), async () => {
+  await mount(oneScreen(), async () => {
     await until(async () => Boolean(find('button[aria-label^="Succeeded, "]')), "the run's bar")
     await click(find('button[aria-label^="Succeeded, "]'))
     await until(async () => text().includes("Succeeded · "), "the run's own card")
-    assert.equal(path(), `/b/${BOT_A.id}/routines`, "and the page is still where the reader was")
-  })
-})
-
-test("a page at the app's first entry steps onto the bot's list, rather than arming the exit", async () => {
-  await seed()
-  const history = atDepth(0)
-  try {
-    await mount(routinesScreen(BOT_A.id), async () => {
-      await until(async () => Boolean(find('[aria-label="Back to Mainly"]')), "the page's way back")
-      assert.equal(
-        pressBack(),
-        "screen",
-        "the screen takes the press rather than the app arming its exit",
-      )
-      assert.deepEqual(history.backs, [], "with no step to take: the list takes the page's entry")
-      await until(
-        async () => path() === `/b/${BOT_A.id}/sidechats`,
-        "the bot's list in the page's place",
-      )
-      assert.ok(find("[data-list]"), "the list the routines stand one rung above")
-    })
-  } finally {
-    history.restore()
-  }
-})
-
-test("the page leads with the bot's way back, as a conversation does", async () => {
-  await seed()
-  await mount(routinesScreen(BOT_A.id), async () => {
-    await until(async () => Boolean(find('[aria-label="Back to Mainly"]')), "the page's way back")
-    const back = find('[aria-label="Back to Mainly"]')
-    // The app's bar, not a second header invented here (ADR 0140): the same row and slots the chat's
-    // header draws, and the place a phone's back stands in (ADR 0154).
-    assert.ok(find('header [data-slot="header-row"]'), "the bar's own row")
-    assert.equal(
-      findAll('[data-slot="header-leading"] [aria-label="Back to Mainly"]').length,
-      1,
-      "the bar leads with the way back to the bot's list, named for where it lands",
-    )
-    assert.equal(
-      findAll('[data-slot="header-actions"] [aria-label="Back to Mainly"]').length,
-      0,
-      "and the corner is the actions' alone",
-    )
-    assert.equal(
-      missing('[aria-label="Open conversations"]'),
-      true,
-      "with no drawer beside it: a page that leads back has nowhere for the app's menu",
-    )
-    assert.ok((back?.className ?? "").includes("size-11"), "the list's control size")
-    assert.ok((back?.className ?? "").includes("rounded-full"), "and its round shape")
-    await click(back)
-    await until(async () => path() === `/b/${BOT_A.id}/sidechats`, "the bot's list")
+    assert.equal(path(), "/routines", "and the screen is still where the reader was")
   })
 })
 
 test("the bar's Refresh is a frosted circle of the bar's own size", async () => {
   await seed()
-  await mount(routinesScreen(BOT_A.id), async () => {
-    await until(async () => Boolean(find('[aria-label="Refresh"]')), "the page's Refresh")
+  await mount(oneScreen(), async () => {
+    await until(async () => Boolean(find('[aria-label="Refresh"]')), "the screen's Refresh")
     const refresh = find('[aria-label="Refresh"]')
     assert.ok(
       (refresh?.className ?? "").includes("size-11"),
@@ -450,99 +493,83 @@ test("the bar's Refresh is a frosted circle of the bar's own size", async () => 
 })
 
 test("the list's header carries the control that opens the bot's routines", async () => {
-  // The Side Chat List's bar keeps the control onto its bot's routines page.
+  // The Side Chat List's bar keeps the control onto its bot's routines, and the address it names
+  // lands the one screen with this bot's heading open.
   await seed()
   await mount(listScreen(BOT_A.id), async () => {
     await until(async () => Boolean(find('header a[aria-label="Routines"]')), "the routine control")
     await click(find('header a[aria-label="Routines"]'))
-    await until(async () => path() === `/b/${BOT_A.id}/routines`, "the bot's routines")
+    await until(
+      async () => path() === "/routines",
+      "the one screen in the routines address's place",
+    )
+    await until(async () => Boolean(findText("h3", "Morning watch")), "this bot's routines")
+    assert.ok(
+      find('section[aria-label="Mainly"]')?.textContent?.includes("Morning watch"),
+      "the bot whose list opened it, its heading open",
+    )
   })
 })
 
-test("the root address, which the sidebar no longer opens, lands on the active bot's routines", async () => {
-  await seed()
-  await mount(
-    <MemoryRouter initialEntries={["/routines"]}>
-      <Path />
-      <Routes>
-        <Route path="routines" element={<RoutinesHome />} />
-        <Route path="b/:profileId/routines" element={<p data-routines />} />
-        <Route path="/" element={<p data-home />} />
-      </Routes>
-    </MemoryRouter>,
-    async () => {
-      await until(async () => path() === `/b/${BOT_B.id}/routines`, "the active bot's routines")
-    },
-  )
-})
-
-test(
-  "where there is room the bot's list keeps its lane beside the routines",
-  laptop(async () => {
-    localStorage.clear()
-    await seed()
-    await mount(
-      <MemoryRouter initialEntries={[`/b/${BOT_A.id}/routines`]}>
-        <Path />
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route path="b/:profileId/sidechats" element={<SideChatsPage />} />
-            <Route path="b/:profileId/routines" element={<RoutinesPage />} />
-            <Route path="c/:id" element={<p data-chat />} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
-      async () => {
-        await until(async () => Boolean(findText("h3", "Morning watch")), "the routines")
-        const lane = find('[data-slot="list-lane"]')
-        assert.ok(lane, "the bot's list keeps its lane")
-        assert.ok(
-          lane.textContent?.includes("Mainly"),
-          "the list of the bot whose routines these are",
-        )
-        assert.ok(
-          find('[data-slot="item-lane"]')?.textContent?.includes("Morning watch"),
-          "and the routines stand beside it, in the item lane",
-        )
-        // The same control at the two-pane width (ADR 0154): beside its list a bot's screen is still
-        // bot's, and the left of its bar is where its way back stands there too.
-        assert.equal(
-          findAll('[data-slot="header-leading"] [aria-label="Back to Mainly"]').length,
-          1,
-          "the page's way back to the bot's list leads it at this width too",
-        )
-        assert.equal(
-          missing('[aria-label="Back to chats"]'),
-          true,
-          "and no older leading control leads the page",
-        )
-      },
-    )
-  }),
-)
-
-/**
- * The list can make a routine: the bar's New control opens the screen the card's Edit opens, with
- * nothing in it, and a bot with no routines at all offers the same move where its empty list is.
- */
-test("the list's New control opens the create screen", async () => {
-  await seed()
-  await mount(routinesScreen(BOT_A.id), async () => {
-    await until(async () => Boolean(find('[aria-label="New routine"]')), "the bar's New control")
-    await click(find('[aria-label="New routine"]'))
-    await until(async () => path() === `/b/${BOT_A.id}/routines/new`, "the create address")
+test("an empty bot's section offers the one action that fills it, and it opens the create screen", async () => {
+  await seed({ bots: [BOT_F] })
+  await mount(oneScreen(), async () => {
+    await until(async () => text().includes("No routines yet."), "the empty section's sentence")
+    const offer =
+      findAll('section[aria-label="Emptily"] button').find(
+        (one) => wordsOf(one) === "New routine",
+      ) ?? null
+    assert.ok(offer, "the action that fills it, in the bot's own section")
+    await click(offer)
+    await until(async () => path() === `/b/${BOT_F.id}/routines/new`, "the create address")
     assert.ok(find("[data-routine]"), "the screen a routine's own address draws")
   })
 })
 
-test("an empty list offers the one action that fills it", async () => {
-  await seed({ bots: [BOT_F] })
-  await mount(routinesScreen(BOT_F.id), async () => {
-    await until(async () => text().includes("No routines yet."), "the empty list's sentence")
-    const offer = findAll("button").find((one) => wordsOf(one) === "New routine")
-    assert.ok(offer, "the action that fills it")
-    await click(offer)
-    await until(async () => path() === `/b/${BOT_F.id}/routines/new`, "the create address")
+test("New asks which bot, then opens the create form of the bot picked", async () => {
+  // The active bot is the first one: a routine belongs to a bot, and the screen belongs to none, so
+  // the second bot is where the pick goes and the first is where a habit of the active bot would go.
+  await seed({ active: BOT_A.id })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 2, "both bots' routines")
+    const newRoutine = () => find('button[aria-label="New routine"]')
+    assert.ok(newRoutine(), "the bar's one New action")
+    await click(newRoutine())
+    const chooser = () => find("[data-bot-chooser]")
+    await until(async () => Boolean(chooser()), "the bots a routine can belong to")
+    assert.equal(path(), "/routines", "and asking goes nowhere while the reader answers it")
+
+    const rows = findAll("[data-bot-chooser] [data-bot]")
+    assert.deepEqual(
+      rows.map((row) => wordsOf(row)),
+      ["Mainly", "Otherly"],
+      "every enabled bot this device holds, by name",
+    )
+    assert.deepEqual(
+      rows.map((row) => row.querySelector("button")?.getAttribute("aria-label") ?? ""),
+      ["New routine with Mainly", "New routine with Otherly"],
+      "each row saying what pressing it starts",
+    )
+
+    await click(rows[1].querySelector("button"))
+    await until(
+      async () => path() === `/b/${BOT_B.id}/routines/new`,
+      "the picked bot's create address",
+    )
+    assert.ok(find("[data-routine]"), "the create screen that exists today, drawn")
+    assert.ok(missing("[data-bot-chooser]"), "and the question closed behind the pick")
+  })
+})
+
+test("the bar offers New only where this device holds a bot", async () => {
+  await seed({ bots: [] })
+  await mount(oneScreen(), async () => {
+    await until(async () => text().includes("No routines yet."), "the screen's own sentence")
+    assert.ok(missing('[aria-label="New routine"]'), "no bot to ask about means no question to ask")
+    assert.ok(
+      find('[aria-label="Refresh"]'),
+      "while Refresh, which reads none of them, still stands",
+    )
   })
 })
 
@@ -553,7 +580,7 @@ test("an empty list offers the one action that fills it", async () => {
  */
 test("deleting a routine asks first and takes its card away", async () => {
   const writes = await seed()
-  await mount(routinesScreen(BOT_A.id), async () => {
+  await mount(oneScreen(), async () => {
     const said: string[] = []
     spyToaster(said)
     await until(async () => Boolean(findText("h3", "Morning watch")), "the routine's card")
@@ -585,9 +612,673 @@ test("deleting a routine asks first and takes its card away", async () => {
   })
 })
 
+/**
+ * The one screen: `/routines` draws every enabled bot's routines, each under a heading naming its bot
+ * and its count, in bot-name order, and the bar's one Refresh asks every bot's host again.
+ */
+test("the one screen draws every enabled bot's routines, in bot-name order, with each heading's count, and Refresh reads them all again", async () => {
+  await seed({ bots: [BOT_A, BOT_B, BOT_C] })
+  // What the screen's reads asked each host for: `/api/jobs`, counted by the host it went to.
+  const reads = new Map<string, number>()
+  const host = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs")) reads.set(url.host, (reads.get(url.host) ?? 0) + 1)
+    return host(input, init)
+  }) as typeof fetch
+
+  await mount(
+    <MemoryRouter initialEntries={["/routines"]}>
+      <Path />
+      <Routes>
+        <Route path="routines" element={<RoutinesScreen />} />
+        <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
+        <Route path="/" element={<p data-home />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      // A redirect here would be the address stepping onto a bot's page again: fail on that rather
+      // than waiting for headings that never come.
+      await until(
+        async () => path() !== "/routines" || findAll("section[aria-label] h2").length > 0,
+        "the one screen, or a step onto a bot's page",
+      )
+      assert.equal(path(), "/routines", "the address is the screen, not a step onto a bot's page")
+
+      await until(
+        async () => findAll("section[aria-label] h2").length === 3,
+        "a heading for every enabled bot",
+      )
+      await until(async () => jobNames().length === 6, "every bot's jobs")
+
+      const sections = findAll("section[aria-label]")
+      assert.deepEqual(
+        sections.map((one) => one.getAttribute("aria-label")),
+        ["Mainly", "Otherly", "Stately"],
+        "one section per bot, in bot-name order",
+      )
+      const headingOf = (label: string) => {
+        const heading = find(`section[aria-label="${label}"] h2`)
+        return {
+          names: wordsOf(heading).startsWith(label),
+          count: wordsOf(heading?.querySelector("span")),
+        }
+      }
+      for (const [label, count] of [
+        ["Mainly", "1 routine"],
+        ["Otherly", "1 routine"],
+        ["Stately", "4 routines"],
+      ] as const) {
+        assert.ok(headingOf(label).names, `${label}'s heading names its bot`)
+        assert.equal(
+          headingOf(label).count,
+          count,
+          `${label}'s heading counts the bot's routines, in the app's own words`,
+        )
+      }
+      // The fold's trigger is spoken with its parts separated, not glued into one word.
+      assert.equal(
+        find('section[aria-label="Stately"] h2 button')?.getAttribute("aria-label"),
+        "Stately, 4 routines, Failing",
+        "the heading's accessible name separates its label, count and mark",
+      )
+
+      const says = (label: string, words: string) =>
+        (find(`section[aria-label="${label}"]`)?.textContent ?? "").includes(words)
+      // Each bot's jobs stand under its own heading and under no other's.
+      assert.ok(says("Mainly", "Morning watch"), "the first bot's job under its heading")
+      assert.ok(!says("Mainly", "Night audit"), "and none of another bot's")
+      assert.ok(says("Otherly", "Night audit"), "the second bot's job under its heading")
+      assert.ok(!says("Otherly", "Morning watch"), "and none of another bot's")
+      assert.ok(says("Stately", "Tide watch"), "the third bot's jobs under its heading")
+
+      // The app's own bar: its title, its menu where no bot leads back, the four pills under it, and
+      // one Refresh for every bot.
+      assert.equal(find("header h1")?.textContent, "Routines", "the bar names the screen")
+      assert.ok(
+        find('[aria-label="Open conversations"]'),
+        "the app's menu leads it, as Code's does",
+      )
+      assert.equal(findAll('[data-slot="header-leading"]').length, 0, "with no bot's way back")
+      assert.deepEqual(
+        findAll('[role="group"][aria-label="Routine states"] button').map(wordsOf),
+        ["All", "Healthy", "Paused", "Failing"],
+        "the four pills stand under the bar",
+      )
+
+      const bots = [BOT_A, BOT_B, BOT_C]
+      const asked = (bot: typeof BOT_A) => reads.get(new URL(bot.baseUrl).host) ?? 0
+      for (const bot of bots)
+        assert.ok(asked(bot) > 0, `every enabled bot's host was read: ${bot.name}`)
+
+      const before = new Map(reads)
+      await click(find('[aria-label="Refresh"]'))
+      await until(
+        async () => bots.every((bot) => asked(bot) > (before.get(new URL(bot.baseUrl).host) ?? 0)),
+        "every bot's host asked again by the one Refresh",
+      )
+    },
+  )
+})
+
+/**
+ * A bot's own write re-draws the screen and reads no host again (Comment Sicko): the screen's read is
+ * keyed by the set of bots, not by the array the labels rebuild on every profile write. A rename is
+ * the write that moves both the labels map and the ordered array without changing the set of ids, so
+ * it is the one that would re-read every host if the effect were keyed by the array it was handed.
+ */
+test("a profile write re-draws the screen without reading a host again, from a read whose deps are honest", async () => {
+  await seed({ bots: [BOT_A, BOT_B] })
+  // What the screen's reads asked each host for: `/api/jobs`, counted by the host it went to.
+  const reads = new Map<string, number>()
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs")) reads.set(url.host, (reads.get(url.host) ?? 0) + 1)
+    return served(input, init)
+  }) as typeof fetch
+  const asked = (bot: typeof BOT_A) => reads.get(new URL(bot.baseUrl).host) ?? 0
+
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 2, "both bots' routines")
+    const before = new Map(reads)
+    assert.deepEqual(
+      [BOT_A, BOT_B].map(asked),
+      [1, 1],
+      "each host is read once on open, and nothing asks it again by itself",
+    )
+
+    // A write to a bot's own record — a rename, which the labels map and the ordered array both
+    // follow — with the set of bots unchanged: the section is drawn again under the new name...
+    await act(async () => {
+      await db.profiles.update(BOT_A.id, { name: "Mainly Again", updatedAt: 2 })
+    })
+    await until(
+      async () => sectionLabels().includes("Mainly Again"),
+      "the screen re-drawn for the rename",
+    )
+    await settle()
+
+    // ...and no host is read again for it. The screen re-drew from a new array of bots, so this is
+    // the array's identity being kept out of the read, not the screen never hearing of the write.
+    for (const bot of [BOT_A, BOT_B])
+      assert.equal(
+        asked(bot),
+        before.get(new URL(bot.baseUrl).host) ?? 0,
+        `a rename reads no host again: ${bot.name}`,
+      )
+    assert.deepEqual(sectionLabels(), ["Mainly Again", "Otherly"], "both sections still stand")
+
+    // The behaviour above also held under the suppression this read used to carry, so the deps are
+    // what now makes it true rather than the ids key alone: pin them at the source. The effect names
+    // the bots it reads along with the ids, and no suppression hides a dependency it should name.
+    const source = readFileSync(new URL("../src/routes/routines.tsx", import.meta.url), "utf8")
+    assert.ok(
+      source.includes("[bots, botIds, askAll]"),
+      "the read names the bots, the ids that decide when to read them, and the ask",
+    )
+    assert.ok(
+      !source.includes("eslint-disable"),
+      "and no suppression stands in for a dependency the effect names",
+    )
+  })
+})
+
+/**
+ * The pills narrow every bot at once: each bot's kept set is the domain's rule over its own jobs, the
+ * heading's count is that set's length, a bot the pill empties is not drawn at all, and where the
+ * pill empties every bot the screen says the pill's sentence once rather than once per bot.
+ */
+test("a pill narrows every bot at once, its count follows the pill, a bot with nothing left is not drawn, and the screen says so once when nothing matches", async () => {
+  // One bot whose only job is healthy, and one whose only job is failing: each pill keeps exactly one.
+  await seed({ bots: [BOT_A, BOT_B] })
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 2, "a section for each bot")
+    await until(async () => jobNames().length === 2, "each bot's job")
+    assert.deepEqual(sectionLabels(), ["Mainly", "Otherly"], "All draws every bot that answered")
+
+    // Failing keeps the failing bot's one job, and the healthy bot — whose jobs the pill keeps none
+    // of — is not drawn: no heading, no card, and the count on the drawn heading is the pill's.
+    await click(pill("Failing"))
+    assert.deepEqual(sectionLabels(), ["Otherly"], "Failing draws only the bot it keeps a job of")
+    assert.equal(
+      headingCount("Otherly"),
+      "1 routine",
+      "and its heading counts what the pill leaves",
+    )
+    assert.ok(findText("h3", "Night audit"), "the failing bot's card")
+    assert.ok(!text().includes("Morning watch"), "the emptied bot's card is not drawn")
+
+    await click(pill("Healthy"))
+    assert.deepEqual(sectionLabels(), ["Mainly"], "Healthy draws only the bot it keeps a job of")
+    assert.equal(headingCount("Mainly"), "1 routine", "with the count the pill leaves")
+    assert.ok(findText("h3", "Morning watch"), "the healthy bot's card")
+    assert.ok(!text().includes("Night audit"), "and the failing bot is gone, not drawn empty")
+
+    // Paused keeps nothing anywhere: no section at all, and the pill's own sentence, once.
+    await click(pill("Paused"))
+    assert.deepEqual(sectionLabels(), [], "no bot is drawn when the pill keeps none of any")
+    assert.equal(
+      (text().match(/No paused routines\./g) ?? []).length,
+      1,
+      "the screen says the pill's sentence once, not once per bot",
+    )
+    absentText("h3", "Morning watch")
+    absentText("h3", "Night audit")
+
+    await click(pill("All"))
+    assert.deepEqual(sectionLabels(), ["Mainly", "Otherly"], "All brings every bot back")
+    assert.equal(headingCount("Mainly"), "1 routine", "each heading counting its bot's whole set")
+    assert.equal(headingCount("Otherly"), "1 routine", "in the app's own words")
+  })
+})
+
+test("a bot's heading counts the jobs the pill leaves, plural and all", async () => {
+  // Four jobs of four states: healthy, paused, failing by its streak, failing by its delivery.
+  await seed({ bots: [BOT_C] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 4, "the bot's jobs")
+    assert.equal(headingCount("Stately"), "4 routines", "All counts the bot's whole set")
+    for (const [label, count] of [
+      ["Healthy", "1 routine"],
+      ["Paused", "1 routine"],
+      ["Failing", "2 routines"],
+    ] as const) {
+      await click(pill(label))
+      assert.equal(headingCount("Stately"), count, `${label} counts what that pill leaves`)
+      assert.deepEqual(sectionLabels(), ["Stately"], "and the bot is still drawn, holding jobs")
+    }
+  })
+})
+
+/**
+ * A heading opens and closes, and the fold is this device's: it starts open, a press hides only that
+ * bot's cards, the count and the mark stay on the closed heading, a later visit reads the fold back,
+ * and the account's appearance record is neither read for it nor written by it. The mark names the
+ * bot's whole set — Failing over any, else Paused — so the paused bot still says Paused under Healthy,
+ * whose count follows the pill.
+ */
+test("a heading opens and closes, starts open, keeps its fold on this device and not in the account, and wears Failing or Paused for the bot's whole set under All", async () => {
+  localStorage.clear()
+  await seed({ bots: [BOT_A, BOT_B, BOT_C, BOT_G] })
+  // What the account's appearance record says before the reader touches a heading. The fold must not
+  // move any of it: the record travels, and this toggle is this device's own.
+  const appearanceOf = (row: Record<string, unknown> | undefined) =>
+    Object.fromEntries(APPEARANCE_FIELDS.map((field) => [field, row?.[field]]))
+  const appearanceBefore = appearanceOf(await db.settings.get("settings"))
+
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 4, "a section for every bot")
+    await until(async () => jobNames().length === 8, "every bot's jobs")
+    assert.deepEqual(
+      sectionLabels(),
+      ["Dozily", "Mainly", "Otherly", "Stately"],
+      "one section per bot, in bot-name order",
+    )
+
+    // The mark names the bot's whole set, whatever the pill leaves: a healthy bot wears none, a
+    // failing one Failing, a paused one Paused, and failing wins over paused in the same set.
+    assert.equal(headingMark("Mainly"), "", "a bot whose whole set is healthy wears no mark")
+    assert.equal(headingMark("Otherly"), "Failing", "a bot with a failing routine says Failing")
+    assert.equal(headingMark("Dozily"), "Paused", "a bot with a paused routine says Paused")
+    assert.equal(headingMark("Stately"), "Failing", "and a set with both says Failing")
+    assert.equal(
+      find('section[aria-label="Dozily"] h2 button')?.getAttribute("aria-label"),
+      "Dozily, 2 routines, Paused",
+      "the trigger's name joins the label, the count and the mark with separators",
+    )
+
+    // Every heading starts open: each bot's cards stand under it.
+    assert.ok(findText("h3", "Morning watch"), "the first bot's card, drawn")
+    assert.ok(findText("h3", "Night audit"), "the second bot's card, drawn")
+
+    // The reader folds one bot's section: its cards go, its heading and every other bot's cards stay.
+    await click(find('section[aria-label="Mainly"] h2 button'))
+    await until(async () => !findText("h3", "Morning watch"), "the folded bot's card gone")
+    assert.ok(findText("h3", "Night audit"), "the bot next to it is untouched")
+    assert.ok(
+      wordsOf(find('section[aria-label="Mainly"] h2')).startsWith("Mainly"),
+      "the heading stays, naming its bot",
+    )
+    assert.equal(headingCount("Mainly"), "1 routine", "and keeps its count")
+
+    // The fold is written to this device's own record, keyed by the bot, and nowhere else.
+    assert.deepEqual(
+      JSON.parse(localStorage.getItem("gots:routine-folds") ?? "{}"),
+      { [BOT_A.id]: true },
+      "the record names the bot whose heading was closed",
+    )
+    assert.deepEqual(
+      appearanceOf(await db.settings.get("settings")),
+      appearanceBefore,
+      "and the account's appearance record is exactly as it was",
+    )
+  })
+
+  // A later visit reads the same record: the fold the reader left is where they left it.
+  await mount(oneScreen(), async () => {
+    await until(
+      async () => sectionLabels().length === 4,
+      "a section for every bot on the later visit",
+    )
+    await until(async () => jobNames().length === 7, "every other bot's cards")
+    absentText("h3", "Morning watch")
+    assert.ok(findText("h3", "Night audit"), "while the other bots still draw theirs")
+
+    // Under Healthy the paused bot's count follows the pill, and its mark still names its whole set.
+    await click(pill("Healthy"))
+    await until(async () => !text().includes("Otherly"), "the failing bot, emptied by the pill")
+    assert.deepEqual(
+      sectionLabels(),
+      ["Dozily", "Mainly", "Stately"],
+      "the bots the pill keeps a job of",
+    )
+    assert.equal(headingCount("Dozily"), "1 routine", "the count follows the Healthy pill")
+    assert.equal(headingMark("Dozily"), "Paused", "while the mark still says Paused for the bot")
+
+    // The closed heading opens again: the press is the reader's own, both ways, and the record drops
+    // the bot it opened.
+    await click(find('section[aria-label="Mainly"] h2 button'))
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the reopened bot's card")
+    assert.deepEqual(
+      JSON.parse(localStorage.getItem("gots:routine-folds") ?? "{}"),
+      {},
+      "an open bot keeps no entry in the record",
+    )
+  })
+  localStorage.clear()
+})
+
+/**
+ * A bot's address lands the one screen with that bot's heading open, over the fold the reader left and
+ * without writing it: the stored record still closes the heading on the plain address, the reader's own
+ * press is what is written, and a later visit keeps the fold they left (G10).
+ */
+test("an address under a bot lands the one screen with that bot's heading open, and a later visit keeps the fold the reader left", async () => {
+  localStorage.clear()
+  await seed({ bots: [BOT_A] })
+  // The fold this reader left on this device: the bot's heading is closed.
+  setFold(BOT_A.id, true)
+  const record = () => JSON.parse(localStorage.getItem("gots:routine-folds") ?? "{}")
+  assert.deepEqual(record(), { [BOT_A.id]: true }, "the stored fold starts closed")
+
+  await mount(oneScreen(`/b/${BOT_A.id}/routines`), async () => {
+    await until(async () => path() === "/routines", "the one screen in the address's place")
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the bot's cards")
+    assert.deepEqual(sectionLabels(), ["Mainly"], "the screen draws the bot the address named")
+    assert.ok(
+      find('section[aria-label="Mainly"] h2 button'),
+      "with its heading, drawn open over the fold the record keeps",
+    )
+    assert.deepEqual(
+      record(),
+      { [BOT_A.id]: true },
+      "and the stored fold is still closed: opening it for the visit wrote nothing",
+    )
+
+    // The reader's press is their own answer: it closes the heading they were shown open, and the
+    // record holds the answer they gave.
+    await click(find('section[aria-label="Mainly"] h2 button'))
+    await until(async () => !findText("h3", "Morning watch"), "the heading the reader closed")
+    assert.deepEqual(record(), { [BOT_A.id]: true }, "stored as the reader's own answer")
+  })
+
+  // A later visit by the plain address keeps the fold the reader left.
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 1, "the bot's section")
+    assert.ok(find('section[aria-label="Mainly"] h2'), "its heading still stands")
+    absentText("h3", "Morning watch")
+
+    // And a press there opens it, written like any other.
+    await click(find('section[aria-label="Mainly"] h2 button'))
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the heading opened again")
+    assert.deepEqual(record(), {}, "an opened heading keeps no entry in the record")
+  })
+
+  setFold(BOT_A.id, false)
+  localStorage.clear()
+})
+
+/**
+ * A visit's open is spent on the first draw: the entry's state is cleared, so a reload or Back on it
+ * reads the stored fold again, while the visit itself still shows the heading open.
+ */
+test("a visit's open is spent on the first draw, so a reload or Back finds the stored fold again", async () => {
+  setFold(BOT_A.id, false)
+  localStorage.clear()
+  await seed({ bots: [BOT_A] })
+  // The fold this reader left: closed. The entry still carries a leftover open for this visit.
+  setFold(BOT_A.id, true)
+  const record = () => JSON.parse(localStorage.getItem("gots:routine-folds") ?? "{}")
+  assert.deepEqual(record(), { [BOT_A.id]: true }, "the stored fold starts closed")
+
+  await mount(
+    <MemoryRouter initialEntries={[{ pathname: "/routines", state: { open: BOT_A.id } }]}>
+      <VisitState />
+      <Routes>
+        <Route path="routines" element={<RoutinesScreen />} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(findText("h3", "Morning watch")), "the visit's open heading")
+      await until(
+        () => find("[data-visit-state]")?.getAttribute("data-visit-state") === "null",
+        "the visit's state to be spent",
+      )
+      assert.deepEqual(record(), { [BOT_A.id]: true }, "and the stored fold still closed")
+    },
+  )
+
+  // The same entry loaded again — a reload, or Back onto it — carries no open, so the fold stands.
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 1, "the bot's section")
+    absentText("h3", "Morning watch")
+  })
+
+  setFold(BOT_A.id, false)
+  localStorage.clear()
+})
+
+test("a pill that keeps no job anywhere says its sentence once above the sections that stand", async () => {
+  // A bot that answered with no jobs and a bot whose host refused cron: neither is a filter result,
+  // so the pill that keeps none of the healthy bot's jobs still draws both — and, since no bot holds
+  // a job the pill keeps, the screen says the pill's sentence once, above them.
+  await seed({ bots: [BOT_A, BOT_E, BOT_F] })
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 3, "a section for every bot")
+    await click(pill("Paused"))
+    assert.deepEqual(
+      sectionLabels(),
+      ["Cronless", "Emptily"],
+      "the refused bot and the empty bot stand, though the pill keeps no job of either",
+    )
+    assert.ok(text().includes("Cron isn't available on this Hermes server."), "in their own words")
+    assert.equal(
+      (text().match(/No paused routines\./g) ?? []).length,
+      1,
+      "and the screen says the pill's sentence once, since no bot holds one",
+    )
+    assert.ok(
+      text().indexOf("No paused routines.") < text().indexOf("Cronless"),
+      "above the sections that say why their bot has none",
+    )
+  })
+})
+
+test("an empty bot beside a healthy one under Failing keeps its section, and the sentence is said once", async () => {
+  // The healthy bot holds no failing job, so it is not drawn; the empty bot's section is evidence
+  // rather than a filter result, so it stands — and nothing anywhere matches the pill.
+  await seed({ bots: [BOT_A, BOT_F] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 1, "the healthy bot's job")
+    await click(pill("Failing"))
+    assert.deepEqual(
+      sectionLabels(),
+      ["Emptily"],
+      "the empty bot's section stands, though the pill keeps no job of it",
+    )
+    assert.equal(
+      (text().match(/No failing routines\./g) ?? []).length,
+      1,
+      "the screen says the pill's sentence once",
+    )
+    assert.ok(
+      text().indexOf("No failing routines.") < text().indexOf("Emptily"),
+      "above the section that stands",
+    )
+    absentText("h3", "Morning watch")
+  })
+})
+
+/**
+ * Each bot's section carries its own read state, and the pill narrows jobs, never evidence: a host
+ * that refuses cron, a host with no plugin, a host with nothing scheduled and a healthy host stand
+ * side by side, each saying its own sentence under its own heading while the healthy one draws its
+ * cards. Under Failing the emptied healthy bot goes, the three evidence sections stay, and the pill's
+ * sentence is said once above them. A refresh that fails over a bot whose jobs already landed keeps
+ * those cards and says a quiet line above them.
+ */
+test("a refused bot, a plugin-less bot and an empty bot each say so in their own section, a healthy bot beside them still draws its cards, and the refusal is still drawn under Failing", async () => {
+  await seed({ bots: [BOT_A, BOT_E, BOT_F, BOT_H] })
+  // What the screen's reads asked each host for: the refresh below waits on the healthy host's own
+  // ask before it reads the quiet line the failed refresh draws over that bot's cards.
+  const asked = new Map<string, number>()
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs")) asked.set(url.host, (asked.get(url.host) ?? 0) + 1)
+    return served(input, init)
+  }) as typeof fetch
+  const healthyHost = new URL(BOT_A.baseUrl).host
+
+  const says = (label: string, words: string) =>
+    (find(`section[aria-label="${label}"]`)?.textContent ?? "").includes(words)
+
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 4, "a section for every bot")
+    assert.deepEqual(
+      sectionLabels(),
+      ["Cronless", "Emptily", "Mainly", "Pluglessly"],
+      "one section per bot, in bot-name order, whatever state it is in",
+    )
+    for (const label of sectionLabels()) {
+      assert.ok(
+        wordsOf(find(`section[aria-label="${label}"] h2`)).startsWith(label),
+        `${label}'s heading names its bot, drawn for every state`,
+      )
+    }
+
+    // Each answer draws in the section it was read for, and nowhere else.
+    await until(
+      async () => says("Cronless", "Cron isn't available on this Hermes server."),
+      "the refused bot's sentence",
+    )
+    await until(
+      async () => says("Pluglessly", "Routines need the Gots plugin on this Hermes server."),
+      "the plugin-less bot's install copy",
+    )
+    await until(async () => says("Emptily", "No routines yet."), "the empty bot's sentence")
+    await until(async () => says("Mainly", "Morning watch"), "the healthy bot's card")
+
+    // The count is a claim about what the bot's host said: a bot that never answered with jobs
+    // makes none — no "0 routines" over a refusal or a missing plugin — while a host that answered
+    // with none really did say zero.
+    assert.equal(wearsCount("Cronless"), false, "a refused bot's heading draws no count pill")
+    assert.equal(wearsCount("Pluglessly"), false, "and neither does a plugin-less bot's")
+    assert.equal(headingCount("Mainly"), "1 routine", "the bot that answered counts its routine")
+    assert.equal(
+      headingCount("Emptily"),
+      "0 routines",
+      "and one that answered with none counts zero",
+    )
+
+    assert.ok(
+      says("Cronless", "Refresh reads this bot again."),
+      "the refusal says what the screen's one Refresh does for it",
+    )
+    assert.ok(
+      !says("Cronless", "No routines yet.") && !says("Pluglessly", "No routines yet."),
+      "no other bot's answer is drawn under the refusal or the missing plugin",
+    )
+    assert.ok(
+      !says("Mainly", "Cron isn't available on this Hermes server."),
+      "and no bot's failure reaches the healthy one beside it",
+    )
+    assert.ok(
+      findAll('section[aria-label="Emptily"] button').some((one) => wordsOf(one) === "New routine"),
+      "the empty bot offers the one action that fills it, in its own section",
+    )
+    assert.deepEqual(jobNames(), ["Morning watch"], "only the healthy bot draws a card")
+
+    // The pill narrows jobs, never evidence: the healthy bot has jobs the pill keeps none of and is
+    // not drawn; the refused, plugin-less and empty sections stand with their own words.
+    await click(pill("Failing"))
+    assert.deepEqual(
+      sectionLabels(),
+      ["Cronless", "Emptily", "Pluglessly"],
+      "the emptied healthy bot goes and the evidence sections stay",
+    )
+    assert.ok(
+      says("Cronless", "Cron isn't available on this Hermes server."),
+      "the refusal survives the pill",
+    )
+    assert.ok(
+      says("Pluglessly", "Routines need the Gots plugin on this Hermes server."),
+      "and so does the missing plugin",
+    )
+    assert.ok(says("Emptily", "No routines yet."), "and the bot with no jobs at all says so")
+    assert.ok(
+      !text().includes("Morning watch"),
+      "the healthy bot's job, emptied by the pill, is gone",
+    )
+    assert.equal(
+      (text().match(/No failing routines\./g) ?? []).length,
+      1,
+      "and the screen says the pill's sentence once, over the sections that stand",
+    )
+    assert.ok(
+      text().indexOf("No failing routines.") < text().indexOf("Cronless"),
+      "above them rather than in a section's place",
+    )
+
+    await click(pill("All"))
+    assert.deepEqual(
+      sectionLabels(),
+      ["Cronless", "Emptily", "Mainly", "Pluglessly"],
+      "All brings the healthy bot back beside the rest",
+    )
+    assert.equal(
+      (text().match(/No routines yet\./g) ?? []).length,
+      1,
+      "only the bot that answered with none says it, in its own section",
+    )
+
+    // A refresh over jobs already landed that the host then refuses: the cards stay, and the read's
+    // failure is said in one quiet line above them rather than in the host's words.
+    const before = asked.get(healthyHost) ?? 0
+    HOSTS["routine-a.test"].refuses = 500
+    try {
+      await click(find('[aria-label="Refresh"]'))
+      await until(
+        async () => (asked.get(healthyHost) ?? 0) > before,
+        "the healthy bot's host asked again",
+      )
+      await until(
+        async () => says("Mainly", "Couldn't read this bot just now. Showing what it last said."),
+        "the failed refresh's quiet line",
+      )
+      assert.ok(says("Mainly", "Morning watch"), "a failed read over landed jobs keeps their cards")
+      assert.ok(
+        !says("Mainly", "Cron scheduler is not available."),
+        "and says no refusal where they stand",
+      )
+      assert.equal(headingCount("Mainly"), "1 routine", "the heading still counts what it holds")
+    } finally {
+      delete HOSTS["routine-a.test"].refuses
+    }
+  })
+})
+
+test("a refresh that fails over jobs already landed keeps the cards and says the read failed", async () => {
+  await seed({ bots: [BOT_A] })
+  // The host answers the first read, then refuses the one Refresh asks for.
+  let refuses = false
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (refuses && url.pathname.endsWith("/api/jobs"))
+      return json({ error: { message: "Cron scheduler is not available." } }, 500)
+    return served(input, init)
+  }) as typeof fetch
+
+  await mount(oneScreen(), async () => {
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the landed card")
+    refuses = true
+    await click(find('[aria-label="Refresh"]'))
+    await until(
+      async () => text().includes("Couldn't read this bot just now. Showing what it last said."),
+      "the failed refresh's quiet line",
+    )
+    assert.ok(findText("h3", "Morning watch"), "the card the last answer landed still stands")
+    assert.equal(
+      (text().match(/Couldn't read this bot just now\./g) ?? []).length,
+      1,
+      "said once, above the card",
+    )
+    assert.ok(
+      text().indexOf("Couldn't read this bot just now.") < text().indexOf("Morning watch"),
+      "above it rather than in its place",
+    )
+    assert.ok(
+      !text().includes("Cron scheduler is not available."),
+      "and the host's refusal is not drawn over evidence it did not answer",
+    )
+  })
+})
+
 test("a delete the host refuses stays in the dialog", async () => {
   const writes = await seed({ deleteRefuses: "The routine is running right now." })
-  await mount(routinesScreen(BOT_A.id), async () => {
+  await mount(oneScreen(), async () => {
     await until(async () => Boolean(findText("h3", "Morning watch")), "the routine's card")
     await click(find('[aria-label="Morning watch options"]'))
     const remove = () =>
@@ -605,4 +1296,246 @@ test("a delete the host refuses stays in the dialog", async () => {
     )
     assert.ok(findText("h3", "Morning watch"), "the card stays, because the routine did")
   })
+})
+
+test("a ledger the host refuses keeps the jobs and says only the history is missing", async () => {
+  await seed({ bots: [BOT_A] })
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/cron/runs"))
+      return json({ error: { message: "The ledger is down." } }, 500)
+    return served(input, init)
+  }) as typeof fetch
+
+  await mount(oneScreen(), async () => {
+    await until(
+      async () => text().includes("Run history isn't available from this host."),
+      "the failed ledger's quiet line",
+    )
+    assert.ok(findText("h3", "Morning watch"), "the jobs the host answered still draw their cards")
+    assert.equal(headingCount("Mainly"), "1 routine", "and the heading still counts them")
+    assert.ok(
+      !text().includes("Routines need the Gots plugin on this Hermes server."),
+      "a ledger that failed is not a missing plugin",
+    )
+    assert.ok(
+      !text().includes("Couldn't read this bot just now."),
+      "and the jobs half is not drawn as a refusal",
+    )
+  })
+})
+
+test("a bot whose refresh failed keeps its section under a pill that matches none of its jobs", async () => {
+  await seed({ bots: [BOT_A] })
+  // The host answers the first read, then refuses the one Refresh asks for.
+  let refuses = false
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (refuses && url.pathname.endsWith("/api/jobs"))
+      return json({ error: { message: "Cron scheduler is not available." } }, 500)
+    return served(input, init)
+  }) as typeof fetch
+
+  await mount(oneScreen(), async () => {
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the landed card")
+    refuses = true
+    await click(find('[aria-label="Refresh"]'))
+    await until(
+      async () => text().includes("Couldn't read this bot just now."),
+      "the failed refresh",
+    )
+
+    // The pill keeps none of this bot's jobs; the refusal is evidence, not a filter result.
+    await click(pill("Failing"))
+    assert.deepEqual(
+      sectionLabels(),
+      ["Mainly"],
+      "the refused bot's section stands under a pill that matches none of its jobs",
+    )
+    assert.ok(
+      (find('section[aria-label="Mainly"]')?.textContent ?? "").includes(
+        "Cron scheduler is not available.",
+      ),
+      "and its refusal is drawn in it",
+    )
+  })
+})
+
+test("the empty sentence waits until every section's read has settled", async () => {
+  await seed({ bots: [BOT_A, BOT_F] })
+  // Hold the healthy bot's jobs read: the empty bot answers while this one is still out.
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const served = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.host === new URL(BOT_A.baseUrl).host && url.pathname.endsWith("/api/jobs")) await gate
+    return served(input, init)
+  }) as typeof fetch
+
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().includes("Emptily"), "the answered empty bot")
+    await click(pill("Failing"))
+    await settle()
+    assert.ok(
+      !text().includes("No failing routines."),
+      "no sentence is drawn while a section's read is still out",
+    )
+
+    release()
+    await until(async () => text().includes("No failing routines."), "the sentence once it settles")
+    assert.equal(
+      (text().match(/No failing routines\./g) ?? []).length,
+      1,
+      "said once, when every read has settled and nothing matches",
+    )
+  })
+})
+
+test("under All an answered empty bot says it once, in its own section", async () => {
+  await seed({ bots: [BOT_F] })
+  await mount(oneScreen(), async () => {
+    await until(async () => sectionLabels().length === 1, "the bot's section")
+    await until(
+      async () => Boolean(findText("p", "No routines yet.")),
+      "the section's own sentence",
+    )
+    await settle()
+    assert.equal(
+      (text().match(/No routines yet\./g) ?? []).length,
+      1,
+      "the section's sentence, not the screen's on top of it",
+    )
+    assert.ok(
+      (find('section[aria-label="Emptily"]')?.textContent ?? "").includes("No routines yet."),
+      "and it is the section's",
+    )
+    assert.ok(missing('p[role="status"]'), "the screen adds no sentence of its own")
+  })
+})
+
+test("a bot re-linked to another server re-reads there and draws that host's jobs", async () => {
+  await seed({ bots: [BOT_A] })
+  const asked: string[] = []
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs")) asked.push(url.host)
+    return served(input, init)
+  }) as typeof fetch
+
+  await mount(oneScreen(), async () => {
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the first host's job")
+    assert.deepEqual(asked, ["routine-a.test"], "the bot was read at the host it was linked to")
+
+    // The reader links the bot to another server: its connection is part of its read's key.
+    await act(async () => {
+      await db.profiles.update(BOT_A.id, {
+        baseUrl: "http://routine-z.test/v1",
+        updatedAt: 2,
+      })
+    })
+
+    await until(async () => Boolean(findText("h3", "Sunset watch")), "the new host's job")
+    assert.ok(asked.includes("routine-z.test"), "the screen asked the new host")
+    assert.ok(!findText("h3", "Morning watch"), "and the old host's job is gone")
+  })
+})
+
+test("an answer still out for a connection the bot has left never reaches the screen", async () => {
+  await seed({ bots: [BOT_A] })
+  // The first host's jobs read is held, so the reader re-links the bot before it answers.
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const served = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.host === new URL(BOT_A.baseUrl).host && url.pathname.endsWith("/api/jobs")) await gate
+    return served(input, init)
+  }) as typeof fetch
+
+  await mount(oneScreen(), async () => {
+    // The bot is linked to another server while the old host's read is still out: the answers are
+    // held by bot and connection, so the new host is asked and read at once.
+    await act(async () => {
+      await db.profiles.update(BOT_A.id, {
+        baseUrl: "http://routine-z.test/v1",
+        updatedAt: 2,
+      })
+    })
+    await until(async () => Boolean(findText("h3", "Sunset watch")), "the new host's job")
+
+    // The old read answers now, with the job the host it came from holds: it lands under the
+    // connection it was read at, so the screen — asking at the new one — never draws it.
+    release()
+    await settle()
+    assert.ok(findText("h3", "Sunset watch"), "the new connection's job stands")
+    assert.ok(
+      !findText("h3", "Morning watch"),
+      "and the old host's answer, landing late, draws nothing on the new connection",
+    )
+  })
+})
+
+test("coming back to the screen reads every bot again", async () => {
+  await seed({ bots: [BOT_A, BOT_B] })
+  const reads = new Map<string, number>()
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs")) reads.set(url.host, (reads.get(url.host) ?? 0) + 1)
+    return served(input, init)
+  }) as typeof fetch
+  const asked = (bot: typeof BOT_A) => reads.get(new URL(bot.baseUrl).host) ?? 0
+
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 2, "both bots' routines")
+    const before = new Map(reads)
+
+    await act(async () => {
+      void document.dispatchEvent(new Event("visibilitychange"))
+    })
+
+    await until(
+      async () =>
+        [BOT_A, BOT_B].every((bot) => asked(bot) > (before.get(new URL(bot.baseUrl).host) ?? 0)),
+      "every bot read again on the return",
+    )
+  })
+})
+
+test("a cron change the host streams reads the bot again, and no timer stands in for it", async () => {
+  await seed({ bots: [BOT_A] })
+  const reads: string[] = []
+  const served = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/api/jobs")) reads.push(url.host)
+    return served(input, init)
+  }) as typeof fetch
+
+  await mount(oneScreen(), async () => {
+    await until(async () => Boolean(findText("h3", "Morning watch")), "the bot's routine")
+    const before = reads.length
+
+    // The plugin streams a cron change when a job of the bot's moves — a manual run starting, a run
+    // ending — and the section answers the news by reading its bot again.
+    await act(async () => noteChange(connectionKey(BOT_A), "cron"))
+    await until(async () => reads.length > before, "the bot read again on the news")
+  })
+
+  // A manual run's result is the host's to report, not a moment guessed at afterwards: the section
+  // subscribes to the change feed and carries no timer of its own.
+  const source = readFileSync(
+    new URL("../src/components/routine-section.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.ok(
+    source.includes('useChanges("cron", profile)'),
+    "the section hears the host's own cron changes",
+  )
+  assert.ok(!source.includes("setTimeout"), "and no timer stands in for the host's news")
+  assert.ok(!source.includes("5_000"), "no run is waited out on a guessed delay")
 })
