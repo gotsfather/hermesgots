@@ -35,6 +35,7 @@ import { stopMessage } from "@/lib/chat"
 import { useSessionFollowUps, useSessionRows, type SessionRow } from "@/lib/code"
 import { PROJECT_SECTIONS, sessionSections } from "@/lib/item-groups"
 import { projectKey } from "@/lib/project-list"
+import { closedSession } from "@/lib/session-work"
 import {
   byNewestPr,
   db,
@@ -155,12 +156,14 @@ function ProjectView({
   useSessionFollowUps(sessions)
   // The tab draws its rows in sections — what the reader pinned, then the section each session's
   // state names, then Closed for everything put away — so a project's own list reads as Code's does,
-  // with the fifth section this tab alone holds (ADR 0200).
+  // with the fifth section this tab alone holds (ADR 0200). A resolved, discarded or archived session
+  // is Closed whatever its claim says: this tab is the only place those rows are drawn.
   const sections = sessionSections(
     sessionRows.rows,
     PROJECT_SECTIONS,
     (row) => row.state,
     (row) => Boolean(row.c.pinned),
+    (row) => closedSession(row.c) || Boolean(row.c.archived),
   )
   // The Pull requests tab corrects what the list cannot see: a merge that lands after its session
   // closed is never read by the batch, so while the tab is the one on screen the closed sessions
@@ -243,17 +246,21 @@ function ProjectView({
           : []),
       ]}
       marks={[
-        pinItem(Boolean(project.pinnedAt), () =>
-          void act(
-            () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
-            "Couldn't pin the project.",
-          ),
+        pinItem(
+          Boolean(project.pinnedAt),
+          () =>
+            void act(
+              () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
+              "Couldn't pin the project.",
+            ),
         ),
-        archiveItem(project.archived, () =>
-          void act(
-            () => updateProject(profile, projectId, { archived: !project.archived }),
-            "Couldn't archive the project.",
-          ),
+        archiveItem(
+          project.archived,
+          () =>
+            void act(
+              () => updateProject(profile, projectId, { archived: !project.archived }),
+              "Couldn't archive the project.",
+            ),
         ),
       ]}
       danger={[
@@ -270,7 +277,11 @@ function ProjectView({
       <ChatHeader
         className="relative pb-2"
         title={
-          ready ? <ChatTitlePress title={project.name} open={settingsOpen} /> : (project?.name ?? "")
+          ready ? (
+            <ChatTitlePress title={project.name} open={settingsOpen} />
+          ) : (
+            (project?.name ?? "")
+          )
         }
         onTitlePress={ready ? () => setSettingsOpen(true) : undefined}
         line={subtitle ? { words: subtitle } : undefined}

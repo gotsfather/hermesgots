@@ -58,6 +58,11 @@ the rest of the app already says.**
 - **Archived sessions leave Code entirely.** They were meant to be kept by no pill — out of every
   band, count and search — but no rule said so, so an archived session could be drawn under All. It
   now cannot, and `keeps` is where that is decided, with a unit test.
+- **A project tab's Closed takes a row whatever its live claim says.** `sessionState` answers with the
+  run in flight first, and it never sees the archive mark, so a session archived while it sits idle —
+  or resolved while a run of it somehow still shows — would have been drawn under Idle or Running.
+  `sessionSections` takes a `closed` predicate beside the state, and the Sessions tab passes the
+  record's own closure (`closedSession`) or its archive, so Closed is where a put-away row lands.
 - **The e2e flows that name a section were stale already.** `approval`, `code-requests`,
   `foreign-run`, `afk-stalled`, `live-poll` and `plan-mode` look a section up by name and the flat
   band drew none, so the names they asked for had no region to answer them. They now name **Waiting

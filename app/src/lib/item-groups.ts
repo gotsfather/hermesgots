@@ -112,19 +112,27 @@ export function sessionSectionOf(state: SessionState): Exclude<SessionSectionKey
  * then each row under the section its state gives it, in the order `sections` names, empty ones
  * dropped and Closed folded. Each section keeps the order its rows arrived in, so the list's own
  * ranking is read inside a section and never across one.
+ *
+ * `closedOf` says a row is put away whatever its state claims — an archived one, or one resolved
+ * while its run still shows as working (`closedSession` reads both out of the record) — since a run
+ * that is somehow still in flight outranks Closed in `sessionState`, and Archived is a mark the
+ * state never sees.
  */
 export function sessionSections<T>(
   rows: T[],
   sections: readonly SessionSectionKey[],
   stateOf: (row: T) => SessionState,
   pinnedOf: (row: T) => boolean,
+  closedOf?: (row: T) => boolean,
 ): ListGroup<T>[] {
   const held = rows.filter(pinnedOf)
   const rest = rows.filter((row) => !pinnedOf(row))
-  const labels = Object.fromEntries(
-    sections.map((key) => [key, SECTION_LABELS[key]]),
-  ) as Record<SessionSectionKey, string>
-  const groups = groupsOf(rest, labels, (row) => sessionSectionOf(stateOf(row)), undefined, DONE_FOLDED)
+  const labels = Object.fromEntries(sections.map((key) => [key, SECTION_LABELS[key]])) as Record<
+    SessionSectionKey,
+    string
+  >
+  const sectionOf = (row: T) => (closedOf?.(row) ? "closed" : sessionSectionOf(stateOf(row)))
+  const groups = groupsOf(rest, labels, sectionOf, undefined, DONE_FOLDED)
   return held.length
     ? [{ key: "pinned", label: SECTION_LABELS.pinned, items: held }, ...groups]
     : groups

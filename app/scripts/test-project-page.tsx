@@ -619,6 +619,20 @@ test("the Sessions tab draws its rows in sections, Closed last and folded", asyn
     }),
   ])
   await db.conversations.update("s-sec-done", { resolvedAt: 30 })
+  // Archived, and claiming to be idle: the tab is the only place this row is drawn, and Closed is
+  // where it belongs whatever its state says.
+  await db.conversations.put({
+    ...sessionRow({
+      id: "s-sec-shelved",
+      profileId: bot.id,
+      projectId: PROJECT_ID,
+      title: "The shelved one",
+      hermesSessionId: "h-sec-shelved",
+      createdAt: 14,
+      updatedAt: 20,
+    }),
+    archived: true,
+  })
   projectHost({
     host: "project-page-sections",
     projects: [project()],
@@ -639,9 +653,14 @@ test("the Sessions tab draws its rows in sections, Closed last and folded", asyn
     assert.ok(text().includes("The one that waits"), "the waiting one is drawn")
     assert.ok(text().includes("The one at rest"), "the idle one is drawn")
     assert.equal(text().includes("The finished one"), false, "a closed session starts folded away")
+    assert.equal(text().includes("The shelved one"), false, "and an archived one with it")
 
     await click(find('section[aria-label="Closed"] [data-slot=collapsible-trigger]'))
     await until(() => text().includes("The finished one"), "the folded session once asked for")
+    await until(
+      () => text().includes("The shelved one"),
+      "and the archived one under the same heading",
+    )
   })
 })
 

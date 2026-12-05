@@ -102,3 +102,17 @@ test("the project tab's Closed is folded until asked; no other section is", () =
     ],
   )
 })
+
+test("a closed or archived row is Closed whatever its state claims", () => {
+  const groups = sessionSections(
+    [row("archived", "idle"), row("shut", "working"), row("live", "working")],
+    PROJECT_SECTIONS,
+    (r) => r.state,
+    (r) => r.pinned,
+    (r) => r.id !== "live",
+  )
+  assert.deepEqual(shape(groups), [
+    ["running", "Running", ["live"]],
+    ["closed", "Closed", ["archived", "shut"]],
+  ])
+})
