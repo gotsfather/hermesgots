@@ -192,8 +192,10 @@ for (const [width, dark] of VARIANTS) {
       const foot = await page.locator('[data-slot="list-foot"]').boundingBox()
       const last = await rows(page).last().boundingBox()
       assert.ok(foot && last, "the foot and the last row measured")
-      await rows(page).last().scrollIntoViewIfNeeded()
+      // Taken before the scroll: a shot after it has every heading off-screen, which is no picture of
+      // the sections this run is about.
       await shot(`code-list-${width}${dark ? "-dark" : ""}`)
+      await rows(page).last().scrollIntoViewIfNeeded()
       pass(`at ${look}: the sections, the yellow wait, the dot and the foot`)
     },
     { viewport: { width, height: width < 768 ? 844 : 900 }, dark },
