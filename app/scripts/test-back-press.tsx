@@ -118,17 +118,21 @@ test(
     await seedSettings()
     await db.profiles.clear()
     await db.profiles.put(botProfile("settings"))
-    mediaHost({ features: ["general_page"], general: GENERAL })
+    mediaHost({ features: ["general_page", "afk_picks"], general: GENERAL })
     const history = atDepth(1)
     try {
       await mount(
-        <MemoryRouter initialEntries={["/settings/bots/bot-1/models"]}>
+        <MemoryRouter initialEntries={["/settings/bots/bot-1/coding"]}>
           <Routes>
             <Route path="/settings/:section?/:botId?/:tab?/:sub?" element={<SettingsPage />} />
           </Routes>
         </MemoryRouter>,
         async () => {
           await until(() => Boolean(document.querySelector('[aria-label="Back"]')), "the page")
+          assert.ok(
+            document.querySelector("[data-bot-coding]"),
+            "the page the list opened, not the list with the segment dropped",
+          )
           assert.equal(pressBack(), "screen", "the screen takes the press")
           assert.deepEqual(history.backs, [1], "and steps back to the screen behind it")
         },
