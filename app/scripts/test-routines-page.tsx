@@ -321,6 +321,10 @@ const jobNames = () => findAll("h3").map((one) => wordsOf(one))
 /** One filter pill, by the word it carries. */
 const pill = (label: string) => findAll("button").find((one) => wordsOf(one) === label) ?? null
 
+/** A day as the agenda keys it: `YYYY-MM-DD` on this device's clock. */
+const dayKeyOf = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+
 /** A row of a menu the bar opened, by the words it carries: a plain item or a view's radio item. */
 const menuRow = (words: string) =>
   findAll('[role="menuitem"], [role="menuitemradio"]').find((one) => wordsOf(one) === words) ?? null
@@ -563,6 +567,16 @@ test("the bar's actions are one frosted circle of the bar's own size, holding Ne
       0,
       "neither standing on the bar itself",
     )
+    // Two controls on the bar, and the three-dot is the trailing one: a bar's menu is the last thing
+    // on it, whatever else the screen keeps beside it.
+    const controls = findAll('[data-slot="header-actions"] button')
+    assert.equal(controls.length, 2, "the bar's two controls")
+    assert.equal(controls[0]?.getAttribute("aria-label"), "View: list", "the view first")
+    assert.equal(
+      controls.at(-1)?.getAttribute("aria-label"),
+      "Routine actions",
+      "and the three-dot on the trailing edge",
+    )
   })
 })
 
@@ -635,34 +649,49 @@ test("New asks which bot, then opens the create form of the bot picked", async (
   })
 })
 
-test("the view menu switches the list to an agenda, today first, and leaves a paused routine out", async () => {
+test("the view menu opens one agenda from thirty days back to thirty ahead, on today, where the pills stood", async () => {
   await seed({ bots: [BOT_I] })
   await mount(oneScreen(), async () => {
     await until(async () => jobNames().length === 2, "the bot's routines")
     assert.ok(find('section[aria-label="Agendaly"]'), "the list draws the bot's own section")
+    assert.ok(
+      find('[role="group"][aria-label="Routine states"]'),
+      "the state pills stand over the list",
+    )
+
     await chooseView("Agenda")
     await until(async () => Boolean(findText("h3", "Today")), "today's heading")
-    assert.deepEqual(
-      sectionLabels(),
-      ["Next 30 days", "Past 30 days"],
-      "the agenda's two horizons, the next one first",
+
+    // The pills narrow the list's sections, so the agenda wears the week strip in their place.
+    assert.ok(
+      missing('[role="group"][aria-label="Routine states"]'),
+      "no state pills over the agenda",
     )
-    assert.ok(findText("h3", "Tomorrow"), "tomorrow stands under today")
-    // A daily job runs on every one of the sixty-one days the agenda draws: thirty ahead with today,
-    // then thirty behind, newest first.
+    const week = find('[aria-label="Week"]')
+    assert.ok(week, "the week strip stands in the bar")
+    assert.ok(
+      (week?.querySelector('[aria-pressed="true"]')?.getAttribute("aria-label") ?? "").includes(
+        "today",
+      ),
+      "with today filled in while the list is on it",
+    )
+
+    // One list, oldest first, every day of the window standing whether or not anything runs.
+    const daySections = findAll("[data-agenda-day]")
+    assert.equal(daySections.length, 61, "thirty days back, today, and thirty ahead")
+    const keys = daySections.map((one) => one.getAttribute("data-agenda-day") ?? "")
+    const from = new Date()
+    from.setHours(0, 0, 0, 0)
+    from.setDate(from.getDate() - 30)
+    const to = new Date(from)
+    to.setDate(from.getDate() + 60)
+    assert.equal(keys[0], dayKeyOf(from), "the oldest day comes first")
+    assert.equal(keys.at(-1), dayKeyOf(to), "and the newest day comes last")
+    assert.deepEqual([...keys].sort(), keys, "the days run in order, with no gaps and no repeats")
+
+    // A daily routine runs on all sixty-one of them.
     const runs = findAll("button").filter((one) => wordsOf(one).includes("Morning watch"))
-    assert.equal(runs.length, 61, "one row a day, across both horizons")
-    const future = find('section[aria-label="Next 30 days"]')
-    const gone = find('section[aria-label="Past 30 days"]')
-    assert.ok(
-      (future?.textContent ?? "").indexOf("Today") < (future?.textContent ?? "").indexOf("Tomorrow"),
-      "the next horizon counts up from today",
-    )
-    assert.ok(
-      Number(gone?.compareDocumentPosition(future) ?? 0) & Node.DOCUMENT_POSITION_PRECEDING,
-      "the past stands under the next",
-    )
-    assert.ok(!text().includes("Dusk watch"), "a paused routine is not on the calendar")
+    assert.equal(runs.length, 61, "one row for each day it runs")
     assert.ok(
       (runs[0].textContent ?? "").includes("Agendaly"),
       "a row says whose routine it is",
@@ -671,8 +700,24 @@ test("the view menu switches the list to an agenda, today first, and leaves a pa
       (runs[0].getAttribute("aria-label") ?? "").includes("No runs yet"),
       "and the dot's state is said in the row's name, not left to its colour",
     )
+    assert.ok(!text().includes("Dusk watch"), "a paused routine is not on the calendar")
+
+    // A press on another day of the week asks the list for it, and the strip fills that day in.
+    const cells = findAll('[aria-label="Week"] button')
+    const another = cells.find((one) => one.getAttribute("aria-pressed") !== "true")
+    assert.ok(another, "a day of the week other than the one shown")
+    await click(another)
+    await until(
+      async () => another?.getAttribute("aria-pressed") === "true",
+      "the day the reader pressed, filled in",
+    )
+
     await chooseView("List")
     await until(async () => Boolean(find('section[aria-label="Agendaly"]')), "the list again")
+    assert.ok(
+      find('[role="group"][aria-label="Routine states"]'),
+      "and the pills back over it",
+    )
   })
 })
 

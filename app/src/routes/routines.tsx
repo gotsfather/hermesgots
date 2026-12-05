@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { useLocation, useNavigate } from "react-router"
 import { CalendarDaysIcon, ListIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 
+import { startOfDay } from "@/lib/agenda"
 import { labelOf } from "@/lib/bot-name"
 import { botNewRoutinePath, openedByVisit } from "@/lib/bot-tabs"
 import { connectionKey } from "@/lib/connection"
@@ -12,6 +13,7 @@ import { Chip, ChipRow } from "@/components/chip"
 import { HeaderMenu, HEADER_ICON_BUTTON } from "@/components/header-menu"
 import { GroupHeading } from "@/components/item-list"
 import { RoutineAgenda } from "@/components/routine-agenda"
+import { RoutineWeekStrip } from "@/components/routine-week-strip"
 import { toneText } from "@/components/routine-badge"
 import { RoutineSection } from "@/components/routine-section"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
@@ -43,11 +45,12 @@ import { cn } from "@/lib/utils"
 
 /**
  * `/routines`: every enabled bot's routines on one screen. The app's bar names the screen and leads
- * nowhere (a root screen wears the app's own menu, as Code does); its `…` menu holds the screen's two
- * actions — New, which asks which bot a new routine belongs to and opens that bot's create form, and
- * Refresh, which asks every bot again — and the menu beside it switches the screen between the list
- * of cards it has always drawn and an agenda of the days the routines run on. The four pills narrow
- * every bot's jobs at once, in either view. Under them stands one section per
+ * nowhere (a root screen wears the app's own menu, as Code does); its menu switches the screen
+ * between the list of cards it has always drawn and an agenda of the days the routines run on, and
+ * the `…` on the trailing edge holds the screen's two actions — New, which asks which bot a new
+ * routine belongs to and opens that bot's create form, and Refresh, which asks every bot again. The
+ * four pills narrow every bot's jobs at once and stand only over the list; the agenda wears the week
+ * strip in their place. Under the bar stands one section per
  * enabled bot, in label order (`byName` over what each bot is called), each a group heading holding
  * the bot's name and the count the active pill leaves — the app's own words for it, "1 routine",
  * "2 routines" — a mark naming the bot's whole set (Failing over any, else Paused), and, under that
@@ -57,11 +60,13 @@ import { cn } from "@/lib/utils"
  * whose host has not answered with its jobs — still loading, refused, plugin-less — wears no count
  * beside its name: nobody has said how many there are, and an empty answer really does say zero.
  *
- * The agenda view (`RoutineAgenda`) lays the same jobs out by day instead of by bot: today first, the
- * next thirty days after it, then the past thirty newest first, with a row per routine per day it
- * runs. A row opens the routine's own screen, and a paused routine is left out — it does not run.
- * The chosen view is this component's own state, like the pills: the screen remembers nothing across
- * visits.
+ * The agenda view (`RoutineAgenda`) lays the same jobs out by day instead of by bot: one continuous
+ * list from thirty days back to thirty ahead that opens on today, with a row per routine per day it
+ * runs, an empty day standing as its heading alone. The week strip pinned in the bar draws the week
+ * of the day at the top of the list and turns as the reader scrolls; a press on one of its days takes
+ * the list there. A row opens the routine's own screen, and a paused routine is left out — it does
+ * not run. The chosen view and the day are this component's own state, like the pills: the screen
+ * remembers nothing across visits.
  *
  * A heading folds, and the fold is this device's alone (`routine-folds.ts`): the bot's section starts
  * open, a press writes only that record, and the heading keeps its name, count and mark while closed.
@@ -84,6 +89,11 @@ export function RoutinesScreen() {
   // Which of the screen's two drawings the reader asked for. Like the pills, it is this component's
   // own state: the screen remembers nothing across visits.
   const [view, setView] = useState<"list" | "agenda">("list")
+  // The day the agenda is showing, which the week strip fills and a press there moves. It is today
+  // when the agenda is opened, and this component's state like the rest: nothing is remembered.
+  const [agendaDay, setAgendaDay] = useState<Date>(() => startOfDay(new Date()))
+  // The screen's scroller: the agenda's days move in it, and its pinned bar sits at the top of it.
+  const scroller = useRef<HTMLDivElement>(null)
   // Whether the view menu is open. The radio row the reader picks is the answer, so the pick closes
   // the menu itself rather than leaving it standing over the drawing it just changed.
   const [viewOpen, setViewOpen] = useState(false)
@@ -196,7 +206,7 @@ export function RoutinesScreen() {
   const saysEmpty = settled && !matched && (filter !== "all" || drawn.length === 0)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/*
         The app's bar in its pinned form (ADR 0140), with no leading control: this is the app's own
         screen and wears its menu, as Code's does. Its actions are New — which asks which bot before
@@ -209,23 +219,8 @@ export function RoutinesScreen() {
         title="Routines"
         actions={
           <>
-            {/* The screen's own actions, behind one three-dot as every other bar keeps them. New is
-                offered only where there is a bot to ask about: with none, there is no question to ask
-                and the screen already says there is nothing. */}
-            <HeaderMenu label="Routine actions">
-              {bots.length > 0 && (
-                <DropdownMenuItem onClick={() => setAsking(true)}>
-                  <PlusIcon />
-                  New routine
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => void askAll(bots)}>
-                <RefreshCwIcon />
-                Refresh
-              </DropdownMenuItem>
-            </HeaderMenu>
-            {/* The other bar control: which of the screen's two drawings is drawn. Its trigger is the
-                drawing that is on, swapped with the app's own icon-swap transition rather than a
+            {/* The bar's first control: which of the screen's two drawings is drawn. Its trigger is
+                the drawing that is on, swapped with the app's own icon-swap transition rather than a
                 second label beside the title. */}
             <DropdownMenu open={viewOpen} onOpenChange={setViewOpen}>
               <DropdownMenuTrigger
@@ -246,7 +241,10 @@ export function RoutinesScreen() {
                 <DropdownMenuRadioGroup
                   value={view}
                   onValueChange={(value) => {
-                    setView(value === "agenda" ? "agenda" : "list")
+                    const next = value === "agenda" ? "agenda" : "list"
+                    setView(next)
+                    // The agenda opens on today whatever day the last visit stopped on.
+                    if (next === "agenda") setAgendaDay(startOfDay(new Date()))
                     // A radio row in a menu of views is the answer itself: the menu closes behind it
                     // rather than asking the reader to dismiss a question they have answered.
                     setViewOpen(false)
@@ -263,16 +261,38 @@ export function RoutinesScreen() {
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+            {/* The screen's own actions, behind the three-dot every bar keeps on its trailing edge.
+                New is offered only where there is a bot to ask about: with none, there is no question
+                to ask and the screen already says there is nothing. */}
+            <HeaderMenu label="Routine actions">
+              {bots.length > 0 && (
+                <DropdownMenuItem onClick={() => setAsking(true)}>
+                  <PlusIcon />
+                  New routine
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onClick={() => void askAll(bots)}>
+                <RefreshCwIcon />
+                Refresh
+              </DropdownMenuItem>
+            </HeaderMenu>
           </>
         }
         below={
-          <ChipRow label="Routine states">
-            {ROUTINE_FILTERS.map(({ key, label }) => (
-              <Chip key={key} active={filter === key} onClick={() => setFilter(key)}>
-                {label}
-              </Chip>
-            ))}
-          </ChipRow>
+          <div className="flex flex-col gap-3">
+            {/* The state pills narrow the list's sections, so they stand only over it. The agenda is
+                a calendar of the days, and its own control is the week under them. */}
+            {view === "list" && (
+              <ChipRow label="Routine states">
+                {ROUTINE_FILTERS.map(({ key, label }) => (
+                  <Chip key={key} active={filter === key} onClick={() => setFilter(key)}>
+                    {label}
+                  </Chip>
+                ))}
+              </ChipRow>
+            )}
+            {view === "agenda" && <RoutineWeekStrip day={agendaDay} onPick={setAgendaDay} />}
+          </div>
         }
       />
 
@@ -291,6 +311,9 @@ export function RoutinesScreen() {
               label: labelOf(labels, bot),
               jobs: shown,
             }))}
+            day={agendaDay}
+            onShowDay={setAgendaDay}
+            scroller={scroller}
           />
         ) : (
           <>
