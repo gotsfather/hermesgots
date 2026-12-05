@@ -64,7 +64,7 @@ export function RoutineWeekStrip({
               onClick={() => onPick(date)}
               className={cn(
                 "flex h-12 flex-col items-center justify-center rounded-xl transition-colors",
-                shown ? "bg-muted" : "hover:bg-muted/60",
+                !shown && "hover:bg-muted/60",
               )}
             >
               <span className="text-[10px] font-medium text-muted-foreground uppercase">
