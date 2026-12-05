@@ -716,6 +716,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # list (ADR 0159). Advertised apart from `room_marks`: a room keeps its own mark,
                     # and a plugin from before this row leaves the app its device-only archive.
                     "session_archive",
+                    # A chat's and a run's pin written into Hermes's own ``sessions.pinned`` flag
+                    # (`POST chats/{id}/pinned`), so a chat pinned here is spared Hermes's idle
+                    # auto-archive sweep and stands at the top of `hermes sessions list` too, and a
+                    # pin made on the Dashboard stands it in this list (ADR 0203). Advertised apart
+                    # from `session_archive`: a plugin from before this row leaves the app its
+                    # device-only pin, and the sweep knows nothing of it.
+                    "session_pin",
                     "context",
                     "todos",
                     "projects",
@@ -1533,12 +1540,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         is Hermes's and not this store's (chats.carrying_archive, ADR 0159). A store that can't say —
         no ``state.db``, no ``archived`` column — answers no flags, and every row stands as it was.
 
+        Hermes's pin comes with it, from the same pass: a pin made on the Dashboard stands the row in
+        this list's pinned group, and a pin made here is already Hermes's (chats.carrying_pin, ADR
+        0203). It is laid in one way only, so a device's own pin is never taken off it.
+
         Main is laid over that, last and on top: exactly one record flagged ``main``, the profile's
         canonical Bot Chat (chats.carrying_main, G9), keyed by the bot and the session. It runs after
         the archive, since a Bot Chat archived on the Dashboard is a retired Main rather than an
         archived one.
 
-        The store is read in one pass (a session's flag and its title together, ``sessions.
+        The store is read in one pass (a session's flags and its title together, ``sessions.
         list_state``) beside the Host's rooms, which are a projection and not a read of this store:
         neither waits on the other, and neither waits on the answer.
         """
@@ -1551,8 +1562,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         state, rooms_projected = await asyncio.gather(
             asyncio.to_thread(sessions.list_state, home), projected_rooms()
         )
-        carried = chats.carrying_archive(
-            {**kept, **rooms.carrying_marks(rooms_projected, records)}, state.archived
+        carried = chats.carrying_pin(
+            chats.carrying_archive(
+                {**kept, **rooms.carrying_marks(rooms_projected, records)}, state.archived
+            ),
+            state.pinned,
         )
         return chats.carrying_main(carried, await main_session(records, state.bot_chat), bot_name())
 
@@ -1578,6 +1592,21 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except chats.InvalidChats as error:
             return _error(web, str(error), 400)
         return web.json_response({"object": "gots.chats", "chats": await merged_chats(records)})
+
+    async def is_main_session(session_id: str) -> bool:
+        """Whether this chat's session is the bot's Main — the resolvers the projection asks.
+
+        The record's own copy of a flag is projection-only until a device merges it back, so it is no
+        answer here: the host's Bot Chat, through the chat's lineage so a compaction of Main is Main,
+        else the Gots chat this bot's Main of its own is (G2). Read off the record, a flag's absence
+        let the archive route put the bot's canonical chat away with a 200 and retire Main.
+        """
+        home = profile_home()
+        main = await asyncio.to_thread(sessions.bot_chat, home)
+        if isinstance(main, dict) and main.get("id"):
+            resolved = await asyncio.to_thread(sessions.chat_session, home, session_id)
+            return resolved == main["id"]
+        return session_id == chats.own_main_id(store_path())
 
     async def archive_chat(request: "web.Request") -> "web.Response":
         """A chat set aside, or brought back: Hermes's own archive flag, and the chat's record.
@@ -1611,26 +1640,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         session_id = value.get("hermesSessionId") if isinstance(value, dict) else None
         home = profile_home()
         # Main is the bot's permanent conversation: not archivable, not deletable, and offered no mark
-        # by any surface (G2). The record's own copy of the flag is projection-only until a device
-        # merges it back, so it is no answer here: the route asks the resolvers the projection asks —
-        # the host's Bot Chat, through the chat's lineage so a compaction of Main is Main, else the
-        # Gots chat this bot's Main of its own is. Read off the record, the flag's absence archived the
-        # bot's canonical chat with a 200 and retired Main.
-        if isinstance(session_id, str) and session_id:
-            main = await asyncio.to_thread(sessions.bot_chat, home)
-            if isinstance(main, dict) and main.get("id"):
-                resolved = await asyncio.to_thread(sessions.chat_session, home, session_id)
-                is_main = resolved == main["id"]
-            else:
-                is_main = session_id == chats.own_main_id(store_path())
-            if is_main and archived:
+        # by any surface (G2), so the route asks the resolvers the projection asks (``is_main_session``).
+        if isinstance(session_id, str) and session_id and archived:
+            if await is_main_session(session_id):
                 return _error(web, "Main can't be archived.", 409)
         if not isinstance(session_id, str) or not session_id:
             # A room and a chat nothing has been said in have no session of their own: a room keeps
             # its own mark (ADR 0157), and there is nothing here for Hermes to archive.
             return _error(web, "No such chat.", 404)
         reason = await asyncio.to_thread(
-            sessions.set_archived, profile_home(), session_id, archived
+            sessions.set_archived, home, session_id, archived
         )
         # Always, whatever the host answered: the flag is every device's way to hear of it, and a
         # chat whose session has gone still reads as one the reader put away.
@@ -1638,6 +1657,48 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         logger.debug("gots: archive of %s: %s", chat_id, reason or "host")
         return web.json_response(
             {"object": "gots.chat.archived", "archived": archived, "host": reason is None}
+        )
+
+    async def pin_chat(request: "web.Request") -> "web.Response":
+        """A chat pinned, or unpinned: Hermes's own pin flag, which is what spares it from the sweep.
+
+        A pin is Hermes's, as an archive is (ADR 0159, ADR 0203): the flag in the profile's
+        ``state.db`` is what keeps the session at the top of `hermes sessions list` and — the reason
+        this route exists — what makes Hermes's idle auto-archive sweep leave it alone, since the
+        sweep knows nothing of Gots's own record. The chat's record is the app's own write: it carries
+        the clock the pinned group is ordered by, which Hermes's bare flag has no field for.
+
+        ``host`` says whether Hermes's own session took the flag. A store with no ``pinned`` column,
+        or no store at all, answers ``false`` and the app keeps its pin on the device, which is the
+        behaviour every device had before this route existed.
+
+        Main is refused (409) when pinning, as it is for the archive: it is the bot's one permanent
+        conversation and stands where it stands (G2). An **unpin** is always allowed, so a device that
+        pinned a chat before it became Main can still take the pin off.
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be JSON", 400)
+        pinned = body.get("pinned")
+        if not isinstance(pinned, bool):
+            return _error(web, "pinned must be true or false", 400)
+        chat_id = request.match_info["chat_id"].strip()
+        record = await asyncio.to_thread(chats.one, store_path(), chat_id)
+        value = (record or {}).get("value")
+        session_id = value.get("hermesSessionId") if isinstance(value, dict) else None
+        if not isinstance(session_id, str) or not session_id:
+            # A room and a chat nothing has been said in have no session of their own: a room's pin is
+            # the reader's own mark (ADR 0157), and there is nothing here for Hermes to pin.
+            return _error(web, "No such chat.", 404)
+        if pinned and await is_main_session(session_id):
+            return _error(web, "Main can't be pinned.", 409)
+        reason = await asyncio.to_thread(sessions.set_pinned, profile_home(), session_id, pinned)
+        logger.debug("gots: pin of %s: %s", chat_id, reason or "host")
+        return web.json_response(
+            {"object": "gots.chat.pinned", "pinned": pinned, "host": reason is None}
         )
 
     async def create_room(request: "web.Request") -> "web.Response":
@@ -3248,6 +3309,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/chats", list_chats)
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/archived", archive_chat)
+    app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/pinned", pin_chat)
     app.router.add_post(f"{PREFIX}/rooms", create_room)
     app.router.add_get(f"{PREFIX}/rooms/{{room_id}}", read_room)
     app.router.add_post(f"{PREFIX}/rooms/{{room_id}}", rename_room)
