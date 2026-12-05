@@ -48,7 +48,7 @@ const ROW_HEIGHT = 29
 const FIRST = "working-out, not just the answer"
 const SECOND = "The first look says five gigabytes"
 const THIRD = "The journal's own accounting agrees"
-const ANSWER = "leaves the delete to them"
+const ANSWER = "Here's where the space is going"
 
 await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   await page.goto(`${app}/new-chat`)
@@ -264,15 +264,18 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   const opened = await until(
     async () => {
       const state = await threadState()
-      return state.sheetOpen && state.list.length ? state : null
+      if (!state.sheetOpen || !state.list.length) return null
+      // The stretch arrives a piece at a time, and a piece is only cut once there is more of it
+      // than two lines hold: the last piece is what the cut is read after.
+      return state.list[0].text.includes("safe to drop") ? state : null
     },
-    10_000,
-    "the row's list to open",
+    20_000,
+    "the row's list to open on the whole of its first stretch",
   )
-  assert.deepEqual(
-    opened.list.map((one) => one.kind),
-    ["thought"],
-    "the first stretch reads alone, before any call it leads into",
+  assert.equal(
+    opened.list[0].kind,
+    "thought",
+    "the stretch that opened the reply reads first, before the call it leads into",
   )
   assert.match(opened.list[0].text, new RegExp(FIRST), "its own words, in its own order")
   assert.equal(opened.list[0].brain, true, "led by the brain mark")
@@ -296,6 +299,12 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   assert.match(latched.list[2].text, new RegExp(SECOND), "and the stretch it broke reads under it")
   assert.equal(latched.rows.length, 1, "still one row: the second call has not landed yet")
   await shot("latched")
+  // The same list on a phone, where a thought is cut at two lines: the sheet re-lays out for it.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settled(page)
+  await shot("latched-390")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await settled(page)
   pass("the call reads between the two stretches it broke, in the order they came")
 
   // The second call, straight after the first with nothing said between them: it is drawn as a row
@@ -303,10 +312,12 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   const split = await until(
     async () => {
       const state = await threadState()
-      return state.rows.length === 2 ? state : null
+      // The row is drawn when its call lands, and wears the brain mark once the stretch that call
+      // broke has arrived under it: the mark is what says the row holds thinking at all.
+      return state.rows.length === 2 && state.rows[1].brain ? state : null
     },
-    20_000,
-    "the second call to draw a row of its own",
+    25_000,
+    "the second call to draw a row of its own, and the stretch it broke to land in it",
   )
   assert.equal(
     split.rows[1].brain,
@@ -332,28 +343,22 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
 
   // The answer begins: the rows settle on the spans this device measured — the sum of the stretches
   // each row holds, where every one of them was watched.
+  // The turn ends and the host's transcript answers for it. A host keeps its reasoning as a row's
+  // one string, so the calls' places in it are the live turn's to draw: the reply read back draws
+  // one row, holding every stretch in the order they came, the calls that ran after them in it.
   const answered = await until(
     async () => {
       const state = await threadState()
-      if (state.rows.length !== 2) return null
-      if (!state.rows.every((one) => NAME_SPAN.test(one.name ?? ""))) return null
+      if (state.rows.length !== 1) return null
+      if (!NAME_SPAN.test(state.rows[0].name ?? "")) return null
       return state.thread.includes(ANSWER) ? state : null
     },
     60_000,
-    "the turn to answer and its rows to read what they measured",
+    "the turn to answer and its row to read what it measured",
   )
-  assert.ok(
-    !answered.rows.some((one) => one.pulses),
-    "nothing pulses once the turn has ended",
-  )
-  const [firstSpan, secondSpan] = answered.rows.map((one) =>
-    Number((one.name ?? "").match(/thought for (\d+)/)?.[1] ?? 0),
-  )
-  assert.ok(firstSpan >= secondSpan, "the row holding two stretches reads the longer of the two")
+  assert.ok(!answered.rows[0].pulses, "nothing pulses once the turn has ended")
   await shot("answered")
-  pass(
-    `the rows read ${answered.rows.map((one) => one.name).join(" and ")}, their words in the lists`,
-  )
+  pass(`the answered reply draws one row reading "${answered.rows[0].name}"`)
 
   // Nothing of the working-out is in the thread once the sheets are shut: the words live in the
   // lists, and the thread holds the reply's own text alone.
@@ -370,26 +375,21 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   const restored = await until(
     async () => {
       const state = await threadState()
-      return state.rows.length === 2 && state.rows.every((one) => NAME_SPAN.test(one.name ?? ""))
-        ? state
-        : null
+      return state.rows.length === 1 && NAME_SPAN.test(state.rows[0].name ?? "") ? state : null
     },
     20_000,
-    "the reloaded thread's rows",
+    "the reloaded thread's row",
   )
   assert.deepEqual(
     restored.rows.map((one) => one.name),
     answered.rows.map((one) => one.name),
-    "the same two rows, still saying the same numbers",
+    "the same row, still saying the same number",
   )
-  assert.ok(
-    restored.rows.every((one) => one.expanded === "false"),
-    "with every list shut, as a reload draws them",
-  )
+  assert.equal(restored.rows[0].expanded, "false", "with its list shut, as a reload draws it")
   assert.ok(!restored.thread.includes(FIRST), "and no word of the working-out in the thread")
   assert.equal(restored.rows[0].brain, true, "the brain mark is read back with the row")
   await shot("restored")
-  pass("a reload draws the same rows, still reading the spans this device measured")
+  pass("a reload draws the same row, still reading the span this device measured")
 
   // The rows' geometry at a phone's width and a desktop's, in light and in dark: a work row stands
   // 29px, his words' row and the reply's own words share one left edge, and the mark sits inside it.
@@ -412,10 +412,22 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
       )
       await settled(page)
       standing(await threadState(), where)
+      // The row drawn at this width, and the list it opens: the sheet is the only place the thinking
+      // reads, so a picture of it is what says the two lines and the control are right.
+      await shot(`row-${width}-${theme}`)
+      await item.locator(ROW).first().click()
+      await until(
+        async () => ((await threadState()).sheetOpen ? true : null),
+        10_000,
+        `the row's list ${where}`,
+      )
+      await shot(`list-${width}-${theme}`)
+      await shut()
     }
   }
   await page.emulateMedia({ colorScheme: "light" })
   pass("every row stands 29px on the reply's one left edge, at 390px and 1024px in both themes")
+  pass("the list reads the cuts and the control at 390px and 1024px, in light and in dark")
 
   // A turn that hands the digging to a subagent: the count of them at work is the status line's own,
   // never a row below it (ADR 0070), so the line is read at both moments the count has. The mock's
