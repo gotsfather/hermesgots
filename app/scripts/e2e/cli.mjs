@@ -136,7 +136,7 @@ export const FLOWS = {
     script: "e2e/question-card.mjs",
     mock: "live-clarify",
     about:
-      'On the new chat screen a question is the composer\'s alone — one waiting line in the thread, no card of it there — and reads answered once given, never "No answer"; a question longer than the screen keeps its own Skip and Send on it, the card stopping at half the screen and scrolling the choices inside; and one call\'s five questions are one card — a page per question with arrows, the page showing the one the host asks, never the call\'s first again — every answer reaching the run with the chat left open',
+      "On the new chat screen a question is the composer's alone — one waiting line in the thread, no card of it there — and reads answered once given, never \"No answer\"; a question longer than the screen keeps its own Skip and Send on it, the card stopping at half the screen and scrolling the choices inside; and one call's five questions are one card — a page per question with arrows, the page showing the one the host asks, never the call's first again — every answer reaching the run with the chat left open",
   },
   "question-reload": {
     script: "e2e/question-reload.mjs",
@@ -334,7 +334,7 @@ export const FLOWS = {
   "afk-stalled": {
     script: "e2e/afk-stalled.mjs",
     about:
-      "A stalled AFK session waits where the user finds it: the sidebar's Waiting for input and Code's Waiting for You, with the host's reason under it",
+      "A stalled AFK session waits where the user finds it: the sidebar's Waiting for input and Code's own Waiting for input section, with the host's reason under it",
   },
   "afk-prompt": {
     script: "e2e/afk-prompt.mjs",
@@ -545,7 +545,7 @@ export const FLOWS = {
   "side-chat-line": {
     script: "e2e/side-chat-line.mjs",
     about:
-      'A chat started from the Side Chat List\'s own foot, a message sent into it and the bot\'s reply streamed into the thread: back on the list, the chat\'s row says the reply\'s own words as its line — the same line the thread\'s words give it — rather than "No messages yet"',
+      "A chat started from the Side Chat List's own foot, a message sent into it and the bot's reply streamed into the thread: back on the list, the chat's row says the reply's own words as its line — the same line the thread's words give it — rather than \"No messages yet\"",
   },
   "card-widths": {
     script: "e2e/card-widths.mjs",
@@ -660,7 +660,8 @@ const serveApp = () => {
   // of them until the build script makes them (ADR 0147): run it before Vite, which fails a literal
   // `?raw` import it cannot resolve.
   const built = spawnSync("pnpm", ["build:canvas-libraries"], { cwd: appDir, stdio: "inherit" })
-  if (built.status !== 0) throw new Error("the canvas libraries didn't build; see app/src/lib/generated")
+  if (built.status !== 0)
+    throw new Error("the canvas libraries didn't build; see app/src/lib/generated")
   // Bound to 127.0.0.1 so the URL every probe and flow uses reaches it whatever `localhost` means
   // here (the e2e-testing skill's gotcha).
   return serve("app", APP_PORT, "pnpm", [

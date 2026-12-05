@@ -218,7 +218,7 @@ await flow(
     // The other order the report could have been: A's card already on screen, then back, then in.
     await backToProject()
     await page.waitForURL("**/code")
-    await group("Waiting for You").getByText(titleA).click()
+    await group("Waiting for input").getByText(titleA).click()
     await page.waitForURL(`**/c/${a}`)
     await page.getByRole("button", { name: "Keep planning" }).waitFor({ timeout: 20_000 })
     await shot("plan-ready")
@@ -241,7 +241,7 @@ await flow(
 
     // And A keeps its own.
     await backToProject()
-    await group("Waiting for You").getByText(titleA).click()
+    await group("Waiting for input").getByText(titleA).click()
     await page.getByRole("button", { name: "Keep planning" }).waitFor({ timeout: 20_000 })
     pass("session A's plan is still there")
 
@@ -250,7 +250,7 @@ await flow(
     // must not show in the new session's place — its plan card would approve the other plan.
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto(project)
-    await group("Waiting for You").getByText(titleA).click()
+    await group("Waiting for input").getByText(titleA).click()
     await page.waitForURL(`**/c/${a}`)
     await page.getByRole("button", { name: "Keep planning" }).waitFor({ timeout: 20_000 })
     // Hold the swap open: the row takes this long to come back, as a slow device's would.
