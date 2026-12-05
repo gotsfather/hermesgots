@@ -38,8 +38,9 @@ draws the words and the dot as one shape for a list row's end and the sidebar's 
 ## Consequences
 
 - `ItemRow` draws a trailing column: `when` on top, the dot under it while `unread` is set, and the
-  time in the info blue until the dot goes. The row is as tall as the taller of that column and its
-  body, so a row with news does not grow where a row without one does not.
+  time in the info blue until the dot goes. Each part takes the height of the line it stands beside, so
+  the dot is centred on the row's second line rather than crowding the time, and the row is as tall as
+  its body, so a row with news does not grow where a row without one does not.
 - `RowMark` loses its `unread` prop, so no caller can put the dot back on a disc, and the flat span it
   drew (with its `ring-2`) is gone: the dot is `UnreadDot` with its glow, the mark the sidebar's rows
   wear.
@@ -48,6 +49,7 @@ draws the words and the dot as one shape for a list row's end and the sidebar's 
   meeting past it wears the dot its sidebar row already reported — the four lists that show a time now
   say the same thing in the same place.
 - The Code flow's dot case (`scripts/e2e/code-list.mjs`) measures the dot under a time that is still
-  drawn, on the time's own right edge, and compares the two colours while the dot stands.
+  drawn, on the time's own right edge and centred on the row's status line, and compares the two colours
+  while the dot stands.
 - The sidebar's rows are outside this: its four feature rows wear the dot at the row's end already, and
   a bot's row keeps its dot on the picture's corner with the age at the row's end.

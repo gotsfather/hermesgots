@@ -358,19 +358,23 @@ export function ItemRow({
       </span>
       {/* The row's end, in two parts: how long since it was last busy, and under it the dot that says
           something landed since this device read it — the time wearing the dot's own blue while it
-          stands, so the two read as one mark rather than two. */}
+          stands, so the two read as one mark rather than two. Each part takes the height of the line
+          it stands beside, so the dot is centred on the row's subtext however the two are worded. */}
       {(when || unread) && (
-        <span data-slot="row-end" className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
+        <span data-slot="row-end" className="grid shrink-0 justify-items-end">
           {when && (
             <span
               data-slot="row-when"
-              className={cn("text-xs", unread ? "text-info" : "text-muted-foreground")}
+              className={cn(
+                "h-6 text-xs leading-6",
+                unread ? "text-info" : "text-muted-foreground",
+              )}
             >
               {when}
             </span>
           )}
           {unread && (
-            <span data-slot="row-unread" className="flex items-center">
+            <span data-slot="row-unread" className="flex h-5 items-center justify-end">
               <UnreadNews />
             </span>
           )}

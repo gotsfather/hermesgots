@@ -143,6 +143,13 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
     Math.abs(dotBox.x + dotBox.width - (timeBox.x + timeBox.width)) <= 1,
     "sharing the time's right edge",
   )
+  // And centred on the row's second line, so the pair reads as one column of news.
+  const lineBox = await target.locator('[data-slot="row-line"]').first().boundingBox()
+  assert.ok(lineBox, "the row's status line measured")
+  assert.ok(
+    Math.abs(dotBox.y + dotBox.height / 2 - (lineBox.y + lineBox.height / 2)) <= 1.5,
+    "the dot is centred on the row's subtext",
+  )
   // The time wears the dot's own blue while the dot stands, so the two read as one mark.
   const dotColor = await target.locator("[data-unread]").evaluate((one) => getComputedStyle(one).backgroundColor)
   const timeColor = await target.locator('[data-slot="row-when"]').first().evaluate((one) => getComputedStyle(one).color)
