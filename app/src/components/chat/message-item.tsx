@@ -113,6 +113,18 @@ function segmentOf(part: RunPart, segments: Segment[], tools: ToolEvent[]) {
  * A work row and the row after it are one unit, so the upper of the two drops the space the reply
  * puts under it — see `PARTS` for why that is enough.
  */
+/**
+ * A work row's React key: the thing that opened it. A row that starts with thinking is keyed by
+ * that stretch, and one that starts with a call by the call — whichever lands second joins the row
+ * instead of remounting it, which is what would shut a sheet the reader had opened (ADR 0202).
+ */
+function rowKey(part: Extract<Part, { kind: "tools" }>) {
+  const [run] = part.runs
+  const [call] = part.tools
+  if (run && (!call || run.afterToolId !== call.toolCallId)) return run.key
+  return call?.toolCallId ?? run?.key ?? "work"
+}
+
 function huggingWork(part: Part, next: Part | undefined) {
   const work = (one: Part | undefined) => one?.kind === "tools" || one?.kind === "reminder"
   return work(part) && work(next) ? "mb-0" : undefined
@@ -876,11 +888,12 @@ function AssistantRow({
             if (part.kind === "agent")
               return <AgentCards key={part.tool.toolCallId} tool={part.tool} />
             if (part.kind === "vault") return <VaultUnlockCard key={part.tool.toolCallId} />
-            // Keyed by the thinking that opened it, so a row a reader opened is not remounted — and
-            // its sheet not shut — the moment its first call lands (ADR 0202).
+            // Keyed by whatever opened it — the call it starts with, or the thinking that led into
+            // it — so a row a reader opened is not remounted, and its sheet not shut, the moment
+            // the other of the two lands (ADR 0202).
             if (part.kind === "tools")
               return (
-                <div key={part.runs[0]?.key ?? part.tools[0].toolCallId} className={cn(edge, hug)}>
+                <div key={rowKey(part)} className={cn(edge, hug)}>
                   <div className="w-full max-w-xl">
                     <ToolGroup tools={part.tools} runs={part.runs} />
                   </div>

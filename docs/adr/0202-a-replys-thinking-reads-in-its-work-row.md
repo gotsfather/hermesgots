@@ -23,8 +23,12 @@ them are still one row, saying as many of their phrases as it holds with `(+N)` 
 row of its own, under the thought that split them, which is the only thing that lets a thought read
 between calls at all.
 
-**The row says what it holds.** A row holding thinking wears a brain mark at its end, and its
-accessible name carries what the thinking came to — `Ran 2 commands, thought for 12s`. The span is
+**The row says what it holds, in one word.** A row holding thinking ends on `Thought` — the word
+once, with no count of stretches and no time — and its accessible name carries the same
+mid-sentence (`Ran 2 commands, thought`). The calls count themselves (`Ran 3 commands`) because
+each is a separate thing the reader asked for; thinking is one thing however many times a call
+interrupted it, so it is said once. The brain mark belongs to the thoughts inside the list, where
+it stands on each thought's first line; the row itself wears none. The span is
 the sum of the runs the row holds, and only where every one of them was watched, as before. A reply
 that thought and drew no call is one row of its own: it says `Thinking` while the words arrive and
 the span after, and opens the same list.

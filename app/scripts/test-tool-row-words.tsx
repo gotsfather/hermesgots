@@ -196,7 +196,7 @@ const run = (text: string, afterToolId?: string) => ({
   ...(afterToolId ? { afterToolId } : {}),
 })
 
-test("a thought reads in the row's list where it fell, under a brain mark", async () => {
+test("a thought reads in the row's list where it fell, and its span words on the row", async () => {
   await mount(
     <MessageItem
       message={{
@@ -207,18 +207,20 @@ test("a thought reads in the row's list where it fell, under a brain mark", asyn
     async () => {
       const rows = findAll('[data-slot="tool-group"]')
       assert.equal(rows.length, 2, "the thought between the calls splits their row in two")
-      assert.ok(
-        rows[0].querySelector('[data-slot="brain"]'),
-        "the row that holds thinking wears the brain mark",
+      assert.equal(
+        rows[0].querySelector('[data-slot="thought-span"]')?.textContent,
+        "Thought",
+        "the row that holds thinking says it once, in a word",
       )
-      assert.ok(
-        !rows[1].querySelector('[data-slot="brain"]'),
-        "and the row that holds none does not",
+      assert.equal(
+        rows[1].querySelector('[data-slot="thought-span"]'),
+        null,
+        "and the row that holds none says nothing of thinking",
       )
       assert.match(
         rows[0].getAttribute("aria-label") ?? "",
-        /thought it through/,
-        "the row's name says what the thinking came to",
+        /, thought$/,
+        "the row's name says it thought, once",
       )
 
       await click(rows[0])

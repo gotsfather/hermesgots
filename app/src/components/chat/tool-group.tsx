@@ -369,8 +369,9 @@ export function ToolGroup({ tools, runs = [] }: { tools: ToolEvent[]; runs?: Run
   const full = summary(parts)
   // The row's whole line: what it ran, or — for a reply that only thought — what it came to.
   const line = full || thought || ""
-  // What the thinking came to, mid-sentence, under the calls in the row's name and in its sheet.
-  const note = full && thought ? thought.charAt(0).toLowerCase() + thought.slice(1) : undefined
+  // A row that thought says so once, mid-sentence in its name: not a count of stretches and not the
+  // time they took, since a thought is one thing however many times it was interrupted.
+  const note = full && runs.length ? "thought" : undefined
   const name = [full || undefined, full ? note : thought, failed ? "failed" : undefined]
     .filter(Boolean)
     .join(", ")
@@ -398,8 +399,10 @@ export function ToolGroup({ tools, runs = [] }: { tools: ToolEvent[]; runs?: Run
         after={
           <>
             <WorkRuler ref={ruler} />
-            {runs.length > 0 && (
-              <BrainIcon data-slot="brain" className="size-4 shrink-0" aria-hidden />
+            {full && runs.length > 0 && (
+              <span data-slot="thought-span" className="shrink-0 text-sm text-muted-foreground">
+                Thought
+              </span>
             )}
             <WorkMark />
           </>

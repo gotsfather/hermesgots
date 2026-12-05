@@ -32,7 +32,7 @@ const saysWriting = (words) => BUSY_WORDS.writing.some((word) => words === `${wo
 /** Whether the line says the turn is working at all, in a word that rotates. */
 const saysWorking = (words) => saysWriting(words) || LINE_SAYING.includes(words ?? "")
 /** What a finished row says of itself once this device watched it: whole seconds, in its name. */
-const NAME_SPAN = /thought for \d+(s|m \d+s)$/
+const NAME_SPAN = /, thought$/
 /** A row still thinking says its own literal word — the rotating ones are the status line's alone. */
 const saysThinking = (label) => label === THINKING_WORD
 /**
@@ -145,7 +145,8 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
               name: drawn.getAttribute("aria-label"),
               expanded: drawn.getAttribute("aria-expanded"),
               pulses: drawn.hasAttribute("data-working"),
-              brain: Boolean(drawn.querySelector("[data-slot=brain]")),
+              says:
+                drawn.querySelector("[data-slot=thought-span]")?.textContent?.trim() ?? null,
               colour: getComputedStyle(drawn).color,
               ...edge(drawn),
             }
@@ -255,7 +256,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   assert.ok(first.rows[0].pulses, "the row says it is at work by pulsing its own words")
   assert.equal(first.rows[0].expanded, "false", "its list starts shut")
   assert.equal(first.rows[0].colour, tone.muted, "the row reads muted")
-  assert.equal(first.rows[0].brain, true, "and wears the brain mark of the thinking it holds")
+  assert.equal(first.rows[0].says, null, "its own words say it, with no span beside them")
   assert.ok(
     !first.thread.includes(FIRST),
     "nothing of the working-out is drawn in the thread while the row is shut",
@@ -315,20 +316,15 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
 
   // The second call, straight after the first with nothing said between them: it is drawn as a row
   // of its own, because the thought the first call broke ends the row it was in.
-  const split = await until(
+  await until(
     async () => {
       const state = await threadState()
-      // The row is drawn when its call lands, and wears the brain mark once the stretch that call
-      // broke has arrived under it: the mark is what says the row holds thinking at all.
-      return state.rows.length === 2 && state.rows[1].brain ? state : null
+      // The row is drawn when its second call lands, keyed by that call, so the stretch the call
+      // broke lands in a list the reader has open rather than remounting the row under them.
+      return state.rows.length === 2 ? state : null
     },
     25_000,
-    "the second call to draw a row of its own, and the stretch it broke to land in it",
-  )
-  assert.equal(
-    split.rows[1].brain,
-    true,
-    "the second row holds the stretch the second call broke, so it wears the mark too",
+    "the second call to draw a row of its own",
   )
   // The second row's own list: the call that came after the first, and the stretch it broke. The
   // first row's sheet is closed first — a sheet is over the thread, so nothing is clicked through it.
@@ -363,6 +359,11 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
     "the turn to answer and its row to read what it measured",
   )
   assert.ok(!answered.rows[0].pulses, "nothing pulses once the turn has ended")
+  assert.equal(
+    answered.rows[0].says,
+    "Thought",
+    "and its end says it thought, once, in a word rather than a mark",
+  )
   await shot("answered")
   pass(`the answered reply draws one row reading "${answered.rows[0].name}"`)
 
@@ -393,7 +394,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   )
   assert.equal(restored.rows[0].expanded, "false", "with its list shut, as a reload draws it")
   assert.ok(!restored.thread.includes(FIRST), "and no word of the working-out in the thread")
-  assert.equal(restored.rows[0].brain, true, "the brain mark is read back with the row")
+  assert.equal(restored.rows[0].says, "Thought", "the word is read back with the row")
   await shot("restored")
   pass("a reload draws the same row, still reading the span this device measured")
 
