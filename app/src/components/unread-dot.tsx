@@ -1,8 +1,8 @@
 /**
  * The app's unread marker: a small dot, with a soft glow when it wants the eye. One component so
- * every surface that says "there is something here you have not read" — the sidebar's feature rows
- * today, lists next — wears the same mark, and so the glow is a decision taken once rather than
- * hand-rolled into every row.
+ * every surface that says "there is something here you have not read" — a list row at its end, in the
+ * time's place, and the sidebar's feature rows — wears the same mark, and so the glow is a decision
+ * taken once rather than hand-rolled into every row.
  *
  * `glow` is the mark's louder state, for a dot that must carry across a screen; without it the dot
  * is flat, for a surface where a halo would compete with what it sits on. A reader who asked for

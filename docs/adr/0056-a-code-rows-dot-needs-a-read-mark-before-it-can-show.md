@@ -12,6 +12,11 @@ device's, and a mark is still written by the item alone; but what a dot reads is
 read status, and the device's mark is derived from it. A read on one device therefore clears the dot
 on the others. A missing status still draws nothing, as a missing mark did here.
 
+**Superseded in its dot's place by [ADR 0203](./0203-the-unread-dot-takes-the-rows-end.md)**: the dot
+stands at the row's end, in the time's place, rather than at the icon's top-right. The rest of this
+record — the mark, its being device-local and never synced, the comparison against last activity, and
+the dot's liveness — stands.
+
 A reader reported every session they had never opened on their phone carrying a dot that nothing on
 that device could clear — Closed most of all, since a resolve or a discard moves a session's last
 activity too, so the foot of the list was a wall of blue. A dot on every row flags nothing: it stops

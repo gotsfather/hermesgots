@@ -199,12 +199,8 @@ test("a dot needs a read mark to measure against, and a read mark clears it", as
       assert.ok(drawn, "activity landed since the mark")
       const end = document.querySelector('[data-slot="row-unread"]')
       assert.ok(end, "the dot stands in the row's end slot")
-      assert.equal(drawn.closest('[data-slot="row-unread"]'), end, "the dot is that slot's own")
-      assert.equal(
-        document.querySelector('[data-slot="row-when"]'),
-        null,
-        "and the time gives way to it",
-      )
+      assert.ok(end.contains(drawn), "the dot is that slot's own")
+      assert.ok(missing('[data-slot="row-when"]'), "and the time gives way to it")
       assert.ok([...(drawn as HTMLElement).classList].includes("bg-info"), "the dot is the blue one")
       assert.match(document.body.textContent ?? "", /New activity/, "the dot is said in words too")
     },
