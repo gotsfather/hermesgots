@@ -64,7 +64,9 @@ import { cn } from "@/lib/utils"
  * list from thirty days back to thirty ahead that opens on today, with a row per routine per day it
  * runs, an empty day standing as its heading alone. The week strip pinned in the bar draws the week
  * of the day at the top of the list and turns as the reader scrolls; a press on one of its days takes
- * the list there. A row opens the routine's own screen, and a paused routine is left out — it does
+ * the list there. A row that has run opens that run's output — the row it delivered, whether the run
+ * succeeded or failed — and the pencil beside it opens the routine's settings; a run still ahead, and
+ * a past run this device no longer holds, say so in a toast. A paused routine is left out — it does
  * not run. The chosen view and the day are this component's own state, like the pills: the screen
  * remembers nothing across visits.
  *
@@ -306,10 +308,15 @@ export function RoutinesScreen() {
           // The same jobs, laid out by day: each bot's kept set handed over with the name the screen
           // calls it, so a row can say whose routine it is without the section headings.
           <RoutineAgenda
-            bots={drawn.map(({ bot, shown }) => ({
+            bots={drawn.map(({ bot, read, shown }) => ({
               profile: bot,
               label: labelOf(labels, bot),
               jobs: shown,
+              runs: read?.cron?.runs ?? {},
+              published: published?.get(bot.id) ?? [],
+              // A host with no Gots plugin has no screen that can write a routine, so its runs are
+              // drawn without the pencil rather than with one that could only fail.
+              editable: !read?.pluginMissing,
             }))}
             day={agendaDay}
             onShowDay={setAgendaDay}

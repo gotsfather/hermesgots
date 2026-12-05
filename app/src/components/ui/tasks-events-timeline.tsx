@@ -15,7 +15,7 @@
  * Nothing here knows what a routine is: a caller hands over days of items and what a press on one
  * means. That keeps the routine's vocabulary, and the check that names its state, out of `ui/`.
  */
-import { ChevronRightIcon } from "lucide-react"
+import { PencilIcon } from "lucide-react"
 
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -37,6 +37,16 @@ export interface TimelineItem {
   tone?: TimelineTone
   /** A day that has gone is drawn quieter, so today stands out of the list. */
   past?: boolean
+  /**
+   * Whether the row itself is a press. A day that has not come holds no run to open, so its row
+   * stands as words and only its edit control can be pressed.
+   */
+  pressable?: boolean
+  /**
+   * Whether the row carries a pencil onto the routine's settings. A host whose plugin is missing has
+   * no screen to write, so its runs are drawn without one.
+   */
+  editable?: boolean
 }
 
 /** One day of the agenda: its key, the words that name it, and what runs on it. */
@@ -60,10 +70,12 @@ export interface TasksEventsTimelineProps {
   days: TimelineDay[]
   /** What a press on a run means, where the caller has something to open. */
   onPick?: (id: string) => void
+  /** What the pencil beside a run opens, where the caller has a screen to edit it on. */
+  onEdit?: (id: string) => void
   className?: string
 }
 
-export function TasksEventsTimeline({ days, onPick, className }: TasksEventsTimelineProps) {
+export function TasksEventsTimeline({ days, onPick, onEdit, className }: TasksEventsTimelineProps) {
   return (
     <div className={cn("flex flex-col gap-4", className)}>
       {days.map((day) => (
@@ -80,6 +92,7 @@ export function TasksEventsTimeline({ days, onPick, className }: TasksEventsTime
           {day.items.length > 0 && (
             <Card className="gap-0 rounded-3xl py-0">
               {day.items.map((item) => {
+                const pressable = Boolean(onPick) && item.pressable !== false
                 const row = (
                   <>
                     <span className="w-14 shrink-0 text-left font-mono text-[11px] text-muted-foreground tabular-nums">
@@ -102,33 +115,41 @@ export function TasksEventsTimeline({ days, onPick, className }: TasksEventsTime
                         <span className="truncate text-xs text-muted-foreground">{item.line}</span>
                       )}
                     </span>
-                    {onPick && (
-                      <ChevronRightIcon
-                        aria-hidden
-                        className="size-4 shrink-0 text-muted-foreground/60"
-                      />
-                    )}
                   </>
                 )
                 const className = cn(
-                  "flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left",
-                  onPick && "transition-colors hover:bg-accent",
+                  "flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left",
+                  pressable && "transition-colors hover:bg-accent focus-visible:bg-accent",
+                  pressable && "focus-visible:outline-none",
                 )
-                return onPick ? (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onPick(item.id)}
-                    aria-label={[day.label, item.time, item.title, item.status, item.line]
-                      .filter(Boolean)
-                      .join(", ")}
-                    className={cn(className, "focus-visible:bg-accent focus-visible:outline-none")}
-                  >
-                    {row}
-                  </button>
-                ) : (
-                  <div key={item.id} className={className}>
-                    {row}
+                return (
+                  <div key={item.id} className="flex items-center">
+                    {pressable && onPick ? (
+                      <button
+                        type="button"
+                        onClick={() => onPick(item.id)}
+                        aria-label={[day.label, item.time, item.title, item.status, item.line]
+                          .filter(Boolean)
+                          .join(", ")}
+                        className={className}
+                      >
+                        {row}
+                      </button>
+                    ) : (
+                      <div className={className}>{row}</div>
+                    )}
+                    {onEdit && item.editable !== false && (
+                      // The pencil is its own control, never nested in the row's: a run's output and
+                      // the routine's settings are two different screens.
+                      <button
+                        type="button"
+                        onClick={() => onEdit(item.id)}
+                        aria-label={`Edit ${item.title}`}
+                        className="mr-1 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:outline-none"
+                      >
+                        <PencilIcon className="size-4" />
+                      </button>
+                    )}
                   </div>
                 )
               })}

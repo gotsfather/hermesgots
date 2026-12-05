@@ -563,7 +563,8 @@ test("the bar's actions are one frosted circle of the bar's own size, holding Ne
     assert.ok(menuRow("New routine"), "the screen's New, in the menu")
     assert.ok(menuRow("Refresh"), "and its Refresh beside it")
     assert.equal(
-      findAll('header button[aria-label="Refresh"], header button[aria-label="New routine"]').length,
+      findAll('header button[aria-label="Refresh"], header button[aria-label="New routine"]')
+        .length,
       0,
       "neither standing on the bar itself",
     )
@@ -650,9 +651,9 @@ test("New asks which bot, then opens the create form of the bot picked", async (
 })
 
 test("the view menu opens one agenda from thirty days back to thirty ahead, on today, where the pills stood", async () => {
-  await seed({ bots: [BOT_I] })
+  await seed({ bots: [BOT_I, BOT_A] })
   await mount(oneScreen(), async () => {
-    await until(async () => jobNames().length === 2, "the bot's routines")
+    await until(async () => jobNames().length === 3, "the bots' routines")
     assert.ok(find('section[aria-label="Agendaly"]'), "the list draws the bot's own section")
     assert.ok(
       find('[role="group"][aria-label="Routine states"]'),
@@ -692,10 +693,7 @@ test("the view menu opens one agenda from thirty days back to thirty ahead, on t
     // A daily routine runs on all sixty-one of them.
     const runs = findAll("button").filter((one) => wordsOf(one).includes("Morning watch"))
     assert.equal(runs.length, 61, "one row for each day it runs")
-    assert.ok(
-      (runs[0].textContent ?? "").includes("Agendaly"),
-      "a row says whose routine it is",
-    )
+    assert.ok((runs[0].textContent ?? "").includes("Agendaly"), "a row says whose routine it is")
     assert.ok(
       (runs[0].getAttribute("aria-label") ?? "").includes("No runs yet"),
       "and the dot's state is said in the row's name, not left to its colour",
@@ -714,28 +712,106 @@ test("the view menu opens one agenda from thirty days back to thirty ahead, on t
 
     await chooseView("List")
     await until(async () => Boolean(find('section[aria-label="Agendaly"]')), "the list again")
-    assert.ok(
-      find('[role="group"][aria-label="Routine states"]'),
-      "and the pills back over it",
-    )
+    assert.ok(find('[role="group"][aria-label="Routine states"]'), "and the pills back over it")
   })
 })
 
-test("an agenda row opens the routine's own screen", async () => {
+test("a past run this device holds nothing for says so, and its pencil still opens the routine", async () => {
   await seed({ bots: [BOT_I] })
   await mount(oneScreen(), async () => {
     await until(async () => jobNames().length === 2, "the bot's routines")
     await chooseView("Agenda")
     await until(async () => Boolean(findText("h3", "Today")), "today's heading")
+    const said: string[] = []
+    const toaster = spyToaster(said)
     const row = findAll("button").find((one) => wordsOf(one).includes("Morning watch"))
     assert.ok(row, "a run of the bot's routine")
     await click(row)
+    assert.equal(path(), "/routines", "the screen stays where the reader was")
+    assert.deepEqual(said, ["That day's run isn't here."], "and says why there is nowhere to go")
+    toaster.restore()
+
+    // The pencil is the way to the routine's settings, whatever became of the run's output.
+    await click(find('[aria-label="Edit Morning watch"]'))
     await until(
       async () => path() === `/b/${BOT_I.id}/routines/job-daily`,
-      "the routine's own address",
+      "the routine's own screen",
     )
     assert.ok(find("[data-routine]"), "drawn there")
   })
+})
+
+test("a past run opens the row it delivered, and a run still ahead says it hasn't happened", async () => {
+  const at = new Date()
+  at.setHours(12, 0, 0, 0)
+  at.setDate(at.getDate() - 2)
+  const held = HOSTS["routine-i.test"].runs
+  HOSTS["routine-i.test"].runs = {
+    "job-daily": [
+      {
+        id: "run-daily-1",
+        job_id: "job-daily",
+        status: "completed",
+        started_at: at.toISOString(),
+        finished_at: new Date(at.getTime() + 12_000).toISOString(),
+        delivery_outcome: "delivered",
+      },
+    ],
+  }
+  try {
+    await seed({ bots: [BOT_I] })
+    await db.conversations.put({
+      id: "routine-job-daily-s1",
+      profileId: BOT_I.id,
+      title: "Morning watch",
+      titleEdited: true,
+      hermesSessionId: "s1",
+      createdAt: at.getTime() + 12_000,
+      updatedAt: at.getTime() + 12_000,
+      changedAt: at.getTime() + 12_000,
+      routine: true,
+      line: "The tide turns at 06:40.",
+    })
+
+    await mount(oneScreen(), async () => {
+      await until(async () => jobNames().length === 2, "the bot's routines")
+      await chooseView("Agenda")
+      await until(async () => Boolean(findText("h3", "Today")), "today's heading")
+
+      const day = find(`[data-agenda-day="${dayKeyOf(at)}"]`)
+      assert.ok(day, "the day the run happened on")
+      const row = [...day.querySelectorAll("button")].find(
+        (one) =>
+          wordsOf(one).includes("Morning watch") &&
+          !(one.getAttribute("aria-label") ?? "").startsWith("Edit"),
+      )
+      assert.ok(row, "that day's run")
+      await click(row)
+      await until(async () => path() === "/c/routine-job-daily-s1", "the row the run delivered")
+    })
+
+    await mount(oneScreen(), async () => {
+      await until(async () => jobNames().length === 2, "the bot's routines")
+      await chooseView("Agenda")
+      await until(async () => Boolean(findText("h3", "Today")), "today's heading")
+      const tomorrow = new Date()
+      tomorrow.setHours(0, 0, 0, 0)
+      tomorrow.setDate(tomorrow.getDate() + 1)
+      const section = find(`[data-agenda-day="${dayKeyOf(tomorrow)}"]`)
+      const row = [...(section?.querySelectorAll("button") ?? [])].find((one) =>
+        wordsOf(one).includes("Morning watch"),
+      )
+      assert.ok(row, "a run still ahead")
+      const said: string[] = []
+      const toaster = spyToaster(said)
+      await click(row)
+      assert.equal(path(), "/routines", "the screen stays where the reader was")
+      assert.deepEqual(said, ["This run hasn't happened yet."], "and says why")
+      toaster.restore()
+    })
+  } finally {
+    HOSTS["routine-i.test"].runs = held
+  }
 })
 
 test("an agenda handed only paused routines says they do not run", async () => {
@@ -757,10 +833,7 @@ test("the bar offers New only where this device holds a bot", async () => {
     await until(async () => text().includes("No routines yet."), "the screen's own sentence")
     await openActions()
     assert.ok(!menuRow("New routine"), "no bot to ask about means no question to ask")
-    assert.ok(
-      menuRow("Refresh"),
-      "while Refresh, which reads none of them, still stands",
-    )
+    assert.ok(menuRow("Refresh"), "while Refresh, which reads none of them, still stands")
   })
 })
 
