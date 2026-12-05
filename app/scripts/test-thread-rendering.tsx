@@ -26,7 +26,7 @@ import {
   mount,
   seedSettings,
   settle,
-  thinkingLines,
+  workRows,
 } from "./component-kit.tsx"
 
 const server: HermesConfig = connection("thread")
@@ -369,7 +369,7 @@ test("a delegated agent's sub-thread draws its reply's thinking", async () => {
       assert.ok(card, "the delegation is a card in the thread")
       await click(card)
       await rendered()
-      const lines = thinkingLines()
+      const lines = workRows()
       assert.equal(lines.length, 1, "the agent's own reply keeps its thinking as a row")
       assert.equal(
         lineLabel(lines[0]),
@@ -417,7 +417,7 @@ test("a sub-thread draws its thinking shut, as a chat's reply does", async () =>
       status: "streaming",
     })
     await settle()
-    const [line] = thinkingLines()
+    const [line] = workRows()
     assert.ok(line, "the chat's reply draws its thinking")
     assert.ok(saysThinking(lineLabel(line)), "still thinking, so the label says so")
     assert.equal(expanded(line), "false", "and its sheet stays shut rather than opening itself")
@@ -440,7 +440,7 @@ test("a sub-thread draws its thinking shut, as a chat's reply does", async () =>
       assert.ok(card, "the delegation is a card in the thread")
       await click(card)
       await rendered()
-      const lines = thinkingLines()
+      const lines = workRows()
       assert.equal(lines.length, 1, "the sub-thread keeps its reply's thinking as a row")
       assert.equal(
         lineLabel(lines[0]),
