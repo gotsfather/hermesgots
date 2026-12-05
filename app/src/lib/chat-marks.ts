@@ -27,7 +27,7 @@ import {
   type Profile,
   type Room,
 } from "./db"
-import { hasPluginFeature, hostAnswered, setSessionArchived } from "./hermes"
+import { hasPluginFeature, hostAnswered, setSessionArchived, setSessionPinned } from "./hermes"
 import { noteFailure, quietly } from "./report"
 import { readRoomNeeds, useRoomNeeds, type RoomNeedsRow } from "./room"
 import { seatingBots } from "./rooms"
@@ -67,6 +67,13 @@ export async function setPinned(id: string, on: boolean): Promise<boolean> {
     return true
   }
   await updateConversation(id, marks)
+  // A row this device no longer holds: nothing was written, so no pin stands.
+  if (!row) return false
+  if (await writeSessionPin(row, on)) {
+    // Refused: Main stands where it stands, so the pin written above comes back off the row.
+    await updateConversation(id, { pinned: row.pinned, pinnedAt: row.pinnedAt })
+    return false
+  }
   return true
 }
 
@@ -189,6 +196,34 @@ async function writeSessionArchive(row: Conversation, on: boolean): Promise<bool
     // Away, or a Host from before the route: the mark on the row above is what this device reads, and
     // the failure is noted rather than swallowed, so a plugin that stops answering is still seen.
     noteFailure("Archiving the session on its host", error)
+    return false
+  }
+}
+
+/**
+ * Hermes's pin flag for one chat's session, where the Host can be asked for it, answering whether the
+ * Host **refused** it.
+ *
+ * A pin is Hermes's, as an archive is (ADR 0203): the flag is what spares the chat from Hermes's idle
+ * auto-archive sweep and stands it at the top of `hermes sessions list` too. The same two gates as
+ * the archive, held here and not by the switch: a bot this device can call at all (`hasServer`), and
+ * a plugin new enough to write the flag — `session_pin`. A failed ask is swallowed and noted, since
+ * the pin on the record above is already the reader's mark; a 409 is the one answer about the row,
+ * and the caller takes the pin back off.
+ */
+async function writeSessionPin(row: Conversation, on: boolean): Promise<boolean> {
+  const bot = await db.profiles.get(row.profileId)
+  if (!hasServer(bot)) return false
+  const config = serverConfig(bot)
+  try {
+    if (!(await hasPluginFeature(config, "session_pin"))) return false
+    await setSessionPinned(config, row.id, on)
+    return false
+  } catch (error) {
+    if (hostAnswered(error) && error.status === 409) return true
+    // A chat nothing has been said in has no session for the host to pin yet; that is not a failure.
+    if (hostAnswered(error) && error.status === 404) return false
+    noteFailure("Pinning the session on its host", error)
     return false
   }
 }
