@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useLocation, useNavigate } from "react-router"
-import { PlusIcon, RefreshCwIcon } from "lucide-react"
+import { CalendarDaysIcon, ListIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 
 import { labelOf } from "@/lib/bot-name"
 import { botNewRoutinePath, openedByVisit } from "@/lib/bot-tabs"
@@ -9,11 +9,21 @@ import { connectionKey } from "@/lib/connection"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
+import { HeaderMenu } from "@/components/header-menu"
 import { GroupHeading } from "@/components/item-list"
+import { RoutineAgenda } from "@/components/routine-agenda"
 import { toneText } from "@/components/routine-badge"
 import { RoutineSection } from "@/components/routine-section"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   ROUTINE_FILTERS,
   ROUTINE_ROW_PREFIX,
@@ -34,9 +44,11 @@ import { cn } from "@/lib/utils"
 
 /**
  * `/routines`: every enabled bot's routines on one screen. The app's bar names the screen and leads
- * nowhere (a root screen wears the app's own menu, as Code does), its one New asks which bot a new
- * routine belongs to and opens that bot's create form, its one Refresh asks every bot again, and the
- * four pills narrow every bot's jobs at once. Under them stands one section per
+ * nowhere (a root screen wears the app's own menu, as Code does); its `…` menu holds the screen's two
+ * actions — New, which asks which bot a new routine belongs to and opens that bot's create form, and
+ * Refresh, which asks every bot again — and the menu beside it switches the screen between the list
+ * of cards it has always drawn and an agenda of the days the routines run on. The four pills narrow
+ * every bot's jobs at once, in either view. Under them stands one section per
  * enabled bot, in label order (`byName` over what each bot is called), each a group heading holding
  * the bot's name and the count the active pill leaves — the app's own words for it, "1 routine",
  * "2 routines" — a mark naming the bot's whole set (Failing over any, else Paused), and, under that
@@ -45,6 +57,12 @@ import { cn } from "@/lib/utils"
  * above the sections whose bot said why it has none, or alone where there are none. A bot
  * whose host has not answered with its jobs — still loading, refused, plugin-less — wears no count
  * beside its name: nobody has said how many there are, and an empty answer really does say zero.
+ *
+ * The agenda view (`RoutineAgenda`) lays the same jobs out by day instead of by bot: today first, the
+ * next thirty days after it, then the past thirty newest first, with a row per routine per day it
+ * runs. A row opens the routine's own screen, and a paused routine is left out — it does not run.
+ * The chosen view is this component's own state, like the pills: the screen remembers nothing across
+ * visits.
  *
  * A heading folds, and the fold is this device's alone (`routine-folds.ts`): the bot's section starts
  * open, a press writes only that record, and the heading keeps its name, count and mark while closed.
@@ -64,6 +82,12 @@ export function RoutinesScreen() {
   // Which state the reader asked the screen for. The screen remembers nothing across visits: this is
   // the component's own state, and every bot's section reads it.
   const [filter, setFilter] = useState<RoutineFilter>("all")
+  // Which of the screen's two drawings the reader asked for. Like the pills, it is this component's
+  // own state: the screen remembers nothing across visits.
+  const [view, setView] = useState<"list" | "agenda">("list")
+  // Whether the view menu is open. The radio row the reader picks is the answer, so the pick closes
+  // the menu itself rather than leaving it standing over the drawing it just changed.
+  const [viewOpen, setViewOpen] = useState(false)
   // Which headings this reader has folded, as this device's own record. Subscribed, so a press
   // re-draws the one screen; no bot's entry means open.
   const folds = useRoutineFolds()
@@ -186,28 +210,61 @@ export function RoutinesScreen() {
         title="Routines"
         actions={
           <>
-            {/* One New for the whole screen, offered only where there is a bot to ask about: with
-                none, there is no question to ask and the screen already says there is nothing. */}
-            {bots.length > 0 && (
-              <Button
-                variant="outline"
-                size="icon-lg"
-                className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
-                onClick={() => setAsking(true)}
-                aria-label="New routine"
+            {/* The screen's own actions, behind one three-dot as every other bar keeps them. New is
+                offered only where there is a bot to ask about: with none, there is no question to ask
+                and the screen already says there is nothing. */}
+            <HeaderMenu label="Routine actions">
+              {bots.length > 0 && (
+                <DropdownMenuItem onClick={() => setAsking(true)}>
+                  <PlusIcon />
+                  New routine
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onClick={() => void askAll(bots)}>
+                <RefreshCwIcon />
+                Refresh
+              </DropdownMenuItem>
+            </HeaderMenu>
+            {/* The other bar control: which of the screen's two drawings is drawn. Its trigger is the
+                drawing that is on, swapped with the app's own icon-swap transition rather than a
+                second label beside the title. */}
+            <DropdownMenu open={viewOpen} onOpenChange={setViewOpen}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon-lg"
+                    className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
+                    aria-label={view === "list" ? "View: list" : "View: agenda"}
+                  />
+                }
               >
-                <PlusIcon />
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="icon-lg"
-              className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
-              onClick={() => void askAll(bots)}
-              aria-label="Refresh"
-            >
-              <RefreshCwIcon />
-            </Button>
+                <span aria-hidden className="t-icon-swap" data-state={view === "list" ? "a" : "b"}>
+                  <ListIcon className="t-icon" data-icon="a" />
+                  <CalendarDaysIcon className="t-icon" data-icon="b" />
+                </span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-44">
+                <DropdownMenuRadioGroup
+                  value={view}
+                  onValueChange={(value) => {
+                    setView(value === "agenda" ? "agenda" : "list")
+                    // A radio row in a menu of views is the answer itself: the menu closes behind it
+                    // rather than asking the reader to dismiss a question they have answered.
+                    setViewOpen(false)
+                  }}
+                >
+                  <DropdownMenuRadioItem value="list">
+                    <ListIcon />
+                    List
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="agenda">
+                    <CalendarDaysIcon />
+                    Agenda
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         }
         below={
@@ -227,55 +284,73 @@ export function RoutinesScreen() {
           "flex flex-col gap-6 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
         )}
       >
-        {saysEmpty && (
-          // No bot holds a job the pill keeps: the screen says the pill's own sentence once, above
-          // the sections that say why their bot has none, or alone where no section stands. It is
-          // announced as it appears, since it can land long after the screen opened.
-          <p role="status" aria-live="polite" className="px-1 py-2 text-sm text-muted-foreground">
-            {emptyRoutines(filter)}
-          </p>
+        {view === "agenda" ? (
+          // The same jobs, laid out by day: each bot's kept set handed over with the name the screen
+          // calls it, so a row can say whose routine it is without the section headings.
+          <RoutineAgenda
+            bots={drawn.map(({ bot, shown }) => ({
+              profile: bot,
+              label: labelOf(labels, bot),
+              jobs: shown,
+            }))}
+          />
+        ) : (
+          <>
+            {saysEmpty && (
+              // No bot holds a job the pill keeps: the screen says the pill's own sentence once, above
+              // the sections that say why their bot has none, or alone where no section stands. It is
+              // announced as it appears, since it can land long after the screen opened.
+              <p
+                role="status"
+                aria-live="polite"
+                className="px-1 py-2 text-sm text-muted-foreground"
+              >
+                {emptyRoutines(filter)}
+              </p>
+            )}
+            {drawn.map(({ bot, read, shown, count, mark, name }) => {
+              const label = labelOf(labels, bot)
+              return (
+                <Collapsible
+                  key={bot.id}
+                  // An address's bot is open for this visit whatever the record says; every other
+                  // heading is the record's, and so is this one after the reader's press.
+                  open={bot.id === opened || !folded(folds, bot.id)}
+                  onOpenChange={(open) => {
+                    // The press is the reader's own answer, so the visit's claim on this heading ends
+                    // here, and the answer is written as any other press is.
+                    setOpened((named) => (named === bot.id ? undefined : named))
+                    setFold(bot.id, !open)
+                  }}
+                  render={<section className="flex flex-col gap-1" aria-label={label} />}
+                >
+                  <GroupHeading
+                    label={label}
+                    name={name}
+                    // Only a host that answered with its jobs has said how many there are: a bot still
+                    // loading, refused or plugin-less keeps its heading and its own sentence, no count.
+                    count={count}
+                    mark={
+                      mark && (
+                        <span className={cn("font-medium", toneText(mark.tone))}>{mark.word}</span>
+                      )
+                    }
+                    fold
+                  />
+                  <CollapsibleContent>
+                    <RoutineSection
+                      profile={bot}
+                      read={read}
+                      jobs={shown}
+                      published={published?.get(bot.id) ?? []}
+                      onChanged={() => void askRoutine(bot)}
+                    />
+                  </CollapsibleContent>
+                </Collapsible>
+              )
+            })}
+          </>
         )}
-        {drawn.map(({ bot, read, shown, count, mark, name }) => {
-          const label = labelOf(labels, bot)
-          return (
-            <Collapsible
-              key={bot.id}
-              // An address's bot is open for this visit whatever the record says; every other
-              // heading is the record's, and so is this one after the reader's press.
-              open={bot.id === opened || !folded(folds, bot.id)}
-              onOpenChange={(open) => {
-                // The press is the reader's own answer, so the visit's claim on this heading ends
-                // here, and the answer is written as any other press is.
-                setOpened((named) => (named === bot.id ? undefined : named))
-                setFold(bot.id, !open)
-              }}
-              render={<section className="flex flex-col gap-1" aria-label={label} />}
-            >
-              <GroupHeading
-                label={label}
-                name={name}
-                // Only a host that answered with its jobs has said how many there are: a bot still
-                // loading, refused or plugin-less keeps its heading and its own sentence, no count.
-                count={count}
-                mark={
-                  mark && (
-                    <span className={cn("font-medium", toneText(mark.tone))}>{mark.word}</span>
-                  )
-                }
-                fold
-              />
-              <CollapsibleContent>
-                <RoutineSection
-                  profile={bot}
-                  read={read}
-                  jobs={shown}
-                  published={published?.get(bot.id) ?? []}
-                  onChanged={() => void askRoutine(bot)}
-                />
-              </CollapsibleContent>
-            </Collapsible>
-          )
-        })}
       </div>
 
       {/* The question the bar's New opens, over this device's enabled bots; a pick goes to that

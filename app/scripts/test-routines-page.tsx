@@ -1,6 +1,7 @@
 /**
  * Routines are one screen for every bot, at `/routines`: it draws each enabled bot's jobs and their
- * runs in bot-name order, under one bar with one Refresh for them all (G2, G3, G6). A bot's own
+ * runs in bot-name order, under one bar whose `…` menu holds one Refresh for them all (G2, G3, G6),
+ * and the menu beside it switches the same jobs to an agenda of the days they run on. A bot's own
  * address, `/b/<bot>/routines`, is a doorway onto that screen, landing it with that bot's heading
  * open for the visit and writing none of the fold the reader left (G10).
  *
@@ -63,6 +64,8 @@ const BOT_H = botProfile("routine-h", {
   name: "Pluglessly",
   hermesProfile: "plugless",
 })
+/** A bot whose jobs are real expressions, so the agenda has days to lay out. */
+const BOT_I = botProfile("routine-i", { id: "bot-i", name: "Agendaly", hermesProfile: "agenda" })
 
 interface Host {
   jobs: unknown[]
@@ -194,6 +197,25 @@ const HOSTS: Record<string, Host> = {
     ],
     runs: {},
   },
+  // A host whose jobs are real expressions and a real anchor, so the agenda has days to draw: one
+  // daily job at nine, a half-hourly one, and a paused job the agenda must leave out.
+  "routine-i.test": {
+    jobs: [
+      {
+        id: "job-daily",
+        name: "Morning watch",
+        schedule: { kind: "cron", expr: "0 9 * * *", display: "0 9 * * *" },
+        enabled: true,
+      },
+      {
+        id: "job-dusk",
+        name: "Dusk watch",
+        schedule: { kind: "cron", expr: "0 21 * * *", display: "0 21 * * *" },
+        enabled: false,
+      },
+    ],
+    runs: {},
+  },
 }
 
 async function seed({
@@ -298,6 +320,47 @@ function VisitState() {
 const jobNames = () => findAll("h3").map((one) => wordsOf(one))
 /** One filter pill, by the word it carries. */
 const pill = (label: string) => findAll("button").find((one) => wordsOf(one) === label) ?? null
+
+/** A row of a menu the bar opened, by the words it carries: a plain item or a view's radio item. */
+const menuRow = (words: string) =>
+  findAll('[role="menuitem"], [role="menuitemradio"]').find((one) => wordsOf(one) === words) ?? null
+
+/** The bar's `…` menu, open: the screen's New and Refresh are kept there for every bot at once. */
+async function openActions() {
+  await until(async () => Boolean(find('[aria-label="Routine actions"]')), "the bar's actions menu")
+  await click(find('[aria-label="Routine actions"]'))
+  await until(async () => Boolean(menuRow("Refresh")), "the menu's actions")
+}
+
+/** Press one of the bar's actions, from the menu it is kept in. */
+async function chooseAction(words: string) {
+  await openActions()
+  const row = menuRow(words)
+  assert.ok(row, `the menu offers ${words}`)
+  await click(row)
+  await settle()
+}
+
+/** The bar's view menu, whose trigger wears the drawing that is on. */
+const viewMenu = () => find('[aria-label="View: list"], [aria-label="View: agenda"]')
+
+/** Switch the screen to one of its two drawings, from the menu beside the actions. */
+async function chooseView(words: "List" | "Agenda") {
+  // The menu that chose the last view finishes closing before this one opens: a trigger pressed
+  // while its popup is still on screen is a press the menu swallows.
+  await settle()
+  await until(async () => Boolean(viewMenu()), "the bar's view menu")
+  const trigger = viewMenu()
+  await act(async () => {
+    trigger?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }))
+    trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+  })
+  await settle()
+  await until(async () => Boolean(menuRow(words)), `the menu's ${words} row`)
+  await click(menuRow(words))
+  await until(async () => !menuRow(words), "the menu to close behind the pick")
+  await settle()
+}
 
 /** The bots the one screen draws a section for, by each section's own name. */
 const sectionLabels = () =>
@@ -472,22 +535,33 @@ test("a run with no row of its own still says what happened under the bars", asy
   })
 })
 
-test("the bar's Refresh is a frosted circle of the bar's own size", async () => {
+test("the bar's actions are one frosted circle of the bar's own size, holding New and Refresh", async () => {
   await seed()
   await mount(oneScreen(), async () => {
-    await until(async () => Boolean(find('[aria-label="Refresh"]')), "the screen's Refresh")
-    const refresh = find('[aria-label="Refresh"]')
+    await until(
+      async () => Boolean(find('[aria-label="Routine actions"]')),
+      "the bar's actions menu",
+    )
+    const trigger = find('[aria-label="Routine actions"]')
     assert.ok(
-      (refresh?.className ?? "").includes("size-11"),
+      (trigger?.className ?? "").includes("size-11"),
       "a full 44px target, like every control on the bar",
     )
     assert.ok(
-      (refresh?.className ?? "").includes("bg-background/80"),
+      (trigger?.className ?? "").includes("bg-background/80"),
       "and frosted, so a list scrolling under it does not read through the control",
     )
     assert.ok(
-      (refresh?.className ?? "").includes("border"),
+      (trigger?.className ?? "").includes("border"),
       "with the outline the bar's circles wear",
+    )
+    await openActions()
+    assert.ok(menuRow("New routine"), "the screen's New, in the menu")
+    assert.ok(menuRow("Refresh"), "and its Refresh beside it")
+    assert.equal(
+      findAll('header button[aria-label="Refresh"], header button[aria-label="New routine"]').length,
+      0,
+      "neither standing on the bar itself",
     )
   })
 })
@@ -532,9 +606,9 @@ test("New asks which bot, then opens the create form of the bot picked", async (
   await seed({ active: BOT_A.id })
   await mount(oneScreen(), async () => {
     await until(async () => jobNames().length === 2, "both bots' routines")
-    const newRoutine = () => find('button[aria-label="New routine"]')
-    assert.ok(newRoutine(), "the bar's one New action")
-    await click(newRoutine())
+    await openActions()
+    assert.ok(menuRow("New routine"), "the bar's one New action, in its menu")
+    await click(menuRow("New routine"))
     const chooser = () => find("[data-bot-chooser]")
     await until(async () => Boolean(chooser()), "the bots a routine can belong to")
     assert.equal(path(), "/routines", "and asking goes nowhere while the reader answers it")
@@ -561,13 +635,81 @@ test("New asks which bot, then opens the create form of the bot picked", async (
   })
 })
 
+test("the view menu switches the list to an agenda, today first, and leaves a paused routine out", async () => {
+  await seed({ bots: [BOT_I] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 2, "the bot's routines")
+    assert.ok(find('section[aria-label="Agendaly"]'), "the list draws the bot's own section")
+    await chooseView("Agenda")
+    await until(async () => Boolean(findText("h3", "Today")), "today's heading")
+    assert.deepEqual(
+      sectionLabels(),
+      ["Next 30 days", "Past 30 days"],
+      "the agenda's two horizons, the next one first",
+    )
+    assert.ok(findText("h3", "Tomorrow"), "tomorrow stands under today")
+    // A daily job runs on every one of the sixty-one days the agenda draws: thirty ahead with today,
+    // then thirty behind, newest first.
+    const runs = findAll("button").filter((one) => wordsOf(one).includes("Morning watch"))
+    assert.equal(runs.length, 61, "one row a day, across both horizons")
+    const future = find('section[aria-label="Next 30 days"]')
+    const gone = find('section[aria-label="Past 30 days"]')
+    assert.ok(
+      (future?.textContent ?? "").indexOf("Today") < (future?.textContent ?? "").indexOf("Tomorrow"),
+      "the next horizon counts up from today",
+    )
+    assert.ok(
+      Number(gone?.compareDocumentPosition(future) ?? 0) & Node.DOCUMENT_POSITION_PRECEDING,
+      "the past stands under the next",
+    )
+    assert.ok(!text().includes("Dusk watch"), "a paused routine is not on the calendar")
+    assert.ok(
+      (runs[0].textContent ?? "").includes("Agendaly"),
+      "a row says whose routine it is",
+    )
+    await chooseView("List")
+    await until(async () => Boolean(find('section[aria-label="Agendaly"]')), "the list again")
+  })
+})
+
+test("an agenda row opens the routine's own screen", async () => {
+  await seed({ bots: [BOT_I] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 2, "the bot's routines")
+    await chooseView("Agenda")
+    await until(async () => Boolean(findText("h3", "Today")), "today's heading")
+    const row = findAll("button").find((one) => wordsOf(one).includes("Morning watch"))
+    assert.ok(row, "a run of the bot's routine")
+    await click(row)
+    await until(
+      async () => path() === `/b/${BOT_I.id}/routines/job-daily`,
+      "the routine's own address",
+    )
+    assert.ok(find("[data-routine]"), "drawn there")
+  })
+})
+
+test("an agenda with nothing to draw says so once, where every routine it was handed is paused", async () => {
+  await seed({ bots: [BOT_I] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 2, "the bot's routines")
+    await click(pill("Paused"))
+    await until(async () => jobNames().length === 1, "the paused routine alone")
+    await chooseView("Agenda")
+    await until(
+      async () => text().includes("No routine runs in the last or next 30 days."),
+      "the agenda's own sentence",
+    )
+  })
+})
 test("the bar offers New only where this device holds a bot", async () => {
   await seed({ bots: [] })
   await mount(oneScreen(), async () => {
     await until(async () => text().includes("No routines yet."), "the screen's own sentence")
-    assert.ok(missing('[aria-label="New routine"]'), "no bot to ask about means no question to ask")
+    await openActions()
+    assert.ok(!menuRow("New routine"), "no bot to ask about means no question to ask")
     assert.ok(
-      find('[aria-label="Refresh"]'),
+      menuRow("Refresh"),
       "while Refresh, which reads none of them, still stands",
     )
   })
@@ -712,7 +854,7 @@ test("the one screen draws every enabled bot's routines, in bot-name order, with
         assert.ok(asked(bot) > 0, `every enabled bot's host was read: ${bot.name}`)
 
       const before = new Map(reads)
-      await click(find('[aria-label="Refresh"]'))
+      await chooseAction("Refresh")
       await until(
         async () => bots.every((bot) => asked(bot) > (before.get(new URL(bot.baseUrl).host) ?? 0)),
         "every bot's host asked again by the one Refresh",
@@ -1218,7 +1360,7 @@ test("a refused bot, a plugin-less bot and an empty bot each say so in their own
     const before = asked.get(healthyHost) ?? 0
     HOSTS["routine-a.test"].refuses = 500
     try {
-      await click(find('[aria-label="Refresh"]'))
+      await chooseAction("Refresh")
       await until(
         async () => (asked.get(healthyHost) ?? 0) > before,
         "the healthy bot's host asked again",
@@ -1254,7 +1396,7 @@ test("a refresh that fails over jobs already landed keeps the cards and says the
   await mount(oneScreen(), async () => {
     await until(async () => Boolean(findText("h3", "Morning watch")), "the landed card")
     refuses = true
-    await click(find('[aria-label="Refresh"]'))
+    await chooseAction("Refresh")
     await until(
       async () => text().includes("Couldn't read this bot just now. Showing what it last said."),
       "the failed refresh's quiet line",
@@ -1341,7 +1483,7 @@ test("a bot whose refresh failed keeps its section under a pill that matches non
   await mount(oneScreen(), async () => {
     await until(async () => Boolean(findText("h3", "Morning watch")), "the landed card")
     refuses = true
-    await click(find('[aria-label="Refresh"]'))
+    await chooseAction("Refresh")
     await until(
       async () => text().includes("Couldn't read this bot just now."),
       "the failed refresh",
