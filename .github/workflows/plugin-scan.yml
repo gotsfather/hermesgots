@@ -65,5 +65,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Install what the scanner's import chain reaches
+        # The scanner forwards into `hermes_cli`, whose import chain reaches `hermes_yaml` and so
+        # `ruamel.yaml`. Hermes ships that in its own environment; a bare runner has it only if it is
+        # named here, and without it the scan dies before any rule runs.
+        run: python3 -m pip install --quiet "ruamel.yaml"
       - name: Scan the plugin
         run: python3 .github/scripts/scan-plugin.py .hermes plugin
