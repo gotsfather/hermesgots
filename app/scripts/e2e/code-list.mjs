@@ -3,10 +3,10 @@
 // 0202), and no control on the bar to change the order (ADR 0190) — the project chips in the bar's
 // pill slot reading as their names' words at 44px, a search that stands in the foot below a laptop's
 // width and runs the same rows flat, and the round `+` that starts a session. Then the unread dot —
-// the geometry no DOM without layout can prove: at the row's end, in the time's place, absent until
-// this device has read the row, written by the thread rendering when it is opened, and back when
-// activity lands while the list sits open. The whole of it then runs again at a phone's width in the
-// dark and at a tablet's in the light.
+// the geometry no DOM without layout can prove: at the row's end under its time, the time wearing the
+// dot's colour while it stands, absent until this device has read the row, written by the thread
+// rendering when it is opened, and back when activity lands while the list sits open. The whole of it
+// then runs again at a phone's width in the dark and at a tablet's in the light.
 import { app, assert, flow, pass } from "./lib.mjs"
 
 const PROJECT = "p_1a2b3c4d"
@@ -132,25 +132,27 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
   await until(async () => (await dotsIn(target)) === 1, 10_000, "the dot once activity lands past the mark")
   const dotBox = await target.locator("[data-unread]").boundingBox()
   const rowBox = await target.locator("a").first().boundingBox()
-  assert.ok(dotBox && rowBox, "both boxes measured")
+  const timeBox = await target.locator('[data-slot="row-when"]').first().boundingBox()
+  assert.ok(dotBox && rowBox && timeBox, "every box measured")
   assert.ok(
     dotBox.x + dotBox.width > rowBox.x + rowBox.width - 24,
     "the dot stands at the row's end",
   )
-  assert.equal(
-    await target.locator('[data-slot="row-when"]').count(),
-    0,
-    "and the time gives way to it",
+  assert.ok(dotBox.y >= timeBox.y + timeBox.height - 1, "and under the time, which is still drawn")
+  assert.ok(
+    Math.abs(dotBox.x + dotBox.width - (timeBox.x + timeBox.width)) <= 1,
+    "sharing the time's right edge",
   )
+  // The time wears the dot's own blue while the dot stands, so the two read as one mark.
+  const dotColor = await target.locator("[data-unread]").evaluate((one) => getComputedStyle(one).backgroundColor)
+  const timeColor = await target.locator('[data-slot="row-when"]').first().evaluate((one) => getComputedStyle(one).color)
+  assert.equal(timeColor, dotColor, "the time is the dot's colour")
   await target.locator("a").first().click()
   await page.waitForURL("**/c/cl-idle2", { timeout: 10_000 })
   await until(async () => (await dotsIn(target)) === 0, 5_000, "the dot to clear once the thread renders")
-  assert.equal(
-    await target.locator('[data-slot="row-when"]').count(),
-    1,
-    "and the time to come back with the row read",
-  )
-  pass("the dot stands at the row's end in place of the time, needs a mark to be against, clears when read and returns with new activity")
+  const readColor = await target.locator('[data-slot="row-when"]').first().evaluate((one) => getComputedStyle(one).color)
+  assert.notEqual(readColor, dotColor, "and the time back to the grey a plain row wears")
+  pass("the dot stands at the row's end under its time, the time wearing the dot's colour while it stands, cleared by reading and back with new activity")
 
   await page.reload()
   await until(async () => (await rows(page).count()) === 4, 20_000, "the list after a reload")

@@ -186,10 +186,9 @@ test("a dot needs a read mark to measure against, and a read mark clears it", as
     readPoint: Date.now(),
     body: async () => {
       assert.ok(missing("[data-unread]"), "read: the dot is gone")
-      assert.ok(
-        document.querySelector('[data-slot="row-when"]'),
-        "and the time is back in the slot the dot took",
-      )
+      const time = document.querySelector('[data-slot="row-when"]')
+      assert.ok(time, "and the time stands at the row's end")
+      assert.ok(time.classList.contains("text-muted-foreground"), "in the muted grey a time wears")
     },
   })
   await drawRow(conversation("older", { updatedAt: Date.now() }), {
@@ -200,7 +199,9 @@ test("a dot needs a read mark to measure against, and a read mark clears it", as
       const end = document.querySelector('[data-slot="row-unread"]')
       assert.ok(end, "the dot stands in the row's end slot")
       assert.ok(end.contains(drawn), "the dot is that slot's own")
-      assert.ok(missing('[data-slot="row-when"]'), "and the time gives way to it")
+      const time = document.querySelector('[data-slot="row-when"]')
+      assert.ok(time, "and the time still says how long ago")
+      assert.ok(time.classList.contains("text-info"), "wearing the dot's own blue")
       assert.ok([...(drawn as HTMLElement).classList].includes("bg-info"), "the dot is the blue one")
       assert.match(document.body.textContent ?? "", /New activity/, "the dot is said in words too")
     },

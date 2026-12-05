@@ -342,19 +342,6 @@ export function ItemRow({
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
           {badge}
-          {/* One slot at the row's end, holding whichever the row has to say there: the time, or the
-              dot that stands in its place while there is news (WhatsApp's own rule). */}
-          {unread ? (
-            <span data-slot="row-unread" className="flex shrink-0 items-center self-center">
-              <UnreadNews />
-            </span>
-          ) : (
-            when && (
-              <span data-slot="row-when" className="shrink-0 text-xs text-muted-foreground">
-                {when}
-              </span>
-            )
-          )}
         </span>
         {line && (
           <span
@@ -369,6 +356,26 @@ export function ItemRow({
         )}
         {children}
       </span>
+      {/* The row's end, in two parts: how long since it was last busy, and under it the dot that says
+          something landed since this device read it — the time wearing the dot's own blue while it
+          stands, so the two read as one mark rather than two. */}
+      {(when || unread) && (
+        <span data-slot="row-end" className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
+          {when && (
+            <span
+              data-slot="row-when"
+              className={cn("text-xs", unread ? "text-info" : "text-muted-foreground")}
+            >
+              {when}
+            </span>
+          )}
+          {unread && (
+            <span data-slot="row-unread" className="flex items-center">
+              <UnreadNews />
+            </span>
+          )}
+        </span>
+      )}
     </>
   )
   if (link)

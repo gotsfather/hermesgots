@@ -100,14 +100,18 @@ test(
         document.querySelector('[data-slot="row-unread"] [data-unread]'),
         "the dot stands in the row's end slot",
       )
-      assert.ok(missing('[data-slot="row-when"]'), "and the time is not drawn beside it")
+      const time = document.querySelector('[data-slot="row-when"]')
+      assert.ok(time, "and the time still says how long ago")
+      assert.ok(time.classList.contains("text-info"), "wearing the dot's own blue")
     })
 
     markRead("r_1", MOVED)
     await mount(screen("/research"), async () => {
       await until(async () => Boolean(row()), "the row")
       assert.ok(missing("[data-unread]"), "read: no dot")
-      assert.ok(document.querySelector('[data-slot="row-when"]'), "and the time is back")
+      const time = document.querySelector('[data-slot="row-when"]')
+      assert.ok(time, "and the time stands at the row's end")
+      assert.ok(time.classList.contains("text-muted-foreground"), "in the muted grey")
     })
   },
 )
@@ -124,14 +128,18 @@ test(
         document.querySelector('[data-slot="row-unread"] [data-unread]'),
         "the dot stands in the row's end slot",
       )
-      assert.ok(missing('[data-slot="row-when"]'), "and the time is not drawn beside it")
+      const time = document.querySelector('[data-slot="row-when"]')
+      assert.ok(time, "and the time still says how long ago")
+      assert.ok(time.classList.contains("text-info"), "wearing the dot's own blue")
     })
 
     markRead("m_1", MOVED)
     await mount(screen("/meetings"), async () => {
       await until(async () => Boolean(row()), "the row")
       assert.ok(missing("[data-unread]"), "read: no dot")
-      assert.ok(document.querySelector('[data-slot="row-when"]'), "and the time is back")
+      const time = document.querySelector('[data-slot="row-when"]')
+      assert.ok(time, "and the time stands at the row's end")
+      assert.ok(time.classList.contains("text-muted-foreground"), "in the muted grey")
     })
   },
 )
