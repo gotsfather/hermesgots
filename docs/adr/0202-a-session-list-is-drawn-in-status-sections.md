@@ -68,5 +68,5 @@ the rest of the app already says.**
   band drew none, so the names they asked for had no region to answer them. They now name **Waiting
   for input** and **Running**, and `code-list` proves the order, the empty section left out, the
   search running flat and the closed section's fold.
-- **The audit's rows for those flows name the words the app says**, and `AGENTS.md`'s line for
+- **The audit's rows for those flows name the words the app says**, and `docs/agents/app-layout.md`'s line for
   `code.tsx` says sections rather than a band.

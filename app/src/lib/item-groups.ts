@@ -89,7 +89,7 @@ export type SessionSectionKey = keyof typeof SECTION_LABELS
 /**
  * Code's list: the four sections an open session can be drawn under. A resolved session is the
  * Resolved pill's and a discarded one is its project's, so neither draws a section here — the pill
- * that names it is the whole list, unheaded (ADR 0200).
+ * that names it is the whole list, unheaded (ADR 0202).
  */
 export const CODE_SECTIONS: readonly SessionSectionKey[] = ["pinned", "waiting", "running", "idle"]
 

@@ -1,7 +1,7 @@
 /**
  * What each pill of the Code list keeps. A resolved session is put away: it shows only under the
  * Resolved pill, and no other pill, All included, draws it. A discarded or archived session is kept
- * by no pill at all — its project's Sessions tab is the only way back to it (ADR 0200).
+ * by no pill at all — its project's Sessions tab is the only way back to it (ADR 0202).
  */
 
 /** The pills Code wears, which are the filters that are not a project's chip. */

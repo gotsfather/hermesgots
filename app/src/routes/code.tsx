@@ -155,7 +155,7 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
     [rows, filter, query],
   )
   // A pill of open sessions draws its rows in sections, in the order a session asks to be seen in
-  // (ADR 0200): what the reader pinned, then what needs them, then what runs, then what rests. A
+  // (ADR 0202): what the reader pinned, then what needs them, then what runs, then what rests. A
   // typed search is a narrowing rather than a pill, and the Resolved pill is one list of finished
   // work rather than a claim to sort — both run flat, as filtering is the list with its headers
   // removed.
