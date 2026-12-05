@@ -16,8 +16,9 @@ Five rules decide what the page may touch:
 - A key the app writes through another route is left out of the host's own rows (``OWNED``).
 - A key whose default is ``None`` has no type in the schema, so ``NUMBERED`` names the ones that
   take a number anyway.
-- A type the page can draw is one it can write back (``WRITABLE``). A list of objects is the Models
-  page's shape, not this one's, and is left out rather than drawn as a field nothing can save.
+- A type the page can draw is one it can write back (``WRITABLE``). A list of objects is not this
+  page's shape — the fallback chain is a screen of its own — and is left out rather than drawn as a
+  field nothing can save.
 - A key value means nothing without its host's sentence — a window of 0 reads as a broken setting —
   carries that sentence (``note``), which this page takes from the host rather than writing itself.
 - Two keys are read once by the host's process rather than per call (``RESTART``), and the page says

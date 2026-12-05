@@ -61,7 +61,11 @@ export const BOT_PAGES = [
 /** The segment naming a page: the list names each one once. */
 export type BotTab = (typeof BOT_PAGES)[number]["segment"]
 
-/** The segments that named a page before the list, and the page that took each one's place. */
+/**
+ * The segments that named a page before the list, and the page that took each one's place. A segment
+ * this map doesn't name — `chat` and `models` among them — is no page at all, and its address is the
+ * bot's own list.
+ */
 const OLD_TABS: Record<string, BotTab> = {
   dictation: "speech-to-text",
   // The page General held before its rows moved onto the bot's own page.

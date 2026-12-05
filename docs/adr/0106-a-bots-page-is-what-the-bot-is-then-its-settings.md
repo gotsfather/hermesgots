@@ -28,6 +28,11 @@ MCP, Skills — each still a row with an icon and a line saying what it holds, e
 address and its own history entry. One card rather than a card a page: the pages are the same kind of
 thing, and a reader scanning for "where is the speech model" is scanning one list, not six sections.
 
+**Amended 2026-12-05**: the Models page is gone. Its one row wrote the model the app's own field held,
+and General's Model row — the host's main model — is where a model is chosen, so the card holds
+General, LLM Providers, Coding, Speech-to-text, MCP, Skills, Delegation and Notifications. A segment
+naming no page, `models` and the `chat` it was renamed from among them, lands on the bot's own list.
+
 **Two captions, and the rule behind them is ADR 0063's.** A caption names what a group of rows is
 _about_, and here the two groups differ in exactly that: one is the bot, the other is the settings
 behind it. This is the third page to carry captions and the first where the split is between subjects
