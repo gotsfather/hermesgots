@@ -524,6 +524,23 @@ test("a bot's tile starts a new chat, and says why it could not", async () => {
 })
 
 /**
+ * A tile is plain at rest (ADR 0207): its face and its name are the whole of what it is, and a
+ * background under every one of them read as a band of cards lying over the list. It takes one on
+ * hover, under a mouse, and on focus, from a keyboard, so the tile a press lands on is the one the
+ * eye can see. The small card keeps its background, since there it is what marks a choice.
+ */
+test("a bot's tile is plain until it is pointed at", async () => {
+  await seed(device())
+  await mount(screen(), async () => {
+    await until(async () => strip().length === 2, "the bots over the list")
+    const classes = tileOf(alpha.id)?.getAttribute("class") ?? ""
+    assert.doesNotMatch(classes, /\bbg-card\b/, "no card under a tile at rest")
+    assert.match(classes, /\bhover:bg-muted\b/, "a background under the mouse")
+    assert.match(classes, /\bfocus-visible:bg-muted\b/, "and under the keyboard's focus")
+  })
+})
+
+/**
  * The chats and rooms the list draws stand under a heading that names them (G2): one word over the
  * rows, and none while a pill keeps nothing — a heading over an empty list names nothing.
  */
