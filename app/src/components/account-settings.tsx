@@ -9,6 +9,7 @@ import {
 } from "lucide-react"
 
 import { Refusal } from "@/components/banner"
+import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { useCopiedCode } from "@/components/copied-code"
 import {
   AlertDialog,
@@ -27,6 +28,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { SignInButtons } from "@/components/sign-in-buttons"
 import { formatRelative } from "@/lib/format"
+import { forgetOrphans } from "@/lib/account"
 import {
   addPasskey,
   canAddPasskey,
@@ -65,6 +67,9 @@ export function AccountSettings() {
   const [pending, setPending] = useState<PendingSetup>()
   const [rotation, setRotation] = useState<{ code: string; confirm: () => Promise<void> }>()
   const [asking, setAsking] = useState(false)
+  /** The question about documents an address left behind, and whether they have been forgotten. */
+  const [forgetting, setForgetting] = useState(false)
+  const [forgotten, setForgotten] = useState(false)
   const refusal = useRefusal("account")
 
   const { account } = sync
@@ -180,11 +185,50 @@ export function AccountSettings() {
                 </div>
               </div>
             )}
+
+            {account.orphanedAt && !forgotten && (
+              // An address can settle on one sign-in and leave another of the person's behind, whose
+              // documents are sealed with a key nothing here ever held (ADR 0209). Forgetting is the
+              // only thing that can be done with them, so it is said plainly and asked for once.
+              <div className="flex flex-col gap-2 rounded-2xl bg-muted p-4 ring-1 ring-foreground/10">
+                <p className="text-sm font-medium">Documents from another sign-in</p>
+                <p className="text-sm text-muted-foreground">
+                  This email is signed in two ways. Documents saved under the other sign-in{" "}
+                  {new Date(account.orphanedAt).toLocaleDateString("en", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}{" "}
+                  can't be opened here — the key that seals them never left that device. Forgetting
+                  them deletes the server's copy.
+                </p>
+                <Button
+                  variant="outline"
+                  className="self-start"
+                  disabled={busy}
+                  onClick={() => setForgetting(true)}
+                >
+                  Forget them
+                </Button>
+              </div>
+            )}
           </FieldGroup>
         )}
       </CardContent>
 
       <Refusal hold={refusal} className="mx-6 mt-4 mb-0" />
+
+      <ConfirmDestructive
+        open={forgetting}
+        title="Forget those documents?"
+        description="They are sealed with a key this account doesn't have, so nothing it can read is lost. The server's copy is deleted for good."
+        confirmLabel="Forget"
+        onOpenChange={setForgetting}
+        onConfirm={async () => {
+          await forgetOrphans()
+          setForgotten(true)
+        }}
+      />
 
       <RecoveryCodeDialog
         code={pending?.recoveryCode}

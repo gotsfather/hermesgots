@@ -18,10 +18,14 @@ import { memoryStore } from "./netlify-store.mjs"
 function setup(vaults = []) {
   const registry = memoryStore()
   const owned = new Set(vaults)
+  /** Every record the resolver made of an address settling away from an identity. */
+  const lost = []
   return {
     registry,
     ownsVault: async (id) => owned.has(id),
     owns: (id) => owned.add(id),
+    orphaned: async (owner, displaced) => void lost.push({ owner, displaced }),
+    lost,
   }
 }
 
@@ -86,6 +90,38 @@ test("two identities that both keep documents resolve to the one that claimed th
   const env = setup(["gh-1", "go-2"])
   assert.equal(await accountOf(env, github), "gh-1")
   assert.equal(await accountOf(env, google), "gh-1")
+})
+
+test("an identity the address leaves behind is recorded, so its documents can be forgotten", async () => {
+  // Both keep documents: the first claimant stands, and the other's are sealed under an id nothing
+  // will read again — the one case with no merge to make and something to tell the person (ADR 0209).
+  const env = setup(["gh-1", "go-2"])
+  assert.equal(await accountOf(env, github), "gh-1")
+  assert.equal(await accountOf(env, google), "gh-1")
+  assert.deepEqual(env.lost, [{ owner: "gh-1", displaced: "go-2" }])
+})
+
+test("an address taken back from a claim that has since gained documents records that too", async () => {
+  const env = setup()
+  assert.equal(await accountOf(env, google), "go-2")
+  // The Google sign-in turned sync on after claiming, then the older GitHub account is next seen.
+  env.owns("go-2")
+  env.owns("gh-1")
+  assert.equal(await accountOf(env, github), "gh-1")
+  assert.deepEqual(env.lost, [{ owner: "gh-1", displaced: "go-2" }])
+})
+
+test("nothing is recorded where there is nothing to open", async () => {
+  const env = setup()
+  // A claim with no documents on either side: the first sign-in is the account, nothing was left.
+  assert.equal(await accountOf(env, google), "go-2")
+  assert.equal(await accountOf(env, github), "go-2")
+  // And a sign-in with nothing in hand never displaces anyone.
+  const env2 = setup(["gh-1"])
+  assert.equal(await accountOf(env2, github), "gh-1")
+  assert.equal(await accountOf(env2, google), "gh-1")
+  assert.deepEqual(env.lost, [])
+  assert.deepEqual(env2.lost, [])
 })
 
 test("two addresses are two accounts", async () => {
