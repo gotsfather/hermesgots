@@ -98,7 +98,11 @@ export function BotCard({
       "aria-label": news ? newsName(name) : undefined,
       className: cn(
         "relative flex w-19 shrink-0 flex-col items-center gap-1 rounded-2xl bg-card px-1.5 pt-2 pb-1.5 text-card-foreground ring-1 ring-foreground/10 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-        large && "w-auto gap-1.5 px-1 pt-1 pb-1.5",
+        // A tile over a list is plain at rest: a face and a name are the whole of what it is, and a
+        // card under each of them read as a band lying over the rows (ADR 0211). It takes the muted
+        // background under the mouse and under the keyboard's focus, so the tile a press lands on is
+        // the one the eye can see.
+        large && "w-auto gap-1.5 bg-transparent px-1 pt-1 pb-1.5 focus-visible:bg-muted",
         selected && "bg-primary/10 ring-2 ring-primary hover:bg-primary/15",
         dimmed && "text-muted-foreground",
         className,
@@ -137,7 +141,15 @@ export function BotCard({
               />
             )}
             {news && (
-              <UnreadDot glow={false} className="absolute -top-0.5 -right-0.5 ring-2 ring-card" />
+              <UnreadDot
+                glow={false}
+                className={cn(
+                  "absolute -top-0.5 -right-0.5 ring-2",
+                  // The dot's halo is the surface behind it: the card where the card is one, and the
+                  // list's own background under a plain tile.
+                  large ? "ring-background" : "ring-card",
+                )}
+              />
             )}
           </span>
           <span

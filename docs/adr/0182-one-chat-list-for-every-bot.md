@@ -9,8 +9,10 @@ on the corner at all times, as Code's rows and a routine's draw them. And by
 enabled bot under the sidebar's Code row, so the Routines row this record put on a bot's Settings page
 is gone. And by
 [ADR 0205](0205-a-bots-own-chat-has-a-door-over-the-chat-list.md): a Main has a door again — a strip of
-every bot over the list's rows, each tile a link to the bot's own address, and the chats under it named
-Threads.**
+every bot over the list's rows, and the chats under it named Threads. And by
+[ADR 0211](0211-a-bots-door-opens-only-the-hosts-chat.md): the strip's pills narrow it as they narrow the rows,
+a tile is plain at rest rather than a card, and a door that can open the host's chat and nothing else
+says so instead of landing this list in silence.**
 
 **Supersedes the layout halves of [ADR 0161](0161-a-bot-opens-on-its-main-and-its-chats-are-one-screen-away.md)
 and [ADR 0162](0162-the-developer-switch-stands-for-the-flat-list.md).**
@@ -68,4 +70,5 @@ door without a new screen to design.
 **What this costs, said plainly.** The sidebar draws no unread news while Bots is gone — the Chat row
 carries no badge, which is the obvious follow-up. Pins made before the change can outnumber five. A
 single tail bound over the merged list leaves chats far down it without a line, as chats past the bound
-do today. And a Main has no door but its address until a later record surfaces Mains.
+do today. And a Main has no door but its address until a later record surfaces Mains — ADR 0205 gave it
+one, ADR 0211 changed what that door does.
