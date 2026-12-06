@@ -8,6 +8,10 @@ Gots is a client for one Hermes Agent server: chat with your bots from a phone, 
 Who you are to Gots. Signed out means it has ended, and only a fresh sign-in brings it back.
 _Avoid_: login, account, user, "logged out"
 
+**Account**:
+The thing Gots keeps documents, bot links and a place on the board for: one per email a provider proved, however many providers the person signed in with (ADR 0207). It is not an **Account session** — a device signs in again to the same account as often as it likes, and a Google sign-in reaches an account first made with GitHub.
+_Avoid_: user, profile
+
 **Pick row**:
 One row of a list a pop-up offers — a model, a bot, a mode, a Prompt, a skill to run, a pull request, a setting's value. It is a control, not a list row: 44px at its shortest, one mark, a name, at most one muted line, and the one state its mode promises.
 _Avoid_: option row, list item, choice row
@@ -21,7 +25,7 @@ The row a list's keyboard is on, which is not the row that is chosen. The `/` me
 _Avoid_: selection, highlight, focus
 
 **Section**:
-One titled band of a list, drawn in a fixed order with its count and left out when it holds nothing: a session list's Pinned, Waiting for input, Running, Idle and, in a project's Sessions tab, Closed.
+One titled band of a list, drawn in a fixed order with its count and left out when it holds nothing: a session list's Pinned, Waiting for input, Ready, Running, Idle and, in a project's Sessions tab, Closed.
 _Avoid_: group, band, bucket, heading
 
 **Identity**:

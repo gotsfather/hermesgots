@@ -569,9 +569,20 @@ export async function signIn(context, { vault = "exists" } = {}) {
     if (url.searchParams.get("route") !== "join") return route.fulfill({ json: { joined: false } })
     joins.push(route.request().method())
     return route.fulfill({
-      json: { joined: true, login: "tester", totals: { today: 0, week: 0, month: 0 } },
+      json: {
+        joined: true,
+        login: "tester",
+        via: "github",
+        totals: { today: 0, week: 0, month: 0 },
+      },
     })
   })
+
+  // The account a sign-in belongs to: the harness's one identity is its own account, and the app
+  // keys its sealed documents by that id (`netlify/lib/accounts.ts`).
+  await context.route("**/.netlify/functions/account?**", (route) =>
+    route.fulfill({ json: { owner: accountUser.id } }),
+  )
 
   // Identity's settings say which sign-in providers are on; without GitHub the app is unavailable.
   await context.route("**/.netlify/identity/**", (route) =>

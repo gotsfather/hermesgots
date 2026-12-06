@@ -62,6 +62,7 @@ export function SetupStep({
   cardBody,
   hold,
   action,
+  foot,
   children,
 }: {
   /** Where this step is in the flow, 1-based, as the dots announce it. */
@@ -76,6 +77,11 @@ export function SetupStep({
   /** A refusal the step holds, said above the headline rather than over its control. */
   hold?: Pick<RefusalHold, "words" | "dismiss">
   action?: { label: string; icon?: ReactNode; disabled?: boolean; onClick: () => void }
+  /**
+   * The step's own action where one button isn't the whole of it — signing in with either provider —
+   * drawn where an action stands, so a step with two choices keeps its foot and its dots.
+   */
+  foot?: ReactNode
   /** The step's own control, between the consequence card and the action. */
   children?: ReactNode
 }) {
@@ -117,8 +123,9 @@ export function SetupStep({
 
         {/* The action takes the foot of a phone's sheet, where a thumb reaches it, and the room above
             it is the pause the step asks for. On a desktop the card is sized to its words, so `mt-auto`
-            has nothing to give away. */}
-        <div className="mt-auto flex flex-col gap-3">
+            has nothing to give away. The providers' buttons are sized to their labels rather than the
+            sheet, so they are centred here rather than stretched. */}
+        <div className="mt-auto flex flex-col items-center gap-3">
           {action && (
             <Button
               size="lg"
@@ -130,6 +137,7 @@ export function SetupStep({
               {action.label}
             </Button>
           )}
+          {foot}
           <StepDots step={step} of={of} />
         </div>
       </div>

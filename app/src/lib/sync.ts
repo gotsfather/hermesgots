@@ -20,6 +20,7 @@ import {
   getDoc,
   loadAccount,
   putDoc,
+  signedOut,
   signOut as identitySignOut,
   watchAccount,
   type Account,
@@ -219,7 +220,7 @@ let remoteVault: { vault: Vault; etag?: string } | null = null
 let sessionKey: CryptoKey | undefined
 
 function userId() {
-  return state.account.status === "signed-in" ? state.account.user.id : undefined
+  return state.account.status === "signed-in" ? state.account.accountId : undefined
 }
 
 async function localKey() {
@@ -308,9 +309,9 @@ async function keep(dataKey: CryptoKey) {
 
 function passkeyUser() {
   if (state.account.status !== "signed-in") throw new Error("Sign in first.")
-  const { user } = state.account
+  const { user, accountId } = state.account
   const name = user.email ?? user.name ?? "Gots"
-  return { id: user.id, name, displayName: user.name ?? name }
+  return { id: accountId, name, displayName: user.name ?? name }
 }
 
 /** A first run held in memory until its recovery code has been copied. */
@@ -422,7 +423,7 @@ export async function signOut() {
   // launch opened go with the session they were read for.
   openedWindows.clear()
   setState({
-    account: { status: "signed-out" },
+    account: signedOut(),
     vault: "unknown",
     passkeys: false,
     error: undefined,
@@ -1381,7 +1382,7 @@ export async function startSync() {
   if (state.account.status !== "unavailable") {
     watchAccount((account) => {
       const before = userId()
-      const after = account.status === "signed-in" ? account.user.id : undefined
+      const after = account.status === "signed-in" ? account.accountId : undefined
       // Token refreshes re-announce the same user; only a change of user matters here.
       if (before !== after) void onAccount(account)
     })

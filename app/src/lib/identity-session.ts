@@ -71,3 +71,30 @@ export function storedUser(access: string | null): User | null {
 function decode(part: string) {
   return new TextDecoder().decode(fromBase64Url(part))
 }
+
+/**
+ * The account id this device resolved for an identity, and the identity it resolved it for. A
+ * sign-in names the identity; the account id names the documents, and for someone who has signed in
+ * with more than one provider those are not the same, so the answer is kept here and read before
+ * the network is asked (`netlify/lib/accounts.ts`).
+ */
+const ACCOUNT_KEY = "gots-account"
+
+export function rememberedAccount(identityId: string): string | null {
+  try {
+    const raw = localStorage.getItem(ACCOUNT_KEY)
+    if (!raw) return null
+    const held = JSON.parse(raw) as { identity?: unknown; account?: unknown }
+    return held.identity === identityId && typeof held.account === "string" ? held.account : null
+  } catch {
+    return null
+  }
+}
+
+export function rememberAccount(identityId: string, account: string) {
+  try {
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ identity: identityId, account }))
+  } catch {
+    // A private window simply resolves the account again on the next call.
+  }
+}

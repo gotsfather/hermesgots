@@ -123,37 +123,116 @@ test("a failed reply reads failed, unless something still works", () => {
   assert.equal(threadState({ failed: true, subagents: 1 }), "working")
 })
 
-test("a pull request's checks running or failed wait on the watcher, not the agent", () => {
-  assert.deepEqual(sessionGroup(session({ prs: [pr("open", "pending")] })), {
-    state: "waiting",
-    prTick: true,
-  })
-  assert.deepEqual(sessionGroup(session({ prs: [pr("open", "failure")] })), {
-    state: "waiting",
-    prTick: true,
-  })
-  assert.deepEqual(sessionGroup(session({ prs: [pr("draft", "pending")] })), {
-    state: "waiting",
-    prTick: true,
-  })
-  // Beside a run in flight or subagents still working they wait on the watcher beside the agent's
-  // work rather than instead of it: that half is the run-in-flight claim, tested below.
-})
+/**
+ * Every fact a claim is read from, and the one claim each combination makes: what runs, what is
+ * closed, and what each pull request's state and checks are worth. Written as a table so the three
+ * states that are the reader's own move — a question, an approval, failed checks — are pinned
+ * rather than implied: a fourth way of asking for the reader, or a pull request that quietly waits
+ * again, fails a row here.
+ */
+const CLAIMS = [
+  // A session nothing of the reader's has finished: the pull request alone decides.
+  ["nothing at all", {}, undefined, "idle", false],
+  [
+    "an open pull request whose checks have not started",
+    { prs: [pr("open", "pending")] },
+    undefined,
+    "idle",
+    true,
+  ],
+  [
+    "an open pull request with green checks",
+    { prs: [pr("open", "success")] },
+    undefined,
+    "ready",
+    true,
+  ],
+  [
+    "an open pull request that has no checks to run",
+    { prs: [pr("open", null)] },
+    undefined,
+    "ready",
+    true,
+  ],
+  [
+    "an open pull request with failed checks",
+    { prs: [pr("open", "failure")] },
+    undefined,
+    "waiting",
+    true,
+  ],
+  [
+    "two open pull requests, one green and one failed",
+    { prs: [pr("open", "success"), pr("open", "failure", 6)] },
+    undefined,
+    "waiting",
+    true,
+  ],
+  [
+    "a draft whose checks are running",
+    { prs: [pr("draft", "pending")] },
+    undefined,
+    "idle",
+    true,
+  ],
+  ["a draft with green checks", { prs: [pr("draft", "success")] }, undefined, "idle", true],
+  ["a draft with failed checks", { prs: [pr("draft", "failure")] }, undefined, "idle", true],
+  [
+    "a draft with failed checks beside an open green one",
+    { prs: [pr("draft", "failure"), pr("open", "success", 6)] },
+    undefined,
+    "ready",
+    true,
+  ],
+  [
+    "a merged pull request whose checks failed",
+    { prs: [pr("merged", "failure")] },
+    undefined,
+    "idle",
+    false,
+  ],
+  [
+    "an open green pull request beside a run in flight",
+    { prs: [pr("open", "success")] },
+    "running",
+    "working",
+    false,
+  ],
+  [
+    "an open failed pull request beside a run in flight",
+    { prs: [pr("open", "failure")] },
+    "running",
+    "working",
+    false,
+  ],
+  [
+    "an open failed pull request beside an approval",
+    { prs: [pr("open", "failure")] },
+    "waiting_for_approval",
+    "waiting",
+    false,
+  ],
+  [
+    "an open green pull request in a resolved session",
+    { prs: [pr("open", "success")], resolvedAt: 5 },
+    undefined,
+    "resolved",
+    false,
+  ],
+  [
+    "an open green pull request with a plan pending",
+    { prs: [pr("open", "success")], planPending: true },
+    undefined,
+    "waiting",
+    false,
+  ],
+]
 
-test("checks that have settled stop waiting — unless the pull request still does", () => {
-  assert.deepEqual(sessionGroup(session({ prs: [pr("open", "success")] })), {
-    state: "waiting",
-    prTick: true,
+for (const [name, facts, live, state, prTick] of CLAIMS)
+  test(`a session's claim: ${name}`, () => {
+    assert.deepEqual(sessionGroup(session(facts), live), { state, prTick })
   })
-  assert.deepEqual(sessionGroup(session({ prs: [pr("draft", "success")] })), {
-    state: "waiting",
-    prTick: true,
-  })
-  assert.deepEqual(sessionGroup(session({ prs: [pr("merged", "failure")] })), {
-    state: "idle",
-    prTick: false,
-  })
-})
+
 
 test("an open question outranks the pull request watching beside it", () => {
   const question = session({ prs: [pr("open", "pending")] })
@@ -236,7 +315,7 @@ test("a session with a run in flight is Running, so it never reaches Waiting for
   )
 })
 
-test("a session nothing runs for still waits in Waiting for input, or sits idle or closed", () => {
+test("a session nothing runs for still waits in Waiting for input, or sits Ready, idle or closed", () => {
   assert.equal(
     group(session(), "waiting_for_approval"),
     "waiting",
@@ -253,9 +332,14 @@ test("a session nothing runs for still waits in Waiting for input, or sits idle 
     "a plan waits with nothing running",
   )
   assert.equal(
-    group(session({ prs: [pr("open", "pending")] })),
+    group(session({ prs: [pr("open", "failure")] })),
     "waiting",
-    "checks wait on a session at rest",
+    "red checks wait on a session at rest",
+  )
+  assert.equal(
+    group(session({ prs: [pr("open", "success")] })),
+    "ready",
+    "a green pull request is the reader's, but nothing is broken",
   )
   assert.equal(group(session()), "idle", "nothing at all")
   assert.equal(group(session({ resolvedAt: 5 })), "closed", "settled and nothing running")
@@ -357,71 +441,68 @@ test("Discarded and Resolved outrank every pull request for the colour", () => {
   )
 })
 
-test("anything waiting on the human or on bad checks is yellow", () => {
-  assert.equal(rowTone(session(), { state: "waiting", prTick: false }), "warning")
-  assert.equal(
-    rowTone(session({ prs: [pr("open", "pending")] }), { state: "waiting", prTick: true }),
-    "warning",
-  )
-  assert.equal(
-    rowTone(session({ prs: [pr("draft", "failure")] }), { state: "waiting", prTick: true }),
-    "warning",
-  )
+test("a row's colour follows the section it stands in", () => {
+  /** The state and colour one session's row is drawn with: its claim, and the tone behind it. */
+  const row = (prs, live) => {
+    const facts = session({ prs })
+    const claim = sessionGroup(facts, live)
+    return { state: claim.state, tone: rowTone(facts, claim) }
+  }
+  assert.deepEqual(row(undefined, "waiting_for_approval"), {
+    state: "waiting",
+    tone: "warning",
+    // "the run is blocked on the reader"
+  })
+  assert.deepEqual(row([pr("open", "failure")]), {
+    state: "waiting",
+    tone: "warning",
+    // "the checks are red: the reader's to fix"
+  })
+  assert.deepEqual(row([pr("open", "success")]), {
+    state: "ready",
+    tone: "success",
+    // "done, and left for review and merge"
+  })
+  assert.deepEqual(row([pr("open", null)]), {
+    state: "ready",
+    tone: "success",
+    // "nothing to run, nothing wrong"
+  })
+  assert.deepEqual(row([pr("open", "pending")]), {
+    state: "idle",
+    tone: "muted",
+    // "checks in flight ask nothing of the reader"
+  })
+  assert.deepEqual(row([pr("draft", "success")]), { state: "idle", tone: "muted" }, "a draft")
+  assert.deepEqual(row([pr("draft", "failure")]), {
+    state: "idle",
+    tone: "muted",
+    // "a draft's red checks are the bot's work, not the reader's"
+  })
+  assert.deepEqual(row(undefined), { state: "idle", tone: "muted" }, "nothing at all")
+  assert.deepEqual(row([pr("merged", "failure"), pr("closed", "failure")]), {
+    state: "idle",
+    tone: "muted",
+    // "a finished pull request waits on nothing, its checks or not"
+  })
+  assert.deepEqual(row([pr("open", "success")], "running"), {
+    state: "working",
+    tone: "success",
+    // "the agent runs beside an open pull request, which stays green"
+  })
 })
 
-test("a draft pull request wears grey unless it owes an answer or its checks", () => {
+test("a wait on the reader is yellow over the grey its draft would wear", () => {
   const draft = session({ prs: [pr("draft", "success")] })
   assert.equal(
-    rowTone(draft, { state: "waiting", prTick: true }),
-    "muted",
-    "settled, awaiting review",
-  )
-  assert.equal(
-    rowTone(draft, { state: "working", prTick: false }),
-    "muted",
-    "the agent runs beside it",
-  )
-  assert.equal(
-    rowTone(draft, { state: "waiting", prTick: false }),
+    rowTone(draft, sessionGroup(draft, undefined, { waiting: true })),
     "warning",
     "an open question still wins",
   )
   assert.equal(
-    rowTone(session({ prs: [pr("draft", "pending")] }), { state: "waiting", prTick: true }),
-    "warning",
-    "checks running still win",
-  )
-})
-
-test("an open pull request needing nothing is green whatever else the session does", () => {
-  const open = session({ prs: [pr("open", "success")] })
-  assert.equal(
-    rowTone(open, { state: "waiting", prTick: true }),
-    "success",
-    "waiting for its merge",
-  )
-  assert.equal(
-    rowTone(open, { state: "working", prTick: false }),
-    "success",
-    "the agent runs beside it",
-  )
-  assert.equal(
-    rowTone(open, { state: "idle", prTick: false }),
-    "success",
-    "idle with the pull request open",
-  )
-})
-
-test("everything at rest is grey, finished pull requests included", () => {
-  assert.equal(rowTone(session(), { state: "idle", prTick: false }), "muted", "nothing happens")
-  assert.equal(rowTone(session(), { state: "working", prTick: false }), "muted", "the agent runs")
-  assert.equal(
-    rowTone(session({ prs: [pr("merged", "success"), pr("closed", "failure")] }), {
-      state: "idle",
-      prTick: false,
-    }),
+    rowTone(draft, sessionGroup(draft, "running")),
     "muted",
-    "merged and closed wait on nothing, their checks or not",
+    "the agent runs beside it",
   )
 })
 
