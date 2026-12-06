@@ -28,6 +28,8 @@ const MINTED = {
   totals: { today: 0, week: 0, month: 0 },
 }
 let standing: typeof MINTED = MINTED
+/** Whether the board is refusing the next name it is asked for. */
+let refusing = false
 /** Every name the screen asked the board to show. */
 const asked: string[] = []
 
@@ -51,6 +53,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (route === "name" && method === "POST") {
       const { login } = JSON.parse(String(init?.body ?? "{}")) as { login: string }
       asked.push(login)
+      if (refusing) return json({ error: "That name is taken." }, 409)
       standing = { ...standing, login, via: login === standing.github ? "github" : "google" }
       return json(standing)
     }
@@ -93,4 +96,29 @@ test("the name switches to the GitHub login a sign-in proved, and the row goes w
       assert.ok(findText("button", "Name on the board"), "the name row stays")
     },
   )
+})
+
+test("a board that refuses the switch says so at the row, and the name stays", async () => {
+  signIn()
+  refusing = true
+  standing = MINTED
+  await seedSettings({ onboarded: true })
+  await settle()
+  await mount(
+    <MemoryRouter initialEntries={["/settings/community"]}>
+      <CommunitySettings />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(findText("button", "Show your GitHub name instead")), "the row")
+      const before = asked.length
+      await click(findText("button", "Show your GitHub name instead"))
+      // The board's own words stand under the row that asked, not in a toast that slides away.
+      await until(() => Boolean(findText('[role="alert"]', "That name is taken.")), "the refusal")
+      assert.equal(asked.length, before + 1, "one ask")
+      // And the name it had is still the name it shows, with the row still offering the login.
+      assert.ok(findText("button", "Show your GitHub name instead"), "the row stays")
+      assert.ok(findText("button", "Name on the board"), "and so does the name row")
+    },
+  )
+  refusing = false
 })

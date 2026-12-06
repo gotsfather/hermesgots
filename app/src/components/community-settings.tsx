@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useNavigate } from "react-router"
 import { ExternalLinkIcon, TrophyIcon } from "lucide-react"
 
-import { Banner } from "@/components/banner"
+import { Banner, Refusal } from "@/components/banner"
 import { EditCard, EditForm, ValueRow } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -17,6 +17,7 @@ import {
 } from "@/lib/community"
 import { useLarge } from "@/lib/media"
 import { tell } from "@/lib/tell"
+import { useRefusal } from "@/lib/use-refusal"
 import { cn } from "@/lib/utils"
 
 /** Where the name is edited on a phone: the screen the settings page pushes. */
@@ -98,14 +99,15 @@ export function CommunitySettings() {
   // The login this account's own GitHub sign-in proved, where one has reached the board and it isn't
   // the name already shown.
   const github = joined && me.github && me.github !== me.login ? me.github : undefined
+  // A board that refuses the switch says so where the row is, not in passing: the words are the
+  // board's own ("That name is taken"), and the row is what asked.
+  const refusal = useRefusal(me?.joined ? me.login : undefined)
 
   const showGithub = async () => {
     if (!github) return
     setBusy(true)
     try {
-      setMe(await renameCommunity(github))
-    } catch (error) {
-      tell.error(error instanceof Error && error.message ? error.message : "Couldn't change that")
+      await refusal.write("Show the GitHub name", async () => setMe(await renameCommunity(github)))
     } finally {
       setBusy(false)
     }
@@ -162,13 +164,16 @@ export function CommunitySettings() {
           {renameable && github && (
             // The login GitHub itself proved for this account: tapping makes the board show it, with
             // the picture and the profile link a login carries. The name row above puts it back.
-            <ValueRow
-              title="Show your GitHub name instead"
-              purpose={`@${github} — the name, picture and link GitHub has for you`}
-              value={`@${github}`}
-              busy={busy}
-              onClick={() => void showGithub()}
-            />
+            <div className="flex flex-col gap-1">
+              <ValueRow
+                title="Show your GitHub name instead"
+                purpose={`@${github} — the name, picture and link GitHub has for you`}
+                value={`@${github}`}
+                busy={busy}
+                onClick={() => void showGithub()}
+              />
+              <Refusal hold={refusal} />
+            </div>
           )}
           {renameable && naming && large && (
             <EditCard title="Edit name" onClose={() => setNaming(false)}>
