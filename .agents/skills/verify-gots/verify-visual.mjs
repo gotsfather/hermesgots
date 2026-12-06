@@ -4,7 +4,7 @@
  * order a reviewer asks them: which flows the change touches, which states each of those flows can
  * be in, where the captures of those states are, and whether every one of them arrived.
  *
- * The harness is `pnpm e2e`; this sits above it and starts no server of its own. `pnpm visual help`
+ * The harness is `pnpm e2e`; this sits above it and starts no server of its own. `visual help`
  * lists the commands, and `.agents/skills/verify-gots/SKILL.md` is the procedure that uses them.
  */
 import { spawnSync } from "node:child_process"
@@ -13,11 +13,13 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-import { FLOWS } from "./e2e/cli.mjs"
+import { FLOWS } from "../../../app/scripts/e2e/cli.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
-const appDir = resolve(here, "..")
-const repoDir = resolve(appDir, "..")
+// The skill sits at `.agents/skills/verify-gots/`, so the app it drives is three levels up and
+// across: it works from any directory, which is why it lives here rather than in `app/scripts/`.
+const repoDir = resolve(here, "../../..")
+const appDir = resolve(repoDir, "app")
 const invokedDirectly =
   Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href
 
@@ -224,7 +226,7 @@ export function missingFlows(asked, captures) {
   return asked.filter((flow) => !captures.some((capture) => capture.flow === flow))
 }
 
-const help = `Usage: pnpm visual <command> [options]
+const help = `Usage: .agents/skills/verify-gots/visual <command> [options]   (or node this file)
 
 The visual gate before a pull request: what the diff touches, what states it owes, where the
 captures are, and whether every one of them arrived. It drives the e2e harness and starts nothing
@@ -564,7 +566,7 @@ if (invokedDirectly) {
     else if (command === "capture") code = capture(rest)
     else if (command === "check") code = check(rest[0])
     else if (command === "doctor") code = await doctor()
-    else throw new Error(`No command named ${command}; pnpm visual help`)
+    else throw new Error(`No command named ${command}; visual help`)
     process.exitCode = code
   } catch (error) {
     console.error(error.message)

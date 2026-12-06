@@ -1,6 +1,6 @@
 ---
 name: verify-gots
-description: "Use before opening a pull request: prove the change on screen. Reads the diff, names the flows it touches and the states each owes, captures every state with `pnpm visual`, looks at every capture, fixes what is wrong and captures again, and files only the final shots for the user before the pull request ships."
+description: "Use before opening a pull request: prove the change on screen. Reads the diff, names the flows it touches and the states each owes, captures every state with `.agents/skills/verify-gots/visual`, looks at every capture, fixes what is wrong and captures again, and files only the final shots for the user before the pull request ships."
 ---
 
 # Verify Gots
@@ -15,21 +15,21 @@ what its tests say; it says nothing about a clipped sheet, a label that overlaps
 spinner where content should be, or a screen that is blank in the dark. Those are found by looking
 at the change, so this skill's unit of proof is a capture somebody looked at.
 
-The mechanical half is `pnpm visual` (`app/scripts/verify-visual.mjs`). It reads the diff, names the
-flows the change reaches, says which states each flow captures and which it owes, runs the flows,
-and checks that every capture arrived and none of them is a failure shot. It starts no server of its
-own: the harness is `pnpm e2e`.
+The mechanical half is `.agents/skills/verify-gots/visual` (next to this file). It reads the diff,
+names the flows the change reaches, says which states each flow captures and which it owes, runs the
+flows, and checks that every capture arrived and none of them is a failure shot. It starts no server
+of its own: the harness is `pnpm e2e`, and the CLI works from any directory in the repo.
 
 ## The loop
 
 1. **Green first.** The change's own tests pass. A capture of a broken build proves nothing.
-2. **Name the flows.** `pnpm visual plan` — from `app/`. Its list is a candidate set; the final set
-   is yours.
+2. **Name the flows.** `.agents/skills/verify-gots/visual plan` — from the repo root. Its list is a
+   candidate set; the final set is yours.
 3. **Name the states.** For each flow, the states it already captures and the ones it owes. Decide
    per state: it can happen (capture it) or it cannot (say why).
 4. **Add what the harness cannot show.** A state with no step in the flow is added to the flow — not
    captured by hand and not skipped.
-5. **Capture.** `pnpm visual capture <flow>…`.
+5. **Capture.** `.agents/skills/verify-gots/visual capture <flow>…`.
 6. **Look at every capture** with the vision tool, one at a time. A capture not looked at is not
    evidence, however green the run was.
 7. **Fix and capture again.** Something wrong on screen is a bug in the change, not a bad
@@ -43,9 +43,8 @@ and the last look found nothing to fix.
 ## Which flows the change touches
 
 ```bash
-cd app
-pnpm visual plan                 # the merge base with origin/main
-pnpm visual plan --since <ref>   # or a commit, a tag, a branch
+.agents/skills/verify-gots/visual plan                 # the merge base with origin/main
+.agents/skills/verify-gots/visual plan --since <ref>   # or a commit, a tag, a branch
 ```
 
 It prints the changed files, then three groups:
@@ -72,7 +71,8 @@ Rules:
 
 ## Which states a flow owes
 
-`pnpm visual states <flow>…` lists, per flow, what it captures and what it owes. The checklist:
+`.agents/skills/verify-gots/visual states <flow>…` lists, per flow, what it captures and what it
+owes. The checklist:
 
 | State | What it is |
 |---|---|
@@ -118,16 +118,15 @@ capture taken by hand is a claim nobody re-runs.
 ## Capture
 
 ```bash
-cd app
-pnpm visual capture chat approval --shots "$GOTS_VERIFY_ARTIFACTS/$(git rev-parse --short HEAD)"
-pnpm visual capture chat --keep          # leave the app and mocks up for the next run
-pnpm visual capture chat --jobs 2        # parallel lanes, for several flows
+.agents/skills/verify-gots/visual capture chat approval --shots "$GOTS_VERIFY_ARTIFACTS/$(git rev-parse --short HEAD)"
+.agents/skills/verify-gots/visual capture chat --keep   # leave the app and mocks up for the next run
+.agents/skills/verify-gots/visual capture chat --jobs 2 # parallel lanes, for several flows
 ```
 
 Artifacts live **outside the repo**, in `GOTS_VERIFY_ARTIFACTS` (default `${TMPDIR:-/tmp}/gots-verify`).
 **Never commit a screenshot**, and never add one to the pull request body.
 
-`capture` prints the directory, and `pnpm visual check <dir>` reads it back:
+`capture` prints the directory, and `.agents/skills/verify-gots/visual check <dir>` reads it back:
 
 - one capture per flow, or the flow is `MISSING` — it threw before its first shot, or was never run;
 - no `*-failed.png` — the shot the harness saves when a flow throws, which proves nothing;
@@ -175,7 +174,9 @@ library_add({ path: "/abs/path/to/chat-empty.png", folder: "verify-gots-chat" })
   `chat-2.png`. A name already filed in that folder is an error, not an overwrite.
 - **The library resolves paths on the host, not in this sandbox.** A capture written under the
   sandbox's `/tmp` answers `No such file`: copy it to a path the host sees (the shared mount, e.g.
-  `$HERMES_SAFE_ROOT/.scratch/hermes/<session>/shots/`) and file that copy.
+  `$HERMES_SAFE_ROOT/.scratch/hermes/<session>/shots/`) and file that copy. `library_add` **moves**
+  the file it is given, so file a copy either way — the capture stays in the artifacts directory for
+  the re-run you may still owe.
 - **Say what each one shows** in the reply, beside its `MEDIA:` line — the state, the width, the
   theme, and anything a reviewer should know.
 - **A UI change owes the pull-request template's four**: light and dark at a phone's width and a
@@ -187,9 +188,11 @@ library_add({ path: "/abs/path/to/chat-empty.png", folder: "verify-gots-chat" })
 cd app
 pnpm install          # once per checkout
 pnpm e2e up           # the app on :15173 and every mock, left running
-pnpm visual doctor    # read-only: is this instance worth driving? Exit 0 when it is
 pnpm e2e down         # stop everything the CLI started
 ```
+
+`.agents/skills/verify-gots/visual doctor` is the read-only check, from the repo root: exit 0 when
+the instance is worth driving.
 
 | Port | Server |
 |---|---|
@@ -199,7 +202,8 @@ pnpm e2e down         # stop everything the CLI started
 | 18644 | Mock `legacy` — `MOCK_BLOCK_RUN_EVENTS=1` |
 | 18645 | Mock `no-dictation` — `MOCK_DICTATION=off` |
 
-`pnpm visual capture` starts what it needs and stops it again; `--keep` leaves it up. The ports are
+`.agents/skills/verify-gots/visual capture` starts what it needs and stops it again; `--keep` leaves
+it up. The ports are
 fixed, so **only one run may drive this checkout at a time** — never drive an instance you did not
 start. `--jobs N` is the one sanctioned concurrency: N lanes, each with its own mock ports.
 
@@ -245,7 +249,8 @@ The library's handles — `flow`, `shot`, `send`, `seed`, `until`, `settled`, `l
 
 ## Pitfalls
 
-- **A stale server reads as a regression.** `pnpm visual doctor` first, then `pnpm e2e down` before
+- **A stale server reads as a regression.** `.agents/skills/verify-gots/visual doctor` first, then
+  `pnpm e2e down` before
   the next attempt.
 - **Thread starvation.** Several browsers on one box kill Vite's module graph
   (`net::ERR_INSUFFICIENT_RESOURCES`). Prefer toggling the `dark` class and `setViewportSize` live

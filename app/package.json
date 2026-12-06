@@ -24,7 +24,6 @@
     "test:component": "node --max-old-space-size=1536 --test --test-concurrency=2 --test-force-exit --import ./scripts/component-hooks.mjs \"scripts/test-*.tsx\"",
     "mock": "node scripts/mock-hermes.mjs",
     "e2e": "node scripts/e2e/cli.mjs",
-    "visual": "node scripts/verify-visual.mjs",
     "storybook": "pnpm build:canvas-libraries && storybook dev -p 6006",
     "build-storybook": "pnpm build:canvas-libraries && storybook build"
   },

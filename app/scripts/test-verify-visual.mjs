@@ -15,7 +15,7 @@ import {
   missingFlows,
   owedStates,
   statesOf,
-} from "./verify-visual.mjs"
+} from "../../.agents/skills/verify-gots/verify-visual.mjs"
 
 test("a flow's states are the labels its own shots carry", () => {
   const source = `
