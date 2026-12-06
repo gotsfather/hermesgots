@@ -3,6 +3,9 @@
  *
  * It is the shared list body (`components/chat/chat-list.tsx`) with the app's own words: a bar that
  * names the list and leads to no bot, and the app's five pills — All, Unread, Archived, Chats, Rooms.
+ * Over the rows stands a strip of every bot as a door (`components/bot-strip.tsx`), each tile opening
+ * that bot's **Main**, which is where a reader reaches a Main from this screen at all (ADR 0182 left it
+ * with no door but its address).
  * Its foot starts both: New chat opens the New chat screen, where the bot is picked above the composer
  * and the first send makes the chat (ADR 0186), and New room asks which bot first, since this list has
  * no bot to start the room of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins
@@ -13,11 +16,12 @@
  * stands this list in its lane and this screen is the item lane asking for a chat, and the lane claims
  * a row by its record rather than by the tag a press carried (`useChatsPane`).
  */
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { MessageCircleIcon } from "lucide-react"
 import { useNavigate } from "react-router"
 
+import { BotStrip } from "@/components/bot-strip"
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
@@ -93,8 +97,12 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
-  // the app, not deleted — and the set is read live, so turning one on or off redraws the list.
-  const bots = useLiveQuery(async () => (await listEnabledProfiles()).map((bot) => bot.id), [])
+  // the app, not deleted — and the set is read live, so turning one on or off redraws the list and
+  // the strip over it.
+  const bots = useLiveQuery(async () => listEnabledProfiles(), [])
+  // The ids alone are the rows' read: one key over the whole set, so a new array on every live answer
+  // would re-run the query whose answer it already has.
+  const ids = useMemo(() => (bots ?? []).map((bot) => bot.id), [bots])
   // The runs switch, read live as the word it says rather than the row it rides: a write of any other
   // setting re-runs this read and answers the same boolean, so the list is not redrawn for it. A
   // record written before the switch carries nothing, and the default is the one home it has.
@@ -105,7 +113,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   // The app's one list draws no bot's Main (ADR 0182), and the read leaves a Main out before it spends one
   // of the tails it reads — so the rows arrive with none in them, rather than the screen sifting
   // rows the read had already paid for.
-  const answer = useBotRows(bots ?? [], filter, { dropMain: true })
+  const answer = useBotRows(ids, filter, { dropMain: true })
 
   // Nothing is drawn until every read has answered: an empty set would say "No chats yet." over a
   // device with chats in it, and the bar's switch would stand before the list it belongs to.
@@ -122,6 +130,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         listPath={CHATS_PATH}
         clock="latest"
         press={press}
+        above={<BotStrip bots={bots} mains={answer.mains} />}
         onNewChat={() => navigate(NEW_CHAT_PATH)}
         onNewRoom={() => setAsking(true)}
         routineRuns={{
