@@ -7,6 +7,14 @@
 import { app, assert, environmentNoise, flow, pass, rung } from "./lib.mjs"
 
 const errors = []
+/** The title the item lane draws: what the list opened beside itself. */
+const itemTitle = (page) =>
+  page.evaluate(
+    () =>
+      document
+        .querySelector('[data-slot="item-lane"] [data-slot="header-title"]')
+        ?.textContent?.trim() ?? "",
+  )
 // [width, sidebar collapsed, panes]
 const CASES = [
   [390, false, 1],
@@ -142,7 +150,22 @@ for (const [width, collapsed, panes] of CASES) {
         )
         await page.goto(`${app}/code`)
         await page.waitForURL(last, { timeout: 5_000 })
-        pass(`${look}: code list beside the session, reopening the last one`)
+        // New session is Code's item rather than a page of its own: the list keeps its lane and the
+        // screen that starts one stands in the item lane beside it, with no way back to a list on
+        // screen.
+        await page.getByRole("button", { name: "New session" }).click()
+        await page.waitForURL("**/code/new", { timeout: 5_000 })
+        await until(async () => (await itemTitle(page)) === "New session", 5_000, "New session")
+        const startLane = await page
+          .locator('[data-slot="list-lane"]')
+          .evaluate((element) => Math.round(element.getBoundingClientRect().width))
+        assert.ok(Math.abs(startLane - 412) <= 1, `Code's list keeps its lane (${startLane})`)
+        assert.equal(
+          await page.getByRole("button", { name: "Back to Code" }).count(),
+          0,
+          "and New session's bar offers no way back to a list on screen",
+        )
+        pass(`${look}: code list beside the session, reopening the last one, New session beside it`)
       } else {
         await page.locator('main ul a[href="/c/pane-maze"]').waitFor({ timeout: 15_000 })
         assert.equal(new URL(page.url()).pathname, "/code", "stays on the list")
@@ -220,7 +243,18 @@ for (const [width, collapsed, panes] of CASES) {
         )
         assert.equal(lane.open, botChat, "and marks the chat on screen as the open one")
         await shot("bot-chats")
-        pass(`${look}: a bot's list beside its chat, the list's row marked open`)
+        // New room is the item of the list it was started from: the list keeps its lane and the room
+        // screen stands beside it, with no way back to a list on screen.
+        await page.getByRole("button", { name: "New", exact: true }).click()
+        await page.getByRole("button", { name: "New room", exact: true }).click()
+        await page.waitForURL("**/new-room", { timeout: 5_000 })
+        await until(async () => (await itemTitle(page)) === "New room", 5_000, "New room")
+        assert.equal(
+          await page.getByRole("button", { name: "Back to Test bot" }).count(),
+          0,
+          "and New room's bar offers no way back to a list on screen",
+        )
+        pass(`${look}: a bot's list beside its chat, the list's row marked open, New room beside it`)
       } else {
         assert.equal(
           await page.getByRole("button", { name: "Back to Test bot" }).count(),
@@ -265,6 +299,26 @@ for (const [width, collapsed, panes] of CASES) {
       await page.getByText("How transformers work").first().waitFor({ timeout: 15_000 })
       if (panes === 2) {
         await page.waitForURL("**/research/*", { timeout: 5_000 })
+        // The panes settle a frame or two after the redirect, as the meeting's do: the sidebar's own
+        // answer is read asynchronously, so the mission can be drawn once as a phone's before the
+        // list comes beside it. What "beside it" means is the settled screen — the list in its lane
+        // and no Back to Research in the mission's header — so both are waited for rather than
+        // caught mid-paint.
+        await until(
+          async () => {
+            const lane = page.locator('[data-slot="list-lane"]')
+            if ((await lane.count()) !== 1) return false
+            const width = await lane.evaluate((element) => element.getBoundingClientRect().width)
+            return (
+              width > 0 &&
+              width < 600 &&
+              (await itemTitle(page)) !== "" &&
+              (await page.getByRole("button", { name: "Back to Research" }).count()) === 0
+            )
+          },
+          5_000,
+          "the mission drawn beside its list, no Back to Research in its header",
+        )
         await shot("research")
         assert.equal(await page.getByRole("button", { name: "Back to Research" }).count(), 0)
         const first = page.url()

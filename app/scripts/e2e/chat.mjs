@@ -160,6 +160,47 @@ await flow("chat", async ({ page, until, shot }) => {
   assert.equal(await page.locator(`${LANE}`).count(), 1, "and the list still beside it")
   await shot("split-open")
 
+  // The two screens this list starts something on are its item, not pages of their own: New chat and
+  // New room keep the list in its lane and stand in the item lane beside it, with no way back to a
+  // list that is already on screen — as Code's New session stands beside Code's list.
+  const itemTitle = () =>
+    page.evaluate(
+      () =>
+        document
+          .querySelector('[data-slot="item-lane"] [data-slot="header-title"]')
+          ?.textContent?.trim() ?? "",
+    )
+  const laneWidth = () =>
+    page.locator(LANE).evaluate((element) => Math.round(element.getBoundingClientRect().width))
+
+  await page.getByRole("button", { name: "New", exact: true }).click()
+  await page.getByRole("button", { name: "New chat", exact: true }).click()
+  await until(async () => new URL(page.url()).pathname === "/new-chat", 20_000, "New chat")
+  await until(async () => (await itemTitle()) === "New chat", 20_000, "New chat in the item lane")
+  assert.equal(await page.locator(LANE).count(), 1, "the list keeps its lane beside New chat")
+  const chatLane = await laneWidth()
+  assert.ok(Math.abs(chatLane - 412) <= 1, `in its own 412px lane (${chatLane})`)
+  assert.equal(
+    await page.getByRole("button", { name: "Back to Chat" }).count(),
+    0,
+    "and New chat's bar offers no way back to a list on screen",
+  )
+  await shot("split-new-chat")
+
+  await page.getByRole("button", { name: "New", exact: true }).click()
+  await page.getByRole("button", { name: "New room", exact: true }).click()
+  // This list is no bot's, so a room asks which bot to start in before it opens.
+  await page.locator("[data-bot-chooser] [data-bot] button").first().click()
+  await until(async () => new URL(page.url()).pathname === "/new-room", 20_000, "New room")
+  await until(async () => (await itemTitle()) === "New room", 20_000, "New room in the item lane")
+  assert.equal(await page.locator(LANE).count(), 1, "the list keeps its lane beside New room")
+  assert.equal(
+    await page.getByRole("button", { name: "Back to Chat" }).count(),
+    0,
+    "and New room's bar offers no way back to a list on screen",
+  )
+  await shot("split-new-room")
+
   // The phone: the list is the screen, a row opens one step above it, and the way back lands it.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${app}/chat`)
