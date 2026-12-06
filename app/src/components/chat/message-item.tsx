@@ -565,10 +565,11 @@ export const MessageItem = memo(function MessageItem({
       message.status,
     ],
   )
-  // Whether the working-out reads at all. Off, it is hidden everywhere it would: the sheet's list,
-  // and the row that would hold nothing but thinking, which is then not drawn at all — the status
-  // line says the turn is thinking instead (ADR 0206).
-  const showThoughts = useShowThoughts()
+  // Whether the working-out reads at all. Off — and while the settings row has not answered — it is
+  // hidden everywhere it would be: the sheet's list, and the row that would hold nothing but
+  // thinking, which is then not drawn at all, so the status line says the turn is thinking instead
+  // (ADR 0206).
+  const showThoughts = useShowThoughts() === true
   // The turn failed: a user message whose send never got there, or a reply that errored instead of
   // answering. The one kept in the thread waits to be sent again; the other says so plainly.
   const failed = message.status === "error"

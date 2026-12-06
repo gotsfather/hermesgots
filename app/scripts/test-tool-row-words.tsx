@@ -1,12 +1,14 @@
 /** What a tool row puts beside its verb, and what its sheet says (ADR 0096, ADR 0098). */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
+import { createRoot } from "react-dom/client"
 
 import { MessageItem } from "@/components/chat/message-item"
 import type { Message, ToolEvent } from "@/lib/db"
-import { ShowThoughtsProvider } from "@/lib/show-thoughts"
+import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
 import { PR_TOOL } from "@/lib/tools"
-import { click, find, findAll, missing, mount, seedSettings, until } from "./component-kit.tsx"
+import { click, find, findAll, missing, mount, seedSettings, settle, until } from "./component-kit.tsx"
 
 /** A call as the thread keeps it: its tool and the label its arguments were worded into. */
 function call(toolCallId: string, tool: string, label: string): ToolEvent {
@@ -338,6 +340,41 @@ test("with Show thoughts off, a reply that only thought draws no row at all", as
       )
     },
   )
+  await seedSettings({})
+})
+
+test("with Show thoughts off, a hidden thought is never drawn before the settings row answers", async () => {
+  await seedSettings({ showThoughts: false })
+  const container = document.createElement("div")
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    // The first render, before the settings query has answered: a stretch a reader has hidden must
+    // not stand even for one frame, which is why an unanswered switch draws no thinking (ADR 0206).
+    act(() => {
+      root.render(
+        <ShowThoughtsProvider>
+          <MessageItem
+            message={{ ...reply([]), reasoningRuns: [run("Only thinking, and nothing run.")] }}
+          />
+        </ShowThoughtsProvider>,
+      )
+    })
+    assert.equal(
+      container.querySelectorAll('[data-slot="tool-group"]').length,
+      0,
+      "the row that would hold only thinking is not drawn on the first paint",
+    )
+    await settle()
+    assert.equal(
+      container.querySelectorAll('[data-slot="tool-group"]').length,
+      0,
+      "and none stands once the settings row has answered either",
+    )
+  } finally {
+    act(() => root.unmount())
+    container.remove()
+  }
   await seedSettings({})
 })
 

@@ -57,3 +57,9 @@ One row's list can be long for a reply that alternates many times. It is one tap
 row's line carries `(+N)` for the phrases that do not fit, so a reader still sees at a glance how much
 the reply ran. What the row can no longer say in words is where in that run the thinking fell — the
 list says it, and the row's line says the total.
+
+**Amended: the row says what it ran, and nothing of thinking.** The phrase this record kept —
+`Ran 3 commands, read 4 files, thought` — is taken back by
+[ADR 0206](0206-a-work-row-says-what-it-ran.md), which has the row name the calls alone and puts the
+working-out behind Appearance's **Show thoughts** switch. The one row, its list's order, and
+everything else here stand.

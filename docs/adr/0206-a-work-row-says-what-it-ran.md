@@ -35,10 +35,15 @@ are `Ran 6 commands, read 2 files`; the sheet it opens is the only place a reply
   said it (ADR 0070). The calls are untouched: a reader who turned thoughts off still reads
   everything the turn ran.
 - **The switch is read once for the app, not once per message.** `ShowThoughtsProvider`
-  (`show-thoughts.tsx`) reads the row over the app's routes and hands the answer down. A live query
-  in each message would subscribe hundreds of times and re-render every one of them when the row
-  answered — including in the middle of a reply's typing, which is where a reply's reveal is paced
-  and a stray render is visible.
+  (`show-thoughts-provider.tsx`) reads the row over the app's routes and hands the answer down
+  through the context in `show-thoughts.ts`. A live query in each message would subscribe hundreds of
+  times and re-render every one of them when the row answered — including in the middle of a reply's
+  typing, which is where a reply's reveal is paced and a stray render is visible.
+- **An unanswered switch draws no thinking.** The context carries three answers: on, off, and the
+  settings row not having answered yet — and the third draws nothing. The alternative, "shown until
+  the row says otherwise", gives a reader who turned thoughts off one frame of the thing they hid at
+  every launch. A reader who has them on loses nothing: the answer is a local read, and the sheet
+  they would open is a tap away.
 
 ## What was rejected
 
