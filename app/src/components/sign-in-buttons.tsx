@@ -19,6 +19,9 @@ const LABELS: Record<Provider, string> = {
  * so nothing offers a sign-in that would be refused (`netlify/lib/accounts.ts`, and the dashboard
  * setting `docs/agents/sync.md` names).
  *
+ * The pair is sized to its widest label rather than to the sheet — equal to each other, and stacked
+ * at every width, since a mostly empty pill reads worse than a short one.
+ *
  * Each button wears its provider's mark in the provider's own colours, on the fill Google's
  * guidelines name for the theme: white with a #747775 hairline and #1F1F1F ink in light, #131314
  * with #8E918F and #E3E3E3 in dark. The 20px mark, 12px leading pad and 10px gap are the
@@ -28,7 +31,7 @@ const LABELS: Record<Provider, string> = {
  */
 export function SignInButtons({ providers }: { providers: Provider[] }) {
   return (
-    <div className="inline-grid grid-cols-1 gap-3 md:auto-cols-fr md:grid-flow-col">
+    <div className="inline-grid grid-cols-1 gap-3">
       {providers.map((provider) => (
         <button
           key={provider}
