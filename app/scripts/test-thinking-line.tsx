@@ -494,7 +494,7 @@ test("a reply whose thinking is broken by tool calls reads each thought in the r
   })
   await screen(undefined, messages, async () => {
     const rows = workRows()
-    assert.equal(rows.length, 2, "the thought between the calls splits their row in two")
+    assert.equal(rows.length, 1, "one row holds both calls and the thinking between them")
     const box = item(rows[0])
 
     await click(rows[0])

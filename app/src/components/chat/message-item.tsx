@@ -137,9 +137,9 @@ function huggingWork(part: Part, next: Part | undefined) {
  * their `MEDIA:<path>` tags — are one part, which draws as one Gallery.
  *
  * A group of calls carries the thinking that fell among them, so the row it draws opens on what it
- * thought and what it ran, in the order both happened (ADR 0202). A thought anchored to the call
- * before another breaks their row in two: the later call is drawn on its own, under the thought that
- * split them.
+ * thought and what it ran, in the order both happened (ADR 0202). A thought never ends the group: the
+ * next call joins the same row whatever thinking fell between them, and the row's list is where a
+ * thought reads between the calls it came between (ADR 0205).
  */
 function toParts(
   content: string,
@@ -236,14 +236,12 @@ function toParts(
     } else {
       const held = parts.at(-1)
       // Only a row that holds a call takes the next one: a row of thinking alone, behind a card or
-      // opened by a reply that only thought, stays what it is.
+      // opened by a reply that only thought, stays what it is. A row that does hold calls takes the
+      // next however much thinking fell since its last, so a reply's back-to-back work is one row
+      // (ADR 0205).
       const open = held?.kind === "tools" && held.tools.length > 0 ? held : undefined
-      const last = open?.tools.at(-1)
-      // The thought after the last call splits the row there, so the next call is drawn under it.
-      const split = Boolean(last && byCall.has(last.toolCallId))
-      let group = split ? undefined : open
-      if (!group) {
-        group = { kind: "tools", tools: [], runs: opened ? [] : place(top) }
+      const group = open ?? { kind: "tools", tools: [], runs: opened ? [] : place(top) }
+      if (!open) {
         opened = true
         parts.push(group)
       }
