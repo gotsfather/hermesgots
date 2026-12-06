@@ -209,7 +209,7 @@ async function accountIdOf(user: User): Promise<string | null> {
     }
     if (attempt === 2) {
       // Nothing answered: the id this device last resolved is what it stands on. The address can
-      // settle on another identity (ADR 0205), so the remembered id is a fallback, never a
+      // settle on another identity (ADR 0207), so the remembered id is a fallback, never a
       // substitute for asking.
       return rememberedAccount(user.id)
     }

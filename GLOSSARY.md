@@ -9,7 +9,7 @@ Who you are to Gots. Signed out means it has ended, and only a fresh sign-in bri
 _Avoid_: login, account, user, "logged out"
 
 **Account**:
-The thing Gots keeps documents, bot links and a place on the board for: one per email a provider proved, however many providers the person signed in with (ADR 0205). It is not an **Account session** — a device signs in again to the same account as often as it likes, and a Google sign-in reaches an account first made with GitHub.
+The thing Gots keeps documents, bot links and a place on the board for: one per email a provider proved, however many providers the person signed in with (ADR 0207). It is not an **Account session** — a device signs in again to the same account as often as it likes, and a Google sign-in reaches an account first made with GitHub.
 _Avoid_: user, profile
 
 **Pick row**:

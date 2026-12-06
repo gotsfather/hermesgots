@@ -97,7 +97,7 @@ sequenceDiagram
    UI. Check: `scripts/test-community.mjs` — a Google sign-in joins under a minted name and is shown
    with a letter avatar; a rename to a free name lands and to a GitHub-held name is refused.
 4. **The decision written down.** Goals: G1, G2, G3. After: 1, 2, 3. Layers: docs. Check:
-   `docs/adr/0205-*`, `docs/agents/sync.md` and `docs/agents/community.md` describe what the code
+   `docs/adr/0207-*`, `docs/agents/sync.md` and `docs/agents/community.md` describe what the code
    does; no test.
 
 ## Decisions

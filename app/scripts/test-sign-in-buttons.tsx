@@ -107,7 +107,7 @@ test("the account is asked again on every load, so a merge settles where the ser
   const first = await loadAccount()
   assert.equal(first.status === "signed-in" ? first.accountId : null, "gh-1")
   // The address settles on the other identity while this device was away — a Google sign-in that
-  // turned on sync first, and an older account that already kept documents took it back (ADR 0205).
+  // turned on sync first, and an older account that already kept documents took it back (ADR 0207).
   owner = "go-2"
   const second = await loadAccount()
   assert.equal(second.status === "signed-in" ? second.accountId : null, "go-2")

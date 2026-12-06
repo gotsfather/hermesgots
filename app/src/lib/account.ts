@@ -122,7 +122,7 @@ async function accountIdOf(identityId: string): Promise<string | null> {
     if (attempt === 2) {
       // Nothing answered. The id this device last resolved is what it stands on: a server that
       // can't be asked says nothing about the account, and an address can settle elsewhere (ADR
-      // 0205), so the remembered id is a fallback and never a substitute for asking.
+      // 0207), so the remembered id is a fallback and never a substitute for asking.
       return rememberedAccount(identityId)
     }
     await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
