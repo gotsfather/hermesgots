@@ -20,14 +20,16 @@
  * query of its own.
  */
 import { useMemo } from "react"
+import { useNavigate } from "react-router"
 
 import { BotCard } from "@/components/bot-card"
 import { ChipRow } from "@/components/chip"
-import { botMainPath } from "@/lib/bot-tabs"
 import { botsByLabel, labelOf } from "@/lib/bot-name"
 import type { Conversation, Profile } from "@/lib/db"
 import { useReadPoint } from "@/lib/read-point"
 import { hasNews } from "@/lib/session-work"
+import { tell } from "@/lib/tell"
+import { beginChat } from "@/lib/threads"
 import { useBotLabels } from "@/lib/use-bot-labels"
 
 export function BotStrip({
@@ -41,6 +43,7 @@ export function BotStrip({
 }) {
   const labels = useBotLabels()
   const readPoint = useReadPoint()
+  const navigate = useNavigate()
   // Sorted once per set of bots or names rather than once per render, as New project's strip is: a
   // write that wakes the list must not re-sort the tiles under the reader's thumb.
   const sorted = useMemo(() => botsByLabel(bots, labels), [bots, labels])
@@ -49,6 +52,16 @@ export function BotStrip({
     for (const main of mains) held.set(main.profileId, main)
     return held
   }, [mains])
+  // A press starts a chat rather than opening the bot's Main (ADR 0207): the address is minted here,
+  // which is why a tile is a press and not a link. A write that refuses says why and lands nowhere —
+  // the list already on screen is where the reader stays.
+  const start = (bot: Profile) => {
+    void beginChat(bot.id).then(
+      (chat) => navigate(`/c/${chat.id}`, { state: { bot: bot.id } }),
+      (error: unknown) =>
+        tell.error(error instanceof Error && error.message ? error.message : "Couldn't start the chat."),
+    )
+  }
   // No bot the pill keeps is no strip at all: an empty group of doors says nothing, and the list's
   // own emptiness sentence is the one thing left to say.
   if (!sorted.length) return null
@@ -66,7 +79,7 @@ export function BotStrip({
             key={bot.id}
             data-slot="bot-tile"
             data-bot={bot.id}
-            to={botMainPath(bot.id)}
+            onClick={() => start(bot)}
             botId={bot.botId}
             name={labelOf(labels, bot)}
             news={Boolean(main && hasNews(main.updatedAt, readPoint(main.id)))}

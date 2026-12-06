@@ -76,9 +76,10 @@ export function BotCard({
   const ref = useRef<HTMLElement>(null)
   // A card among a set of them (a strip New project picks from) is a radio: one of N says which is
   // chosen with `aria-checked`, where a lone toggle says it with `aria-pressed`. An element may not
-  // say either on a link: a door is not a state.
+  // say either on a link: a door is not a state. A card that acts on its press and says nothing of a
+  // state — a door that mints what it leads to — is no toggle either.
   const oneOfMany = props.role === "radio"
-  const toggles = !to && !oneOfMany && !icon
+  const toggles = !to && !oneOfMany && !icon && !props.onClick
   const large = size === "lg"
 
   // Keep the selected bot visible in a scrolled strip.

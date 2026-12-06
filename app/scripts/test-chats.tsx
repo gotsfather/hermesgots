@@ -31,7 +31,14 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { AppRoutes } from "@/App"
 import { NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
 import { readBotChats, readBotsChats } from "@/lib/chat-rows"
-import { adoptAppearance, db, getSettings, saveSettings, type Conversation } from "@/lib/db"
+import {
+  adoptAppearance,
+  db,
+  getSettings,
+  NEW_CHAT_TITLE,
+  saveSettings,
+  type Conversation,
+} from "@/lib/db"
 import { acknowledgeRead } from "@/lib/read-state"
 import { syncedAppearance } from "@/lib/sync"
 import { ChatsPage } from "@/routes/chats"
@@ -55,6 +62,7 @@ import {
   text,
   type,
   until,
+  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -301,9 +309,9 @@ test("every bot's chats and rooms, once, newest first", async () => {
       // The bots stand over the list as one row of doors (G1): each its picture over its name, A–Z by
       // the name this device says for it, and every one of them a link into the bot's own screen.
       assert.deepEqual(
-        strip().map((tile) => tile.getAttribute("href")),
-        [`/b/${alpha.id}`, `/b/${beta.id}`],
-        "the bots, A–Z by name, each a door to its own address",
+        strip().map((tile) => tile.getAttribute("data-bot")),
+        [alpha.id, beta.id],
+        "the bots, A–Z by name, each a door of its own",
       )
       assert.deepEqual(strip().map(wordsOf), ["Alpha", "Beta"], "each tile says the bot's name")
       assert.deepEqual(
@@ -468,6 +476,50 @@ test("a pill narrows the bots over the rows", async () => {
       [alpha.id, beta.id],
       "and every bot stands again",
     )
+  })
+})
+
+/**
+ * A tile is a door that starts a chat (ADR 0207): pressing it mints a new conversation of that bot's
+ * and lands on it, rather than opening the bot's Main — the Main is the host's conversation, and a
+ * reader pressing a face on this list is asking to say something. A write that refuses says why in a
+ * toast and lands nowhere: a press that went nowhere silently reads as a broken screen.
+ */
+test("a bot's tile starts a new chat, and says why it could not", async () => {
+  await seed(device())
+  await mount(screen(), async () => {
+    await until(async () => strip().length === 2, "the bots over the list")
+    // A door whose address is minted on the press is a button: there is no address to link to.
+    assert.equal(tileOf(alpha.id)?.tagName, "BUTTON", "a tile is a press, not a link")
+    assert.equal(tileOf(alpha.id)?.getAttribute("href"), null, "with no address of its own")
+
+    const before = await db.conversations.count()
+    // The refusal first, while the list is still the screen: a write that throws says its own
+    // sentence, and the reader stays where they were rather than on a chat nothing made.
+    const table = db.conversations as unknown as { add: (...args: unknown[]) => Promise<unknown> }
+    const real = table.add.bind(db.conversations)
+    table.add = async () => {
+      throw new Error("The device is out of room.")
+    }
+    try {
+      await withToasts(async (said) => {
+        await click(tileOf(beta.id))
+        await until(async () => said.length > 0, "the refusal")
+        assert.ok(said.includes("The device is out of room."), "the write's own sentence")
+      })
+    } finally {
+      table.add = real
+    }
+    assert.equal(path(), "/chat", "a press that could not start a chat lands nowhere")
+    assert.equal(await db.conversations.count(), before, "and nothing half-made is left behind")
+
+    await click(tileOf(alpha.id))
+    await until(async () => path().startsWith("/c/"), "the chat the tile opened")
+    const made = await db.conversations.get(path().slice(3))
+    assert.ok(made, "the chat the press made")
+    assert.equal(made?.profileId, alpha.id, "of the bot whose tile was pressed")
+    assert.equal(made?.title, NEW_CHAT_TITLE, "named for the chat it is until it is told otherwise")
+    assert.equal(await db.conversations.count(), before + 1, "one new chat, and nothing reused")
   })
 })
 
