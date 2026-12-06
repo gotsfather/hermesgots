@@ -65,6 +65,33 @@ async function drive({ page, until, shot }) {
   const tail = Math.round(open.y + open.height - (card.y + card.height))
   assert.equal(tail, 12, `an open section keeps 12px under its last card (${tail}px)`)
   assert.equal(gapBetween(open, below), 8, "and the 8px gap still follows it")
+
+  // The agenda, from the view menu the bar carries: a row says whose routine it is and what state
+  // that time is in, in words and its own ink, with no dot beside it — and the drawing is remembered,
+  // so a reload comes back to it.
+  await page.locator('[aria-label="View: list"]').click()
+  await page.getByRole("menuitemradio", { name: "Agenda" }).click()
+  await page.getByText("Today", { exact: true }).first().waitFor({ timeout: 20_000 })
+  await settled(page)
+  await shot("agenda")
+  const row = page.locator("[data-agenda-day] button").first()
+  assert.equal(
+    await row.locator('[aria-hidden="true"]').count(),
+    0,
+    "no dot stands beside an agenda row",
+  )
+  assert.match(
+    await row.innerText(),
+    /(Scheduled|Succeeded|Failed|Running|Unknown outcome|Not recorded)/,
+    "the row's second line names the state that time is in",
+  )
+  await page.reload()
+  await page.getByText("Today", { exact: true }).first().waitFor({ timeout: 20_000 })
+  assert.equal(
+    await page.locator('[aria-label="View: agenda"]').count(),
+    1,
+    "and the device comes back to the drawing it left",
+  )
 }
 
 for (const { width, dark } of [
