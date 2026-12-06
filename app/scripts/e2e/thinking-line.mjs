@@ -1,10 +1,10 @@
 // One turn on the mock, told to stall so its reasoning is the only thing on the wire for a while:
 // the only way a poll can look at a thread mid-thought. Three stretches of thinking, with a call
-// breaking the first and a second call straight after it, so the turn draws two rows of work — the
-// call that broke the first stretch with both stretches inside it, then the call that came after,
-// with the stretch it broke (ADR 0202). A thought reads where it fell: inside the row that holds the
-// call it led into, on the row's own rail, led by a brain mark, two lines deep with a control that
-// opens the whole of it — and never in the thread itself.
+// breaking the first and a second call straight after it — and all of it one row of work, because a
+// thought never ends a run of calls (ADR 0205). A thought reads where it fell: inside the row that
+// holds the call it led into, on the row's own rail, led by a brain mark and read whole — never in
+// the thread itself, and never in the row's own words (ADR 0206). With Show thoughts off, the row
+// is the same row and its sheet lists the calls alone.
 //
 // What only a browser has is asserted here: the row's height and its one left edge with the reply's
 // words, the list's order as a laid-out sheet draws it, the colours as the theme resolves them, and
@@ -31,8 +31,8 @@ const LINE_SAYING = BUSY_WORDS.thinking.map((word) => `${word}…`)
 const saysWriting = (words) => BUSY_WORDS.writing.some((word) => words === `${word}…`)
 /** Whether the line says the turn is working at all, in a word that rotates. */
 const saysWorking = (words) => saysWriting(words) || LINE_SAYING.includes(words ?? "")
-/** What a finished row says of itself once this device watched it: whole seconds, in its name. */
-const NAME_SPAN = /, thought$/
+/** What a finished row's name says: the calls it ran, and nothing of the thinking they interrupted. */
+const saysCallsOnly = (row) => Boolean(row?.name) && !/thought/i.test(row.name ?? "")
 /** A row still thinking says its own literal word — the rotating ones are the status line's alone. */
 const saysThinking = (label) => label === THINKING_WORD
 /**
@@ -266,15 +266,14 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   await shot("thinking")
   pass(`the reply draws one muted row saying "${THINKING_WORD}", its words nowhere in the thread`)
 
-  // A tap opens the row's list, and the stretch reads there: led by its brain mark, cut at two lines
-  // with the control that opens the whole of it.
+  // A tap opens the row's list, and the stretch reads there: led by its brain mark and read whole.
   await item.locator(ROW).first().click()
   const opened = await until(
     async () => {
       const state = await threadState()
       if (!state.sheetOpen || !state.list.length) return null
-      // The stretch arrives a piece at a time, and a piece is only cut once there is more of it
-      // than two lines hold: the last piece is what the cut is read after.
+      // The stretch arrives a piece at a time, so its last piece is what the whole of it is read
+      // after.
       return state.list[0].text.includes("safe to drop") ? state : null
     },
     20_000,
@@ -308,7 +307,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   assert.match(latched.list[2].text, new RegExp(SECOND), "and the stretch it broke reads under it")
   assert.equal(latched.rows.length, 1, "still one row: the second call has not landed yet")
   await shot("latched")
-  // The same list on a phone, where a thought is cut at two lines: the sheet re-lays out for it.
+  // The same list on a phone, where a long thought still reads whole: the sheet re-lays out for it.
   await page.setViewportSize({ width: 390, height: 844 })
   await settled(page)
   await shot("latched-390")
@@ -316,55 +315,60 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   await settled(page)
   pass("the call reads between the two stretches it broke, in the order they came")
 
-  // The second call, straight after the first with nothing said between them: it is drawn as a row
-  // of its own, because the thought the first call broke ends the row it was in.
-  await until(
+  // The second call, straight after the first with nothing said between them: it lands in the same
+  // row, under the stretch that separated it, rather than drawing a row of its own (ADR 0205). The
+  // sheet the reader has open is never shut and never remounted under them.
+  const joined = await until(
     async () => {
       const state = await threadState()
-      // The row is drawn when its second call lands, keyed by that call, so the stretch the call
-      // broke lands in a list the reader has open rather than remounting the row under them.
-      return state.rows.length === 2 ? state : null
+      if (!state.sheetOpen) return null
+      if (state.list.map((one) => one.kind).join(",") !== "thought,call,thought,call") return null
+      // The call is read once it has landed: while it runs its own row says so.
+      return /Ran journalctl --disk-usage/.test(state.list[3].text) ? state : null
     },
     25_000,
-    "the second call to draw a row of its own",
+    "the second call to land in the row already open",
   )
-  // The second row's own list: the call that came after the first, and the stretch it broke. The
-  // first row's sheet is closed first — a sheet is over the thread, so nothing is clicked through it.
-  await shut()
-  await item.locator(ROW).nth(1).click()
-  const second = await until(
+  assert.equal(joined.rows.length, 1, "one row holds both calls and the thinking between them")
+  assert.match(joined.list[3].text, /Ran journalctl --disk-usage/, "the call that came second")
+  await shot("joined")
+  pass("a second call split off by a thought lands in the same row, its sheet still open")
+
+  // The stretch the second call broke joins the same list after it, and the row is still one row.
+  const third = await until(
     async () => {
       const state = await threadState()
-      return state.list.map((one) => one.kind).join(",") === "call,thought" ? state : null
+      if (state.list.map((one) => one.kind).join(",") !== "thought,call,thought,call,thought")
+        return null
+      return new RegExp(THIRD).test(state.list[4].text) ? state : null
     },
-    20_000,
-    "the second row's list, holding its call and the stretch after it",
+    25_000,
+    "the third stretch to land in the row",
   )
-  assert.match(second.list[0].text, /Ran journalctl --disk-usage/, "the call that came second")
-  assert.match(second.list[1].text, new RegExp(THIRD), "and the stretch it broke")
-  await shot("split")
-  pass("two calls split by a thought draw two rows, each holding what it ran and what it thought")
+  assert.match(third.list[4].text, new RegExp(THIRD), "the stretch the second call broke")
+  assert.equal(third.rows.length, 1, "the row holds every call and every stretch in the order they came")
+  await shot("whole")
+  pass("three stretches around two calls read in one row's list, in the order they came")
 
-  // The answer begins: the rows settle on the spans this device measured — the sum of the stretches
-  // each row holds, where every one of them was watched.
   // The turn ends and the host's transcript answers for it. A host keeps its reasoning as a row's
   // one string, so the calls' places in it are the live turn's to draw: the reply read back draws
-  // one row, holding every stretch in the order they came, the calls that ran after them in it.
+  // one row holding every call, and its list holds every stretch in the order they came (ADR 0205).
+  // The row's own line names the calls alone: it never says the reply thought (ADR 0206).
   const answered = await until(
     async () => {
       const state = await threadState()
       if (state.rows.length !== 1) return null
-      if (!NAME_SPAN.test(state.rows[0].name ?? "")) return null
-      return state.thread.includes(ANSWER) ? state : null
+      if (!state.thread.includes(ANSWER)) return null
+      return !state.rows[0].pulses && saysCallsOnly(state.rows[0]) ? state : null
     },
     60_000,
-    "the turn to answer and its row to read what it measured",
+    "the turn to answer, and its row to name the calls alone",
   )
   assert.ok(!answered.rows[0].pulses, "nothing pulses once the turn has ended")
-  assert.match(
+  assert.doesNotMatch(
     answered.rows[0].label ?? "",
-    /, thought$/,
-    "and its line says it thought, once, as one more phrase",
+    /thought/i,
+    "and its line says what it ran, nothing of thinking",
   )
   await shot("answered")
   pass(`the answered reply draws one row reading "${answered.rows[0].name}"`)
@@ -377,14 +381,14 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   assert.ok(!answeredState.thread.includes(FIRST), "and no word of the working-out is among them")
   pass("with the sheet shut, the thread holds the answer and none of the working-out")
 
-  // A reload reads the same rows in the same place, still reading the number it measured, with every
-  // list shut and every word out of the thread.
+  // A reload reads the same row in the same place, with its list shut and every word out of the
+  // thread.
   await page.reload()
   await settled(page)
   const restored = await until(
     async () => {
       const state = await threadState()
-      return state.rows.length === 1 && NAME_SPAN.test(state.rows[0].name ?? "") ? state : null
+      return state.rows.length === 1 && saysCallsOnly(state.rows[0]) ? state : null
     },
     20_000,
     "the reloaded thread's row",
@@ -392,17 +396,47 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   assert.deepEqual(
     restored.rows.map((one) => one.name),
     answered.rows.map((one) => one.name),
-    "the same row, still saying the same number",
+    "the same row, still naming the same calls",
   )
   assert.equal(restored.rows[0].expanded, "false", "with its list shut, as a reload draws it")
   assert.ok(!restored.thread.includes(FIRST), "and no word of the working-out in the thread")
-  assert.match(
+  assert.doesNotMatch(
     restored.rows[0].label ?? "",
-    /, thought$/,
-    "the word is read back with the row",
+    /thought/i,
+    "the row is read back without a word of thinking in it",
   )
   await shot("restored")
-  pass("a reload draws the same row, still reading the span this device measured")
+  pass("a reload draws the same row, its line naming the calls alone")
+
+  // The switch in Appearance, read live by the thread: off, the working-out is not drawn at all, and
+  // the row's sheet lists its calls alone (ADR 0206). The row itself is unchanged — one row, naming
+  // the calls — because it never named the thinking.
+  await page.evaluate(async () => {
+    const { saveAppearance } = await import("/src/lib/db.ts")
+    await saveAppearance({ showThoughts: false })
+  })
+  await settled(page)
+  await item.locator(ROW).first().click()
+  const without = await until(
+    async () => {
+      const state = await threadState()
+      if (!state.sheetOpen || !state.list.length) return null
+      return state.list.every((one) => one.kind === "call") ? state : null
+    },
+    15_000,
+    "the sheet to list its calls alone",
+  )
+  assert.ok(without.list.length >= 2, "every call the turn ran still reads in it")
+  assert.equal(without.rows.length, 1, "and the row is still one row")
+  await shot("thoughts-off")
+  pass("with Show thoughts off, the sheet lists its calls alone and no thought is drawn")
+  // Back on, for the legs below: this device ships with thoughts shown.
+  await shut()
+  await page.evaluate(async () => {
+    const { saveAppearance } = await import("/src/lib/db.ts")
+    await saveAppearance({ showThoughts: true })
+  })
+  await settled(page)
 
   // The rows' geometry at a phone's width and a desktop's, in light and in dark: a work row stands
   // 29px, his words' row and the reply's own words share one left edge, and the mark sits inside it.
@@ -426,7 +460,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
       await settled(page)
       standing(await threadState(), where)
       // The row drawn at this width, and the list it opens: the sheet is the only place the thinking
-      // reads, so a picture of it is what says the two lines and the control are right.
+      // reads, so a picture of it is what says the words are whole and the mark is level with them.
       await shot(`row-${width}-${theme}`)
       await item.locator(ROW).first().click()
       await until(

@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react"
-import { ChevronDownIcon, CodeXmlIcon, PlusIcon } from "lucide-react"
+import { CodeXmlIcon, PlusIcon } from "lucide-react"
 import { Navigate, useNavigate } from "react-router"
 
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
 import { ItemGroup } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
+import { ListMore } from "@/components/list-more"
 import { SearchField } from "@/components/search-field"
 import { SessionItem } from "@/components/session-row"
 import { Button } from "@/components/ui/button"
@@ -291,16 +292,9 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
           sessions.
         */}
         {held > 0 && (
-          <Button
-            variant="ghost"
-            data-slot="load-older"
-            disabled={loadingOlder}
-            onClick={() => void loadOlder()}
-            className="h-11 self-center rounded-full px-4 text-muted-foreground"
-          >
+          <ListMore slot="load-older" disabled={loadingOlder} onClick={() => void loadOlder()}>
             {loadingOlder ? "Loading older sessions…" : "Load older sessions"}
-            <ChevronDownIcon className="size-4" aria-hidden />
-          </Button>
+          </ListMore>
         )}
       </div>
 

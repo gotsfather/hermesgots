@@ -51,6 +51,13 @@ export interface Settings {
   /** Alt+1 to Alt+9 start a new chat with the bot added in that place. Off by default. */
   navShortcuts?: boolean
   /**
+   * Whether a reply's thinking reads at all: inside the work row's sheet, where it fell. Shown by
+   * default, and it follows the account like the switches above — a reader who does not want the
+   * working-out hides it on every device (ADR 0206). Off, no thought is drawn anywhere in a thread,
+   * and a row that would hold only thinking is not drawn at all.
+   */
+  showThoughts?: boolean
+  /**
    * The sidebar's arrangement — the rows put away and the order they are drawn — which follows the
    * account like the switches above. The empty record is today's sidebar (`sidebar-layout.ts`).
    */
@@ -196,6 +203,7 @@ export const APPEARANCE_FIELDS = [
   "steerByDefault",
   "breakReminders",
   "navShortcuts",
+  "showThoughts",
   "sidebarLayout",
   "routineRuns",
 ] as const
@@ -213,6 +221,7 @@ export const APPEARANCE_NAMES = {
   steerByDefault: "steerByDefault",
   breakReminders: "breakReminders",
   navShortcuts: "navShortcuts",
+  showThoughts: "showThoughts",
   sidebarLayout: "sidebarLayout",
   routineRuns: "routineRuns",
 } satisfies { [Field in keyof Appearance]: Field }
@@ -1113,6 +1122,7 @@ export const DEFAULT_SETTINGS: Settings & Appearance & Required<Pick<Settings, "
   steerByDefault: false,
   breakReminders: true,
   navShortcuts: false,
+  showThoughts: true,
   sidebarLayout: DEFAULT_SIDEBAR_LAYOUT,
   routineRuns: true,
   sendOnEnter: false,

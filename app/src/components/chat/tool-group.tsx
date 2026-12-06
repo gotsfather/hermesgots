@@ -47,7 +47,6 @@ import {
 } from "@/lib/tools"
 import {
   THINKING_WORD,
-  THOUGHT_WORD,
   thinkingLabel,
   thoughtSpan,
   workTimeline,
@@ -351,8 +350,9 @@ function WorkList({
 
 /**
  * A reply's work in one row: the calls that ran back to back, and the thinking that fell between
- * them, which the row opens as one list (ADR 0202). A row handed no call is a reply that only
- * thought — it says the span itself, and opens the same list.
+ * them, which the row opens as one list (ADR 0202, ADR 0206). The row's own line names the calls
+ * alone: a reader who wants the working-out opens the list it is in. A row handed no call is a reply
+ * that only thought — it says the span itself, and opens the same list.
  */
 export function ToolGroup({ tools, runs = [] }: { tools: ToolEvent[]; runs?: RunPart[] }) {
   const [open, setOpen] = useState(false)
@@ -362,21 +362,20 @@ export function ToolGroup({ tools, runs = [] }: { tools: ToolEvent[]; runs?: Run
   const failures = tools.filter((t) => t.status === "failed")
   const failed = failures.length > 0
   const thinking = runs.some((run) => run.thinking)
+  // What a row with no call has to say: the stretch it holds, its span measured where this device
+  // watched all of it (ADR 0202). A row that ran something never says it, whatever it holds.
   const thought = runs.length
     ? thinking
       ? THINKING_WORD
       : thinkingLabel({ thinking: false, spanMs: thoughtSpan(runs) })
     : undefined
-  // A row that ran something says it thought as one more phrase, after the calls, so the same rule
-  // capitalises it, the same comma joins it and the same fit cuts it (ADR 0202).
   const calls = phrases(tools)
-  const parts = runs.length && calls.length ? [...calls, THOUGHT_WORD] : calls
-  const { row, text, ruler, after, shown } = useFittingPhrases(parts)
-  const full = summary(parts)
-  // The row's whole line: what it ran and thought, or — for a reply that only thought — what it
-  // came to, which is the one thing such a row has to say.
+  const { row, text, ruler, after, shown } = useFittingPhrases(calls)
+  const full = summary(calls)
+  // The row's whole line: what it ran, or — for a reply that only thought — what it came to, which is
+  // the one thing such a row has to say.
   const line = full || thought || ""
-  const name = [full || thought, failed ? "failed" : undefined].filter(Boolean).join(", ")
+  const name = [line, failed ? "failed" : undefined].filter(Boolean).join(", ")
   const items = workTimeline(tools, runs)
   // From tablet width up the details open in the same sheet, behind a back button; on a phone they
   // open as a sheet stacked on the list's, dismissed back to it.
@@ -406,7 +405,7 @@ export function ToolGroup({ tools, runs = [] }: { tools: ToolEvent[]; runs?: Run
           </>
         }
       >
-        <WorkLabel ref={text}>{full ? summary(parts, shown) : line}</WorkLabel>
+        <WorkLabel ref={text}>{full ? summary(calls, shown) : line}</WorkLabel>
       </WorkRow>
       {failed && (
         <WorkNote className="text-destructive" data-slot="tool-group-reason">

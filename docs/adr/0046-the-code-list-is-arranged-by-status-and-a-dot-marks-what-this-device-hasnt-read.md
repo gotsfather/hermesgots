@@ -1,5 +1,8 @@
 # The Code list is arranged by status, and a dot marks what this device hasn't read
 
+**Superseded in its dot's place by [ADR 0203](./0203-the-unread-dot-takes-the-rows-end.md)**: the dot
+stands at the row's end, in the time's place, rather than at the icon's top-right.
+
 **Superseded in its dot sentence by [ADR 0056](./0056-a-code-rows-dot-needs-a-read-mark-before-it-can-show.md)**:
 a session never opened here no longer shows the dot — the dot needs a read mark first. What this
 record decides about the mark — that it is this device's own, never synced — stands. What the dot
