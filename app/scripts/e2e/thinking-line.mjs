@@ -1,10 +1,9 @@
 // One turn on the mock, told to stall so its reasoning is the only thing on the wire for a while:
 // the only way a poll can look at a thread mid-thought. Three stretches of thinking, with a call
-// breaking the first and a second call straight after it, so the turn draws two rows of work — the
-// call that broke the first stretch with both stretches inside it, then the call that came after,
-// with the stretch it broke (ADR 0202). A thought reads where it fell: inside the row that holds the
-// call it led into, on the row's own rail, led by a brain mark, two lines deep with a control that
-// opens the whole of it — and never in the thread itself.
+// breaking the first and a second call straight after it — and all of it one row of work, because a
+// thought never ends a run of calls (ADR 0205). A thought reads where it fell: inside the row that
+// holds the call it led into, on the row's own rail, led by a brain mark and read whole — and never
+// in the thread itself.
 //
 // What only a browser has is asserted here: the row's height and its one left edge with the reply's
 // words, the list's order as a laid-out sheet draws it, the colours as the theme resolves them, and
@@ -308,7 +307,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   assert.match(latched.list[2].text, new RegExp(SECOND), "and the stretch it broke reads under it")
   assert.equal(latched.rows.length, 1, "still one row: the second call has not landed yet")
   await shot("latched")
-  // The same list on a phone, where a thought is cut at two lines: the sheet re-lays out for it.
+  // The same list on a phone, where a long thought still reads whole: the sheet re-lays out for it.
   await page.setViewportSize({ width: 390, height: 844 })
   await settled(page)
   await shot("latched-390")
@@ -316,34 +315,40 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   await settled(page)
   pass("the call reads between the two stretches it broke, in the order they came")
 
-  // The second call, straight after the first with nothing said between them: it is drawn as a row
-  // of its own, because the thought the first call broke ends the row it was in.
-  await until(
+  // The second call, straight after the first with nothing said between them: it lands in the same
+  // row, under the stretch that separated it, rather than drawing a row of its own (ADR 0205). The
+  // sheet the reader has open is never shut and never remounted under them.
+  const joined = await until(
     async () => {
       const state = await threadState()
-      // The row is drawn when its second call lands, keyed by that call, so the stretch the call
-      // broke lands in a list the reader has open rather than remounting the row under them.
-      return state.rows.length === 2 ? state : null
+      if (!state.sheetOpen) return null
+      if (state.list.map((one) => one.kind).join(",") !== "thought,call,thought,call") return null
+      // The call is read once it has landed: while it runs its own row says so.
+      return /Ran journalctl --disk-usage/.test(state.list[3].text) ? state : null
     },
     25_000,
-    "the second call to draw a row of its own",
+    "the second call to land in the row already open",
   )
-  // The second row's own list: the call that came after the first, and the stretch it broke. The
-  // first row's sheet is closed first — a sheet is over the thread, so nothing is clicked through it.
-  await shut()
-  await item.locator(ROW).nth(1).click()
-  const second = await until(
+  assert.equal(joined.rows.length, 1, "one row holds both calls and the thinking between them")
+  assert.match(joined.list[3].text, /Ran journalctl --disk-usage/, "the call that came second")
+  await shot("joined")
+  pass("a second call split off by a thought lands in the same row, its sheet still open")
+
+  // The stretch the second call broke joins the same list after it, and the row is still one row.
+  const third = await until(
     async () => {
       const state = await threadState()
-      return state.list.map((one) => one.kind).join(",") === "call,thought" ? state : null
+      if (state.list.map((one) => one.kind).join(",") !== "thought,call,thought,call,thought")
+        return null
+      return new RegExp(THIRD).test(state.list[4].text) ? state : null
     },
-    20_000,
-    "the second row's list, holding its call and the stretch after it",
+    25_000,
+    "the third stretch to land in the row",
   )
-  assert.match(second.list[0].text, /Ran journalctl --disk-usage/, "the call that came second")
-  assert.match(second.list[1].text, new RegExp(THIRD), "and the stretch it broke")
-  await shot("split")
-  pass("two calls split by a thought draw two rows, each holding what it ran and what it thought")
+  assert.match(third.list[4].text, new RegExp(THIRD), "the stretch the second call broke")
+  assert.equal(third.rows.length, 1, "the row holds every call and every stretch in the order they came")
+  await shot("whole")
+  pass("three stretches around two calls read in one row's list, in the order they came")
 
   // The answer begins: the rows settle on the spans this device measured — the sum of the stretches
   // each row holds, where every one of them was watched.

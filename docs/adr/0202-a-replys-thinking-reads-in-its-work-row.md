@@ -75,3 +75,9 @@ give back is where one stretch ended and a call began.
 words and followed them until the reader scrolled away. That belonged to a sheet drawn over one run;
 the list holds the calls too, and scrolling it out from under a reader reading a call would be worse
 than the follow was worth. A live thought simply grows where it stands.
+
+**Amended: a thought does not end a run of calls.** The split this record decided — "a stretch of
+thinking anchored to a call ends that row there" — is taken back by
+[ADR 0205](0205-a-thought-never-ends-a-run-of-calls.md): one row holds every back-to-back call of a
+reply whatever thinking fell between them, the row says it thought once, and the order of calls and
+stretches reads in its list. Everything else here stands.
