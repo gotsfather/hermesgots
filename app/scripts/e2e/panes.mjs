@@ -4,17 +4,9 @@
 // The item pane opens the one opened last, New research asks in it, and New session opens the
 // composer at its own address, on the project the chip beside the list was filtering to. With no
 // console errors.
-import { app, assert, environmentNoise, flow, pass, rung } from "./lib.mjs"
+import { app, assert, environmentNoise, flow, itemTitle, pass, rung } from "./lib.mjs"
 
 const errors = []
-/** The title the item lane draws: what the list opened beside itself. */
-const itemTitle = (page) =>
-  page.evaluate(
-    () =>
-      document
-        .querySelector('[data-slot="item-lane"] [data-slot="header-title"]')
-        ?.textContent?.trim() ?? "",
-  )
 // [width, sidebar collapsed, panes]
 const CASES = [
   [390, false, 1],
@@ -165,6 +157,7 @@ for (const [width, collapsed, panes] of CASES) {
           0,
           "and New session's bar offers no way back to a list on screen",
         )
+        await shot("code-new")
         pass(`${look}: code list beside the session, reopening the last one, New session beside it`)
       } else {
         await page.locator('main ul a[href="/c/pane-maze"]').waitFor({ timeout: 15_000 })
@@ -249,6 +242,10 @@ for (const [width, collapsed, panes] of CASES) {
         await page.getByRole("button", { name: "New room", exact: true }).click()
         await page.waitForURL("**/new-room", { timeout: 5_000 })
         await until(async () => (await itemTitle(page)) === "New room", 5_000, "New room")
+        const roomLane = await page
+          .locator('[data-slot="list-lane"]')
+          .evaluate((element) => Math.round(element.getBoundingClientRect().width))
+        assert.ok(Math.abs(roomLane - 412) <= 1, `the bot's list keeps its lane (${roomLane})`)
         assert.equal(
           await page.getByRole("button", { name: "Back to Test bot" }).count(),
           0,
@@ -320,7 +317,6 @@ for (const [width, collapsed, panes] of CASES) {
           "the mission drawn beside its list, no Back to Research in its header",
         )
         await shot("research")
-        assert.equal(await page.getByRole("button", { name: "Back to Research" }).count(), 0)
         const first = page.url()
         await page.getByRole("button", { name: /What kidneys do/ }).click()
         await page.waitForURL((url) => url.href !== first)

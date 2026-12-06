@@ -29,6 +29,15 @@ export const runId = () => Math.random().toString(36).slice(2, 8)
 /** The page's own words, in the order the app drew them. */
 export const drawn = (page) => page.evaluate(() => document.body.innerText)
 
+/** The title the item lane draws: what the list opened beside itself. */
+export const itemTitle = (page) =>
+  page.evaluate(
+    () =>
+      document
+        .querySelector('[data-slot="item-lane"] [data-slot="header-title"]')
+        ?.textContent?.trim() ?? "",
+  )
+
 /** How deep in the browser's history the page stands: 0 is a press from leaving the app. */
 export const rung = (page) => page.evaluate(() => window.history.state?.idx ?? null)
 
