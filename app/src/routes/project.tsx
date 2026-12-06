@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArchiveIcon,
   ChartColumnIcon,
+  ChevronDownIcon,
   FolderKanbanIcon,
   MoonStarIcon,
   PencilIcon,
@@ -58,6 +59,13 @@ import { readProjects, useProjects, cloneLine, CLONE_FAILED, makingProject } fro
 import { tell } from "@/lib/tell"
 import { closedWithLivePrs, projectRepos, refreshHeldPrs } from "@/lib/workspace"
 import { BackButton } from "@/components/back-button"
+
+/**
+ * How many of a project's closed sessions its panel draws before the reader asks for the next
+ * page: Closed is the one section a project grows without bound, and a project a year old holds
+ * more rows than a phone should draw at once.
+ */
+const CLOSED_PAGE = 50
 
 /**
  * One Hermes Project: its goal and repos, then its tabs — its own sessions first, then its library
@@ -127,6 +135,9 @@ function ProjectView({
   // Every value the strip can hand back is narrowed by the one rule, so a tab this build no longer
   // draws — `usage` was one — opens on Sessions rather than on a panel nothing names.
   const [tab, setTab] = useState<ProjectTabId>(OPEN_TAB)
+  // How much of the Closed section this visit has asked for: it starts at one page and the control
+  // under its rows adds another (`CLOSED_PAGE`).
+  const [closedDrawn, setClosedDrawn] = useState(CLOSED_PAGE)
   const [reads, setReads] = useState(0)
   const reload = () => setReads((n) => n + 1)
   const streaming = useLive(profile)
@@ -342,21 +353,43 @@ function ProjectView({
                   // name is left off the line, since every row here is this project's, and each
                   // row's link opens its own chat.
                   <div className="flex flex-col gap-4" data-slot="session-sections">
-                    {sections.map((group) => (
-                      <ItemGroup key={group.key} group={group} listSlot="session-rows">
-                        {(group.items as SessionRow[]).map((row) => (
-                          <li key={row.c.id}>
-                            <SessionItem
-                              row={row}
-                              showProject={false}
-                              now={sessionRows.now}
-                              waiting={row.waiting}
-                              readPoint={sessionRows.readPoint(row.c.id)}
-                            />
-                          </li>
-                        ))}
-                      </ItemGroup>
-                    ))}
+                    {sections.map((group) => {
+                      // Closed is the one section a project grows without bound, so it is drawn a
+                      // page at a time: the rows the reader has asked for, then a control for the
+                      // next page. The heading keeps the section's whole count, since it counts the
+                      // section rather than the rows drawn.
+                      const held = group.items as SessionRow[]
+                      const drawn = group.key === "closed" ? held.slice(0, closedDrawn) : held
+                      const more = held.length - drawn.length
+                      return (
+                        <ItemGroup key={group.key} group={group} listSlot="session-rows">
+                          {drawn.map((row) => (
+                            <li key={row.c.id}>
+                              <SessionItem
+                                row={row}
+                                showProject={false}
+                                now={sessionRows.now}
+                                waiting={row.waiting}
+                                readPoint={sessionRows.readPoint(row.c.id)}
+                              />
+                            </li>
+                          ))}
+                          {more > 0 && (
+                            <li data-slot="show-more-row" className="flex justify-center pt-1">
+                              <Button
+                                variant="ghost"
+                                data-slot="show-more"
+                                className="h-11 rounded-full px-4 text-muted-foreground"
+                                onClick={() => setClosedDrawn((n) => n + CLOSED_PAGE)}
+                              >
+                                Show {Math.min(more, CLOSED_PAGE)} more
+                                <ChevronDownIcon className="size-4" aria-hidden />
+                              </Button>
+                            </li>
+                          )}
+                        </ItemGroup>
+                      )
+                    })}
                   </div>
                 ))}
             </div>
