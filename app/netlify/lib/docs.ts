@@ -39,6 +39,12 @@ function error(message: string, status: number) {
   return json({ error: message }, status)
 }
 
+/** Everything this id ever stored here — the seven documents, its vault among them, nothing else. */
+export async function forgetDocs(userId: string, store: DocStore): Promise<void> {
+  if (!USER.test(userId)) return
+  for (const doc of DOCUMENTS) await store.delete(`${userId}/${doc}`)
+}
+
 export async function handleDocs(req: Request, userId: string, store: DocStore) {
   const doc = new URL(req.url).searchParams.get("doc") ?? ""
   if (!isDocument(doc)) return error("Unknown document", 400)
