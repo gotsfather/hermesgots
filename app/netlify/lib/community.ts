@@ -147,6 +147,16 @@ interface Account {
   joinedAt: number
   /** Which sign-in named them; absent on a record from when GitHub was the only provider. */
   via?: "github" | "google"
+  /**
+   * The GitHub login this account's own GitHub sign-in proved, once one has reached it. Kept here so a
+   * name Gots chose can be changed to it, and back, without asking GitHub again (ADR 0208).
+   */
+  github?: string
+  /**
+   * Whether Gots has named this account at any point, which is what makes its name the person's to
+   * change. A GitHub login proved at sign-in is GitHub's, and an account never named by Gots keeps it.
+   */
+  minted?: boolean
 }
 
 interface Report {
@@ -602,6 +612,34 @@ async function mintFor(ctx: CommunityContext, userId: string): Promise<string | 
   return null
 }
 
+/**
+ * The GitHub login this sign-in proves, written onto the account the first time one reaches it. Null
+ * where the sign-in isn't GitHub's, where Identity gave no GitHub avatar id, or where GitHub didn't
+ * answer: the switch simply isn't offered, and the name the board has keeps working.
+ */
+async function learned(
+  ctx: CommunityContext,
+  caller: Extract<Caller, { kind: "user" }>,
+  account: Account,
+): Promise<string | null> {
+  if (account.github) return account.github
+  if (caller.provider !== "github") return null
+  const id = AVATAR_ID.exec(caller.pictureUrl ?? "")?.[1]
+  if (!id) return null
+  let login: string | null
+  try {
+    login = await ctx.github(id)
+  } catch {
+    return null
+  }
+  if (!login || !LOGIN.test(login)) return null
+  await ctx.registry.setJSON(accountKey(caller.userId), {
+    ...account,
+    github: login,
+  } satisfies Account)
+  return login
+}
+
 async function recompute(
   ctx: CommunityContext,
   userId: string,
@@ -736,23 +774,33 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
   const { userId } = caller
   const account = await read<Account>(ctx.registry, accountKey(userId))
 
-  const joined = async (login: string, via?: Member["via"]) => {
+  const joined = async (
+    login: string,
+    via?: Member["via"],
+    github?: string | null,
+    minted?: boolean,
+  ) => {
     const member = await read<Member>(ctx.store, memberKey(login))
     return json({
       joined: true,
       login,
       via: via ?? member?.via ?? "github",
+      ...(github ? { github } : {}),
+      ...((minted ?? account?.minted) ? { minted: true } : {}),
       totals: standing(member, now, await catalogOf(ctx)),
     })
   }
 
   if (op === "GET me") {
     if (!account) return json({ joined: false })
-    return joined(account.login, account.via)
+    // A GitHub sign-in that reaches this account is the proof its login is theirs, so it is kept the
+    // first time one does: the name can then be changed to it, or from it (`learnGithub`).
+    const github = account.github ?? (await learned(ctx, caller, account))
+    return joined(account.login, account.via, github)
   }
 
   if (op === "POST join") {
-    if (account) return joined(account.login, account.via)
+    if (account) return joined(account.login, account.via, await learned(ctx, caller, account))
     // A Google sign-in names nobody publicly, so the name is asked for or minted here.
     if (caller.provider === "google") {
       const input = await body(req)
@@ -772,8 +820,9 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
         login,
         joinedAt: now,
         via: "google",
+        minted: true,
       } satisfies Account)
-      return joined(login, "google")
+      return joined(login, "google", null, true)
     }
     const id = AVATAR_ID.exec(caller.pictureUrl ?? "")?.[1]
     if (!id) return error("Couldn't read your GitHub account from your sign-in.", 422)
@@ -792,28 +841,40 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
       login,
       joinedAt: now,
       via: "github",
+      github: login,
     } satisfies Account)
-    return joined(login, "github")
+    return joined(login, "github", login)
   }
 
-  // A minted name is the person's to change; a GitHub login is GitHub's, and stays.
+  // A name Gots chose is the person's to change, and the login their own GitHub sign-in proved is
+  // theirs to show or put away. An account GitHub named at sign-in keeps the login it signed in with.
   if (op === "POST name") {
     if (!account) return error("This account hasn't joined the leaderboard", 403)
-    if ((account.via ?? "github") !== "google") {
-      return error("This account is shown by its GitHub username.", 409)
-    }
+    const github = account.github ?? (await learned(ctx, caller, account))
+    const named = account.minted === true || (account.via ?? "github") === "google"
+    if (!named) return error("This account is shown by its GitHub username.", 409)
     const input = await body(req)
     const asked = typeof input?.login === "string" ? input.login : ""
-    if (asked.trim().toLowerCase() === account.login) return joined(account.login, "google")
-    const claim = await claimName(ctx, asked)
-    if ("refusal" in claim) return error(...claim.refusal)
-    const next = claim.login
+    if (asked.trim().toLowerCase() === account.login) return joined(account.login, account.via, github)
+    // The login GitHub proved is allowed although GitHub holds it: it is where this account proved it.
+    const own = Boolean(github) && asked.trim().toLowerCase() === github
+    let next: string
+    if (own) {
+      if (await read(ctx.store, memberKey(github!)))
+        return error("That name is taken.", 409)
+      next = github!
+    } else {
+      const claim = await claimName(ctx, asked)
+      if ("refusal" in claim) return error(...claim.refusal)
+      next = claim.login
+    }
     // The new name is taken before the old one goes, so a rename never leaves the account nameless.
     if (!(await claimOwner(ctx, next, userId))) return error("That name is taken.", 409)
+    const via: Member["via"] = own ? "github" : "google"
     // The public record moves with the name and keeps its counts; the old name's keys go with it.
     const member = await read<Member>(ctx.store, memberKey(account.login))
     if (member) {
-      await ctx.store.setJSON(memberKey(next), { ...member, login: next, via: "google" })
+      await ctx.store.setJSON(memberKey(next), { ...member, login: next, via })
       await ctx.store.delete(memberKey(account.login))
     }
     await ctx.store.delete("board")
@@ -821,9 +882,11 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
     await ctx.registry.setJSON(accountKey(userId), {
       login: next,
       joinedAt: account.joinedAt,
-      via: "google",
+      via,
+      minted: true,
+      ...(github ? { github } : {}),
     } satisfies Account)
-    return joined(next, "google")
+    return joined(next, via, github, true)
   }
 
   if (op === "POST leave") {
