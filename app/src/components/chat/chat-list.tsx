@@ -87,7 +87,10 @@ export function ChatList({
   /** The pill this list is drawn under, and the way the reader presses another. */
   filter: ChatFilter
   onFilter: (filter: ChatFilter) => void
-  /** What the screen draws above its rows, under the pills: the Side Chat List's Main. */
+  /**
+   * What the screen draws above its rows, under the pills: the Chat list's strip of bots, the Side Chat
+   * List's Main.
+   */
   above?: ReactNode
   /** The heading its rows stand under, in Code's group style; a list that has none draws them bare. */
   group?: string

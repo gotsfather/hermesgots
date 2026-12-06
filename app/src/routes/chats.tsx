@@ -16,7 +16,7 @@
  * stands this list in its lane and this screen is the item lane asking for a chat, and the lane claims
  * a row by its record rather than by the tag a press carried (`useChatsPane`).
  */
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { MessageCircleIcon } from "lucide-react"
 import { useNavigate } from "react-router"
@@ -100,9 +100,9 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   // the app, not deleted — and the set is read live, so turning one on or off redraws the list and
   // the strip over it.
   const bots = useLiveQuery(async () => listEnabledProfiles(), [])
-  // The ids alone are the rows' read: one key over the whole set, so a new array on every live answer
-  // would re-run the query whose answer it already has.
-  const ids = useMemo(() => (bots ?? []).map((bot) => bot.id), [bots])
+  // The ids the rows are read by. A fresh array costs nothing: `useBotRows` keys its query on the ids
+  // joined, so the array's identity never decides whether a read runs again.
+  const ids = (bots ?? []).map((bot) => bot.id)
   // The runs switch, read live as the word it says rather than the row it rides: a write of any other
   // setting re-runs this read and answers the same boolean, so the list is not redrawn for it. A
   // record written before the switch carries nothing, and the default is the one home it has.

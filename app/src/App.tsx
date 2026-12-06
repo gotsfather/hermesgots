@@ -134,22 +134,22 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   // What this device's last chat-list pass answered for the bot: the whole evidence behind whether it is
   // worth asking again.
   const store = useChatStore(profileId)
-  // This visit's one ask, and what it came to. The ref is what makes it one: the pass writes the bot's
-  // store answer while it runs, so a guard on the answer's state would ask a second time.
+  // This visit's one ask, and whether it has answered. The ref is what makes it one: the pass writes
+  // the bot's store answer while it runs, so a guard on a piece of state would ask a second time.
   const asked = useRef(false)
-  const [answer, setAnswer] = useState<"unknown" | "none">("unknown")
+  const [settled, setSettled] = useState(false)
 
   useEffect(() => {
     if (layout !== "chats" || main !== null || asked.current) return
     asked.current = true
     const read = store === "unreachable" ? Promise.resolve() : syncChatsOf([profileId])
-    void read.finally(() => setAnswer("none"))
+    void read.finally(() => setSettled(true))
   }, [layout, main, store, profileId])
 
   if (main === undefined || !layout) return null
   if (!main) {
     if (layout === "v1") return <SideChatsPage />
-    return answer === "none" ? <Navigate to={CHATS_PATH} replace /> : null
+    return settled ? <Navigate to={CHATS_PATH} replace /> : null
   }
   return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
 }

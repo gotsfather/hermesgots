@@ -66,7 +66,7 @@ export function BotCard({
   /** Where the card leads, where it is a door: drawn as a link rather than a button. */
   to?: string
 }) {
-  const ref = useRef<HTMLButtonElement & HTMLAnchorElement>(null)
+  const ref = useRef<HTMLElement>(null)
   // A card among a set of them (a strip New project picks from) is a radio: one of N says which is
   // chosen with `aria-checked`, where a lone toggle says it with `aria-pressed`. An element may not
   // say either on a link: a door is not a state.

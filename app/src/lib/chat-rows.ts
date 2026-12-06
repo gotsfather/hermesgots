@@ -396,9 +396,9 @@ function useBotChats(
     // (ADR 0158) — so a row left behind by a chat that never started is never drawn. One read over
     // the whole set, so the bound below is spent once for every bot.
     const listed = await listingChats(await readBotsChats(held.map((bot) => bot.id)))
-    // A Main is a chat of the bot's — so the walk above already holds it, labelled, listed and dated —
-    // and it comes out here, before a list that draws no Main drops it: a caller asking after a bot
-    // reads it rather than walking the bot's chats a second time.
+    // A Main is a chat of the bot's, so the walk above already holds it — listed, dated and read
+    // through the same rule — and it comes out here, before a list that draws no Main drops it: a
+    // caller asking after a bot reads it rather than walking the bot's chats a second time.
     const mains = listed.filter((chat) => chat.main)
     // A list that draws no Main takes it out here, before the bound: a slot spent on a row the screen
     // never draws is a chat the reader does see left with no line at all.

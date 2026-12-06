@@ -130,16 +130,22 @@ await flow("chat", async ({ page, until, shot }) => {
   assert.equal(twinFace, "Second bot", `the second bot's row says its label (${twinFace})`)
   assert.ok(firstFace && firstFace !== twinFace, `and the first bot's its own (${firstFace})`)
 
-  // The bots stand over the list as doors (ADR 0205): one tile a bot, A–Z by the label this device
-  // says for it, each a link to that bot's own address — above the heading that names the chats under
-  // them. Only a browser can say the strip sits over the rows rather than beside them.
+  // The bots stand over the list as doors (ADR 0205): one tile a bot, each a link to that bot's own
+  // address, in the order the app's own rule puts them — `botsByLabel`, read here rather than sorted
+  // again with the browser's collation, which would pin a second ordering rule and redden on a correct
+  // list. Above the heading that names the chats under them, which only a browser can say.
   const TILE = `${LANE} [aria-label="Bots"] a[href^="/b/"]`
   const tiles = await page.locator(TILE).allInnerTexts()
   assert.ok(tiles.length >= 2, `every bot has a tile over the list (${tiles.length})`)
+  const expected = await page.evaluate(async () => {
+    const { db } = await import("/src/lib/db.ts")
+    const { botsByLabel } = await import("/src/lib/bot-name.ts")
+    return botsByLabel(await db.profiles.toArray()).map((bot) => bot.name)
+  })
   assert.deepEqual(
     tiles,
-    [...tiles].sort((a, b) => a.localeCompare(b)),
-    "the tiles stand A–Z by the names they say",
+    expected.filter((name) => tiles.includes(name)),
+    "the tiles stand in the app's own name order",
   )
   assert.ok(
     await page.evaluate(() => {
