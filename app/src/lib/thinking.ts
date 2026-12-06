@@ -264,9 +264,9 @@ export type ReplyFacts = {
 
 /**
  * A reply's own facts, as the app reads them off its row: whether a prompt holds it, whether a call
- * still runs, whether a thought row above says thinking, and the activity its words come from — which
- * the caller words, since `format.ts` owns them and this rule reaches nothing. Absent where the turn
- * is no longer working, which no line reads.
+ * still runs, whether a work row that holds only thinking says the turn is thinking, and the activity
+ * its words come from — which the caller words, since `format.ts` owns them and this rule reaches
+ * nothing. Absent where the turn is no longer working, which no line reads.
  */
 export function replyFacts(
   message: {
@@ -326,9 +326,9 @@ export type FootLine = {
 
 /**
  * The status line a reply draws, or none at all — the one rule for what the foot of a reply says
- * (ADR 0070). It says nothing while a thought row above says the turn is thinking, and nothing
- * while a call runs save the count of subagents at work; the wait words take the busy words' place
- * and keep the line live. A reply that failed or was stopped draws no line. The count is the line's
+ * (ADR 0070). It says nothing while a work row that holds only thinking says the turn is thinking, and
+ * nothing while a call runs save the count of subagents at work; the wait words take the busy words'
+ * place and keep the line live. A reply that failed or was stopped draws no line. The count is the line's
  * own: a suffix on its words while the turn works or waits, and its only words once the turn is
  * done and its subagents still run — turning its loader in the blue only then, when it alone is
  * what the line is for.
