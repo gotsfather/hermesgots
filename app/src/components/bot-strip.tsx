@@ -49,6 +49,9 @@ export function BotStrip({
     for (const main of mains) held.set(main.profileId, main)
     return held
   }, [mains])
+  // No bot the pill keeps is no strip at all: an empty group of doors says nothing, and the list's
+  // own emptiness sentence is the one thing left to say.
+  if (!sorted.length) return null
   return (
     // The strip lives in the list's own column — no bleed past its gutters — so a page of tiles fills
     // the column exactly and no further one peeks in at the edge: a bot is whole or it is not there.
@@ -61,6 +64,8 @@ export function BotStrip({
         return (
           <BotCard
             key={bot.id}
+            data-slot="bot-tile"
+            data-bot={bot.id}
             to={botMainPath(bot.id)}
             botId={bot.botId}
             name={labelOf(labels, bot)}

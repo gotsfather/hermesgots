@@ -28,7 +28,8 @@ import { ChatList } from "@/components/chat/chat-list"
 import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
 import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
-import { CHAT_FILTERS, type BotListRow } from "@/lib/chat-list"
+import { CHAT_FILTERS, keptBots, type BotListRow } from "@/lib/chat-list"
+import { useReadPoint } from "@/lib/read-point"
 import {
   DEFAULT_SETTINGS,
   getSettings,
@@ -114,6 +115,10 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   // of the tails it reads — so the rows arrive with none in them, rather than the screen sifting
   // rows the read had already paid for.
   const answer = useBotRows(ids, filter, { dropMain: true })
+  // The bots the pill keeps, by the same rule the rows are drawn by: the strip over them is a map of
+  // the doors under them, so Unread stands only the bots with something unread (ADR 0207).
+  const readPoint = useReadPoint()
+  const over = keptBots(bots ?? [], answer?.rows ?? [], answer?.mains ?? [], filter, readPoint)
 
   // Nothing is drawn until every read has answered: an empty set would say "No chats yet." over a
   // device with chats in it, and the bar's switch would stand before the list it belongs to.
@@ -130,7 +135,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         listPath={CHATS_PATH}
         clock="latest"
         press={press}
-        above={<BotStrip bots={bots} mains={answer.mains} />}
+        above={<BotStrip bots={over} mains={answer.mains} />}
         // The chats under the strip are named: the heading that separates what the reader sent a bot
         // from the bots themselves, drawn only where there are rows to stand under it.
         group="Threads"

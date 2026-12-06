@@ -95,6 +95,8 @@ interface Seed {
   main?: boolean
   /** A room both bots seat: the Host's record, read once for the list. */
   room?: boolean
+  /** Put away by the reader: a row only the Archived pill draws. */
+  archived?: boolean
   /** A reply that waits on the reader: the question its newest row asked. */
   waits?: "clarify"
   /** The newest reply is still arriving, so the row has a run in flight to draw. */
@@ -122,6 +124,7 @@ async function seed(chats: Seed[]) {
       title: one.title,
       pinned: one.pinned,
       ...(one.main ? { main: true } : {}),
+      ...(one.archived ? { archived: true } : {}),
       ...(one.room
         ? {
             room: {
@@ -221,10 +224,10 @@ const rowOf = (id: string) =>
   findAll('[data-slot="chat-rows"] a[href^="/c/"]').find(
     (row) => row.getAttribute("href") === `/c/${id}`,
   ) ?? null
-/** The bot strip's doors, in the order it draws them: each tile is a link into its bot's screen. */
-const strip = () => findAll('[role="group"][aria-label="Bots"] a[href^="/b/"]')
+/** The bot strip's doors, in the order it draws them: each tile is a door into its bot. */
+const strip = () => findAll('[data-slot="bot-tile"]')
 const tileOf = (id: string) =>
-  strip().find((tile) => tile.getAttribute("href") === `/b/${id}`) ?? null
+  strip().find((tile) => tile.getAttribute("data-bot") === id) ?? null
 
 /** The mark a row wears where a chat's disc stands: the disc, or a room's cluster in its place. */
 const markOf = (id: string) =>
@@ -390,6 +393,81 @@ test("a bot's tile wears the dot for its own Main's news and for nothing else", 
       "a bot whose Main is read wears none, whatever moved in its other chats",
     )
     assert.equal(tileOf(beta.id)?.getAttribute("aria-label"), null, "and is spoken as its name alone")
+  })
+})
+
+/**
+ * The bots over the rows answer the pill too (ADR 0207). The strip is a map of the doors under the
+ * rows, so a pill that narrows the rows narrows the doors: under Unread the one bot whose chat is
+ * unread stands, the one whose chats are all read does not, and a pill keeping nothing stands no bot
+ * at all. All is the pill that keeps every bot, which is where a bot with nothing to show is reached.
+ *
+ * A bot's tile is a door and not a row, so what it is filtered by is its Main's news as well — the
+ * same clock its own dot wears (ADR 0205).
+ */
+const split = (): Seed[] => [
+  {
+    id: "read-a",
+    profileId: alpha.id,
+    title: "Read through",
+    at: 300,
+    said: [{ content: "That is done", at: 300 }],
+  },
+  {
+    id: "new-b",
+    profileId: beta.id,
+    title: "Something new",
+    at: 200,
+    said: [{ content: "Have a look", at: 200 }],
+  },
+  {
+    id: "packed-b",
+    profileId: beta.id,
+    title: "Packed away",
+    at: 100,
+    archived: true,
+    said: [{ content: "Old news", at: 100 }],
+  },
+]
+
+test("a pill narrows the bots over the rows", async () => {
+  await seed(split())
+  // Alpha's one chat is read up to its newest word; Beta's newest chat is not.
+  acknowledgeRead("read-a", 300)
+  acknowledgeRead("new-b", 100)
+  await mount(screen(), async () => {
+    await until(async () => strip().length === 2, "the bots over the list")
+    await click(filterPill("Unread"))
+    await until(async () => rowIds().length === 1, "the chat the pill keeps")
+    assert.deepEqual(rowIds(), ["new-b"], "the pill keeps the unread chat")
+    assert.deepEqual(
+      strip().map((tile) => tile.getAttribute("data-bot")),
+      [beta.id],
+      "and stands the one bot holding it, and no other",
+    )
+
+    await click(filterPill("Archived"))
+    await until(async () => rowIds().length === 1, "the archived chat")
+    assert.deepEqual(rowIds(), ["packed-b"], "Archived keeps what was put away")
+    assert.deepEqual(
+      strip().map((tile) => tile.getAttribute("data-bot")),
+      [beta.id],
+      "and the bot holding it",
+    )
+
+    // A pill the device holds nothing for stands no bot: the strip goes with the rows.
+    await click(filterPill("Rooms"))
+    await until(async () => rowIds().length === 0, "the rooms the device has none of")
+    assert.equal(strip().length, 0, "no bot stands over an empty pill")
+
+    // All keeps every bot, including the one the pill before left with no rows of its own.
+    await click(filterPill("All"))
+    await until(async () => rowIds().length === 2, "the rows nobody archived")
+    assert.deepEqual(
+      strip().map((tile) => tile.getAttribute("data-bot")),
+      [alpha.id, beta.id],
+      "and every bot stands again",
+    )
   })
 })
 
