@@ -1,7 +1,8 @@
 /**
- * The sections a session list draws: what the reader pinned, then the section a session's own state
- * puts it in — Waiting for input, Running, Idle, and the project Sessions tab's Closed — in that
- * fixed order, empty sections dropped, and Closed folded until asked.
+ * The sections a session list draws: what the reader pinned, then the section a session's claim puts
+ * it in — Waiting for input, Ready, Running, Idle, and the project Sessions tab's Closed — in that
+ * fixed order, empty sections dropped, and Closed folded until asked. Ready is the pull request's
+ * claim rather than the ladder's (ADR 0207), and the fold only needs the state its row carries.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -26,16 +27,18 @@ const shape = (groups) => groups.map((g) => [g.key, g.label, g.items.map((r) => 
 test("a session's state names its section: a run runs, a wait waits, and put-away ones are Closed", () => {
   assert.equal(sessionSectionOf("working"), "running")
   assert.equal(sessionSectionOf("waiting"), "waiting")
+  assert.equal(sessionSectionOf("ready"), "ready")
   assert.equal(sessionSectionOf("idle"), "idle")
   assert.equal(sessionSectionOf("resolved"), "closed")
   assert.equal(sessionSectionOf("discarded"), "closed")
 })
 
-test("the sections run Pinned, Waiting for input, Running, Idle, and the project tab's Closed last", () => {
+test("the sections run Pinned, Waiting for input, Ready, Running, Idle, and the project tab's Closed last", () => {
   const rows = [
     row("idle", "idle"),
     row("run", "working"),
     row("wait", "waiting"),
+    row("ready", "ready"),
     row("held", "idle", true),
     row("done", "resolved"),
     row("gone", "discarded"),
@@ -43,12 +46,14 @@ test("the sections run Pinned, Waiting for input, Running, Idle, and the project
   assert.deepEqual(shape(fold(rows)), [
     ["pinned", "Pinned", ["held"]],
     ["waiting", "Waiting for input", ["wait"]],
+    ["ready", "Ready", ["ready"]],
     ["running", "Running", ["run"]],
     ["idle", "Idle", ["idle"]],
   ])
   assert.deepEqual(shape(fold(rows, PROJECT_SECTIONS)), [
     ["pinned", "Pinned", ["held"]],
     ["waiting", "Waiting for input", ["wait"]],
+    ["ready", "Ready", ["ready"]],
     ["running", "Running", ["run"]],
     ["idle", "Idle", ["idle"]],
     ["closed", "Closed", ["done", "gone"]],
@@ -56,7 +61,7 @@ test("the sections run Pinned, Waiting for input, Running, Idle, and the project
 })
 
 test("Code's list stops at Idle: a resolved session is the Resolved pill's, not a section", () => {
-  assert.deepEqual([...CODE_SECTIONS], ["pinned", "waiting", "running", "idle"])
+  assert.deepEqual([...CODE_SECTIONS], ["pinned", "waiting", "ready", "running", "idle"])
   assert.deepEqual(shape(fold([row("done", "resolved")])), [])
 })
 

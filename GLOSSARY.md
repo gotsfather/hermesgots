@@ -25,7 +25,7 @@ The row a list's keyboard is on, which is not the row that is chosen. The `/` me
 _Avoid_: selection, highlight, focus
 
 **Section**:
-One titled band of a list, drawn in a fixed order with its count and left out when it holds nothing: a session list's Pinned, Waiting for input, Running, Idle and, in a project's Sessions tab, Closed.
+One titled band of a list, drawn in a fixed order with its count and left out when it holds nothing: a session list's Pinned, Waiting for input, Ready, Running, Idle and, in a project's Sessions tab, Closed.
 _Avoid_: group, band, bucket, heading
 
 **Identity**:
