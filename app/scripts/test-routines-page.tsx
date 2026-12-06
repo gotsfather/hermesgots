@@ -1085,6 +1085,29 @@ test("a bot's heading counts the jobs the pill leaves, plural and all", async ()
 })
 
 /**
+ * A paused routine says Paused once: its badge carries the word, and the footer's right-hand slot —
+ * where a routine that runs names its next run — stands empty, since "Paused" twice in one card is
+ * noise. The left-hand slot still says when it last ran, which is a clock and not a state.
+ */
+test("a paused routine's card says Paused once, in its badge", async () => {
+  await seed({ bots: [BOT_C] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 4, "the bot's jobs")
+    const card = find('[aria-label="Wind watch"]')
+    assert.ok(card, "the paused routine's card")
+    assert.equal(
+      (card?.textContent?.match(/Paused/g) ?? []).length,
+      1,
+      "the word stands once, in the card's badge",
+    )
+    assert.ok(
+      card?.textContent?.includes("Every hour"),
+      "and the card still names its schedule",
+    )
+  })
+})
+
+/**
  * A heading opens and closes, and the fold is this device's: it starts open, a press hides only that
  * bot's cards, the count and the mark stay on the closed heading, a later visit reads the fold back,
  * and the account's appearance record is neither read for it nor written by it. The mark names the

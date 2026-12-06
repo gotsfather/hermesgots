@@ -325,17 +325,20 @@ function JobCard({
 
       <div className="flex justify-between gap-2 text-xs text-muted-foreground">
         <span>{runs[0] ? formatRelative(runs[0].startedAt, now) : "No history yet"}</span>
-        <span>
-          {paused
-            ? "Paused"
-            : Number.isNaN(nextRun)
+        {/* A paused routine names its state in the badge above and nowhere else: the slot that
+            otherwise names the next run stands empty, since the same word twice in one card is
+            noise, and a paused routine has no next run to name. */}
+        {!paused && (
+          <span>
+            {Number.isNaN(nextRun)
               ? latest
                 ? `Last ${formatRelative(latest.startedAt, now)}`
                 : ""
               : nextRun <= now
                 ? "Due now"
                 : `Next ${formatRelative(nextRun, now)}`}
-        </span>
+          </span>
+        )}
       </div>
 
       {/* The dialog owns the write, so a host that refuses keeps the reader's words where the reader
