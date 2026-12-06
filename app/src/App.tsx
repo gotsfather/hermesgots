@@ -59,6 +59,10 @@ const SharePage = lazy(() => import("@/routes/share").then((m) => ({ default: m.
 const SettingsPage = lazy(() =>
   import("@/routes/settings").then((m) => ({ default: m.SettingsPage })),
 )
+/** Settings > Community > Edit name: the screen a phone pushes to change its name on the board. */
+const CommunityNamePage = lazy(() =>
+  import("@/routes/community-name").then((m) => ({ default: m.CommunityNamePage })),
+)
 const ChatNextPage = lazy(() =>
   import("@/chat-next/page").then((m) => ({ default: m.ChatNextPage })),
 )
@@ -225,6 +229,7 @@ export function AppRoutes() {
         <Route path="canvas/:id/edit" element={<CanvasEdit />} />
         <Route path="research" element={<ResearchPage />} />
         <Route path="research/:id" element={<MissionPage />} />
+        <Route path="settings/community/name" element={<CommunityNamePage />} />
         <Route path="settings/:section?/:botId?/:tab?/:sub?/:leaf?" element={<SettingsPage />} />
         <Route path="share" element={<SharePage />} />
         <Route path="demos/markdown" element={<MarkdownDemoPage />} />

@@ -4,18 +4,40 @@ import { handleCommunity, type Caller } from "../lib/community.ts"
 import { requireUser } from "../lib/identity.ts"
 import { knownCatalog } from "../lib/models-dev.ts"
 
-/** GitHub answers this without a key for public profiles; a token only lifts the rate limit. */
-async function githubLogin(id: string) {
+/**
+ * GitHub answers this without a key for public profiles; a token only lifts the rate limit.
+ */
+function githubHeaders() {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "User-Agent": "gots-community",
   }
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
-  const res = await fetch(`https://api.github.com/user/${encodeURIComponent(id)}`, { headers })
+  return headers
+}
+
+/** The login behind a GitHub account id: the board's name for somebody who signed in with GitHub. */
+async function githubLogin(id: string) {
+  const res = await fetch(`https://api.github.com/user/${encodeURIComponent(id)}`, {
+    headers: githubHeaders(),
+  })
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
   const user = (await res.json()) as { login?: unknown }
   return typeof user.login === "string" ? user.login : null
+}
+
+/**
+ * Whether an account by this login exists, which is the one name the board may not mint: a GitHub
+ * login is someone's, and the board shows no mark that separates the two kinds of name.
+ */
+async function githubHolds(login: string) {
+  const res = await fetch(`https://api.github.com/users/${encodeURIComponent(login)}`, {
+    headers: githubHeaders(),
+  })
+  if (res.status === 404) return false
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
+  return true
 }
 
 export default async (req: Request) => {
@@ -33,7 +55,12 @@ export default async (req: Request) => {
   else if (!(req.method === "GET" && route === "board")) {
     const user = await requireUser(req)
     if (user instanceof Response) return user
-    caller = { kind: "user", userId: user.id, pictureUrl: user.pictureUrl }
+    caller = {
+      kind: "user",
+      userId: user.id,
+      pictureUrl: user.pictureUrl,
+      provider: user.provider,
+    }
   }
   const store = getStore({ name: "gots-community", consistency: "strong" })
   return handleCommunity(req, {
@@ -41,6 +68,7 @@ export default async (req: Request) => {
     registry: getStore({ name: "gots-registry", consistency: "strong" }),
     caller,
     github: githubLogin,
+    githubHas: githubHolds,
     catalog: () => knownCatalog(store, Date.now()),
   })
 }

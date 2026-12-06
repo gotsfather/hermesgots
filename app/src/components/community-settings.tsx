@@ -1,16 +1,29 @@
 import { useState } from "react"
+import { useNavigate } from "react-router"
 import { ExternalLinkIcon, TrophyIcon } from "lucide-react"
 
 import { Banner } from "@/components/banner"
+import { EditCard, EditForm, ValueRow } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
-import { LEADERBOARD_URL, joinCommunity, leaveCommunity, useCommunity } from "@/lib/community"
+import {
+  LEADERBOARD_URL,
+  joinCommunity,
+  leaveCommunity,
+  renameCommunity,
+  useCommunity,
+  type Me,
+} from "@/lib/community"
+import { useLarge } from "@/lib/media"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 
+/** Where the name is edited on a phone: the screen the settings page pushes. */
+export const BOARD_NAME_PATH = "/settings/community/name"
+
 const SHARED = [
-  "Your GitHub username, shown as your name on the board",
+  "Your name on the board — your GitHub username, or a handle Gots makes up",
   "Tokens used per day, model and mode (plan, auto, accept edits, chat)",
   "Counts from the last 35 days, sent when you join and kept up to date by your bots' hosts",
 ]
@@ -75,7 +88,12 @@ export function LeaderboardRow({
 export function CommunitySettings() {
   const { me, setMe } = useCommunity()
   const [busy, setBusy] = useState(false)
+  const [naming, setNaming] = useState(false)
+  const large = useLarge()
+  const navigate = useNavigate()
   const joined = me?.joined === true
+  // A name Gots minted is the person's to change; a GitHub login is GitHub's (netlify/lib/community.ts).
+  const renameable = joined && me.via === "google"
 
   const change = async (join: boolean) => {
     setBusy(true)
@@ -116,6 +134,26 @@ export function CommunitySettings() {
               </div>
             ))}
           </dl>
+          {renameable && (
+            <ValueRow
+              title="Name on the board"
+              value={`@${me.login}`}
+              onClick={() => (large ? setNaming(true) : navigate(BOARD_NAME_PATH))}
+            />
+          )}
+          {renameable && naming && large && (
+            <EditCard title="Edit name" onClose={() => setNaming(false)}>
+              <BoardNameForm
+                login={me.login}
+                surface="card"
+                onSaved={(next) => {
+                  setMe(next)
+                  setNaming(false)
+                }}
+                onCancel={() => setNaming(false)}
+              />
+            </EditCard>
+          )}
           <Button
             variant="outline"
             size="lg"
@@ -130,5 +168,33 @@ export function CommunitySettings() {
         <SharingNotes className="px-2" />
       )}
     </div>
+  )
+}
+
+/**
+ * The board's name, edited in one field: the screen a phone pushes (`routes/community-name.tsx`), or
+ * the card beside the page from 1024px. Nothing is written until Save, and the server's refusal — a
+ * name a GitHub account holds, a name already on the board — is what the form says, since the board
+ * is the one that knows.
+ */
+export function BoardNameForm({
+  login,
+  surface,
+  onSaved,
+  onCancel,
+}: {
+  login: string
+  surface: "screen" | "card"
+  onSaved: (me: Me) => void
+  onCancel: () => void
+}) {
+  return (
+    <EditForm
+      label="Name"
+      value={login}
+      surface={surface}
+      onSave={async (next) => onSaved(await renameCommunity(next))}
+      onCancel={onCancel}
+    />
   )
 }
