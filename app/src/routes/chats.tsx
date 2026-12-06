@@ -4,7 +4,7 @@
  * It is the shared list body (`components/chat/chat-list.tsx`) with the app's own words: a bar that
  * names the list and leads to no bot, and the app's five pills — All, Unread, Archived, Chats, Rooms.
  * Over the rows stands a strip of the bots the pill keeps, as doors (`components/bot-strip.tsx`), each
- * tile a press that starts a new chat with that bot and opens it (ADR 0207).
+ * tile a press that starts a new chat with that bot and opens it (ADR 0209).
  * Its foot starts both: New chat opens the New chat screen, where the bot is picked above the composer
  * and the first send makes the chat (ADR 0186), and New room asks which bot first, since this list has
  * no bot to start the room of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins
@@ -121,7 +121,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   if (!bots || !answer || runs === undefined) return null
   // The bots the pill keeps, by the same rule the rows are drawn by — the runs switch's own hiding
   // included, so no bot stands over a row the list is not drawing: the strip is a map of the doors
-  // under them (ADR 0207).
+  // under them (ADR 0209).
   const over = keptBots(bots, shownRuns(answer.rows, runs), answer.mains, filter, readPoint)
   return (
     <>

@@ -409,7 +409,7 @@ test("a bot's tile wears the dot for its own Main's news and for nothing else", 
 })
 
 /**
- * The bots over the rows answer the pill too (ADR 0207). The strip is a map of the doors under the
+ * The bots over the rows answer the pill too (ADR 0209). The strip is a map of the doors under the
  * rows, so a pill that narrows the rows narrows the doors: under Unread the one bot whose chat is
  * unread stands, the one whose chats are all read does not, and a pill keeping nothing stands no bot
  * at all. All is the pill that keeps every bot, which is where a bot with nothing to show is reached.
@@ -484,7 +484,7 @@ test("a pill narrows the bots over the rows", async () => {
 })
 
 /**
- * A tile is a door that starts a chat (ADR 0207): pressing it mints a new conversation of that bot's
+ * A tile is a door that starts a chat (ADR 0209): pressing it mints a new conversation of that bot's
  * and lands on it, rather than opening the bot's Main — the Main is the host's conversation, and a
  * reader pressing a face on this list is asking to say something. A write that refuses says why in a
  * toast and lands nowhere: a press that went nowhere silently reads as a broken screen.
@@ -528,7 +528,7 @@ test("a bot's tile starts a new chat, and says why it could not", async () => {
 })
 
 /**
- * A tile is plain at rest (ADR 0207): its face and its name are the whole of what it is, and a
+ * A tile is plain at rest (ADR 0209): its face and its name are the whole of what it is, and a
  * background under every one of them read as a band of cards lying over the list. It takes one on
  * hover, under a mouse, and on focus, from a keyboard, so the tile a press lands on is the one the
  * eye can see. The small card keeps its background, since there it is what marks a choice.
@@ -545,7 +545,7 @@ test("a bot's tile is plain until it is pointed at", async () => {
 })
 
 /**
- * The strip follows the rows the list is drawing, the runs switch's own hiding included (ADR 0207):
+ * The strip follows the rows the list is drawing, the runs switch's own hiding included (ADR 0209):
  * with every run hidden, a bot whose only row is a run stands over nothing, so it does not stand.
  */
 const runsOnly = (): Seed[] => [

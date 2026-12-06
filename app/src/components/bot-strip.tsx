@@ -1,6 +1,6 @@
 /**
  * A row of bots as doors: each bot's picture over its name, scrolling sideways, the whole tile a press
- * that starts a new chat with that bot and opens it (ADR 0207).
+ * that starts a new chat with that bot and opens it (ADR 0209).
  *
  * It is `BotCard` in `ChipRow` — the app's one "a bot as a picture over a name" tile, in the app's one
  * sideways row; New project's picker is the same pair — so a bot reads the same wherever it stands.
@@ -54,7 +54,7 @@ export function BotStrip({
   const sorted = botsByLabel(bots, labels)
   const byBot = new Map<string, Conversation>()
   for (const main of mains) byBot.set(main.profileId, main)
-  // A press starts a chat rather than opening the bot's Main (ADR 0207): the address is minted here,
+  // A press starts a chat rather than opening the bot's Main (ADR 0209): the address is minted here,
   // which is why a tile is a press and not a link. A write that refuses is said in passing — a strip
   // of faces has nowhere to draw a notice — and the list already on screen is where the reader stays.
   const refused = useSaidRefusal()

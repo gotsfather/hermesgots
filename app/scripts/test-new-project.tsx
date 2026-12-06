@@ -142,7 +142,7 @@ test("the bot is a radiogroup of cards, one per bot, and a press moves the choic
       assert.ok(Boolean(picture?.querySelector("img")), "the picture is a face, not a glyph")
     }
     // A card here is a choice, so it keeps the card's own background: only the plain tile over the
-    // Chat list drops it (ADR 0207). The unchecked one is read, since the checked card's tint is the
+    // Chat list drops it (ADR 0209). The unchecked one is read, since the checked card's tint is the
     // background it wears instead.
     assert.match(
       drawn[1].getAttribute("class") ?? "",

@@ -586,7 +586,7 @@ export function filterChatRows<T extends ChatListRow>(
 }
 
 /**
- * The bots that stand over the list while a pill is pressed (ADR 0207). The strip over the rows is a
+ * The bots that stand over the list while a pill is pressed (ADR 0209). The strip over the rows is a
  * map of the doors under them, so a pill narrows it as it narrows them: a bot is kept while the pill
  * keeps something of its own.
  *

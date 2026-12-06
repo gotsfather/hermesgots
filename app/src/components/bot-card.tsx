@@ -33,7 +33,7 @@ export function OnlineDot({ online }: { online?: boolean }) {
  * rows) — so a thumb on a phone and a middle-click on a desktop both do what the card looks like it
  * does. Without it the card acts where it stands: a pick among a strip of cards (New project), a
  * toggle. A card that acts on a press and says nothing of a state — the Chat list's tile, which mints
- * the chat it leads to (ADR 0207) — is a button that is no toggle.
+ * the chat it leads to (ADR 0209) — is a button that is no toggle.
  *
  * `news` is the app's unread mark: the dot on the picture's corner, and the words in the name the card
  * is spoken as (`newsName`), since a card that only draws a dot says nothing to a screen reader.
@@ -101,7 +101,7 @@ export function BotCard({
       className: cn(
         "relative flex w-19 shrink-0 flex-col items-center gap-1 rounded-2xl bg-card px-1.5 pt-2 pb-1.5 text-card-foreground ring-1 ring-foreground/10 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
         // A tile over a list is plain at rest: a face and a name are the whole of what it is, and a
-        // card under each of them read as a band lying over the rows (ADR 0207). It takes the muted
+        // card under each of them read as a band lying over the rows (ADR 0209). It takes the muted
         // background under the mouse and under the keyboard's focus, so the tile a press lands on is
         // the one the eye can see.
         large && "w-auto gap-1.5 bg-transparent px-1 pt-1 pb-1.5 focus-visible:bg-muted",
