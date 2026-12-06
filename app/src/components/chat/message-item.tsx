@@ -383,7 +383,7 @@ function SteerBubble({
 function QueuedLabel({ message, paused }: { message: Message; paused: boolean }) {
   const refusal = useThreadRefusal()
   return (
-    <MessageState kind="queued" reason={message.statusText}>
+    <MessageState kind="queued" reason={message.statusText} className="pt-1">
       {paused ? (
         <MessageStateActions
           send={{ label: "Send now", icon: <SendHorizontalIcon data-icon="inline-start" /> }}
@@ -411,7 +411,7 @@ function FailedActions({
 }) {
   const refusal = useThreadRefusal()
   return (
-    <MessageState kind="notSent" reason={reason}>
+    <MessageState kind="notSent" reason={reason} className="pt-6">
       <MessageStateActions
         send={{ label: "Retry", icon: <RotateCcwIcon data-icon="inline-start" /> }}
         onSend={() => {
@@ -566,7 +566,6 @@ export const MessageItem = memo(function MessageItem({
                   isn't through yet, so the two read alike. The mark that says so is on the line under
                   it, beside the reason, so nothing beside a short message reads wider than the
                   message. */}
-              {message.content && <UserBubble dim={dim}>{message.content}</UserBubble>}
               {queued ? (
                 <MessageStateRemove
                   onClick={() =>
@@ -574,6 +573,7 @@ export const MessageItem = memo(function MessageItem({
                   }
                 />
               ) : null}
+              {message.content && <UserBubble dim={dim}>{message.content}</UserBubble>}
             </div>
           )}
           {queued && <QueuedLabel message={message} paused={paused} />}

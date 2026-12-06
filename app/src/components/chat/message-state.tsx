@@ -1,4 +1,4 @@
-import { AlertCircleIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react"
+import { AlertCircleIcon, ClockIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -48,15 +48,15 @@ export function MessageState({
     <div
       {...rest}
       data-message-state={kind}
-      className={cn("-my-1 flex w-full min-w-0 flex-col gap-1", className)}
+      className={cn("flex w-full min-w-0 flex-col gap-1", className)}
     >
       <div
         className={cn(
-          "flex items-start gap-1.5 text-xs",
-          queued ? "text-muted-foreground" : "text-destructive",
+          "flex items-center gap-1.5 text-xs",
+          queued ? "justify-end text-muted-foreground" : "text-destructive",
         )}
       >
-        <Icon data-icon="inline-start" className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <Icon data-icon="inline-start" className="size-4 shrink-0" aria-hidden />
         <span data-message-state-text className="min-w-0">
           {reason || FALLBACK[kind]}
         </span>
@@ -64,7 +64,9 @@ export function MessageState({
       {/* The controls read in the ordinary button colour, never the fault's, even where the screen
           around the state is drawn in the error colour. */}
       {children ? (
-        <div className="flex flex-wrap items-center gap-1 text-foreground">{children}</div>
+        <div className="flex flex-wrap items-center gap-1 text-foreground">
+          {children}
+        </div>
       ) : null}
     </div>
   )
@@ -86,7 +88,7 @@ export function MessageStateRetry({
       data-retry
       variant="ghost"
       size="sm"
-      className="min-h-11 gap-1.5 px-2 text-xs"
+      className="-ml-2 min-h-11 gap-1.5 px-2 text-xs"
       disabled={disabled}
       onClick={onClick}
     >
@@ -118,7 +120,7 @@ export function MessageStateActions({
           data-send-state
           variant="ghost"
           size="sm"
-          className="min-h-11 gap-1.5 px-2 text-xs"
+          className="-ml-2 min-h-11 gap-1.5 px-2 text-xs"
           onClick={onSend}
         >
           {send.icon}
@@ -134,6 +136,7 @@ export function MessageStateActions({
           aria-label="Remove message"
           onClick={onRemove}
         >
+          <Trash2Icon data-icon="inline-start" />
           Remove
         </Button>
       ) : null}

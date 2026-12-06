@@ -437,18 +437,18 @@ export function AppThreadView({
                           />
                         )}
                         <div className="flex w-full min-w-0 items-center justify-end gap-1.5">
+                          {/* Taking it back is the cross at the message's left, centred against the
+                              bubble; a row the plugin has not answered yet has nothing to act on. */}
+                          {!item.pending && (
+                            <MessageStateRemove onClick={() => queue.act(item.id, "remove")} />
+                          )}
                           {held.text && (
                             <div className="max-w-[85%] rounded-3xl bg-muted px-4 py-2.5 whitespace-pre-wrap opacity-60">
                               <Markdown tone="fill">{held.text}</Markdown>
                             </div>
                           )}
-                          {/* Taking it back is the cross beside the message, centred against the
-                              bubble; a row the plugin has not answered yet has nothing to act on. */}
-                          {!item.pending && (
-                            <MessageStateRemove onClick={() => queue.act(item.id, "remove")} />
-                          )}
                         </div>
-                        <MessageState kind="queued" reason={item.error}>
+                        <MessageState kind="queued" reason={item.error} className="pt-1">
                           {!item.pending && (queue.paused || item.error) ? (
                             <MessageStateActions
                               send={{ label: "Send now" }}

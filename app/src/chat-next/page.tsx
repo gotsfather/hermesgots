@@ -655,14 +655,14 @@ function PlainView({
             points={held.points}
           >
             {/* A row the plugin has not answered yet has no item to act on: the marks wait for it. */}
-            <MessageState kind="queued" reason={item.error}>
+            <MessageState kind="queued" reason={item.error} className="pt-1">
               {!item.pending && (
                 <div className="flex w-full items-center justify-between gap-3">
+                  <MessageStateRemove onClick={() => queue.act(item.id, "remove")} />
                   <MessageStateActions
                     send={queue.paused || item.error ? { label: "Send now" } : undefined}
                     onSend={() => queue.act(item.id, "send")}
                   />
-                  <MessageStateRemove onClick={() => queue.act(item.id, "remove")} />
                 </div>
               )}
             </MessageState>
