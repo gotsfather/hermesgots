@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useNavigate } from "react-router"
-import { FingerprintIcon, LogInIcon } from "lucide-react"
+import { FingerprintIcon } from "lucide-react"
 
 import { RecoveryCode, UnlockSync } from "@/components/account-settings"
 import { useCopiedCode } from "@/components/copied-code"
 import { LeaderboardRow, SharingNotes } from "@/components/community-settings"
 import { LinkBots } from "@/components/link-bots"
 import { SetupStep, SetupWaiting } from "@/components/setup-step"
+import { signInActions } from "@/components/sign-in-buttons"
 import { Button } from "@/components/ui/button"
-import { signIn } from "@/lib/account"
 import { joinCommunity, leaveCommunity, useCommunity } from "@/lib/community"
 import { db, getActiveProfile, getSettings, saveSettings } from "@/lib/db"
 import { SETUP_COPY, type SetupState } from "@/lib/setup-copy"
@@ -160,11 +160,7 @@ function SetupPage({
         character={profile?.botId}
         copy={SETUP_COPY["sign-in"]}
         hold={refusal}
-        action={{
-          label: "Sign in with GitHub",
-          icon: <LogInIcon data-icon="inline-start" />,
-          onClick: signIn,
-        }}
+        actions={account.status === "signed-out" ? signInActions(account.providers) : []}
       />
     )
   }

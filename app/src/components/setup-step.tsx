@@ -62,6 +62,7 @@ export function SetupStep({
   cardBody,
   hold,
   action,
+  actions,
   children,
 }: {
   /** Where this step is in the flow, 1-based, as the dots announce it. */
@@ -76,6 +77,8 @@ export function SetupStep({
   /** A refusal the step holds, said above the headline rather than over its control. */
   hold?: Pick<RefusalHold, "words" | "dismiss">
   action?: { label: string; icon?: ReactNode; disabled?: boolean; onClick: () => void }
+  /** A step with no single action — signing in with either provider — draws one per choice. */
+  actions?: { label: string; icon?: ReactNode; disabled?: boolean; onClick: () => void }[]
   /** The step's own control, between the consequence card and the action. */
   children?: ReactNode
 }) {
@@ -130,6 +133,19 @@ export function SetupStep({
               {action.label}
             </Button>
           )}
+          {!action &&
+            actions?.map((one) => (
+              <Button
+                key={one.label}
+                size="lg"
+                className="h-11 w-full"
+                disabled={one.disabled}
+                onClick={one.onClick}
+              >
+                {one.icon}
+                {one.label}
+              </Button>
+            ))}
           <StepDots step={step} of={of} />
         </div>
       </div>

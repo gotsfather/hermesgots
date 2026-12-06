@@ -32,7 +32,7 @@ export interface SetupCopy {
 export const SETUP_COPY: Record<SetupState, SetupCopy> = {
   "sign-in": {
     title: "Welcome to Gots",
-    support: "One tap with GitHub, and you're in.",
+    support: "One tap, and you're in.",
   },
   "turn-on": {
     title: "Turn on sync",
