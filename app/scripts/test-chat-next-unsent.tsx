@@ -179,6 +179,37 @@ test("a message still on its way when the chat is left is kept, not lost", async
   }
 })
 
+/**
+ * The same words sent twice: the host's rows already hold one, and the second is the one this device
+ * sent and the host never took. What the rows carry cannot be the words, or the second is lost.
+ */
+test("a message the host never took is kept even when its words are already in the chat", async () => {
+  const host = fakeHost("gots-unsent-same-words", { plugin: true })
+  host.seed([{ user: "ok", reply: "Right.", tools: 0 }])
+  const device = await openDevice(host)
+  await showsEverything(device, host, "the host's turn")
+  await device.close()
+  // Written while no screen holds the session: the store keeps its record in memory and writes it back
+  // whole, so a row put beside an open screen can be overwritten by that screen's next write.
+  const kept = await device.database.sessionStates.get(host.session)
+  await device.database.sessionStates.put({
+    ...kept,
+    session: host.session,
+    live: {
+      turn: { user: "ok", sendId: "send-same-words", at: Date.now(), parts: [], done: false, delivered: [] },
+      replaces: false,
+    },
+  })
+
+  await withDevice(openDevice(host, { database: device.database }), async (again) => {
+    await eventually(
+      () => assert.deepEqual(again.unsent().map((one) => one.text), ["ok"]),
+      "the second message kept, its words already in the chat",
+    )
+    assert.equal(again.unsent()[0].state, "Not sent", "marked as one the host never took")
+  })
+})
+
 test("a message that didn't go outlives a reopen", async () => {
   const host = fakeHost("gots-unsent-reload")
   const first = await openDevice(host)

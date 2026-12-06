@@ -531,12 +531,9 @@ export function Composer({
     // saved on the chat's record is the send's to retire once the host has taken the turn.
     sentFrom.current = true
     stored.current = ""
-    if (draftKey) {
-      saveDraft(draftKey, "")
-      // Written through at once rather than on the keystroke's timer: a field opened again before
-      // the flush — a reload a beat later — must find the draft gone, not the message it just sent.
-      void flushDrafts().catch(quietly("Retiring a sent draft"))
-    }
+    // Queued like any keystroke and flushed on the same terms (`flushDrafts` on hide, on leaving the
+    // field and on its timer), so a field opened again reads nothing of what was sent.
+    if (draftKey) saveDraft(draftKey, "")
     setValue("")
     setAttachments([])
     if (carried.length) setPoints([])

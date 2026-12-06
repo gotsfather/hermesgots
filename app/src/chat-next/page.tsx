@@ -1340,11 +1340,13 @@ export function ChatNextThread({
     // (ADR 0071), and go with nothing. The turn is the one the device opened on, since a read of the
     // host's rows has taken the drawn one with it.
     const sent = store.takeResumed()
-    // The host's own rows: a turn they hold has gone, whatever this page knows of its run.
-    const carried = threadTurns({ ...store.get(), live: undefined }).some(
-      (turn) => turn.user === sent?.user,
-    )
-    if (sent?.sendId !== undefined && !carried)
+    // Whether the host's rows have moved since the chat opened. They have not, so nothing was written
+    // for anything this device sent, whatever this page knows of a run — the words cannot say it, since
+    // the same message may already be in the chat from an earlier turn.
+    const opened = store.openedRows()
+    const rows = store.get().rows
+    const moved = rows.length !== opened.count || rows.at(-1)?.id !== opened.last
+    if (sent?.sendId !== undefined && !moved)
       dispatch({
         type: "unsent",
         row: {

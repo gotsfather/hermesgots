@@ -29,6 +29,12 @@ export interface ThreadStore {
    * against a turn the reader has sent since.
    */
   takeResumed: () => Turn | undefined
+  /**
+   * The rows the device held as the chat was opened: how many, and the last one's id. A read of the
+   * host's rows that leaves these where they were has written nothing since — which is how a turn the
+   * host never took is told from one it did, without guessing from its words.
+   */
+  openedRows: () => { count: number; last?: number }
   /** What the page is doing, as an object that changes only when one of its fields does. */
   doing: () => Doing
   subscribe: (listener: () => void) => () => void
@@ -223,6 +229,8 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
   let timer: ReturnType<typeof setTimeout> | undefined
   /** The turn the record held as this store was made: a send this device made and has not heard back from. */
   let resumed: Turn | undefined
+  /** The rows the device held as this store was made. */
+  let opened: { count: number; last?: number } = { count: 0 }
 
   const loaded = (async () => {
     const positions = Promise.all([
@@ -234,6 +242,7 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
     const archived = record?.archived ? await readRows(database, session, "archive") : undefined
     const held = record?.live && resumedTurn(record.live)
     resumed = held?.turn
+    opened = { count: rows.length, ...(rows.at(-1) ? { last: rows.at(-1)!.id } : {}) }
     state = {
       ...initial,
       rows,
@@ -312,6 +321,7 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
   return {
     get: () => state,
     loaded: () => loaded,
+    openedRows: () => opened,
     takeResumed: () => {
       const turn = resumed
       resumed = undefined

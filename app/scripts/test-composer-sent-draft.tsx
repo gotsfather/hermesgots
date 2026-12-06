@@ -8,7 +8,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { db } from "@/lib/db"
-import { draftKey } from "@/lib/drafts"
+import { draftKey, loadDraft } from "@/lib/drafts"
 import { fakeHost } from "./chat-next-host.ts"
 import {
   botProfile,
@@ -59,9 +59,10 @@ test("a message sent before the field's draft is read is not put back in the fie
       await settle()
       await settle()
       assert.equal(composerField()?.value, "", "the sent words stay out of the field")
-      await until(
-        async () => (await db.drafts.get(draftKey("c-sent-draft"))) === undefined,
-        "the draft to leave the table, so the next open draws an empty field",
+      assert.equal(
+        await loadDraft(draftKey("c-sent-draft")),
+        "",
+        "and the draft the field kept is retired, so the next open draws an empty field",
       )
     })
   } finally {
