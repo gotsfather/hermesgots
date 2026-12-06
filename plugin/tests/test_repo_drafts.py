@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
-from plugin import chats, cleanup, sessions
+from plugin import chats, cleanup, repos, sessions
 from plugin.store import db_path
-from plugin.tests._helpers import temp_hermes_home
+from plugin.tests._helpers import stub_projects_db, temp_hermes_home
 
 
 def draft(session: str, **value) -> dict:
@@ -120,6 +121,42 @@ class EndProjectDraftsTests(unittest.TestCase):
         nowhere = Path(self.home) / "no.db"
         done = cleanup.end_project_drafts(nowhere, "p1", self.home, self.db)
         self.assertEqual(done, {"deleted": 0, "kept": 0})
+
+
+class RepoRemovalTests(unittest.TestCase):
+    """The removal itself ends them, so the work lands with the app closed."""
+
+    def setUp(self) -> None:
+        self.home = temp_hermes_home(self)
+        self.folder = SimpleNamespace(path=str(self.home / "app"), is_primary=True)
+        (self.home / "app" / ".git").mkdir(parents=True)
+        self.project = SimpleNamespace(id="p1", archived=False, folders=[self.folder])
+        (self.home / "projects.db").write_bytes(b"")
+        self.dropped: list[tuple[str, str]] = []
+        self.db = mock.Mock()
+
+    def remove(self, repo: str) -> bool:
+        with (
+            stub_projects_db(
+                [self.project],
+                get_project=lambda conn, project_id: self.project,
+                remove_folder=lambda conn, project_id, path: self.dropped.append(
+                    (project_id, path)
+                ),
+            ),
+            mock.patch.object(repos.github, "origin_repo", lambda path: "acme/app"),
+            mock.patch.object(repos.cleanup, "end_project_drafts") as self.ended,
+        ):
+            return repos.remove(self.home, "p1", repo, self.db)
+
+    def test_a_repository_that_leaves_ends_the_projects_drafts(self) -> None:
+        self.assertTrue(self.remove("acme/app"))
+        self.assertEqual(self.dropped, [("p1", self.folder.path)], "the folder left the project")
+        self.ended.assert_called_once_with(db_path(self.home), "p1", self.home, self.db)
+
+    def test_a_repository_the_project_has_not_got_ends_nothing(self) -> None:
+        self.assertFalse(self.remove("acme/other"))
+        self.ended.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -2499,8 +2499,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         body = await json_body(request)
         if body is None:
             return _error(web, "Body must be a JSON object", 400)
+        db = await session_db()
         try:
-            found = await asyncio.to_thread(repos.remove, hermes_home(), project_id, body.get("repo"))
+            found = await asyncio.to_thread(
+                repos.remove, hermes_home(), project_id, body.get("repo"), db
+            )
         except ImportError:
             return _error(web, "This Hermes version has no Projects.", 501)
         except ValueError as error:

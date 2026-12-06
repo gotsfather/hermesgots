@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import events, github, push
+from . import cleanup, events, github, push
 from .store import connect, db_path
 
 logger = logging.getLogger(__name__)
@@ -189,8 +189,13 @@ def add(hermes_home: Path, project_id: str, repo: Any) -> Optional[Dict[str, Any
     return {"project_id": project_id, "repo": repo, "path": path, "status": "cloning"}
 
 
-def remove(hermes_home: Path, project_id: str, repo: Any) -> bool:
-    """Takes ``owner/name`` out of the project, or stops adding it. False when it isn't there."""
+def remove(hermes_home: Path, project_id: str, repo: Any, db: Any = None) -> bool:
+    """Takes ``owner/name`` out of the project, or stops adding it. False when it isn't there.
+
+    A repository that leaves takes the project's drafts with it: the sessions of it nothing was ever
+    sent in are ended at once (``cleanup.end_project_drafts``), here rather than in the app so the
+    work lands with the app closed. ``db`` is Hermes's own session store, which is told too.
+    """
     from hermes_cli import projects_db as pdb
 
     if not isinstance(repo, str) or not repo.strip():
@@ -213,6 +218,13 @@ def remove(hermes_home: Path, project_id: str, repo: Any) -> bool:
         return False
     with pdb.connect_closing(db_path=hermes_home / "projects.db") as conn:
         pdb.remove_folder(conn, project_id, folder.path)
+    # The folder has left the project, so its drafts are dead: a first send naming it is refused.
+    # Best effort — a store this can't reach leaves the rows, which is better than a removal that
+    # failed after taking the folder out.
+    try:
+        cleanup.end_project_drafts(db_path(hermes_home), project_id, hermes_home, db)
+    except Exception:
+        logger.warning("gots: ending the drafts of project %s failed", project_id, exc_info=True)
     if _managed(hermes_home, folder.path) and not _still_used(hermes_home, folder.path):
         _put(hermes_home, project_id, repo, folder.path, "remove", "removing")
         _spawn(hermes_home, project_id, repo)
