@@ -5,7 +5,9 @@ added repo is cloned into ``$HERMES_HOME/projects/<slug>/`` and joins the projec
 only once the clone is in, so a session never gets a worktree in a half-made clone; until then it's
 a row in ``gots.db``'s ``project_repos``. A removed repo leaves ``projects.db`` at once, so no new
 worktree is made in it, and its clone (only one the plugin made) is deleted after. Sessions that
-worked in it are left read-only (``sessions.blocked``). A restart picks both up again (``resume``).
+worked in it are left read-only (``sessions.blocked``), and the project's drafts — sessions nothing
+was sent in — are ended at once (``cleanup.end_project_drafts``), in the request that removes it.
+A restart picks the clone work up again (``resume``).
 """
 
 from __future__ import annotations
