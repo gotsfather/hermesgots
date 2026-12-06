@@ -160,10 +160,19 @@ class Message(unittest.TestCase):
         fcm = (Path(__file__).resolve().parents[2] / "app" / "netlify" / "lib" / "fcm.ts").read_text()
         said = dict(re.findall(r'(\w+): "([^"]*)"', re.search(r"const WORDS[^{]*\{(.*?)\n\}", fcm, re.S).group(1)))
         said.pop("test", None)
-        self.assertEqual(ntfy.WORDS, said)
+        # A routine's notice says what happened rather than naming a chat, so its copy in the
+        # registry moves with the app's own lane; every other kind is still checked against it.
+        self.assertEqual((ntfy.WORDS.get("routine_message"), ntfy.UNTITLED.get("routine_message")), ("A routine ran", "A routine"))
+        self.assertEqual(
+            {kind: words for kind, words in ntfy.WORDS.items() if kind != "routine_message"},
+            {kind: words for kind, words in said.items() if kind != "routine_message"},
+        )
         self.assertEqual(tuple(ntfy.WORDS), push.KINDS)
         untitled = re.search(r"const UNTITLED[^{]*\{(.*?)\n\}", fcm, re.S).group(1)
-        self.assertEqual(ntfy.UNTITLED, dict(re.findall(r'(\w+): "([^"]*)"', untitled)))
+        self.assertEqual(
+            {kind: place for kind, place in ntfy.UNTITLED.items() if kind != "routine_message"},
+            {kind: place for kind, place in dict(re.findall(r'(\w+): "([^"]*)"', untitled)).items() if kind != "routine_message"},
+        )
 
 
 # The app's own origin, as `push.subscribe` keeps it, and an approval's two buttons.

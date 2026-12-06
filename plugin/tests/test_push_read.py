@@ -1,10 +1,11 @@
 """Mark as read in the Android tray: which notices carry it, and the moment it covers.
 
-A run's notice and a routine's message are news the reader receives, so the tray offers Mark as read
-on them; a notice that waits on the reader (an approval, a question, a plan) is answered rather than
-read, and every other kind is about no chat. The part rides only the relay to Android, beside the
-chat it names, and carries ``at``: the host's moment of the activity it reports, which is what a press
-covers when the app later moves its read mark.
+A run's notice is news the reader receives, so the tray offers Mark as read on it; a notice that
+waits on the reader (an approval, a question, a plan) is answered rather than read, and every other
+kind is about no chat. A routine's message is not a chat's, so it carries neither a chat nor a read.
+The part rides only the relay to Android, beside the chat it names, and carries ``at``: the host's
+moment of the activity it reports, which is what a press covers when the app later moves its read
+mark.
 
 Run: python3 -m unittest plugin.tests.test_push_read -v
 """
@@ -19,12 +20,18 @@ from plugin import chats, link, notice, push
 from plugin.store import db_path
 from plugin.tests._helpers import temp_hermes_home
 
-READ_KINDS = {"run_done", "run_failed", "routine_message"}
+READ_KINDS = {"run_done", "run_failed"}
 
 
 class WhichKinds(unittest.TestCase):
-    def test_routine_message_and_run_kinds_carry_read_every_other_kind_doesnt(self) -> None:
+    def test_run_kinds_carry_read_every_other_kind_doesnt(self) -> None:
         self.assertEqual({kind.name for kind in notice.KINDS_TABLE if kind.read}, READ_KINDS)
+
+    def test_a_routine_message_is_a_routine_s_not_a_chat_s(self) -> None:
+        kind = notice.KINDS_BY_NAME["routine_message"]
+        self.assertNotIn("routine_message", notice.SESSION_KINDS)
+        self.assertFalse(kind.session, "there is no chat to admit it against")
+        self.assertFalse(kind.read, "and no chat to mark read")
 
 
 class TheConversationPart(unittest.TestCase):
