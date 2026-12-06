@@ -7,7 +7,10 @@ row, *Hide routine runs*, whose press shuts the menu. And by
 on the corner at all times, as Code's rows and a routine's draw them. And by
 [ADR 0200](0200-routines-is-one-screen-for-every-bot.md): a bot's routines are one screen for every
 enabled bot under the sidebar's Code row, so the Routines row this record put on a bot's Settings page
-is gone.**
+is gone. And by
+[ADR 0205](0205-a-bots-own-chat-has-a-door-over-the-chat-list.md): a Main has a door again — a strip of
+every bot over the list's rows, each tile a link to the bot's own address, and the chats under it named
+Threads.**
 
 **Supersedes the layout halves of [ADR 0161](0161-a-bot-opens-on-its-main-and-its-chats-are-one-screen-away.md)
 and [ADR 0162](0162-the-developer-switch-stands-for-the-flat-list.md).**
