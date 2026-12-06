@@ -730,7 +730,7 @@ test("a filter narrows before the search, so a search inside a pill finds only t
 
 /**
  * The bots standing over the Chat list are narrowed by the same pill as the rows under them (ADR
- * 0207): a bot is kept while the pill keeps something of its own, so Unread stands only the bots with
+ * 0211): a bot is kept while the pill keeps something of its own, so Unread stands only the bots with
  * something unread. All keeps every bot, because the strip is a map of who there is rather than of who
  * has chats. A bot's Main is no row of this list, but its news is what its tile's dot says (ADR 0205),
  * so a Main counts here — a pill that hid a bot whose own tile wears the dot would draw a lie.
@@ -787,7 +787,11 @@ test("Main's row says it is Main, and wears the app's word over the host's title
   assert.equal(row.title, MAIN_TITLE, "and draws that word, not the host's title")
   assert.equal(row.line, "morning", "while the rest of the row is any chat's")
   assert.equal(row.at, 240)
-  assert.equal(chatRowOf(chat("a", 100)).main, undefined, "an ordinary chat says nothing of the kind")
+  assert.equal(
+    chatRowOf(chat("a", 100)).main,
+    undefined,
+    "an ordinary chat says nothing of the kind",
+  )
   assert.equal(chatRowOf(chat("r", 100, { routine: true })).main, undefined, "and no record is")
 })
 

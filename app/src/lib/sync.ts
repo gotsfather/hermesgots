@@ -215,15 +215,6 @@ export function useChatStore(id: string | undefined): ChatStore | undefined {
   return useSyncExternalStore(stateSignal.subscribe, () => (id ? state.chatStores[id] : undefined))
 }
 
-/**
- * One bot's chat-store answer, read outside React: a write that has just landed asks what it left
- * behind rather than rendering the answer it had before (a doorway deciding what to say about the
- * chat it could not open, which is the ask's own outcome).
- */
-export function chatStoreOf(id: string): ChatStore | undefined {
-  return state.chatStores[id]
-}
-
 let remoteVault: { vault: Vault; etag?: string } | null = null
 /** The extractable data key, held in memory only right after an unlock, to add more passkeys. */
 let sessionKey: CryptoKey | undefined

@@ -117,6 +117,13 @@ function BotHome() {
 }
 
 /**
+ * What a door says when it cannot open the bot's chat (ADR 0211): one sentence for every way that
+ * happens — the host named no Main, the host could not be asked, or the bot is away — since the reader
+ * has one thing to learn from it, which is that there is no chat to open and nothing was opened.
+ */
+const NO_CHAT = "This bot's host couldn't make a chat."
+
+/**
  * A bot's entry. It is a doorway rather than a screen: it lands on the bot's **Main** chat, taking
  * that chat's address in this entry's place so that back from Main is the app rather than this
  * address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the list's
@@ -139,13 +146,6 @@ function BotHome() {
  *
  * The answer is still out on the first read, so nothing is drawn until it lands.
  */
-/**
- * What a door says when it cannot open the bot's chat (ADR 0211): one sentence for every way that
- * happens — the host named no Main, the host could not be asked, or the bot is away — since the reader
- * has one thing to learn from it, which is that there is no chat to open and nothing was opened.
- */
-const NO_CHAT = "This bot's host couldn't make a chat."
-
 function BotMain() {
   const { profileId } = useParams()
   if (!profileId) return <Navigate to="/" replace />

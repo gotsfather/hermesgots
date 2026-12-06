@@ -124,10 +124,11 @@ await flow("chat", async ({ page, until, shot }) => {
   assert.equal(twinFace, "Second bot", `the second bot's row says its label (${twinFace})`)
   assert.ok(firstFace && firstFace !== twinFace, `and the first bot's its own (${firstFace})`)
 
-  // The bots stand over the list as doors (ADR 0205): one tile a bot, each a press that mints the chat
-  // it opens (ADR 0207), in the order the app's own rule puts them — `botsByLabel`, read here rather
-  // than sorted again with the browser's collation, which would pin a second ordering rule and redden
-  // on a correct list. Above the heading that names the chats under them, which only a browser can say.
+  // The bots stand over the list as doors (ADR 0205): one tile a bot, each a link to that bot's address,
+  // where the door opens its **Main** and nothing else (ADR 0211), in the order the app's own rule puts
+  // them — `botsByLabel`, read here rather than sorted again with the browser's collation, which would
+  // pin a second ordering rule and redden on a correct list. Above the heading that names the chats
+  // under them, which only a browser can say.
   const TILE = `${LANE} [aria-label="Bots"] a[href^="/b/"]`
   const tiles = await page.locator(TILE).allInnerTexts()
   assert.ok(tiles.length >= 2, `every bot has a tile over the list (${tiles.length})`)
