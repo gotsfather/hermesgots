@@ -3,9 +3,8 @@
  *
  * It is the shared list body (`components/chat/chat-list.tsx`) with the app's own words: a bar that
  * names the list and leads to no bot, and the app's five pills — All, Unread, Archived, Chats, Rooms.
- * Over the rows stands a strip of every bot as a door (`components/bot-strip.tsx`), each tile opening
- * that bot's **Main**, which is where a reader reaches a Main from this screen at all (ADR 0182 left it
- * with no door but its address).
+ * Over the rows stands a strip of the bots the pill keeps, as doors (`components/bot-strip.tsx`), each
+ * tile a link into that bot's address — its doorway opens the bot's Main, and nothing else (ADR 0211).
  * Its foot starts both: New chat opens the New chat screen, where the bot is picked above the composer
  * and the first send makes the chat (ADR 0186), and New room asks which bot first, since this list has
  * no bot to start the room of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins
@@ -28,9 +27,10 @@ import { ChatList } from "@/components/chat/chat-list"
 import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
 import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
-import { CHAT_FILTERS, type BotListRow } from "@/lib/chat-list"
+import { CHAT_FILTERS, keptBots, type BotListRow } from "@/lib/chat-list"
 import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
 import { useChatsPane, type FeaturePane } from "@/lib/pane"
+import { useReadPoint } from "@/lib/read-point"
 import { quietly } from "@/lib/report"
 import { useChatFilter } from "@/lib/use-chat-filter"
 
@@ -97,10 +97,14 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   // of the tails it reads — so the rows arrive with none in them, rather than the screen sifting
   // rows the read had already paid for.
   const answer = useBotRows(ids, filter, { dropMain: true })
+  const readPoint = useReadPoint()
 
   // Nothing is drawn until every read has answered: an empty set would say "No chats yet." over a
   // device with chats in it.
   if (!bots || !answer) return null
+  // The bots the pill keeps, by the same rule the rows are drawn by: the strip over them is a map of
+  // the doors under them, so Unread stands only the bots with something unread (ADR 0211).
+  const over = keptBots(bots, answer.rows, answer.mains, filter, readPoint)
   return (
     <>
       <ChatList
@@ -113,7 +117,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         listPath={CHATS_PATH}
         clock="latest"
         press={press}
-        above={<BotStrip bots={bots} mains={answer.mains} />}
+        above={<BotStrip bots={over} mains={answer.mains} />}
         // The chats under the strip are named: the heading that separates what the reader sent a bot
         // from the bots themselves, drawn only where there are rows to stand under it.
         group="Threads"
