@@ -3812,6 +3812,31 @@ export async function setSessionArchived(
   return { archived: body?.archived === true, host: body?.host === true }
 }
 
+/**
+ * A chat's pin on Hermes's own session flag, and whether the host's store took it.
+ *
+ * The flag is what spares the chat from Hermes's idle auto-archive sweep and stands it at the top of
+ * `hermes sessions list` too (ADR 0204), the way `sessions.archived` is the archive (ADR 0159). The
+ * app keeps its own clock for the pinned group; this is the flag the host reads.
+ */
+export async function setSessionPinned(
+  config: HermesConfig,
+  chatId: string,
+  pinned: boolean,
+): Promise<{ pinned: boolean; host: boolean }> {
+  const response = await request(
+    `${pluginRoot(config.baseUrl)}/chats/${encodeURIComponent(chatId)}/pinned`,
+    {
+      method: "POST",
+      headers: headers(config),
+      body: JSON.stringify({ pinned }),
+      signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+    },
+  )
+  const body = (await response.json()) as Record<string, unknown>
+  return { pinned: body?.pinned === true, host: body?.host === true }
+}
+
 /** A model one of a chat's calls ran on, as its host recorded it. */
 export interface ModelChange {
   /** When that call ran, on the host's own clock. */

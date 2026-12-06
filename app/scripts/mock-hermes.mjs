@@ -4476,6 +4476,9 @@ http
           "cron_runs",
           "routine_edit",
           "chats",
+          // A chat's pin on Hermes's own session flag, written by `POST chats/{id}/pinned` (ADR
+          // 0204): the app asks for it only where this row is advertised.
+          "session_pin",
           "draft_text",
           "context",
           "todos",
@@ -5981,6 +5984,13 @@ http
         object: "gots.chats",
         chats: { ...Object.fromEntries(chatList), ...(ROOMS ? roomRecords(ROOM_STORE) : {}) },
       })
+    }
+    const chatPinned = /^\/api\/plugins\/gots\/chats\/([^/]+)\/pinned$/.exec(url.pathname)
+    if (PLUGIN && !profile && req.method === "POST" && chatPinned) {
+      // A chat's pin on Hermes's own session flag (ADR 0204): the app keeps its own record, so this
+      // answers that the host's store took it and writes nothing else.
+      const { pinned } = await readBody(req)
+      return json(res, 200, { object: "gots.chat.pinned", pinned: pinned === true, host: true })
     }
     const sessionLabel = /^\/api\/plugins\/gots\/sessions\/([^/]+)\/label$/.exec(url.pathname)
     if (PLUGIN && !profile && req.method === "POST" && sessionLabel) {

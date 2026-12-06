@@ -954,13 +954,14 @@ def _forks(row: Any) -> bool:
 # Hermes's own, so a store that can't hold it is no archive at all, and the app keeps its own mark.
 NO_STORE = "no store"
 NO_ARCHIVE_FLAG = "no archive flag"
+NO_PIN_FLAG = "no pin flag"
 NO_SESSION = "no session"
 
 # Hermes's own lineage selector (``_LINEAGE_CTE_SQL``), from a session forward: a child whose parent
 # was written by a compaction continues the conversation, and Hermes lists a chat by its newest row.
-# So a chat archives as one unit — the whole chain takes the flag — and an old compression segment is
-# never the row that hides the chat (Hermes's `sessions archive` flips the lineage the same way).
-_ARCHIVE_LINEAGE_SQL = """
+# So a chat archives — and pins — as one unit, and an old compression segment is never the row that
+# hides the chat (Hermes's `sessions archive` flips the lineage the same way).
+_LINEAGE_SQL = """
     WITH RECURSIVE lineage(id) AS (
         SELECT ?
         UNION
@@ -970,8 +971,30 @@ _ARCHIVE_LINEAGE_SQL = """
           JOIN sessions child ON child.parent_session_id = parent.id
          WHERE parent.end_reason = 'compression'
     )
-    UPDATE sessions SET archived = ? WHERE id IN (SELECT id FROM lineage)
+    UPDATE sessions SET {column} = ?{extra} WHERE id IN (SELECT id FROM lineage)
 """
+
+
+def _lineage_write(conn: sqlite3.Connection, session_id: str, column: str, value: int,
+                   extra: str = "") -> int:
+    """One flag written over a chat's lineage from its first session; the rows it changed.
+
+    ``total_changes`` and not the cursor's ``rowcount``: a ``WITH … UPDATE`` answers -1 there, and
+    the rows a write changed is the whole of what says whether the store holds this session at all.
+    """
+    before = conn.total_changes
+    conn.execute(_LINEAGE_SQL.format(column=column, extra=extra), (session_id, value))
+    return conn.total_changes - before
+
+
+def _columns(conn: sqlite3.Connection) -> Set[str]:
+    """The columns this store's ``sessions`` table has, asked of a statement it compiles.
+
+    ``LIMIT 0`` reads no row at all, so the schema costs one prepared statement — the same question
+    ``list_state`` asks, and the reason a store from before a column answers the ones it has rather
+    than failing the read.
+    """
+    return {held[0] for held in conn.execute("SELECT * FROM sessions LIMIT 0").description}
 
 
 def set_archived(home: Path, session_id: str, archived: bool) -> Optional[str]:
@@ -983,7 +1006,12 @@ def set_archived(home: Path, session_id: str, archived: bool) -> Optional[str]:
     the write then runs on from it to the live tip — a compacted conversation archives as a unit,
     and the row Hermes lists is the tip, never an old compression segment.
 
-    One column, and nothing else: an older store's schema is not ours to migrate. A profile with no
+    A **deliberate** archive clears ``auto_archived``, the idle sweep's provenance, exactly as
+    Hermes's own ``set_session_archived`` does: a chat the sweep hid and the reader then put away (or
+    brought back) here must not be un-hidden by a later resume in Hermes while Gots still reads it as
+    archived (ADR 0159, ADR 0204). A store from before that column keeps its one flag.
+
+    One flag, and nothing else: an older store's schema is not ours to migrate. A profile with no
     store, a store whose schema has no ``archived`` column (or no ``sessions`` table), and an id the
     store has never seen each answer a short reason instead of raising — a route that says ``host:
     false`` is how the app learns to keep its own mark (ADR 0159).
@@ -994,12 +1022,8 @@ def set_archived(home: Path, session_id: str, archived: bool) -> Optional[str]:
         return NO_STORE
     try:
         with closing(conn):
-            # ``total_changes`` and not the cursor's ``rowcount``: a ``WITH … UPDATE`` answers -1
-            # there, and the rows a write changed is the whole of what says whether the store holds
-            # this session at all.
-            before = conn.total_changes
-            conn.execute(_ARCHIVE_LINEAGE_SQL, (session_id, 1 if archived else 0))
-            written = conn.total_changes - before
+            extra = ", auto_archived = 0" if "auto_archived" in _columns(conn) else ""
+            written = _lineage_write(conn, session_id, "archived", 1 if archived else 0, extra)
     except sqlite3.OperationalError:
         # No ``sessions`` table, no ``archived`` column, or a schema without the lineage's own
         # columns: this store can't carry the flag.
@@ -1011,54 +1035,86 @@ def set_archived(home: Path, session_id: str, archived: bool) -> Optional[str]:
     return None if written else NO_SESSION
 
 
+def set_pinned(home: Path, session_id: str, pinned: bool) -> Optional[str]:
+    """Sets Hermes's own pin flag on a chat's session, or says why it couldn't.
+
+    A pin is Hermes's, as an archive is (ADR 0204): the column is what keeps the session at the top
+    of ``hermes sessions list`` and the Desktop's list, and — the reason this write exists — it is
+    what spares the chat from Hermes's idle auto-archive sweep, which knows nothing of Gots's own
+    record and would otherwise put away a chat the reader pinned here.
+
+    Written over the lineage from the chat's first session to the live tip, like the archive, since
+    Hermes spares a lineage by the flag its tip carries. One column, and a store that can't hold it
+    answers a reason rather than raising.
+    """
+    session_id = chat_session(home, session_id)
+    conn = _open_state_for_write(home)
+    if conn is None:
+        return NO_STORE
+    try:
+        with closing(conn):
+            written = _lineage_write(conn, session_id, "pinned", 1 if pinned else 0)
+    except sqlite3.OperationalError:
+        logger.debug("gots: %s can't hold a pin flag", home / "state.db", exc_info=True)
+        return NO_PIN_FLAG
+    except sqlite3.Error:
+        logger.warning("gots: couldn't set a session's pin in %s", home / "state.db", exc_info=True)
+        return NO_STORE
+    return None if written else NO_SESSION
+
+
 class ListState(NamedTuple):
     """What one list answer reads out of a profile's ``state.db``.
 
-    Hermes's archive flag for every session the store holds, and the row it calls its Bot Chat — what
-    ``chats.carrying_archive`` and ``chats.carrying_main`` lay over the answer. Both come off one pass
-    in one connection: the flags used to cost a scan of their own and the title a second one after it.
+    Hermes's archive and pin flags for every session the store holds, and the row it calls its Bot
+    Chat — what ``chats.carrying_archive``, ``chats.carrying_pin`` and ``chats.carrying_main`` lay
+    over the answer. All three come off one pass in one connection: the flags used to cost a scan of
+    their own and the title a second one after it.
     """
 
     archived: Dict[str, bool]
+    pinned: Dict[str, bool]
     bot_chat: Optional[Dict[str, Any]]
 
 
 # The columns one pass can use, in the order it asks for them: every session's id and title, the
-# archive Hermes holds for it, and what dates and hides the one row titled as the Bot Chat. A store
-# from before any of them answers the ones it has rather than failing the read.
-_LIST_COLUMNS = ("id", "title", "archived", "started_at", "hidden")
+# archive and the pin Hermes holds for it, and what dates and hides the one row titled as the Bot
+# Chat. A store from before any of them answers the ones it has rather than failing the read.
+_LIST_COLUMNS = ("id", "title", "archived", "pinned", "started_at", "hidden")
 
 
 def list_state(home: Path) -> ListState:
-    """Hermes's archive flags and its Bot Chat, read together in one pass over this profile's store.
+    """Hermes's archive and pin flags and its Bot Chat, read together in one pass over this store.
 
-    One read for one list answer, and both readings ride it: an archive made on the Dashboard hides
-    the row in Gots and an unarchive there brings it back (ADR 0159), and the row titled ``"Bot
-    Chat"`` is Main (ADR 0160). Empty and None where this Hermes has no store, no ``sessions`` table,
-    no ``archived`` column or no such row — a host that can't say keeps every row as the device holds
-    it, and names no Main for the projection to fall back from.
+    One read for one list answer, and all three readings ride it: an archive made on the Dashboard
+    hides the row in Gots and an unarchive there brings it back (ADR 0159), a pin made there stands
+    the row in Gots's pinned group (ADR 0204), and the row titled ``"Bot Chat"`` is Main (ADR 0160).
+    Empty and None where this Hermes has no store, no ``sessions`` table, no ``archived`` column or no
+    such row — a host that can't say keeps every row as the device holds it, and names no Main for
+    the projection to fall back from.
 
     Read-only, and never retitles anything: a store another writer holds answers nothing.
     """
     conn = _open_state(home)
     if conn is None:
-        return ListState({}, None)
+        return ListState({}, {}, None)
     try:
         with closing(conn):
-            # Which columns this store has, asked of the statement it compiles rather than of PRAGMA:
-            # `LIMIT 0` reads no row at all, so the schema costs one prepared statement.
-            columns = {held[0] for held in conn.execute("SELECT * FROM sessions LIMIT 0").description}
+            columns = _columns(conn)
             if "id" not in columns:
-                return ListState({}, None)
+                return ListState({}, {}, None)
             asked = [name for name in _LIST_COLUMNS if name in columns]
             rows = conn.execute(f"SELECT {', '.join(asked)} FROM sessions").fetchall()
     except sqlite3.Error:
         logger.debug("gots: couldn't read %s's list state", home / "state.db", exc_info=True)
-        return ListState({}, None)
+        return ListState({}, {}, None)
     archived = (
         {row["id"]: bool(row["archived"]) for row in rows} if "archived" in columns else {}
     )
-    return ListState(archived, _bot_chat_row(rows, columns))
+    pinned = (
+        {row["id"]: bool(row["pinned"]) for row in rows} if "pinned" in columns else {}
+    )
+    return ListState(archived, pinned, _bot_chat_row(rows, columns))
 
 
 def _bot_chat_row(rows: List[sqlite3.Row], columns: Set[str]) -> Optional[Dict[str, Any]]:
