@@ -1,4 +1,4 @@
-# A bot's door answers the pills, stands plain, and says why it opens no chat
+# A bot's door answers the pills, stands plain, and makes a chat when there is none
 
 ADR 0205 stood a strip of every enabled bot over the Chat list, each tile a link to `/b/<bot>` where
 that bot's **Main** opens, wearing no ring, and it said a tile's dot is its Main's news. Living with it
@@ -10,10 +10,11 @@ answered two things it could not, and showed a third it left unsaid:
 - A card under every tile put a band of nine cards over the list. A face and a name are the whole of
   what a door is; the card was an outline claiming a surface that held nothing.
 - A door that could open no chat landed the list in silence. A reader pressed a face, watched the
-  screen change under them, and was told nothing about the chat they asked for.
+  screen change under them, and was told nothing about the chat they asked for — and on a bot whose host
+  names no Main there was no chat to reach at all.
 
-**The decision: a pill narrows the doors with the rows, a tile is plain at rest, and a door that opens
-no chat says why.**
+**The decision: a pill narrows the doors with the rows, a tile is plain at rest, and a door that finds no
+chat makes one.**
 
 **A pill narrows the doors with the rows.** The strip is a map of the doors under the rows, so the pill
 that narrows one narrows the other: a bot stands while the pill keeps something of its own — one of its
@@ -31,25 +32,29 @@ on focus, from a keyboard, so the tile a press lands on is the one the eye can s
 halo becomes the list's own surface rather than the card the tile no longer has. New project's picker
 keeps its card: there the background is what marks a choice, and this record is about a door.
 
-**A door that opens no chat says why.** The tile is unchanged as a door: a link to `/b/<bot>`, which
+**A door that finds no chat makes one.** The tile is unchanged as a door: a link to `/b/<bot>`, which
 opens the bot's **Main** where this device holds one and, where it holds none, asks that bot's host once
-— the read that makes the plugin mint a Main (ADR 0205). Where that cannot happen the door says which
-of the three it was, in one error toast, and then lands the list such a bot always landed on:
+— the read that makes the plugin mint a Main (ADR 0205). Two things can follow, and neither is the list
+such a bot used to land on:
 
-- the bot is away, as this device's last chat-list pass already found it — *This bot can't be reached.*;
-- the ask could not reach the host either — the same sentence, since it is the same fact learned the
-  other way round;
-- the host answered a list with no Main in it — *This bot has no chat to open.*
+- **The host answered, and named no Main.** There is no chat to open, so the door makes the app's own
+  chat of that bot — the same `beginChat` every New chat goes through — and lands it. A reader presses a
+  face to say something; a chat is what that press asked for, and a list with no door out of it answers
+  nothing. The chat it makes is an ordinary chat and never a **Main**, which is the plugin's to write
+  (ADR 0205, and AGENTS.md's plugin-first rule), so the door opens the Main again the day the host
+  publishes one.
+- **The bot cannot be reached at all** — the last pass found it away, or the ask could not reach its
+  host — *This bot can't be reached.*, and then the list. A chat nothing can be sent into is worse than
+  the list, and the sentence is the app's own, since it is nobody's failure but the network's.
 
-The app mints nothing here, and a press over a chat that exists creates nothing. A bot's Main is the
-plugin's to write (ADR 0205, and AGENTS.md's plugin-first rule): a record this app made would be a chat
-of the bot's, never the bot's own conversation — and a door that minted one would mint another on the
-next press, since a Main the app makes is no Main at all.
+A press over a chat that exists mints nothing, and a chat the door makes that cannot be written says the
+failure's own words before the list lands: it is said in passing through `useSaidRefusal`, the app's one
+sink for a surface with no notice in the tree, so no failure's wording is quoted by hand.
 
 ## What this costs, said plainly
 
-- A bot whose host never publishes a Main now says so on every press: one toast a visit, for a bot the
-  reader may already know has no chat.
+- A bot whose host never publishes a Main now leaves a new chat behind on every press: the reader gets
+  the chat they asked for, and a second press makes a second chat, since the app cannot make a Main.
 - The strip still costs the front screen no query of its own — the Mains ride the walk the rows make —
   but the rule now reads those rows once more to decide which bots stand.
 - A device where every bot's news sits outside the pressed pill draws a bare list under the pills, with
@@ -57,11 +62,13 @@ next press, since a Main the app makes is no Main at all.
 
 ## Alternatives considered
 
-- **A tile that mints a chat on every press.** Rejected: a reader presses a face to reach that bot's
-  conversation, and a door that made a new chat each time would scatter the one place they talk to it.
-- **A local mint when the host names no Main.** Rejected: the record would carry no `main` flag — the
-  plugin is Main's only writer — so the next press would mint again, and the reader's list would grow a
-  tail of empty threads that are not the bot's chat.
+- **A tile that mints a chat on every press, Main or not.** Rejected: a reader presses a face to reach
+  that bot's conversation, and a door that made a new chat each time would scatter the one place they
+  talk to it. The chat is made only where there is nothing to open.
+- **A local Main when the host names none.** Rejected: a Main is the plugin's to write, and a record the
+  app flagged `main` would sit beside the one the host later publishes, with two Mains and one of them
+  an empty thread. The chat the door makes is an ordinary one, and it is replaced by the Main when there
+  is one.
 - **A count of a bot's unread chats, or a dot for every chat.** Rejected with ADR 0205: the rows under
   the tile wear their own dots, and the strip would say the same news twice.
 - **Filtering the strip inside `BotStrip`, by handing it the rows.** Rejected: a presentation component

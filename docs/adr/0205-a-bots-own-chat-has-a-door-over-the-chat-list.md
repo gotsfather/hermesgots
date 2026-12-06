@@ -63,7 +63,7 @@ stands blank for the merge's bound is worse than the list it would land.
 
 The strip, its order, its pages, its one dot for Main's news and its door into `/b/<bot>` stand as this
 record made them. Three things are no longer what they were, and
-[ADR 0211](0211-a-bots-door-answers-the-pills.md) is the record for each: the pills narrow the strip as
+[ADR 0211](0211-a-bots-door-makes-a-chat-when-there-is-none.md) is the record for each: the pills narrow the strip as
 they narrow the rows, a tile is plain at rest with its muted background on hover and focus rather than
-a card, and a door that can open no chat says why — the bot is away, or its host named no Main — rather
-than landing the list in silence.
+a card, and a door that finds no chat makes one rather than landing the list in silence — or, for a bot
+nothing can reach, says why.

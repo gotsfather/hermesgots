@@ -104,7 +104,7 @@ test("a bot's doorway opens the Main its host answers", async () => {
   })
 })
 
-test("a bot whose host names no Main lands the Chat list, and says so", async () => {
+test("a bot whose host names no Main is given a chat, and opens it", async () => {
   const bot = botProfile("mainless", {
     id: "bot-none",
     botId: "bubble",
@@ -116,9 +116,12 @@ test("a bot whose host names no Main lands the Chat list, and says so", async ()
   globalThis.fetch = host({})
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(async () => path() === CHATS_PATH, "the app's Chat list")
-      assert.equal(chats, 1, "asked once, not again for the list it landed on")
-      assert.deepEqual(said, ["This bot has no chat to open."], "and says why it opened none")
+      await until(async () => path().startsWith("/c/"), "the chat the door made")
+      const made = await db.conversations.get(path().slice(3))
+      assert.ok(made, "a chat, rather than the list")
+      assert.equal(made?.profileId, bot.id, "of the bot that was pressed")
+      assert.equal(chats, 1, "after asking its host once")
+      assert.deepEqual(said, [], "and with nothing to say about it")
     })
   })
 })
@@ -145,6 +148,39 @@ test("a bot whose ask cannot reach its host says why it opened no chat", async (
       assert.deepEqual(said, ["This bot can't be reached."], "and says why it opened no chat")
     })
   })
+})
+
+/**
+ * The one chat a door makes can still fail to be made, and then it says so: the app's own sentence
+ * where the failure is nobody's but the device's, and the list such a bot always landed on. The words
+ * reach the toast through the app's one sink (`useSaidRefusal`), which is what keeps a raw failure out
+ * of a toast (`test-error-toasts.mjs`).
+ */
+test("a door whose chat cannot be made says why", async () => {
+  const bot = botProfile("unwritable", {
+    id: "bot-unwritable",
+    botId: "lovey",
+    name: "Epsilon",
+    hermesProfile: "epsilon",
+    createdAt: 5,
+  })
+  await device(bot)
+  globalThis.fetch = host({})
+  const table = db.conversations as unknown as { add: (...args: unknown[]) => Promise<unknown> }
+  const real = table.add.bind(db.conversations)
+  table.add = async () => {
+    throw new Error("The device is out of room.")
+  }
+  try {
+    await withToasts(async (said) => {
+      await mount(doorway(bot), async () => {
+        await until(async () => path() === CHATS_PATH, "the list it lands")
+        assert.deepEqual(said, ["The device is out of room."], "the failure's own sentence")
+      })
+    })
+  } finally {
+    table.add = real
+  }
 })
 
 test("a bot the last pass found away lands the list without asking again", async () => {
