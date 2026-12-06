@@ -13,6 +13,7 @@ import {
   CHAT_FILTERS,
   filterChatRows,
   isListed,
+  keptBots,
   MAIN_TITLE,
   mayArchive,
   orderChatRows,
@@ -723,6 +724,49 @@ test("a filter narrows before the search, so a search inside a pill finds only t
     ["trip"],
     "and a pill with rows the words do not find is the search's emptiness, not the pill's",
   )
+})
+
+/**
+ * The bots standing over the Chat list are narrowed by the same pill as the rows under them (ADR
+ * 0207): a bot is kept while the pill keeps something of its own, so Unread stands only the bots with
+ * something unread. All keeps every bot, because the strip is a map of who there is rather than of who
+ * has chats. A bot's Main is no row of this list, but its news is what its tile's dot says (ADR 0205),
+ * so a Main counts here — a pill that hid a bot whose own tile wears the dot would draw a lie.
+ */
+test("a pill keeps the bots whose rows it keeps, and All keeps every bot", () => {
+  const QUIET = { id: "quiet", name: "Quiet", baseUrl: "https://quiet.test" }
+  const bots = [HERMES, STUDIO, QUIET]
+  const rows = [
+    botRow("trip", 300, HERMES, {}, "Booked the flights"),
+    botRow("packed", 250, STUDIO, { archived: true }),
+    { ...roomRow("den", 200), bot: STUDIO, botLabel: labelOf(LABELS, STUDIO) },
+    botRow("tidy", 100, STUDIO, { routine: true }),
+  ]
+  const mains = [
+    { id: "main-hermes", profileId: HERMES.id, title: "Bot Chat", main: true, updatedAt: 400 },
+    { id: "main-studio", profileId: STUDIO.id, title: "Bot Chat", main: true, updatedAt: 50 },
+  ]
+  const kept = (key, marks) =>
+    keptBots(bots, rows, mains, key, points(marks)).map((bot) => bot.id)
+
+  assert.deepEqual(
+    kept("all"),
+    ["hermes", "studio", "quiet"],
+    "All stands every bot, the one with nothing of its own among them",
+  )
+  assert.deepEqual(
+    kept("unread", { trip: 300, packed: 250, tidy: 100, "main-hermes": 400, "main-studio": 50 }),
+    [],
+    "a device that has read up to every clock keeps none of them",
+  )
+  assert.deepEqual(
+    kept("unread", { trip: 300, packed: 250, tidy: 100, "main-hermes": 400, "main-studio": 10 }),
+    ["studio"],
+    "and a bot whose Main is the one thing past its read point is the one kept",
+  )
+  assert.deepEqual(kept("archived", {}), ["studio"], "Archived keeps the bot holding what was set aside")
+  assert.deepEqual(kept("rooms", {}), ["studio"], "Rooms keeps the bot that seats one")
+  assert.deepEqual(kept("routines", {}), ["studio"], "and Routines the bot that ran one")
 })
 
 /**
