@@ -126,7 +126,7 @@ await flow("chat", async ({ page, until, shot }) => {
   // it opens (ADR 0207), in the order the app's own rule puts them — `botsByLabel`, read here rather
   // than sorted again with the browser's collation, which would pin a second ordering rule and redden
   // on a correct list. Above the heading that names the chats under them, which only a browser can say.
-  const TILE = `${LANE} [aria-label="Bots"] button`
+  const TILE = `${LANE} [aria-label="Bots"] a[href^="/b/"]`
   const tiles = await page.locator(TILE).allInnerTexts()
   assert.ok(tiles.length >= 2, `every bot has a tile over the list (${tiles.length})`)
   const expected = await page.evaluate(async () => {
@@ -273,7 +273,7 @@ await flow("chat", async ({ page, until, shot }) => {
   const pageOfBots = (count) =>
     page.evaluate((count) => {
       const strip = document.querySelector('[aria-label="Bots"]')
-      const tile = strip?.querySelector("button")
+      const tile = strip?.querySelector("a")
       if (!strip || !tile) return null
       const style = getComputedStyle(strip)
       const gap = parseFloat(style.columnGap) || 0
@@ -304,7 +304,7 @@ await flow("chat", async ({ page, until, shot }) => {
       })),
     )
   })
-  const STRIP_TILES = '[aria-label="Bots"] button'
+  const STRIP_TILES = '[aria-label="Bots"] a[href^="/b/"]'
   await until(
     async () => (await page.locator(STRIP_TILES).count()) >= 6,
     20_000,
@@ -317,7 +317,7 @@ await flow("chat", async ({ page, until, shot }) => {
       const box = strip.getBoundingClientRect()
       const left = box.left + parseFloat(style.paddingLeft)
       const right = box.right - parseFloat(style.paddingRight)
-      const tiles = [...strip.querySelectorAll("button")].map((tile) => {
+      const tiles = [...strip.querySelectorAll("a")].map((tile) => {
         const rect = tile.getBoundingClientRect()
         const inside = rect.left >= left - 0.5 && rect.right <= right + 0.5
         const outside = rect.right <= left + 0.5 || rect.left >= right - 0.5

@@ -35,7 +35,6 @@ import {
   adoptAppearance,
   db,
   getSettings,
-  NEW_CHAT_TITLE,
   saveAppearance,
   saveSettings,
   type Conversation,
@@ -63,7 +62,6 @@ import {
   text,
   type,
   until,
-  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -484,47 +482,36 @@ test("a pill narrows the bots over the rows", async () => {
 })
 
 /**
- * A tile is a door that starts a chat (ADR 0209): pressing it mints a new conversation of that bot's
- * and lands on it, rather than opening the bot's Main — the Main is the host's conversation, and a
- * reader pressing a face on this list is asking to say something. A write that refuses says why in a
- * toast and lands nowhere: a press that went nowhere silently reads as a broken screen.
+ * A tile is a door into the bot's chat (ADR 0209): a link to `/b/<bot>`, the address every other way
+ * into a bot takes, which opens the bot's **Main**. The door asks the host to mint a Main only where
+ * the device holds none, so a press over a chat that exists mints nothing.
  */
-test("a bot's tile starts a new chat, and says why it could not", async () => {
+test("a bot's tile opens its chat and mints nothing over one it has", async () => {
   await seed(device())
-  await mount(screen(), async () => {
-    await until(async () => strip().length === 2, "the bots over the list")
-    // A door whose address is minted on the press is a button: there is no address to link to.
-    assert.equal(tileOf(alpha.id)?.tagName, "BUTTON", "a tile is a press, not a link")
-    assert.equal(tileOf(alpha.id)?.getAttribute("href"), null, "with no address of its own")
-
-    const before = await db.conversations.count()
-    // The refusal first, while the list is still the screen: a write that throws says its own
-    // sentence, and the reader stays where they were rather than on a chat nothing made.
-    const table = db.conversations as unknown as { add: (...args: unknown[]) => Promise<unknown> }
-    const real = table.add.bind(db.conversations)
-    table.add = async () => {
-      throw new Error("The device is out of room.")
-    }
-    try {
-      await withToasts(async (said) => {
-        await click(tileOf(beta.id))
-        await until(async () => said.length > 0, "the refusal")
-        assert.ok(said.includes("The device is out of room."), "the write's own sentence")
-      })
-    } finally {
-      table.add = real
-    }
-    assert.equal(path(), "/chat", "a press that could not start a chat lands nowhere")
-    assert.equal(await db.conversations.count(), before, "and nothing half-made is left behind")
-
-    await click(tileOf(alpha.id))
-    await until(async () => path().startsWith("/c/"), "the chat the tile opened")
-    const made = await db.conversations.get(path().slice(3))
-    assert.ok(made, "the chat the press made")
-    assert.equal(made?.profileId, alpha.id, "of the bot whose tile was pressed")
-    assert.equal(made?.title, NEW_CHAT_TITLE, "named for the chat it is until it is told otherwise")
-    assert.equal(await db.conversations.count(), before + 1, "one new chat, and nothing reused")
-  })
+  await mount(
+    <MemoryRouter initialEntries={["/chat"]}>
+      <Path />
+      <Nav />
+      <AppRoutes />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => strip().length === 2, "the bots over the list")
+      assert.equal(
+        tileOf(alpha.id)?.getAttribute("href"),
+        `/b/${alpha.id}`,
+        "a tile is that bot's own address",
+      )
+      assert.equal(tileOf(alpha.id)?.getAttribute("aria-pressed"), null, "a door is no state")
+      const before = await db.conversations.count()
+      await click(tileOf(alpha.id))
+      await until(async () => path() === `/c/${MAIN}`, "the bot's Main")
+      assert.equal(
+        await db.conversations.count(),
+        before,
+        "and no chat is minted over one that exists",
+      )
+    },
+  )
 })
 
 /**

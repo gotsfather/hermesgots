@@ -61,8 +61,9 @@ stands blank for the merge's bound is worse than the list it would land.
 
 ## Amended by ADR 0209
 
-Three things here are no longer what they were, and [ADR 0209](0209-a-bots-door-starts-a-fresh-chat.md)
-is the record for each: a tile is no longer a link to `/b/<bot>` but a press that starts a new chat
-with the bot, the pills narrow the strip as they narrow the rows, and a tile is plain at rest with its
-muted background on hover and focus. The strip, its order, its pages and its one dot for Main's news
-stand as this record made them.
+The strip, its order, its pages, its one dot for Main's news and its door into `/b/<bot>` stand as this
+record made them. Three things are no longer what they were, and
+[ADR 0209](0209-a-bots-door-answers-the-pills.md) is the record for each: the pills narrow the strip as
+they narrow the rows, a tile is plain at rest with its muted background on hover and focus rather than
+a card, and a door that can open no chat says why — the bot is away, or its host named no Main — rather
+than landing the list in silence.

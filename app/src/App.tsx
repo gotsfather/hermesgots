@@ -7,12 +7,13 @@ import { AppShell } from "@/components/app-shell"
 import { botMainPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
-import { getActiveProfile } from "@/lib/db"
+import { getActiveProfile, mainChatOf } from "@/lib/db"
 import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
 import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
 import { useShareReceiver } from "@/lib/share"
-import { syncChatsOf, useChatStore } from "@/lib/sync"
+import { chatStoreOf, syncChatsOf, useChatStore } from "@/lib/sync"
+import { tell } from "@/lib/tell"
 import { toHex } from "@/lib/theme"
 import { NewRoomScreen } from "@/components/room/new-room-screen"
 import { ChatPage } from "@/routes/chat"
@@ -125,8 +126,20 @@ function BotHome() {
  * the last chat-list pass could not reach is not asked at all: it is away, not Mainless, and standing
  * this door blank for the merge's own bound is worse than the list it would land.
  *
+ * A door that opens no chat says why (ADR 0209): the bot is away, the host names none, or the ask
+ * failed in words of its own — one toast, and then the list lands where it always did. Nothing is
+ * minted here, because a Main is the plugin's to write (ADR 0205): a chat this app made would be a
+ * chat of the bot's, never the bot's own conversation.
+ *
  * The answer is still out on the first read, so nothing is drawn until it lands.
  */
+/**
+ * What a door says when it can open no chat: the bot it names is away, or its host answered a list with
+ * no Main in it (ADR 0209). Both are the app's own words, since neither is a failure the host spoke.
+ */
+const UNREACHED = "This bot can't be reached."
+const NO_CHAT = "This bot has no chat to open."
+
 function BotMain() {
   const { profileId } = useParams()
   if (!profileId) return <Navigate to="/" replace />
@@ -147,14 +160,26 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   useEffect(() => {
     if (layout !== "chats" || main !== null || asked.current) return
     asked.current = true
-    const read = store === "unreachable" ? Promise.resolve() : syncChatsOf([profileId])
-    void read.finally(() => setSettled(true))
+    if (store === "unreachable") {
+      tell.error(UNREACHED)
+      return
+    }
+    void (async () => {
+      await syncChatsOf([profileId])
+      // What the ask left: a host that answered nothing is away, one that answered a list with no Main
+      // has no chat to open. Both are read after the write, since the write is what decided them.
+      if (!(await mainChatOf(profileId)))
+        tell.error(chatStoreOf(profileId) === "unreachable" ? UNREACHED : NO_CHAT)
+      setSettled(true)
+    })()
   }, [layout, main, store, profileId])
 
   if (main === undefined || !layout) return null
   if (!main) {
     if (layout === "v1") return <SideChatsPage />
-    return settled ? <Navigate to={CHATS_PATH} replace /> : null
+    // A bot the last pass found away is answered already: there is nothing to wait for, and the ask it
+    // skipped was the one that would have settled this.
+    return settled || store === "unreachable" ? <Navigate to={CHATS_PATH} replace /> : null
   }
   return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
 }

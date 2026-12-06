@@ -32,8 +32,7 @@ export function OnlineDot({ online }: { online?: boolean }) {
  * into a screen, and the app draws a way into a screen as an `a` (the sidebar's bot rows, every list's
  * rows) — so a thumb on a phone and a middle-click on a desktop both do what the card looks like it
  * does. Without it the card acts where it stands: a pick among a strip of cards (New project), a
- * toggle. A card that acts on a press and says nothing of a state — the Chat list's tile, which mints
- * the chat it leads to (ADR 0209) — is a button that is no toggle.
+ * toggle.
  *
  * `news` is the app's unread mark: the dot on the picture's corner, and the words in the name the card
  * is spoken as (`newsName`), since a card that only draws a dot says nothing to a screen reader.
@@ -77,10 +76,9 @@ export function BotCard({
   const ref = useRef<HTMLElement>(null)
   // A card among a set of them (a strip New project picks from) is a radio: one of N says which is
   // chosen with `aria-checked`, where a lone toggle says it with `aria-pressed`. An element may not
-  // say either on a link: a door is not a state. A card that acts on its press and says nothing of a
-  // state — a door that mints what it leads to — is no toggle either.
+  // say either on a link: a door is not a state.
   const oneOfMany = props.role === "radio"
-  const toggles = !to && !oneOfMany && !icon && !props.onClick
+  const toggles = !to && !oneOfMany && !icon
   const large = size === "lg"
 
   // Keep the selected bot visible in a scrolled strip.

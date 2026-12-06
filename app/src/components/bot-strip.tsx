@@ -1,6 +1,7 @@
 /**
- * A row of bots as doors: each bot's picture over its name, scrolling sideways, the whole tile a press
- * that starts a new chat with that bot and opens it (ADR 0209).
+ * A row of bots as doors: each bot's picture over its name, scrolling sideways, the whole tile a link
+ * into that bot's own screen (`/b/<bot>`), which opens its **Main** and says why when it can open no
+ * chat (ADR 0209).
  *
  * It is `BotCard` in `ChipRow` — the app's one "a bot as a picture over a name" tile, in the app's one
  * sideways row; New project's picker is the same pair — so a bot reads the same wherever it stands.
@@ -24,16 +25,13 @@
  * the list's rows already make (`useBotRows`), and a strip of bots costs the app's front screen no
  * query of its own.
  */
-import { useNavigate } from "react-router"
-
 import { BotCard } from "@/components/bot-card"
 import { ChipRow } from "@/components/chip"
+import { botMainPath } from "@/lib/bot-tabs"
 import { botsByLabel, labelOf } from "@/lib/bot-name"
 import type { Conversation, Profile } from "@/lib/db"
 import { useReadPoint } from "@/lib/read-point"
 import { hasNews } from "@/lib/session-work"
-import { beginChat } from "@/lib/threads"
-import { useSaidRefusal } from "@/lib/use-refusal"
 import { useBotLabels } from "@/lib/use-bot-labels"
 
 export function BotStrip({
@@ -47,22 +45,12 @@ export function BotStrip({
 }) {
   const labels = useBotLabels()
   const readPoint = useReadPoint()
-  const navigate = useNavigate()
   // Neither the order nor the lookup is memoised: the screen hands a fresh array of bots on every
   // render (it is the pill's own answer), so a memo would be rebuilt anyway, and a handful of bots is
   // cheaper to sort than it is to keep apart from what it was sorted from.
   const sorted = botsByLabel(bots, labels)
   const byBot = new Map<string, Conversation>()
   for (const main of mains) byBot.set(main.profileId, main)
-  // A press starts a chat rather than opening the bot's Main (ADR 0209): the address is minted here,
-  // which is why a tile is a press and not a link. A write that refuses is said in passing — a strip
-  // of faces has nowhere to draw a notice — and the list already on screen is where the reader stays.
-  const refused = useSaidRefusal()
-  const start = (bot: Profile) =>
-    void refused.write("start the chat", async () => {
-      const chat = await beginChat(bot.id)
-      navigate(`/c/${chat.id}`, { state: { bot: bot.id } })
-    })
   // No bot the pill keeps is no strip at all: an empty group of doors says nothing, and the list's
   // own emptiness sentence is the one thing left to say.
   if (!sorted.length) return null
@@ -80,7 +68,7 @@ export function BotStrip({
             key={bot.id}
             data-slot="bot-tile"
             data-bot={bot.id}
-            onClick={() => start(bot)}
+            to={botMainPath(bot.id)}
             botId={bot.botId}
             name={labelOf(labels, bot)}
             news={Boolean(main && hasNews(main.updatedAt, readPoint(main.id)))}
