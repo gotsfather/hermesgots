@@ -2,7 +2,6 @@ import { useState } from "react"
 import { ArchiveIcon, BellOffIcon, GitForkIcon, PinIcon } from "lucide-react"
 
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { ChatDeleteConfirm } from "@/components/chat/delete-chat"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import {
   DestructiveButton,
@@ -106,7 +105,6 @@ export function ChatSettings({
   answerer,
   open,
   onOpenChange,
-  onDeleted,
   onArchived,
   code,
 }: {
@@ -144,7 +142,6 @@ export function ChatSettings({
   // A room's writes are its Host's, and a control that can only come back refused is worse than none.
   const canWrite = usePluginFeatureOn(answerer, "rooms_write")
   const roomHost = room && canWrite && answerer ? answerer : undefined
-  const [deleting, setDeleting] = useState(false)
   const [disbanding, setDisbanding] = useState(false)
   // A sheet opened again asks its own question: the latch held the exit window, not the record.
   const archive = useArchivePress(onArchived, open)

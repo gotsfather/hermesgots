@@ -52,11 +52,8 @@ import { useBotLabels } from "@/lib/use-bot-labels"
 import { useAllLiveRuns } from "@/lib/waiting"
 import { ChatPage } from "@/routes/chat"
 
-/**
- * The pills this list holds, in the order they stand: the app's five, less Routines. No run is a side
- * chat, so a pill that keeps one would be a pill that draws what the screen has already left out.
- */
-const PILLS = CHAT_FILTERS.filter((pill) => pill.key !== "routines")
+/** The pills this list holds, in the order they stand: the app's five. */
+const PILLS = CHAT_FILTERS
 
 /** The bot's Side Chat List, at its own address. */
 export function SideChatsPage() {
