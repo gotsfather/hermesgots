@@ -161,9 +161,9 @@ const activeTab = () => strip().find((one) => one.getAttribute("aria-selected") 
 /** The panel on screen, and the block its content starts in. */
 const panel = () => find('[data-slot="tabs-content"]')
 const panelBody = () => panel()?.firstElementChild ?? null
-/** The rows a section draws, by the name it is a section of: the control under them is no row. */
+/** The rows a section draws, by the name it is a section of. */
 const sectionRows = (label: string) =>
-  findAll(`section[aria-label="${label}"] [data-slot="session-rows"] li:not([data-slot="show-more-row"])`)
+  findAll(`section[aria-label="${label}"] [data-slot="session-rows"] li`)
 /** One of the Pull requests tab's two groups, by the label it is a section of. */
 const group = (label: string) => find(`section[aria-label="${label}"]`)
 /** The totals a project's usage sheet draws: each stat's label and its number, as the row's pair. */

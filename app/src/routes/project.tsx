@@ -3,7 +3,6 @@ import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArchiveIcon,
   ChartColumnIcon,
-  ChevronDownIcon,
   FolderKanbanIcon,
   MoonStarIcon,
   PencilIcon,
@@ -24,6 +23,7 @@ import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { ItemGroup, SectionHeading } from "@/components/item-list"
 import { PrRow } from "@/components/pr-row"
 import { LibraryTab } from "@/components/library"
+import { ListMore } from "@/components/list-more"
 import { ProjectSettings } from "@/components/project-settings"
 import { ProjectUsagePopup } from "@/components/project-usage"
 import { SessionItem } from "@/components/session-row"
@@ -135,8 +135,6 @@ function ProjectView({
   // Every value the strip can hand back is narrowed by the one rule, so a tab this build no longer
   // draws — `usage` was one — opens on Sessions rather than on a panel nothing names.
   const [tab, setTab] = useState<ProjectTabId>(OPEN_TAB)
-  // How much of the Closed section this visit has asked for: it starts at one page and the control
-  // under its rows adds another (`CLOSED_PAGE`).
   const [closedDrawn, setClosedDrawn] = useState(CLOSED_PAGE)
   const [reads, setReads] = useState(0)
   const reload = () => setReads((n) => n + 1)
@@ -354,15 +352,27 @@ function ProjectView({
                   // row's link opens its own chat.
                   <div className="flex flex-col gap-4" data-slot="session-sections">
                     {sections.map((group) => {
-                      // Closed is the one section a project grows without bound, so it is drawn a
-                      // page at a time: the rows the reader has asked for, then a control for the
-                      // next page. The heading keeps the section's whole count, since it counts the
-                      // section rather than the rows drawn.
                       const held = group.items as SessionRow[]
                       const drawn = group.key === "closed" ? held.slice(0, closedDrawn) : held
                       const more = held.length - drawn.length
                       return (
-                        <ItemGroup key={group.key} group={group} listSlot="session-rows">
+                        <ItemGroup
+                          key={group.key}
+                          group={group}
+                          listSlot="session-rows"
+                          footer={
+                            more > 0 && (
+                              <div className="flex justify-center pt-1">
+                                <ListMore
+                                  slot="show-more"
+                                  onClick={() => setClosedDrawn((n) => n + CLOSED_PAGE)}
+                                >
+                                  Show {Math.min(more, CLOSED_PAGE)} more
+                                </ListMore>
+                              </div>
+                            )
+                          }
+                        >
                           {drawn.map((row) => (
                             <li key={row.c.id}>
                               <SessionItem
@@ -374,19 +384,6 @@ function ProjectView({
                               />
                             </li>
                           ))}
-                          {more > 0 && (
-                            <li data-slot="show-more-row" className="flex justify-center pt-1">
-                              <Button
-                                variant="ghost"
-                                data-slot="show-more"
-                                className="h-11 rounded-full px-4 text-muted-foreground"
-                                onClick={() => setClosedDrawn((n) => n + CLOSED_PAGE)}
-                              >
-                                Show {Math.min(more, CLOSED_PAGE)} more
-                                <ChevronDownIcon className="size-4" aria-hidden />
-                              </Button>
-                            </li>
-                          )}
                         </ItemGroup>
                       )
                     })}
