@@ -208,14 +208,17 @@ def deliver(
     if metadata.get("notify") is False:
         # Inside the delivery, so [SILENT], deliver: local and cron.delivery.notify all inherit.
         return {"success": True, "message_id": None, "chat_id": run}
-    sent = push.notify(
+    # Best effort, as every push is: what Hermes is told is that the delivery landed. A delivery with
+    # no device to hear it, one every device was already told, or a muted bot is no failed delivery —
+    # a "failure" here would mark the run `delivery_failed` and fail a routine that ran.
+    push.notify(
         KIND,
         run,
         path=current_path(),
         title=routine_name(job_id, title),
         body=first_line(text),
     )
-    return {"success": bool(sent), "message_id": None, "chat_id": run}
+    return {"success": True, "message_id": None, "chat_id": run}
 
 
 # -- What an older plugin left queued -----------------------------------------

@@ -247,6 +247,9 @@ class RoutineDelivery(unittest.TestCase):
         self.assertTrue(any("names no routine" in line for line in logs.output), logs.output)
 
     def test_a_repeat_delivery_of_one_execution_is_throttled_by_the_push(self):
+        # The delivery landed both times — Hermes is told so, or a retry reads as a failed delivery
+        # and the routine's own record says `delivery_failed` for one that ran. What the throttle
+        # holds back is the *push*: a repeat is not news.
         self._runs()
         threads = mock.Mock()
         with mock.patch.object(push, "reachable", lambda path: True), mock.patch.object(
@@ -254,9 +257,9 @@ class RoutineDelivery(unittest.TestCase):
         ):
             first = self._deliver()
             second = self._deliver()
-        self.assertTrue(first["success"], "the first reaches a device")
-        self.assertFalse(second["success"], "push.notify drops a repeat inside its throttle window")
-        self.assertEqual(threads.Thread.call_count, 1)
+        self.assertTrue(first["success"])
+        self.assertTrue(second["success"], "a delivery with nothing new to push still landed")
+        self.assertEqual(threads.Thread.call_count, 1, "and only one push was started")
 
     def test_a_delivery_that_must_not_notify_pushes_nothing(self):
         self._runs()
@@ -288,14 +291,15 @@ class RoutineDelivery(unittest.TestCase):
             [notice["session"] for notice in pushes], ["cron_job-1_1", "cron_job-1_2"]
         )
 
-    def test_send_answers_whether_the_push_went(self):
+    def test_a_delivery_reports_success_even_where_no_device_heard_the_push(self):
+        # Hermes's answer is about the delivery, and the push is best effort: no device subscribed,
+        # every one of them told already, or a muted bot is no reason to call the run a failed one.
         self._runs()
-        for answer in (True, False):
-            with self.subTest(answer=answer), self._pushed(answer=answer):
-                result = self._deliver()
-                self.assertEqual(result["success"], answer)
-                self.assertIsNone(result["message_id"], "a push has no chat message of its own")
-                self.assertEqual(result["chat_id"], RUN)
+        with self._pushed(answer=False):
+            result = self._deliver()
+        self.assertTrue(result["success"], "the delivery landed, whatever the push answered")
+        self.assertIsNone(result["message_id"], "a push has no chat message of its own")
+        self.assertEqual(result["chat_id"], RUN, "and the run it is about")
 
     def test_the_standalone_lane_pushes(self):
         self._runs()
@@ -314,12 +318,12 @@ class RoutineDelivery(unittest.TestCase):
         self.assertTrue(result.success)
         self.assertIsNone(result.message_id)
 
-    def test_send_answers_whether_the_push_went(self):
+    def test_the_adapter_answers_the_delivery_not_the_push(self):
         self._runs()
         adapter = platform_gots.adapter_factory(mock.Mock())
         with self._pushed(answer=False):
             result = asyncio.run(adapter.send("gots", WRAPPED, None, {}))
-        self.assertFalse(result.success, "the adapter answers what the push layer answered")
+        self.assertTrue(result.success, "the delivery landed, whatever the push answered")
         self.assertIsNone(result.message_id, "a push has no message id to hand back")
 
     # -- the boundary: a delivery an older plugin queued -------------------
