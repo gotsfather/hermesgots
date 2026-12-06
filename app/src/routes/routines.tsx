@@ -13,7 +13,6 @@ import { HeaderMenu, HEADER_ICON_BUTTON } from "@/components/header-menu"
 import { GroupHeading } from "@/components/item-list"
 import { RoutineAgenda } from "@/components/routine-agenda"
 import { RoutineWeekStrip } from "@/components/routine-week-strip"
-import { toneText } from "@/components/routine-badge"
 import { RoutineSection } from "@/components/routine-section"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import {
@@ -28,10 +27,10 @@ import {
   ROUTINE_FILTERS,
   emptyRoutines,
   filterRoutineJobs,
-  routineMark,
   type RoutineFilter,
 } from "@/lib/cron"
 import { folded, setFold, useRoutineFolds } from "@/lib/routine-folds"
+import { setRoutineView, useRoutineView } from "@/lib/routine-view"
 import { askAll, askRoutine, useRoutineReads } from "@/lib/routine-reads"
 import { PAGE_BODY } from "@/lib/layout"
 import { usePoll } from "@/lib/poll"
@@ -65,8 +64,8 @@ import { cn } from "@/lib/utils"
  * the list there. A row that has run opens that run's output — the row it delivered, whether the run
  * succeeded or failed — and the pencil beside it opens the routine's settings; a run still ahead, and
  * a past run this device no longer holds, say so in a toast. A paused routine is left out — it does
- * not run. The chosen view and the day are this component's own state, like the pills: the screen
- * remembers nothing across visits.
+ * not run. The chosen view is this device's record (`routine-view.ts`), so a reader who works on the
+ * agenda comes back to it; the day it shows is this component's own, like the pills.
  *
  * A heading folds, and the fold is this device's alone (`routine-folds.ts`): the bot's section starts
  * open, a press writes only that record, and the heading keeps its name, count and mark while closed.
@@ -88,9 +87,10 @@ export function RoutinesScreen() {
   // Which state the reader asked the screen for. The screen remembers nothing across visits: this is
   // the component's own state, and every bot's section reads it.
   const [filter, setFilter] = useState<RoutineFilter>("all")
-  // Which of the screen's two drawings the reader asked for. Like the pills, it is this component's
-  // own state: the screen remembers nothing across visits.
-  const [view, setView] = useState<"list" | "agenda">("list")
+  // Which of the screen's two drawings is drawn. It is this device's record rather than this
+  // component's: a reader who works on the agenda comes back to the agenda. The pills and the day
+  // the agenda shows stay this component's own, and are forgotten with the visit.
+  const view = useRoutineView()
   // The day the agenda is showing, which the week strip fills and a press there moves. It is today
   // when the agenda is opened, and this component's state like the rest: nothing is remembered.
   const [agendaDay, setAgendaDay] = useState<Date>(() => startOfDay(new Date()))
@@ -165,15 +165,11 @@ export function RoutinesScreen() {
     // The heading counts in numbers: the screen is routines already, so "4" beside a bot's name
     // says enough, and a reader who cannot see it hears "4 routines" through the trigger's name.
     const count = read?.cron ? shown.length : null
-    // The heading's mark names the bot's whole set, never the pill's: under Healthy a bot whose
-    // third routine is paused still says Paused.
-    const mark = routineMark(jobs ?? [])
     return {
       bot,
       read,
       shown,
       count,
-      mark,
       // Evidence wins: a read that failed or a host with no plugin is why no job matches, so its
       // section stands under every pill.
       kept: !read || read.error !== null || read.pluginMissing || !jobs?.length || shown.length > 0,
@@ -183,7 +179,6 @@ export function RoutinesScreen() {
       name: [
         labelOf(labels, bot),
         count === null ? undefined : plural(count, "routine", "routines"),
-        mark?.word,
       ]
         .filter(Boolean)
         .join(", "),
@@ -238,7 +233,7 @@ export function RoutinesScreen() {
                   value={view}
                   onValueChange={(value) => {
                     const next = value === "agenda" ? "agenda" : "list"
-                    setView(next)
+                    setRoutineView(next)
                     // The agenda opens on today whatever day the last visit stopped on.
                     if (next === "agenda") setAgendaDay(startOfDay(new Date()))
                     // A radio row in a menu of views is the answer itself: the menu closes behind it
@@ -329,7 +324,7 @@ export function RoutinesScreen() {
                 {emptyRoutines(filter)}
               </p>
             )}
-            {drawn.map(({ bot, read, shown, count, mark, name }) => {
+            {drawn.map(({ bot, read, shown, count, name }) => {
               const label = labelOf(labels, bot)
               // An address's bot is open for this visit whatever the record says; every other heading
               // is the record's, and so is this one after the reader's press. An open section keeps
@@ -358,11 +353,6 @@ export function RoutinesScreen() {
                     // Only a host that answered with its jobs has said how many there are: a bot still
                     // loading, refused or plugin-less keeps its heading and its own sentence, no count.
                     count={count}
-                    mark={
-                      mark && (
-                        <span className={cn("font-medium", toneText(mark.tone))}>{mark.word}</span>
-                      )
-                    }
                     fold
                   />
                   <CollapsibleContent>

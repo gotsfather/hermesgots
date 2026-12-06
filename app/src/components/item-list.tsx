@@ -133,6 +133,10 @@ export function GroupHeading({
       name={name}
       headingClassName="flex"
       triggerClassName="group -mx-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      // The fold's chevron stands at the row's end, where a reader looks for it, rather than trailing
+      // the heading's last word: the whole row is the press, so the row's edge is where its control
+      // belongs, the way a list's own rows carry theirs.
+      chevronClassName="ml-auto size-4 shrink-0 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none"
     >
       {heading}
     </SectionHeading>

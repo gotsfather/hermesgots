@@ -3,10 +3,11 @@
  * day in time order, with the time in a gutter so a column of runs can be read at a glance.
  *
  * It is the shape this app kept from the tasks-and-events timeline it was asked for: the day-by-day
- * rail, the toned mark beside each run and the time on the left. The timeline's own header, its day
- * tablist, its add form and its attendees answered a week calendar; none of them is here. The marks
- * are the app's 8px state dots rather than a plate, and a run is a row, so a day reads as one card
- * (DESIGN.md: rows are square inside their group, the mark says a state and never carries words).
+ * rail and the time on the left. The timeline's own header, its day tablist, its add form and its
+ * attendees answered a week calendar; none of them is here. A run is a row, so a day reads as one
+ * card (DESIGN.md: rows are square inside their group), and the state a row is in is said in words
+ * in its own ink rather than as a dot: a dot's colour is a state only a reader who can tell the
+ * colours apart can read, and the row already says whose routine it is on the line beside it.
  *
  * Every day of the window is drawn, an empty one as its heading alone with "No runs" quiet beside
  * it: the list runs from the oldest day to the newest without gaps, so the week strip above it can
@@ -20,7 +21,7 @@ import { PencilIcon } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 
-/** The tone a run's dot is drawn in: its state, with no words on the screen. */
+/** The tone a row's state is said in: its ink, and never a mark of its own. */
 export type TimelineTone = "success" | "warning" | "destructive" | "muted"
 
 /** One run, or one item, on a day. */
@@ -28,11 +29,16 @@ export interface TimelineItem {
   id: string
   /** The words the item is read by. */
   title: string
-  /** The one muted line under the title: whose it is and how often it repeats. */
+  /** The one muted line under the title: whose it is. */
   line?: string
+  /**
+   * The state the row is in, said after the line in its own tone's ink — "Agendaly · Failed" — as
+   * words rather than a dot, so the row reads the same to every reader.
+   */
+  mark?: { word: string; tone: TimelineTone }
   /** The time it starts, in the app's own words. */
   time: string
-  /** The state the dot carries, in words for assistive tech: the mark's colour alone is not it. */
+  /** The state, in words for assistive tech when it is not drawn as the mark's own word. */
   status?: string
   tone?: TimelineTone
   /** A day that has gone is drawn quieter, so today stands out of the list. */
@@ -59,11 +65,12 @@ export interface TimelineDay {
   items: TimelineItem[]
 }
 
-const TONE: Record<TimelineTone, string> = {
-  success: "bg-success",
-  warning: "bg-warning",
-  destructive: "bg-destructive",
-  muted: "bg-muted-foreground/40",
+/** The ink a state is said in, one per tone: the app's own text colours, never a raw palette. */
+const INK: Record<TimelineTone, string> = {
+  success: "text-success",
+  warning: "text-warning-ink",
+  destructive: "text-destructive-ink",
+  muted: "text-muted-foreground",
 }
 
 export interface TasksEventsTimelineProps {
@@ -95,13 +102,9 @@ export function TasksEventsTimeline({ days, onPick, onEdit, className }: TasksEv
                 const pressable = Boolean(onPick) && item.pressable !== false
                 const row = (
                   <>
-                    <span className="w-14 shrink-0 text-left font-mono text-[11px] text-muted-foreground tabular-nums">
+                    <span className="w-14 shrink-0 text-right font-mono text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
                       {item.time}
                     </span>
-                    <span
-                      aria-hidden
-                      className={cn("size-2 shrink-0 rounded-full", TONE[item.tone ?? "muted"])}
-                    />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span
                         className={cn(
@@ -111,8 +114,14 @@ export function TasksEventsTimeline({ days, onPick, onEdit, className }: TasksEv
                       >
                         {item.title}
                       </span>
-                      {item.line && (
-                        <span className="truncate text-xs text-muted-foreground">{item.line}</span>
+                      {(item.line || item.mark) && (
+                        <span className="truncate text-xs text-muted-foreground">
+                          {item.line}
+                          {item.line && item.mark && " · "}
+                          {item.mark && (
+                            <span className={INK[item.mark.tone]}>{item.mark.word}</span>
+                          )}
+                        </span>
                       )}
                     </span>
                   </>
