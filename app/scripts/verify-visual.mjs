@@ -409,6 +409,7 @@ function capture(names) {
 function check(dir) {
   if (!dir) throw new Error("check needs the capture directory a run wrote")
   const resolved = resolve(dir)
+  mkdirSync(resolved, { recursive: true })
   const asked = flowsOption ? flowsOption.split(",").map((name) => name.trim()) : []
   const { captures, failed } = indexShots(resolved, {
     labelsOf: (flow) => (flow ? statesOf(flowSource(flow) ?? "") : []),
