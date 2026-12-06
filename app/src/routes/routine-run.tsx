@@ -13,6 +13,7 @@
  * swept, or one no bot of this device's ever made, says so rather than drawing an empty thread.
  */
 import { useCallback, useEffect, useMemo, useRef } from "react"
+import { useLiveQuery } from "dexie-react-hooks"
 import { useParams } from "react-router"
 
 import { BackButton } from "@/components/back-button"
@@ -29,7 +30,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { connectionKey, serverConfig } from "@/lib/connection"
 import type { CronRun } from "@/lib/cron"
-import type { Message } from "@/lib/db"
+import { db, type Message, type Profile } from "@/lib/db"
 import { formatDuration } from "@/lib/format"
 import { COMPOSER_SLOT, THREAD_GUTTER } from "@/lib/layout"
 import { setBackGuard } from "@/lib/native"
@@ -51,6 +52,13 @@ const OUTCOME: Record<CronRun["status"], string> = {
   failed: "Failed",
   running: "Running",
   unknown: "Unknown outcome",
+}
+
+/** A run an older plugin published a record for: the bot it ran for, its name and when it ran. */
+interface RecordedRun {
+  bot: Profile
+  title: string
+  ranAt: number
 }
 
 /** Nothing drawn while the bots are still being read. */
@@ -100,25 +108,45 @@ export function RoutineRunPage() {
     [bots, of],
   )
   const owner = ownerOfRun(answers, runId)
-  const server = useMemo(() => (owner ? serverConfig(owner.bot) : undefined), [owner])
-  const transcript = useRoutineTranscript(server, owner ? runId : null)
+  // A run outside the ledger's window may still be one an older plugin published a record for. That
+  // record names the bot it ran for, which is the one thing the ledger was saying, so the run is read
+  // from it — `null` for a run no record names, `undefined` while the read is out.
+  const recorded = useLiveQuery(async (): Promise<RecordedRun | null> => {
+    const record = await db.conversations
+      .filter((row) => row.routine === true && row.hermesSessionId === runId)
+      .first()
+    const bot = record ? await db.profiles.get(record.profileId) : undefined
+    return record && bot ? { bot, title: record.title, ranAt: record.updatedAt } : null
+  }, [runId])
+  const bot = owner?.bot ?? recorded?.bot
+  const server = useMemo(() => (bot ? serverConfig(bot) : undefined), [bot])
+  const transcript = useRoutineTranscript(server, owner || recorded ? runId : null)
   const messages = transcript.messages ?? NO_ROWS
   const draws = useDraws(messages, server)
 
   // A bot that has not answered yet is still being read, so nothing is claimed about the run either.
   if (!bots || !answers.length || answers.some((one) => one.read === undefined)) return <PendingRun />
+  if (recorded === undefined) return <PendingRun />
 
   // No bot's answer holds the run. A host that refused to answer could be holding it, so its refusal
   // is the host being away rather than the run being swept — and the two say different things.
   const refused = answers.some((one) => one.read?.error || one.read?.pluginMissing)
-  const gone = transcript.loaded && messages.length === 0
+  // A run Hermes has claimed but not written yet answers 404 for its session: the bar says Running,
+  // and an empty read there is nothing to say rather than a run the host has swept.
+  const inFlight = owner?.run.status === "running"
+  const gone = !inFlight && transcript.loaded && messages.length === 0
   const outcome = owner && owner.run.status !== "ok" ? OUTCOME[owner.run.status] : undefined
   const took =
     owner?.run.finishedAt && owner.run.finishedAt > owner.run.startedAt
       ? formatDuration(owner.run.finishedAt - owner.run.startedAt)
       : undefined
-  const line = owner
-    ? [outcome && `${outcome}${took ? ` · took ${took}` : ""}`, owner.run.error, `Ran ${ranOn(owner.run.startedAt)}`]
+  const ranAt = owner?.run.startedAt ?? recorded?.ranAt
+  const line = ranAt
+    ? [
+        outcome && `${outcome}${took ? ` · took ${took}` : ""}`,
+        owner?.run.error,
+        `Ran ${ranOn(ranAt)}`,
+      ]
         .filter(Boolean)
         .join(" · ")
     : undefined
@@ -128,12 +156,12 @@ export function RoutineRunPage() {
       <ChatHeader
         pinned
         leading={<BackButton label="Back to routines" onClick={back} floating />}
-        title={owner?.job.title ?? "Run"}
+        title={owner?.job.title ?? recorded?.title ?? "Run"}
         line={line ? { words: line } : undefined}
-        head={owner ? <Bot id={owner.bot.botId} animate className="size-10" /> : undefined}
+        head={bot ? <Bot id={bot.botId} animate className="size-10" /> : undefined}
       />
 
-      {!owner ? (
+      {!bot ? (
         <p data-slot="run-note" className="px-4 py-3 text-sm text-muted-foreground">
           {refused ? RUN_UNREAD : RUN_GONE}
         </p>
@@ -169,7 +197,7 @@ export function RoutineRunPage() {
           className="mx-auto max-w-xl rounded-2xl bg-muted px-4 py-3 text-center text-sm text-muted-foreground"
         >
           {`Read-only: Hermes won't take a reply in a routine's run. Say it in a chat with ${
-            owner?.bot.name || "the bot"
+            bot?.name || "the bot"
           }.`}
         </p>
       </div>

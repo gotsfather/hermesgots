@@ -31,8 +31,12 @@ readable exactly as one that delivers to Gots, which is what "whatever its deliv
 **The address names the run alone.** A notification cannot name the device's bot — the plugin knows the
 bot's character, not this device's profile id — so `/routines/run/<run>` asks every enabled bot for its
 routines, through the door the routines screen already uses, and the answer that holds the run names the
-bot that ran it (`ownerOfRun`). A run no bot's answer holds says it is gone; a bot that refused to
-answer says the run couldn't be read, which is a host being away rather than a run swept.
+bot that ran it (`ownerOfRun`). A run no bot's answer holds is read from the record an older plugin
+published for it, where this device still has one — that record names the bot, which is the one thing
+the ledger was saying — so a run outside the ledger's window is still a run the app can read. A run
+neither names says it is gone; a bot that refused to answer says the run couldn't be read, which is a
+host being away rather than a run swept. A run Hermes has claimed but not written yet has no session to
+read, and says nothing: its bar says Running.
 
 **The push is best effort, and the delivery is not.** A routine with no device subscribed, every device
 already told, or a muted bot still ran, so the delivery reports success whatever the push layer
@@ -49,8 +53,9 @@ carries no Mark as read.
 **What stays.** `routine_failed` is unchanged: the ledger poller still tells a failure, and its tap
 still lands on `/routines`. `isRoutineRow` stays for the routine messages an older plugin wrote *into*
 transcripts. The records older plugins published stay in the stores and are drawn nowhere — a device may
-hold a run whose ledger entry has aged out — and `Conversation.routine` is read for one thing: an old
-`/c/routine-…` address lands on the run's screen. A `/routines/run/<run>` route is new, so
+hold a run whose ledger entry has aged out — and `Conversation.routine` is read for two: an old
+`/c/routine-…` address lands on the run's screen, and a run the ledger no longer names is read from that
+record's bot. A `/routines/run/<run>` route is new, so
 `MIN_PLUGIN_VERSION` does not move: the ledger route it reads has existed since before this.
 
 ## Considered options

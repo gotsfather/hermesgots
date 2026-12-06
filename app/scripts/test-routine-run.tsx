@@ -24,6 +24,7 @@ import {
   find,
   findAll,
   json,
+  missing,
   mount,
   path,
   seedSettings,
@@ -185,6 +186,35 @@ test("a failed run says what happened and how long it took", async () => {
   })
 })
 
+test("a run still in flight is not called gone, though it has written nothing yet", async () => {
+  // A claimed run's session is made when its first row is: Hermes answers 404 until then. The bar says
+  // Running, and the screen says nothing more — a run that is being written is not one the host swept.
+  ownRun("running")
+  serve({
+    hostA: {
+      runs: { [JOB]: [{ ...completed(), status: "running", finished_at: null }] },
+      rows: null,
+    },
+  })
+  await seed()
+  await mount(screen(`/routines/run/${run}`), async () => {
+    await until(
+      async () => wordsOf(find("[data-slot=header-line]")).includes("Running"),
+      "the run's own state",
+    )
+    assert.equal(
+      missing("[data-slot=routine-run-note]"),
+      true,
+      "and nothing says the run is no longer on the host",
+    )
+    assert.equal(
+      missing("[data-slot=run-note]"),
+      true,
+      "nor that it couldn't be read: it is being written",
+    )
+  })
+})
+
 test("a run no bot's ledger names says it is gone, rather than spinning", async () => {
   ownRun("gone")
   serve({ hostA: { runs: {} }, hostB: { runs: {} } })
@@ -212,6 +242,32 @@ test("the way back is the routines section", async () => {
     await until(async () => drew(ANSWER), "the run's own transcript")
     await click(find('[aria-label="Back to routines"]'))
     await until(async () => path() === "/routines", "the section the run was opened from")
+  })
+})
+
+test("a run the ledger no longer names is read from the record an older plugin published for it", async () => {
+  // Hermes's ledger keeps the newest runs of a job; a record an older plugin published names the bot a
+  // run of that window ran for, which is the one thing the ledger was saying — so the run is still a
+  // run this device can read (ADR 0207).
+  ownRun("published")
+  serve({ hostA: { runs: {}, rows: RUN_ROWS } })
+  await seed()
+  await db.conversations.put({
+    id: `routine-${JOB}-${run}`,
+    profileId: BOT_A.id,
+    title: TITLE,
+    titleEdited: true,
+    hermesSessionId: run,
+    createdAt: Date.parse(END),
+    updatedAt: Date.parse(END),
+    changedAt: Date.parse(END),
+    routine: true,
+    line: ANSWER,
+  })
+  await mount(screen(`/routines/run/${run}`), async () => {
+    await until(async () => drew(ANSWER), "the run's own transcript")
+    assert.equal(wordsOf(find("[data-slot=header-title]")), TITLE, "under the routine's name")
+    assert.match(wordsOf(find("[data-slot=header-line]")), /Ran Nov 8th, 2026/)
   })
 })
 
