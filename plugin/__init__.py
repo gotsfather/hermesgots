@@ -546,8 +546,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 await asyncio.to_thread(takes.resume, db_path(served))
         except Exception:
             logger.debug("gots: couldn't resume the takes", exc_info=True)
-        # And a routine delivery an older plugin queued is published as its run's row rather than
-        # lost at the upgrade; see platform_gots.py.
+        # And the routine delivery queue an older plugin left is dropped rather than published into a
+        # chat that no longer has a row; see platform_gots.drop_waiting.
         await platform_gots.resume(link.served_homes(adapter))
         # Every home this process serves is given the channel a bare `deliver: gots` resolves to.
         # `register` names the profile it was loaded into; a multiplexed host serves more than one,

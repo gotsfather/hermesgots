@@ -1001,9 +1001,9 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                    ON session_closes (ended_at) WHERE ended_at IS NOT NULL"""
         )
         # v51's `routine_messages` (a routine's message waiting for its chat to be free) is gone with
-        # the write path: a delivery publishes the run's chat record now, so a new store never makes
-        # the table, and a store that still has one is read once at start and dropped
-        # (`platform_gots.publish_waiting`) so no queued delivery is lost at the upgrade.
+        # the write path: a delivery pushes a notification now, so a new store never makes the table,
+        # and a store that still has one is dropped at start (`platform_gots.drop_waiting`) rather
+        # than published into a chat that no longer has a row.
         # v53: when the host wrote a move, beside the time the reader sent it. `at` is the reader's
         # clock (ADR 0089), so retention — which asks how old a row is on this host — cannot read it:
         # a device an hour behind would have its own move's body dropped the moment it landed. Rows
