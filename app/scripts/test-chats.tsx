@@ -234,8 +234,7 @@ const rowOf = (id: string) =>
   ) ?? null
 /** The bot strip's doors, in the order it draws them: each tile is a door into its bot. */
 const strip = () => findAll('[data-slot="bot-tile"]')
-const tileOf = (id: string) =>
-  strip().find((tile) => tile.getAttribute("data-bot") === id) ?? null
+const tileOf = (id: string) => strip().find((tile) => tile.getAttribute("data-bot") === id) ?? null
 
 /** The mark a row wears where a chat's disc stands: the disc, or a room's cluster in its place. */
 const markOf = (id: string) =>
@@ -400,7 +399,11 @@ test("a bot's tile wears the dot for its own Main's news and for nothing else", 
       null,
       "a bot whose Main is read wears none, whatever moved in its other chats",
     )
-    assert.equal(tileOf(beta.id)?.getAttribute("aria-label"), null, "and is spoken as its name alone")
+    assert.equal(
+      tileOf(beta.id)?.getAttribute("aria-label"),
+      null,
+      "and is spoken as its name alone",
+    )
   })
 })
 
@@ -697,7 +700,11 @@ test("a chat's disc keeps its icon and its bot stands on the corner", async () =
       2,
       "a room keeps its members' faces in the mark's place",
     )
-    assert.equal(markOf(ROOM)?.getAttribute("aria-label"), "Alpha, Beta", "as one picture named for them")
+    assert.equal(
+      markOf(ROOM)?.getAttribute("aria-label"),
+      "Alpha, Beta",
+      "as one picture named for them",
+    )
     assert.equal(cornerLabel(ROOM), null, "and no bot's face on its corner")
 
     // The face is the name: no row draws the bot's name as words, so nothing says it twice.

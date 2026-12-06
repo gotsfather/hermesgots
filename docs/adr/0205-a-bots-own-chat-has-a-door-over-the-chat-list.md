@@ -58,3 +58,11 @@ stands blank for the merge's bound is worse than the list it would land.
   arrives holding something they said and not a bot to choose.
 - **A peer screen of bots, one press from Chat.** Rejected: a second list of the same bots to keep in
   step with the rows, for a set that is usually one to three long.
+
+## Amended by ADR 0207
+
+Three things here are no longer what they were, and [ADR 0207](0207-a-bots-door-starts-a-fresh-chat.md)
+is the record for each: a tile is no longer a link to `/b/<bot>` but a press that starts a new chat
+with the bot, the pills narrow the strip as they narrow the rows, and a tile is plain at rest with its
+muted background on hover and focus. The strip, its order, its pages and its one dot for Main's news
+stand as this record made them.

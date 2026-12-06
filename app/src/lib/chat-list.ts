@@ -494,9 +494,7 @@ export interface PinMark {
  * bar's `…` can ask it without mounting every room's row and its Host's log (ADR 0196). The sheet
  * composes this with the cap through `pinSwitchOf`; the menu asks only this.
  */
-export function pinMarkOf(
-  row: Pick<ChatRecord, "pinned" | "archived" | "main">,
-): PinMark {
+export function pinMarkOf(row: Pick<ChatRecord, "pinned" | "archived" | "main">): PinMark {
   const checked = Boolean(row.pinned)
   if (row.main || row.archived) return { offered: false, checked }
   return { offered: true, checked }

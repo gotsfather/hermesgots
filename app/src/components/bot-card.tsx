@@ -32,7 +32,8 @@ export function OnlineDot({ online }: { online?: boolean }) {
  * into a screen, and the app draws a way into a screen as an `a` (the sidebar's bot rows, every list's
  * rows) — so a thumb on a phone and a middle-click on a desktop both do what the card looks like it
  * does. Without it the card acts where it stands: a pick among a strip of cards (New project), a
- * toggle.
+ * toggle. A card that acts on a press and says nothing of a state — the Chat list's tile, which mints
+ * the chat it leads to (ADR 0207) — is a button that is no toggle.
  *
  * `news` is the app's unread mark: the dot on the picture's corner, and the words in the name the card
  * is spoken as (`newsName`), since a card that only draws a dot says nothing to a screen reader.
