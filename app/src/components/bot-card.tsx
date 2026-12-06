@@ -1,7 +1,10 @@
 import { useEffect, useRef, type ComponentProps, type ReactNode } from "react"
+import { useRender } from "@base-ui/react/use-render"
 import { TriangleAlertIcon } from "lucide-react"
+import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
+import { UnreadDot, newsName } from "@/components/unread-dot"
 import { cn } from "@/lib/utils"
 
 /** A connectivity dot: green while its host checks in, grey once it goes stale. */
@@ -21,7 +24,19 @@ export function OnlineDot({ online }: { online?: boolean }) {
   )
 }
 
-/** A bot (Hermes profile) as a small tappable card: its image over its name. */
+/**
+ * A bot (Hermes profile) as a small tappable card: its image over its name, the whole card being the
+ * one press.
+ *
+ * `to` draws the card as the app's link rather than a button — a card that leads somewhere is a way
+ * into a screen, and the app draws a way into a screen as an `a` (the sidebar's bot rows, every list's
+ * rows) — so a thumb on a phone and a middle-click on a desktop both do what the card looks like it
+ * does. Without it the card acts where it stands: a pick among a strip of cards (New project), a
+ * toggle.
+ *
+ * `news` is the app's unread mark: the dot on the picture's corner, and the words in the name the card
+ * is spoken as (`newsName`), since a card that only draws a dot says nothing to a screen reader.
+ */
 export function BotCard({
   botId,
   name,
@@ -30,9 +45,11 @@ export function BotCard({
   warning,
   online,
   dimmed = false,
+  news = false,
+  to,
   className,
   ...props
-}: ComponentProps<"button"> & {
+}: Omit<ComponentProps<"button">, "type"> & {
   botId?: string
   name: string
   selected?: boolean
@@ -44,8 +61,12 @@ export function BotCard({
   online?: boolean
   /** Turned off. */
   dimmed?: boolean
+  /** Something unread: the dot on the picture's corner, and the words in the card's own name. */
+  news?: boolean
+  /** Where the card leads, where it is a door: drawn as a link rather than a button. */
+  to?: string
 }) {
-  const ref = useRef<HTMLButtonElement>(null)
+  const ref = useRef<HTMLButtonElement & HTMLAnchorElement>(null)
   // A card among a set of them (a strip New project picks from) is a radio: one of N says which is
   // chosen with `aria-checked`, where a lone toggle says it with `aria-pressed`. An element may not
   // say both, so the caller's role decides the one attribute it answers.
@@ -56,37 +77,50 @@ export function BotCard({
     if (selected) ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" })
   }, [selected])
 
-  return (
-    <button
-      ref={ref}
-      type="button"
-      aria-pressed={oneOfMany || icon ? undefined : selected}
-      aria-checked={oneOfMany ? selected : undefined}
-      className={cn(
+  return useRender({
+    ref,
+    defaultTagName: "button",
+    render: to ? <Link to={to} /> : undefined,
+    props: {
+      // A button's own type, and nothing an anchor would not wear.
+      ...(to ? {} : { type: "button" as const }),
+      "aria-pressed": oneOfMany || icon ? undefined : selected,
+      "aria-checked": oneOfMany ? selected : undefined,
+      "aria-label": news ? newsName(name) : undefined,
+      className: cn(
         "relative flex w-19 shrink-0 flex-col items-center gap-1 rounded-2xl bg-card px-1.5 pt-2 pb-1.5 text-card-foreground ring-1 ring-foreground/10 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
         selected && "bg-primary/10 ring-2 ring-primary hover:bg-primary/15",
         dimmed && "text-muted-foreground",
         className,
-      )}
-      {...props}
-    >
-      {online !== undefined && !warning && (
-        <span className="absolute top-1.5 right-1.5">
-          <OnlineDot online={online} />
-        </span>
-      )}
-      {warning && (
-        <span className="absolute top-1 right-1 text-warning">
-          <TriangleAlertIcon aria-hidden className="size-3.5" />
-          <span className="sr-only">{warning}</span>
-        </span>
-      )}
-      <span aria-hidden className="flex size-10 items-center justify-center text-muted-foreground">
-        {icon ?? <Bot id={botId} className={cn("size-10", dimmed && "opacity-40")} />}
-      </span>
-      <span className={cn("w-full truncate text-center text-xs", selected && "font-semibold")}>
-        {name}
-      </span>
-    </button>
-  )
+      ),
+      ...props,
+      children: (
+        <>
+          {online !== undefined && !warning && (
+            <span className="absolute top-1.5 right-1.5">
+              <OnlineDot online={online} />
+            </span>
+          )}
+          {warning && (
+            <span className="absolute top-1 right-1 text-warning">
+              <TriangleAlertIcon aria-hidden className="size-3.5" />
+              <span className="sr-only">{warning}</span>
+            </span>
+          )}
+          <span
+            aria-hidden
+            className="relative flex size-10 items-center justify-center text-muted-foreground"
+          >
+            {icon ?? <Bot id={botId} className={cn("size-10", dimmed && "opacity-40")} />}
+            {news && (
+              <UnreadDot glow={false} className="absolute -top-0.5 -right-0.5 ring-2 ring-card" />
+            )}
+          </span>
+          <span className={cn("w-full truncate text-center text-xs", selected && "font-semibold")}>
+            {name}
+          </span>
+        </>
+      ),
+    },
+  })
 }
