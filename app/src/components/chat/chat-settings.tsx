@@ -41,7 +41,7 @@ export function ChatTitlePress({ title, open }: { title: string; open: boolean }
 }
 
 /**
- * The sheet's pin row, drawn for a room and a run — the two conversations whose bar trails no `…` —
+ * The sheet's pin row, drawn for a room — the one conversation whose bar trails no `…` —
  * and the only surface that reads the app's pins: `usePinsInApp` mounts a second `useRoomNeeds` —
  * every room's row, and a read of its Host's log for each of them — so it is read here, where a sheet
  * that is shut unmounts it. What it answers decides whether a switch is drawn at all and whether it
@@ -94,8 +94,7 @@ function PinRow({ chat }: { chat: Conversation }) {
  * where the Host advertises `rooms_write`, and each carries an id minted once per opening of its
  * question, so a retry after a dropped answer is the same rename and the same stop (ADR 0123). Its pin
  * and its archive are still the reader's own marks, drawn on any Host — a room draws no `…`, so its
- * sheet keeps them. A **run** keeps the name and the mute a chat has, and its pin, its archive and its
- * delete with them, since a run's bar trails no menu either. A bot's **Main** keeps its mute alone:
+ * sheet keeps them. A bot's **Main** keeps its mute alone:
  * its title is the Host's, its place is permanent, and nothing on any surface renames, pins, archives
  * or deletes it (ADR 0182). A project session is edited here too, on `code`: the repositories it works
  * in — its pin, its resolve, its discard and its delete are its bar's `…` (ADR 0196, G7), and it is
@@ -120,20 +119,14 @@ export function ChatSettings({
     repos: readonly string[]
   }
   /**
-   * The bot that answers for a room: its writes go through it, and its Host is the gate. A chat and a
-   * run write to this device and name none.
+   * The bot that answers for a room: its writes go through it, and its Host is the gate. A chat writes
+   * to this device and names none.
    */
   answerer?: Profile
   open: boolean
   onOpenChange: (open: boolean) => void
   /**
-   * Where to go once a run or a session is gone. A room names none: its row going is what leaves, and
-   * the screen that holds it already steps off a room it no longer holds (`room-chat.tsx`). A chat's
-   * delete names its own, in the menu that offers it.
-   */
-  onDeleted?: () => void
-  /**
-   * Where to go once a room or a run is archived. An archive is a way out of the conversation, so once
+   * Where to go once a room is archived. An archive is a way out of the conversation, so once
    * the write has answered the screen takes the step back onto the bot's list — the move the bar's
    * back control answers with (ADR 0154) — and the sheet goes with the screen. An unarchive names
    * none: a row coming back is a reason to stay, so the sheet stands. A chat's archive names its own,
@@ -142,17 +135,12 @@ export function ChatSettings({
   onArchived?: () => void
 }) {
   const room = Boolean(chat.room)
-  // A routine's run is no chat and draws no `…`: its pin, its archive and its delete stay in the
-  // sheet it has always had (ADR 0196's non-goal).
-  const run = Boolean(chat.routine)
   // A bot's Main is the host's record with the host's title: it may not be renamed, pinned, archived or
   // deleted from any surface (ADR 0182), so the sheet opens with none of those on it. Its mute stays — what a
   // reader says about Main's notifications is still theirs.
   const main = Boolean(chat.main)
-  // The two surfaces whose bar trails no `…`, so this sheet keeps their marks and their delete:
-  // a room and a routine's run keep their pin and archive here, and a run its delete as well.
-  const keepsOwnMarks = room || run
-  const keepsOwnDelete = run
+  // A room's bar trails no `…`, so this sheet keeps its pin and its archive.
+  const keepsOwnMarks = room
   // A room's writes are its Host's, and a control that can only come back refused is worse than none.
   const canWrite = usePluginFeatureOn(answerer, "rooms_write")
   const roomHost = room && canWrite && answerer ? answerer : undefined
@@ -311,9 +299,6 @@ export function ChatSettings({
                   Disband room
                 </DestructiveButton>
               )}
-              {!main && keepsOwnDelete && (
-                <DestructiveButton onClick={() => setDeleting(true)}>Delete chat</DestructiveButton>
-              )}
             </div>
           </div>
         </PopupContent>
@@ -327,15 +312,6 @@ export function ChatSettings({
           description="Its work stops, and the room is gone for every device. This can't be undone."
           confirmLabel="Disband"
           onConfirm={() => disbandRoomNow(roomHost, chat.id, cancelId)}
-        />
-      )}
-
-      {keepsOwnDelete && (
-        <ChatDeleteConfirm
-          chat={chat}
-          open={deleting}
-          onOpenChange={setDeleting}
-          onDeleted={onDeleted}
         />
       )}
     </>
