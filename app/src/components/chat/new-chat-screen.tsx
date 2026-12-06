@@ -11,13 +11,13 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { EmptyChatState } from "@/components/chat/empty-states"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { hold, type HoldSlot } from "@/lib/chat-hold"
-import { useChatLead } from "@/lib/chat-lead"
-import { setBackGuard } from "@/lib/native"
-import { useNav } from "@/lib/nav"
 import { getOpeningBot, setActiveProfile, type Profile } from "@/lib/db"
 import { dictationHint } from "@/lib/dictation-hint"
 import { draftKey } from "@/lib/drafts"
 import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
+import { setBackGuard } from "@/lib/native"
+import { useNav } from "@/lib/nav"
+import { useChatsPane } from "@/lib/pane"
 import { quietly } from "@/lib/report"
 import { useBotOptions } from "@/lib/use-bot-options"
 import { cn } from "@/lib/utils"
@@ -29,6 +29,10 @@ import { cn } from "@/lib/utils"
  * The pick is held here as well as written: a store round-trip is slow enough for a reader to pick and
  * send in one breath, and the write alone would start the chat of the bot they just left. The surface
  * is keyed by the bot, so a pick moves the face, the line and the draft together.
+ *
+ * At the split width it is the Chat list's item rather than a page of its own: `useChatsPane` claims
+ * the address, so the list keeps its lane and this screen stands beside it with no way back to a list
+ * already on screen.
  */
 export function NewChatScreen({ slot }: { slot: HoldSlot }) {
   const bots = useBotOptions()
@@ -38,7 +42,9 @@ export function NewChatScreen({ slot }: { slot: HoldSlot }) {
   const opening = useLiveQuery(async () => ({ bot: await getOpeningBot() }), [])
   const [picked, setPicked] = useState<string>()
   const layout = useChatLayout()
-  const lead = useChatLead({ bot: undefined })
+  // The list this screen is the item of, where the shell draws it beside one: at the split width New
+  // chat stands in the item lane beside the Chat list, as Code's New session stands beside Code's.
+  const beside = Boolean(useChatsPane())
   // Back from a chat that does not exist yet is the Chat list: the press a reader makes to think
   // again returns them to where the chat would have been listed, and never leaves the app from
   // under a field that wrote nothing. A screen opened cold takes the list's place instead.
@@ -65,13 +71,11 @@ export function NewChatScreen({ slot }: { slot: HoldSlot }) {
       bots={bots}
       slot={slot}
       leading={
-        layout === "chats" ? (
-          // An address a reader can reload has no history behind it, so the way back names the list
-          // rather than stepping off a press that may never have happened.
+        // A screen the list stands beside is that list's open item, not a step off it: the bar
+        // offers no way back, and an address a reader reloaded whole names the list instead.
+        layout === "chats" && !beside ? (
           <BackButton label="Back to Chat" to={CHATS_PATH} floating />
-        ) : (
-          lead.leading
-        )
+        ) : undefined
       }
       onPick={pick}
     />
