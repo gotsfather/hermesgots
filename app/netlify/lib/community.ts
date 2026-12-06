@@ -588,6 +588,20 @@ async function mintName(ctx: CommunityContext): Promise<string | null> {
   return null
 }
 
+/**
+ * A name minted and claimed in one go. Another account can take a drawn name between the read that
+ * found it free and the write that claims it, and the account joining never asked for that name, so
+ * a name lost that way is drawn again rather than answered as though they had chosen it.
+ */
+async function mintFor(ctx: CommunityContext, userId: string): Promise<string | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const minted = await mintName(ctx)
+    if (!minted) return null
+    if (await claimOwner(ctx, minted, userId)) return minted
+  }
+  return null
+}
+
 async function recompute(
   ctx: CommunityContext,
   userId: string,
@@ -748,12 +762,12 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
         const claim = await claimName(ctx, asked)
         if ("refusal" in claim) return error(...claim.refusal)
         login = claim.login
+        // One name, one account, as a GitHub login is one GitHub account's.
+        if (!(await claimOwner(ctx, login, userId))) return error("That name is taken.", 409)
       } else {
-        login = await mintName(ctx)
+        login = await mintFor(ctx, userId)
       }
       if (!login) return error("Couldn't find a free name. Try again.", 503)
-      // One name, one account, as a GitHub login is one GitHub account's.
-      if (!(await claimOwner(ctx, login, userId))) return error("That name is taken.", 409)
       await ctx.registry.setJSON(accountKey(userId), {
         login,
         joinedAt: now,

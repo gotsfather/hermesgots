@@ -145,6 +145,28 @@ test("a Google sign-in joins under a minted name, and can take a free one", asyn
   assert.deepEqual(env.registry.data.get("community/owners/tj"), { userId: "g2" })
 })
 
+test("a minted name lost to another account is drawn again", async () => {
+  const env = setup()
+  // Someone else wins the name between the mint's read that found it free and the write that claims
+  // it. The account joining never asked for that name, so it is drawn again rather than refused.
+  const write = env.registry.setJSON.bind(env.registry)
+  let lost = false
+  env.registry.setJSON = async (key, value, options) => {
+    if (!lost && key.startsWith("community/owners/gots-") && options?.onlyIfNew) {
+      lost = true
+      await write(key, { userId: "someone-else" })
+      return { modified: false }
+    }
+    return write(key, value, options)
+  }
+  const joined = await call(env, google, "POST", "join")
+  assert.equal(joined.status, 200)
+  assert.equal(joined.body.via, "google")
+  assert.match(joined.body.login, /^gots-[0-9a-z]{6}$/)
+  // The name the join settled on is this account's, and the one it lost stayed the other's.
+  assert.deepEqual(env.registry.data.get(`community/owners/${joined.body.login}`), { userId: "g2" })
+})
+
 test("a rename that loses the name to another account is refused", async () => {
   const env = setup()
   await call(env, google, "POST", "join")
