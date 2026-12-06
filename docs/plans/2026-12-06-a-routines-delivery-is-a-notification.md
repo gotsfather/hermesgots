@@ -25,7 +25,7 @@
 | The routines section's way into a run (`app/src/routes/routines.tsx`, `components/routine-section.tsx`, `routine-agenda.tsx`, `lib/cron.ts`, `lib/agenda.ts`, `lib/bot-tabs.ts`) | changed | G3 | `app/scripts/test-routines-page.tsx` |
 | Where a tap lands (`app/src/lib/push-kinds.ts`, `public/push-sw.js`, `netlify/lib/fcm.ts`) | changed | G1, G3 | `app/scripts/test-push-kinds.mjs` |
 | The browser flows (`app/scripts/e2e/routine-run.mjs` new, `routine-message.mjs` deleted, `chat.mjs`, `bot-list.mjs`) | new, changed | G2, G3 | `pnpm e2e routine-run`, `pnpm e2e chat`, `pnpm e2e bot-list` |
-| The docs and the decision (`docs/agents/sync.md`, `docs/adr/0207-a-routines-delivery-is-a-notification.md`, `docs/e2e-flow-audit.md`) | changed | G1, G2, G3 | — |
+| The docs and the decision (`docs/agents/sync.md`, `docs/adr/0209-a-routines-delivery-is-a-notification.md`, `docs/e2e-flow-audit.md`) | changed | G1, G2, G3 | — |
 
 ## Flows
 

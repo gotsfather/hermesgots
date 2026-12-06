@@ -4,7 +4,6 @@ import {
   CopyIcon,
   FingerprintIcon,
   KeyIcon,
-  LogInIcon,
   LogOutIcon,
   RefreshCwIcon,
 } from "lucide-react"
@@ -26,7 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { signIn } from "@/lib/account"
+import { SignInButtons } from "@/components/sign-in-buttons"
 import { formatRelative } from "@/lib/format"
 import {
   addPasskey,
@@ -59,7 +58,7 @@ function threw(error: unknown): AttemptFailure {
   return failed(error, "Something went wrong.")
 }
 
-/** GitHub sign-in and end-to-end encrypted sync of bots and the chat list. */
+/** Sign-in with GitHub or Google, and end-to-end encrypted sync of bots and the chat list. */
 export function AccountSettings() {
   const sync = useSyncState()
   const [busy, setBusy] = useState(false)
@@ -104,10 +103,7 @@ export function AccountSettings() {
       </CardHeader>
       <CardContent>
         {account.status === "signed-out" ? (
-          <Button onClick={signIn}>
-            <LogInIcon data-icon="inline-start" />
-            Sign in with GitHub
-          </Button>
+          <SignInButtons providers={account.providers} />
         ) : (
           <FieldGroup>
             <div className="flex items-center gap-3">

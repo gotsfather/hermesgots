@@ -1,6 +1,6 @@
 // The app's one Chat list (ADR 0182): every enabled bot's chats and rooms as one flat band at
 // `/chat` — the pins on top, the rest by when each chat last moved — each row wearing its bot's face,
-// a record an older plugin published for a routine's run left out (ADR 0207), and no bot's Main
+// a record an older plugin published for a routine's run left out (ADR 0209), and no bot's Main
 // anywhere. Over the rows stands a strip of every bot,
 // each tile a door into its Main, and the chats under it wear the Threads heading (ADR 0205). At the
 // split width the list keeps the lane and the item lane asks for a chat until a row is opened; on a

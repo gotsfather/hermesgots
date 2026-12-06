@@ -346,7 +346,7 @@ export interface Conversation {
    */
   afk?: boolean
   /**
-   * A routine's run, as a plugin older than ADR 0207 published it: one record per run, whose session
+   * A routine's run, as a plugin older than ADR 0209 published it: one record per run, whose session
    * is the run's own. No list draws one any more — a run is the routines section's — so the marker
    * is read for one thing: an old `/c/routine-…` address lands on the run's screen instead of
    * opening a chat that never was one.
@@ -362,7 +362,7 @@ export interface Conversation {
   hidden?: boolean
   /**
    * The first line of what landed here, for a row whose line this device can't read from a message of
-   * its own: a plugin older than ADR 0207 wrote a routine run's onto its record, since the run's words
+   * its own: a plugin older than ADR 0209 wrote a routine run's onto its record, since the run's words
    * are in the run's session and not in that record. Synced with the record, like `afk`.
    */
   line?: string

@@ -12,7 +12,7 @@
  * on top in the order they were made, then by when each chat last moved at all (ADR 0182).
  *
  * A routine's run is no row of it, or of any list: the routines section is where runs are read
- * (ADR 0207). At the split width the shell stands this list in its lane and this screen is the item
+ * (ADR 0209). At the split width the shell stands this list in its lane and this screen is the item
  * lane asking for a chat, and the lane claims a row by its record rather than by the tag a press
  * carried (`useChatsPane`).
  */

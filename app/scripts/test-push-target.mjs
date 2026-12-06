@@ -3,7 +3,7 @@
  * the row the device already has, so the tap goes straight to `/c/<id>`; a chat the device doesn't
  * hold keeps the path it came with, which is the session route that syncs for it. A tap that names
  * something else — a research mission, a meeting — is left exactly where it was, and a routine's
- * delivery names the run it pushed, which is the run's own screen (ADR 0207).
+ * delivery names the run it pushed, which is the run's own screen (ADR 0209).
  */
 import assert from "node:assert/strict"
 import test from "node:test"

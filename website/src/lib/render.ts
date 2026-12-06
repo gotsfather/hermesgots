@@ -16,11 +16,14 @@ export interface RenderOptions {
 
 const BOTS = ["pixel", "bubble", "wink", "byte", "sunny", "pip", "nova", "lovey", "crumb"]
 
-function picture(login: string, index: number, live: boolean) {
-  const src = live
-    ? `https://github.com/${encodeURIComponent(login)}.png?size=88`
-    : `/bots/${BOTS[index % BOTS.length]}/happy.webp`
-  return `<img class="avatar${live ? " round" : ""}" src="${src}" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" />`
+function picture(row: Row, index: number, live: boolean) {
+  if (!live)
+    return `<img class="avatar" src="/bots/${BOTS[index % BOTS.length]}/happy.webp" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" />`
+  // A GitHub login has a picture at github.com; a name Gots minted has only its first letter.
+  if (row.via === "google")
+    return `<span class="avatar round letter" aria-hidden="true">${escape(row.login.slice(0, 1).toUpperCase())}</span>`
+  const src = `https://github.com/${encodeURIComponent(row.login)}.png?size=88`
+  return `<img class="avatar round" src="${src}" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" />`
 }
 
 /** The period's top models and Others, each with the colour slot it keeps in the bars and legend. */
@@ -49,12 +52,14 @@ function tokenRow(row: Row, index: number, period: Period, options: RenderOption
     .map((p) => `${Math.round(p.percent)}% ${escape(p.label)}`)
     .join(", ")
   const name = escape(row.login)
-  const handle = options.live
-    ? `<a href="https://github.com/${encodeURIComponent(row.login)}" rel="noreferrer">${name}</a>`
-    : name
+  // Only a GitHub login has a page to open; a minted name is the board's own.
+  const handle =
+    options.live && row.via !== "google"
+      ? `<a href="https://github.com/${encodeURIComponent(row.login)}" rel="noreferrer">${name}</a>`
+      : name
   return `<li class="row${index === 0 ? " first" : ""}">
   <span class="rank">${index + 1}</span>
-  ${picture(row.login, index, options.live)}
+  ${picture(row, index, options.live)}
   <div class="who">
     <span class="handle"><b>${handle}</b></span>
     <div class="split" role="img" aria-label="${label}">${parts.map((p) => `<span class="seg ${p.slot}" style="width:${p.percent}%"></span>`).join("")}</div>

@@ -1,7 +1,7 @@
 /**
  * A routine's run, as a screen reads it: the newest rows of the session the run wrote, folded the way
  * a chat's reply is folded. The run screen opens it from the ledger's run, from a record an older
- * plugin published, or from the notification a delivery pushed (ADR 0207).
+ * plugin published, or from the notification a delivery pushed (ADR 0209).
  *
  * A run is read once per connection and session, because a run that is over doesn't change; the
  * screen is read-only by Hermes's own rule, since a `cron`-sourced session refuses a turn.

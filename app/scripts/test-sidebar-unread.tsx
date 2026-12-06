@@ -239,7 +239,7 @@ test("a disabled bot's chat, and a Main, are no news the Chat row carries", asyn
 
 test("a run an older plugin published is no news, since it is no row", async () => {
   // The Chat row counts what the list draws, and a routine's run is not one of its rows any more
-  // (ADR 0207): a record left behind still moves its own clock, and the badge does not read it.
+  // (ADR 0209): a record left behind still moves its own clock, and the badge does not read it.
   await reset()
   await db.conversations.put(
     chatOf({ id: "run-1", profileId: bot.id, routine: true, line: "A routine ran" }),

@@ -1,7 +1,7 @@
 /**
  * A routine's run, at `/routines/run/<run>`: the transcript the run wrote, read-only, under a bar
  * naming the routine that ran and when — reached from a run's bar or an agenda row on the routines
- * screen, and from the notification a delivery pushed (ADR 0207).
+ * screen, and from the notification a delivery pushed (ADR 0209).
  *
  * The address names the run alone, because a notification cannot name the bot: the plugin knows the
  * bot's character, not this device's profile id. So the screen asks every enabled bot for its

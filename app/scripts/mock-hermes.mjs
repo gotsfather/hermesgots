@@ -1725,7 +1725,7 @@ const USAGE_REFUSAL = "You have used up this account's usage for now. It comes b
 function ledgerRow(job, run) {
   return {
     // A run's id is the session it wrote, which is what opens its transcript; a seeded run that names
-    // none is keyed by its job and its start, since nothing opens it (ADR 0207).
+    // none is keyed by its job and its start, since nothing opens it (ADR 0209).
     id: run.session ?? `${job.id}-${run.start}`,
     job_id: job.id,
     source: "schedule",
@@ -1775,7 +1775,7 @@ function record(req, row) {
 
 /**
  * A routine's answer, as a delivery lands now: a run in the job's ledger, whose id is the session the
- * run wrote, and the transcript that session holds (ADR 0207). Nothing is published into a chat —
+ * run wrote, and the transcript that session holds (ADR 0209). Nothing is published into a chat —
  * a routine's run is the routines section's — so this writes the run and its words, and the section's
  * bar opens the run's own screen.
  */

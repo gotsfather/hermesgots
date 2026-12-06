@@ -1,4 +1,4 @@
-// A routine's delivery is a notification and a run, never a row of a chat (ADR 0207): the host's
+// A routine's delivery is a notification and a run, never a row of a chat (ADR 0209): the host's
 // ledger names the run the turn wrote, the routines section's card draws that run's bar, and the bar
 // opens the run's own screen — its own transcript, read-only, under the routine's name, with the
 // composer's place saying why nothing can be sent — at 390 and 1024px in both themes.

@@ -223,7 +223,7 @@ function JobCard({
 
   /**
    * A bar is its run, and it opens the run's screen: the transcript the run wrote, read-only, whether
-   * it delivered to Gots or anywhere else (ADR 0207). A failed run says why from that screen's bar.
+   * it delivered to Gots or anywhere else (ADR 0209). A failed run says why from that screen's bar.
    */
   const pick = (run: CronRun) => navigate(routineRunPath(run.id))
 
