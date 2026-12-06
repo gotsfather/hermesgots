@@ -13,7 +13,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-import { FLOWS } from "../../../app/scripts/e2e/cli.mjs"
+import { FLOWS, MOCKS } from "../../../app/scripts/e2e/cli.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 // The skill sits at `.agents/skills/verify-gots/`, so the app it drives is three levels up and
@@ -458,7 +458,6 @@ function check(dir) {
 
 /** One read-only answer to "is this instance worth driving?", the question every capture rests on. */
 async function doctor() {
-  const base = Number(process.env.E2E_MOCK_BASE ?? 18642)
   const app = process.env.APP_URL ?? "http://127.0.0.1:15173"
   let fail = 0
 
@@ -475,10 +474,10 @@ async function doctor() {
 
   console.log("instance")
   await probe("app", `${app}/`)
-  await probe("mock-live", `http://localhost:${base}/health`)
-  await probe("mock-polling", `http://localhost:${base + 1}/health`)
-  await probe("mock-legacy", `http://localhost:${base + 2}/health`)
-  await probe("mock-no-dictation", `http://localhost:${base + 3}/health`)
+  // Every mock the CLI declares, by the name a flow asks for it by, so a harness that grows a mock
+  // does not leave this check reporting an instance that is whole when it is not.
+  for (const [name, mock] of Object.entries(MOCKS))
+    await probe(`mock-${name}`, `http://localhost:${mock.port}/health`)
 
   console.log("processes")
   const nodePids = (needle) => {
@@ -535,7 +534,7 @@ async function doctor() {
   else console.log("note  no browsers path found; a local Playwright needs its Chromium installed")
 
   console.log("run")
-  console.log(`      APP_URL=${app} MOCK_URL=${process.env.MOCK_URL ?? `http://localhost:${base}`}`)
+  console.log(`      APP_URL=${app} MOCK_URL=${process.env.MOCK_URL ?? `http://localhost:${MOCKS.live.port}`}`)
   console.log(`      artifacts ${process.env.GOTS_VERIFY_ARTIFACTS ?? join(tmpdir(), "gots-verify")}`)
   console.log(`      build ${git("rev-parse", "--short", "HEAD") ?? "?"} app ${readVersion()}`)
   return fail

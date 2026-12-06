@@ -197,10 +197,18 @@ the instance is worth driving.
 | Port | Server |
 |---|---|
 | 15173 | The app (Vite, `--strictPort`) |
-| 18642 | Mock `live` — the plugin's change stream is open |
-| 18643 | Mock `polling` — `MOCK_NO_EVENTS=1` |
-| 18644 | Mock `legacy` — `MOCK_BLOCK_RUN_EVENTS=1` |
-| 18645 | Mock `no-dictation` — `MOCK_DICTATION=off` |
+| 18642 | `live` — the plugin's change stream is open |
+| 18643 | `polling` — `MOCK_NO_EVENTS=1`, an older plugin |
+| 18644 | `legacy` — `MOCK_BLOCK_RUN_EVENTS=1` |
+| 18645 | `no-dictation` — `MOCK_DICTATION=off` |
+| 18646 | `withheld` — a prompt the host never sends |
+| 18647 | `dropped` — a withheld prompt whose events drop after 1.5s |
+| 18648 | `muted` — a prompt muted on the host |
+| 18649 | `live-clarify` — Hermes's own route, one prompt per question |
+| 18650 | `slow-clarify` — a host that pauses between two questions |
+
+The list is the CLI's own (`MOCKS` in `app/scripts/e2e/cli.mjs`), and `visual doctor` probes every
+one of them — so a harness that grows a mock does not leave this page wrong.
 
 `.agents/skills/verify-gots/visual capture` starts what it needs and stops it again; `--keep` leaves
 it up. The ports are
