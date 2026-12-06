@@ -265,15 +265,14 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   await shot("thinking")
   pass(`the reply draws one muted row saying "${THINKING_WORD}", its words nowhere in the thread`)
 
-  // A tap opens the row's list, and the stretch reads there: led by its brain mark, cut at two lines
-  // with the control that opens the whole of it.
+  // A tap opens the row's list, and the stretch reads there: led by its brain mark and read whole.
   await item.locator(ROW).first().click()
   const opened = await until(
     async () => {
       const state = await threadState()
       if (!state.sheetOpen || !state.list.length) return null
-      // The stretch arrives a piece at a time, and a piece is only cut once there is more of it
-      // than two lines hold: the last piece is what the cut is read after.
+      // The stretch arrives a piece at a time, so its last piece is what the whole of it is read
+      // after.
       return state.list[0].text.includes("safe to drop") ? state : null
     },
     20_000,
@@ -431,7 +430,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
       await settled(page)
       standing(await threadState(), where)
       // The row drawn at this width, and the list it opens: the sheet is the only place the thinking
-      // reads, so a picture of it is what says the two lines and the control are right.
+      // reads, so a picture of it is what says the words are whole and the mark is level with them.
       await shot(`row-${width}-${theme}`)
       await item.locator(ROW).first().click()
       await until(

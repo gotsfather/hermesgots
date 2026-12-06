@@ -1,8 +1,8 @@
 /**
- * A reply's thinking, as the thread and its work row draw it (ADR 0202): the thread draws one row of
- * work — the calls the reply ran, and the thinking that fell among them — and every thought reads
- * inside that row's list, in the order it came, led by a brain mark and cut at two lines with a
- * control that opens the whole of it. The thread itself draws no row of thinking.
+ * A reply's thinking, as the thread and its work row draw it (ADR 0202, ADR 0205): the thread draws
+ * one row of work — every back-to-back call of the reply, and the thinking that fell among them — and
+ * every thought reads inside that row's list, in the order it came, led by a brain mark and read
+ * whole. The thread itself draws no row of thinking.
  *
  * What the row says of itself is `workTimeline`'s and `thoughtSpan`'s in `thinking.ts`; what the
  * footer says is `statusLineOf`'s. This file reads what a reader sees.
@@ -53,7 +53,7 @@ const MARKDOWN = [
 
 const run = (text: string, extra: Partial<ReasoningRun> = {}): ReasoningRun => ({ text, ...extra })
 
-/** A working-out long enough to be cut at two lines, with a last line of its own to look for. */
+/** A working-out long enough to run well past the sheet's first screen, with a last line to look for. */
 const LONG = [...Array.from({ length: 6 }, () => MARKDOWN), "The scan is cheap in the end."].join(
   "\n\n",
 )

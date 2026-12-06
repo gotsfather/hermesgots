@@ -235,10 +235,8 @@ function toParts(
       if (after?.length) parts.push({ kind: "tools", tools: [], runs: place(after) })
     } else {
       const held = parts.at(-1)
-      // Only a row that holds a call takes the next one: a row of thinking alone, behind a card or
-      // opened by a reply that only thought, stays what it is. A row that does hold calls takes the
-      // next however much thinking fell since its last, so a reply's back-to-back work is one row
-      // (ADR 0205).
+      // A row that holds only thinking never takes the next call; one that holds calls takes it
+      // however much thinking fell since its last.
       const open = held?.kind === "tools" && held.tools.length > 0 ? held : undefined
       const group = open ?? { kind: "tools", tools: [], runs: opened ? [] : place(top) }
       if (!open) {
