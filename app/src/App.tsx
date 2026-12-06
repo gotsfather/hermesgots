@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useTheme } from "next-themes"
 import { useLiveQuery } from "dexie-react-hooks"
-import { Navigate, Route, Routes, useNavigate, useParams } from "react-router"
+import { Navigate, Route, Routes, useParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
 import { botMainPath, routinesVisit } from "@/lib/bot-tabs"
@@ -12,11 +12,9 @@ import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
 import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
 import { useShareReceiver } from "@/lib/share"
-import { chatStoreOf, syncChatsOf, useChatStore } from "@/lib/sync"
+import { syncChatsOf, useChatStore } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { toHex } from "@/lib/theme"
-import { beginChat } from "@/lib/threads"
-import { useSaidRefusal } from "@/lib/use-refusal"
 import { NewRoomScreen } from "@/components/room/new-room-screen"
 import { ChatPage } from "@/routes/chat"
 import { SetupGate } from "@/routes/setup"
@@ -132,22 +130,21 @@ function BotHome() {
  * the last chat-list pass could not reach is not asked at all: it is away, not Mainless, and standing
  * this door blank for the merge's own bound is worse than the list it would land.
  *
- * A door that opens no chat does not leave the reader on a list with one (ADR 0211). A host that
- * answered a list with no Main has answered that there is no chat to open, so the door makes the app's
- * own chat of that bot and lands it: the press asked to say something, and a chat is what it asked
- * for. A bot this device cannot reach at all is the one case that says why instead — a chat nothing can
- * be sent into is worse than the list. The chat made here is an ordinary chat and never a **Main**,
- * which is the plugin's to write (ADR 0205), so the door opens the Main again the day its host
- * publishes one.
+ * A door that finds no chat opens none (ADR 0211). The order is fixed: open the **Main** this device
+ * holds; where it holds none, ask the host once, which is the read that makes the plugin mint one; and
+ * where that answers no Main — or the host cannot be reached, or the ask itself failed — say so in one
+ * generic sentence and land the list such a bot has always landed. Nothing is ever made here: a chat of
+ * the app's own would not be the bot's chat, and a press that quietly made one would leave the reader
+ * talking in a thread their bot never sees as its own.
  *
  * The answer is still out on the first read, so nothing is drawn until it lands.
  */
 /**
- * What a door says when the bot it names cannot be reached at all (ADR 0211): the app's own words, since
- * it is nobody's failure but the network's. A host that answered without a Main is not this case — the
- * door makes a chat for it.
+ * What a door says when it cannot open the bot's chat (ADR 0211): one sentence for every way that
+ * happens — the host named no Main, the host could not be asked, or the bot is away — since the reader
+ * has one thing to learn from it, which is that there is no chat to open and nothing was opened.
  */
-const UNREACHED = "This bot can't be reached."
+const NO_CHAT = "This bot's host couldn't make a chat."
 
 function BotMain() {
   const { profileId } = useParams()
@@ -165,39 +162,22 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   // the bot's store answer while it runs, so a guard on a piece of state would ask a second time.
   const asked = useRef(false)
   const [settled, setSettled] = useState(false)
-  const navigate = useNavigate()
-  // A chat the door makes says a failure in passing: a doorway draws nothing of its own to hold one.
-  const refused = useSaidRefusal()
 
   useEffect(() => {
     if (layout !== "chats" || main !== null || asked.current) return
     asked.current = true
     if (store === "unreachable") {
-      tell.error(UNREACHED)
+      tell.error(NO_CHAT)
       return
     }
     void (async () => {
       await syncChatsOf([profileId])
-      // What the ask left, read after the write since the write is what decided it: a Main it answered
-      // lands on the render below, a host that answered nothing is away and says so, and a host that
-      // answered a list with no Main gets the app's own chat rather than a list with no door out.
-      if (await mainChatOf(profileId)) {
-        setSettled(true)
-        return
-      }
-      if (chatStoreOf(profileId) === "unreachable") {
-        tell.error(UNREACHED)
-        setSettled(true)
-        return
-      }
-      const landed = await refused.write("start the chat", async () => {
-        const chat = await beginChat(profileId)
-        navigate(`/c/${chat.id}`, { replace: true, state: { bot: profileId } })
-      })
-      // A press whose chat was not made lands the list, which is where such a bot always landed.
-      if (!landed) setSettled(true)
+      // The ask is what makes the plugin mint a Main, so what it left is the whole answer: a Main it
+      // answered lands on the render below, and anything else is a chat the door does not open.
+      if (!(await mainChatOf(profileId))) tell.error(NO_CHAT)
+      setSettled(true)
     })()
-  }, [layout, main, store, profileId, refused, navigate])
+  }, [layout, main, store, profileId])
 
   if (main === undefined || !layout) return null
   if (!main) {

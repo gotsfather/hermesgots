@@ -12,8 +12,10 @@
  * - a host the last chat-list pass could not reach: the door asks nothing and lands the list at once,
  *   since a bot known to be away would otherwise stand blank for the merge's own bound.
  *
- * And each of those has to say why it opened no chat, since a door that lands a list without a word
- * reads as a door that did nothing (ADR 0211).
+ * The order is fixed and nothing is opened outside it (ADR 0211): the Main this device holds, else the
+ * Main the host answers when asked, else nothing — with one generic sentence, since a door that lands a
+ * list without a word reads as a door that did nothing, and a chat made by the app would not be the
+ * bot's chat.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -36,6 +38,9 @@ import {
   until,
   withToasts,
 } from "./component-kit.tsx"
+
+/** The one sentence a door says when it opens nothing — the same for every way it can happen. */
+const NO_CHAT = "This bot's host couldn't make a chat."
 
 /** The record a Main is, as the plugin lays it over a list: one chat of the bot's, flagged `main`. */
 const mainRecord = (session: string) => ({
@@ -104,7 +109,7 @@ test("a bot's doorway opens the Main its host answers", async () => {
   })
 })
 
-test("a bot whose host names no Main is given a chat, and opens it", async () => {
+test("a bot whose host names no Main opens nothing, and says so", async () => {
   const bot = botProfile("mainless", {
     id: "bot-none",
     botId: "bubble",
@@ -116,12 +121,14 @@ test("a bot whose host names no Main is given a chat, and opens it", async () =>
   globalThis.fetch = host({})
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(async () => path().startsWith("/c/"), "the chat the door made")
-      const made = await db.conversations.get(path().slice(3))
-      assert.ok(made, "a chat, rather than the list")
-      assert.equal(made?.profileId, bot.id, "of the bot that was pressed")
+      await until(async () => path() === CHATS_PATH, "the list, since there is no chat to open")
       assert.equal(chats, 1, "after asking its host once")
-      assert.deepEqual(said, [], "and with nothing to say about it")
+      assert.deepEqual(said, [NO_CHAT], "and one sentence saying there is no chat")
+      assert.equal(
+        await db.conversations.count(),
+        0,
+        "nothing made here: a chat of the app's is not the bot's chat",
+      )
     })
   })
 })
@@ -145,42 +152,9 @@ test("a bot whose ask cannot reach its host says why it opened no chat", async (
     await mount(doorway(bot), async () => {
       await until(async () => path() === CHATS_PATH, "the list it lands")
       assert.equal(chats, 1, "and it did ask, once")
-      assert.deepEqual(said, ["This bot can't be reached."], "and says why it opened no chat")
+      assert.deepEqual(said, [NO_CHAT], "and says there is no chat to open")
     })
   })
-})
-
-/**
- * The one chat a door makes can still fail to be made, and then it says so: the app's own sentence
- * where the failure is nobody's but the device's, and the list such a bot always landed on. The words
- * reach the toast through the app's one sink (`useSaidRefusal`), which is what keeps a raw failure out
- * of a toast (`test-error-toasts.mjs`).
- */
-test("a door whose chat cannot be made says why", async () => {
-  const bot = botProfile("unwritable", {
-    id: "bot-unwritable",
-    botId: "lovey",
-    name: "Epsilon",
-    hermesProfile: "epsilon",
-    createdAt: 5,
-  })
-  await device(bot)
-  globalThis.fetch = host({})
-  const table = db.conversations as unknown as { add: (...args: unknown[]) => Promise<unknown> }
-  const real = table.add.bind(db.conversations)
-  table.add = async () => {
-    throw new Error("The device is out of room.")
-  }
-  try {
-    await withToasts(async (said) => {
-      await mount(doorway(bot), async () => {
-        await until(async () => path() === CHATS_PATH, "the list it lands")
-        assert.deepEqual(said, ["The device is out of room."], "the failure's own sentence")
-      })
-    })
-  } finally {
-    table.add = real
-  }
 })
 
 test("a bot the last pass found away lands the list without asking again", async () => {
@@ -202,7 +176,7 @@ test("a bot the last pass found away lands the list without asking again", async
     await mount(doorway(bot), async () => {
       await until(async () => path() === CHATS_PATH, "the Chat list it lands")
       assert.equal(chats, 0, "and no read of a host the device knows is away")
-      assert.deepEqual(said, ["This bot can't be reached."], "and says why it asked nothing")
+      assert.deepEqual(said, [NO_CHAT], "and says there is no chat to open")
     })
   })
 })

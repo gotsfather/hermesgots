@@ -10,9 +10,9 @@ enabled bot under the sidebar's Code row, so the Routines row this record put on
 is gone. And by
 [ADR 0205](0205-a-bots-own-chat-has-a-door-over-the-chat-list.md): a Main has a door again — a strip of
 every bot over the list's rows, and the chats under it named Threads. And by
-[ADR 0211](0211-a-bots-door-makes-a-chat-when-there-is-none.md): the strip's pills narrow it as they narrow the rows,
-a tile is plain at rest rather than a card, and a bot with no chat to open is given one instead of
-landing this list in silence.**
+[ADR 0211](0211-a-bots-door-opens-only-the-hosts-chat.md): the strip's pills narrow it as they narrow the rows,
+a tile is plain at rest rather than a card, and a door that can open the host's chat and nothing else
+says so instead of landing this list in silence.**
 
 **Supersedes the layout halves of [ADR 0161](0161-a-bot-opens-on-its-main-and-its-chats-are-one-screen-away.md)
 and [ADR 0162](0162-the-developer-switch-stands-for-the-flat-list.md).**
