@@ -340,6 +340,13 @@ export interface BotChats {
   bots: (Profile | null)[]
   /** Every chat and room of theirs, one list, each row carrying the bot it came with and its label. */
   rows: BotListRow[]
+  /**
+   * The bots' **Mains** — one conversation each, the chat a bot's own address opens — read out of the
+   * same walk the rows are, since a Main is a chat of the bot's and only a list that draws it leaves
+   * it out. A screen that says something of a bot rather than of a chat reads here rather than asking
+   * the store again (the Chat list's strip), so a Main costs no query of its own.
+   */
+  mains: Conversation[]
 }
 
 /** An answer with the key it was read under, so one set of bots' answer cannot pass for another's. */
@@ -349,6 +356,8 @@ interface BotChatAnswer {
   bots: (Profile | null)[]
   /** Every chat and room of theirs, each carrying the bot it came with — and no label yet. */
   rows: ChatWithBot[]
+  /** The bots' Mains, out of the same walk: the one record of theirs flagged `main`. */
+  mains: Conversation[]
 }
 
 /**
@@ -381,12 +390,16 @@ function useBotChats(
     const found = await db.profiles.bulkGet([...profileIds])
     const bots = profileIds.map((_, at) => found[at] ?? null)
     const held = bots.filter((bot): bot is Profile => Boolean(bot))
-    if (!held.length) return { key, bots, rows: [] }
+    if (!held.length) return { key, bots, rows: [], mains: [] }
     const byId = new Map(held.map((bot) => [bot.id, bot]))
     // The chats their lists draw — a chat nothing has been said in and no draft is holding is no row
     // (ADR 0158) — so a row left behind by a chat that never started is never drawn. One read over
     // the whole set, so the bound below is spent once for every bot.
     const listed = await listingChats(await readBotsChats(held.map((bot) => bot.id)))
+    // A Main is a chat of the bot's, so the walk above already holds it — listed, dated and read
+    // through the same rule — and it comes out here, before a list that draws no Main drops it: a
+    // caller asking after a bot reads it rather than walking the bot's chats a second time.
+    const mains = listed.filter((chat) => chat.main)
     // A list that draws no Main takes it out here, before the bound: a slot spent on a row the screen
     // never draws is a chat the reader does see left with no line at all.
     const chats = dropMain ? listed.filter((chat) => !chat.main) : listed
@@ -395,7 +408,7 @@ function useBotChats(
     const rows = await Promise.all(
       chats.map((chat) => rowOfChat(chat, tailed, byId.get(chat.profileId)!)),
     )
-    return { key, bots, rows }
+    return { key, bots, rows, mains }
   }, [key, filter, dropMain])
 }
 
@@ -446,6 +459,7 @@ export function useBotRows(
     return {
       bots: fresh.bots,
       rows: rows.map((row) => ({ ...row, botLabel: labelOf(labels, row.bot) })),
+      mains: fresh.mains,
     }
   }, [fresh, rooms, labels])
 }

@@ -32,6 +32,7 @@ import { AppRoutes } from "@/App"
 import { NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
 import { readBotChats, readBotsChats } from "@/lib/chat-rows"
 import { adoptAppearance, db, getSettings, saveSettings, type Conversation } from "@/lib/db"
+import { acknowledgeRead } from "@/lib/read-state"
 import { syncedAppearance } from "@/lib/sync"
 import { ChatsPage } from "@/routes/chats"
 
@@ -220,6 +221,11 @@ const rowOf = (id: string) =>
   findAll('[data-slot="chat-rows"] a[href^="/c/"]').find(
     (row) => row.getAttribute("href") === `/c/${id}`,
   ) ?? null
+/** The bot strip's doors, in the order it draws them: each tile is a link into its bot's screen. */
+const strip = () => findAll('[role="group"][aria-label="Bots"] a[href^="/b/"]')
+const tileOf = (id: string) =>
+  strip().find((tile) => tile.getAttribute("href") === `/b/${id}`) ?? null
+
 /** The mark a row wears where a chat's disc stands: the disc, or a room's cluster in its place. */
 const markOf = (id: string) =>
   rowOf(id)?.querySelector('[data-slot="row-mark"] > span > :first-child') ?? null
@@ -289,8 +295,19 @@ test("every bot's chats and rooms, once, newest first", async () => {
       )
       // A bot's Main is not a row of this list, however new it is.
       assert.ok(missing(`a[href="/c/${MAIN}"]`), "and no bot's Main among the rows")
-      // No day heading and no group heading: one flat band.
-      assert.ok(missing("main h2"), "no heading over the rows")
+      // The bots stand over the list as one row of doors (G1): each its picture over its name, A–Z by
+      // the name this device says for it, and every one of them a link into the bot's own screen.
+      assert.deepEqual(
+        strip().map((tile) => tile.getAttribute("href")),
+        [`/b/${alpha.id}`, `/b/${beta.id}`],
+        "the bots, A–Z by name, each a door to its own address",
+      )
+      assert.deepEqual(strip().map(wordsOf), ["Alpha", "Beta"], "each tile says the bot's name")
+      assert.deepEqual(
+        strip().map((tile) => tile.querySelector('[role="img"]')?.getAttribute("aria-label")),
+        ["Crumb", "Bubble"],
+        "and wears the bot's own picture",
+      )
 
       // The bar names the list, and nothing on it leads to a bot: no face, no title link. Its one
       // control is the list's own menu, which opens the runs switch and goes nowhere.
@@ -316,6 +333,86 @@ test("every bot's chats and rooms, once, newest first", async () => {
       assert.deepEqual(rowIds(), [ROOM], "and a pill narrows the rows it names")
     },
   )
+})
+
+/**
+ * The device the tiles' news is read over: each bot's Main, one with a word the reader has not read
+ * and one read up to its newest — and a side chat of the read one that moved later still, since a
+ * bot's news is its Main's and nothing else's (Q3).
+ */
+const manned = (): Seed[] => [
+  {
+    id: MAIN,
+    profileId: alpha.id,
+    title: "Bot Chat",
+    at: 900,
+    main: true,
+    said: [{ content: "Morning", at: 900 }],
+  },
+  {
+    id: "main-b",
+    profileId: beta.id,
+    title: "Bot Chat",
+    at: 350,
+    main: true,
+    said: [{ content: "Afternoon", at: 350 }],
+  },
+  {
+    id: "later-b",
+    profileId: beta.id,
+    title: "Later",
+    at: 800,
+    said: [{ content: "Something new", at: 800 }],
+  },
+]
+
+test("a bot's tile wears the dot for its own Main's news and for nothing else", async () => {
+  await seed(manned())
+  // Alpha's Main moved after the reader last had it in front of them; Beta's is read up to its newest
+  // word, and the side chat that moved after it is no part of the dot. A Main read nowhere is behind
+  // nothing, as no dot anywhere in the app is (ADR 0110).
+  acknowledgeRead(MAIN, 800)
+  acknowledgeRead("main-b", 350)
+  await mount(screen(), async () => {
+    await until(async () => strip().length === 2, "the bots over the list")
+    assert.ok(
+      tileOf(alpha.id)?.querySelector("[data-unread]"),
+      "a bot whose Main is unread wears the app's dot",
+    )
+    assert.equal(
+      tileOf(alpha.id)?.getAttribute("aria-label"),
+      "Alpha, new activity",
+      "and says so in the one name it is spoken as",
+    )
+    assert.equal(
+      tileOf(beta.id)?.querySelector("[data-unread]"),
+      null,
+      "a bot whose Main is read wears none, whatever moved in its other chats",
+    )
+    assert.equal(tileOf(beta.id)?.getAttribute("aria-label"), null, "and is spoken as its name alone")
+  })
+})
+
+/**
+ * The chats and rooms the list draws stand under a heading that names them (G2): one word over the
+ * rows, and none while a pill keeps nothing — a heading over an empty list names nothing.
+ */
+test("the chats stand under a Threads heading", async () => {
+  await seed(device())
+  await mount(screen(), async () => {
+    await until(async () => rowIds().length === 4, "every bot's chats and rooms")
+    const heading = find('section[aria-label="Threads"] h2')
+    assert.ok(heading, "a heading over the rows")
+    assert.equal(wordsOf(heading).includes("Threads"), true, "that says what the rows are")
+    // The heading carries the count it names, as the Side Chat List's heading does.
+    assert.equal(wordsOf(heading).includes("4"), true, "with the rows it names counted beside it")
+    await click(filterPill("Archived"))
+    await until(async () => rowIds().length === 0, "the rows the pill keeps")
+    assert.ok(
+      missing('section[aria-label="Threads"] h2'),
+      "no heading over rows the list is not drawing",
+    )
+  })
 })
 
 /** The list at its own address, with a stub in the place a chat opens. */
