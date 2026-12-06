@@ -8,7 +8,7 @@ import { useCopiedCode } from "@/components/copied-code"
 import { LeaderboardRow, SharingNotes } from "@/components/community-settings"
 import { LinkBots } from "@/components/link-bots"
 import { SetupStep, SetupWaiting } from "@/components/setup-step"
-import { signInActions } from "@/components/sign-in-buttons"
+import { SignInButtons } from "@/components/sign-in-buttons"
 import { Button } from "@/components/ui/button"
 import { joinCommunity, leaveCommunity, useCommunity } from "@/lib/community"
 import { db, getActiveProfile, getSettings, saveSettings } from "@/lib/db"
@@ -160,7 +160,9 @@ function SetupPage({
         character={profile?.botId}
         copy={SETUP_COPY["sign-in"]}
         hold={refusal}
-        actions={account.status === "signed-out" ? signInActions(account.providers) : []}
+        foot={
+          account.status === "signed-out" ? <SignInButtons providers={account.providers} /> : undefined
+        }
       />
     )
   }
