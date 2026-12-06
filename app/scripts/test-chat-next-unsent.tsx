@@ -50,6 +50,9 @@ function refuseSends(why: "away" | string) {
   }
 }
 
+/** The thread's last turn, as the device draws it. */
+const lastTurn = (device: { turns: () => { user: string }[] }) => device.turns().at(-1)
+
 test("a message that didn't go is drawn at the end of the flow, not inside a turn", async () => {
   const host = fakeHost("gots-unsent-end")
   const device = await openDevice(host)
@@ -74,7 +77,7 @@ test("a message that didn't go is drawn at the end of the flow, not inside a tur
 
     assert.deepEqual(device.turns(), drawn, "the turns are as they were")
     assert.equal(device.unsent()[0].inTurn, false, "drawn after the last turn, not inside one")
-    assert.equal(device.unsent()[0].state, "Not sent", "marked as one that didn't go")
+    assert.equal(device.unsent()[0].state, "notSent", "marked as one that didn't go")
     assert.equal(device.unsent()[0].retry, true, "with Retry")
     assert.equal(device.unsent()[0].cancel, true, "and Cancel")
     assert.equal(device.draft(), "", "the words are out of the field")
@@ -142,6 +145,71 @@ test("taking a message back removes it, and its words don't come back to the fie
   }
 })
 
+/** Kept on this device across a reopen; the words are out of the field either way. */
+test("a message still on its way when the chat is left is kept, not lost", async () => {
+  const host = fakeHost("gots-unsent-in-flight", { plugin: true })
+  const first = await openDevice(host)
+  await turn(first, host, "an ask", "An answer.")
+  await showsEverything(first, host, "the turn")
+  // The host takes nothing while the reader is away: no run of its own, and no row for the turn. A
+  // reader who leaves here closes the chat on a message the host never answered, which is when the
+  // words must not go with it.
+  const held = host.holdRuns()
+  try {
+    await first.send("still on its way")
+    await eventually(
+      () => assert.equal(lastTurn(first)?.user, "still on its way"),
+      "the message drawn at the press",
+    )
+    assert.equal(first.draft(), "", "and out of the field")
+    await first.close()
+
+    await withDevice(openDevice(host, { database: first.database }), async (again) => {
+      await eventually(
+        () => assert.deepEqual(again.unsent().map((one) => one.text), ["still on its way"]),
+        "the message kept where the reader finds it again",
+      )
+      assert.equal(again.unsent()[0].state, "notSent", "marked as one the host never took")
+      assert.equal(again.unsent()[0].retry, true, "with Retry")
+      assert.equal(again.unsent()[0].cancel, true, "and Remove")
+      assert.equal(again.draft(), "", "and nothing of it in the field")
+    })
+  } finally {
+    held.release()
+  }
+})
+
+/**
+ * The same words sent twice: the host's rows already hold one, and the second is the one this device
+ * sent and the host never took. What the rows carry cannot be the words, or the second is lost.
+ */
+test("a message the host never took is kept even when its words are already in the chat", async () => {
+  const host = fakeHost("gots-unsent-same-words", { plugin: true })
+  host.seed([{ user: "ok", reply: "Right.", tools: 0 }])
+  const device = await openDevice(host)
+  await showsEverything(device, host, "the host's turn")
+  await device.close()
+  // Written while no screen holds the session: the store keeps its record in memory and writes it back
+  // whole, so a row put beside an open screen can be overwritten by that screen's next write.
+  const kept = await device.database.sessionStates.get(host.session)
+  await device.database.sessionStates.put({
+    ...kept,
+    session: host.session,
+    live: {
+      turn: { user: "ok", sendId: "send-same-words", at: Date.now(), parts: [], done: false, delivered: [] },
+      replaces: false,
+    },
+  })
+
+  await withDevice(openDevice(host, { database: device.database }), async (again) => {
+    await eventually(
+      () => assert.deepEqual(again.unsent().map((one) => one.text), ["ok"]),
+      "the second message kept, its words already in the chat",
+    )
+    assert.equal(again.unsent()[0].state, "notSent", "marked as one the host never took")
+  })
+})
+
 test("a message that didn't go outlives a reopen", async () => {
   const host = fakeHost("gots-unsent-reload")
   const first = await openDevice(host)
@@ -173,9 +241,9 @@ test("a message that didn't go outlives a reopen", async () => {
       () => assert.deepEqual(again.unsent().map((one) => one.text), ["log the whole disk"]),
       "the message to be drawn again from the device",
     )
-    assert.equal(again.unsent()[0].state, "Not sent", "still marked as one that didn't go")
+    assert.equal(again.unsent()[0].state, "notSent", "still marked as one that didn't go")
     assert.equal(again.unsent()[0].retry, true, "with Retry")
-    assert.equal(again.unsent()[0].cancel, true, "and Cancel")
+    assert.equal(again.unsent()[0].cancel, true, "and Remove")
   })
 })
 
@@ -258,7 +326,7 @@ test("a retry that fails again leaves the row exactly where it was", async () =>
     }
     assert.deepEqual(
       device.unsent().map(({ text, state, retry, cancel }) => ({ text, state, retry, cancel })),
-      [{ text: "try me twice", state: "Not sent", retry: true, cancel: true }],
+      [{ text: "try me twice", state: "notSent", retry: true, cancel: true }],
       "still the one row, and nothing sends it by itself",
     )
   } finally {
@@ -286,18 +354,14 @@ test("a host that turns a send down keeps the message, and says why where the re
     } finally {
       answer()
     }
-    assert.equal(device.unsent()[0].state, "Not sent", "marked as one that didn't go")
+    assert.equal(device.unsent()[0].state, "notSent", "marked as one that didn't go")
     assert.deepEqual(said, [], "nothing said in passing")
     assert.equal(
-      device.alert(),
+      device.unsent()[0].reason,
       REFUSAL,
-      "the host's reason, drawn above the thread until the next send clears it",
+      "the host's own reason, on the row it belongs to",
     )
-    assert.doesNotMatch(
-      device.unsent()[0].text + device.unsent()[0].state,
-      /Rate limit/,
-      "and is never repeated under the message",
-    )
+    assert.equal(device.alert(), undefined, "and nothing above the thread repeats it")
   } finally {
     toast.error = original
     await device.close()
@@ -327,10 +391,11 @@ test("a send the host never answers says what is known, not what a failed read s
     // the send is the only thing that failed.
     assert.deepEqual(said, [], "nothing said in passing")
     assert.equal(
-      device.alert(),
+      device.unsent()[0].reason,
       "This host didn't take the message.",
-      "what the app knows is drawn where the send was made",
+      "what the app knows, on the row where the send was made",
     )
+    assert.equal(device.alert(), undefined, "and nothing above the thread repeats it")
     assert.equal(device.away(), false, "the host is not called away by a send that failed")
   } finally {
     toast.error = original

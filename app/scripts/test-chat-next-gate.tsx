@@ -32,7 +32,7 @@ test("a host that can't be reached is away, not unsupported: the device draws wh
         () =>
           assert.deepEqual(
             again.unsent().map(({ text, state, retry, cancel }) => ({ text, state, retry, cancel })),
-            [{ text: "still here", state: "Not sent", retry: true, cancel: true }],
+            [{ text: "still here", state: "notSent", retry: true, cancel: true }],
           ),
         "the message it couldn't send to be kept in the thread",
       )

@@ -102,6 +102,9 @@ export const WAITING_FOR_APPROVAL = "Waiting for your approval…"
 /** What a send is turned down with while the run is held on a prompt. */
 export const WAITING_ON_ANSWER = "The bot is waiting on your answer"
 
+/** What a message the host never took is kept under, in the thread and where the send was made. */
+export const NOT_TAKEN = "This host didn't take the message."
+
 /** How many subagents a session has at work, in words: the **Subagent count**'s own. */
 export const subagentCountLabel = (count: number) =>
   `${count} subagent${count === 1 ? "" : "s"} running`

@@ -86,10 +86,10 @@ async function body({ page, seed, send, shot, until }) {
     "the message is in the thread",
   )
   const row = unsent("hold the start of this one")
-  await row.getByRole("img", { name: "Not sent" }).waitFor({ timeout: 5_000 })
+  await row.locator("[data-message-state=notSent]").waitFor({ timeout: 5_000 })
   assert.equal(await row.getByRole("button", { name: "Retry" }).count(), 1, "with Retry")
   assert.equal(
-    await row.getByRole("button", { name: "Cancel failed message" }).count(),
+    await row.getByRole("button", { name: "Remove message" }).count(),
     1,
     "and Cancel",
   )
@@ -125,7 +125,7 @@ async function body({ page, seed, send, shot, until }) {
     20_000,
     "the turn to draw the message the retry sent",
   )
-  assert.equal(await page.getByRole("img", { name: "Not sent" }).count(), 0, "and nothing is marked")
+  assert.equal(await page.locator("[data-message-state=notSent]").count(), 0, "and nothing is marked")
   assert.equal(
     await thread.locator("[data-slot=message]").filter({ hasText: "hold the start of this one" }).count(),
     1,
@@ -148,7 +148,7 @@ async function body({ page, seed, send, shot, until }) {
   await send("and this one is taken back")
   await unsent("and this one is taken back").waitFor({ timeout: 10_000 })
   await unsent("and this one is taken back")
-    .getByRole("button", { name: "Cancel failed message" })
+    .getByRole("button", { name: "Remove message" })
     .click()
   await until(
     async () => (await page.locator("[data-unsent]").count()) === 0,

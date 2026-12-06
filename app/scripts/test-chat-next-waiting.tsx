@@ -342,10 +342,11 @@ test.describe("a run already waiting when the chat opens", () => {
       const started = host.asked.runs
       await phone.send("never mind")
       await eventually(
-        () => assert.equal(phone.alert(), WAITING_ON_ANSWER),
-        "the screen says what the refusal means",
+        () => assert.equal(phone.unsent()[0]?.reason, WAITING_ON_ANSWER),
+        "the row says what the refusal means",
         200,
       )
+      assert.equal(phone.alert(), undefined, "and nothing above the thread repeats it")
       assert.equal(host.asked.runs, started, "no turn was started")
       assert.equal(phone.draft(), "", "nothing is handed back to the field")
       assert.deepEqual(
@@ -414,10 +415,11 @@ test("a refusal that is not a waiting bot draws the host's own words", async () 
     try {
       await phone.send("never mind")
       await eventually(
-        () => assert.equal(phone.alert(), "This workspace is blocked."),
-        "the host's reason is what the screen says",
+        () => assert.equal(phone.unsent()[0]?.reason, "This workspace is blocked."),
+        "the host's own reason is what the row says",
         200,
       )
+      assert.equal(phone.alert(), undefined, "and nothing above the thread repeats it")
       assert.deepEqual(said, [], "and nothing said in passing")
       assert.equal(phone.waiting().clarify, undefined, "and no form was put up for it")
     } finally {
