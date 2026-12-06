@@ -117,17 +117,22 @@ export const isFailing = (job: CronJob) =>
 
 /** What a bot's heading wears for its whole set: the word, and the tone it is drawn in. */
 export interface RoutineMark {
-  word: "Failing" | "Paused"
+  word: "Failing" | "Some failing" | "Paused"
   tone: RoutineTone
 }
 
 /**
- * What a bot's whole set says about it, for its heading's mark: Failing where any job is failing,
- * else Paused where any job is paused, else nothing. It reads the bot's whole set rather than the
- * pill's, so a heading counts what the pill leaves and still names what the bot is.
+ * What a bot's whole set says about it, for its heading's mark: Failing where every routine that can
+ * run is failing, Some failing where only some are, else Paused where any job is paused, else
+ * nothing. A paused routine is left out of the failing count because it does not run: a job paused
+ * after a bad run cannot make its bot read Failing. It reads the bot's whole set rather than the
+ * pill's, so a heading counts what the pill leaves and still says how much of the bot is broken.
  */
 export function routineMark(jobs: readonly CronJob[]): RoutineMark | undefined {
-  if (jobs.some(isFailing)) return { word: "Failing", tone: "destructive" }
+  const live = jobs.filter((job) => !isPaused(job))
+  const failing = live.filter(isFailing).length
+  if (failing > 0 && failing === live.length) return { word: "Failing", tone: "destructive" }
+  if (failing > 0) return { word: "Some failing", tone: "destructive" }
   if (jobs.some(isPaused)) return { word: "Paused", tone: "secondary" }
   return undefined
 }

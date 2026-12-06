@@ -49,8 +49,8 @@ import { cn } from "@/lib/utils"
  * four pills narrow every bot's jobs at once and stand only over the list; the agenda wears the week
  * strip in their place. Under the bar stands one section per
  * enabled bot, in label order (`byName` over what each bot is called), each a group heading holding
- * the bot's name and the count the active pill leaves — the app's own words for it, "1 routine",
- * "2 routines" — a mark naming the bot's whole set (Failing over any, else Paused), and, under that
+ * the bot's name and the count the active pill leaves — the number alone, since the screen is
+ * routines already — a mark naming the bot's whole set (Failing over any, else Paused), and, under that
  * heading, the bot's own cards or its read's own sentence. A bot whose jobs the pill keeps none of is
  * not drawn, and where no bot holds a job the pill keeps the screen says the pill's sentence once —
  * above the sections whose bot said why it has none, or alone where there are none. A bot
@@ -159,7 +159,9 @@ export function RoutinesScreen() {
     const read = of(bot.id, connectionKey(bot))
     const jobs = read?.cron?.jobs
     const shown = filterRoutineJobs(jobs ?? [], filter)
-    const count = read?.cron ? plural(shown.length, "routine", "routines") : null
+    // The heading counts in numbers: the screen is routines already, so "4" beside a bot's name
+    // says enough, and a reader who cannot see it hears "4 routines" through the trigger's name.
+    const count = read?.cron ? shown.length : null
     // The heading's mark names the bot's whole set, never the pill's: under Healthy a bot whose
     // third routine is paused still says Paused.
     const mark = routineMark(jobs ?? [])
@@ -173,8 +175,15 @@ export function RoutinesScreen() {
       // section stands under every pill.
       kept: !read || read.error !== null || read.pluginMissing || !jobs?.length || shown.length > 0,
       // The trigger's spoken name: the visible pieces are separate spans, so they are joined with
-      // separators rather than read as one glued word.
-      name: [labelOf(labels, bot), count, mark?.word].filter(Boolean).join(", "),
+      // separators rather than read as one glued word, and the count keeps its noun here because a
+      // number alone is spoken as nothing.
+      name: [
+        labelOf(labels, bot),
+        count === null ? undefined : plural(count, "routine", "routines"),
+        mark?.word,
+      ]
+        .filter(Boolean)
+        .join(", "),
     }
   })
   const drawn = sections.filter((one) => one.kept)

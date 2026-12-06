@@ -898,9 +898,9 @@ test("the one screen draws every enabled bot's routines, in bot-name order, with
         }
       }
       for (const [label, count] of [
-        ["Mainly", "1 routine"],
-        ["Otherly", "1 routine"],
-        ["Stately", "4 routines"],
+        ["Mainly", "1"],
+        ["Otherly", "1"],
+        ["Stately", "4"],
       ] as const) {
         assert.ok(headingOf(label).names, `${label}'s heading names its bot`)
         assert.equal(
@@ -912,7 +912,7 @@ test("the one screen draws every enabled bot's routines, in bot-name order, with
       // The fold's trigger is spoken with its parts separated, not glued into one word.
       assert.equal(
         find('section[aria-label="Stately"] h2 button')?.getAttribute("aria-label"),
-        "Stately, 4 routines, Failing",
+        "Stately, 4 routines, Some failing",
         "the heading's accessible name separates its label, count and mark",
       )
 
@@ -1036,7 +1036,7 @@ test("a pill narrows every bot at once, its count follows the pill, a bot with n
     assert.deepEqual(sectionLabels(), ["Otherly"], "Failing draws only the bot it keeps a job of")
     assert.equal(
       headingCount("Otherly"),
-      "1 routine",
+      "1",
       "and its heading counts what the pill leaves",
     )
     assert.ok(findText("h3", "Night audit"), "the failing bot's card")
@@ -1044,7 +1044,7 @@ test("a pill narrows every bot at once, its count follows the pill, a bot with n
 
     await click(pill("Healthy"))
     assert.deepEqual(sectionLabels(), ["Mainly"], "Healthy draws only the bot it keeps a job of")
-    assert.equal(headingCount("Mainly"), "1 routine", "with the count the pill leaves")
+    assert.equal(headingCount("Mainly"), "1", "with the count the pill leaves")
     assert.ok(findText("h3", "Morning watch"), "the healthy bot's card")
     assert.ok(!text().includes("Night audit"), "and the failing bot is gone, not drawn empty")
 
@@ -1061,8 +1061,8 @@ test("a pill narrows every bot at once, its count follows the pill, a bot with n
 
     await click(pill("All"))
     assert.deepEqual(sectionLabels(), ["Mainly", "Otherly"], "All brings every bot back")
-    assert.equal(headingCount("Mainly"), "1 routine", "each heading counting its bot's whole set")
-    assert.equal(headingCount("Otherly"), "1 routine", "in the app's own words")
+    assert.equal(headingCount("Mainly"), "1", "each heading counting its bot's whole set")
+    assert.equal(headingCount("Otherly"), "1", "in the app's own words")
   })
 })
 
@@ -1071,11 +1071,11 @@ test("a bot's heading counts the jobs the pill leaves, plural and all", async ()
   await seed({ bots: [BOT_C] })
   await mount(oneScreen(), async () => {
     await until(async () => jobNames().length === 4, "the bot's jobs")
-    assert.equal(headingCount("Stately"), "4 routines", "All counts the bot's whole set")
+    assert.equal(headingCount("Stately"), "4", "All counts the bot's whole set")
     for (const [label, count] of [
-      ["Healthy", "1 routine"],
-      ["Paused", "1 routine"],
-      ["Failing", "2 routines"],
+      ["Healthy", "1"],
+      ["Paused", "1"],
+      ["Failing", "2"],
     ] as const) {
       await click(pill(label))
       assert.equal(headingCount("Stately"), count, `${label} counts what that pill leaves`)
@@ -1114,7 +1114,11 @@ test("a heading opens and closes, starts open, keeps its fold on this device and
     assert.equal(headingMark("Mainly"), "", "a bot whose whole set is healthy wears no mark")
     assert.equal(headingMark("Otherly"), "Failing", "a bot with a failing routine says Failing")
     assert.equal(headingMark("Dozily"), "Paused", "a bot with a paused routine says Paused")
-    assert.equal(headingMark("Stately"), "Failing", "and a set with both says Failing")
+    assert.equal(
+      headingMark("Stately"),
+      "Some failing",
+      "and a set with both says how much of it is broken",
+    )
     assert.equal(
       find('section[aria-label="Dozily"] h2 button')?.getAttribute("aria-label"),
       "Dozily, 2 routines, Paused",
@@ -1133,7 +1137,7 @@ test("a heading opens and closes, starts open, keeps its fold on this device and
       wordsOf(find('section[aria-label="Mainly"] h2')).startsWith("Mainly"),
       "the heading stays, naming its bot",
     )
-    assert.equal(headingCount("Mainly"), "1 routine", "and keeps its count")
+    assert.equal(headingCount("Mainly"), "1", "and keeps its count")
 
     // The fold is written to this device's own record, keyed by the bot, and nowhere else.
     assert.deepEqual(
@@ -1166,7 +1170,7 @@ test("a heading opens and closes, starts open, keeps its fold on this device and
       ["Dozily", "Mainly", "Stately"],
       "the bots the pill keeps a job of",
     )
-    assert.equal(headingCount("Dozily"), "1 routine", "the count follows the Healthy pill")
+    assert.equal(headingCount("Dozily"), "1", "the count follows the Healthy pill")
     assert.equal(headingMark("Dozily"), "Paused", "while the mark still says Paused for the bot")
 
     // The closed heading opens again: the press is the reader's own, both ways, and the record drops
@@ -1378,10 +1382,10 @@ test("a refused bot, a plugin-less bot and an empty bot each say so in their own
     // with none really did say zero.
     assert.equal(wearsCount("Cronless"), false, "a refused bot's heading draws no count pill")
     assert.equal(wearsCount("Pluglessly"), false, "and neither does a plugin-less bot's")
-    assert.equal(headingCount("Mainly"), "1 routine", "the bot that answered counts its routine")
+    assert.equal(headingCount("Mainly"), "1", "the bot that answered counts its routine")
     assert.equal(
       headingCount("Emptily"),
-      "0 routines",
+      "0",
       "and one that answered with none counts zero",
     )
 
@@ -1465,7 +1469,7 @@ test("a refused bot, a plugin-less bot and an empty bot each say so in their own
         !says("Mainly", "Cron scheduler is not available."),
         "and says no refusal where they stand",
       )
-      assert.equal(headingCount("Mainly"), "1 routine", "the heading still counts what it holds")
+      assert.equal(headingCount("Mainly"), "1", "the heading still counts what it holds")
     } finally {
       delete HOSTS["routine-a.test"].refuses
     }
@@ -1547,7 +1551,7 @@ test("a ledger the host refuses keeps the jobs and says only the history is miss
       "the failed ledger's quiet line",
     )
     assert.ok(findText("h3", "Morning watch"), "the jobs the host answered still draw their cards")
-    assert.equal(headingCount("Mainly"), "1 routine", "and the heading still counts them")
+    assert.equal(headingCount("Mainly"), "1", "and the heading still counts them")
     assert.ok(
       !text().includes("Routines need the Gots plugin on this Hermes server."),
       "a ledger that failed is not a missing plugin",
