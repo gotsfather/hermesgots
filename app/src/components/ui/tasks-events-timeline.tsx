@@ -40,7 +40,6 @@ export interface TimelineItem {
   time: string
   /** The state, in words for assistive tech when it is not drawn as the mark's own word. */
   status?: string
-  tone?: TimelineTone
   /** A day that has gone is drawn quieter, so today stands out of the list. */
   past?: boolean
   /**
