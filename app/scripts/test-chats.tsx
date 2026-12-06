@@ -31,7 +31,15 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { AppRoutes } from "@/App"
 import { NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
 import { readBotChats, readBotsChats } from "@/lib/chat-rows"
-import { adoptAppearance, db, getSettings, saveSettings, type Conversation } from "@/lib/db"
+import {
+  adoptAppearance,
+  db,
+  getSettings,
+  NEW_CHAT_TITLE,
+  saveAppearance,
+  saveSettings,
+  type Conversation,
+} from "@/lib/db"
 import { acknowledgeRead } from "@/lib/read-state"
 import { syncedAppearance } from "@/lib/sync"
 import { ChatsPage } from "@/routes/chats"
@@ -55,6 +63,7 @@ import {
   text,
   type,
   until,
+  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -95,6 +104,8 @@ interface Seed {
   main?: boolean
   /** A room both bots seat: the Host's record, read once for the list. */
   room?: boolean
+  /** Put away by the reader: a row only the Archived pill draws. */
+  archived?: boolean
   /** A reply that waits on the reader: the question its newest row asked. */
   waits?: "clarify"
   /** The newest reply is still arriving, so the row has a run in flight to draw. */
@@ -122,6 +133,7 @@ async function seed(chats: Seed[]) {
       title: one.title,
       pinned: one.pinned,
       ...(one.main ? { main: true } : {}),
+      ...(one.archived ? { archived: true } : {}),
       ...(one.room
         ? {
             room: {
@@ -221,10 +233,9 @@ const rowOf = (id: string) =>
   findAll('[data-slot="chat-rows"] a[href^="/c/"]').find(
     (row) => row.getAttribute("href") === `/c/${id}`,
   ) ?? null
-/** The bot strip's doors, in the order it draws them: each tile is a link into its bot's screen. */
-const strip = () => findAll('[role="group"][aria-label="Bots"] a[href^="/b/"]')
-const tileOf = (id: string) =>
-  strip().find((tile) => tile.getAttribute("href") === `/b/${id}`) ?? null
+/** The bot strip's doors, in the order it draws them: each tile is a door into its bot. */
+const strip = () => findAll('[data-slot="bot-tile"]')
+const tileOf = (id: string) => strip().find((tile) => tile.getAttribute("data-bot") === id) ?? null
 
 /** The mark a row wears where a chat's disc stands: the disc, or a room's cluster in its place. */
 const markOf = (id: string) =>
@@ -298,9 +309,9 @@ test("every bot's chats and rooms, once, newest first", async () => {
       // The bots stand over the list as one row of doors (G1): each its picture over its name, A–Z by
       // the name this device says for it, and every one of them a link into the bot's own screen.
       assert.deepEqual(
-        strip().map((tile) => tile.getAttribute("href")),
-        [`/b/${alpha.id}`, `/b/${beta.id}`],
-        "the bots, A–Z by name, each a door to its own address",
+        strip().map((tile) => tile.getAttribute("data-bot")),
+        [alpha.id, beta.id],
+        "the bots, A–Z by name, each a door of its own",
       )
       assert.deepEqual(strip().map(wordsOf), ["Alpha", "Beta"], "each tile says the bot's name")
       assert.deepEqual(
@@ -389,7 +400,176 @@ test("a bot's tile wears the dot for its own Main's news and for nothing else", 
       null,
       "a bot whose Main is read wears none, whatever moved in its other chats",
     )
-    assert.equal(tileOf(beta.id)?.getAttribute("aria-label"), null, "and is spoken as its name alone")
+    assert.equal(
+      tileOf(beta.id)?.getAttribute("aria-label"),
+      null,
+      "and is spoken as its name alone",
+    )
+  })
+})
+
+/**
+ * The bots over the rows answer the pill too (ADR 0209). The strip is a map of the doors under the
+ * rows, so a pill that narrows the rows narrows the doors: under Unread the one bot whose chat is
+ * unread stands, the one whose chats are all read does not, and a pill keeping nothing stands no bot
+ * at all. All is the pill that keeps every bot, which is where a bot with nothing to show is reached.
+ *
+ * A bot's tile is a door and not a row, so what it is filtered by is its Main's news as well — the
+ * same clock its own dot wears (ADR 0205).
+ */
+const split = (): Seed[] => [
+  {
+    id: "read-a",
+    profileId: alpha.id,
+    title: "Read through",
+    at: 300,
+    said: [{ content: "That is done", at: 300 }],
+  },
+  {
+    id: "new-b",
+    profileId: beta.id,
+    title: "Something new",
+    at: 200,
+    said: [{ content: "Have a look", at: 200 }],
+  },
+  {
+    id: "packed-b",
+    profileId: beta.id,
+    title: "Packed away",
+    at: 100,
+    archived: true,
+    said: [{ content: "Old news", at: 100 }],
+  },
+]
+
+test("a pill narrows the bots over the rows", async () => {
+  await seed(split())
+  // Alpha's one chat is read up to its newest word; Beta's newest chat is not.
+  acknowledgeRead("read-a", 300)
+  acknowledgeRead("new-b", 100)
+  await mount(screen(), async () => {
+    await until(async () => strip().length === 2, "the bots over the list")
+    await click(filterPill("Unread"))
+    await until(async () => rowIds().length === 1, "the chat the pill keeps")
+    assert.deepEqual(rowIds(), ["new-b"], "the pill keeps the unread chat")
+    assert.deepEqual(
+      strip().map((tile) => tile.getAttribute("data-bot")),
+      [beta.id],
+      "and stands the one bot holding it, and no other",
+    )
+
+    await click(filterPill("Archived"))
+    await until(async () => rowIds().length === 1, "the archived chat")
+    assert.deepEqual(rowIds(), ["packed-b"], "Archived keeps what was put away")
+    assert.deepEqual(
+      strip().map((tile) => tile.getAttribute("data-bot")),
+      [beta.id],
+      "and the bot holding it",
+    )
+
+    // A pill the device holds nothing for stands no bot: the strip goes with the rows.
+    await click(filterPill("Rooms"))
+    await until(async () => rowIds().length === 0, "the rooms the device has none of")
+    assert.equal(strip().length, 0, "no bot stands over an empty pill")
+
+    // All keeps every bot, including the one the pill before left with no rows of its own.
+    await click(filterPill("All"))
+    await until(async () => rowIds().length === 2, "the rows nobody archived")
+    assert.deepEqual(
+      strip().map((tile) => tile.getAttribute("data-bot")),
+      [alpha.id, beta.id],
+      "and every bot stands again",
+    )
+  })
+})
+
+/**
+ * A tile is a door that starts a chat (ADR 0209): pressing it mints a new conversation of that bot's
+ * and lands on it, rather than opening the bot's Main — the Main is the host's conversation, and a
+ * reader pressing a face on this list is asking to say something. A write that refuses says why in a
+ * toast and lands nowhere: a press that went nowhere silently reads as a broken screen.
+ */
+test("a bot's tile starts a new chat, and says why it could not", async () => {
+  await seed(device())
+  await mount(screen(), async () => {
+    await until(async () => strip().length === 2, "the bots over the list")
+    // A door whose address is minted on the press is a button: there is no address to link to.
+    assert.equal(tileOf(alpha.id)?.tagName, "BUTTON", "a tile is a press, not a link")
+    assert.equal(tileOf(alpha.id)?.getAttribute("href"), null, "with no address of its own")
+
+    const before = await db.conversations.count()
+    // The refusal first, while the list is still the screen: a write that throws says its own
+    // sentence, and the reader stays where they were rather than on a chat nothing made.
+    const table = db.conversations as unknown as { add: (...args: unknown[]) => Promise<unknown> }
+    const real = table.add.bind(db.conversations)
+    table.add = async () => {
+      throw new Error("The device is out of room.")
+    }
+    try {
+      await withToasts(async (said) => {
+        await click(tileOf(beta.id))
+        await until(async () => said.length > 0, "the refusal")
+        assert.ok(said.includes("The device is out of room."), "the write's own sentence")
+      })
+    } finally {
+      table.add = real
+    }
+    assert.equal(path(), "/chat", "a press that could not start a chat lands nowhere")
+    assert.equal(await db.conversations.count(), before, "and nothing half-made is left behind")
+
+    await click(tileOf(alpha.id))
+    await until(async () => path().startsWith("/c/"), "the chat the tile opened")
+    const made = await db.conversations.get(path().slice(3))
+    assert.ok(made, "the chat the press made")
+    assert.equal(made?.profileId, alpha.id, "of the bot whose tile was pressed")
+    assert.equal(made?.title, NEW_CHAT_TITLE, "named for the chat it is until it is told otherwise")
+    assert.equal(await db.conversations.count(), before + 1, "one new chat, and nothing reused")
+  })
+})
+
+/**
+ * A tile is plain at rest (ADR 0209): its face and its name are the whole of what it is, and a
+ * background under every one of them read as a band of cards lying over the list. It takes one on
+ * hover, under a mouse, and on focus, from a keyboard, so the tile a press lands on is the one the
+ * eye can see. The small card keeps its background, since there it is what marks a choice.
+ */
+test("a bot's tile is plain until it is pointed at", async () => {
+  await seed(device())
+  await mount(screen(), async () => {
+    await until(async () => strip().length === 2, "the bots over the list")
+    const classes = tileOf(alpha.id)?.getAttribute("class") ?? ""
+    assert.doesNotMatch(classes, /\bbg-card\b/, "no card under a tile at rest")
+    assert.match(classes, /\bhover:bg-muted\b/, "a background under the mouse")
+    assert.match(classes, /\bfocus-visible:bg-muted\b/, "and under the keyboard's focus")
+  })
+})
+
+/**
+ * The strip follows the rows the list is drawing, the runs switch's own hiding included (ADR 0209):
+ * with every run hidden, a bot whose only row is a run stands over nothing, so it does not stand.
+ */
+const runsOnly = (): Seed[] => [
+  { id: "nightly", profileId: beta.id, title: "Nightly tidy", at: 100, routine: "Tidied 14 files" },
+]
+
+test("the runs switch takes a bot out of the strip with its run", async () => {
+  await seed(runsOnly())
+  // The run's delivery moved past the reader's last look, so the Unread pill keeps it.
+  acknowledgeRead("nightly", 50)
+  await mount(screen(), async () => {
+    await until(async () => strip().length === 2, "the bots over the list")
+    await click(filterPill("Unread"))
+    await until(async () => rowIds().length === 1, "the run the pill keeps")
+    assert.deepEqual(
+      strip().map((tile) => tile.getAttribute("data-bot")),
+      [beta.id],
+      "the bot stands while its run is a row",
+    )
+    // The switch is the account's own, and it takes the run out of the list before the pill narrows
+    // it, so the same press now keeps nothing — and no bot stands over nothing.
+    await saveAppearance({ routineRuns: false })
+    await until(async () => rowIds().length === 0, "the run the switch hides")
+    assert.equal(strip().length, 0, "the bot goes with the row it was standing over")
   })
 })
 
@@ -550,7 +730,11 @@ test("a chat's disc keeps its icon and its bot stands on the corner", async () =
       2,
       "a room keeps its members' faces in the mark's place",
     )
-    assert.equal(markOf(ROOM)?.getAttribute("aria-label"), "Alpha, Beta", "as one picture named for them")
+    assert.equal(
+      markOf(ROOM)?.getAttribute("aria-label"),
+      "Alpha, Beta",
+      "as one picture named for them",
+    )
     assert.equal(cornerLabel(ROOM), null, "and no bot's face on its corner")
 
     // The face is the name: no row draws the bot's name as words, so nothing says it twice.

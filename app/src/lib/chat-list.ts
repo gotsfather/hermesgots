@@ -494,9 +494,7 @@ export interface PinMark {
  * bar's `…` can ask it without mounting every room's row and its Host's log (ADR 0196). The sheet
  * composes this with the cap through `pinSwitchOf`; the menu asks only this.
  */
-export function pinMarkOf(
-  row: Pick<ChatRecord, "pinned" | "archived" | "main">,
-): PinMark {
+export function pinMarkOf(row: Pick<ChatRecord, "pinned" | "archived" | "main">): PinMark {
   const checked = Boolean(row.pinned)
   if (row.main || row.archived) return { offered: false, checked }
   return { offered: true, checked }
@@ -585,6 +583,37 @@ export function filterChatRows<T extends ChatListRow>(
   readPoint: ReadPoint,
 ): T[] {
   return rows.filter((row) => keptBy(filter, row) && KEEPS[filter](row, readPoint))
+}
+
+/**
+ * The bots that stand over the list while a pill is pressed (ADR 0209). The strip over the rows is a
+ * map of the doors under them, so a pill narrows it as it narrows them: a bot is kept while the pill
+ * keeps something of its own.
+ *
+ * Something of its own is one of its rows, or its **Main** — no row of this list (ADR 0182), but the
+ * very news its tile's dot wears (ADR 0205), so a pill that hid a bot whose own tile says it has news
+ * would draw a lie. All is the one pill that keeps every bot: a reader pressing it is asking for who
+ * there is, and a bot with nothing to show yet is still a door.
+ *
+ * `rows` and `mains` are what the list's one query answered (`useBotRows`), narrowed here rather than
+ * there so the strip and the rows under it cannot be read by two rules. The bots keep the order they
+ * are handed in.
+ */
+export function keptBots<B extends { id: string }>(
+  bots: readonly B[],
+  rows: readonly ChatWithBot[],
+  mains: readonly Conversation[],
+  filter: ChatFilter,
+  readPoint: ReadPoint,
+): B[] {
+  if (filter === "all") return [...bots]
+  const kept = new Set(filterChatRows(rows, filter, readPoint).map((row) => row.bot.id))
+  for (const main of mains) {
+    // A Main is judged by `keptBy` and `KEEPS` like any other row, off the record it is: archived it
+    // never is, and a room, a run and a chat it is none of.
+    if (filterChatRows([chatRowOf(main)], filter, readPoint).length) kept.add(main.profileId)
+  }
+  return bots.filter((bot) => kept.has(bot.id))
 }
 
 /**

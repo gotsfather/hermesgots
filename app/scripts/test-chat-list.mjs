@@ -13,6 +13,7 @@ import {
   CHAT_FILTERS,
   filterChatRows,
   isListed,
+  keptBots,
   MAIN_TITLE,
   mayArchive,
   orderChatRows,
@@ -113,8 +114,10 @@ test("a row names the session its chat answers at, and whether a reply is still 
   assert.equal(row.session, "sess-1")
   assert.equal(row.streaming, undefined, "a finished reply is not a run in flight")
   assert.equal(
-    chatRowOf(chat("a", 100, { hermesSessionId: "sess-1" }), said("Writ", 240, { status: "streaming" }))
-      .streaming,
+    chatRowOf(
+      chat("a", 100, { hermesSessionId: "sess-1" }),
+      said("Writ", 240, { status: "streaming" }),
+    ).streaming,
     true,
     "a reply still streaming is",
   )
@@ -125,7 +128,11 @@ test("a row names the session its chat answers at, and whether a reply is still 
 
 test("a chat nothing has been said in says so, and keeps its own clock", () => {
   const row = chatRowOf(chat("a", 100))
-  assert.equal(row.line, "No messages yet", "nothing said yet, and the row says it rather than nothing")
+  assert.equal(
+    row.line,
+    "No messages yet",
+    "nothing said yet, and the row says it rather than nothing",
+  )
   assert.equal(row.at, 100, "so the row is placed by when the chat was made")
 })
 
@@ -442,8 +449,16 @@ test("a search naming the bot finds its chats", () => {
     ["letters"],
     "and another bot's name keeps only that bot's chats",
   )
-  assert.deepEqual(chatList(rows, "friday").map((row) => row.id), ["plan"], "a title still matches")
-  assert.deepEqual(chatList(rows, "green").map((row) => row.id), ["deploy"], "and so does a line")
+  assert.deepEqual(
+    chatList(rows, "friday").map((row) => row.id),
+    ["plan"],
+    "a title still matches",
+  )
+  assert.deepEqual(
+    chatList(rows, "green").map((row) => row.id),
+    ["deploy"],
+    "and so does a line",
+  )
   // A pinned row is still on top of the rows the bot's name kept: a search narrows, it never re-orders.
   const pinned = [
     botRow("pinned", 50, HERMES, { title: "First thing", pinned: true }, "still working"),
@@ -504,12 +519,22 @@ test("a row carries its pin's clock and the archive mark from its record", () =>
   const row = chatRowOf(chat("a", 100, { pinned: true, pinnedAt: 700, archived: true }))
   assert.equal(row.pinnedAt, 700, "the row knows when it was pinned, which is what orders the pins")
   assert.equal(row.archived, true, "and whether it is archived, which is what the pill reads")
-  assert.equal(chatRowOf(chat("b", 100)).archived, undefined, "a chat nobody archived carries nothing")
+  assert.equal(
+    chatRowOf(chat("b", 100)).archived,
+    undefined,
+    "a chat nobody archived carries nothing",
+  )
   assert.equal(chatRowOf(chat("c", 100)).pinnedAt, undefined, "and one nobody pinned no clock")
 
   // A run's row is the record's, mark and clock and all — the delivery is no different a row.
   const run = chatRowOf(
-    chat("run", 300, { routine: true, line: "A delivery", pinned: true, pinnedAt: 20, archived: true }),
+    chat("run", 300, {
+      routine: true,
+      line: "A delivery",
+      pinned: true,
+      pinnedAt: 20,
+      archived: true,
+    }),
   )
   assert.equal(run.archived, true, "a routine's row carries the archive mark too")
   assert.equal(run.pinnedAt, 20, "and its pin's clock")
@@ -544,7 +569,9 @@ test("a pin on an archived row is no pin the list counts", () => {
   const pins = [1, 2, 3, 4].map((n) =>
     chatRowOf(chat(`pin-${n}`, 100 + n, { pinned: true, pinnedAt: n })),
   )
-  const behind = chatRowOf(chat("behind-the-pill", 900, { pinned: true, pinnedAt: 90, archived: true }))
+  const behind = chatRowOf(
+    chat("behind-the-pill", 900, { pinned: true, pinnedAt: 90, archived: true }),
+  )
   assert.deepEqual(
     pinsOf([...pins, behind]).map((row) => row.id),
     ["pin-1", "pin-2", "pin-3", "pin-4"],
@@ -581,9 +608,15 @@ test("a switch read before the list has answered is shut, and says so rather tha
 test("an archived row is offered no pin at all", () => {
   // The rule belongs to the switch, not to a screen: a pin on a row out of every list is a mark no
   // list could draw, so every surface that asks for a switch is told to draw none.
-  const behind = chatRowOf(chat("behind-the-pill", 900, { pinned: true, pinnedAt: 90, archived: true }))
+  const behind = chatRowOf(
+    chat("behind-the-pill", 900, { pinned: true, pinnedAt: 90, archived: true }),
+  )
   assert.equal(pinSwitchOf(behind, []).offered, false, "an archived row has no switch")
-  assert.equal(pinSwitchOf(chatRowOf(chat("plain", 1)), []).offered, true, "a row nobody archived has one")
+  assert.equal(
+    pinSwitchOf(chatRowOf(chat("plain", 1)), []).offered,
+    true,
+    "a row nobody archived has one",
+  )
 })
 
 test("the sixth pin's switch is off and says why, and a pinned row can always be unpinned", () => {
@@ -704,7 +737,11 @@ test("an archived row is kept by no pill but Archived, and found by no search bu
     [],
     "the words name the archived chat exactly, and a search over Unread reaches nothing",
   )
-  assert.deepEqual(ids("archived", "packing"), ["packed"], "the pill's own search still works inside it")
+  assert.deepEqual(
+    ids("archived", "packing"),
+    ["packed"],
+    "the pill's own search still works inside it",
+  )
 })
 
 test("a filter narrows before the search, so a search inside a pill finds only that pill's rows", () => {
@@ -726,6 +763,52 @@ test("a filter narrows before the search, so a search inside a pill finds only t
 })
 
 /**
+ * The bots standing over the Chat list are narrowed by the same pill as the rows under them (ADR
+ * 0207): a bot is kept while the pill keeps something of its own, so Unread stands only the bots with
+ * something unread. All keeps every bot, because the strip is a map of who there is rather than of who
+ * has chats. A bot's Main is no row of this list, but its news is what its tile's dot says (ADR 0205),
+ * so a Main counts here — a pill that hid a bot whose own tile wears the dot would draw a lie.
+ */
+test("a pill keeps the bots whose rows it keeps, and All keeps every bot", () => {
+  const QUIET = { id: "quiet", name: "Quiet", baseUrl: "https://quiet.test" }
+  const bots = [HERMES, STUDIO, QUIET]
+  const rows = [
+    botRow("trip", 300, HERMES, {}, "Booked the flights"),
+    botRow("packed", 250, STUDIO, { archived: true }),
+    { ...roomRow("den", 200), bot: STUDIO, botLabel: labelOf(LABELS, STUDIO) },
+    botRow("tidy", 100, STUDIO, { routine: true }),
+  ]
+  const mains = [
+    { id: "main-hermes", profileId: HERMES.id, title: "Bot Chat", main: true, updatedAt: 400 },
+    { id: "main-studio", profileId: STUDIO.id, title: "Bot Chat", main: true, updatedAt: 50 },
+  ]
+  const kept = (key, marks) => keptBots(bots, rows, mains, key, points(marks)).map((bot) => bot.id)
+
+  assert.deepEqual(
+    kept("all"),
+    ["hermes", "studio", "quiet"],
+    "All stands every bot, the one with nothing of its own among them",
+  )
+  assert.deepEqual(
+    kept("unread", { trip: 300, packed: 250, tidy: 100, "main-hermes": 400, "main-studio": 50 }),
+    [],
+    "a device that has read up to every clock keeps none of them",
+  )
+  assert.deepEqual(
+    kept("unread", { trip: 300, packed: 250, tidy: 100, "main-hermes": 400, "main-studio": 10 }),
+    ["studio"],
+    "and a bot whose Main is the one thing past its read point is the one kept",
+  )
+  assert.deepEqual(
+    kept("archived", {}),
+    ["studio"],
+    "Archived keeps the bot holding what was set aside",
+  )
+  assert.deepEqual(kept("rooms", {}), ["studio"], "Rooms keeps the bot that seats one")
+  assert.deepEqual(kept("routines", {}), ["studio"], "and Routines the bot that ran one")
+})
+
+/**
  * Main is the bot's one permanent conversation, and it is the host's record: its title is Hermes's
  * ("Bot Chat"), and the app draws its own word over it rather than the host's, so a record that stops
  * being Main reads as its own thread rather than a second row called Main.
@@ -740,7 +823,11 @@ test("Main's row says it is Main, and wears the app's word over the host's title
   assert.equal(row.title, MAIN_TITLE, "and draws that word, not the host's title")
   assert.equal(row.line, "morning", "while the rest of the row is any chat's")
   assert.equal(row.at, 240)
-  assert.equal(chatRowOf(chat("a", 100)).main, undefined, "an ordinary chat says nothing of the kind")
+  assert.equal(
+    chatRowOf(chat("a", 100)).main,
+    undefined,
+    "an ordinary chat says nothing of the kind",
+  )
   assert.equal(chatRowOf(chat("r", 100, { routine: true })).main, undefined, "and a run is no Main")
 })
 
@@ -782,7 +869,11 @@ test("a side chat is a chat or a room that is neither Main nor a run", () => {
 test("a row's latest is the newest message of either role, and the list orders by the clock given", () => {
   const rows = [
     chatRowOf(chat("answered", 100), said("said last", 400)),
-    chatRowOf(chat("spoken-in-last", 100), said("now do the next thing", 500, { role: "user" }), said("said first", 200)),
+    chatRowOf(
+      chat("spoken-in-last", 100),
+      said("now do the next thing", 500, { role: "user" }),
+      said("said first", 200),
+    ),
   ]
   assert.equal(rows[1].latest, 500, "the reader's own message is the newest thing in the chat")
   assert.equal(rows[1].at, 200, "while `at` stays the newest word the bot sent")
