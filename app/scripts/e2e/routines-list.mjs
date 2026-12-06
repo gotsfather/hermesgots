@@ -52,9 +52,15 @@ async function drive({ page, until, shot }) {
   assert.equal(gapBetween(open, below), 8, "and the 8px gap still follows it")
 }
 
-for (const width of [390, 1024]) {
-  await flow(`routines-list-${width}`, drive, {
+for (const { width, dark } of [
+  { width: 390, dark: false },
+  { width: 390, dark: true },
+  { width: 1024, dark: false },
+  { width: 1024, dark: true },
+]) {
+  await flow(`routines-list-${width}-${dark ? "dark" : "light"}`, drive, {
     viewport: { width, height: width === 390 ? 844 : 900 },
+    dark,
   })
 }
 
