@@ -89,7 +89,7 @@ async function body({ page, seed, send, shot, until }) {
   await row.getByRole("img", { name: "Not sent" }).waitFor({ timeout: 5_000 })
   assert.equal(await row.getByRole("button", { name: "Retry" }).count(), 1, "with Retry")
   assert.equal(
-    await row.getByRole("button", { name: "Cancel failed message" }).count(),
+    await row.getByRole("button", { name: "Remove message" }).count(),
     1,
     "and Cancel",
   )
@@ -148,7 +148,7 @@ async function body({ page, seed, send, shot, until }) {
   await send("and this one is taken back")
   await unsent("and this one is taken back").waitFor({ timeout: 10_000 })
   await unsent("and this one is taken back")
-    .getByRole("button", { name: "Cancel failed message" })
+    .getByRole("button", { name: "Remove message" })
     .click()
   await until(
     async () => (await page.locator("[data-unsent]").count()) === 0,

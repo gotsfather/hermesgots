@@ -239,7 +239,7 @@ test("a send the host refuses keeps the message in the thread, marked, and pins 
     )
     assert.equal(composerField()?.value, "", "the words are not handed back to the field")
     assert.ok(
-      find('[data-unsent] button[aria-label="Cancel failed message"]'),
+      find('[data-unsent] button[aria-label="Remove message"]'),
       "it can be taken back",
     )
     assert.ok(
@@ -445,7 +445,7 @@ test("a queued message stands in the thread the moment it is sent, before the pl
       )
       assert.equal(host.queue.length, 0, "and the plugin does not hold it yet")
       assert.ok(
-        missing("[data-remove-queued]"),
+        missing("[data-remove-state]"),
         "with nothing the thread could act on where the plugin has no item",
       )
     } finally {
@@ -453,7 +453,7 @@ test("a queued message stands in the thread the moment it is sent, before the pl
     }
     await until(() => host.queue.length === 1, "the plugin takes it")
     await until(
-      () => Boolean(find("[data-remove-queued]")),
+      () => Boolean(find("[data-remove-state]")),
       "and the row is the plugin's own, offering Remove",
     )
     assert.equal(
@@ -505,8 +505,8 @@ test("Remove takes a queued message back off the plugin", async () => {
     await midReply(host, "Long job")
     await type(composerField(), "Never mind")
     await sendPress()
-    await until(() => Boolean(find("[data-remove-queued]")), "the queued message offers Remove")
-    await click(find("[data-remove-queued]"))
+    await until(() => Boolean(find("[data-remove-state]")), "the queued message offers Remove")
+    await click(find("[data-remove-state]"))
     await until(() => host.queue.length === 0, "the plugin no longer holds it")
     await until(() => find("[data-queued]") === null, "and it is gone from the thread")
   })

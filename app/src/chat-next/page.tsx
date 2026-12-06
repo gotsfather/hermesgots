@@ -40,7 +40,6 @@ import { onlineNow } from "@/lib/online"
 import { LOADING_ACTIVITY } from "@/lib/format"
 import { useRefusal } from "@/lib/use-refusal"
 import { tell } from "@/lib/tell"
-import { NOT_SENT } from "@/lib/words"
 import { onSessionMoved, useLive, watchChat } from "@/lib/live"
 import {
   knownLiveRun,
@@ -571,7 +570,7 @@ function PlainView({
   const heldNothing = !turns.length && !cards.length
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 p-4">
-      {failure !== undefined ? <p role="alert">{failure}</p> : null}
+      {failure !== undefined && !unsent?.items.length ? <p role="alert">{failure}</p> : null}
       {firstReadOut && heldNothing ? (
         <p data-loading-fresh role="status" className="text-sm text-muted-foreground">
           {LOADING_ACTIVITY}
@@ -625,18 +624,13 @@ function PlainView({
             attachments={row.attachments}
             points={held.points}
           >
-            <span data-unsent-state>{NOT_SENT}</span>
-            <button type="button" data-unsent-retry onClick={() => unsent.retry(row.id)}>
-              Retry
-            </button>
-            <button
-              type="button"
-              data-unsent-cancel
-              aria-label="Cancel failed message"
-              onClick={() => unsent.cancel(row.id)}
-            >
-              Cancel
-            </button>
+            <MessageState kind="notSent" reason={failure}>
+              <MessageStateActions
+                send={{ label: "Retry" }}
+                onSend={() => unsent.retry(row.id)}
+                onRemove={() => unsent.cancel(row.id)}
+              />
+            </MessageState>
           </HeldRow>
         )
       })}
@@ -655,24 +649,16 @@ function PlainView({
             }))}
             points={held.points}
           >
-            <span data-queued-state>{item.error ?? "Queued"}</span>
             {/* A row the plugin has not answered yet has no item to act on: the marks wait for it. */}
-            {!item.pending && (
-              <>
-                {queue.paused || item.error ? (
-                  <button type="button" data-send-queued onClick={() => queue.act(item.id, "send")}>
-                    Send now
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  data-remove-queued
-                  onClick={() => queue.act(item.id, "remove")}
-                >
-                  Remove
-                </button>
-              </>
-            )}
+            <MessageState kind="queued" reason={item.error}>
+              {!item.pending && (
+                <MessageStateActions
+                  send={queue.paused || item.error ? { label: "Send now" } : undefined}
+                  onSend={() => queue.act(item.id, "send")}
+                  onRemove={() => queue.act(item.id, "remove")}
+                />
+              )}
+            </MessageState>
           </HeldRow>
         )
       })}

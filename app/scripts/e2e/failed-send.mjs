@@ -86,7 +86,7 @@ async function assertNotSent(page, row, what) {
     `${what}: it can be sent again`,
   )
   assert.equal(
-    await row.getByRole("button", { name: "Cancel failed message" }).count(),
+    await row.getByRole("button", { name: "Remove message" }).count(),
     1,
     `${what}: it can be taken back`,
   )
@@ -166,7 +166,7 @@ async function body({ page, seed, send, lastReply, until, shot, row, photo }) {
     "the second send to fail",
   )
   await row("and the ones from last week")
-    .getByRole("button", { name: "Cancel failed message" })
+    .getByRole("button", { name: "Remove message" })
     .click()
   await until(
     async () =>

@@ -357,15 +357,11 @@ test("a host that turns a send down keeps the message, and says why where the re
     assert.equal(device.unsent()[0].state, "Not sent", "marked as one that didn't go")
     assert.deepEqual(said, [], "nothing said in passing")
     assert.equal(
-      device.alert(),
+      device.unsent()[0].reason,
       REFUSAL,
-      "the host's reason, drawn above the thread until the next send clears it",
+      "the host's own reason, on the row it belongs to",
     )
-    assert.doesNotMatch(
-      device.unsent()[0].text + device.unsent()[0].state,
-      /Rate limit/,
-      "and is never repeated under the message",
-    )
+    assert.equal(device.alert(), undefined, "and nothing above the thread repeats it")
   } finally {
     toast.error = original
     await device.close()
@@ -395,10 +391,11 @@ test("a send the host never answers says what is known, not what a failed read s
     // the send is the only thing that failed.
     assert.deepEqual(said, [], "nothing said in passing")
     assert.equal(
-      device.alert(),
+      device.unsent()[0].reason,
       "This host didn't take the message.",
-      "what the app knows is drawn where the send was made",
+      "what the app knows, on the row where the send was made",
     )
+    assert.equal(device.alert(), undefined, "and nothing above the thread repeats it")
     assert.equal(device.away(), false, "the host is not called away by a send that failed")
   } finally {
     toast.error = original
