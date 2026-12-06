@@ -30,9 +30,10 @@ list, since a press that went nowhere silently reads as a broken screen.
 **A pill narrows the doors with the rows.** The strip is a map of the doors under the rows, so the pill
 that narrows one narrows the other: a bot stands while the pill keeps something of its own — one of its
 rows, or its **Main**, which is no row of this list (ADR 0182) but is the very news its tile's dot
-wears, so a pill that hid a bot whose own tile wears the dot would draw a lie. All is the pill that
-keeps every bot: a reader pressing it is asking who there is, and a bot with nothing to show yet is
-still a door. A pill that keeps nothing stands no bot at all, and the strip goes with the rows, leaving
+wears, so a pill that hid a bot whose own tile wears the dot would draw a lie. The rows it reads are
+the ones the list is drawing, so the bar's **Routine runs** switch narrows the doors too: a bot whose
+only run is hidden stands over nothing, and stands nowhere. All is the pill that keeps every bot: a
+reader pressing it is asking who there is, and a bot with nothing to show yet is still a door. A pill that keeps nothing stands no bot at all, and the strip goes with the rows, leaving
 the list's own sentence to say why it is empty. The rule is `keptBots` beside `filterChatRows`, asked by
 the screen rather than the strip, so the two bands cannot be read by two rules.
 

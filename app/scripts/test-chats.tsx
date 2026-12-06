@@ -36,6 +36,7 @@ import {
   db,
   getSettings,
   NEW_CHAT_TITLE,
+  saveAppearance,
   saveSettings,
   type Conversation,
 } from "@/lib/db"
@@ -540,6 +541,35 @@ test("a bot's tile is plain until it is pointed at", async () => {
     assert.doesNotMatch(classes, /\bbg-card\b/, "no card under a tile at rest")
     assert.match(classes, /\bhover:bg-muted\b/, "a background under the mouse")
     assert.match(classes, /\bfocus-visible:bg-muted\b/, "and under the keyboard's focus")
+  })
+})
+
+/**
+ * The strip follows the rows the list is drawing, the runs switch's own hiding included (ADR 0207):
+ * with every run hidden, a bot whose only row is a run stands over nothing, so it does not stand.
+ */
+const runsOnly = (): Seed[] => [
+  { id: "nightly", profileId: beta.id, title: "Nightly tidy", at: 100, routine: "Tidied 14 files" },
+]
+
+test("the runs switch takes a bot out of the strip with its run", async () => {
+  await seed(runsOnly())
+  // The run's delivery moved past the reader's last look, so the Unread pill keeps it.
+  acknowledgeRead("nightly", 50)
+  await mount(screen(), async () => {
+    await until(async () => strip().length === 2, "the bots over the list")
+    await click(filterPill("Unread"))
+    await until(async () => rowIds().length === 1, "the run the pill keeps")
+    assert.deepEqual(
+      strip().map((tile) => tile.getAttribute("data-bot")),
+      [beta.id],
+      "the bot stands while its run is a row",
+    )
+    // The switch is the account's own, and it takes the run out of the list before the pill narrows
+    // it, so the same press now keeps nothing — and no bot stands over nothing.
+    await saveAppearance({ routineRuns: false })
+    await until(async () => rowIds().length === 0, "the run the switch hides")
+    assert.equal(strip().length, 0, "the bot goes with the row it was standing over")
   })
 })
 

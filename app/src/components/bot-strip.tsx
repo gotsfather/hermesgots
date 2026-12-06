@@ -24,7 +24,6 @@
  * the list's rows already make (`useBotRows`), and a strip of bots costs the app's front screen no
  * query of its own.
  */
-import { useMemo } from "react"
 import { useNavigate } from "react-router"
 
 import { BotCard } from "@/components/bot-card"
@@ -49,14 +48,12 @@ export function BotStrip({
   const labels = useBotLabels()
   const readPoint = useReadPoint()
   const navigate = useNavigate()
-  // Sorted once per set of bots or names rather than once per render, as New project's strip is: a
-  // write that wakes the list must not re-sort the tiles under the reader's thumb.
-  const sorted = useMemo(() => botsByLabel(bots, labels), [bots, labels])
-  const byBot = useMemo(() => {
-    const held = new Map<string, Conversation>()
-    for (const main of mains) held.set(main.profileId, main)
-    return held
-  }, [mains])
+  // Neither the order nor the lookup is memoised: the screen hands a fresh array of bots on every
+  // render (it is the pill's own answer), so a memo would be rebuilt anyway, and a handful of bots is
+  // cheaper to sort than it is to keep apart from what it was sorted from.
+  const sorted = botsByLabel(bots, labels)
+  const byBot = new Map<string, Conversation>()
+  for (const main of mains) byBot.set(main.profileId, main)
   // A press starts a chat rather than opening the bot's Main (ADR 0207): the address is minted here,
   // which is why a tile is a press and not a link. A write that refuses is said in passing — a strip
   // of faces has nowhere to draw a notice — and the list already on screen is where the reader stays.
