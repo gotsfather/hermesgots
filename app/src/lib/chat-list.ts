@@ -55,8 +55,6 @@ export interface ChatStanding {
   main?: boolean
   /** A room: nobody's chat, and a row of its own kind (ADR 0115). */
   room?: unknown
-  /** A routine's run, whose line and time are written onto the record by the delivery. */
-  routine?: boolean
   /** Archived by the reader: put away, with the Archived pill the one way back to it. */
   archived?: boolean
   createdAt: number
@@ -88,10 +86,9 @@ export function hasStarted(chat: Pick<ChatStanding, "createdAt" | "updatedAt">):
  * still in the queue, or a message a sync left behind a record that never moved, are `chat-rows.ts`'s
  * `listingChats`, which ORs its two device reads onto this answer.
  *
- * Three kinds are never judged by it. A bot's **Main** thread is permanent, and a bot that had not yet
- * said anything in it would otherwise open on a list with no way in. A **room** and a **run** are not
- * chats at all: a room's record is the Host's and arrives with its own clock, and a run's line and
- * time are the delivery's, its words living in the run's own session rather than here.
+ * Two kinds are never judged by it. A bot's **Main** thread is permanent, and a bot that had not yet
+ * said anything in it would otherwise open on a list with no way in. A **room** is not a chat at all:
+ * its record is the Host's and arrives with its own clock.
  *
  * A fourth exemption is the archive mark's own: archiving is an act the reader took, and the Archived
  * pill is the only way back to what it kept. A chat the New chat press minted and the reader
@@ -102,7 +99,7 @@ export function hasStarted(chat: Pick<ChatStanding, "createdAt" | "updatedAt">):
  * draft kept.
  */
 export function isListed(chat: ChatStanding): boolean {
-  if (chat.main || chat.room || chat.routine || chat.archived) return true
+  if (chat.main || chat.room || chat.archived) return true
   return hasStarted(chat) || chat.draftAt !== undefined
 }
 
@@ -133,7 +130,7 @@ export interface ChatMarks {
 
 export type ChatRecord = Pick<
   Conversation,
-  "id" | "title" | "pinned" | "updatedAt" | "routine" | "line" | "hermesSessionId" | "main"
+  "id" | "title" | "pinned" | "updatedAt" | "line" | "hermesSessionId" | "main"
 > &
   ChatMarks
 
@@ -188,12 +185,6 @@ export interface ChatListRow {
   archived?: boolean
   /** Its pushes are muted, as the record says: the bell stands at the row's end, before the pin. */
   muted?: boolean
-  /**
-   * The run a routine's delivery is: its row wears the routine's icon rather than a chat's, and its
-   * line and time are the record's, since the run's words are in the run's own session and this chat
-   * holds no message at all.
-   */
-  routine?: boolean
   /**
    * The room this row is, wearing its members' pictures: nothing at all for a chat (ADR 0126). `names`
    * is what the pictures cannot say to a reader who cannot see them, since the row's line is now the
@@ -299,16 +290,6 @@ export function chatRowOf(
   newest?: ChatTail,
   reply: ChatTail | undefined = newest,
 ): ChatListRow {
-  if (chat.routine)
-    return {
-      id: chat.id,
-      title: chat.title,
-      line: chat.line,
-      at: chat.updatedAt,
-      pinned: Boolean(chat.pinned),
-      ...rowMarksOf(chat),
-      routine: true,
-    }
   const reason = reply ? waitReasonOf(reply) : undefined
   return {
     id: chat.id,
@@ -331,20 +312,20 @@ export function chatRowOf(
  * What the side-chat rule reads of a row: a chat-list row, or the record-derived marks a badge is
  * counted from — the two clocks and the words are nobody's business of this rule's.
  */
-type SidedRow = Pick<ChatListRow, "main" | "routine" | "archived">
+type SidedRow = Pick<ChatListRow, "main" | "archived">
 
 /**
  * The rows a bot's screen lists as its side chats: one rule for the Side Chat List, its subtitle's
  * count and Main's badge, so no two of them can disagree about what a side chat is (ADR 0182).
  *
- * A side chat is a **chat** or a **room** that is neither Main nor a routine's run — the bot's Main is
- * the screen it is drawn from, and a run is the routines page's row, not a conversation of the bot's.
+ * A side chat is a **chat** or a **room** that is not Main — the bot's Main is the screen it is drawn
+ * from, never a row beside it.
  * The archive is deliberately not this rule's: `keptBy`/`KEEPS` decide that, so a row the reader put
  * away is still a side chat and stands under the Archived pill, which is the only pill that draws it.
  * What a screen shows of these is `shownSideChats` below.
  */
 export function sideChats<T extends SidedRow>(rows: readonly T[]): T[] {
-  return rows.filter((row) => !row.main && !row.routine)
+  return rows.filter((row) => !row.main)
 }
 
 /**
@@ -532,7 +513,7 @@ export function pinSwitchOf(
  * straight after Unread because it is the one pill a reader reaches for after the rows that want
  * them: what they set aside is one press further on, and nowhere else.
  */
-export type ChatFilter = "all" | "unread" | "archived" | "chats" | "rooms" | "routines"
+export type ChatFilter = "all" | "unread" | "archived" | "chats" | "rooms"
 
 /**
  * The pills, each with the words it wears and the sentence it says when it keeps nothing. The sentence
@@ -547,7 +528,6 @@ export const CHAT_FILTERS: readonly { key: ChatFilter; label: string; empty: str
   { key: "archived", label: "Archived", empty: "No archived chats." },
   { key: "chats", label: "Chats", empty: "No chats." },
   { key: "rooms", label: "Rooms", empty: "No rooms." },
-  { key: "routines", label: "Routines", empty: "No routines." },
 ]
 
 /**
@@ -562,18 +542,17 @@ export function keptBy(pill: ChatFilter, row: Pick<ChatListRow, "archived">): bo
 
 /**
  * What each pill keeps, once the archive mark has answered for the row: Unread is the row's own dot
- * (`hasNews`, with the same read point), Chats is a row that is neither a room nor a routine's run,
- * and a room's and a run's are the row's own markers — so the three kinds partition the rows nobody
- * archived, and the pill, its dot and its sentence cannot disagree. `all` and `archived` select by
- * nothing else, which is what leaves the archive rule in `keptBy` alone.
+ * (`hasNews`, with the same read point), Chats is a row that is not a room, and a room's is the row's
+ * own marker — so the two kinds partition the rows nobody archived, and the pill, its dot and its
+ * sentence cannot disagree. `all` and `archived` select by nothing else, which is what leaves the
+ * archive rule in `keptBy` alone.
  */
 const KEEPS: Record<ChatFilter, (row: ChatListRow, readPoint: ReadPoint) => boolean> = {
   all: () => true,
   unread: (row, readPoint) => hasNews(row.at, readPoint(row.id)),
   archived: () => true,
-  chats: (row) => !row.room && !row.routine,
+  chats: (row) => !row.room,
   rooms: (row) => Boolean(row.room),
-  routines: (row) => Boolean(row.routine),
 }
 
 /** The rows one pill keeps, in the order they were handed over. A filter never re-orders the list. */
@@ -586,7 +565,7 @@ export function filterChatRows<T extends ChatListRow>(
 }
 
 /**
- * The bots that stand over the list while a pill is pressed (ADR 0209). The strip over the rows is a
+ * The bots that stand over the list while a pill is pressed (ADR 0211). The strip over the rows is a
  * map of the doors under them, so a pill narrows it as it narrows them: a bot is kept while the pill
  * keeps something of its own.
  *
@@ -614,23 +593,6 @@ export function keptBots<B extends { id: string }>(
     if (filterChatRows([chatRowOf(main)], filter, readPoint).length) kept.add(main.profileId)
   }
   return bots.filter((bot) => kept.has(bot.id))
-}
-
-/**
- * The rows a list draws with its runs switch as it stands: every row while a routine's run is shown,
- * and none of them while it is hidden (ADR 0182).
- *
- * The switch is not a pill. A pill narrows what the list already holds and says its own sentence when
- * it keeps nothing; this takes the runs out of the list before either the pill or the search narrows
- * it, so a hidden run is nowhere at all — not a row of All, not a match of a search, not a row the
- * pill it would have kept is counted by. `keptBy`/`KEEPS` never ask it, and a Routines pill is no part
- * of this list's five.
- */
-export function shownRuns<T extends Pick<ChatListRow, "routine">>(
-  rows: readonly T[],
-  runs: boolean,
-): readonly T[] {
-  return runs ? rows : rows.filter((row) => !row.routine)
 }
 
 /** What a pill says when it keeps nothing, by its key. */

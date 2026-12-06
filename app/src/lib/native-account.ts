@@ -190,17 +190,22 @@ function notify(account: Account) {
  * settle on another, and the id this device last resolved is only the fallback for a function that
  * can't be asked.
  */
-async function accountIdOf(user: User): Promise<string | null> {
+async function accountIdOf(user: User): Promise<{ id: string; orphanedAt?: number } | null> {
   for (let attempt = 0; ; attempt++) {
     try {
       const token = await accessToken()
       const response = await http("GET", `${SITE_URL}/.netlify/functions/account?route=owner`, {
         token: token ?? undefined,
       })
-      const owner = (response.data as { owner?: unknown } | null)?.owner
+      const body = response.data as {
+        owner?: unknown
+        orphan?: { at?: unknown }
+      } | null
+      const owner = body?.owner
+      const at = body?.orphan?.at
       if (response.status === 200 && typeof owner === "string" && owner) {
         rememberAccount(user.id, owner)
-        return owner
+        return { id: owner, ...(typeof at === "number" ? { orphanedAt: at } : {}) }
       }
       // Signed out: asking again would say the same.
       if (response.status === 401) return null
@@ -211,7 +216,8 @@ async function accountIdOf(user: User): Promise<string | null> {
       // Nothing answered: the id this device last resolved is what it stands on. The address can
       // settle on another identity (ADR 0207), so the remembered id is a fallback, never a
       // substitute for asking.
-      return rememberedAccount(user.id)
+      const remembered = rememberedAccount(user.id)
+      return remembered ? { id: remembered } : null
     }
     await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
   }
@@ -219,10 +225,15 @@ async function accountIdOf(user: User): Promise<string | null> {
 
 /** The account a sign-in is for, announced to every listener. */
 async function announce(user: User | null) {
-  const accountId = user ? await accountIdOf(user) : null
+  const resolved = user ? await accountIdOf(user) : null
   notify(
-    user && accountId
-      ? { status: "signed-in", user, accountId }
+    user && resolved
+      ? {
+          status: "signed-in",
+          user,
+          accountId: resolved.id,
+          ...(resolved.orphanedAt ? { orphanedAt: resolved.orphanedAt } : {}),
+        }
       : { status: "signed-out", providers },
   )
 }
@@ -262,8 +273,15 @@ export async function loadNativeAccount(): Promise<Account> {
   if (!providers.length) return { status: "unavailable" }
   const user = await identityUser()
   if (!user) return { status: "signed-out", providers }
-  const accountId = await accountIdOf(user)
-  return accountId ? { status: "signed-in", user, accountId } : { status: "signed-out", providers }
+  const resolved = await accountIdOf(user)
+  return resolved
+    ? {
+        status: "signed-in",
+        user,
+        accountId: resolved.id,
+        ...(resolved.orphanedAt ? { orphanedAt: resolved.orphanedAt } : {}),
+      }
+    : { status: "signed-out", providers }
 }
 
 export function watchNativeAccount(callback: (account: Account) => void) {

@@ -54,6 +54,10 @@ const MissionPage = lazy(() =>
   import("@/routes/research").then((m) => ({ default: m.MissionPage })),
 )
 const RoutinePage = lazy(() => import("@/routes/routine").then((m) => ({ default: m.RoutinePage })))
+/** One run of a routine, opened from its section or from the notification a delivery pushed. */
+const RoutineRunPage = lazy(() =>
+  import("@/routes/routine-run").then((m) => ({ default: m.RoutineRunPage })),
+)
 /** The app's one screen of routines: every enabled bot's, at `/routines`. */
 const RoutinesScreen = lazy(() =>
   import("@/routes/routines").then((m) => ({ default: m.RoutinesScreen })),
@@ -126,7 +130,7 @@ function BotHome() {
  * the last chat-list pass could not reach is not asked at all: it is away, not Mainless, and standing
  * this door blank for the merge's own bound is worse than the list it would land.
  *
- * A door that opens no chat says why (ADR 0209): the bot is away, the host names none, or the ask
+ * A door that opens no chat says why (ADR 0211): the bot is away, the host names none, or the ask
  * failed in words of its own — one toast, and then the list lands where it always did. Nothing is
  * minted here, because a Main is the plugin's to write (ADR 0205): a chat this app made would be a
  * chat of the bot's, never the bot's own conversation.
@@ -135,7 +139,7 @@ function BotHome() {
  */
 /**
  * What a door says when it can open no chat: the bot it names is away, or its host answered a list with
- * no Main in it (ADR 0209). Both are the app's own words, since neither is a failure the host spoke.
+ * no Main in it (ADR 0211). Both are the app's own words, since neither is a failure the host spoke.
  */
 const UNREACHED = "This bot can't be reached."
 const NO_CHAT = "This bot has no chat to open."
@@ -273,6 +277,7 @@ export function AppRoutes() {
         <Route path="meetings/:id/topics/:topic" element={<TopicPage />} />
         {/* The app's one screen of routines, every enabled bot's — where the sidebar's row lands. */}
         <Route path="routines" element={<RoutinesScreen />} />
+        <Route path="routines/run/:runId" element={<RoutineRunPage />} />
         <Route path="canvas" element={<CanvasPage />} />
         <Route path="canvas/:id" element={<CanvasView />} />
         <Route path="canvas/:id/edit" element={<CanvasEdit />} />

@@ -2,6 +2,7 @@ import { getStore } from "@netlify/blobs"
 import { getUser, verifyRequestOrigin } from "@netlify/identity"
 
 import { accountOf } from "./accounts.ts"
+import { orphaned as rememberOrphan } from "./orphans.ts"
 
 /**
  * The signed-in account behind a request. One person, however many providers they signed in with:
@@ -42,8 +43,16 @@ async function accountOfSignIn(signIn: {
 }): Promise<SignedIn> {
   const registry = getStore({ name: "gots-registry", consistency: "strong" })
   const sync = getStore({ name: "gots-sync", consistency: "strong" })
+  const community = getStore({ name: "gots-community", consistency: "strong" })
   const id = await accountOf(
-    { registry, ownsVault: async (candidate) => Boolean(await sync.get(`${candidate}/vault`)) },
+    {
+      registry,
+      ownsVault: async (candidate) => Boolean(await sync.get(`${candidate}/vault`)),
+      // An address settles on one identity, and the other may keep sealed documents of its own that
+      // this side can never open: the record is what lets the account be told (ADR 0209).
+      orphaned: (owner, displaced) =>
+        rememberOrphan({ registry, sync, community }, owner, displaced),
+    },
     signIn,
   )
   return { id, provider: signIn.provider, pictureUrl: signIn.pictureUrl }

@@ -10,7 +10,7 @@ enabled bot under the sidebar's Code row, so the Routines row this record put on
 is gone. And by
 [ADR 0205](0205-a-bots-own-chat-has-a-door-over-the-chat-list.md): a Main has a door again — a strip of
 every bot over the list's rows, and the chats under it named Threads. And by
-[ADR 0209](0209-a-bots-door-answers-the-pills.md): the strip's pills narrow it as they narrow the rows,
+[ADR 0211](0211-a-bots-door-answers-the-pills.md): the strip's pills narrow it as they narrow the rows,
 a tile is plain at rest rather than a card, and a door that can open no chat says why instead of landing
 this list in silence.**
 
@@ -71,4 +71,4 @@ door without a new screen to design.
 carries no badge, which is the obvious follow-up. Pins made before the change can outnumber five. A
 single tail bound over the merged list leaves chats far down it without a line, as chats past the bound
 do today. And a Main has no door but its address until a later record surfaces Mains — ADR 0205 gave it
-one, ADR 0209 changed what that door does.
+one, ADR 0211 changed what that door does.

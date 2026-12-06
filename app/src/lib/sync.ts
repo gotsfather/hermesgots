@@ -748,7 +748,6 @@ export function syncedAppearance(settings: Settings): Doc<Appearance> {
     navShortcuts,
     showThoughts,
     sidebarLayout,
-    routineRuns,
   } = settings
   return {
     appearance: {
@@ -759,7 +758,6 @@ export function syncedAppearance(settings: Settings): Doc<Appearance> {
         navShortcuts: navShortcuts ?? DEFAULT_SETTINGS.navShortcuts,
         showThoughts: showThoughts ?? DEFAULT_SETTINGS.showThoughts,
         sidebarLayout: sidebarLayout ?? DEFAULT_SIDEBAR_LAYOUT,
-        routineRuns: routineRuns ?? DEFAULT_SETTINGS.routineRuns,
       },
     },
   }

@@ -59,11 +59,11 @@ stands blank for the merge's bound is worse than the list it would land.
 - **A peer screen of bots, one press from Chat.** Rejected: a second list of the same bots to keep in
   step with the rows, for a set that is usually one to three long.
 
-## Amended by ADR 0209
+## Amended by ADR 0211
 
 The strip, its order, its pages, its one dot for Main's news and its door into `/b/<bot>` stand as this
 record made them. Three things are no longer what they were, and
-[ADR 0209](0209-a-bots-door-answers-the-pills.md) is the record for each: the pills narrow the strip as
+[ADR 0211](0211-a-bots-door-answers-the-pills.md) is the record for each: the pills narrow the strip as
 they narrow the rows, a tile is plain at rest with its muted background on hover and focus rather than
 a card, and a door that can open no chat says why — the bot is away, or its host named no Main — rather
 than landing the list in silence.

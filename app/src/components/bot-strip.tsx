@@ -1,7 +1,7 @@
 /**
  * A row of bots as doors: each bot's picture over its name, scrolling sideways, the whole tile a link
  * into that bot's own screen (`/b/<bot>`), which opens its **Main** and says why when it can open no
- * chat (ADR 0209).
+ * chat (ADR 0211).
  *
  * It is `BotCard` in `ChipRow` — the app's one "a bot as a picture over a name" tile, in the app's one
  * sideways row; New project's picker is the same pair — so a bot reads the same wherever it stands.

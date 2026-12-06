@@ -13,7 +13,7 @@
  *   since a bot known to be away would otherwise stand blank for the merge's own bound.
  *
  * And each of those has to say why it opened no chat, since a door that lands a list without a word
- * reads as a door that did nothing (ADR 0209).
+ * reads as a door that did nothing (ADR 0211).
  */
 import assert from "node:assert/strict"
 import test from "node:test"

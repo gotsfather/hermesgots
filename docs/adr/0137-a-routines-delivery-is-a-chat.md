@@ -1,5 +1,11 @@
 # A routine's delivery is a chat
 
+**Superseded by [ADR 0210](0210-a-routines-delivery-is-a-notification.md)** (2026-12-06): a delivery
+pushes a notification and writes no record, and a run is opened from the routines section by the session
+Hermes's ledger names. `routine_message`'s being a chat's kind, and the runs switch over a list of
+published rows, went with it. What stands here is the platform itself — the registration, the ledger and
+the suppression being Hermes's, the wrapper stripped — and why a row beat a message written into a chat.
+
 ADR 0081 made a routine's delivery a message in a chat: the adapter wrote an assistant row at the
 chat's compression tip with the display kind `routine_message`, opened with an aside so the model
 read it as a continuation rather than its own last words, waited on the chat's turn lease, and

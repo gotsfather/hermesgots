@@ -34,6 +34,11 @@ export interface AccountStores {
   registry: RegistryStore
   /** Whether this identity id already owns a sealed vault — an account made before the merge. */
   ownsVault: (id: string) => Promise<boolean>
+  /**
+   * Told the address settled away from this identity, which keeps documents of its own that this
+   * account can't open; recorded so the person can be told and can forget them (ADR 0209).
+   */
+  orphaned?: (owner: string, displaced: string) => Promise<void>
 }
 
 interface Owner {
@@ -86,9 +91,16 @@ export async function accountOf(stores: AccountStores, signIn: SignIn): Promise<
   // Two identities, one address. Only a sign-in that brings documents of its own can move it: the
   // account the person has been using keeps the address against a sign-in with nothing in hand.
   if (!(await stores.ownsVault(signIn.id))) return held.owner
-  if (held.provisional || !(await stores.ownsVault(held.owner))) {
+  const theirs = await stores.ownsVault(held.owner)
+  if (held.provisional || !theirs) {
+    // The address moves to the account that has been in use. An identity that keeps documents of its
+    // own can be left behind by that, and what it left is what this account cannot open.
+    if (theirs) await stores.orphaned?.(signIn.id, held.owner)
     await stores.registry.setJSON(key, { owner: signIn.id } satisfies Owner)
     return signIn.id
   }
+  // Two accounts that both keep documents: the first claimant stands, and this one's stay sealed
+  // under an id nothing reads again — recorded for the same reason.
+  await stores.orphaned?.(held.owner, signIn.id)
   return held.owner
 }

@@ -1,8 +1,7 @@
 /**
  * One bot's routines, drawn: its jobs and their runs, and the states its own read can be in — loading,
- * plugin missing, refused, empty. It takes the bot, the read held for it, the jobs the screen's pill
- * keeps and the routines rows this device holds, and draws nothing else: the page around it owns the
- * bar, the pills and the read.
+ * plugin missing, refused, empty. It takes the bot, the read held for it and the jobs the screen's
+ * pill keeps, and draws nothing else: the page around it owns the bar, the pills and the read.
  *
  * Each state is drawn where this bot's cards would be, so one bot's refusal, missing plugin or empty
  * list never stands in another section's place. A read that failed over jobs an earlier answer landed
@@ -41,17 +40,17 @@ import {
   emptyRoutines,
   isPaused,
   refusalWords,
-  runRowOf,
   type CronRun,
 } from "@/lib/cron"
-import type { Conversation, Profile } from "@/lib/db"
+import type { Profile } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
 import { useChanges } from "@/lib/live"
 import { MISSING_JOBS, type RoutineRead } from "@/lib/routine-reads"
-import { formatDuration, formatRelative } from "@/lib/format"
+import { formatRelative } from "@/lib/format"
 import { describeSchedule } from "@/lib/schedule"
 import type { CronJob } from "@/lib/hermes"
 import { INSTALL_PLUGIN } from "@/lib/repo"
+import { routineRunPath } from "@/lib/routine-run"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 
@@ -82,7 +81,6 @@ export function RoutineSection({
   profile,
   read,
   jobs,
-  published,
   onChanged,
 }: {
   profile: Profile
@@ -90,8 +88,6 @@ export function RoutineSection({
   read?: RoutineRead
   /** The jobs the screen's pill keeps, already narrowed to this bot. */
   jobs: readonly CronJob[]
-  /** This bot's routine rows, which name the sessions its runs wrote. */
-  published: readonly Conversation[]
   /** The read asked again, after a card's control wrote to the host. */
   onChanged: () => void
 }) {
@@ -162,7 +158,6 @@ export function RoutineSection({
               profile={profile}
               job={job}
               runs={read?.cron?.runs[job.id] ?? []}
-              published={published}
               canEdit={canEdit}
               now={read?.syncedAt ?? 0}
               onChanged={onChanged}
@@ -200,7 +195,6 @@ function JobCard({
   profile,
   job,
   runs,
-  published,
   canEdit,
   now,
   onChanged,
@@ -209,8 +203,6 @@ function JobCard({
   job: CronJob
   /** Oldest first. */
   runs: CronRun[]
-  /** This bot's routine rows, which name the sessions its runs wrote. */
-  published: readonly Conversation[]
   /** Whether this host's plugin advertises the routine edit route. */
   canEdit: boolean
   /** When the job was fetched; relative times count from it. */
@@ -218,10 +210,8 @@ function JobCard({
   onChanged: () => void
 }) {
   const navigate = useNavigate()
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pending, setPending] = useState<"pause" | "resume" | "run" | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const selected = runs.find((run) => run.id === selectedId)
   const latest = runs.at(-1)
   const paused = isPaused(job)
   const nextRun = job.nextRunAt ? Date.parse(job.nextRunAt) : NaN
@@ -232,15 +222,10 @@ function JobCard({
   ]
 
   /**
-   * A bar picks its run: one whose delivery published a row opens that row — the same read-only screen
-   * the bot's list opens it on — and one with no row of its own, because it was silent or its row
-   * is gone from this device, says what happened here in the card under the bars.
+   * A bar is its run, and it opens the run's screen: the transcript the run wrote, read-only, whether
+   * it delivered to Gots or anywhere else (ADR 0210). A failed run says why from that screen's bar.
    */
-  const pick = (run: CronRun) => {
-    const row = runRowOf(published, job.id, run)
-    if (row) return navigate(`/c/${row}`, { state: { bot: profile.id } })
-    setSelectedId(run.id === selectedId ? null : run.id)
-  }
+  const pick = (run: CronRun) => navigate(routineRunPath(run.id))
 
   const act = async (action: "pause" | "resume" | "run") => {
     setPending(action)
@@ -323,14 +308,12 @@ function JobCard({
               type="button"
               onClick={() => pick(run)}
               aria-label={`${STATUS_LABEL[run.status]}, ${WHEN.format(run.startedAt)}`}
-              aria-pressed={run.id === selectedId}
               className="flex h-full min-w-0 flex-1 items-center outline-none"
             >
               <span
                 className={cn(
                   "h-7 w-full rounded-full transition-[height,opacity]",
                   BAR_COLOR[run.status],
-                  run.id === selectedId && "h-9 ring-2 ring-ring ring-offset-2 ring-offset-card",
                 )}
               />
             </button>
@@ -354,23 +337,6 @@ function JobCard({
                 : `Next ${formatRelative(nextRun, now)}`}
         </span>
       </div>
-
-      {selected && (
-        <div className="rounded-2xl bg-muted px-3 py-2 text-sm">
-          <p className="font-medium">
-            {STATUS_LABEL[selected.status]} · {WHEN.format(selected.startedAt)}
-            {selected.finishedAt && selected.finishedAt > selected.startedAt && (
-              <span className="font-normal text-muted-foreground">
-                {" "}
-                · took {formatDuration(selected.finishedAt - selected.startedAt)}
-              </span>
-            )}
-          </p>
-          {selected.error && (
-            <p className="mt-1 text-xs break-words text-destructive">{selected.error}</p>
-          )}
-        </div>
-      )}
 
       {/* The dialog owns the write, so a host that refuses keeps the reader's words where the reader
           is looking, and cancelling writes nothing at all. */}

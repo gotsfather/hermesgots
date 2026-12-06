@@ -1,9 +1,10 @@
 // The app's one Chat list (ADR 0182): every enabled bot's chats and rooms as one flat band at
 // `/chat` — the pins on top, the rest by when each chat last moved — each row wearing its bot's face,
-// a routine's run among the rows, and no bot's Main anywhere. Over the rows stands a strip of every bot,
-// each tile a press that starts a chat with that bot (ADR 0207), and the chats under it wear the
-// Threads heading (ADR 0205). At the split width the list keeps the lane and the item lane asks for a
-// chat until a row is opened; on a phone the list is the screen and a row opens one step above it.
+// a record an older plugin published for a routine's run left out (ADR 0210), and no bot's Main
+// anywhere. Over the rows stands a strip of the bots the pill keeps (ADR 0211), each tile a door into
+// its Main, and the chats under it wear the Threads heading (ADR 0205). At the
+// split width the list keeps the lane and the item lane asks for a chat until a row is opened; on a
+// phone the list is the screen and a row opens one step above it.
 //
 // Two bots are seeded, because the claim is that one list holds every bot's chats at once: a row of
 // each bot's must be in the one list, and each must wear its own bot's face. What only a browser can
@@ -36,8 +37,9 @@ await flow("chat", async ({ page, until, shot }) => {
     return { id: twin.id, botId: twin.botId }
   })
 
-  // Four chats: two of the first bot's, one of them pinned, one of the second bot's, and a routine's
-  // run. Each is written with its own clock, so the order the list draws is the claim.
+  // Four chats: two of the first bot's, one of them pinned, one of the second bot's — and a record an
+  // older plugin published for a routine's run, which no list draws. Each is written with its own
+  // clock, so the order the list draws is the claim.
   await page.evaluate(
     async ({ FIRST, SECOND, PINNED, RUN, secondId, at }) => {
       const { db } = await import("/src/lib/db.ts")
@@ -86,32 +88,32 @@ await flow("chat", async ({ page, until, shot }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto(`${app}/chat`)
   // The mock seeds a chat of its own ("Planning"), so the wait is for this flow's rows, not a count.
-  await until(async () => (await page.locator(rowsIn(LANE)).count()) >= 5, 20_000, "the list")
+  await until(async () => (await page.locator(rowsIn(LANE)).count()) >= 4, 20_000, "the list")
   assert.equal(await page.locator(`${ITEM} a[href^="/c/"]`).count(), 0, "nothing is open beside it")
   assert.match(
     await page.locator(ITEM).innerText(),
     /Pick a chat/i,
     "and the item lane asks for one",
   )
-  // The pins stand on top, whatever their clock, and the rest follow newest first.
-  const mine = [PINNED.id, FIRST.id, SECOND.id, "e2e-chat-twin-chat", RUN.id]
+  // The pins stand on top, whatever their clock, and the rest follow newest first. The run is no row
+  // of it at all, so it is asked for and found absent rather than ordered.
+  assert.equal(
+    await page.locator(`${LANE} a[href="/c/${RUN.id}"]`).count(),
+    0,
+    "a routine's run is no row of the list",
+  )
+  const mine = [PINNED.id, FIRST.id, SECOND.id, "e2e-chat-twin-chat"]
   const order = await page
     .locator(rowsIn(LANE))
     .evaluateAll((rows) => rows.map((row) => row.getAttribute("href")))
   assert.deepEqual(
     order.filter((href) => mine.some((id) => href === `/c/${id}`)),
-    [
-      `/c/${PINNED.id}`,
-      `/c/${RUN.id}`,
-      `/c/${SECOND.id}`,
-      `/c/e2e-chat-twin-chat`,
-      `/c/${FIRST.id}`,
-    ],
+    [`/c/${PINNED.id}`, `/c/${SECOND.id}`, `/c/e2e-chat-twin-chat`, `/c/${FIRST.id}`],
     "pins on top, then by when each chat last moved at all",
   )
   // Two bots, two faces: the list is every bot's, not one bot's, and each face announces the device's
   // label for its bot, so two bots of one name are still told apart (ADR 0149, ADR 0182).
-  assert.ok((await page.locator(FACES).count()) >= 5, "each row wears a face")
+  assert.ok((await page.locator(FACES).count()) >= 4, "each row wears a face")
   const faceOf = (id) =>
     page
       .locator(`${LANE} a[href="/c/${id}"] [data-slot="row-mark"] [role="img"]`)
@@ -151,7 +153,7 @@ await flow("chat", async ({ page, until, shot }) => {
     "and stand above the Threads heading",
   )
 
-  // The pills narrow the doors with the rows (ADR 0209): the second bot's chat is read up to its
+  // The pills narrow the doors with the rows (ADR 0211): the second bot's chat is read up to its
   // newest word while the first bot's sit behind the reader's last look, so Unread stands that one
   // bot, and the rows under it are that bot's alone.
   await page.evaluate(
@@ -165,8 +167,8 @@ await flow("chat", async ({ page, until, shot }) => {
     const { acknowledgeRead } = await import("/src/lib/read-state.ts")
     acknowledgeRead("e2e-chat-twin-chat")
   })
-  const pills = page.locator('[role="group"][aria-label="Filter chats"] button')
-  await pills.filter({ hasText: /^Unread$/ }).click()
+  const filterPills = page.locator('[role="group"][aria-label="Filter chats"] button')
+  await filterPills.filter({ hasText: /^Unread$/ }).click()
   await until(
     async () => (await page.locator(`${LANE} [data-slot="bot-tile"]`).count()) === 1,
     20_000,
@@ -184,27 +186,26 @@ await flow("chat", async ({ page, until, shot }) => {
   )
   await shot("unread")
   // Both back, so the legs below read the list they were written for.
-  await pills.filter({ hasText: /^All$/ }).click()
+  await filterPills.filter({ hasText: /^All$/ }).click()
   await until(
     async () => (await page.locator(`${LANE} [data-slot="bot-tile"]`).count()) === 2,
     20_000,
     "every bot back",
   )
-  await shot("split")
 
   // The same screen in the dark mode, since the list's faces, its pills and its row lines are the
   // only things on it and each has a token of its own in either mode.
   await page.evaluate(() => localStorage.setItem("theme", "dark"))
   await page.reload()
   await until(
-    async () => (await page.locator(rowsIn(LANE)).count()) >= 5,
+    async () => (await page.locator(rowsIn(LANE)).count()) >= 4,
     20_000,
     "the list in the dark",
   )
   await shot("split-dark")
   await page.evaluate(() => localStorage.setItem("theme", "light"))
   await page.reload()
-  await until(async () => (await page.locator(rowsIn(LANE)).count()) >= 5, 20_000, "the list again")
+  await until(async () => (await page.locator(rowsIn(LANE)).count()) >= 4, 20_000, "the list again")
 
   // A row opens beside the list, and the list keeps its lane with that row marked.
   await page.locator(`${LANE} a[href="/c/${SECOND.id}"]`).click()
@@ -263,7 +264,7 @@ await flow("chat", async ({ page, until, shot }) => {
   // The phone: the list is the screen, a row opens one step above it, and the way back lands it.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${app}/chat`)
-  await until(async () => (await page.locator(rowsIn("main")).count()) >= 5, 20_000, "the list")
+  await until(async () => (await page.locator(rowsIn("main")).count()) >= 4, 20_000, "the list")
   assert.equal(await page.locator(LANE).count(), 0, "no lane on a phone")
   assert.equal(await rung(page), 0, "the list stands at the app's only entry")
 
@@ -364,7 +365,7 @@ await flow("chat", async ({ page, until, shot }) => {
 
   await page.goto(`${app}/chat`)
   await until(
-    async () => (await page.locator(rowsIn("main")).count()) >= 5,
+    async () => (await page.locator(rowsIn("main")).count()) >= 4,
     20_000,
     "the list again",
   )

@@ -32,7 +32,12 @@ async function call(env, caller, method, route, body, github = async () => "octo
   return { status: res.status, body: await res.json() }
 }
 
-const user = { kind: "user", userId: "u1", pictureUrl: "https://avatars.githubusercontent.com/u/583231?v=4" }
+const user = {
+  kind: "user",
+  userId: "u1",
+  provider: "github",
+  pictureUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
+}
 /** A Google sign-in: a picture from Google, which names no account the board may show. */
 const google = {
   kind: "user",
@@ -40,6 +45,12 @@ const google = {
   provider: "google",
   pictureUrl: "https://lh3.googleusercontent.com/a/abc",
 }
+/**
+ * The same account reached by its other sign-in: Netlify keeps a user per provider, and
+ * `netlify/lib/accounts.ts` is what hands the function the one account id, so a GitHub sign-in lands
+ * here as the Google account's id with GitHub's provider and avatar (ADR 0207).
+ */
+const githubSame = { ...user, userId: "g2" }
 
 async function hostToken(env) {
   const token = "mh_abc"
@@ -87,6 +98,8 @@ test("join derives the username, report needs a join, leave erases everything", 
     joined: true,
     login: "octocat",
     via: "github",
+    // The login GitHub proved is kept, so the name could be shown as it again (ADR 0208).
+    github: "octocat",
     totals: { today: 0, week: 0, month: 0 },
   })
   assert.equal((await call(env, host, "GET", "community")).body.enabled, true)
@@ -165,6 +178,61 @@ test("a minted name lost to another account is drawn again", async () => {
   assert.match(joined.body.login, /^gots-[0-9a-z]{6}$/)
   // The name the join settled on is this account's, and the one it lost stayed the other's.
   assert.deepEqual(env.registry.data.get(`community/owners/${joined.body.login}`), { userId: "g2" })
+})
+
+test("a GitHub sign-in teaches the account its login, and the name switches to it and back", async () => {
+  const env = setup()
+  const joined = await call(env, google, "POST", "join")
+  assert.equal(joined.status, 200)
+  assert.match(joined.body.login, /^gots-[0-9a-z]{6}$/)
+  // The board has never heard from this person's GitHub identity, so it offers no login yet.
+  assert.equal(joined.body.minted, true)
+  assert.equal(joined.body.github, undefined)
+
+  // The same account, reached by its GitHub sign-in: the login GitHub itself knows is kept, once.
+  const me = await call(env, githubSame, "GET", "me")
+  assert.equal(me.status, 200)
+  assert.equal(me.body.login, joined.body.login)
+  assert.equal(me.body.github, "octocat")
+  assert.equal(env.registry.data.get("users/g2/community").github, "octocat")
+
+  // So the name may be the login GitHub proved, though a GitHub account holds it.
+  const switched = await call(env, githubSame, "POST", "name", { login: "octocat" }, undefined, async () => true)
+  assert.equal(switched.status, 200)
+  assert.equal(switched.body.login, "octocat")
+  assert.equal(switched.body.via, "github")
+  const shown = env.registry.data.get("users/g2/community")
+  assert.deepEqual(
+    { login: shown.login, via: shown.via, minted: shown.minted },
+    { login: "octocat", via: "github", minted: true },
+  )
+  // The name it claimed is handed over with it: the minted name's owner key goes, the login's stands.
+  assert.equal(env.registry.data.has(`community/owners/${joined.body.login}`), false)
+  assert.deepEqual(env.registry.data.get("community/owners/octocat"), { userId: "g2" })
+
+  // And back to a name of its own, because Gots is what named this account.
+  const back = await call(env, githubSame, "POST", "name", { login: "Tj" })
+  assert.equal(back.status, 200)
+  assert.deepEqual({ login: back.body.login, via: back.body.via }, { login: "tj", via: "google" })
+  assert.equal(env.registry.data.get("users/g2/community").minted, true)
+})
+
+test("another account's GitHub login is still refused, and a GitHub-named account stays", async () => {
+  const env = setup()
+  // A GitHub account that Gots never named: its login is GitHub's, and it has no name row.
+  const joined = await call(env, user, "POST", "join")
+  assert.equal(joined.body.login, "octocat")
+  const renamed = await call(env, user, "POST", "name", { login: "tj" })
+  assert.equal(renamed.status, 409)
+  assert.deepEqual(renamed.body, { error: "This account is shown by its GitHub username." })
+
+  // A Gots-named account asked for a login GitHub holds that isn't its own: still refused.
+  const env2 = setup()
+  await call(env2, google, "POST", "join")
+  await call(env2, githubSame, "GET", "me")
+  const held = await call(env2, google, "POST", "name", { login: "somebodyelse" }, undefined, async () => true)
+  assert.equal(held.status, 409)
+  assert.deepEqual(held.body, { error: "That name belongs to a GitHub account." })
 })
 
 test("a rename that loses the name to another account is refused", async () => {

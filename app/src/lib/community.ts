@@ -11,6 +11,11 @@ export interface Standing {
   /** Which sign-in named them: a minted name may be changed here, a GitHub login may not. Absent
    *  from a server that predates the minted name. */
   via?: "github" | "google"
+  /** The GitHub login this account's own GitHub sign-in proved, where one has reached it: the name
+   *  can be changed to it, and away from it, when the account was named by Gots (ADR 0208). */
+  github?: string
+  /** Whether Gots has named this account, which is what makes its name the person's to change. */
+  minted?: boolean
   /** Tokens counted for the account over today, the last 7 days and the last 30. */
   totals: { today: number; week: number; month: number }
 }

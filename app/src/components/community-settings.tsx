@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useNavigate } from "react-router"
 import { ExternalLinkIcon, TrophyIcon } from "lucide-react"
 
-import { Banner } from "@/components/banner"
+import { Banner, Refusal } from "@/components/banner"
 import { EditCard, EditForm, ValueRow } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -17,6 +17,7 @@ import {
 } from "@/lib/community"
 import { useLarge } from "@/lib/media"
 import { tell } from "@/lib/tell"
+import { useRefusal } from "@/lib/use-refusal"
 import { cn } from "@/lib/utils"
 
 /** Where the name is edited on a phone: the screen the settings page pushes. */
@@ -92,8 +93,25 @@ export function CommunitySettings() {
   const large = useLarge()
   const navigate = useNavigate()
   const joined = me?.joined === true
-  // A name Gots minted is the person's to change; a GitHub login is GitHub's (netlify/lib/community.ts).
-  const renameable = joined && me.via === "google"
+  // A name Gots chose is the person's to change, whichever of the two names it is showing now: the
+  // minted one, or the GitHub login they switched to (netlify/lib/community.ts, ADR 0208).
+  const renameable = joined && (me.via === "google" || me.minted === true)
+  // The login this account's own GitHub sign-in proved, where one has reached the board and it isn't
+  // the name already shown.
+  const github = joined && me.github && me.github !== me.login ? me.github : undefined
+  // A board that refuses the switch says so where the row is, not in passing: the words are the
+  // board's own ("That name is taken"), and the row is what asked.
+  const refusal = useRefusal(me?.joined ? me.login : undefined)
+
+  const showGithub = async () => {
+    if (!github) return
+    setBusy(true)
+    try {
+      await refusal.write("Show the GitHub name", async () => setMe(await renameCommunity(github)))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const change = async (join: boolean) => {
     setBusy(true)
@@ -142,6 +160,20 @@ export function CommunitySettings() {
               value={`@${me.login}`}
               onClick={() => (large ? setNaming(true) : navigate(BOARD_NAME_PATH))}
             />
+          )}
+          {renameable && github && (
+            // The login GitHub itself proved for this account: tapping makes the board show it, with
+            // the picture and the profile link a login carries. The name row above puts it back.
+            <div className="flex flex-col gap-1">
+              <ValueRow
+                title="Show your GitHub name instead"
+                purpose={`@${github} — the name, picture and link GitHub has for you`}
+                value={`@${github}`}
+                busy={busy}
+                onClick={() => void showGithub()}
+              />
+              <Refusal hold={refusal} />
+            </div>
           )}
           {renameable && naming && large && (
             <EditCard title="Edit name" onClose={() => setNaming(false)}>
