@@ -123,8 +123,9 @@ export function SetupStep({
 
         {/* The action takes the foot of a phone's sheet, where a thumb reaches it, and the room above
             it is the pause the step asks for. On a desktop the card is sized to its words, so `mt-auto`
-            has nothing to give away. */}
-        <div className="mt-auto flex flex-col gap-3">
+            has nothing to give away. The providers' buttons are sized to their labels rather than the
+            sheet, so they are centred here rather than stretched. */}
+        <div className="mt-auto flex flex-col items-center gap-3">
           {action && (
             <Button
               size="lg"

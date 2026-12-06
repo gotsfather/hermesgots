@@ -28,13 +28,13 @@ const LABELS: Record<Provider, string> = {
  */
 export function SignInButtons({ providers }: { providers: Provider[] }) {
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div className="inline-grid grid-cols-1 gap-3 md:auto-cols-fr md:grid-flow-col">
       {providers.map((provider) => (
         <button
           key={provider}
           type="button"
           onClick={() => signIn(provider)}
-          className="flex h-11 w-full items-center gap-2.5 rounded-full pl-3 pr-3 text-sm font-medium leading-5 ring-1 ring-inset transition-colors bg-white text-[#1F1F1F] ring-[#747775] hover:bg-[#F8FAFD] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:bg-[#131314] dark:text-[#E3E3E3] dark:ring-[#8E918F] dark:hover:bg-[#1F2020]"
+          className="flex h-11 w-full items-center gap-2.5 rounded-full pl-3 pr-3 text-sm font-medium leading-5 whitespace-nowrap ring-1 ring-inset transition-colors bg-white text-[#1F1F1F] ring-[#747775] hover:bg-[#F8FAFD] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:bg-[#131314] dark:text-[#E3E3E3] dark:ring-[#8E918F] dark:hover:bg-[#1F2020]"
         >
           {provider === "google" ? <GoogleMark /> : <GitHubMark />}
           {LABELS[provider]}
