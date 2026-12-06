@@ -127,6 +127,8 @@ export function mayArchive(chat: ChatStanding): boolean {
 export interface ChatMarks {
   pinnedAt?: number
   archived?: boolean
+  /** Its pushes are muted: the bell stands at the row's end, before the pin. */
+  muted?: boolean
 }
 
 export type ChatRecord = Pick<
@@ -184,6 +186,8 @@ export interface ChatListRow {
    * record beside `pinned`, since a row is drawn from its record and from nothing else.
    */
   archived?: boolean
+  /** Its pushes are muted, as the record says: the bell stands at the row's end, before the pin. */
+  muted?: boolean
   /**
    * The run a routine's delivery is: its row wears the routine's icon rather than a chat's, and its
    * line and time are the record's, since the run's words are in the run's own session and this chat
@@ -268,6 +272,7 @@ export function rowMarksOf(record: ChatMarks): ChatMarks {
   return {
     ...(record.pinnedAt !== undefined ? { pinnedAt: record.pinnedAt } : {}),
     ...(record.archived ? { archived: true } : {}),
+    ...(record.muted ? { muted: true } : {}),
   }
 }
 

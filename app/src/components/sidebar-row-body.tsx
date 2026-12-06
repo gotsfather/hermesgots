@@ -19,7 +19,7 @@ import {
 } from "lucide-react"
 
 import { CanvasMark } from "@/components/canvas-mark"
-import { UnreadDot, NEW_ACTIVITY, wearsDot, type SidebarNews } from "@/components/unread-dot"
+import { UnreadDot, UnreadNews, NEW_ACTIVITY, wearsDot, type SidebarNews } from "@/components/unread-dot"
 import { LabLabel } from "@/components/lab-badge"
 import { MODE_REVEAL } from "@/lib/motion"
 import type { SidebarFeatureId, SidebarLayoutRow, SidebarPin } from "@/lib/sidebar-layout"
@@ -128,12 +128,7 @@ function SidebarRowEnd({
   words?: string
 }) {
   if (!unread || placement === "rail") return null
-  return (
-    <>
-      <span className="sr-only">{words}</span>
-      <UnreadDot className="ml-auto" />
-    </>
-  )
+  return <UnreadNews words={words} className="ml-auto" />
 }
 
 /**

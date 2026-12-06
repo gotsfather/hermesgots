@@ -114,6 +114,7 @@ PR titles follow the same format. Fill in `.github/pull_request_template.md` for
 - **One row system per context:** a list row is `ItemRow`, a settings row is the `settings-chrome` kit, a row a pop-up offers is `PickRow` in a `PickGroup`, and none is written by hand. **One search field** (`components/search-field.tsx`), **one spinner** (`ui/spinner`), **one destructive confirmation** (`components/confirm-destructive.tsx`, which owns the write so a refusal stays on screen), **one overlay** (`Popup`). ADR 0142 is the pick row's decision.
 - **Cards come in three kinds and no fourth:** a feature card (`ui/card`), a thread card (`CARD_BASE`/`CARD`/`FLAT_CARD`) and a group (`Group`). `rounded-3xl border bg-card` typed into a screen is the fourth.
 - **An empty state is one sentence saying what would fill it**, in the app's voice, with one action where the screen can make one.
+- **A list's next-page control says *Show more*, and the one that puts it back says *Show less*** — never a count: how many a page holds is the app's business, not the reader's.
 - **A component with no caller is deleted**, and a component wanted in a second place moves to `components/` with a doc comment saying when it shows. `node .agents/skills/component-ux/scripts/audit.mjs [paths]` reports the shapes that mean a primitive was skipped.
 
 ## Settings UX
@@ -152,7 +153,7 @@ PR titles follow the same format. Fill in `.github/pull_request_template.md` for
   - Every pop-up renders a `PopupHeader` with a title — it's pinned, reserves room for the close button, and keeps content from ever sitting against it. The heading is centred in every form, like a Material bottom sheet's, and cuts with an ellipsis rather than running under the close button; a heading beside a control of the header's own row passes `text-left`. A phone sheet centres its whole header, as a bottom sheet does. The close button lives in a side drawer's header; sheets have none (swipe, the scrim or the handle dismisses) and nor do menus (a press outside dismisses). `PopupContent` reports to the dev console when a pop-up renders with no `PopupHeader`.
   - Use the theme tokens. Don't hard-code colours, except for the fixed character palettes in the bots.
   - Respect safe-area insets.
-  - Keep touch targets at 44px or larger. A reply's work rows are the one exception: every row a reply draws for its work — a thought row, the tool group under it, the status line under that — stands 29px tall, because a working-out is read far more than it is opened and it is scanned as one block rather than a stack of bands (ADR 0058).
+  - Keep touch targets at 44px or larger. A reply's work is the one exception: its work row and the status line under it stand 29px tall, because a working-out is read far more than it is opened and it is scanned as one block rather than a stack of bands (ADR 0058).
 - **Bots:** they are still by default. Only the header (and the empty-state hero) passes `animate`. Animations must respect `prefers-reduced-motion`.
 - **Assets must be original or properly licensed.** Never copy third-party characters, mascots or brand assets, even as "inspiration" copies.
 - **Never commit secrets.** API keys live only in the user's browser.

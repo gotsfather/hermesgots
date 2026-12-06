@@ -7,7 +7,7 @@
 import { useState } from "react"
 import { FolderGit2Icon, FolderIcon, XIcon } from "lucide-react"
 
-import { ItemRow, pinnedLine } from "@/components/item-list"
+import { ItemRow, rowLine } from "@/components/item-list"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { deleteProject } from "@/lib/hermes"
@@ -146,10 +146,11 @@ export function ProjectItem({
         blocked ? (
           <span className="truncate">{blocked}</span>
         ) : (
-          pinnedLine(Boolean(project.pinnedAt), line)
+          rowLine(line)
         )
       }
       warn={Boolean(blocked)}
+      pinned={Boolean(project.pinnedAt)}
       selected={picked ?? pane?.selected === key}
       disabled={Boolean(blocked)}
       link={onOpen || blocked ? undefined : link}

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react"
-import { ChevronUpIcon, PinIcon } from "lucide-react"
+import { BellOffIcon, ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
-import { NEW_ACTIVITY } from "@/components/unread-dot"
+import { UnreadNews } from "@/components/unread-dot"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { ListGroup } from "@/lib/item-groups"
 import type { RowTone } from "@/lib/session-work"
@@ -151,6 +151,7 @@ export function ItemGroup({
   sticky,
   listClassName,
   listSlot,
+  footer,
   children,
 }: {
   group: ListGroup
@@ -159,6 +160,12 @@ export function ItemGroup({
   listClassName?: string
   /** The `data-slot` the `<ul>` wears, where a screen's rows are read apart from its heading. */
   listSlot?: string
+  /**
+   * What the group draws after its rows — a list's next-page control. It stands inside the fold, so
+   * a section put away puts its control away with it, and never inside the `<ul>`, so a reader of
+   * the rows counts rows.
+   */
+  footer?: ReactNode
   children: ReactNode
 }) {
   const heading = (
@@ -175,11 +182,19 @@ export function ItemGroup({
       {children}
     </ul>
   )
+  const body = footer ? (
+    <>
+      {list}
+      {footer}
+    </>
+  ) : (
+    list
+  )
   if (!group.folded)
     return (
       <section className="flex flex-col gap-1" aria-label={group.label}>
         {heading}
-        {list}
+        {body}
       </section>
     )
   return (
@@ -188,19 +203,14 @@ export function ItemGroup({
       render={<section className="flex flex-col gap-1" aria-label={group.label} />}
     >
       {heading}
-      <CollapsibleContent>{list}</CollapsibleContent>
+      <CollapsibleContent>{body}</CollapsibleContent>
     </Collapsible>
   )
 }
 
-export function pinnedLine(pinned: boolean, text: string | undefined) {
-  if (!pinned && !text) return undefined
-  return (
-    <>
-      {pinned && <PinIcon className="size-3.5 shrink-0" aria-label="Pinned" />}
-      {text && <span className="truncate">{text}</span>}
-    </>
-  )
+/** A row's status line, trimmed: the words a row says about itself, in the one place they are cut. */
+export function rowLine(text: string | undefined) {
+  return text ? <span className="truncate">{text}</span> : undefined
 }
 
 /** The icon's three tones, whichever list picks them. */
@@ -213,8 +223,8 @@ const TONES: Record<RowTone, string> = {
 }
 
 /**
- * A row's leading mark: the 40px disc that says what the row is, the bot whose row it is on that
- * disc's corner, and the dot of news on its top.
+ * A row's leading mark: the 40px disc that says what the row is, and the bot whose row it is on that
+ * disc's corner.
  *
  * `className` is the row's business rather than the mark's: a screen row aligns its body from the
  * top and nudges the disc onto the title's line, while a row that centres its body passes nothing.
@@ -228,8 +238,6 @@ export type RowMarkProps = {
    * done or healthy, muted for at rest).
    */
   tone?: RowTone
-  /** New activity since this device last rendered the thread: the blue dot on the icon's corner. */
-  unread?: boolean
   /**
    * The bot whose face stands on the corner, whatever the disc is showing: the corner is what says
    * whose a row is, so a list that draws rows of many bots hands it one, and a row with none — a
@@ -244,7 +252,7 @@ export type RowMarkProps = {
   className?: string
 }
 
-export function RowMark({ icon, avatar, tone, unread, botId, botName, className }: RowMarkProps) {
+export function RowMark({ icon, avatar, tone, botId, botName, className }: RowMarkProps) {
   return (
     /*
       The mark's column is the icon disc's own height, and whatever stands in it is centred on that
@@ -269,16 +277,6 @@ export function RowMark({ icon, avatar, tone, unread, botId, botName, className 
             <Bot id={botId} label={botName} className="size-[85%]" />
           </span>
         )}
-        {unread && (
-          <>
-            <span className="sr-only">{NEW_ACTIVITY}</span>
-            <span
-              data-unread
-              aria-hidden
-              className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-background"
-            />
-          </>
-        )}
       </span>
     </span>
   )
@@ -295,6 +293,8 @@ export function ItemRow({
   avatar,
   tone,
   unread,
+  pinned,
+  muted,
   botId,
   botName,
   title,
@@ -309,6 +309,15 @@ export function ItemRow({
   onOpen,
   link,
 }: Omit<RowMarkProps, "className"> & {
+  /** New activity since this device last rendered the item: the app's dot at the row's end. */
+  unread?: boolean
+  /**
+   * The item is pinned: the pin stands at the row's end, under its time. The dot outranks it, since a
+   * row says the loudest thing it has there, and the pin waits until the news is read.
+   */
+  pinned?: boolean
+  /** The item's pushes are muted: the bell stands with the pin at the row's end, before it. */
+  muted?: boolean
   title: string
   /** The button's own name where the words inside it do not say what pressing it does. */
   label?: string
@@ -345,7 +354,6 @@ export function ItemRow({
         icon={icon}
         avatar={avatar}
         tone={tone}
-        unread={unread}
         botId={botId}
         botName={botName}
       />
@@ -353,11 +361,6 @@ export function ItemRow({
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
           {badge}
-          {when && (
-            <span data-slot="row-when" className="shrink-0 text-xs text-muted-foreground">
-              {when}
-            </span>
-          )}
         </span>
         {line && (
           <span
@@ -372,6 +375,47 @@ export function ItemRow({
         )}
         {children}
       </span>
+      {/* The row's end, in two parts: how long since it was last busy, and under it the one mark the
+          row has to stand there — the dot that says something landed since this device read it, or
+          the pin, which gives way to it. Each part takes the height of the line it stands beside, so
+          the mark is centred on the row's subtext however the two are worded. */}
+      {(when || unread || muted || pinned) && (
+        <span data-slot="row-end" className="grid shrink-0 justify-items-end">
+          {when && (
+            <span
+              data-slot="row-when"
+              className={cn(
+                "h-6 text-xs leading-6",
+                unread ? "text-info" : "text-muted-foreground",
+              )}
+            >
+              {when}
+            </span>
+          )}
+          {(unread || muted || pinned) && (
+            <span
+              data-slot="row-marks"
+              className="flex h-5 items-center justify-end gap-1.5 text-muted-foreground"
+            >
+              {unread && (
+                <span data-slot="row-unread" className="flex items-center">
+                  <UnreadNews />
+                </span>
+              )}
+              {muted && (
+                <span data-slot="row-muted" className="flex items-center">
+                  <BellOffIcon className="size-3.5" aria-label="Muted" />
+                </span>
+              )}
+              {pinned && !unread && (
+                <span data-slot="row-pinned" className="flex items-center">
+                  <PinIcon className="size-3.5" aria-label="Pinned" />
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+      )}
     </>
   )
   if (link)

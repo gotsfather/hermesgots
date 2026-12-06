@@ -54,7 +54,7 @@ export const FLOWS = {
   chat: {
     script: "e2e/chat.mjs",
     about:
-      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a routine's run among them and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, and on a phone the list is the screen and a row opens one step above it",
+      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a routine's run among them and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, New chat and New room keeping that lane and standing in the item lane with no way back to a list on screen, and on a phone the list is the screen and a row opens one step above it",
   },
   "chat-message": {
     script: "e2e/chat-message.mjs",
@@ -120,7 +120,7 @@ export const FLOWS = {
   "code-list": {
     script: "e2e/code-list.mjs",
     about:
-      "The Code list drawn as a bot's chat list is: one flat band with the pinned session first, the sort menu kept on the device as a key and an arrow that a second tap flips, the project chips in the bar's pill slot, one search from the foot or the bar, the foot's round +, and the unread dot at the icon's corner — absent until this device has read the row, then cleared by reading it again",
+      "The Code list drawn as a bot's chat list is: one flat band with the pinned session first, the sort menu kept on the device as a key and an arrow that a second tap flips, the project chips in the bar's pill slot, one search from the foot or the bar, the foot's round +, and the unread dot at the row's end in the time's place — absent until this device has read the row, then cleared by reading it again",
   },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",
@@ -463,7 +463,7 @@ export const FLOWS = {
   panes: {
     script: "e2e/panes.mjs",
     about:
-      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without",
+      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without — and at the split width New session and New room standing in the item lane beside their list, with no way back to it",
   },
   meetings: {
     script: "e2e/meetings.mjs",
