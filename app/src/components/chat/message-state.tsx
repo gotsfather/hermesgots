@@ -2,8 +2,8 @@ import { AlertCircleIcon, ClockIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lu
 import type { ComponentProps, ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 import { NOT_TAKEN } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
 /**
  * What a message's state looks like wherever it is drawn: a mark and the reason in the accent colour
@@ -73,8 +73,8 @@ export function MessageState({
 }
 
 /**
- * The one control a failed reply offers: ask the same request again. It sits on the state line, so a
- * failure and the way out of it read as one row, exactly as a send's do.
+ * The one control a failed reply offers: ask the same request again. It sits beneath the reason, in
+ * the ordinary button colour, so the fault stays the loud part of the message.
  */
 export function MessageStateRetry({
   onClick,
@@ -146,8 +146,8 @@ export function MessageStateActions({
 
 /**
  * Taking a queued message back is one press beside the message rather than a word under it: the
- * cross sits at the message's right, centred against the bubble, so the row reads as the message
- * and the one thing that can be done to it.
+ * cross sits at the message's left, centred against the bubble, so the row reads as the message and
+ * the one thing that can be done to it.
  */
 export function MessageStateRemove({
   onClick,

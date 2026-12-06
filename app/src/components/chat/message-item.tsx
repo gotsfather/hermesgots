@@ -396,9 +396,9 @@ function QueuedLabel({ message, paused }: { message: Message; paused: boolean })
 
 /**
  * Under a message whose send failed: it didn't go, why, and the two things the reader can do with it.
- * The bubble stays dim with the mark beside it, and the reason is the screen's own account of the
- * failure where it has one — the host's words where it refused the send, the app's where nothing
- * answered — so the row says everything and nothing above the thread repeats it.
+ * The bubble stays dim, and the reason is the screen's own account of the failure where it has one —
+ * the host's words where it refused the send, the app's where nothing answered — so the row says
+ * everything and nothing above the thread repeats it.
  */
 function FailedActions({
   message,
