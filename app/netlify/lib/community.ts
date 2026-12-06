@@ -561,6 +561,18 @@ async function claimName(ctx: CommunityContext, asked: string): Promise<Claim> {
 const NAME_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 /**
+ * Takes a name for this account, create-only, so two accounts reaching for the same one at the same
+ * moment can't both land: the loser is answered by `claimOwner` returning false, and the caller says
+ * the name is taken. True also where the name is already this account's.
+ */
+async function claimOwner(ctx: CommunityContext, login: string, userId: string): Promise<boolean> {
+  const written = await ctx.registry.setJSON(ownerKey(login), { userId }, { onlyIfNew: true })
+  if (written.modified) return true
+  const held = await read<{ userId: string }>(ctx.registry, ownerKey(login))
+  return held?.userId === userId
+}
+
+/**
  * A name nobody here holds, for a Google account that asked for none: `gots-` and six characters, so
  * joining stays one tap. GitHub is not asked about this shape — it is Gots's own, and a name that
  * turns out to be a GitHub login can be changed in Settings.
@@ -741,9 +753,7 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
       }
       if (!login) return error("Couldn't find a free name. Try again.", 503)
       // One name, one account, as a GitHub login is one GitHub account's.
-      const owner = await read<{ userId: string }>(ctx.registry, ownerKey(login))
-      if (owner && owner.userId !== userId) return error("That name is taken.", 409)
-      await ctx.registry.setJSON(ownerKey(login), { userId })
+      if (!(await claimOwner(ctx, login, userId))) return error("That name is taken.", 409)
       await ctx.registry.setJSON(accountKey(userId), {
         login,
         joinedAt: now,
@@ -761,11 +771,9 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
     }
     if (!login || !LOGIN.test(login)) return error("Couldn't read your GitHub username.", 502)
     // One GitHub account, one place on the board, however many Netlify sign-ins it has.
-    const owner = await read<{ userId: string }>(ctx.registry, ownerKey(login))
-    if (owner && owner.userId !== userId) {
+    if (!(await claimOwner(ctx, login, userId))) {
       return error("This GitHub account is already on the leaderboard from another sign-in.", 409)
     }
-    await ctx.registry.setJSON(ownerKey(login), { userId })
     await ctx.registry.setJSON(accountKey(userId), {
       login,
       joinedAt: now,
@@ -786,8 +794,8 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
     const claim = await claimName(ctx, asked)
     if ("refusal" in claim) return error(...claim.refusal)
     const next = claim.login
-    const owner = await read<{ userId: string }>(ctx.registry, ownerKey(next))
-    if (owner && owner.userId !== userId) return error("That name is taken.", 409)
+    // The new name is taken before the old one goes, so a rename never leaves the account nameless.
+    if (!(await claimOwner(ctx, next, userId))) return error("That name is taken.", 409)
     // The public record moves with the name and keeps its counts; the old name's keys go with it.
     const member = await read<Member>(ctx.store, memberKey(account.login))
     if (member) {
@@ -796,7 +804,6 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
     }
     await ctx.store.delete("board")
     await ctx.registry.delete(ownerKey(account.login))
-    await ctx.registry.setJSON(ownerKey(next), { userId })
     await ctx.registry.setJSON(accountKey(userId), {
       login: next,
       joinedAt: account.joinedAt,
