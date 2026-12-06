@@ -14,7 +14,6 @@ import {
   chatRowOf,
   isListed,
   lineOf,
-  shownRuns,
   shownSideChats,
   type BotListRow,
   type ChatFilter,
@@ -25,9 +24,7 @@ import { drawnWordsOf } from "@/chat-next/fold"
 import { opensOnChatNext } from "@/chat-next/route"
 import { labelOf } from "@/lib/bot-name"
 import {
-  DEFAULT_SETTINGS,
   db,
-  getSettings,
   isReply,
   listEnabledProfiles,
   mainChatOf,
@@ -175,8 +172,7 @@ async function sessionLineOf(chat: Conversation): Promise<string | undefined> {
 }
 
 /**
- * One chat's row, with its tail read where the bound put it, and the bot it is a chat of: a routine's
- * row reads its line and time off the record, so its tail isn't asked for at all.
+ * One chat's row, with its tail read where the bound put it, and the bot it is a chat of.
  *
  * The read that dates the row is the newest message of *either* role, so the row's other clock —
  * `latest`, which the Side Chat List lists by — is stamped off the same read and costs nothing extra.
@@ -196,7 +192,7 @@ async function rowOfChat(
   tailed: ReadonlySet<string>,
   bot: Profile,
 ): Promise<ChatWithBot> {
-  if (chat.routine || !tailed.has(chat.id)) return { ...chatRowOf(chat), bot }
+  if (!tailed.has(chat.id)) return { ...chatRowOf(chat), bot }
   // The row reads the store the chat's own screen reads, by the question that screen is opened with
   // (`opensOnChatNext`): chat-next's session rows where the bot can be called, `db.messages` where it
   // cannot. A bot that loses its server moves the same record onto the screen that is the one writer
@@ -256,7 +252,6 @@ function badgeMarkOf(chat: Conversation) {
   return {
     id: chat.id,
     main: chat.main,
-    routine: chat.routine,
     archived: chat.archived,
     at: chat.updatedAt,
   }
@@ -291,9 +286,7 @@ export function useSideChatsUnread(profileId: string): boolean {
  *
  * It counts what the list draws and nothing else — every enabled bot's chats and the rooms they seat,
  * less a chat nothing has been said in (`isListed`, ADR 0158) and a row the reader archived (no pill
- * but Archived draws it) and less every Main (no row of the list at all) — plus a routine's run while
- * the bar's switch shows runs. `shownRuns` is the switch's own rule, so the badge cannot count a run
- * the list is hiding.
+ * but Archived draws it) and less every Main (no row of the list at all).
  *
  * The clock is the one every dot is read by: the record's own `updatedAt`, which is the clock an
  * arrival moves, against the item's read point (`newsOf`) — so a chat read up to its newest turn
@@ -308,7 +301,6 @@ export function useChatsUnread(): boolean {
     useLiveQuery(async () => {
       const bots = await listEnabledProfiles()
       if (!bots.length) return false
-      const runs = (await getSettings()).routineRuns ?? DEFAULT_SETTINGS.routineRuns
       // The rooms are this device's own rows, read as a plain read rather than through
       // `useRoomNeeds`: a badge is no screen of a room, so it starts none of the reads that hook
       // makes. Both reads are of what this device holds, and neither needs the other's answer.
@@ -316,12 +308,10 @@ export function useChatsUnread(): boolean {
         readBotsChats(bots.map((bot) => bot.id)),
         readRoomNeeds(),
       ])
-      const drawn = shownRuns(
-        [...chats.filter(isListed).map(badgeMarkOf), ...seatedRoomRows(rooms, bots)],
-        runs,
-      )
       return newsOf(
-        drawn.filter((row) => !row.main && !row.archived),
+        [...chats.filter(isListed).map(badgeMarkOf), ...seatedRoomRows(rooms, bots)].filter(
+          (row) => !row.main && !row.archived,
+        ),
         readPoint,
       )
     }, [readPoint]) ?? false

@@ -8,17 +8,12 @@
  * so that no second list of the same chats can disagree with the first, is everything a row is
  * drawn by — the search's one field, the order of the pills under it, the order the rows stand in,
  * the sentence an empty pill says, and whether a press replaces the item the list stands beside.
- *
- * One control is the body's rather than a caller's: the runs switch, which a list offering it passes
- * as `routineRuns`. It takes the runs out of the rows before the pill and the search narrow it, so
- * the filtering and the control that does it cannot part ways.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { useLocation } from "react-router"
 
 import { BotChatRow, type ChatRowPress } from "@/components/chat/bot-chat-row"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { ListMenu } from "@/components/chat/list-menu"
 import { Chip, ChipRow } from "@/components/chip"
 import { ItemGroup } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
@@ -29,7 +24,6 @@ import {
   chatList,
   emptyOf,
   filterChatRows,
-  shownRuns,
   type BotListRow,
   type ChatClock,
   type ChatFilter,
@@ -52,7 +46,6 @@ export function ChatList({
   title,
   line,
   actions,
-  routineRuns,
   pills,
   filter,
   onFilter,
@@ -75,13 +68,6 @@ export function ChatList({
   line?: BarLine & { seed?: string }
   /** The control the bar trails, drawn by the screen that knows what it leads to. */
   actions?: ReactNode
-  /**
-   * The runs switch, for a list that draws routine runs and offers to hide them: whether a run is a
-   * row, and the write the bar's three-dot makes. Hand it and the body trails the control in the
-   * bar's slot beside `actions` and takes the runs out of the rows before anything narrows them; a
-   * list that draws no runs — a bot's Side Chat List — passes none and the runs are never asked for.
-   */
-  routineRuns?: { on: boolean; onChange: (runs: boolean) => void }
   /** The pills this list narrows by, in the order they stand. */
   pills: readonly ChatPill[]
   /** The pill this list is drawn under, and the way the reader presses another. */
@@ -151,13 +137,7 @@ export function ChatList({
   const [query, setQuery] = useState("")
   // The pill narrows first and the search narrows what it kept, so the two emptinesses stay apart: a pill
   // that holds nothing says its own sentence, and a pill whose rows the words miss says the search's.
-  // The runs switch takes the runs out of the rows first, so what the pill and the search see is the
-  // list without them at all: a hidden run is no row of All and no match of a search (ADR 0182).
-  const runsOn = routineRuns?.on
-  const kept = useMemo(
-    () => filterChatRows(runsOn === undefined ? rows : shownRuns(rows, runsOn), filter, readPoint),
-    [rows, filter, readPoint, runsOn],
-  )
+  const kept = useMemo(() => filterChatRows(rows, filter, readPoint), [rows, filter, readPoint])
   const shown = useMemo(() => chatList(kept, query, clock), [kept, query, clock])
   const empty = kept.length === 0 ? emptyOf(filter) : shown.length === 0 ? "No chats match." : null
 
@@ -167,8 +147,8 @@ export function ChatList({
   const replace = Boolean(beside) && pathname !== listPath
 
   /**
-   * One row of the list. Every row here is a sibling of the list's: a chat, a room and a routine's
-   * run alike open above it, and take the place of one already open beside it.
+   * One row of the list. Every row here is a sibling of the list's: a chat and a room alike open
+   * above it, and take the place of one already open beside it.
    */
   const draw = (row: BotListRow) => (
     <li key={row.id}>
@@ -193,16 +173,7 @@ export function ChatList({
         leading={leading}
         title={title}
         line={line}
-        actions={
-          routineRuns ? (
-            <>
-              {actions}
-              <ListMenu runs={routineRuns.on} onRuns={routineRuns.onChange} />
-            </>
-          ) : (
-            actions
-          )
-        }
+        actions={actions}
         // The pills are pinned with the bar, in the slot the routines page fills with its state chips, so
         // a long list is filtered without scrolling back up to reach them (ADR 0145).
         below={

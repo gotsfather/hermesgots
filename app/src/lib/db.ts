@@ -63,13 +63,6 @@ export interface Settings {
    */
   sidebarLayout?: SidebarLayoutRecord
   /**
-   * Whether a routine's run is a row of the app's one list (ADR 0182). Shown by default, and it follows the
-   * account like the switches above rather than staying on this device: every device draws the same
-   * list, so hiding the runs hides them everywhere — the three-dot on the Chat list's bar is its only
-   * control.
-   */
-  routineRuns?: boolean
-  /**
    * Enter sends the message instead of starting a new line; off by default, and then Ctrl+Enter
    * sends. Local, and never in `APPEARANCE_FIELDS`: it describes this device's keyboard, so a phone
    * and a laptop answer it separately (ADR 0078).
@@ -205,7 +198,6 @@ export const APPEARANCE_FIELDS = [
   "navShortcuts",
   "showThoughts",
   "sidebarLayout",
-  "routineRuns",
 ] as const
 
 /** Those fields as sync reads them, present rather than optional, so a read needs no fallback. */
@@ -223,7 +215,6 @@ export const APPEARANCE_NAMES = {
   navShortcuts: "navShortcuts",
   showThoughts: "showThoughts",
   sidebarLayout: "sidebarLayout",
-  routineRuns: "routineRuns",
 } satisfies { [Field in keyof Appearance]: Field }
 
 /** A Hermes profile Gots can talk to. Its Gots plugin registers it (see `registry.ts`). */
@@ -355,9 +346,10 @@ export interface Conversation {
    */
   afk?: boolean
   /**
-   * A routine's run, as the plugin publishes it: one row per run, whose session is the run's own, so
-   * opening it opens that run's transcript rather than a chat. The marker is the host's, written
-   * once with the record; the user's own chats never carry it.
+   * A routine's run, as a plugin older than ADR 0207 published it: one record per run, whose session
+   * is the run's own. No list draws one any more — a run is the routines section's — so the marker
+   * is read for one thing: an old `/c/routine-…` address lands on the run's screen instead of
+   * opening a chat that never was one.
    */
   routine?: boolean
   /**
@@ -370,8 +362,8 @@ export interface Conversation {
   hidden?: boolean
   /**
    * The first line of what landed here, for a row whose line this device can't read from a message of
-   * its own: a routine's is written onto its record by the delivery, since the run's words are in the
-   * run's session and not in this chat. Synced with the record, like `afk`.
+   * its own: a plugin older than ADR 0207 wrote a routine run's onto its record, since the run's words
+   * are in the run's session and not in that record. Synced with the record, like `afk`.
    */
   line?: string
   /** When the user saved the session as a draft. Synced, so the plugin's cleanup spares it. */
@@ -1124,7 +1116,6 @@ export const DEFAULT_SETTINGS: Settings & Appearance & Required<Pick<Settings, "
   navShortcuts: false,
   showThoughts: true,
   sidebarLayout: DEFAULT_SIDEBAR_LAYOUT,
-  routineRuns: true,
   sendOnEnter: false,
 }
 
