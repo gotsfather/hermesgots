@@ -158,6 +158,12 @@ const optionsButton = () => labelled("button", "Project options")
 const strip = () => findAll('[data-slot="tabs-trigger"]')
 const stripWords = () => strip().map(wordsOf)
 const activeTab = () => strip().find((one) => one.getAttribute("aria-selected") === "true") ?? null
+/** The panel on screen, and the block its content starts in. */
+const panel = () => find('[data-slot="tabs-content"]')
+const panelBody = () => panel()?.firstElementChild ?? null
+/** The rows a section draws, by the name it is a section of. */
+const sectionRows = (label: string) =>
+  findAll(`section[aria-label="${label}"] [data-slot="session-rows"] li`)
 /** One of the Pull requests tab's two groups, by the label it is a section of. */
 const group = (label: string) => find(`section[aria-label="${label}"]`)
 /** The totals a project's usage sheet draws: each stat's label and its number, as the row's pair. */
@@ -259,6 +265,10 @@ test("the strip keeps no gutter of its own, and every panel carries its own", as
       carries(find('[data-slot="tabs-content"]'), "px-4"),
       "the Sessions panel carries the gutter its rows stand inside",
     )
+    assert.ok(
+      carries(panelBody(), "py-6"),
+      "and starts its rows with the breathing room the Pull requests panel has",
+    )
 
     await click(strip()[1])
     await until(() => text().includes("No files yet."), "the Library panel")
@@ -273,6 +283,10 @@ test("the strip keeps no gutter of its own, and every panel carries its own", as
     assert.ok(
       carries(find('[data-slot="tabs-content"]'), "px-4"),
       "the Pull requests panel carries the gutter its rows stand inside",
+    )
+    assert.ok(
+      carries(panelBody(), "py-6"),
+      "and starts its rows on the same line as the Sessions panel's",
     )
   })
 })
@@ -660,6 +674,58 @@ test("the Sessions tab draws its rows in sections, Closed last and folded", asyn
     await until(
       () => text().includes("The shelved one"),
       "and the archived one under the same heading",
+    )
+  })
+})
+
+test("the Closed section draws 50 sessions at a time", async () => {
+  const bot = await standUp("closed-page")
+  await db.conversations.clear()
+  // Two pages and one: the first 50 are drawn, then the control draws the next 50, and the last
+  // one comes alone. Each is a started session — its activity later than its start — or the list
+  // draws none of them.
+  await db.conversations.bulkPut(
+    Array.from({ length: 101 }, (_, i) => ({
+      ...sessionRow({
+        id: `s-closed-${i}`,
+        profileId: bot.id,
+        projectId: PROJECT_ID,
+        title: `Closed session ${i}`,
+        hermesSessionId: `h-closed-${i}`,
+        createdAt: 10,
+        updatedAt: 20 + i,
+      }),
+      resolvedAt: 100,
+    })),
+  )
+
+  await mount(at(bot), async () => {
+    await until(() => Boolean(find('section[aria-label="Closed"]')), "the Closed section")
+    await click(find('section[aria-label="Closed"] [data-slot=collapsible-trigger]'))
+    await until(() => sectionRows("Closed").length === 50, "the first page of closed sessions")
+
+    assert.equal(sectionRows("Closed").length, 50, "a page is 50 rows")
+    assert.ok(
+      wordsOf(find('section[aria-label="Closed"] h2')).includes("101"),
+      "the heading counts the section, not the rows drawn",
+    )
+    assert.ok(
+      wordsOf(find('[data-slot="show-more"]')).includes("Show more"),
+      "and the control names no count, only that there is more",
+    )
+
+    await click(find('[data-slot="show-more"]'))
+    await until(() => sectionRows("Closed").length === 100, "the second page of closed sessions")
+    assert.ok(
+      Boolean(find('[data-slot="show-more"]')),
+      "a page at a time, until one is left",
+    )
+
+    await click(find('[data-slot="show-more"]'))
+    await until(() => sectionRows("Closed").length === 101, "the last closed session")
+    assert.ok(
+      missing('[data-slot="show-more"]'),
+      "the control goes once every closed session is drawn",
     )
   })
 })

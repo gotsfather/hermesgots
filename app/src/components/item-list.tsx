@@ -151,6 +151,7 @@ export function ItemGroup({
   sticky,
   listClassName,
   listSlot,
+  footer,
   children,
 }: {
   group: ListGroup
@@ -159,6 +160,12 @@ export function ItemGroup({
   listClassName?: string
   /** The `data-slot` the `<ul>` wears, where a screen's rows are read apart from its heading. */
   listSlot?: string
+  /**
+   * What the group draws after its rows — a list's next-page control. It stands inside the fold, so
+   * a section put away puts its control away with it, and never inside the `<ul>`, so a reader of
+   * the rows counts rows.
+   */
+  footer?: ReactNode
   children: ReactNode
 }) {
   const heading = (
@@ -175,11 +182,19 @@ export function ItemGroup({
       {children}
     </ul>
   )
+  const body = footer ? (
+    <>
+      {list}
+      {footer}
+    </>
+  ) : (
+    list
+  )
   if (!group.folded)
     return (
       <section className="flex flex-col gap-1" aria-label={group.label}>
         {heading}
-        {list}
+        {body}
       </section>
     )
   return (
@@ -188,7 +203,7 @@ export function ItemGroup({
       render={<section className="flex flex-col gap-1" aria-label={group.label} />}
     >
       {heading}
-      <CollapsibleContent>{list}</CollapsibleContent>
+      <CollapsibleContent>{body}</CollapsibleContent>
     </Collapsible>
   )
 }
