@@ -10,7 +10,7 @@ import test from "node:test"
 import { act } from "react"
 
 import { ProjectSettings } from "@/components/project-settings"
-import { db } from "@/lib/db"
+import { db, type Conversation } from "@/lib/db"
 import type { HermesProject } from "@/lib/hermes"
 
 import {
@@ -31,6 +31,8 @@ import {
 const HOST = "project-settings"
 const BOT = botProfile(HOST, { id: "bot-settings", name: "Settings bot" })
 
+// The plugin sends a settled folder with no `status` at all — one is there only while a repo is
+// being added or removed — which is what the sheet's removal question hangs off.
 const PROJECT: HermesProject = {
   id: "p_maze",
   name: "Maze",
@@ -45,7 +47,6 @@ const PROJECT: HermesProject = {
       git: true,
       repo: "mock-user/maze",
       branch: "main",
-      status: "done",
     },
     {
       path: "/hermes/projects/p_maze/engine",
@@ -53,7 +54,6 @@ const PROJECT: HermesProject = {
       git: true,
       repo: "mock-user/engine",
       branch: null,
-      status: "done",
     },
   ],
 }
@@ -141,6 +141,51 @@ test("the sheet suggests no repository it has not got; the picker is how one is 
     await until(() => Boolean(findText("button", "mock-user/api")), "the picker's rows again")
     await click(findText("button", "mock-user/api"))
     assert.ok(labelled("button", "Remove mock-user/api"), "the pick is drawn as the project's now")
+  })
+})
+
+test("a removed repository takes the project's drafts with it", async () => {
+  await seed()
+  const row = (id: string, extra: Partial<Conversation>) => ({
+    id,
+    profileId: BOT.id,
+    title: "Session",
+    hermesSessionId: `gots-${id}`,
+    createdAt: 1_000,
+    updatedAt: 1_000,
+    changedAt: 1_000,
+    ...extra,
+  })
+  await db.conversations.bulkPut([
+    // A draft: nothing was sent in it, and its words are saved.
+    row("c-draft", { projectId: "p_maze", draftAt: 1_001, draftText: "half a thought" }),
+    // A session that was sent in.
+    row("c-started", { projectId: "p_maze", updatedAt: 2_000 }),
+    // Another project's draft, which this removal says nothing about.
+    row("c-elsewhere", { projectId: "p_other" }),
+  ])
+  projectHost({ host: HOST, repos: HOST_REPOS })
+
+  await mount(settings(), async () => {
+    await until(() => Boolean(labelled("button", "Remove mock-user/maze")), "the sheet's repos")
+    await click(labelled("button", "Remove mock-user/maze"))
+    // The form's own submit, since a DOM without a browser does not submit on the button's click.
+    await act(async () => {
+      saveButton()
+        ?.closest("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    await until(() => Boolean(find('[role="alertdialog"]')), "the question")
+    assert.match(
+      wordsOf(find('[role="alertdialog"]')),
+      /nothing was sent in is deleted/,
+      "the question says the project's drafts go",
+    )
+
+    await click(findText('[role="alertdialog"] button', "Remove"))
+    await until(async () => !(await db.conversations.get("c-draft")), "the draft's row to go")
+    assert.ok(await db.conversations.get("c-started"), "a session that was sent in stays")
+    assert.ok(await db.conversations.get("c-elsewhere"), "another project's draft stays")
   })
 })
 
