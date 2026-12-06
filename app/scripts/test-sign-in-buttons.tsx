@@ -18,15 +18,39 @@ import { findText, json, mount, seedSettings, settle, until } from "./component-
 
 /** Which providers this deploy has enabled, as the dashboard would set them. */
 let external: Record<string, boolean> = { github: true, google: true }
+/** Who the account function says this sign-in belongs to, as the store would answer it. */
+let owner = "gh-1"
+/** Whether Identity has a session here, which every case but the sign-in buttons' needs. */
+let session = false
+const USER = "11111111-2222-4333-8444-555555555555"
 
 globalThis.fetch = (async (input: RequestInfo | URL) => {
   const raw = input instanceof Request ? input.url : String(input)
   const url = new URL(raw, "http://localhost:3000")
   if (url.pathname === "/.netlify/identity/settings")
     return json({ external, autoconfirm: false, disable_signup: false })
+  if (url.pathname === "/.netlify/functions/account") return json({ owner })
+  if (url.pathname === "/.netlify/identity/user") {
+    return session
+      ? json({
+          id: USER,
+          email: "tester@example.com",
+          user_metadata: {},
+          app_metadata: { provider: "github" },
+        })
+      : json({ error: "Unauthorized" }, 401)
+  }
   // Nobody is signed in, and no function answers an account that isn't.
   return json({ error: "Unauthorized" }, 401)
 }) as typeof fetch
+
+/** A session Identity would vouch for, as its cookie carries it. */
+function signIn() {
+  session = true
+  const exp = Math.floor(Date.now() / 1000) + 3_600
+  const payload = Buffer.from(JSON.stringify({ sub: USER, exp })).toString("base64url")
+  document.cookie = `nf_jwt=h.${payload}.s`
+}
 
 test.after(async () => {
   await signOut()
@@ -50,4 +74,17 @@ test("a deploy with only Google draws only Google's", async () => {
 test("a deploy with neither offers no sign-in at all", async () => {
   external = {}
   assert.deepEqual(await loadAccount(), { status: "unavailable" })
+})
+
+test("the account is asked again on every load, so a merge settles where the server says", async () => {
+  external = { github: true, google: true }
+  signIn()
+  owner = "gh-1"
+  const first = await loadAccount()
+  assert.equal(first.status === "signed-in" ? first.accountId : null, "gh-1")
+  // The address settles on the other identity while this device was away — a Google sign-in that
+  // turned on sync first, and an older account that already kept documents took it back (ADR 0205).
+  owner = "go-2"
+  const second = await loadAccount()
+  assert.equal(second.status === "signed-in" ? second.accountId : null, "go-2")
 })

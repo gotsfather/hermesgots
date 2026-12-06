@@ -186,11 +186,11 @@ function notify(account: Account) {
 /**
  * The account id every sealed document is keyed by: for someone who has signed in with more than
  * one provider, the id of the account that holds their documents rather than this identity's own
- * (`netlify/lib/accounts.ts`). It is asked once and kept per identity.
+ * (`netlify/lib/accounts.ts`). It is asked on every load, since which identity holds an address can
+ * settle on another, and the id this device last resolved is only the fallback for a function that
+ * can't be asked.
  */
 async function accountIdOf(user: User): Promise<string | null> {
-  const known = rememberedAccount(user.id)
-  if (known) return known
   for (let attempt = 0; ; attempt++) {
     try {
       const token = await accessToken()
@@ -207,7 +207,12 @@ async function accountIdOf(user: User): Promise<string | null> {
     } catch {
       // A function that couldn't be asked is no verdict about the account.
     }
-    if (attempt === 2) return null
+    if (attempt === 2) {
+      // Nothing answered: the id this device last resolved is what it stands on. The address can
+      // settle on another identity (ADR 0205), so the remembered id is a fallback, never a
+      // substitute for asking.
+      return rememberedAccount(user.id)
+    }
     await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
   }
 }

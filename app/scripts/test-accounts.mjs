@@ -56,6 +56,32 @@ test("an identity that brings a vault takes its address back from one that has n
   assert.equal(await accountOf(env, google), "gh-1")
 })
 
+test("an address first claimed by an identity with no documents is provisional", async () => {
+  const env = setup()
+  // The Google sign-in is the first after the upgrade, and turns sync on before the older GitHub
+  // identity is next seen: both now keep documents, and the older one is still the account.
+  assert.equal(await accountOf(env, google), "go-2")
+  env.owns("go-2")
+  env.owns("gh-1")
+  assert.equal(await accountOf(env, github), "gh-1")
+  // And it stays settled there.
+  assert.equal(await accountOf(env, google), "gh-1")
+})
+
+test("a claim neither side has documents for is the first identity to sign in", async () => {
+  const env = setup()
+  assert.equal(await accountOf(env, google), "go-2")
+  // Neither keeps a vault: the first sign-in is the account, and the GitHub one joins it.
+  assert.equal(await accountOf(env, github), "go-2")
+})
+
+test("a claim made by an identity that already keeps documents is not provisional", async () => {
+  const env = setup(["gh-1", "go-2"])
+  assert.equal(await accountOf(env, github), "gh-1")
+  // Both keep documents, and this one claimed the address with ours in hand: it stands.
+  assert.equal(await accountOf(env, google), "gh-1")
+})
+
 test("two identities that both keep documents resolve to the one that claimed the address", async () => {
   const env = setup(["gh-1", "go-2"])
   assert.equal(await accountOf(env, github), "gh-1")

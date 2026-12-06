@@ -29,13 +29,17 @@ for the identity, without changing its own code. The app asks once for the id
 
 - **A provider that vouches for the address** — GitHub, Google — may share an account. Any other
   sign-in (email and password) is its own, since nothing proved the address it typed.
-- **The first identity to prove an address owns it.** A later one joins that account.
+- **The first identity to prove an address owns it**, and a claim made by an identity that keeps no
+  sealed vault yet is **provisional**: it is the case that exists between the deploy and an older
+  account's next sign-in.
 - **An identity that already keeps a sealed vault keeps the address**, even where another identity
-  claimed it first. This is what makes the upgrade safe: an account that predates this ADR cannot
-  lose its documents to a first Google sign-in, whichever sign-in comes first.
-- **Two identities that both keep documents** resolve to whoever claimed the address first. They
-  were duplicate accounts; the second one's documents stay orphaned rather than merged, since
-  merging them would need the data keys the server never sees.
+  claimed it first — whether that claim was provisional or was made by an identity with no vault.
+  This is what makes the upgrade safe: an account that predates this ADR cannot lose its documents
+  to a first Google sign-in, whichever of the two signs in after this.
+- **A claim made with documents in hand is not provisional**, so a second identity with documents of
+  its own joins it rather than taking it. Two identities that both keep documents are duplicate
+  accounts; the one that claimed the address first stands, and the second one's documents stay
+  orphaned rather than merged, since merging them would need the data keys the server never sees.
 - **No address, or a provider that didn't vouch for one**, resolves to the identity itself.
 
 ## Consequences
@@ -48,9 +52,10 @@ for the identity, without changing its own code. The app asks once for the id
   about the merge reaches the public community store.
 - **The merge shares documents, not keys.** A Google sign-in that reaches an existing account still
   unlocks its vault with that account's recovery code or passkey.
-- **The app needs one call before it can read its documents.** Without it, it signs out rather than
-  writing under its identity's own id, which the account that owns those documents could never read;
-  the remembered id covers a page opened offline.
+- **The app needs one call before it can read its documents**, on every load rather than once: an
+  address can settle on another identity after a merge, so the id this device remembered is only the
+  fallback for a function that can't be asked. Without an id, it signs out rather than writing under
+  its identity's own, which the account that owns those documents could never read.
 - **The leaderboard names the two kinds of account differently** (`docs/agents/community.md`): a
   GitHub login, which GitHub proved, or a handle Gots mints for a Google account, which the person
   may change for something no GitHub account holds. The public board carries which of the two it is,

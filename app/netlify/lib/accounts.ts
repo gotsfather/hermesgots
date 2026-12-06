@@ -38,6 +38,12 @@ export interface AccountStores {
 
 interface Owner {
   owner: string
+  /**
+   * Claimed by an identity that kept no documents yet. A sign-in that already keeps documents may
+   * still take the address from one of these, which is what makes the order two providers are used
+   * in not matter for an account that predates the merge.
+   */
+  provisional?: boolean
 }
 
 /** The account key for an address: its digest, so the store holds no address at all. */
@@ -64,17 +70,23 @@ export async function accountOf(stores: AccountStores, signIn: SignIn): Promise<
   const key = await keyFor(email)
   const held = await read(stores.registry, key)
   if (!held) {
-    await stores.registry.setJSON(key, { owner: signIn.id } satisfies Owner, { onlyIfNew: true })
+    // A claim made by an identity with no documents is provisional: the account that has been in
+    // use can still take it, whichever of the two signs in after this.
+    const provisional = !(await stores.ownsVault(signIn.id))
+    await stores.registry.setJSON(
+      key,
+      { owner: signIn.id, ...(provisional ? { provisional } : {}) } satisfies Owner,
+      { onlyIfNew: true },
+    )
     // Two first sign-ins can race here; whichever the store took is the account, so it is read
     // back rather than assumed.
     return (await read(stores.registry, key))?.owner ?? signIn.id
   }
   if (held.owner === signIn.id) return signIn.id
-  // Two identities, one address. The one that already keeps documents is the account the person
-  // has been using, so it wins; a sign-in that brings a vault takes the address back from one that
-  // has none, which is the case that makes the order the providers are used in not matter.
-  if (await stores.ownsVault(held.owner)) return held.owner
-  if (await stores.ownsVault(signIn.id)) {
+  // Two identities, one address. Only a sign-in that brings documents of its own can move it: the
+  // account the person has been using keeps the address against a sign-in with nothing in hand.
+  if (!(await stores.ownsVault(signIn.id))) return held.owner
+  if (held.provisional || !(await stores.ownsVault(held.owner))) {
     await stores.registry.setJSON(key, { owner: signIn.id } satisfies Owner)
     return signIn.id
   }
