@@ -196,7 +196,7 @@ const run = (text: string, afterToolId?: string) => ({
   ...(afterToolId ? { afterToolId } : {}),
 })
 
-test("a thought reads in the row's list where it fell, and as a phrase on the row", async () => {
+test("a thought reads in the row's list where it fell, and never splits the row", async () => {
   await mount(
     <MessageItem
       message={{
@@ -206,31 +206,28 @@ test("a thought reads in the row's list where it fell, and as a phrase on the ro
     />,
     async () => {
       const rows = findAll('[data-slot="tool-group"]')
-      assert.equal(rows.length, 2, "the thought between the calls splits their row in two")
+      assert.equal(rows.length, 1, "one row holds both calls and the thinking between them")
       assert.equal(
         rows[0].querySelector('[data-slot="work-label"]')?.textContent,
-        "Ran a command, thought",
+        "Ran a command, read a file, thought",
         "the row that holds thinking says it as one more phrase, comma-joined",
       )
+      const name = rows[0].getAttribute("aria-label") ?? ""
+      assert.match(name, /, thought$/, "the row's name says it thought, once")
       assert.equal(
-        rows[1].querySelector('[data-slot="work-label"]')?.textContent,
-        "Read a file",
-        "and the row that holds none says nothing of thinking",
-      )
-      assert.match(
-        rows[0].getAttribute("aria-label") ?? "",
-        /, thought$/,
-        "the row's name says it thought, once",
+        name.match(/thought/g)?.length,
+        1,
+        "and never once more for each stretch it holds",
       )
 
       await click(rows[0])
       assert.deepEqual(
         timeline(),
-        ["thought", "call", "thought"],
-        "the list reads the thought that opened it, the call, then the thought it led into",
+        ["thought", "call", "thought", "call"],
+        "the list reads the thought that opened it, the call, the thought it led into, and the call after",
       )
       const thoughts = findAll('[data-slot="thought"]')
-      assert.equal(thoughts.length, 2, "each stretch is its own row")
+      assert.equal(thoughts.length, 2, "each stretch is its own row inside the one row")
       assert.ok(
         thoughts[0].querySelector("svg"),
         "each thought is led by a brain mark of its own",
@@ -240,6 +237,57 @@ test("a thought reads in the row's list where it fell, and as a phrase on the ro
       assert.ok(
         !thoughts[0].textContent?.includes("Read it all"),
         "a thought short enough to read whole offers no control",
+      )
+    },
+  )
+})
+
+test("three runs of calls with a thought between each still draw one row", async () => {
+  // The shape the reader reported: run, thought, run, thought, run — never three rows of work.
+  const tools = [
+    call("c-1", "terminal", "ls"),
+    call("c-2", "terminal", "pwd"),
+    call("c-3", "terminal", "git status"),
+    call("c-4", "read_file", "a.ts"),
+    call("c-5", "read_file", "b.ts"),
+    call("c-6", "read_file", "c.ts"),
+    call("c-7", "terminal", "git diff"),
+    call("c-8", "terminal", "git log"),
+    call("c-9", "terminal", "git branch"),
+  ]
+  await mount(
+    <MessageItem
+      message={{
+        ...reply(tools),
+        reasoningRuns: [run("Opened on the branch."), run("Then the files.", "c-3"), run("Now the history.", "c-6")],
+      }}
+    />,
+    async () => {
+      const rows = findAll('[data-slot="tool-group"]')
+      assert.equal(rows.length, 1, "the whole reply's back-to-back work is one row")
+      assert.equal(
+        rows[0].querySelector('[data-slot="work-label"]')?.textContent,
+        "Ran 6 commands, read 3 files, thought",
+        "and it says it thought once, after the calls",
+      )
+      await click(rows[0])
+      assert.deepEqual(
+        timeline(),
+        [
+          "thought",
+          "call",
+          "call",
+          "call",
+          "thought",
+          "call",
+          "call",
+          "call",
+          "thought",
+          "call",
+          "call",
+          "call",
+        ],
+        "its list reads every call and every stretch in the order they happened",
       )
     },
   )
