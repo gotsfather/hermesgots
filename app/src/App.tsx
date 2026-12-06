@@ -1,13 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useTheme } from "next-themes"
-import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, Route, Routes, useParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
-import { botMainPath, routinesVisit } from "@/lib/bot-tabs"
+import { routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
-import { getActiveProfile, mainChatOf } from "@/lib/db"
+import { mainChatOf } from "@/lib/db"
 import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
 import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
@@ -103,17 +102,12 @@ function ThemeColor() {
   return null
 }
 
+/**
+ * The app's front door is Chats, in either layout: one home rather than a door per layout, so a bot's
+ * Main is reached from its row in the menu and a chat from the list (ADR 0213).
+ */
 export function Home() {
-  const layout = useChatLayout()
-  if (!layout) return null
-  if (layout === "chats") return <Navigate to={CHATS_PATH} replace />
-  return <BotHome />
-}
-
-function BotHome() {
-  const active = useLiveQuery(async () => (await getActiveProfile()) ?? null, [])
-  if (active === undefined) return null
-  return active ? <Navigate to={botMainPath(active.id)} replace /> : <ChatPage slot="route" />
+  return <Navigate to={CHATS_PATH} replace />
 }
 
 /**

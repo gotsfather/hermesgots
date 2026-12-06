@@ -1,9 +1,10 @@
 /**
  * A bot's entry, and where it lands: `/b/<bot>` is a doorway onto the bot's **Main** chat — one
- * permanent conversation per bot, published by the plugin as the record carrying `main` — so Home and
- * the sidebar's row land a reader in a conversation rather than on a list to choose from. The list
- * keeps an address of its own (`/b/<bot>/sidechats`), which is what a chat of the bot's leads back to,
- * and a bot this device holds no Main for yet draws that list where its address stands.
+ * permanent conversation per bot, published by the plugin as the record carrying `main` — so the
+ * sidebar's row lands a reader in a conversation rather than on a list to choose from (Home lands on
+ * the app's own Chat list in either layout, ADR 0213). The bot's list keeps an address of its own
+ * (`/b/<bot>/sidechats`), which is what a chat of the bot's leads back to, and a bot this device holds
+ * no Main for yet draws that list where its address stands.
  *
  * Main is not a chat like the others, so its bar is not either (G3, G13): the context ring stands down
  * in favour of the one control that opens the Side Chat List, badged when a side chat is unread and
@@ -146,13 +147,15 @@ test("the app opens on the Chat list, not in a bot's chat", async () => {
   })
 })
 
-test("Home lands on the bot's Main chat", async () => {
-  await seed([mainRow(), sideRow()])
-  globalThis.fetch = async () => json({})
-  await mount(app("/"), async () => {
-    await until(async () => path() === `/c/${MAIN}`, "the active bot's Main")
-    assert.equal(nav(), `REPLACE:/c/${MAIN}`, "and `/` is replaced by it rather than left behind")
-  })
+test("Home lands on the Chat list, in either layout", async () => {
+  for (const layout of ["chats", "v1"] as const) {
+    await seed([mainRow(), sideRow()], { layout })
+    globalThis.fetch = async () => json({})
+    await mount(app("/"), async () => {
+      await until(async () => path() === "/chat", `the Chat list with the ${layout} layout`)
+      assert.equal(nav(), "REPLACE:/chat", "and `/` is replaced by it rather than left behind")
+    })
+  }
 })
 
 test(
@@ -165,7 +168,7 @@ test(
       await until(async () => Boolean(row()), "the bot's row in the sidebar")
       await click(row())
       await until(async () => path() === `/c/${MAIN}`, "the bot's Main")
-      assert.equal(nav(), `REPLACE:/c/${MAIN}`, "the chat in the bot's place, as Home lands too")
+      assert.equal(nav(), `REPLACE:/c/${MAIN}`, "the chat in the bot's place the doorway opened")
     })
   }),
 )

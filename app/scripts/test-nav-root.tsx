@@ -8,13 +8,16 @@ import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { Home } from "@/App"
 import { ConversationList } from "@/components/conversation-list"
 import { db } from "@/lib/db"
 import { depth, menuPress, seedRoot, useNav } from "@/lib/nav"
 
 import {
   Nav,
+  Path,
   atDepth,
+  atWidth,
   botProfile,
   click,
   json,
@@ -22,6 +25,7 @@ import {
   nav,
   seedSettings,
   settle,
+  path,
   until,
 } from "./component-kit.tsx"
 
@@ -139,6 +143,31 @@ test("a press on the row already open is no move at all", async () => {
   } finally {
     history.restore()
   }
+})
+
+test("the app lands on Chats in either layout", async () => {
+  globalThis.fetch = (async () => json({})) as unknown as typeof fetch
+  for (const botChatV1 of [false, true])
+    await atWidth(1024, async () => {
+      await seedSettings({ botChatV1, activeProfileId: "bot-1" })
+      await db.profiles.clear()
+      await db.profiles.put(botProfile("bot-main", { id: "bot-1", name: "Mainly" }))
+      await db.conversations.clear()
+      await mount(
+        <MemoryRouter initialEntries={["/"]}>
+          <Routes>
+            <Route index element={<Home />} />
+            <Route path="/chat" element={<Path />} />
+          </Routes>
+        </MemoryRouter>,
+        async () => {
+          await until(
+            async () => path() === "/chat",
+            `the app's Chat list, with Bot Chat v1 ${botChatV1 ? "on" : "off"}`,
+          )
+        },
+      )
+    })()
 })
 
 test("an address opened cold gets Chats behind it", async () => {
