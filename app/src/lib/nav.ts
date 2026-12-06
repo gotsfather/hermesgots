@@ -1,5 +1,15 @@
 import { useCallback, type MouseEvent } from "react"
-import { useNavigate } from "react-router"
+import { useLocation, useNavigate } from "react-router"
+
+import { CHATS_PATH } from "@/lib/chat-layout"
+
+/**
+ * The app's one home, and the foot of its history: Chats, the app's list of every bot's chats and
+ * rooms (ADR 0182, ADR 0213). Every other screen is opened on top of it, so a press that has gone as
+ * far back as the app goes stands here — where the press opens the menu and arms the exit rather
+ * than finding nothing behind it.
+ */
+export const HOME_PATH = CHATS_PATH
 
 /**
  * Whether a press is the reader's own: the left button, with nothing held. A press meant for a new
@@ -14,58 +24,86 @@ export const plainPress = (event: MouseEvent<HTMLAnchorElement>) =>
   !event.altKey
 
 /**
- * The `onClick` for a link that opens a top-level screen: the plain press opens it as the app's only
- * entry, and a press meant for a new tab or window — a modifier held, or a button other than the
- * left — is left to the link the browser already has. Private to the sidebar's rows, since only a
- * place is opened this way: a row of a bot's list pushes its conversation over that list instead of
- * taking its entry (ADR 0154).
+ * The `onClick` for a link that opens a screen from the menu: the plain press opens it on top of
+ * Chats, and a press meant for a new tab or window — a modifier held, or a button other than the
+ * left — is left to the link the browser already has. Private to the menu's rows, since only a place
+ * is opened this way: a row of a bot's list pushes its conversation over that list instead of taking
+ * the list's entry (ADR 0154).
  */
-const opensAsRoot = (open: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
+const opensFromRoot = (open: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
   if (!plainPress(event)) return
   event.preventDefault()
   open()
 }
 
 /**
- * A row's own press where it also opens as the app's one entry: what the row does first, then
- * `opensAsRoot`. The sidebar's rows all do both, so the order lives here rather than in each of them.
+ * A row's own press where it also opens from the app's root: what the row does first, then
+ * `opensFromRoot`. The menu's rows all do both, so the order lives here rather than in each of them.
  */
-export const pressOpeningRoot =
+export const menuPress =
   (
-    root: (to: string) => void,
+    place: (to: string) => void,
     to: string,
     first?: (event: MouseEvent<HTMLAnchorElement>) => void,
   ) =>
   (event: MouseEvent<HTMLAnchorElement>) => {
     first?.(event)
-    opensAsRoot(() => root(to))(event)
+    opensFromRoot(() => place(to))(event)
   }
 
-/**
- * History mirrors the screen hierarchy: a top-level screen — Home, a bot's list, Code, Settings, a
- * conversation opened cold at its own address — is the first entry, and each entry after it is a child
- * of the one before. So back from a top-level screen leaves the app, and back from a deeper one
- * returns to its parent: a conversation picked from a bot's list steps back onto that list.
- */
+/** How many entries stand behind the one on screen, Chats being the first of them. */
 export const depth = () => (window.history.state as { idx?: number } | null)?.idx ?? 0
+
+/**
+ * Gives an address opened cold — a notification's chat, a share, a reload — the root behind it, so a
+ * press back reaches Chats before it can leave the app (ADR 0213). It runs before the router mounts
+ * and rewrites history rather than navigating: the entry the app was handed moves up one place and
+ * Chats takes the first, so the address on screen is drawn once and nothing flashes in its place.
+ *
+ * An address that is already the root, or one already standing on an entry of its own, is left
+ * alone.
+ */
+export function seedRoot() {
+  // Read before writing: `window.location` is the page's, so the first rewrite below would already
+  // have changed every part of it.
+  const here = {
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash,
+  }
+  if (here.pathname === HOME_PATH) return
+  const state = window.history.state as { idx?: number } | null
+  if ((state?.idx ?? 0) > 0) return
+  window.history.replaceState({ ...state, idx: 0 }, "", HOME_PATH)
+  window.history.pushState({ ...state, idx: 1 }, "", `${here.pathname}${here.search}${here.hash}`)
+}
 
 export function useNav() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
 
   /**
-   * Opens a top-level screen as the only entry, dropping whatever was opened before it. `state` rides
-   * the entry the screen takes, so a screen that names what it belongs to still can.
+   * Opens a screen from the menu: Chats is put back as the only entry behind it, and the screen is
+   * pushed over that. `state` rides the entry the screen takes, so a screen that names what it
+   * belongs to still can. A press on the row already on show is no move at all, since pushing it
+   * again would only give back a step that lands where the reader already stands.
    */
-  const root = useCallback(
+  const place = useCallback(
     (to: string, state?: Record<string, unknown>) => {
+      const target = to === "/" ? HOME_PATH : to
+      if (target === pathname) return
       const steps = depth()
-      if (!steps) return void navigate(to, { replace: true, state })
-      window.addEventListener("popstate", () => navigate(to, { replace: true, state }), {
-        once: true,
-      })
+      // Chats is the root itself, so a press that opens it steps back to the entry already holding
+      // it rather than pushing a second copy over the first.
+      if (target === HOME_PATH) {
+        if (steps) window.history.go(-steps)
+        return
+      }
+      if (!steps) return void navigate(target, { state })
+      window.addEventListener("popstate", () => navigate(target, { state }), { once: true })
       window.history.go(-steps)
     },
-    [navigate],
+    [navigate, pathname],
   )
 
   /**
@@ -83,9 +121,9 @@ export function useNav() {
 
   /**
    * The guard a screen gives the back button where the menu and a list both open it: whatever
-   * opened it stands behind it, so the press steps back to that; the menu opens it as the first
-   * entry, where nothing is behind it, so the press is left to the app — which leaves, as back does
-   * from any top-level screen.
+   * opened it stands behind it — at the least Chats — so the press steps back to that. Standing at
+   * Chats itself, nothing is behind it, so the press is left to the app, which opens the menu and
+   * arms the exit.
    */
   const back = useCallback(
     () => () => {
@@ -96,5 +134,5 @@ export function useNav() {
     [],
   )
 
-  return { root, up, back }
+  return { place, up, back }
 }

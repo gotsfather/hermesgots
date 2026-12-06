@@ -27,7 +27,7 @@ import { chatOwner } from "@/lib/chat-owner"
 import { serverConfig } from "@/lib/connection"
 import { usePluginFeatureOn } from "@/lib/features"
 import { useChatLead } from "@/lib/chat-lead"
-import { useNav } from "@/lib/nav"
+import { HOME_PATH, useNav } from "@/lib/nav"
 import { useBotChatsPane, useChatsPane } from "@/lib/pane"
 import { AttachmentError } from "@/lib/send-turn"
 import { tell } from "@/lib/tell"
@@ -68,7 +68,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   // of ours can reach still draws, read-only (ADR 0115).
   const answerer = useMemo(() => (chat ? chatOwner(chat, seated).bot : undefined), [chat, seated])
   const { live, rows, send, approve, answer, stop } = useRoom(chat, answerer)
-  const { root } = useNav()
+  const { place } = useNav()
   const location = useLocation()
   const navigate = useNavigate()
   // The bot's list this room is a row of: the one the row was opened from, as its link says in the
@@ -92,8 +92,8 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   const held = useRef(false)
   useEffect(() => {
     if (chat?.room) held.current = true
-    else if (held.current) root("/")
-  }, [chat, root])
+    else if (held.current) place(HOME_PATH)
+  }, [chat, place])
   const connection = useMemo(() => serverConfig(answerer), [answerer])
   // A refused send goes back into the field, the way a chat's does: what the Host would not take is
   // the user's words. A file the Host won't take is marked on its own tile and said in a toast by

@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 
 import { DEFAULT_SETTINGS, getSettings, listEnabledProfiles, setActiveProfile } from "@/lib/db"
 import { botShortcut } from "@/lib/keys"
-import { useNav } from "@/lib/nav"
+import { HOME_PATH, useNav } from "@/lib/nav"
 
 /**
  * The keys the shell answers wherever the reader is: Alt+1 to Alt+9 start a new chat with the bot in
@@ -12,7 +12,7 @@ import { useNav } from "@/lib/nav"
  * bot switcher is tried.
  */
 export function KeyboardShortcuts() {
-  const { root } = useNav()
+  const { place } = useNav()
   const on = useLiveQuery(
     async () => (await getSettings()).navShortcuts ?? DEFAULT_SETTINGS.navShortcuts,
     [],
@@ -27,10 +27,10 @@ export function KeyboardShortcuts() {
       const bot = (await listEnabledProfiles())[index]
       if (!bot) return
       await setActiveProfile(bot.id)
-      root("/")
+      place(HOME_PATH)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [on, root])
+  }, [on, place])
   return null
 }

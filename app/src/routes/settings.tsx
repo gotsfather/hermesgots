@@ -183,7 +183,7 @@ const MenuContext = createContext<{ active?: string; replace: boolean }>({ repla
 export function SettingsPage() {
   const { section, botId, tab, sub, leaf } = useParams()
   const large = useLarge()
-  const { up, back, root } = useNav()
+  const { up, back, place } = useNav()
   const { account } = useSyncState()
   const profiles = useLiveQuery(listProfiles, [])
   // The bots live on the menu itself now, so /settings/bots without a bot is the menu.
@@ -249,7 +249,7 @@ export function SettingsPage() {
         <BotListScreen
           profile={bot}
           label={labelOf(labels, bot)}
-          onDeleted={() => root("/settings")}
+          onDeleted={() => place("/settings")}
         />
       )
     }
@@ -266,7 +266,7 @@ export function SettingsPage() {
           className="w-90 flex-none border-r min-[1200px]:w-103"
           leading={<BackButton label="Back" onClick={() => up("/settings")} />}
         >
-          <BotSettingsList profile={bot} replace onDeleted={() => root("/settings")} />
+          <BotSettingsList profile={bot} replace onDeleted={() => place("/settings")} />
         </Screen>
         <Screen
           key={botTab ?? "bot"}

@@ -555,7 +555,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   )
   const ready = Boolean(chat && bot && chat.id === id)
   const { state: address } = useLocation()
-  const { root, up } = useNav()
+  const { place, up } = useNav()
   // A session is a place in a project: it sits under Code, unless it is drawn beside Code's list,
   // and a session nothing was sent in isn't kept.
   const session = chat?.projectId ? chat : undefined
@@ -642,10 +642,10 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
         session ? (
           <SessionMenu chat={session} profile={bot} onDeleted={() => up("/code")} />
         ) : (
-          <ChatMenu chat={chat} onDeleted={() => root("/")} onArchived={lead.stepBack} />
+          <ChatMenu chat={chat} onDeleted={() => place("/")} onArchived={lead.stepBack} />
         )
       ) : undefined,
-    [chat, bot, editable, session, up, root, lead.stepBack],
+    [chat, bot, editable, session, up, place, lead.stepBack],
   )
   // The bar's one line (ADR 0196, G3, G4): away; else the words the thread's own row is showing;
   // else what the screen says when nothing is live — the bot's presence, or a session's repositories,
@@ -752,7 +752,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   // screen can turn from one chat to the next and nothing said about the first is about the second.
   const refusal = useRefusal(id)
   const navigate = useNavigate()
-  const { root, up } = useNav()
+  const { place, up } = useNav()
   // Settings answer "no row" on a device that never wrote one, so an absent answer is `null` here
   // rather than the `undefined` a query that has not run hands back.
   const settings = useLiveQuery(async () => (await db.settings.get("settings")) ?? null, [])
@@ -1270,10 +1270,10 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
             <SessionMenu chat={session} profile={profile} onDeleted={() => up("/code")} />
           )
         ) : (
-          <ChatMenu chat={conversation} onDeleted={() => root("/")} onArchived={lead.stepBack} />
+          <ChatMenu chat={conversation} onDeleted={() => place("/")} onArchived={lead.stepBack} />
         )
       ) : undefined,
-    [conversation, editable, session, profile, up, root, lead.stepBack],
+    [conversation, editable, session, profile, up, place, lead.stepBack],
   )
 
   // The bar's one line (ADR 0196, G3, G4): the thread's own word while a reply is live, else what the

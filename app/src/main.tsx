@@ -9,6 +9,7 @@ import { CrashBoundary } from "@/components/crash-screen"
 import { Toaster } from "@/components/ui/sonner"
 import { recoverInterruptedMessages } from "@/lib/chat"
 import { handBackNativeSignIn, handleBackButton } from "@/lib/native"
+import { seedRoot } from "@/lib/nav"
 import { startMcpHandoff } from "@/lib/native-mcp"
 import { startLive } from "@/lib/live"
 import { startNetLog } from "@/lib/net-recorder"
@@ -24,6 +25,10 @@ import "@/index.css"
 
 void startSentry()
 markNativeScrollbars()
+// The app may be opened straight onto a chat — a notification's, a share's, a reload of its address —
+// and a press back from there should reach Chats before it can leave, so the root is put behind the
+// address before the router reads it (ADR 0213).
+seedRoot()
 
 if (!handBackNativeSignIn()) {
   handleBackButton()

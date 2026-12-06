@@ -53,7 +53,7 @@ export function useChatLead({
   // bot's chats, and a bot's own list is no screen of that layout — so exactly one of the two answers.
   const chats = useChatsPane()
   const layout = useChatLayout()
-  const { up, root } = useNav()
+  const { up, place } = useNav()
   const named = useBotLabel(bot)
   // Main is no rung of a list: it is the bot's entry, so the control leads back like any other chat's
   // only where the screen is not a Main (`drawsMain`) — and it is a Main under Bot Chat v1 alone.
@@ -83,8 +83,8 @@ export function useChatLead({
    */
   const stepBack = useCallback(() => {
     if (list) up(list)
-    else root("/")
-  }, [list, up, root])
+    else place("/")
+  }, [list, up, place])
   // `useNav` hands back a fresh move whenever the address does, while the guard must not re-register
   // with it: the guard reads the move it was made with.
   const step = useRef(ontoList)

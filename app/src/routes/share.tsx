@@ -97,7 +97,7 @@ function SharedFiles({
  */
 export function SharePage() {
   const navigate = useNavigate()
-  const { root, up } = useNav()
+  const { place, up } = useNav()
   const [params] = useSearchParams()
   const webId = params.get("id")
   const share = useIncomingShare()
@@ -124,8 +124,8 @@ export function SharePage() {
   const failed = useRef<Minted | undefined>(undefined)
   const missing = !share && !opening && !webId
   useEffect(() => {
-    if (missing && !leaving.current) root("/")
-  }, [missing, root])
+    if (missing && !leaving.current) place("/")
+  }, [missing, place])
 
   const close = () => {
     leaving.current = true
@@ -251,7 +251,7 @@ export function SharePage() {
     void setActiveProfile(bot)
     leaving.current = true
     clearShare()
-    root(`/c/${id}`)
+    place(`/c/${id}`)
   }
 
   const couldNot = (error: unknown) => {

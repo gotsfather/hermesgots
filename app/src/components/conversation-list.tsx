@@ -35,7 +35,7 @@ import { db } from "@/lib/db"
 import { formatRelative } from "@/lib/format"
 import { useMeetingsEnabled, useMeetingsUnread } from "@/lib/meetings"
 import { MODE_MS } from "@/lib/motion"
-import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
+import { menuPress, plainPress, useNav } from "@/lib/nav"
 import { useResearchUnread } from "@/lib/research"
 import { ROUTINE_FAILING, useRoutineDot } from "@/lib/routine-dot"
 import {
@@ -73,15 +73,15 @@ const railClass = ({ isActive }: { isActive: boolean }) =>
 type PinRow = SidebarPinRow<Canvas>
 
 /**
- * A sidebar destination: top-level, so it opens as the only entry and back leaves the app.
+ * A sidebar destination: opened from the menu, so it is pushed on top of Chats and back returns there.
  */
-function RootLink({
+function MenuRow({
   to,
   onClick,
   ...props
 }: NavLinkProps & { to: string } & Record<`data-${string}`, string | undefined>) {
-  const { root } = useNav()
-  return <NavLink to={to} replace onClick={pressOpeningRoot(root, to, onClick)} {...props} />
+  const { place } = useNav()
+  return <NavLink to={to} onClick={menuPress(place, to, onClick)} {...props} />
 }
 
 const REASON_ICONS: Record<WaitingReason["kind"], typeof ListChecksIcon> = {
@@ -123,7 +123,7 @@ function SidebarRow({
   if (row.kind === "pin")
     return <CanvasRow row={row} collapsed={collapsed} onNavigate={onNavigate} />
   return (
-    <RootLink
+    <MenuRow
       to={row.address}
       end={row.end}
       onClick={onNavigate}
@@ -135,7 +135,7 @@ function SidebarRow({
       className={collapsed ? railClass : rowClass}
     >
       <SidebarRowBody row={row} collapsed={collapsed} news={news} />
-    </RootLink>
+    </MenuRow>
   )
 }
 
@@ -152,13 +152,12 @@ function CanvasRow({
   collapsed: boolean
   onNavigate?: () => void
 }) {
-  const { root } = useNav()
+  const { place } = useNav()
   const opened = useCanvasOpened(row.pin.id)
   return (
     <Link
       to={row.address}
-      replace
-      onClick={pressOpeningRoot(root, row.address, (event) => {
+      onClick={menuPress(place, row.address, (event) => {
         onNavigate?.()
         // A row's press is a way onto the canvas like any other and no open, so the mark the flow
         // wrote goes with it (ADR 0151) — a press meant for a new tab leaves this tab as it was.
@@ -232,7 +231,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
                   picture against its top edge (ADR 0153, amended 2026-11-14). */}
               {/* A rail shows no line, so the news the dot carries rides the row's own name, as the
                   feature rows' does (`newsName`): a label overrides the words inside a link. */}
-              <RootLink
+              <MenuRow
                 to={botMainPath(bot.id)}
                 onClick={onNavigate}
                 aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
@@ -280,7 +279,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
                     </span>
                   </span>
                 )}
-              </RootLink>
+              </MenuRow>
             </li>
           )
         })}
@@ -326,7 +325,7 @@ function Waiting({
             const Icon = REASON_ICONS[reason.kind]
             return (
               <li key={sessionId}>
-                <RootLink
+                <MenuRow
                   to={`/c/${sessionId}`}
                   onClick={onNavigate}
                   aria-label={collapsed ? title : undefined}
@@ -350,7 +349,7 @@ function Waiting({
                       </span>
                     </span>
                   )}
-                </RootLink>
+                </MenuRow>
               </li>
             )
           })}
@@ -366,7 +365,7 @@ function ProfileButton({ onNavigate }: { onNavigate?: () => void }) {
   const picture = account.status === "signed-in" ? account.user.pictureUrl : undefined
 
   return (
-    <RootLink
+    <MenuRow
       to="/settings"
       onClick={onNavigate}
       aria-label="Settings"
@@ -382,7 +381,7 @@ function ProfileButton({ onNavigate }: { onNavigate?: () => void }) {
       ) : (
         <UserIcon className="size-5" />
       )}
-    </RootLink>
+    </MenuRow>
   )
 }
 

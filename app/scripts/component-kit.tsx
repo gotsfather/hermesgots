@@ -984,13 +984,18 @@ export const nav = () => find("[data-nav]")?.textContent ?? ""
  */
 export function atDepth(steps: number) {
   const real = window.history.back.bind(window.history)
+  const realGo = window.history.go.bind(window.history)
   const backs: number[] = []
   window.history.replaceState({ idx: steps, key: "test" }, "")
-  window.history.back = () => void backs.push(steps)
+  // `back` and the `go(-n)` a menu press steps a whole stack with both land here, counted in entries
+  // stepped back, so a test reads how far the app went, not only which call it made.
+  window.history.back = () => void backs.push(1)
+  window.history.go = (delta = 0) => void backs.push(-delta)
   return {
     backs,
     restore() {
       window.history.back = real
+      window.history.go = realGo
       window.history.replaceState(null, "")
     },
   }
