@@ -69,8 +69,9 @@ export function BotCard({
   const ref = useRef<HTMLButtonElement & HTMLAnchorElement>(null)
   // A card among a set of them (a strip New project picks from) is a radio: one of N says which is
   // chosen with `aria-checked`, where a lone toggle says it with `aria-pressed`. An element may not
-  // say both, so the caller's role decides the one attribute it answers.
+  // say either on a link: a door is not a state.
   const oneOfMany = props.role === "radio"
+  const toggles = !to && !oneOfMany && !icon
 
   // Keep the selected bot visible in a scrolled strip.
   useEffect(() => {
@@ -84,7 +85,7 @@ export function BotCard({
     props: {
       // A button's own type, and nothing an anchor would not wear.
       ...(to ? {} : { type: "button" as const }),
-      "aria-pressed": oneOfMany || icon ? undefined : selected,
+      "aria-pressed": toggles ? selected : undefined,
       "aria-checked": oneOfMany ? selected : undefined,
       "aria-label": news ? newsName(name) : undefined,
       className: cn(

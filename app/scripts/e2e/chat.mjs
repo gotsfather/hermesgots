@@ -1,8 +1,9 @@
 // The app's one Chat list (ADR 0182): every enabled bot's chats and rooms as one flat band at
 // `/chat` — the pins on top, the rest by when each chat last moved — each row wearing its bot's face,
-// a routine's run among the rows, and no bot's Main anywhere. At the split width the list keeps the
-// lane and the item lane asks for a chat until a row is opened; on a phone the list is the screen and
-// a row opens one step above it.
+// a routine's run among the rows, and no bot's Main anywhere. Over the rows stands a strip of every bot,
+// each tile a door into its Main, and the chats under it wear the Threads heading (ADR 0205). At the
+// split width the list keeps the lane and the item lane asks for a chat until a row is opened; on a
+// phone the list is the screen and a row opens one step above it.
 //
 // Two bots are seeded, because the claim is that one list holds every bot's chats at once: a row of
 // each bot's must be in the one list, and each must wear its own bot's face. What only a browser can
@@ -128,6 +129,29 @@ await flow("chat", async ({ page, until, shot }) => {
   const twinFace = await faceOf("e2e-chat-twin-chat")
   assert.equal(twinFace, "Second bot", `the second bot's row says its label (${twinFace})`)
   assert.ok(firstFace && firstFace !== twinFace, `and the first bot's its own (${firstFace})`)
+
+  // The bots stand over the list as doors (ADR 0205): one tile a bot, A–Z by the label this device
+  // says for it, each a link to that bot's own address — above the heading that names the chats under
+  // them. Only a browser can say the strip sits over the rows rather than beside them.
+  const TILE = `${LANE} [aria-label="Bots"] a[href^="/b/"]`
+  const tiles = await page.locator(TILE).allInnerTexts()
+  assert.ok(tiles.length >= 2, `every bot has a tile over the list (${tiles.length})`)
+  assert.deepEqual(
+    tiles,
+    [...tiles].sort((a, b) => a.localeCompare(b)),
+    "the tiles stand A–Z by the names they say",
+  )
+  assert.ok(
+    await page.evaluate(() => {
+      const strip = document.querySelector('[aria-label="Bots"]')
+      const heading = document.querySelector('section[aria-label="Threads"] h2')
+      return (
+        Boolean(strip && heading) &&
+        (strip.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      )
+    }),
+    "and stand above the Threads heading",
+  )
   await shot("split")
 
   // The same screen in the dark mode, since the list's faces, its pills and its row lines are the
