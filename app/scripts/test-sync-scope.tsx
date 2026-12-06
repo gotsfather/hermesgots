@@ -103,6 +103,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
   if (url.pathname === "/.netlify/functions/registry") return json({ bots: registry })
 
+  // The account a sign-in belongs to: here this identity's own (`netlify/lib/accounts.ts`).
+  if (url.pathname === "/.netlify/functions/account") return json({ owner: USER })
+
   if (url.pathname === "/.netlify/functions/sync") {
     const doc = url.searchParams.get("doc") ?? ""
     netlify.calls.push(`${method} ${doc}`)

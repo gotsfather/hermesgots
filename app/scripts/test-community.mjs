@@ -23,16 +23,23 @@ function setup() {
   return { store, registry }
 }
 
-async function call(env, caller, method, route, body, github = async () => "octocat") {
+async function call(env, caller, method, route, body, github = async () => "octocat", githubHas = async () => false) {
   const req = new Request(`https://x.test/api?route=${route}`, {
     method,
     body: body ? JSON.stringify(body) : undefined,
   })
-  const res = await handleCommunity(req, { ...env, caller, github, now: NOW })
+  const res = await handleCommunity(req, { ...env, caller, github, githubHas, now: NOW })
   return { status: res.status, body: await res.json() }
 }
 
 const user = { kind: "user", userId: "u1", pictureUrl: "https://avatars.githubusercontent.com/u/583231?v=4" }
+/** A Google sign-in: a picture from Google, which names no account the board may show. */
+const google = {
+  kind: "user",
+  userId: "g2",
+  provider: "google",
+  pictureUrl: "https://lh3.googleusercontent.com/a/abc",
+}
 
 async function hostToken(env) {
   const token = "mh_abc"
@@ -76,7 +83,12 @@ test("join derives the username, report needs a join, leave erases everything", 
   )
 
   const joined = await call(env, user, "POST", "join")
-  assert.deepEqual(joined.body, { joined: true, login: "octocat", totals: { today: 0, week: 0, month: 0 } })
+  assert.deepEqual(joined.body, {
+    joined: true,
+    login: "octocat",
+    via: "github",
+    totals: { today: 0, week: 0, month: 0 },
+  })
   assert.equal((await call(env, host, "GET", "community")).body.enabled, true)
 
   const report = await call(env, host, "POST", "report", {
@@ -108,6 +120,130 @@ test("join derives the username, report needs a join, leave erases everything", 
   assert.equal(env.store.data.has("users/octocat"), false)
   assert.equal([...env.registry.data.keys()].filter((k) => k.startsWith("community/")).length, 0)
   assert.equal((await call(env, null, "GET", "board")).body.periods.week.tokens.length, 0)
+})
+
+test("a Google sign-in joins under a minted name, and can take a free one", async () => {
+  const env = setup()
+  const joined = await call(env, google, "POST", "join")
+  assert.equal(joined.status, 200)
+  assert.equal(joined.body.joined, true)
+  assert.equal(joined.body.via, "google")
+  assert.match(joined.body.login, /^gots-[0-9a-z]{6}$/)
+  const minted = joined.body.login
+
+  // The name is the account's on the next read, and the private record says who named it.
+  assert.deepEqual(await call(env, google, "GET", "me").then((one) => one.body.login), minted)
+  assert.equal(env.registry.data.get("users/g2/community").via, "google")
+
+  const renamed = await call(env, google, "POST", "name", { login: "Tj" })
+  assert.equal(renamed.status, 200)
+  assert.deepEqual(renamed.body.login, "tj")
+  assert.equal(renamed.body.via, "google")
+  // The name moves with the account: the old keys are gone and the new one is the board's.
+  assert.equal(env.registry.data.get("users/g2/community").login, "tj")
+  assert.equal(env.registry.data.has(`community/owners/${minted}`), false)
+  assert.deepEqual(env.registry.data.get("community/owners/tj"), { userId: "g2" })
+})
+
+test("a minted name lost to another account is drawn again", async () => {
+  const env = setup()
+  // Someone else wins the name between the mint's read that found it free and the write that claims
+  // it. The account joining never asked for that name, so it is drawn again rather than refused.
+  const write = env.registry.setJSON.bind(env.registry)
+  let lost = false
+  env.registry.setJSON = async (key, value, options) => {
+    if (!lost && key.startsWith("community/owners/gots-") && options?.onlyIfNew) {
+      lost = true
+      await write(key, { userId: "someone-else" })
+      return { modified: false }
+    }
+    return write(key, value, options)
+  }
+  const joined = await call(env, google, "POST", "join")
+  assert.equal(joined.status, 200)
+  assert.equal(joined.body.via, "google")
+  assert.match(joined.body.login, /^gots-[0-9a-z]{6}$/)
+  // The name the join settled on is this account's, and the one it lost stayed the other's.
+  assert.deepEqual(env.registry.data.get(`community/owners/${joined.body.login}`), { userId: "g2" })
+})
+
+test("a rename that loses the name to another account is refused", async () => {
+  const env = setup()
+  await call(env, google, "POST", "join")
+  // Another account takes the name between this one's read of it and its write: the write is
+  // create-only, so exactly one of the two lands.
+  const write = env.registry.setJSON.bind(env.registry)
+  env.registry.setJSON = async (key, value, options) => {
+    if (key === "community/owners/tj" && options?.onlyIfNew) {
+      await write(key, { userId: "someone-else" })
+      return { modified: false }
+    }
+    return write(key, value, options)
+  }
+  const raced = await call(env, google, "POST", "name", { login: "tj" })
+  assert.equal(raced.status, 409)
+  assert.deepEqual(env.registry.data.get("community/owners/tj"), { userId: "someone-else" })
+  // The account keeps the name it had rather than losing one to a write that didn't land.
+  assert.match(env.registry.data.get("users/g2/community").login, /^gots-[0-9a-z]{6}$/)
+})
+
+test("a name a GitHub account holds is not a minted account's to take", async () => {
+  const env = setup()
+  await call(env, google, "POST", "join")
+  const held = await call(
+    env,
+    google,
+    "POST",
+    "name",
+    { login: "octocat" },
+    undefined,
+    async (login) => login === "octocat",
+  )
+  assert.equal(held.status, 409)
+  assert.deepEqual(held.body, { error: "That name belongs to a GitHub account." })
+
+  // GitHub unable to answer is a refusal, not a name taken unverified.
+  const down = await call(
+    env,
+    google,
+    "POST",
+    "name",
+    { login: "someoneelse" },
+    undefined,
+    async () => {
+      throw new Error("GitHub answered 500")
+    },
+  )
+  assert.equal(down.status, 502)
+})
+
+test("a GitHub account's name is its own, and a stranger renames nothing", async () => {
+  const env = setup()
+  await call(env, user, "POST", "join")
+  const changed = await call(env, user, "POST", "name", { login: "someoneelse" })
+  assert.equal(changed.status, 409)
+
+  const stranger = { kind: "user", userId: "g9", provider: "google" }
+  assert.equal((await call(env, stranger, "POST", "name", { login: "tj" })).status, 403)
+})
+
+test("a minted name reaches the board with the provider that named it", async () => {
+  const env = setup()
+  env.store.data.set("users/gots-abc123", {
+    login: "gots-abc123",
+    via: "google",
+    days: { "2026-10-15": { "claude-opus-5-5": { chat: counts(10) } } },
+    updatedAt: NOW,
+  })
+  const board = await call(env, null, "GET", "board")
+  assert.equal(board.body.version, 5)
+  assert.deepEqual(board.body.periods.today.tokens[0], {
+    login: "gots-abc123",
+    via: "google",
+    total: 20,
+    models: { "claude-opus-5-5": 20 },
+    others: 0,
+  })
 })
 
 test("a stored report row inside the half minute is the whole gap", async () => {
@@ -176,7 +312,7 @@ test("rows are split by the top five models and the rest", () => {
   assert.deepEqual(tokens[0].models, { a: 120, b: 100, c: 80, d: 60, e: 40 })
   assert.equal(tokens[0].others, 30)
   assert.equal(tokens[0].total, 430)
-  assert.equal(board.version, 4)
+  assert.equal(board.version, 5)
 })
 
 test("Theseus and Goal count as Auto", () => {
@@ -200,7 +336,7 @@ test("a cached board of an older shape is built again", async () => {
   const env = setup()
   env.store.data.set("board", { updatedAt: NOW, periods: {} })
   const board = await call(env, null, "GET", "board")
-  assert.equal(board.body.version, 4)
+  assert.equal(board.body.version, 5)
   assert.ok(Array.isArray(board.body.periods.today.topModels))
 })
 

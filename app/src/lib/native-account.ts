@@ -2,14 +2,20 @@ import { Browser } from "@capacitor/browser"
 import { CapacitorHttp } from "@capacitor/core"
 import type { User } from "@netlify/identity"
 
-import type { Account } from "@/lib/account"
-import { storedUser, tradeOutcome, type Tokens } from "@/lib/identity-session"
+import type { Account, Provider } from "@/lib/account"
+import {
+  rememberedAccount,
+  rememberAccount,
+  storedUser,
+  tradeOutcome,
+  type Tokens,
+} from "@/lib/identity-session"
 import { onAppLink, SITE_URL } from "@/lib/native"
 
 /**
  * Identity for the Android app. `@netlify/identity` only talks to the page's own origin, which is
  * `https://localhost` here, so this calls the deploy's Identity API directly. Requests go through
- * native HTTP so CORS doesn't apply. GitHub sign-in runs in a Custom Tab on
+ * native HTTP so CORS doesn't apply. GitHub's and Google's sign-ins run in a Custom Tab on
  * `public/auth/native.html`, which hands the tokens back through `gots://auth`.
  *
  * Identity revokes a refresh token as it spends it, and more than one call site can reach a refresh
@@ -19,6 +25,10 @@ import { onAppLink, SITE_URL } from "@/lib/native"
 
 const IDENTITY = `${SITE_URL}/.netlify/identity`
 const STORAGE_KEY = "gots-identity"
+const PROVIDERS: readonly Provider[] = ["github", "google"]
+
+/** The providers this deploy has enabled, so a change announced later still knows what to offer. */
+let providers: Provider[] = []
 
 const listeners = new Set<(account: Account) => void>()
 let listening = false
@@ -121,7 +131,7 @@ async function exchange(tokens: Tokens): Promise<Tokens | null> {
   if (outcome === "swapped") return stored
   if (outcome === "retry") throw new Error(`Sign-in refresh failed (${response.status})`)
   writeTokens(null)
-  notify({ status: "signed-out" })
+  notify({ status: "signed-out", providers })
   return null
 }
 
@@ -174,6 +184,50 @@ function notify(account: Account) {
 }
 
 /**
+ * The account id every sealed document is keyed by: for someone who has signed in with more than
+ * one provider, the id of the account that holds their documents rather than this identity's own
+ * (`netlify/lib/accounts.ts`). It is asked on every load, since which identity holds an address can
+ * settle on another, and the id this device last resolved is only the fallback for a function that
+ * can't be asked.
+ */
+async function accountIdOf(user: User): Promise<string | null> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const token = await accessToken()
+      const response = await http("GET", `${SITE_URL}/.netlify/functions/account?route=owner`, {
+        token: token ?? undefined,
+      })
+      const owner = (response.data as { owner?: unknown } | null)?.owner
+      if (response.status === 200 && typeof owner === "string" && owner) {
+        rememberAccount(user.id, owner)
+        return owner
+      }
+      // Signed out: asking again would say the same.
+      if (response.status === 401) return null
+    } catch {
+      // A function that couldn't be asked is no verdict about the account.
+    }
+    if (attempt === 2) {
+      // Nothing answered: the id this device last resolved is what it stands on. The address can
+      // settle on another identity (ADR 0207), so the remembered id is a fallback, never a
+      // substitute for asking.
+      return rememberedAccount(user.id)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
+  }
+}
+
+/** The account a sign-in is for, announced to every listener. */
+async function announce(user: User | null) {
+  const accountId = user ? await accountIdOf(user) : null
+  notify(
+    user && accountId
+      ? { status: "signed-in", user, accountId }
+      : { status: "signed-out", providers },
+  )
+}
+
+/**
  * Takes a `gots://auth` return: the tokens the sign-in handed back, and the account they are for.
  * Answers whether the link was this handler's, so no other module acts on it.
  */
@@ -183,9 +237,7 @@ function onAppUrl(url: string): boolean {
   void Browser.close().catch(() => {})
   if (tokens) {
     writeTokens(tokens)
-    void identityUser().then((user) => {
-      notify(user ? { status: "signed-in", user } : { status: "signed-out" })
-    })
+    void identityUser().then(announce)
   }
   return true
 }
@@ -202,12 +254,16 @@ export async function loadNativeAccount(): Promise<Account> {
   try {
     const settings = await http("GET", `${IDENTITY}/settings`)
     const external = (settings.data as { external?: Record<string, boolean> } | null)?.external
-    if (settings.status !== 200 || !external?.github) return { status: "unavailable" }
+    if (settings.status !== 200) return { status: "unavailable" }
+    providers = PROVIDERS.filter((provider) => external?.[provider])
   } catch {
     return { status: "unavailable" }
   }
+  if (!providers.length) return { status: "unavailable" }
   const user = await identityUser()
-  return user ? { status: "signed-in", user } : { status: "signed-out" }
+  if (!user) return { status: "signed-out", providers }
+  const accountId = await accountIdOf(user)
+  return accountId ? { status: "signed-in", user, accountId } : { status: "signed-out", providers }
 }
 
 export function watchNativeAccount(callback: (account: Account) => void) {
@@ -218,14 +274,15 @@ export function watchNativeAccount(callback: (account: Account) => void) {
   }
 }
 
-export function nativeSignIn() {
-  void Browser.open({ url: `${SITE_URL}/auth/native.html` })
+/** Opens the deploy's sign-in page for one provider in a Custom Tab, which returns `gots://auth`. */
+export function nativeSignIn(provider: Provider) {
+  void Browser.open({ url: `${SITE_URL}/auth/native.html?provider=${provider}` })
 }
 
 export async function nativeSignOut() {
   const tokens = readTokens()
   writeTokens(null)
-  notify({ status: "signed-out" })
+  notify({ status: "signed-out", providers })
   if (tokens) await http("POST", `${IDENTITY}/logout`, { token: tokens.access }).catch(() => {})
 }
 
