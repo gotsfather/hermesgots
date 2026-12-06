@@ -1,5 +1,5 @@
 import { connectionKey } from "@/lib/connection"
-import type { Conversation, Profile } from "@/lib/db"
+import type { Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
   HermesError,
@@ -105,42 +105,6 @@ export function readJobs(profile: Profile): Promise<CronJob[]> {
   return read
 }
 
-/** The id prefix a routine's row carries, as the plugin derives it: `routine-<job>-<session>`. */
-export const ROUTINE_ROW_PREFIX = "routine-"
-
-/**
- * How long after a run ends its delivery may still be published: a row written while the chat was in
- * a turn is queued and lands when the lease clears, so it can trail the run's own end a little.
- */
-const RUN_ROW_GRACE = 5 * 60_000
-
-/**
- * The row a run published, where this device holds it: a routine's row is keyed by the job and
- * the session the run wrote — a session Hermes's ledger never names — and stamped with the delivery's
- * own time, which is the run's end. So the row of a run is that job's routine row written while the
- * run was finishing: no other job's can be, and a job that runs twice makes two rows at two times.
- *
- * `undefined` for a run nothing delivered, or whose row this device doesn't hold — a silent run, a
- * delivery this bot never saw, a row the reader deleted — which is the page's to say rather than the
- * run's to open.
- */
-export function runRowOf(
-  rows: readonly Pick<Conversation, "id" | "createdAt">[],
-  jobId: string,
-  run: Pick<CronRun, "startedAt" | "finishedAt">,
-): string | undefined {
-  const prefix = `${ROUTINE_ROW_PREFIX}${jobId}-`
-  const end = run.finishedAt ?? run.startedAt
-  let found: { id: string; away: number } | undefined
-  for (const row of rows) {
-    if (!row.id.startsWith(prefix)) continue
-    if (row.createdAt < run.startedAt || row.createdAt > end + RUN_ROW_GRACE) continue
-    const away = Math.abs(row.createdAt - end)
-    if (!found || away < found.away) found = { id: row.id, away }
-  }
-  return found?.id
-}
-
 /** A routine that isn't running now: its host holds it disabled, or its state says it is paused. */
 export const isPaused = (job: CronJob) => !job.enabled || job.state === "paused"
 
@@ -150,23 +114,6 @@ export const isPaused = (job: CronJob) => !job.enabled || job.state === "paused"
  */
 export const isFailing = (job: CronJob) =>
   job.failureStreak > 0 || job.lastStatus === "error" || job.lastStatus === "delivery_failed"
-
-/** What a bot's heading wears for its whole set: the word, and the tone it is drawn in. */
-export interface RoutineMark {
-  word: "Failing" | "Paused"
-  tone: RoutineTone
-}
-
-/**
- * What a bot's whole set says about it, for its heading's mark: Failing where any job is failing,
- * else Paused where any job is paused, else nothing. It reads the bot's whole set rather than the
- * pill's, so a heading counts what the pill leaves and still names what the bot is.
- */
-export function routineMark(jobs: readonly CronJob[]): RoutineMark | undefined {
-  if (jobs.some(isFailing)) return { word: "Failing", tone: "destructive" }
-  if (jobs.some(isPaused)) return { word: "Paused", tone: "secondary" }
-  return undefined
-}
 
 /** The four states a screen narrows routines by, in the order their pills stand. */
 export type RoutineFilter = "all" | "healthy" | "paused" | "failing"

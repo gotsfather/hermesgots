@@ -144,7 +144,7 @@ const WORDS: Record<PushKind, string> = {
   research_scope: "The scope is ready for your approval",
   research_done: "Your research is ready",
   research_failed: "The mission stopped with an error",
-  routine_message: "A bot has a message",
+  routine_message: "A routine ran",
   meeting_done: "Your meeting notes are ready",
   meeting_failed: "Meeting notes failed",
   room_input: "A room is waiting on you",
@@ -154,7 +154,7 @@ const WORDS: Record<PushKind, string> = {
 // When the plugin is older or couldn't find a name.
 const UNTITLED: Partial<Record<PushKind, string>> = {
   routine_failed: "A routine",
-  routine_message: "A bot",
+  routine_message: "A routine",
   clone_failed: "A project",
   research_brief: "A research mission",
   research_scope: "A research mission",

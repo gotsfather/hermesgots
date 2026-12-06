@@ -54,7 +54,7 @@ export const FLOWS = {
   chat: {
     script: "e2e/chat.mjs",
     about:
-      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a routine's run among them and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, and on a phone the list is the screen and a row opens one step above it",
+      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a record an older plugin published for a run left out and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, New chat and New room keeping that lane and standing in the item lane with no way back to a list on screen, and on a phone the list is the screen and a row opens one step above it",
   },
   "chat-message": {
     script: "e2e/chat-message.mjs",
@@ -81,10 +81,15 @@ export const FLOWS = {
     about:
       "The Chat list's foot: its button opens New chat and New room as pills standing entirely above it, one line each and right-aligned to it, its face turning from a plus to a cross; and its search circle becomes a field the button's own height in the same row, the muted X in the button's slot closing it, with the bar's height unmoved by either — at 390 and 1024px",
   },
-  "routine-message": {
-    script: "e2e/routine-message.mjs",
+  "routine-run": {
+    script: "e2e/routine-run.mjs",
     about:
-      "A routine's delivery is a row of the bot's chat list, wearing the routine's icon and the delivery's first line, and opening it draws the run's own transcript read-only with no composer and the sentence saying why — at 390 and 1024px in both themes",
+      "A routine's run is nowhere among the chats: the host's ledger names it, the routines section draws its bar, the bar opens the run's summary inside its card — how it ended, when, how long — and the panel's own icon opens the run's transcript read-only with no composer and the sentence saying why, at 390 and 1024px in both themes",
+  },
+  "routines-list": {
+    script: "e2e/routines-list.mjs",
+    about:
+      "The routines screen's folds and its grid, as geometry: two folded bot headings stand 8px apart over the heading's unchanged 44px press target, a section left open keeps 12px of air under its last card before the same gap, and a bot's first row holds one routine at 390px and two from 1024px",
   },
   "chat-title": {
     script: "e2e/chat-title.mjs",
@@ -120,7 +125,7 @@ export const FLOWS = {
   "code-list": {
     script: "e2e/code-list.mjs",
     about:
-      "The Code list drawn as a bot's chat list is: one flat band with the pinned session first, the sort menu kept on the device as a key and an arrow that a second tap flips, the project chips in the bar's pill slot, one search from the foot or the bar, the foot's round +, and the unread dot at the row's end in the time's place — absent until this device has read the row, then cleared by reading it again",
+      "The Code list drawn in sections: Pinned, Waiting for input, Ready, Running and Idle in that order, the empty ones left out, the project chips in the bar's pill slot, one search from the foot or the bar, the foot's round +, a red pull request's row yellow, a green one's green and one whose checks still run grey, and the unread dot at the row's end in the time's place — absent until this device has read the row, then cleared by reading it again",
   },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",
@@ -224,7 +229,7 @@ export const FLOWS = {
   away: {
     script: "e2e/away.mjs",
     about:
-      "A chat on chat-next whose host can't be reached says so in its header — the host's words, or the device's once the browser is off the network — keeps its composer, draws nothing of it in the thread, answers a send in a breath, and keeps a message the host never took in the thread marked Not sent, with Retry and Cancel, across a reload",
+      "A chat on chat-next whose host can't be reached says so in its header — the host's words, or the device's once the browser is off the network — keeps its composer, draws nothing of it in the thread, answers a send in a breath, and keeps a message the host never took in the thread, in red with its reason and Retry and Remove, across a reload",
   },
   "chat-compaction-seam": {
     script: "e2e/chat-compaction-seam.mjs",
@@ -463,7 +468,7 @@ export const FLOWS = {
   panes: {
     script: "e2e/panes.mjs",
     about:
-      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without",
+      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without — and at the split width New session and New room standing in the item lane beside their list, with no way back to it",
   },
   meetings: {
     script: "e2e/meetings.mjs",

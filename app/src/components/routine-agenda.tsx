@@ -1,10 +1,10 @@
 /**
  * The routines screen's agenda: one continuous list of days from thirty days back to thirty ahead,
  * opening on today, each day's runs in time order. A row is a run — the routine's name, whose it is,
- * and how often that day repeats — and it answers with two controls: pressing the row opens the run
- * that day produced, and the pencil beside it opens the routine's own screen where its settings are
- * written. A run still ahead has no output yet, and a past run whose output this device no longer
- * holds has none to open, so those rows say so rather than leading nowhere.
+ * and the state that time is in, Scheduled for one still ahead and the run's own ending for one that
+ * has come — and it answers with two controls: pressing the row opens the run that day produced, and
+ * the pencil beside it opens the routine's own screen where its settings are written. A run still ahead has no output yet, and a day whose run the host's ledger no longer names
+ * has none to open, so those rows say so rather than leading nowhere.
  *
  * The list and the screen's week strip are one behaviour in two halves. The strip lives in the
  * pinned bar and draws the week of the day the list is showing; this component owns the scrolling, so
@@ -30,10 +30,10 @@ import {
 import { sameDay } from "@/components/routine-week-strip"
 import { agendaRuns, dayKey, type AgendaDayRuns, type AgendaSlot } from "@/lib/agenda"
 import { botRoutinePath } from "@/lib/bot-tabs"
-import { isPaused, routineState, runRowOf, type CronRun, type RoutineTone } from "@/lib/cron"
-import type { Conversation, Profile } from "@/lib/db"
+import { isPaused, type CronRun } from "@/lib/cron"
+import type { Profile } from "@/lib/db"
 import type { CronJob } from "@/lib/hermes"
-import { describeSchedule } from "@/lib/schedule"
+import { routineRunPath } from "@/lib/routine-run"
 import { tell } from "@/lib/tell"
 
 /** The parts of a day, in the words the app already uses elsewhere. Built once for every screen. */
@@ -41,16 +41,22 @@ const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-di
 const DATE = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" })
 const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "long" })
 
-/** A routine's badge tone, in the dot the timeline draws: the one mapping, as `routine-badge` is. */
-const TONE: Record<RoutineTone, TimelineTone> = {
-  success: "success",
-  warning: "warning",
-  destructive: "destructive",
-  secondary: "muted",
-  outline: "muted",
+/** What a run's own status is called in a row, and the ink it wears beside the bot's name. */
+const RUN_WORD: Record<CronRun["status"], string> = {
+  ok: "Succeeded",
+  failed: "Failed",
+  running: "Running",
+  unknown: "Unknown outcome",
 }
 
-/** One bot's routines, as the screen's pill left them, with the evidence a run's row needs. */
+const RUN_TONE: Record<CronRun["status"], TimelineTone> = {
+  ok: "success",
+  failed: "destructive",
+  running: "warning",
+  unknown: "muted",
+}
+
+/** One bot's routines, as the screen's pill left them, with the runs its rows open. */
 export interface AgendaBot {
   profile: Profile
   /** What this bot is called on the screen. */
@@ -58,8 +64,6 @@ export interface AgendaBot {
   jobs: readonly CronJob[]
   /** Each job's runs, oldest first, as the bot's read answered them. */
   runs: Record<string, CronRun[]>
-  /** This bot's routine rows, which name the sessions its runs delivered into. */
-  published: readonly Conversation[]
   /** Whether this bot's host has a screen that can write a routine. */
   editable: boolean
 }
@@ -70,7 +74,6 @@ interface Run {
   profile: Profile
   label: string
   runs: readonly CronRun[]
-  published: readonly Conversation[]
   editable: boolean
 }
 
@@ -110,10 +113,10 @@ export function RoutineAgenda({
   now?: Date
 }) {
   const navigate = useNavigate()
-  const runs: Run[] = bots.flatMap(({ profile, label, jobs, runs, published, editable }) =>
+  const runs: Run[] = bots.flatMap(({ profile, label, jobs, runs, editable }) =>
     jobs
       .filter((job) => !isPaused(job))
-      .map((job) => ({ job, profile, label, runs: runs[job.id] ?? [], published, editable })),
+      .map((job) => ({ job, profile, label, runs: runs[job.id] ?? [], editable })),
   )
   const owner = new Map(runs.map((run) => [run.job, run]))
   const days = agendaRuns(
@@ -161,22 +164,18 @@ export function RoutineAgenda({
       const at = new Date(one.date)
       at.setMinutes(slot.start)
       // A day that has come, and a time of today that has passed, hold a run to open. A time still
-      // ahead holds none yet — and a past run whose output this device does not hold has none to
-      // open — so those rows say so rather than leading nowhere.
+      // ahead holds none yet — and a day whose run the ledger no longer names has none to open — so
+      // those rows say so rather than leading nowhere.
       const past = one.offset < 0 || at.getTime() <= now.getTime()
-      const delivered = past ? deliveredOn(run, job, one.date, now) : undefined
+      const held = past ? runOn(run, one.date, now) : undefined
       // One bot's name on every row is noise: it is said only where the screen holds more than one.
       const named = many ? run.label : null
       actions.set(
         id,
-        past
-          ? delivered
-            ? { kind: "open", path: `/c/${delivered}` }
-            : { kind: "missing" }
-          : { kind: "future" },
+        past ? (held ? { kind: "open", path: routineRunPath(held.id) } : { kind: "missing" }) : { kind: "future" },
       )
       if (run.editable) edits.set(id, botRoutinePath(run.profile.id, job.id))
-      return [itemOf(id, run, slot, one, past, named)]
+      return [itemOf(id, run, slot, one, past, named, held)]
     }),
   })
 
@@ -280,21 +279,27 @@ export function RoutineAgenda({
   )
 }
 
-/** The row a run on this day delivered, where this device holds it. */
-function deliveredOn(run: Run, job: CronJob, date: Date, now: Date) {
-  const start = date.getTime()
-  const end = new Date(date)
-  end.setDate(end.getDate() + 1)
-  const latest = run.runs
-    .filter(
-      (at) =>
-        at.startedAt >= start && at.startedAt < end.getTime() && at.startedAt <= now.getTime(),
-    )
+/**
+ * The run this row is about, as the bot's ledger named it: the newest one that started on the day and
+ * has started at all. A row is a routine's day, drawn at the first time it runs that day — a routine
+ * on `0 9,17 * * *` has one row, saying when the day begins and how the day's last run ended — so the
+ * day is what is matched, and a run that started late still belongs to its day. A day whose runs the
+ * host no longer names holds none, which the row says as Not recorded.
+ */
+function runOn(run: Run, date: Date, now: Date): CronRun | undefined {
+  const from = date.getTime()
+  const to = new Date(date)
+  to.setDate(to.getDate() + 1)
+  return run.runs
+    .filter((at) => at.startedAt >= from && at.startedAt < to.getTime() && at.startedAt <= now.getTime())
     .at(-1)
-  return latest ? runRowOf(run.published, job.id, latest) : undefined
 }
 
-/** One row: the run's first time that day, its state as a dot, and what the day means by it. */
+/**
+ * One row: the run's time that day, whose routine it is, and the state it is in — Scheduled for a
+ * time still ahead, and for a time that has come the run's own ending, from the host's ledger. The
+ * state is a word in its own ink rather than a dot, so the row reads the same to every reader.
+ */
 function itemOf(
   id: string,
   run: Run,
@@ -302,22 +307,27 @@ function itemOf(
   one: AgendaDayRuns,
   past: boolean,
   named: string | null,
+  held: CronRun | undefined,
 ): TimelineItem {
   const at = new Date(one.date)
   at.setMinutes(slot.start)
-  const repeats = slot.count > 1 ? `${slot.count} runs` : null
-  const state = routineState(run.job)
+  const state = past
+    ? held
+      ? { word: RUN_WORD[held.status], tone: RUN_TONE[held.status] }
+      : { word: "Not recorded", tone: "muted" as const }
+    : { word: "Scheduled", tone: "muted" as const }
   return {
     id,
     title: run.job.title,
-    line: [named, describeSchedule(run.job.schedule, run.job.nextRunAt), repeats]
-      .filter(Boolean)
-      .join(" · "),
+    // The bot's name alone: the routine's schedule is on the list's cards, and a row that repeats it
+    // on every day of the window says the same thing sixty times.
+    line: named ?? undefined,
+    mark: state,
     time: TIME.format(at),
-    // The mark is a colour, so the state is said in words too: a row that is failing must not read
-    // differently from a healthy one only to a reader who can see the dot.
     status: state.word,
-    tone: TONE[state.tone],
+    // A day the routine runs more than once is one row drawn at its first time: how many it holds is
+    // said in the row's name, where a reader who cannot see the day still needs it.
+    note: slot.count > 1 ? `${slot.count} runs` : undefined,
     past,
     pressable: true,
     editable: run.editable,

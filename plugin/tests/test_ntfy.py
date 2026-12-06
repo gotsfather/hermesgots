@@ -163,7 +163,10 @@ class Message(unittest.TestCase):
         self.assertEqual(ntfy.WORDS, said)
         self.assertEqual(tuple(ntfy.WORDS), push.KINDS)
         untitled = re.search(r"const UNTITLED[^{]*\{(.*?)\n\}", fcm, re.S).group(1)
-        self.assertEqual(ntfy.UNTITLED, dict(re.findall(r'(\w+): "([^"]*)"', untitled)))
+        self.assertEqual(
+            ntfy.UNTITLED,
+            dict(re.findall(r'(\w+): "([^"]*)"', untitled)),
+        )
 
 
 # The app's own origin, as `push.subscribe` keeps it, and an approval's two buttons.

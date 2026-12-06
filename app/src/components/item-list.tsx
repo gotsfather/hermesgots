@@ -61,9 +61,9 @@ export function SectionHeading({
  * drawn by `ItemGroup` over a list of rows, and by a screen whose group is not a list of rows at all
  * (the one Routines screen's per-bot sections), so both wear the same heading.
  *
- * `count` is the count as its caller words it ("2 routines"): `null` draws no pill at all — a heading
- * over a set nobody has answered for makes no claim about how many it holds. `mark` is a word or two
- * drawn beside the count for what the group's whole set is, read as small type and not as a badge.
+ * `count` is the count as its caller draws it — a number, or the words a caller writes ("2
+ * routines"): `null` draws no pill at all — a heading over a set nobody has answered for makes no
+ * claim about how many it holds.
  *
  * `fold` draws the heading as the trigger of the collapsible group around it, with the chevron a fold
  * wears. `sticky` pins the heading under the screen's own header while the group scrolls (Code's
@@ -73,7 +73,6 @@ export function SectionHeading({
 export function GroupHeading({
   label,
   count = null,
-  mark,
   fold,
   sticky,
   groupKey,
@@ -82,8 +81,6 @@ export function GroupHeading({
   label: string
   /** The count as its caller words it; `null` for no pill. */
   count?: ReactNode
-  /** What the group's whole set is, drawn beside the count — a small word, not a badge. */
-  mark?: ReactNode
   /** Drawn as the trigger of the collapsible group around it. */
   fold?: boolean
   sticky?: boolean
@@ -109,11 +106,6 @@ export function GroupHeading({
           {count}
         </span>
       )}
-      {mark && (
-        <span data-slot="group-mark" className="shrink-0 text-xs">
-          {mark}
-        </span>
-      )}
     </>
   )
   if (!fold)
@@ -132,6 +124,10 @@ export function GroupHeading({
       name={name}
       headingClassName="flex"
       triggerClassName="group -mx-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      // The fold's chevron stands at the row's end, where a reader looks for it, rather than trailing
+      // the heading's last word: the whole row is the press, so the row's edge is where its control
+      // belongs, the way a list's own rows carry theirs.
+      chevronClassName="ml-auto size-4 shrink-0 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none"
     >
       {heading}
     </SectionHeading>

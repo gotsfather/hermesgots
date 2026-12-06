@@ -3,36 +3,34 @@
  *
  * It is the shared list body (`components/chat/chat-list.tsx`) with the app's own words: a bar that
  * names the list and leads to no bot, and the app's five pills — All, Unread, Archived, Chats, Rooms.
+ * Over the rows stands a strip of the bots the pill keeps, as doors (`components/bot-strip.tsx`), each
+ * tile a link into that bot's address — its doorway opens the bot's Main, and nothing else (ADR 0211).
  * Its foot starts both: New chat opens the New chat screen, where the bot is picked above the composer
  * and the first send makes the chat (ADR 0186), and New room asks which bot first, since this list has
  * no bot to start the room of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins
  * on top in the order they were made, then by when each chat last moved at all (ADR 0182).
  *
- * Routine runs are rows here, shown by default and hidden by the bar's one three-dot switch; that
- * choice is the account's, so every device draws the same list (ADR 0182). At the split width the shell
- * stands this list in its lane and this screen is the item lane asking for a chat, and the lane claims
- * a row by its record rather than by the tag a press carried (`useChatsPane`).
+ * A routine's run is no row of it, or of any list: the routines section is where runs are read
+ * (ADR 0210). At the split width the shell stands this list in its lane and this screen is the item
+ * lane asking for a chat, and the lane claims a row by its record rather than by the tag a press
+ * carried (`useChatsPane`).
  */
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { MessageCircleIcon } from "lucide-react"
 import { useNavigate } from "react-router"
 
+import { BotStrip } from "@/components/bot-strip"
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
 import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
 import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
-import { CHAT_FILTERS, type BotListRow } from "@/lib/chat-list"
-import {
-  DEFAULT_SETTINGS,
-  getSettings,
-  listEnabledProfiles,
-  saveAppearance,
-  saveChatFilter,
-} from "@/lib/db"
+import { CHAT_FILTERS, keptBots, type BotListRow } from "@/lib/chat-list"
+import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
 import { useChatsPane, type FeaturePane } from "@/lib/pane"
+import { useReadPoint } from "@/lib/read-point"
 import { quietly } from "@/lib/report"
 import { useChatFilter } from "@/lib/use-chat-filter"
 
@@ -43,12 +41,8 @@ import { useChatFilter } from "@/lib/use-chat-filter"
  */
 const FILTER_KEY = CHATS_PATH
 
-/**
- * The pills the merged list holds, in the order they stand: the bot list's five, less Routines —
- * every run is a row of this list while the bar's switch shows them, and the switch is where they are
- * turned off, so a pill narrowing to them would be a second control over one thing (ADR 0182).
- */
-const PILLS = CHAT_FILTERS.filter((pill) => pill.key !== "routines")
+/** The pills the merged list holds, in the order they stand: the bot list's five. */
+const PILLS = CHAT_FILTERS
 
 /**
  * A row's press: its chat's address, tagged with the bot the row carries — the row's own bot, not
@@ -93,23 +87,24 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
-  // the app, not deleted — and the set is read live, so turning one on or off redraws the list.
-  const bots = useLiveQuery(async () => (await listEnabledProfiles()).map((bot) => bot.id), [])
-  // The runs switch, read live as the word it says rather than the row it rides: a write of any other
-  // setting re-runs this read and answers the same boolean, so the list is not redrawn for it. A
-  // record written before the switch carries nothing, and the default is the one home it has.
-  const runs = useLiveQuery(
-    async () => (await getSettings()).routineRuns ?? DEFAULT_SETTINGS.routineRuns,
-    [],
-  )
+  // the app, not deleted — and the set is read live, so turning one on or off redraws the list and
+  // the strip over it.
+  const bots = useLiveQuery(async () => listEnabledProfiles(), [])
+  // The ids the rows are read by. A fresh array costs nothing: `useBotRows` keys its query on the ids
+  // joined, so the array's identity never decides whether a read runs again.
+  const ids = (bots ?? []).map((bot) => bot.id)
   // The app's one list draws no bot's Main (ADR 0182), and the read leaves a Main out before it spends one
   // of the tails it reads — so the rows arrive with none in them, rather than the screen sifting
   // rows the read had already paid for.
-  const answer = useBotRows(bots ?? [], filter, { dropMain: true })
+  const answer = useBotRows(ids, filter, { dropMain: true })
+  const readPoint = useReadPoint()
 
   // Nothing is drawn until every read has answered: an empty set would say "No chats yet." over a
-  // device with chats in it, and the bar's switch would stand before the list it belongs to.
-  if (!bots || !answer || runs === undefined) return null
+  // device with chats in it.
+  if (!bots || !answer) return null
+  // The bots the pill keeps, by the same rule the rows are drawn by: the strip over them is a map of
+  // the doors under them, so Unread stands only the bots with something unread (ADR 0211).
+  const over = keptBots(bots, answer.rows, answer.mains, filter, readPoint)
   return (
     <>
       <ChatList
@@ -122,13 +117,12 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         listPath={CHATS_PATH}
         clock="latest"
         press={press}
+        above={<BotStrip bots={over} mains={answer.mains} />}
+        // The chats under the strip are named: the heading that separates what the reader sent a bot
+        // from the bots themselves, drawn only where there are rows to stand under it.
+        group="Threads"
         onNewChat={() => navigate(NEW_CHAT_PATH)}
         onNewRoom={() => setAsking(true)}
-        routineRuns={{
-          on: runs,
-          onChange: (next) =>
-            void saveAppearance({ routineRuns: next }).catch(quietly("Saving the runs switch")),
-        }}
         rows={answer.rows}
         selected={selected}
         beside={beside}

@@ -1,8 +1,7 @@
 /**
  * One bot's routines, drawn: its jobs and their runs, and the states its own read can be in — loading,
- * plugin missing, refused, empty. It takes the bot, the read held for it, the jobs the screen's pill
- * keeps and the routines rows this device holds, and draws nothing else: the page around it owns the
- * bar, the pills and the read.
+ * plugin missing, refused, empty. It takes the bot, the read held for it and the jobs the screen's
+ * pill keeps, and draws nothing else: the page around it owns the bar, the pills and the read.
  *
  * Each state is drawn where this bot's cards would be, so one bot's refusal, missing plugin or empty
  * list never stands in another section's place. A read that failed over jobs an earlier answer landed
@@ -12,6 +11,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import {
+  ExternalLinkIcon,
   EllipsisIcon,
   PauseIcon,
   PencilIcon,
@@ -41,17 +41,17 @@ import {
   emptyRoutines,
   isPaused,
   refusalWords,
-  runRowOf,
   type CronRun,
 } from "@/lib/cron"
-import type { Conversation, Profile } from "@/lib/db"
+import type { Profile } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
 import { useChanges } from "@/lib/live"
 import { MISSING_JOBS, type RoutineRead } from "@/lib/routine-reads"
-import { formatDuration, formatRelative } from "@/lib/format"
+import { formatRelative } from "@/lib/format"
 import { describeSchedule } from "@/lib/schedule"
 import type { CronJob } from "@/lib/hermes"
 import { INSTALL_PLUGIN } from "@/lib/repo"
+import { routineRunPath } from "@/lib/routine-run"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 
@@ -82,7 +82,6 @@ export function RoutineSection({
   profile,
   read,
   jobs,
-  published,
   onChanged,
 }: {
   profile: Profile
@@ -90,8 +89,6 @@ export function RoutineSection({
   read?: RoutineRead
   /** The jobs the screen's pill keeps, already narrowed to this bot. */
   jobs: readonly CronJob[]
-  /** This bot's routine rows, which name the sessions its runs wrote. */
-  published: readonly Conversation[]
   /** The read asked again, after a card's control wrote to the host. */
   onChanged: () => void
 }) {
@@ -145,29 +142,33 @@ export function RoutineSection({
           {/* A ledger the host couldn't answer for: the jobs half still landed, so the cards stand
               and one quiet line says only the run history is missing. */}
           {read?.ledger === "failed" && (
-            <p className="px-1 text-xs text-muted-foreground">
+            <p className="col-span-full px-1 text-xs text-muted-foreground">
               Run history isn't available from this host.
             </p>
           )}
           {/* A refresh the host refused over jobs an earlier answer landed: the cards are still the
               best evidence the section has, so they stay, and one quiet line says the read failed. */}
           {read?.error && (
-            <p className="px-1 text-xs text-muted-foreground">
+            <p className="col-span-full px-1 text-xs text-muted-foreground">
               Couldn't read this bot just now. Showing what it last said.
             </p>
           )}
-          {jobs.map((job) => (
-            <JobCard
-              key={job.id}
-              profile={profile}
-              job={job}
-              runs={read?.cron?.runs[job.id] ?? []}
-              published={published}
-              canEdit={canEdit}
-              now={read?.syncedAt ?? 0}
-              onChanged={onChanged}
-            />
-          ))}
+          {/* A bot's routines sit side by side once the screen is wide enough: one column on a
+              phone and two from a tablet up. Two is as wide as a card takes before its name and its
+              bars read worse than a column does. */}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {jobs.map((job) => (
+              <JobCard
+                key={job.id}
+                profile={profile}
+                job={job}
+                runs={read?.cron?.runs[job.id] ?? []}
+                canEdit={canEdit}
+                now={read?.syncedAt ?? 0}
+                onChanged={onChanged}
+              />
+            ))}
+          </div>
         </>
       )}
     </div>
@@ -188,6 +189,26 @@ const BAR_COLOR: Record<CronRun["status"], string> = {
   unknown: "bg-muted-foreground/40",
 }
 
+/** The ink a run's state is said in inside the summary panel: the bar's colour, in words. */
+const TONE_TEXT: Record<CronRun["status"], string> = {
+  ok: "text-success",
+  failed: "text-destructive-ink",
+  running: "text-warning-ink",
+  unknown: "text-muted-foreground",
+}
+
+/**
+ * How long a run took, in the few words a summary line has room for. A run with no end is only still
+ * running when it says it is: the ledger leaves `finished_at` off a failed or unknown run too, and a
+ * failure that reads "Still running" is a lie about the one thing a summary is for.
+ */
+function took(run: CronRun): string {
+  if (run.finishedAt === undefined)
+    return run.status === "running" ? "Still running" : "No duration recorded"
+  const seconds = Math.max(0, Math.round((run.finishedAt - run.startedAt) / 1000))
+  return `Took ${seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}`
+}
+
 /** A run's moment, in the words the screen has always drawn it in. Built once for every bar. */
 const WHEN = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -200,7 +221,6 @@ function JobCard({
   profile,
   job,
   runs,
-  published,
   canEdit,
   now,
   onChanged,
@@ -209,8 +229,6 @@ function JobCard({
   job: CronJob
   /** Oldest first. */
   runs: CronRun[]
-  /** This bot's routine rows, which name the sessions its runs wrote. */
-  published: readonly Conversation[]
   /** Whether this host's plugin advertises the routine edit route. */
   canEdit: boolean
   /** When the job was fetched; relative times count from it. */
@@ -218,10 +236,11 @@ function JobCard({
   onChanged: () => void
 }) {
   const navigate = useNavigate()
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pending, setPending] = useState<"pause" | "resume" | "run" | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const selected = runs.find((run) => run.id === selectedId)
+  // The run whose summary this card holds open, by its id, and nothing while the card holds none.
+  // It is this card's own state: reading one run says nothing about the next.
+  const [picked, setPicked] = useState<string | null>(null)
   const latest = runs.at(-1)
   const paused = isPaused(job)
   const nextRun = job.nextRunAt ? Date.parse(job.nextRunAt) : NaN
@@ -232,15 +251,21 @@ function JobCard({
   ]
 
   /**
-   * A bar picks its run: one whose delivery published a row opens that row — the same read-only screen
-   * the bot's list opens it on — and one with no row of its own, because it was silent or its row
-   * is gone from this device, says what happened here in the card under the bars.
+   * A bar is its run, and pressing it opens that run's summary inside this card — its state, when it
+   * ran, how long it took and any error the host kept — rather than the run's screen. The transcript
+   * is one press further, on the panel's own icon, so a reader who only wants to know how a routine
+   * has been doing never leaves the list. A second press on the same bar puts the summary away.
    */
-  const pick = (run: CronRun) => {
-    const row = runRowOf(published, job.id, run)
-    if (row) return navigate(`/c/${row}`, { state: { bot: profile.id } })
-    setSelectedId(run.id === selectedId ? null : run.id)
-  }
+  const pick = (run: CronRun) => setPicked((held) => (held === run.id ? null : run.id))
+  const held = picked ? runs.find((run) => run.id === picked) : undefined
+  // The panel takes the focus it was opened with. It stands after up to 24 bars, so a keyboard reader
+  // who opened it would tab through the rest of the history to reach its one control; focused, what
+  // opened is announced, and its icon is the next stop.
+  const summary = useRef<HTMLDivElement>(null)
+  const shownRun = held?.id
+  useEffect(() => {
+    if (shownRun) summary.current?.focus()
+  }, [shownRun])
 
   const act = async (action: "pause" | "resume" | "run") => {
     setPending(action)
@@ -323,14 +348,17 @@ function JobCard({
               type="button"
               onClick={() => pick(run)}
               aria-label={`${STATUS_LABEL[run.status]}, ${WHEN.format(run.startedAt)}`}
-              aria-pressed={run.id === selectedId}
-              className="flex h-full min-w-0 flex-1 items-center outline-none"
+              aria-expanded={run.id === picked}
+              aria-controls={`run-summary-${job.id}`}
+              className="flex h-full min-w-0 flex-1 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span
                 className={cn(
                   "h-7 w-full rounded-full transition-[height,opacity]",
                   BAR_COLOR[run.status],
-                  run.id === selectedId && "h-9 ring-2 ring-ring ring-offset-2 ring-offset-card",
+                  // The bar the card holds open says so on its own surface: a colour change alone is
+                  // no state a reader who cannot tell the greens apart can read.
+                  run.id === picked && "ring-2 ring-foreground/40 ring-offset-1 ring-offset-card",
                 )}
               />
             </button>
@@ -340,37 +368,62 @@ function JobCard({
         )}
       </div>
 
+      {/* The run a bar opened, summarised where the bars are: how it ended, when it ran, how long it
+          took and the host's own error. The icon in the panel's corner is the one way to the run's
+          transcript, so a press on a bar never leaves the list by itself. */}
+      {held && (
+        <div
+          ref={summary}
+          id={`run-summary-${job.id}`}
+          data-slot="run-summary"
+          role="region"
+          aria-label={`${job.title} run summary`}
+          tabIndex={-1}
+          className="flex items-start gap-2 rounded-2xl bg-muted/60 p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">
+              <span className={TONE_TEXT[held.status]}>{STATUS_LABEL[held.status]}</span>
+              <span className="font-normal text-muted-foreground">
+                {` · ${WHEN.format(held.startedAt)}`}
+              </span>
+            </p>
+            <p className="text-xs text-muted-foreground">{took(held)}</p>
+            {held.error && (
+              <p className="mt-1 text-xs wrap-anywhere text-destructive-ink">{held.error}</p>
+            )}
+          </div>
+          {/* The one way out of the card: a link, at its trailing edge, on the summary's centre
+              line — where a reader looks for the thing a summary opens. */}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="-mr-1 shrink-0 self-center rounded-full"
+            aria-label="Open the run"
+            onClick={() => navigate(routineRunPath(held.id))}
+          >
+            <ExternalLinkIcon />
+          </Button>
+        </div>
+      )}
+
       <div className="flex justify-between gap-2 text-xs text-muted-foreground">
         <span>{runs[0] ? formatRelative(runs[0].startedAt, now) : "No history yet"}</span>
-        <span>
-          {paused
-            ? "Paused"
-            : Number.isNaN(nextRun)
+        {/* A paused routine names its state in the badge above and nowhere else: the slot that
+            otherwise names the next run stands empty, since the same word twice in one card is
+            noise, and a paused routine has no next run to name. */}
+        {!paused && (
+          <span>
+            {Number.isNaN(nextRun)
               ? latest
                 ? `Last ${formatRelative(latest.startedAt, now)}`
                 : ""
               : nextRun <= now
                 ? "Due now"
                 : `Next ${formatRelative(nextRun, now)}`}
-        </span>
+          </span>
+        )}
       </div>
-
-      {selected && (
-        <div className="rounded-2xl bg-muted px-3 py-2 text-sm">
-          <p className="font-medium">
-            {STATUS_LABEL[selected.status]} · {WHEN.format(selected.startedAt)}
-            {selected.finishedAt && selected.finishedAt > selected.startedAt && (
-              <span className="font-normal text-muted-foreground">
-                {" "}
-                · took {formatDuration(selected.finishedAt - selected.startedAt)}
-              </span>
-            )}
-          </p>
-          {selected.error && (
-            <p className="mt-1 text-xs break-words text-destructive">{selected.error}</p>
-          )}
-        </div>
-      )}
 
       {/* The dialog owns the write, so a host that refuses keeps the reader's words where the reader
           is looking, and cancelling writes nothing at all. */}

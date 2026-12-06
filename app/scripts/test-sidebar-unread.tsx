@@ -24,7 +24,7 @@ import { ConversationList } from "@/components/conversation-list"
 import { MeetingPage } from "@/routes/meetings"
 import { MissionPage } from "@/routes/research"
 import { RoutinesScreen } from "@/routes/routines"
-import { db, saveAppearance, type Conversation, type Profile } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
 import { ROUTINE_DOT_MS } from "@/lib/freshness"
 import { readMark } from "@/lib/read-marks"
 import { acknowledgeRead, adoptReadState, readAt } from "@/lib/read-state"
@@ -237,18 +237,17 @@ test("a disabled bot's chat, and a Main, are no news the Chat row carries", asyn
   })
 })
 
-test("a run is news while the bar's switch shows runs, and none while it is hidden", async () => {
+test("a run an older plugin published is no news, since it is no row", async () => {
+  // The Chat row counts what the list draws, and a routine's run is not one of its rows any more
+  // (ADR 0210): a record left behind still moves its own clock, and the badge does not read it.
   await reset()
   await db.conversations.put(
     chatOf({ id: "run-1", profileId: bot.id, routine: true, line: "A routine ran" }),
   )
   acknowledgeRead("run-1", 100)
   await mount(screen(), async () => {
-    await until(dotted, "the dot the run draws while runs are shown")
-    await act(async () => saveAppearance({ routineRuns: false }))
-    await until(async () => !dotted(), "the dot to go with the runs it counted")
-    await act(async () => saveAppearance({ routineRuns: true }))
-    await until(dotted, "and to come back with them")
+    await until(async () => Boolean(chatRow()), "the Chat row")
+    assert.equal(dotted(), false, "a run draws no dot on the Chat row")
   })
 })
 

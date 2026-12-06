@@ -1,7 +1,7 @@
 /**
- * A routine's run, as a screen reads it: the newest rows of the session the run wrote, folded the
- * way a chat's reply is folded — the reading the run sheet did, now that a delivery publishes a row of
- * its own rather than writing into a chat (ADR 0081).
+ * A routine's run, as a screen reads it: the newest rows of the session the run wrote, folded the way
+ * a chat's reply is folded. The run screen opens it from the ledger's run, from a record an older
+ * plugin published, or from the notification a delivery pushed (ADR 0210).
  *
  * A run is read once per connection and session, because a run that is over doesn't change; the
  * screen is read-only by Hermes's own rule, since a `cron`-sourced session refuses a turn.
@@ -73,8 +73,8 @@ export function useRoutineTranscript(
 }
 
 /**
- * The day a run was stamped with, as a reader says it: "Nov 3rd, 2026". A row's own clock is when the
- * delivery landed, so this is when the routine spoke.
+ * The day a run started, as a reader says it: "Nov 3rd, 2026" — Hermes's own clock for the run, so this
+ * is when the routine spoke.
  */
 export function ranOn(at: number) {
   const when = new Date(at)

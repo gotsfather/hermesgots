@@ -74,11 +74,13 @@ export function itemGroups<T>(
 /**
  * The sections a session list folds its rows into, and the words it wears. _Waiting for input_ is the
  * sidebar's own phrase for a session that needs the reader (`conversation-list.tsx`), so one state is
- * read by one word wherever it is drawn; _Closed_ is the only section that starts folded.
+ * read by one word wherever it is drawn; _Ready_ is the pull request's own claim, a session finished
+ * and left for its review and merge; _Closed_ is the only section that starts folded.
  */
 const SECTION_LABELS = {
   pinned: "Pinned",
   waiting: "Waiting for input",
+  ready: "Ready",
   running: "Running",
   idle: "Idle",
   closed: "Closed",
@@ -87,13 +89,19 @@ const SECTION_LABELS = {
 export type SessionSectionKey = keyof typeof SECTION_LABELS
 
 /**
- * Code's list: the four sections an open session can be drawn under. A resolved session is the
+ * Code's list: the five sections an open session can be drawn under. A resolved session is the
  * Resolved pill's and a discarded one is its project's, so neither draws a section here — the pill
  * that names it is the whole list, unheaded (ADR 0202).
  */
-export const CODE_SECTIONS: readonly SessionSectionKey[] = ["pinned", "waiting", "running", "idle"]
+export const CODE_SECTIONS: readonly SessionSectionKey[] = [
+  "pinned",
+  "waiting",
+  "ready",
+  "running",
+  "idle",
+]
 
-/** A project's Sessions tab: Code's four, then Closed holding resolved, archived and discarded. */
+/** A project's Sessions tab: Code's five, then Closed holding resolved, archived and discarded. */
 export const PROJECT_SECTIONS: readonly SessionSectionKey[] = [...CODE_SECTIONS, "closed"]
 
 /**

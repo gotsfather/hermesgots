@@ -1,5 +1,4 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { RotateCcwIcon } from "lucide-react"
 import {
   type ComponentProps,
   createContext,
@@ -20,6 +19,11 @@ import { EmptyChatState } from "@/components/chat/empty-states"
 import { Markdown } from "@/components/chat/markdown"
 import { PointChips } from "@/components/chat/canvas-points"
 import { MessageItem, SentAttachments } from "@/components/chat/message-item"
+import {
+  MessageState,
+  MessageStateActions,
+  MessageStateRemove,
+} from "@/components/chat/message-state"
 import { FollowAfterApproval, FollowOnSend } from "@/components/chat/follow"
 import { useFirstRows } from "@/components/chat/first-rows"
 import { HOST_WORK_MS } from "@/lib/freshness"
@@ -51,7 +55,7 @@ import { compactionMarks } from "@/lib/compactions"
 import { clarifyWire, questionAt, questionsIn } from "@/lib/clarify"
 import { db, type ApprovalChoice, type ClarifyQuestion, type Message } from "@/lib/db"
 import type { DelegatedAgent } from "@/lib/hermes"
-import { COLUMN, COMPOSER_SLOT, REPLY_EDGE, THREAD_GUTTER } from "@/lib/layout"
+import { COLUMN, COMPOSER_SLOT, THREAD_GUTTER } from "@/lib/layout"
 import { modelChanges } from "@/lib/model-changes"
 import { useDraws } from "@/lib/openui-draws"
 import { retryText } from "@/lib/retry-message"
@@ -316,7 +320,7 @@ export function AppThreadView({
                 <MessageScrollerContent
                   className={cn("w-full gap-6 pt-32 pb-6", THREAD_GUTTER, cut && "justify-end")}
                 >
-                  {failure !== undefined && (
+                  {failure !== undefined && !held.length && (
                     <div className={COLUMN} role="alert">
                       <Banner tone="error">{failure || "Something went wrong."}</Banner>
                     </div>
@@ -383,25 +387,12 @@ export function AppThreadView({
                             subagents={message.id === lastId ? running : undefined}
                             onShowSubagents={showSubagents}
                             line={message.id === lastId && holds ? line : undefined}
+                            retry={
+                              message.id === retryId
+                                ? { onClick: () => void retry(), disabled: retrying }
+                                : undefined
+                            }
                           />
-                          {message.id === retryId && (
-                            // Under the failure, on the reply's edge: the icon on the column's
-                            // inset, the button's own left padding cancelled, and the words and gap
-                            // at the error's, so the two read as one column, not a stray row.
-                            <div className={cn(REPLY_EDGE, "pt-2")}>
-                              <Button
-                                data-retry
-                                variant="ghost"
-                                size="sm"
-                                className="-ml-2 gap-2 border-0 text-[15px] font-normal"
-                                disabled={retrying}
-                                onClick={() => void retry()}
-                              >
-                                <RotateCcwIcon data-icon="inline-start" />
-                                Retry
-                              </Button>
-                            </div>
-                          )}
                         </MessageScrollerItem>
                       )
                     })}
@@ -414,7 +405,12 @@ export function AppThreadView({
                   {held.map((message) => (
                     <MessageScrollerItem key={message.id} messageId={message.id}>
                       <div data-unsent>
-                        <MessageItem message={message} showStats={false} actions={unsent} />
+                        <MessageItem
+                          message={message}
+                          showStats={false}
+                          actions={unsent}
+                          reason={failure}
+                        />
                       </div>
                     </MessageScrollerItem>
                   ))}
@@ -440,39 +436,26 @@ export function AppThreadView({
                             dim
                           />
                         )}
-                        {held.text && (
-                          <div className="max-w-[85%] rounded-3xl bg-muted px-4 py-2.5 whitespace-pre-wrap opacity-60">
-                            <Markdown tone="fill">{held.text}</Markdown>
-                          </div>
-                        )}
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <span data-queued-state className="px-2">
-                            {item.error ?? "Queued"}
-                          </span>
-                          {/* A row the plugin has not answered yet has no item to act on. */}
+                        <div className="flex w-full min-w-0 items-center justify-end gap-1.5">
+                          {/* Taking it back is the cross at the message's left, centred against the
+                              bubble; a row the plugin has not answered yet has nothing to act on. */}
                           {!item.pending && (
-                            <>
-                              {(queue.paused || item.error) && (
-                                <Button
-                                  data-send-queued
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => queue.act(item.id, "send")}
-                                >
-                                  Send now
-                                </Button>
-                              )}
-                              <Button
-                                data-remove-queued
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => queue.act(item.id, "remove")}
-                              >
-                                Remove
-                              </Button>
-                            </>
+                            <MessageStateRemove onClick={() => queue.act(item.id, "remove")} />
+                          )}
+                          {held.text && (
+                            <div className="max-w-[85%] rounded-3xl bg-muted px-4 py-2.5 whitespace-pre-wrap opacity-60">
+                              <Markdown tone="fill">{held.text}</Markdown>
+                            </div>
                           )}
                         </div>
+                        <MessageState kind="queued" reason={item.error} className="pt-1">
+                          {!item.pending && (queue.paused || item.error) ? (
+                            <MessageStateActions
+                              send={{ label: "Send now" }}
+                              onSend={() => queue.act(item.id, "send")}
+                            />
+                          ) : null}
+                        </MessageState>
                       </div>
                     )
                   })}

@@ -1,5 +1,5 @@
 import { Fragment, Suspense, lazy, memo, useMemo, type ReactNode } from "react"
-import { AlertCircleIcon, ClockIcon, RotateCcwIcon, SendHorizontalIcon, XIcon } from "lucide-react"
+import { RotateCcwIcon, SendHorizontalIcon } from "lucide-react"
 
 import { ApprovalCard } from "@/components/chat/approval-card"
 import { attachmentUrl } from "@/lib/attachment-url"
@@ -17,7 +17,12 @@ import { LineRow } from "@/components/chat/status-line"
 import { ToolGroup } from "@/components/chat/tool-group"
 import { ReminderRow } from "@/components/chat/reminder-row"
 import { useRemindersShown } from "@/components/chat/use-reminders-shown"
-import { Button } from "@/components/ui/button"
+import {
+  MessageState,
+  MessageStateActions,
+  MessageStateRemove,
+  MessageStateRetry,
+} from "@/components/chat/message-state"
 import { Message as MessageRow, MessageContent } from "@/components/ui/message"
 import { spawnedAgent } from "@/lib/spawn"
 import { openAttachment } from "@/lib/attachments"
@@ -28,7 +33,6 @@ import { compactionOf } from "@/lib/compactions"
 import type { Compaction } from "@/lib/hermes"
 import type { FootLine } from "@/lib/thinking"
 import { formatCount, formatDuration, replyActivity } from "@/lib/format"
-import { NOT_SENT } from "@/lib/words"
 import { COLUMN, REPLY_EDGE, REPLY_INSET, REPLY_TEXT } from "@/lib/layout"
 import { drawnCell, mediaKind, type MediaCell } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
@@ -373,103 +377,53 @@ function SteerBubble({
 }
 
 /**
- * The row under a message this device is still holding — one waiting in the queue, or a send that
- * failed: what it is, the control that sends it, and the X that drops it.
+ * Under a queued message: it goes on its own, or waits for a Send once the queue is paused. Taking it
+ * back is not a word here — it is the cross beside the bubble, in the row above.
  */
-function HeldActions({
-  message,
-  lead,
-  send,
-  dismiss,
-  onSend,
-  onDismiss,
-}: {
-  message: Message
-  /** What the row is, before the controls; a failed one is already marked beside its bubble. */
-  lead?: ReactNode
-  /** The control that sends it, when it waits for one. */
-  send?: { label: string; icon: ReactNode }
-  /** What the X does, for a screen reader. */
-  dismiss: string
-  onSend?: (message: Message) => void
-  onDismiss?: (message: Message) => void
-}) {
+function QueuedLabel({ message, paused }: { message: Message; paused: boolean }) {
   const refusal = useThreadRefusal()
   return (
-    <div className="-my-2 flex items-center gap-1 text-xs text-muted-foreground">
-      {lead}
-      {send && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="min-h-11 text-xs"
-          onClick={() => {
-            if (onSend) return onSend(message)
-            void refusal.write("send your message", () => sendQueued(message))
-          }}
-        >
-          {send.icon}
-          {send.label}
-        </Button>
-      )}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="size-11"
-        aria-label={dismiss}
-        onClick={() => {
-          if (onDismiss) return onDismiss(message)
-          void refusal.write("remove your message", () => removeQueued(message))
-        }}
-      >
-        <XIcon />
-      </Button>
-    </div>
+    <MessageState kind="queued" reason={message.statusText} className="pt-1">
+      {paused ? (
+        <MessageStateActions
+          send={{ label: "Send now", icon: <SendHorizontalIcon data-icon="inline-start" /> }}
+          onSend={() => void refusal.write("send your message", () => sendQueued(message))}
+        />
+      ) : null}
+    </MessageState>
   )
 }
 
-/** Under a queued message: it goes on its own, or waits for a Send once the queue is paused. */
-function QueuedActions({ message, paused }: { message: Message; paused: boolean }) {
-  return (
-    <HeldActions
-      message={message}
-      lead={
-        <>
-          <ClockIcon className="size-3.5" />
-          <span className="pr-1">
-            {message.statusText ?? (paused ? "Queued, paused" : "Queued")}
-          </span>
-        </>
-      }
-      send={
-        paused
-          ? { label: "Send now", icon: <SendHorizontalIcon data-icon="inline-start" /> }
-          : undefined
-      }
-      dismiss="Remove queued message"
-    />
-  )
-}
-
-/** Under a message whose send failed: send it again, or take it back. The bubble itself says it
- * didn't go — it stays dim with the mark beside it — so nothing here repeats why. Retry stays live
- * while a reply streams: it queues the message to go next, the way a send from the composer does,
- * rather than sitting there greyed out with nothing to say. */
+/**
+ * Under a message whose send failed: it didn't go, why, and the two things the reader can do with it.
+ * The bubble stays dim, and the reason is the screen's own account of the failure where it has one —
+ * the host's words where it refused the send, the app's where nothing answered — so the row says
+ * everything and nothing above the thread repeats it.
+ */
 function FailedActions({
   message,
   actions,
+  reason,
 }: {
   message: Message
   actions?: { retry: (id: string) => void; cancel: (id: string) => void }
+  reason?: string
 }) {
+  const refusal = useThreadRefusal()
   return (
-    <HeldActions
-      message={message}
-      send={{ label: "Retry", icon: <RotateCcwIcon data-icon="inline-start" /> }}
-      dismiss="Cancel failed message"
-      onSend={actions && ((one) => actions.retry(one.id))}
-      onDismiss={actions && ((one) => actions.cancel(one.id))}
-    />
+    <MessageState kind="notSent" reason={reason} className="pt-6">
+      <MessageStateActions
+        send={{ label: "Retry", icon: <RotateCcwIcon data-icon="inline-start" /> }}
+        onSend={() => {
+          if (actions) return actions.retry(message.id)
+          void refusal.write("send your message", () => sendQueued(message))
+        }}
+        onRemove={() => {
+          if (actions) return actions.cancel(message.id)
+          void refusal.write("remove your message", () => removeQueued(message))
+        }}
+      />
+    </MessageState>
   )
 }
 
@@ -502,6 +456,13 @@ interface MessageItemProps {
    * current screen's.
    */
   actions?: { retry: (id: string) => void; cancel: (id: string) => void }
+  /**
+   * Why a send this device kept did not go, where the screen knows and the message does not: the
+   * chat's own account of the failure, drawn on the row rather than above the thread.
+   */
+  reason?: string
+  /** How this reply is asked again, where the screen offers it: on the failure's own line. */
+  retry?: { onClick: () => void; disabled?: boolean }
 }
 
 /**
@@ -518,11 +479,16 @@ export const MessageItem = memo(function MessageItem({
   onShowSubagents,
   subagentsInline,
   line,
+  reason,
+  retry,
   compactions,
   replaced,
   actions,
 }: MessageItemProps) {
   const remindersShown = useRemindersShown(Boolean(message.reminders?.length))
+  // Asked for at the top, not inside the branch that draws a user's message: a hook called under a
+  // condition changes the order of every hook below it between renders.
+  const refusal = useThreadRefusal()
   const spans = useMemo(
     () => rowBlocks(message.content, blocks, message.status === "streaming"),
     [message.content, blocks, message.status],
@@ -593,35 +559,34 @@ export const MessageItem = memo(function MessageItem({
               dim={dim}
             />
           ) : null}
-          {(message.content || failed) && (
+          {(message.content || failed || queued) && (
             <div className="flex w-full min-w-0 items-center justify-end gap-1.5">
               {/* A message that didn't go keeps its place but not the strength a delivered one has:
                   it wears the dimmed green a queued message wears, the same cue for a message that
-                  isn't through yet, so the two read alike; a mark sits beside the bubble rather than
-                  under it, so nothing below a short message reads wider than the message. It says
-                  it didn't go and no more. */}
-              {failed && (
-                <AlertCircleIcon
-                  role="img"
-                  aria-label={NOT_SENT}
-                  className="size-4 shrink-0 text-destructive"
+                  isn't through yet, so the two read alike. The mark that says so is on the line under
+                  it, beside the reason, so nothing beside a short message reads wider than the
+                  message. */}
+              {queued ? (
+                <MessageStateRemove
+                  onClick={() =>
+                    void refusal.write("remove your message", () => removeQueued(message))
+                  }
                 />
-              )}
+              ) : null}
               {message.content && <UserBubble dim={dim}>{message.content}</UserBubble>}
             </div>
           )}
-          {queued && <QueuedActions message={message} paused={paused} />}
-          {failed && <FailedActions message={message} actions={actions} />}
+          {queued && <QueuedLabel message={message} paused={paused} />}
+          {failed && <FailedActions message={message} actions={actions} reason={reason} />}
         </MessageContent>
       </MessageRow>
     )
   }
 
   const error = (
-    <>
-      <AlertCircleIcon role="img" aria-label="Failed" className="mt-0.5 size-4 shrink-0" />
-      <span>{message.statusText ?? "Something went wrong."}</span>
-    </>
+    <MessageState kind="failed" reason={message.statusText ?? "Something went wrong."}>
+      {retry ? <MessageStateRetry onClick={retry.onClick} disabled={retry.disabled} /> : null}
+    </MessageState>
   )
   const streaming = message.status === "streaming"
   // While this device shows the question as a form, the call's own "waiting" card would repeat it.

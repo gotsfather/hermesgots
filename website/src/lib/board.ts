@@ -31,6 +31,11 @@ export interface Row {
   /** Tokens by the period's top models (`Period.topModels`); the rest is `others`. */
   models: Record<string, number>
   others: number
+  /**
+   * Which sign-in named them. A GitHub login has a GitHub picture and a page there; a name Gots
+   * minted for a Google account has neither, so the board draws its first letter.
+   */
+  via?: "github" | "google"
 }
 
 export interface ModelRow {

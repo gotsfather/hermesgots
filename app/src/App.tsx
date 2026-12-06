@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useTheme } from "next-themes"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, Route, Routes, useParams } from "react-router"
@@ -7,11 +7,13 @@ import { AppShell } from "@/components/app-shell"
 import { botMainPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
-import { getActiveProfile } from "@/lib/db"
+import { getActiveProfile, mainChatOf } from "@/lib/db"
 import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
 import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
 import { useShareReceiver } from "@/lib/share"
+import { syncChatsOf, useChatStore } from "@/lib/sync"
+import { tell } from "@/lib/tell"
 import { toHex } from "@/lib/theme"
 import { NewRoomScreen } from "@/components/room/new-room-screen"
 import { ChatPage } from "@/routes/chat"
@@ -52,6 +54,10 @@ const MissionPage = lazy(() =>
   import("@/routes/research").then((m) => ({ default: m.MissionPage })),
 )
 const RoutinePage = lazy(() => import("@/routes/routine").then((m) => ({ default: m.RoutinePage })))
+/** One run of a routine, opened from its section or from the notification a delivery pushed. */
+const RoutineRunPage = lazy(() =>
+  import("@/routes/routine-run").then((m) => ({ default: m.RoutineRunPage })),
+)
 /** The app's one screen of routines: every enabled bot's, at `/routines`. */
 const RoutinesScreen = lazy(() =>
   import("@/routes/routines").then((m) => ({ default: m.RoutinesScreen })),
@@ -59,6 +65,10 @@ const RoutinesScreen = lazy(() =>
 const SharePage = lazy(() => import("@/routes/share").then((m) => ({ default: m.SharePage })))
 const SettingsPage = lazy(() =>
   import("@/routes/settings").then((m) => ({ default: m.SettingsPage })),
+)
+/** Settings > Community > Edit name: the screen a phone pushes to change its name on the board. */
+const CommunityNamePage = lazy(() =>
+  import("@/routes/community-name").then((m) => ({ default: m.CommunityNamePage })),
 )
 const ChatNextPage = lazy(() =>
   import("@/chat-next/page").then((m) => ({ default: m.ChatNextPage })),
@@ -107,16 +117,34 @@ function BotHome() {
 }
 
 /**
+ * What a door says when it cannot open the bot's chat (ADR 0211): one sentence for every way that
+ * happens — the host named no Main, the host could not be asked, or the bot is away — since the reader
+ * has one thing to learn from it, which is that there is no chat to open and nothing was opened.
+ */
+const NO_CHAT = "This bot's host couldn't make a chat."
+
+/**
  * A bot's entry. It is a doorway rather than a screen: it lands on the bot's **Main** chat, taking
  * that chat's address in this entry's place so that back from Main is the app rather than this
  * address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the list's
  * lane while the row loads. The bot's Main is the same screen under either layout (ADR 0182).
  *
- * A bot whose Main this device does not hold — a host that publishes none yet — lands on the bot's
- * **Side Chat List** under Bot Chat v1, where a bot's own list is a screen, and on the app's one
- * **Chat** list under the new UX, which has no such screen and would otherwise draw a blank. The
- * answer is still out on the first read, so nothing is drawn until it lands. Nothing is ever made
- * here: the plugin is Main's only writer.
+ * A bot whose Main this device does not hold is asked for once: the app reads that bot's chat list from
+ * its plugin, which is the read that makes the plugin mint a Main (the plugin is Main's only writer, so
+ * nothing is ever made here), and opens the Main it answers. A host that answers with none lands the
+ * bot where it landed before there was one — its **Side Chat List** under Bot Chat v1, the app's one
+ * **Chat** list under the new UX, which has no such screen and would otherwise draw a blank — and a bot
+ * the last chat-list pass could not reach is not asked at all: it is away, not Mainless, and standing
+ * this door blank for the merge's own bound is worse than the list it would land.
+ *
+ * A door that finds no chat opens none (ADR 0211). The order is fixed: open the **Main** this device
+ * holds; where it holds none, ask the host once, which is the read that makes the plugin mint one; and
+ * where that answers no Main — or the host cannot be reached, or the ask itself failed — say so in one
+ * generic sentence and land the list such a bot has always landed. Nothing is ever made here: a chat of
+ * the app's own would not be the bot's chat, and a press that quietly made one would leave the reader
+ * talking in a thread their bot never sees as its own.
+ *
+ * The answer is still out on the first read, so nothing is drawn until it lands.
  */
 function BotMain() {
   const { profileId } = useParams()
@@ -127,8 +155,37 @@ function BotMain() {
 function BotMainOrList({ profileId }: { profileId: string }) {
   const layout = useChatLayout()
   const main = useBotMain(profileId)
+  // What this device's last chat-list pass answered for the bot: the whole evidence behind whether it is
+  // worth asking again.
+  const store = useChatStore(profileId)
+  // This visit's one ask, and whether it has answered. The ref is what makes it one: the pass writes
+  // the bot's store answer while it runs, so a guard on a piece of state would ask a second time.
+  const asked = useRef(false)
+  const [settled, setSettled] = useState(false)
+
+  useEffect(() => {
+    if (layout !== "chats" || main !== null || asked.current) return
+    asked.current = true
+    if (store === "unreachable") {
+      tell.error(NO_CHAT)
+      return
+    }
+    void (async () => {
+      await syncChatsOf([profileId])
+      // The ask is what makes the plugin mint a Main, so what it left is the whole answer: a Main it
+      // answered lands on the render below, and anything else is a chat the door does not open.
+      if (!(await mainChatOf(profileId))) tell.error(NO_CHAT)
+      setSettled(true)
+    })()
+  }, [layout, main, store, profileId])
+
   if (main === undefined || !layout) return null
-  if (!main) return layout === "v1" ? <SideChatsPage /> : <Navigate to={CHATS_PATH} replace />
+  if (!main) {
+    if (layout === "v1") return <SideChatsPage />
+    // A bot the last pass found away is answered already: there is nothing to wait for, and the ask it
+    // skipped was the one that would have settled this.
+    return settled || store === "unreachable" ? <Navigate to={CHATS_PATH} replace /> : null
+  }
   return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
 }
 
@@ -221,11 +278,13 @@ export function AppRoutes() {
         <Route path="meetings/:id/topics/:topic" element={<TopicPage />} />
         {/* The app's one screen of routines, every enabled bot's — where the sidebar's row lands. */}
         <Route path="routines" element={<RoutinesScreen />} />
+        <Route path="routines/run/:runId" element={<RoutineRunPage />} />
         <Route path="canvas" element={<CanvasPage />} />
         <Route path="canvas/:id" element={<CanvasView />} />
         <Route path="canvas/:id/edit" element={<CanvasEdit />} />
         <Route path="research" element={<ResearchPage />} />
         <Route path="research/:id" element={<MissionPage />} />
+        <Route path="settings/community/name" element={<CommunityNamePage />} />
         <Route path="settings/:section?/:botId?/:tab?/:sub?/:leaf?" element={<SettingsPage />} />
         <Route path="share" element={<SharePage />} />
         <Route path="demos/markdown" element={<MarkdownDemoPage />} />

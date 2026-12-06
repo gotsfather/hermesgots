@@ -40,7 +40,6 @@ import { onlineNow } from "@/lib/online"
 import { LOADING_ACTIVITY } from "@/lib/format"
 import { useRefusal } from "@/lib/use-refusal"
 import { tell } from "@/lib/tell"
-import { NOT_SENT } from "@/lib/words"
 import { onSessionMoved, useLive, watchChat } from "@/lib/live"
 import {
   knownLiveRun,
@@ -90,9 +89,14 @@ import {
   type Queued,
 } from "./api"
 import { clarifyRead, clarifyUnwire, clarifyWire, questionAt } from "@/lib/clarify"
-import { WAITING_ON_ANSWER } from "@/lib/format"
+import { NOT_TAKEN, WAITING_ON_ANSWER } from "@/lib/format"
 import { PROMPT_RETRY_MS } from "@/lib/freshness"
 import { onWake } from "@/lib/wake"
+import {
+  MessageState,
+  MessageStateActions,
+  MessageStateRemove,
+} from "@/components/chat/message-state"
 import { heldParts, messageParts, messagesOf } from "./messages"
 import type { CanvasPoint } from "@/lib/point-marker"
 import type { ReasoningRun } from "@/lib/thinking"
@@ -571,7 +575,7 @@ function PlainView({
   const heldNothing = !turns.length && !cards.length
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 p-4">
-      {failure !== undefined ? <p role="alert">{failure}</p> : null}
+      {failure !== undefined && !unsent?.items.length ? <p role="alert">{failure}</p> : null}
       {firstReadOut && heldNothing ? (
         <p data-loading-fresh role="status" className="text-sm text-muted-foreground">
           {LOADING_ACTIVITY}
@@ -625,18 +629,13 @@ function PlainView({
             attachments={row.attachments}
             points={held.points}
           >
-            <span data-unsent-state>{NOT_SENT}</span>
-            <button type="button" data-unsent-retry onClick={() => unsent.retry(row.id)}>
-              Retry
-            </button>
-            <button
-              type="button"
-              data-unsent-cancel
-              aria-label="Cancel failed message"
-              onClick={() => unsent.cancel(row.id)}
-            >
-              Cancel
-            </button>
+            <MessageState kind="notSent" reason={failure}>
+              <MessageStateActions
+                send={{ label: "Retry" }}
+                onSend={() => unsent.retry(row.id)}
+                onRemove={() => unsent.cancel(row.id)}
+              />
+            </MessageState>
           </HeldRow>
         )
       })}
@@ -655,24 +654,18 @@ function PlainView({
             }))}
             points={held.points}
           >
-            <span data-queued-state>{item.error ?? "Queued"}</span>
             {/* A row the plugin has not answered yet has no item to act on: the marks wait for it. */}
-            {!item.pending && (
-              <>
-                {queue.paused || item.error ? (
-                  <button type="button" data-send-queued onClick={() => queue.act(item.id, "send")}>
-                    Send now
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  data-remove-queued
-                  onClick={() => queue.act(item.id, "remove")}
-                >
-                  Remove
-                </button>
-              </>
-            )}
+            <MessageState kind="queued" reason={item.error} className="pt-1">
+              {!item.pending && (
+                <div className="flex w-full items-center justify-between gap-3">
+                  <MessageStateRemove onClick={() => queue.act(item.id, "remove")} />
+                  <MessageStateActions
+                    send={queue.paused || item.error ? { label: "Send now" } : undefined}
+                    onSend={() => queue.act(item.id, "send")}
+                  />
+                </div>
+              )}
+            </MessageState>
           </HeldRow>
         )
       })}
@@ -1327,10 +1320,41 @@ export function ChatNextThread({
     // No run on the session: a last turn the host never marked finished is drawn at rest now, rather
     // than followed until the paced read says so, which on a quiet page can be minutes.
     if (answer && !signal.aborted) void joining.current?.(answer)
-    if (answer !== null) return
+    if (answer !== null) {
+      // The host has a run for this session: whatever this device sent, it reached the host.
+      store.takeResumed()
+      return
+    }
     await firstRows.current?.promise
-    if (!signal.aborted && !streaming.current) setHostIdleAt(AT_NEXT_TIP)
-  }, [server, key, session, landed])
+    if (signal.aborted || streaming.current) return
+    // The host has no run for this session, and its rows do not hold the turn this device sent — the
+    // reader sent it and left, or the send never reached the host at all. The message didn't go, so it
+    // reads as one that didn't: the words stay in the thread, marked not sent, with Retry and Cancel
+    // (ADR 0071), and go with nothing. The turn is the one the device opened on, since a read of the
+    // host's rows has taken the drawn one with it.
+    const sent = store.takeResumed()
+    // Whether the host's rows have moved since the chat opened. They have not, so nothing was written
+    // for anything this device sent, whatever this page knows of a run — the words cannot say it, since
+    // the same message may already be in the chat from an earlier turn.
+    const opened = store.openedRows()
+    const rows = store.get().rows
+    const moved = rows.length !== opened.count || rows.at(-1)?.id !== opened.last
+    if (sent?.sendId !== undefined && !moved)
+      dispatch({
+        type: "unsent",
+        row: {
+          id: sent.sendId,
+          text: sent.user,
+          at: sent.at ?? Date.now(),
+          attachments: (sent.files ?? []).map((file, index) => ({
+            id: `${sent.sendId}-${index}`,
+            ...file,
+          })),
+        },
+        error: NOT_TAKEN,
+      })
+    setHostIdleAt(AT_NEXT_TIP)
+  }, [server, key, session, landed, dispatch, store])
   const follow = useCallback(
     async (run: string) => {
       if (!server || !key || !session) return
@@ -1755,7 +1779,7 @@ export function ChatNextThread({
       // it already had them, so sending it again uploads nothing twice.
       const said =
         error instanceof HostAway
-          ? "This host didn't take the message."
+          ? NOT_TAKEN
           : error instanceof Error
             ? error.message
             : String(error)

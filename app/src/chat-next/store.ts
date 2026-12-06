@@ -5,7 +5,7 @@ import { equal } from "@/lib/equal"
 import { FLUSH_INTERVAL_MS } from "@/lib/freshness"
 import { rowText } from "@/lib/row-text"
 
-import type { Row } from "./fold"
+import type { Row, Turn } from "./fold"
 import { initial, reduce, type ThreadEvent, type ThreadState } from "./state"
 
 /**
@@ -18,6 +18,23 @@ export interface ThreadStore {
   get: () => ThreadState
   /** Settles once the device's copy of the thread is in memory: what `get` says before is nothing held. */
   loaded: () => Promise<void>
+  /**
+   * The turn the device held when the chat was opened — a turn this device sent whose send was still
+   * on its way when the reader left. Its `sendId` is the message's, and it is the one thing that says
+   * the message existed: a read of the host's rows takes the drawn turn with it, and this is what the
+   * page keeps when the host turns out to have no run for it (`unsent`).
+   *
+   * It answers once. The page asks the host whether it has a run for the session more than once — on
+   * the open, and again whenever the session moves — and an earlier answer must not be re-decided
+   * against a turn the reader has sent since.
+   */
+  takeResumed: () => Turn | undefined
+  /**
+   * The rows the device held as the chat was opened: how many, and the last one's id. A read of the
+   * host's rows that leaves these where they were has written nothing since — which is how a turn the
+   * host never took is told from one it did, without guessing from its words.
+   */
+  openedRows: () => { count: number; last?: number }
   /** What the page is doing, as an object that changes only when one of its fields does. */
   doing: () => Doing
   subscribe: (listener: () => void) => () => void
@@ -210,6 +227,10 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
   }
   const listeners = new Set<() => void>()
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** The turn the record held as this store was made: a send this device made and has not heard back from. */
+  let resumed: Turn | undefined
+  /** The rows the device held as this store was made. */
+  let opened: { count: number; last?: number } = { count: 0 }
 
   const loaded = (async () => {
     const positions = Promise.all([
@@ -219,14 +240,16 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
     const record = await database.sessionStates.get(session)
     const rows = await readRows(database, session, "live")
     const archived = record?.archived ? await readRows(database, session, "archive") : undefined
-    const resumed = record?.live && resumedTurn(record.live)
+    const held = record?.live && resumedTurn(record.live)
+    resumed = held?.turn
+    opened = { count: rows.length, ...(rows.at(-1) ? { last: rows.at(-1)!.id } : {}) }
     state = {
       ...initial,
       rows,
       archived,
       partial: record?.partial,
       agents: record?.agents,
-      live: resumed,
+      live: held,
       queue: record?.queue,
       stats: record?.stats,
       thinking: record?.thinking,
@@ -298,6 +321,12 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
   return {
     get: () => state,
     loaded: () => loaded,
+    openedRows: () => opened,
+    takeResumed: () => {
+      const turn = resumed
+      resumed = undefined
+      return turn
+    },
     doing: () => doing,
     subscribe(listener) {
       listeners.add(listener)

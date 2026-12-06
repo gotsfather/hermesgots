@@ -29,6 +29,7 @@ import {
 import { attempt } from "@/lib/attempt"
 import { equal } from "@/lib/equal"
 import { listsAsChat } from "@/lib/lists-as-chat"
+import { routineRunPath } from "@/lib/routine-run"
 import { pausedQueue, type PendingQueue } from "@/lib/pending"
 import { COLUMN, COMPOSER_SLOT, THREAD_GUTTER } from "@/lib/layout"
 import { opensOnBlank, opensOnChatNext } from "@/chat-next/route"
@@ -257,9 +258,6 @@ const loadBlankChat = () => import("@/chat-next/blank")
 const ChatNextBlank = lazy(() => loadBlankChat().then((m) => ({ default: m.ChatNextBlank })))
 const loadRoomChat = () => import("@/components/room/room-chat")
 const RoomChat = lazy(() => loadRoomChat().then((m) => ({ default: m.RoomChat })))
-// A routine's row is a run, not a chat: it opens on the screen that reads the run and nothing else.
-const loadRoutineChat = () => import("@/components/chat/routine-chat")
-const RoutineChat = lazy(() => loadRoutineChat().then((m) => ({ default: m.RoutineChat })))
 
 interface ChatPageProps {
   slot: HoldSlot
@@ -307,13 +305,10 @@ export function ChatPage(props: ChatPageProps) {
       void loadRoomChat()
       return `room\n${id}`
     }
-    // A routine's run is no chat, whatever else it looks like: the plugin publishes one row per
-    // delivery, whose session is the run's own, so the row opens the run read-only — before the
-    // chat screens' own paths, neither of which can take a turn in a `cron` session anyway.
-    if (chat?.routine) {
-      void loadRoutineChat()
-      return `routine\n${id}`
-    }
+    // A record an older plugin published for a run is no chat: its address lands on the run's own
+    // screen, before the chat screens' paths, neither of which can take a turn in a `cron` session
+    // (ADR 0210).
+    if (chat?.routine) return `run\n${chat.hermesSessionId}`
     const bot = chat
       ? await db.profiles.get(chat.profileId)
       : id
@@ -348,10 +343,8 @@ export function ChatPage(props: ChatPageProps) {
       <Suspense fallback={null}>
         <RoomChat key={id} id={id} slot={props.slot} />
       </Suspense>
-    ) : screenKind === "routine" && verdict === `routine\n${id}` && id ? (
-      <Suspense fallback={null}>
-        <RoutineChat key={id} id={id} slot={props.slot} />
-      </Suspense>
+    ) : screenKind === "run" && subjectId ? (
+      <Navigate to={routineRunPath(subjectId)} replace />
     ) : screenKind === "next" && verdict === `next\n${id}` && id ? (
       <NextChat
         // Keyed by the chat it draws: a thread opened from Main is a fresh instance, which is what

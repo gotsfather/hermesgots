@@ -208,7 +208,7 @@ KINDS_TABLE: Tuple[Kind, ...] = (
     Kind("research_scope", "research_input", None, "The scope is ready for your approval", "A research mission"),
     Kind("research_done", "research_done", None, "Your research is ready", "A research mission"),
     Kind("research_failed", "research_failed", None, "The mission stopped with an error", "A research mission"),
-    Kind("routine_message", "routine_message", None, "A bot has a message", "A bot", session=True, read=True),
+    Kind("routine_message", "routine_message", None, "A routine ran", "A routine"),
     Kind("meeting_done", "meeting_done", None, "Your meeting notes are ready", "A meeting"),
     Kind("meeting_failed", "meeting_failed", None, "Meeting notes failed", "A meeting"),
     # A room of this Host's bots waits on the user, and it is its own kind because a room is
@@ -218,8 +218,7 @@ KINDS_TABLE: Tuple[Kind, ...] = (
 
 KINDS: Tuple[str, ...] = tuple(kind.name for kind in KINDS_TABLE)
 KINDS_BY_NAME: Dict[str, Kind] = {kind.name: kind for kind in KINDS_TABLE}
-# Kinds that are about a chat's session, so that chat can be muted. A routine's answer lands in a
-# chat's own session too, so that chat's mute silences it.
+# Kinds that are about a chat's session, so that chat can be muted.
 SESSION_KINDS: Tuple[str, ...] = tuple(kind.name for kind in KINDS_TABLE if kind.session)
 INPUT_KINDS: Tuple[str, ...] = tuple(kind.name for kind in KINDS_TABLE if kind.waits)
 

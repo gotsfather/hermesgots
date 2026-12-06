@@ -23,6 +23,13 @@ const cases = [
     chat: { room: { id: "room-1", members: [] } },
     listed: false,
   },
+  {
+    // An older plugin published one record per run; the run is the routines section's, and no chat
+    // list draws it (ADR 0210).
+    name: "a routine's run is the routines section's, not a chat",
+    chat: { routine: true },
+    listed: false,
+  },
 ]
 
 test("a project session is Code's, Main is the bot's own chat, and a room is its own row", () => {

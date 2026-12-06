@@ -102,10 +102,12 @@ test("the round icon is yellow for a wait, green for done or healthy, grey at re
     tone: string
   }[] = [
     { id: "human", local: { waiting: true }, tone: "bg-warning/15" },
-    { id: "checks-run", patch: { prs: [pr("open", "pending")] }, tone: "bg-warning/15" },
+    { id: "checks-run", patch: { prs: [pr("open", "pending")] }, tone: "bg-muted" },
     { id: "checks-fail", patch: { prs: [pr("open", "failure")] }, tone: "bg-warning/15" },
     { id: "draft-question", patch: { prs: [pr("draft", "success")] }, local: { waiting: true }, tone: "bg-warning/15" },
     { id: "merge-waits", patch: { prs: [pr("open", "success")] }, tone: "bg-primary/10" },
+    { id: "no-checks", patch: { prs: [pr("open", null)] }, tone: "bg-primary/10" },
+    { id: "draft-fails", patch: { prs: [pr("draft", "failure")] }, tone: "bg-muted" },
     { id: "resolved", patch: { resolvedAt: 300, prs: [pr("open", "pending")] }, tone: "bg-primary/10" },
     { id: "discarded", patch: { discardedAt: 300, prs: [pr("open", "success")] }, tone: "bg-muted" },
     { id: "draft-rest", patch: { prs: [pr("draft", "success")] }, tone: "bg-muted" },

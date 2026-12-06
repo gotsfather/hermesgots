@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react"
-import { useLiveQuery } from "dexie-react-hooks"
 import { useLocation, useNavigate } from "react-router"
 import { CalendarDaysIcon, ListIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 
@@ -14,7 +13,6 @@ import { HeaderMenu, HEADER_ICON_BUTTON } from "@/components/header-menu"
 import { GroupHeading } from "@/components/item-list"
 import { RoutineAgenda } from "@/components/routine-agenda"
 import { RoutineWeekStrip } from "@/components/routine-week-strip"
-import { toneText } from "@/components/routine-badge"
 import { RoutineSection } from "@/components/routine-section"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import {
@@ -27,15 +25,13 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   ROUTINE_FILTERS,
-  ROUTINE_ROW_PREFIX,
   emptyRoutines,
   filterRoutineJobs,
-  routineMark,
   type RoutineFilter,
 } from "@/lib/cron"
 import { folded, setFold, useRoutineFolds } from "@/lib/routine-folds"
+import { setRoutineView, useRoutineView } from "@/lib/routine-view"
 import { askAll, askRoutine, useRoutineReads } from "@/lib/routine-reads"
-import { db, type Conversation } from "@/lib/db"
 import { PAGE_BODY } from "@/lib/layout"
 import { usePoll } from "@/lib/poll"
 import { plural } from "@/lib/tools"
@@ -52,9 +48,9 @@ import { cn } from "@/lib/utils"
  * four pills narrow every bot's jobs at once and stand only over the list; the agenda wears the week
  * strip in their place. Under the bar stands one section per
  * enabled bot, in label order (`byName` over what each bot is called), each a group heading holding
- * the bot's name and the count the active pill leaves — the app's own words for it, "1 routine",
- * "2 routines" — a mark naming the bot's whole set (Failing over any, else Paused), and, under that
- * heading, the bot's own cards or its read's own sentence. A bot whose jobs the pill keeps none of is
+ * the bot's name and the count the active pill leaves — the number alone, since the screen is
+ * routines already — and nothing else: the state a routine is in belongs to the card that draws it,
+ * not to the bot's name. Under that heading stand the bot's own cards or its read's own sentence. A bot whose jobs the pill keeps none of is
  * not drawn, and where no bot holds a job the pill keeps the screen says the pill's sentence once —
  * above the sections whose bot said why it has none, or alone where there are none. A bot
  * whose host has not answered with its jobs — still loading, refused, plugin-less — wears no count
@@ -67,11 +63,13 @@ import { cn } from "@/lib/utils"
  * the list there. A row that has run opens that run's output — the row it delivered, whether the run
  * succeeded or failed — and the pencil beside it opens the routine's settings; a run still ahead, and
  * a past run this device no longer holds, say so in a toast. A paused routine is left out — it does
- * not run. The chosen view and the day are this component's own state, like the pills: the screen
- * remembers nothing across visits.
+ * not run. The chosen view is this device's record (`routine-view.ts`), so a reader who works on the
+ * agenda comes back to it; the day it shows is this component's own, like the pills.
  *
  * A heading folds, and the fold is this device's alone (`routine-folds.ts`): the bot's section starts
  * open, a press writes only that record, and the heading keeps its name, count and mark while closed.
+ * The sections stand 8px apart, so a screen of folded bots is one compact list of 44px rows; an open
+ * section keeps 12px under its last card, so its cards never run into the next bot's heading.
  *
  * A bot's own address lands here rather than on a page of its own (`BotRoutinesRoute`, at
  * `/b/<bot>/routines`): it carries the bot in navigation state, and this screen opens that heading
@@ -88,9 +86,10 @@ export function RoutinesScreen() {
   // Which state the reader asked the screen for. The screen remembers nothing across visits: this is
   // the component's own state, and every bot's section reads it.
   const [filter, setFilter] = useState<RoutineFilter>("all")
-  // Which of the screen's two drawings the reader asked for. Like the pills, it is this component's
-  // own state: the screen remembers nothing across visits.
-  const [view, setView] = useState<"list" | "agenda">("list")
+  // Which of the screen's two drawings is drawn. It is this device's record rather than this
+  // component's: a reader who works on the agenda comes back to the agenda. The pills and the day
+  // the agenda shows stay this component's own, and are forgotten with the visit.
+  const view = useRoutineView()
   // The day the agenda is showing, which the week strip fills and a press there moves. It is today
   // when the agenda is opened, and this component's state like the rest: nothing is remembered.
   const [agendaDay, setAgendaDay] = useState<Date>(() => startOfDay(new Date()))
@@ -120,21 +119,6 @@ export function RoutinesScreen() {
     if (!openedByVisit(location.state)) return
     navigate(location.pathname, { replace: true, state: null })
   }, [location.state, location.pathname, navigate])
-
-  // Every bot's routine rows in one read: a row is keyed `routine-<job>-<session>`, so the prefix is a
-  // primary-key range and one scan answers every section, then grouped by the bot that holds it. A
-  // write to any bot's conversations therefore costs one scan, not one per drawn bot.
-  const published = useLiveQuery(async () => {
-    const rows = await db.conversations.where("id").startsWith(ROUTINE_ROW_PREFIX).toArray()
-    const byBot = new Map<string, Conversation[]>()
-    for (const row of rows) {
-      if (!row.routine) continue
-      const held = byBot.get(row.profileId)
-      if (held) held.push(row)
-      else byBot.set(row.profileId, [row])
-    }
-    return byBot
-  }, [])
 
   // The read lives in the routines reads door, one answer per bot and connection, each landing on its
   // own — so a bot that is slow, refused or plugin-less never holds another's cards or the screen
@@ -177,22 +161,26 @@ export function RoutinesScreen() {
     const read = of(bot.id, connectionKey(bot))
     const jobs = read?.cron?.jobs
     const shown = filterRoutineJobs(jobs ?? [], filter)
-    const count = read?.cron ? plural(shown.length, "routine", "routines") : null
-    // The heading's mark names the bot's whole set, never the pill's: under Healthy a bot whose
-    // third routine is paused still says Paused.
-    const mark = routineMark(jobs ?? [])
+    // The heading counts in numbers: the screen is routines already, so "4" beside a bot's name
+    // says enough, and a reader who cannot see it hears "4 routines" through the trigger's name.
+    const count = read?.cron ? shown.length : null
     return {
       bot,
       read,
       shown,
       count,
-      mark,
       // Evidence wins: a read that failed or a host with no plugin is why no job matches, so its
       // section stands under every pill.
       kept: !read || read.error !== null || read.pluginMissing || !jobs?.length || shown.length > 0,
       // The trigger's spoken name: the visible pieces are separate spans, so they are joined with
-      // separators rather than read as one glued word.
-      name: [labelOf(labels, bot), count, mark?.word].filter(Boolean).join(", "),
+      // separators rather than read as one glued word, and the count keeps its noun here because a
+      // number alone is spoken as nothing.
+      name: [
+        labelOf(labels, bot),
+        count === null ? undefined : plural(count, "routine", "routines"),
+      ]
+        .filter(Boolean)
+        .join(", "),
     }
   })
   const drawn = sections.filter((one) => one.kept)
@@ -244,7 +232,7 @@ export function RoutinesScreen() {
                   value={view}
                   onValueChange={(value) => {
                     const next = value === "agenda" ? "agenda" : "list"
-                    setView(next)
+                    setRoutineView(next)
                     // The agenda opens on today whatever day the last visit stopped on.
                     if (next === "agenda") setAgendaDay(startOfDay(new Date()))
                     // A radio row in a menu of views is the answer itself: the menu closes behind it
@@ -301,7 +289,7 @@ export function RoutinesScreen() {
       <div
         className={cn(
           PAGE_BODY,
-          "flex flex-col gap-6 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
+          "flex flex-col gap-2 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
         )}
       >
         {view === "agenda" ? (
@@ -313,7 +301,6 @@ export function RoutinesScreen() {
               label: labelOf(labels, bot),
               jobs: shown,
               runs: read?.cron?.runs ?? {},
-              published: published?.get(bot.id) ?? [],
               // A host with no Gots plugin has no screen that can write a routine, so its runs are
               // drawn without the pencil rather than with one that could only fail.
               editable: !read?.pluginMissing,
@@ -336,21 +323,28 @@ export function RoutinesScreen() {
                 {emptyRoutines(filter)}
               </p>
             )}
-            {drawn.map(({ bot, read, shown, count, mark, name }) => {
+            {drawn.map(({ bot, read, shown, count, name }) => {
               const label = labelOf(labels, bot)
+              // An address's bot is open for this visit whatever the record says; every other heading
+              // is the record's, and so is this one after the reader's press. An open section keeps
+              // 12px under its last card, so its cards never run into the next bot's heading.
+              const unfolded = bot.id === opened || !folded(folds, bot.id)
               return (
                 <Collapsible
                   key={bot.id}
-                  // An address's bot is open for this visit whatever the record says; every other
-                  // heading is the record's, and so is this one after the reader's press.
-                  open={bot.id === opened || !folded(folds, bot.id)}
+                  open={unfolded}
                   onOpenChange={(open) => {
                     // The press is the reader's own answer, so the visit's claim on this heading ends
                     // here, and the answer is written as any other press is.
                     setOpened((named) => (named === bot.id ? undefined : named))
                     setFold(bot.id, !open)
                   }}
-                  render={<section className="flex flex-col gap-1" aria-label={label} />}
+                  render={
+                    <section
+                      className={cn("flex flex-col gap-1", unfolded && "pb-3")}
+                      aria-label={label}
+                    />
+                  }
                 >
                   <GroupHeading
                     label={label}
@@ -358,11 +352,6 @@ export function RoutinesScreen() {
                     // Only a host that answered with its jobs has said how many there are: a bot still
                     // loading, refused or plugin-less keeps its heading and its own sentence, no count.
                     count={count}
-                    mark={
-                      mark && (
-                        <span className={cn("font-medium", toneText(mark.tone))}>{mark.word}</span>
-                      )
-                    }
                     fold
                   />
                   <CollapsibleContent>
@@ -370,7 +359,6 @@ export function RoutinesScreen() {
                       profile={bot}
                       read={read}
                       jobs={shown}
-                      published={published?.get(bot.id) ?? []}
                       onChanged={() => void askRoutine(bot)}
                     />
                   </CollapsibleContent>
