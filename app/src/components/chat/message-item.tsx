@@ -486,6 +486,9 @@ export const MessageItem = memo(function MessageItem({
   actions,
 }: MessageItemProps) {
   const remindersShown = useRemindersShown(Boolean(message.reminders?.length))
+  // Asked for at the top, not inside the branch that draws a user's message: a hook called under a
+  // condition changes the order of every hook below it between renders.
+  const refusal = useThreadRefusal()
   const spans = useMemo(
     () => rowBlocks(message.content, blocks, message.status === "streaming"),
     [message.content, blocks, message.status],
@@ -545,7 +548,6 @@ export const MessageItem = memo(function MessageItem({
     const dim = queued || failed
     // The plugin starts a host-queued message itself, so it only waits for a Send when paused.
     const paused = message.hostQueued ? Boolean(message.queuePaused) : !busy
-    const refusal = useThreadRefusal()
     return (
       <MessageRow align="end" className={COLUMN}>
         <MessageContent className="items-end gap-1">
