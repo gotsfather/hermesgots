@@ -278,6 +278,12 @@ export function Composer({
   // The key whose draft the text is; until it has loaded nothing is saved over it.
   const [loaded, setLoaded] = useState<string>()
   const stored = useRef("")
+  /**
+   * Whether this field has been sent from. A draft fills a field nothing has been sent from; once it
+   * has, a read that answers late — a device slow enough to send before its own storage did — must not
+   * put the words back, and must not put back an older draft the reader had already replaced.
+   */
+  const sentFrom = useRef(false)
   // Another chat in the same composer starts from its own text, not this one's.
   const [shownKey, setShownKey] = useState(draftKey)
   if (shownKey !== draftKey) {
@@ -291,21 +297,23 @@ export function Composer({
     // A pick names something in this chat's sentence, and another chat's sentence is another's.
     setMentionsHeld([])
   }
-  // A draft that lands after mount fills the field only while it is still empty and untouched.
+  // A draft that lands after mount fills the field only while it is still empty and unsent from.
   const syncedDraft = useDraftText(draftKey)
   useEffect(() => {
     if (!draftKey || !syncedDraft || loaded !== draftKey) return
-    if (stored.current || value) return
+    if (stored.current || value || sentFrom.current) return
     stored.current = syncedDraft
     setValue(syncedDraft)
   }, [syncedDraft, draftKey, loaded, value])
   useEffect(() => {
     if (!draftKey) return
     let live = true
+    // Another chat's field holds nothing of this one's.
+    sentFrom.current = false
     void loadDraft(draftKey).then((text) => {
       if (!live) return
       stored.current = text
-      setValue((current) => current || text)
+      setValue((current) => current || (sentFrom.current ? "" : text))
       setLoaded(draftKey)
     })
     return () => {
@@ -518,6 +526,17 @@ export function Composer({
     const marked = steer ? text : markRequest({ text, points, mentions: live })
     const carried = steer ? [] : points
     const carriedPicks = steer ? [] : live
+    // The field is retired as the words leave it: the draft kept while they were typed goes now, and
+    // nothing that read an older draft before the press may fill the field with it again. The copy
+    // saved on the chat's record is the send's to retire once the host has taken the turn.
+    sentFrom.current = true
+    stored.current = ""
+    if (draftKey) {
+      saveDraft(draftKey, "")
+      // Written through at once rather than on the keystroke's timer: a field opened again before
+      // the flush — a reload a beat later — must find the draft gone, not the message it just sent.
+      void flushDrafts().catch(quietly("Retiring a sent draft"))
+    }
     setValue("")
     setAttachments([])
     if (carried.length) setPoints([])

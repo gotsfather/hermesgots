@@ -50,6 +50,9 @@ function refuseSends(why: "away" | string) {
   }
 }
 
+/** The thread's last turn, as the device draws it. */
+const lastTurn = (device: { turns: () => { user: string }[] }) => device.turns().at(-1)
+
 test("a message that didn't go is drawn at the end of the flow, not inside a turn", async () => {
   const host = fakeHost("gots-unsent-end")
   const device = await openDevice(host)
@@ -139,6 +142,40 @@ test("taking a message back removes it, and its words don't come back to the fie
     assert.equal(device.draft(), "", "and nothing of it in the field")
   } finally {
     await device.close()
+  }
+})
+
+/** Kept on this device across a reopen; the words are out of the field either way. */
+test("a message still on its way when the chat is left is kept, not lost", async () => {
+  const host = fakeHost("gots-unsent-in-flight", { plugin: true })
+  const first = await openDevice(host)
+  await turn(first, host, "an ask", "An answer.")
+  await showsEverything(first, host, "the turn")
+  // The host takes nothing while the reader is away: no run of its own, and no row for the turn. A
+  // reader who leaves here closes the chat on a message the host never answered, which is when the
+  // words must not go with it.
+  const held = host.holdRuns()
+  try {
+    await first.send("still on its way")
+    await eventually(
+      () => assert.equal(lastTurn(first)?.user, "still on its way"),
+      "the message drawn at the press",
+    )
+    assert.equal(first.draft(), "", "and out of the field")
+    await first.close()
+
+    await withDevice(openDevice(host, { database: first.database }), async (again) => {
+      await eventually(
+        () => assert.deepEqual(again.unsent().map((one) => one.text), ["still on its way"]),
+        "the message kept where the reader finds it again",
+      )
+      assert.equal(again.unsent()[0].state, "Not sent", "marked as one the host never took")
+      assert.equal(again.unsent()[0].retry, true, "with Retry")
+      assert.equal(again.unsent()[0].cancel, true, "and Cancel")
+      assert.equal(again.draft(), "", "and nothing of it in the field")
+    })
+  } finally {
+    held.release()
   }
 })
 

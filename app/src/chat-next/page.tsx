@@ -90,7 +90,7 @@ import {
   type Queued,
 } from "./api"
 import { clarifyRead, clarifyUnwire, clarifyWire, questionAt } from "@/lib/clarify"
-import { WAITING_ON_ANSWER } from "@/lib/format"
+import { NOT_TAKEN, WAITING_ON_ANSWER } from "@/lib/format"
 import { PROMPT_RETRY_MS } from "@/lib/freshness"
 import { onWake } from "@/lib/wake"
 import { heldParts, messageParts, messagesOf } from "./messages"
@@ -1327,10 +1327,39 @@ export function ChatNextThread({
     // No run on the session: a last turn the host never marked finished is drawn at rest now, rather
     // than followed until the paced read says so, which on a quiet page can be minutes.
     if (answer && !signal.aborted) void joining.current?.(answer)
-    if (answer !== null) return
+    if (answer !== null) {
+      // The host has a run for this session: whatever this device sent, it reached the host.
+      store.takeResumed()
+      return
+    }
     await firstRows.current?.promise
-    if (!signal.aborted && !streaming.current) setHostIdleAt(AT_NEXT_TIP)
-  }, [server, key, session, landed])
+    if (signal.aborted || streaming.current) return
+    // The host has no run for this session, and its rows do not hold the turn this device sent — the
+    // reader sent it and left, or the send never reached the host at all. The message didn't go, so it
+    // reads as one that didn't: the words stay in the thread, marked not sent, with Retry and Cancel
+    // (ADR 0071), and go with nothing. The turn is the one the device opened on, since a read of the
+    // host's rows has taken the drawn one with it.
+    const sent = store.takeResumed()
+    // The host's own rows: a turn they hold has gone, whatever this page knows of its run.
+    const carried = threadTurns({ ...store.get(), live: undefined }).some(
+      (turn) => turn.user === sent?.user,
+    )
+    if (sent?.sendId !== undefined && !carried)
+      dispatch({
+        type: "unsent",
+        row: {
+          id: sent.sendId,
+          text: sent.user,
+          at: sent.at ?? Date.now(),
+          attachments: (sent.files ?? []).map((file, index) => ({
+            id: `${sent.sendId}-${index}`,
+            ...file,
+          })),
+        },
+        error: NOT_TAKEN,
+      })
+    setHostIdleAt(AT_NEXT_TIP)
+  }, [server, key, session, landed, dispatch, store])
   const follow = useCallback(
     async (run: string) => {
       if (!server || !key || !session) return
@@ -1755,7 +1784,7 @@ export function ChatNextThread({
       // it already had them, so sending it again uploads nothing twice.
       const said =
         error instanceof HostAway
-          ? "This host didn't take the message."
+          ? NOT_TAKEN
           : error instanceof Error
             ? error.message
             : String(error)
