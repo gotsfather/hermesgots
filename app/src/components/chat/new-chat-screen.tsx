@@ -57,8 +57,7 @@ export function NewChatScreen({ slot }: { slot: HoldSlot }) {
   if (!bots || !opening) return null
   const bot = bots.find((one) => one.id === (picked ?? opening.bot?.id)) ?? bots[0]
   // No enabled bot is a device with no chat to start: the list is the screen that still has something
-  // to show, and it is where a reader makes a bot. Bot Chat v1 keeps the lead a room draws, which has
-  // no control of its own for a screen of no bot.
+  // to show, and it is where a reader makes a bot.
   if (!bot) return <Navigate to={CHATS_PATH} replace />
   const pick = (choice: Profile) => {
     setPicked(choice.id)
