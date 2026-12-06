@@ -640,6 +640,30 @@ async function learned(
   return login
 }
 
+/**
+ * Takes an account off the board: its public row, the private record, the name it held and every
+ * host's last report. The leave route asks for it, and the account resolver asks for it on behalf of
+ * an identity an address has settled away from, whose row nothing could reach again (ADR 0209).
+ */
+export async function leaveBoard(
+  stores: Pick<CommunityContext, "store" | "registry">,
+  userId: string,
+): Promise<void> {
+  const account = await read<Account>(stores.registry, accountKey(userId))
+  if (!account) return
+  // The name's keys go only while the name is still this account's: one claimed since is another's.
+  const owner = await read<{ userId: string }>(stores.registry, ownerKey(account.login))
+  const mine = !owner || owner.userId === userId
+  if (mine) await stores.store.delete(memberKey(account.login))
+  await stores.store.delete("board")
+  const prefix = `community/reports/${userId}/`
+  for (const { key } of (await stores.registry.list({ prefix })).blobs) {
+    await stores.registry.delete(key)
+  }
+  if (mine) await stores.registry.delete(ownerKey(account.login))
+  await stores.registry.delete(accountKey(userId))
+}
+
 async function recompute(
   ctx: CommunityContext,
   userId: string,
@@ -890,16 +914,7 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
   }
 
   if (op === "POST leave") {
-    if (account) {
-      await ctx.store.delete(memberKey(account.login))
-      await ctx.store.delete("board")
-      const prefix = `community/reports/${userId}/`
-      for (const { key } of (await ctx.registry.list({ prefix })).blobs) {
-        await ctx.registry.delete(key)
-      }
-      await ctx.registry.delete(ownerKey(account.login))
-      await ctx.registry.delete(accountKey(userId))
-    }
+    await leaveBoard(ctx, userId)
     return json({ joined: false })
   }
 
