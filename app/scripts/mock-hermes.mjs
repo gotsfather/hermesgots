@@ -86,10 +86,9 @@
 // enough to scroll a phone's thread, then a patch block reusing that id (it changes the card and
 // table in place, and draws nothing where it sits), then a block naming a component the library
 // doesn't have — which draws as the code the model sent — and a closing line.
-// Say "routine message" for a turn that ends in a routine's delivery: the plugin publishes one chat
-// record per run — titled for the routine, its session the run's own, its line the delivery's first
-// words — so the bot's list grows a row wearing the routine's icon, and that row's screen reads the
-// run's transcript at GET /api/sessions/{id}/messages (G4).
+// Say "routine message" for a turn that ends in a routine's delivery: the host records one run for the
+// routine, whose id is the session the run wrote, so the routines section draws a bar for it and that
+// bar's screen reads the run's transcript at GET /api/sessions/{id}/messages (ADR 0209).
 // Say "draw the map" for a reply whose block is a map: one `Map` of four labelled places on the
 // north waterfront, each with its detail, and a summary — the receipt under it long enough to
 // scroll a phone's thread past the map, so a scroll gesture has somewhere to go.

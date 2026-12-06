@@ -73,8 +73,8 @@ export function useRoutineTranscript(
 }
 
 /**
- * The day a run was stamped with, as a reader says it: "Nov 3rd, 2026". A row's own clock is when the
- * delivery landed, so this is when the routine spoke.
+ * The day a run started, as a reader says it: "Nov 3rd, 2026" — Hermes's own clock for the run, so this
+ * is when the routine spoke.
  */
 export function ranOn(at: number) {
   const when = new Date(at)

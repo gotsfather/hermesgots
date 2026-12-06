@@ -36,18 +36,12 @@ async function drive({ page, send, newChat, lastReply, until, shot }) {
     "the reply to finish",
   )
 
-  // Chat draws no row for it: a run is the routines section's, whatever else the host holds.
+  // A run is the routines section's, whatever else the host holds. This host writes no chat record for
+  // one, so this leg is a screenshot of the list and the rule is asserted where a record exists:
+  // `chat.mjs` and `bot-list.mjs` seed one and prove no list draws it.
   await page.goto(`${app}/chat`)
-  await until(
-    async () => (await page.locator('a[href^="/c/routine-"]').count()) === 0,
-    20_000,
-    "no run among the chats",
-  )
-  assert.equal(
-    await page.locator('a[href^="/c/routine-"]').count(),
-    0,
-    "a routine's run is no row of the Chat list",
-  )
+  await page.locator('a[href^="/c/"]').first().waitFor({ timeout: 20_000 })
+  await settled(page)
   await shot("chat")
 
   // The section reads every bot's jobs and their runs when it opens, which is how the run reaches it.
@@ -113,4 +107,4 @@ for (const { width, dark } of [
   })
 }
 
-pass("a routine's run in the routines section, opened read-only with no composer, and no row of any chat")
+pass("a routine's run drawn in its section and opened read-only with no composer")
