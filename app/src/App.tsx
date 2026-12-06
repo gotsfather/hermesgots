@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useTheme } from "next-themes"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, Route, Routes, useParams } from "react-router"
@@ -12,6 +12,7 @@ import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
 import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
 import { useShareReceiver } from "@/lib/share"
+import { syncChatsOf, useChatStore } from "@/lib/sync"
 import { toHex } from "@/lib/theme"
 import { NewRoomScreen } from "@/components/room/new-room-screen"
 import { ChatPage } from "@/routes/chat"
@@ -112,11 +113,15 @@ function BotHome() {
  * address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the list's
  * lane while the row loads. The bot's Main is the same screen under either layout (ADR 0182).
  *
- * A bot whose Main this device does not hold — a host that publishes none yet — lands on the bot's
- * **Side Chat List** under Bot Chat v1, where a bot's own list is a screen, and on the app's one
- * **Chat** list under the new UX, which has no such screen and would otherwise draw a blank. The
- * answer is still out on the first read, so nothing is drawn until it lands. Nothing is ever made
- * here: the plugin is Main's only writer.
+ * A bot whose Main this device does not hold is asked for once: the app reads that bot's chat list from
+ * its plugin, which is the read that makes the plugin mint a Main (the plugin is Main's only writer, so
+ * nothing is ever made here), and opens the Main it answers. A host that answers with none lands the
+ * bot where it landed before there was one — its **Side Chat List** under Bot Chat v1, the app's one
+ * **Chat** list under the new UX, which has no such screen and would otherwise draw a blank — and a bot
+ * the last chat-list pass could not reach is not asked at all: it is away, not Mainless, and standing
+ * this door blank for the merge's own bound is worse than the list it would land.
+ *
+ * The answer is still out on the first read, so nothing is drawn until it lands.
  */
 function BotMain() {
   const { profileId } = useParams()
@@ -127,8 +132,26 @@ function BotMain() {
 function BotMainOrList({ profileId }: { profileId: string }) {
   const layout = useChatLayout()
   const main = useBotMain(profileId)
+  // What this device's last chat-list pass answered for the bot: the whole evidence behind whether it is
+  // worth asking again.
+  const store = useChatStore(profileId)
+  // This visit's one ask, and whether it has answered. The ref is what makes it one: the pass writes
+  // the bot's store answer while it runs, so a guard on a piece of state would ask a second time.
+  const asked = useRef(false)
+  const [settled, setSettled] = useState(false)
+
+  useEffect(() => {
+    if (layout !== "chats" || main !== null || asked.current) return
+    asked.current = true
+    const read = store === "unreachable" ? Promise.resolve() : syncChatsOf([profileId])
+    void read.finally(() => setSettled(true))
+  }, [layout, main, store, profileId])
+
   if (main === undefined || !layout) return null
-  if (!main) return layout === "v1" ? <SideChatsPage /> : <Navigate to={CHATS_PATH} replace />
+  if (!main) {
+    if (layout === "v1") return <SideChatsPage />
+    return settled ? <Navigate to={CHATS_PATH} replace /> : null
+  }
   return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
 }
 

@@ -52,6 +52,7 @@ component with its importers; `references/deviations.md` is what is currently of
 | A field of search | `SearchField` (`components/search-field.tsx`) | Every search: a list's bar, a sheet's list, a picker, a form |
 | A pill that filters | `Chip` + `ChipRow` | A row of alternatives, 44px, pressed state |
 | A pill that reports | `Badge`, `RepoChips` | Read-only metadata: a category, a repo and its branch. Never pressable |
+| A strip of bots as doors | `BotStrip` (`components/bot-strip.tsx`) | Every enabled bot over a chat list's rows, each `BotCard` a link into that bot's own screen. ADR 0205 |
 | A pill above the composer | `PILL` (`chat/pill.ts`) | Todos, outputs, a pull request. One row, one height |
 | An action | `Button` | `primary` once per screen; everything else secondary, ghost or a row |
 

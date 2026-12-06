@@ -133,7 +133,7 @@ const screen = (entry: string) => (
  * The app's own route table at an address, so a bot's addresses are answered as the app answers them
  * — the redirects this step settles are the router's, not a screen's.
  */
-const app = (entry: string) => (
+const app = (entry: string | { pathname: string; state?: unknown }) => (
   <MemoryRouter initialEntries={[entry]}>
     <Path />
     <Nav />
@@ -213,7 +213,14 @@ test(
       await click(find('[data-picks] [aria-label="New chat"]'))
       await until(async () => path() === "/new-chat", "New chat's own screen")
       assert.equal(nav(), "PUSH:/new-chat", "a push: back returns to the rung it was pressed from")
-      assert.equal(missing(LANE), true, "and the list is not beside a screen that is not a chat")
+      // The screen it starts a chat on is the list's item: the list keeps its lane and the new chat
+      // screen stands in the item lane, as Code's New session stands beside Code's list.
+      assert.match(laneClass(), /\bw-103\b/, "the list keeps its lane beside the screen it started")
+      assert.equal(
+        Boolean(find(`${ITEM} [data-new-chat]`)),
+        true,
+        "which stands in the item lane rather than over the list",
+      )
     })
 
     // Code is asked first, since a session's address is a chat's too: the lane is Code's.
@@ -363,6 +370,86 @@ test(
     })
     await mount(app(`/b/${alpha.id}`), async () => {
       await until(async () => path() === "/c/main-a", "the bot's Main under v1 too")
+    })
+  }),
+)
+
+/**
+ * The three screens a reader starts something on — New chat, New room and New session — are the
+ * list's item, not a page of their own: at the split width the list keeps its lane and the new screen
+ * stands in the item lane beside it, with no way back to a list already on screen. Code's New session
+ * has always been drawn that way (`useCodePane` claims every address under `/code`); the Chat list's
+ * two were the ones that took the whole screen.
+ */
+test(
+  "a new screen stands in the item pane beside the list it was started from",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    await mount(app("/new-chat"), async () => {
+      await until(async () => laneTitle() === "Chat", "the Chat list standing beside New chat")
+      assert.match(laneClass(), /\bw-103\b/, "in the 412px lane every list of the app's keeps")
+      await until(
+        async () => wordsOf(find(`${ITEM} [data-slot="header-title"]`)) === "New chat",
+        "the new chat screen in the item lane",
+      )
+      assert.equal(
+        missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Chat"]`),
+        true,
+        "and no way back to a list that is already on screen",
+      )
+    })
+    await mount(app({ pathname: "/new-room", state: { bot: alpha.id } }), async () => {
+      await until(async () => laneTitle() === "Chat", "the Chat list standing beside New room")
+      await until(
+        async () => wordsOf(find(`${ITEM} [data-slot="header-title"]`)) === "New room",
+        "the new room screen in the item lane",
+      )
+      assert.equal(
+        missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Chat"]`),
+        true,
+        "and no way back to a list that is already on screen",
+      )
+    })
+    await mount(app("/code/new"), async () => {
+      await until(async () => laneTitle() === "Code", "Code's list standing beside New session")
+      await until(
+        async () => wordsOf(find(`${ITEM} [data-slot="header-title"]`)) === "New session",
+        "the new session screen in the item lane",
+      )
+      assert.equal(
+        missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Code"]`),
+        true,
+        "and no way back to a list that is already on screen",
+      )
+    })
+  }),
+)
+
+/**
+ * Bot Chat v1's foot opens the same `/new-room` address, so its **Side Chat List** is the list that
+ * keeps its lane there — the room was started from it, and a screen whose list is on screen offers no
+ * way back to it.
+ */
+test(
+  "Bot Chat v1's list keeps its lane beside New room",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    await seedSettings({ activeProfileId: alpha.id, botChatV1: true })
+    await mount(app({ pathname: "/new-room", state: { bot: alpha.id } }), async () => {
+      // Beside a bot's Main the list wears Main's own bar, so it names the bot rather than the list.
+      await until(async () => laneTitle().includes("Alpha"), "the Side Chat List beside New room")
+      assert.equal(
+        wordsOf(find(`${ITEM} [data-slot="header-title"]`)),
+        "New room",
+        "with the new room screen in the item lane",
+      )
+      assert.equal(
+        missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Alpha"]`),
+        true,
+        "and no way back to a list that is already on screen",
+      )
     })
   }),
 )

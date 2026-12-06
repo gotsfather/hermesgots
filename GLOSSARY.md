@@ -268,8 +268,9 @@ one through the bot's gateway where the host has none and following the host's a
 another. It is never renamable, archivable or deletable, and under Bot Chat v1 it reads no context usage and
 its title is a press onto the bot's settings page. Every other chat of the bot's is a **Side chat**;
 the app draws "Main" over whatever title the host gave it. It is no row of **Chat**, the app's one list
-of every bot's chats and rooms (ADR 0182): a Main is reached at the bot's own address, and under the
-new UX it is drawn as a chat with Chat standing beside it.
+of every bot's chats and rooms (ADR 0182): a Main is reached from the strip of bots that stands over
+that list, each tile a door to the bot's own address, and under the new UX it is drawn as a chat with
+Chat standing beside it (ADR 0205).
 _Avoid_: bot chat, home chat, default chat, root conversation
 
 **Side chat**:
@@ -736,8 +737,10 @@ _Avoid_: app setting, local setting, device setting
 The app's one list of every bot's chats and rooms, at `/chat` and the screen the sidebar's **Chat** row
 opens: one flat band, the pins on top and the rest by when each chat last moved at all, each row
 wearing its bot's face, the routine runs among the rows behind a switch on its bar, and five pills —
-All, Unread, Archived, Chats and Rooms. It is the app's front door while it draws, so the sidebar has
-no Bots section then, and a bot's **Main** is no row of it: a Main is reached at the bot's own address.
+All, Unread, Archived, Chats and Rooms. Over the rows stands a strip of every enabled bot, each tile a
+door into that bot's **Main** (ADR 0205), and the chats under it wear the heading **Threads**. It is the
+app's front door while it draws, so the sidebar has no Bots section then, and a bot's **Main** is no row
+of it: a Main is reached at the bot's own address, which the strip's tile opens.
 A room appears once however many bots its roster seats, and the list's search finds a chat by its bot's
 name, which no row draws. At the split width the list keeps the lane and the item lane asks for a chat
 until one is picked.

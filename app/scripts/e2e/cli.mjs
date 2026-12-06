@@ -54,7 +54,7 @@ export const FLOWS = {
   chat: {
     script: "e2e/chat.mjs",
     about:
-      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a routine's run among them and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, and on a phone the list is the screen and a row opens one step above it",
+      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a routine's run among them and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, New chat and New room keeping that lane and standing in the item lane with no way back to a list on screen, and on a phone the list is the screen and a row opens one step above it",
   },
   "chat-message": {
     script: "e2e/chat-message.mjs",
@@ -463,7 +463,7 @@ export const FLOWS = {
   panes: {
     script: "e2e/panes.mjs",
     about:
-      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without",
+      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without — and at the split width New session and New room standing in the item lane beside their list, with no way back to it",
   },
   meetings: {
     script: "e2e/meetings.mjs",
