@@ -150,6 +150,46 @@ await flow("chat", async ({ page, until, shot }) => {
     }),
     "and stand above the Threads heading",
   )
+
+  // The pills narrow the doors with the rows (ADR 0209): the second bot's chat is read up to its
+  // newest word while the first bot's sit behind the reader's last look, so Unread stands that one
+  // bot, and the rows under it are that bot's alone.
+  await page.evaluate(
+    async ({ at, mine }) => {
+      const { acknowledgeRead } = await import("/src/lib/read-state.ts")
+      for (const id of mine) acknowledgeRead(id, at)
+    },
+    { at: now - 120_000, mine: [FIRST.id, SECOND.id, PINNED.id, RUN.id] },
+  )
+  await page.evaluate(async () => {
+    const { acknowledgeRead } = await import("/src/lib/read-state.ts")
+    acknowledgeRead("e2e-chat-twin-chat")
+  })
+  const pills = page.locator('[role="group"][aria-label="Filter chats"] button')
+  await pills.filter({ hasText: /^Unread$/ }).click()
+  await until(
+    async () => (await page.locator(`${LANE} [data-slot="bot-tile"]`).count()) === 1,
+    20_000,
+    "the one bot the pill keeps",
+  )
+  assert.notEqual(
+    await page.locator(`${LANE} [data-slot="bot-tile"]`).first().getAttribute("data-bot"),
+    second.id,
+    "the bot whose chats are all read stands no door",
+  )
+  assert.equal(
+    await page.locator(`${LANE} a[href="/c/e2e-chat-twin-chat"]`).count(),
+    0,
+    "and its chat is no row of the pill",
+  )
+  await shot("unread")
+  // Both back, so the legs below read the list they were written for.
+  await pills.filter({ hasText: /^All$/ }).click()
+  await until(
+    async () => (await page.locator(`${LANE} [data-slot="bot-tile"]`).count()) === 2,
+    20_000,
+    "every bot back",
+  )
   await shot("split")
 
   // The same screen in the dark mode, since the list's faces, its pills and its row lines are the
