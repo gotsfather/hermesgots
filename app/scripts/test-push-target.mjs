@@ -2,7 +2,8 @@
  * Where a tapped notification lands, given what this device holds. A session's chat is opened from
  * the row the device already has, so the tap goes straight to `/c/<id>`; a chat the device doesn't
  * hold keeps the path it came with, which is the session route that syncs for it. A tap that names
- * something else — a research mission, a routine, a meeting, a chat — is left exactly where it was.
+ * something else — a research mission, a meeting — is left exactly where it was, and a routine's
+ * delivery names the run it pushed, which is the run's own screen (ADR 0207).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -21,6 +22,13 @@ test("a session's tap opens the chat this device holds", () => {
 test("a chat this device doesn't hold keeps the session route", () => {
   assert.equal(pushTarget("hermes-1", undefined), undefined)
   assert.equal(pushedSession("/s/hermes-1"), "hermes-1")
+})
+
+test("a routine's delivery opens the run its notification was about", () => {
+  assert.equal(pushPath("routine_message", "cron_job-1_7"), "/routines/run/cron_job-1_7")
+  assert.equal(pushPath("routine_message", "a b"), "/routines/run/a%20b")
+  assert.equal(pushPath("routine_message", undefined), "/routines", "a tap naming no run lands on the section")
+  assert.equal(pushedSession(pushPath("routine_message", "cron_job-1_7")), undefined, "and it is no chat")
 })
 
 test("a room's tap opens the room's own row, which is a chat here", () => {

@@ -1,5 +1,6 @@
 import type { Conversation } from "@/lib/db"
 
+import { routineRunPath } from "./routine-run.ts"
 import { sessionPath } from "./session-path.ts"
 
 /**
@@ -82,7 +83,7 @@ export const PUSH_CATEGORIES: PushCategoryInfo[] = [
   {
     id: "routine_message",
     feature: "routines",
-    title: "Messages from Bots",
+    title: "Routine ran",
     on: true,
     importance: 3,
   },
@@ -198,9 +199,14 @@ export function channelName(category: PushCategoryInfo) {
     : category.title
 }
 
-/** Where a tapped notification goes: the session or the room it is about, or the screen of what failed. */
+/**
+ * Where a tapped notification goes: the session or the room it is about, the run a routine's delivery
+ * pushed (ADR 0207), or the screen of what failed.
+ */
 export function pushPath(kind: unknown, id: unknown) {
   if (kind === "routine_failed") return "/routines"
+  if (kind === "routine_message")
+    return typeof id === "string" && id ? routineRunPath(id) : "/routines"
   if (kind === "clone_failed") return "/projects"
   // A room is already a chat row here, under the Host's room id, so a tap opens it like one.
   if (kind === "room_input")

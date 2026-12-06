@@ -3,8 +3,8 @@
  * opening on today, each day's runs in time order. A row is a run — the routine's name, whose it is,
  * and how often that day repeats — and it answers with two controls: pressing the row opens the run
  * that day produced, and the pencil beside it opens the routine's own screen where its settings are
- * written. A run still ahead has no output yet, and a past run whose output this device no longer
- * holds has none to open, so those rows say so rather than leading nowhere.
+ * written. A run still ahead has no output yet, and a day whose run the host's ledger no longer names
+ * has none to open, so those rows say so rather than leading nowhere.
  *
  * The list and the screen's week strip are one behaviour in two halves. The strip lives in the
  * pinned bar and draws the week of the day the list is showing; this component owns the scrolling, so
@@ -30,9 +30,10 @@ import {
 import { sameDay } from "@/components/routine-week-strip"
 import { agendaRuns, dayKey, type AgendaDayRuns, type AgendaSlot } from "@/lib/agenda"
 import { botRoutinePath } from "@/lib/bot-tabs"
-import { isPaused, routineState, runRowOf, type CronRun, type RoutineTone } from "@/lib/cron"
-import type { Conversation, Profile } from "@/lib/db"
+import { isPaused, routineState, type CronRun, type RoutineTone } from "@/lib/cron"
+import type { Profile } from "@/lib/db"
 import type { CronJob } from "@/lib/hermes"
+import { routineRunPath } from "@/lib/routine-run"
 import { describeSchedule } from "@/lib/schedule"
 import { tell } from "@/lib/tell"
 
@@ -58,8 +59,6 @@ export interface AgendaBot {
   jobs: readonly CronJob[]
   /** Each job's runs, oldest first, as the bot's read answered them. */
   runs: Record<string, CronRun[]>
-  /** This bot's routine rows, which name the sessions its runs delivered into. */
-  published: readonly Conversation[]
   /** Whether this bot's host has a screen that can write a routine. */
   editable: boolean
 }
@@ -70,7 +69,6 @@ interface Run {
   profile: Profile
   label: string
   runs: readonly CronRun[]
-  published: readonly Conversation[]
   editable: boolean
 }
 
@@ -110,10 +108,10 @@ export function RoutineAgenda({
   now?: Date
 }) {
   const navigate = useNavigate()
-  const runs: Run[] = bots.flatMap(({ profile, label, jobs, runs, published, editable }) =>
+  const runs: Run[] = bots.flatMap(({ profile, label, jobs, runs, editable }) =>
     jobs
       .filter((job) => !isPaused(job))
-      .map((job) => ({ job, profile, label, runs: runs[job.id] ?? [], published, editable })),
+      .map((job) => ({ job, profile, label, runs: runs[job.id] ?? [], editable })),
   )
   const owner = new Map(runs.map((run) => [run.job, run]))
   const days = agendaRuns(
@@ -161,19 +159,15 @@ export function RoutineAgenda({
       const at = new Date(one.date)
       at.setMinutes(slot.start)
       // A day that has come, and a time of today that has passed, hold a run to open. A time still
-      // ahead holds none yet — and a past run whose output this device does not hold has none to
-      // open — so those rows say so rather than leading nowhere.
+      // ahead holds none yet — and a day whose run the ledger no longer names has none to open — so
+      // those rows say so rather than leading nowhere.
       const past = one.offset < 0 || at.getTime() <= now.getTime()
-      const delivered = past ? deliveredOn(run, job, one.date, now) : undefined
+      const held = past ? runOn(run, one.date, now) : undefined
       // One bot's name on every row is noise: it is said only where the screen holds more than one.
       const named = many ? run.label : null
       actions.set(
         id,
-        past
-          ? delivered
-            ? { kind: "open", path: `/c/${delivered}` }
-            : { kind: "missing" }
-          : { kind: "future" },
+        past ? (held ? { kind: "open", path: routineRunPath(held.id) } : { kind: "missing" }) : { kind: "future" },
       )
       if (run.editable) edits.set(id, botRoutinePath(run.profile.id, job.id))
       return [itemOf(id, run, slot, one, past, named)]
@@ -280,18 +274,21 @@ export function RoutineAgenda({
   )
 }
 
-/** The row a run on this day delivered, where this device holds it. */
-function deliveredOn(run: Run, job: CronJob, date: Date, now: Date) {
+/**
+ * The run this day holds, as the bot's ledger named it: the newest one that started on the day and has
+ * started at all, which is the one the row opens — the routine's own screen for a run that hasn't
+ * happened yet, and none for a day whose runs the host no longer names.
+ */
+function runOn(run: Run, date: Date, now: Date): CronRun | undefined {
   const start = date.getTime()
   const end = new Date(date)
   end.setDate(end.getDate() + 1)
-  const latest = run.runs
+  return run.runs
     .filter(
       (at) =>
         at.startedAt >= start && at.startedAt < end.getTime() && at.startedAt <= now.getTime(),
     )
     .at(-1)
-  return latest ? runRowOf(run.published, job.id, latest) : undefined
 }
 
 /** One row: the run's first time that day, its state as a dot, and what the day means by it. */

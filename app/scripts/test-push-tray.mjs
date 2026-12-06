@@ -317,6 +317,17 @@ test("a tap on what no screen opens carries the subject in the link", async () =
   assert.deepEqual(worker.opened, ["/routines?dismissed=job-1"])
 })
 
+test("a routine's run is a screen of its own, so its tap needs no link either", async () => {
+  const worker = tray()
+  await worker.push({ kind: "routine_message", session_id: "cron_job-1_7", title: "Morning watch" })
+  const entry = worker.shown[0]
+  await worker.press({
+    notification: { data: plain(entry.options.data), close: () => worker.closed.push(true) },
+  })
+  // The run screen answers the push about it, so the tap opens it and carries no dismissal of its own.
+  assert.deepEqual(worker.opened, ["/routines/run/cron_job-1_7"])
+})
+
 test("a tap on a screen that names its subject needs no link of its own", async () => {
   const worker = tray()
   await worker.push({ kind: "run_done", session_id: "gots-1", title: "A reply" })
