@@ -1101,6 +1101,10 @@ test("a paused routine's card says Paused once, in its badge", async () => {
       "the word stands once, in the card's badge",
     )
     assert.ok(
+      !/Next |Due now|Last /.test(card?.textContent ?? ""),
+      "and the footer's right-hand slot names no run",
+    )
+    assert.ok(
       card?.textContent?.includes("Every hour"),
       "and the card still names its schedule",
     )
@@ -1110,11 +1114,12 @@ test("a paused routine's card says Paused once, in its badge", async () => {
 /**
  * A heading opens and closes, and the fold is this device's: it starts open, a press hides only that
  * bot's cards, the count and the mark stay on the closed heading, a later visit reads the fold back,
- * and the account's appearance record is neither read for it nor written by it. The mark names the
- * bot's whole set — Failing over any, else Paused — so the paused bot still says Paused under Healthy,
- * whose count follows the pill.
+ * and the account's appearance record is neither read for it nor written by it. The mark says how
+ * much of the bot's whole set is broken — Failing only where everything that runs is failing, Some
+ * failing where only some are, else Paused — so the paused bot still says Paused under Healthy, whose
+ * count follows the pill.
  */
-test("a heading opens and closes, starts open, keeps its fold on this device and not in the account, and wears Failing or Paused for the bot's whole set under All", async () => {
+test("a heading opens and closes, starts open, keeps its fold on this device and not in the account, and wears Failing, Some failing or Paused for the bot's whole set under All", async () => {
   localStorage.clear()
   await seed({ bots: [BOT_A, BOT_B, BOT_C, BOT_G] })
   // What the account's appearance record says before the reader touches a heading. The fold must not

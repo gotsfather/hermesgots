@@ -61,9 +61,10 @@ export function SectionHeading({
  * drawn by `ItemGroup` over a list of rows, and by a screen whose group is not a list of rows at all
  * (the one Routines screen's per-bot sections), so both wear the same heading.
  *
- * `count` is the count as its caller words it ("2 routines"): `null` draws no pill at all — a heading
- * over a set nobody has answered for makes no claim about how many it holds. `mark` is a word or two
- * drawn beside the count for what the group's whole set is, read as small type and not as a badge.
+ * `count` is the count as its caller draws it — a number, or the words a caller writes ("2
+ * routines"): `null` draws no pill at all — a heading over a set nobody has answered for makes no
+ * claim about how many it holds. `mark` is a word or two drawn beside the count for what the group's
+ * whole set is, read as small type and not as a badge.
  *
  * `fold` draws the heading as the trigger of the collapsible group around it, with the chevron a fold
  * wears. `sticky` pins the heading under the screen's own header while the group scrolls (Code's
