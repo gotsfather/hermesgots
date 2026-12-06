@@ -66,6 +66,30 @@ test("a deploy with both providers draws a button each", async () => {
   })
 })
 
+test("each button wears its provider's own mark", async () => {
+  // Nobody is signed in, so the card is the sign-in rather than the account.
+  session = false
+  document.cookie = "nf_jwt=; max-age=0"
+  external = { github: true, google: true }
+  await seedSettings({ onboarded: true })
+  await startSync()
+  await settle()
+  await mount(<AccountSettings />, async () => {
+    await until(async () => Boolean(findText("button", "Sign in with Google")), "the Google button")
+    const google = findText("button", "Sign in with Google") as HTMLElement
+    const github = findText("button", "Sign in with GitHub") as HTMLElement
+    // Google's guidelines require its standard-colour G, unaltered, on the button's own fill.
+    assert.equal(
+      google.querySelector("img")?.getAttribute("src"),
+      "/brand/google-g.png",
+      "Google's own G",
+    )
+    // GitHub's toolkit allows its Invertocat, in the button's ink, and nothing else.
+    assert.ok(github.querySelector("svg"), "GitHub's own mark")
+    assert.equal(github.querySelector("img"), null, "and not Google's")
+  })
+})
+
 test("a deploy with only Google draws only Google's", async () => {
   external = { google: true }
   assert.deepEqual(await loadAccount(), { status: "signed-out", providers: ["google"] })
