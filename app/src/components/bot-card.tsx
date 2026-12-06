@@ -121,7 +121,7 @@ export function BotCard({
             aria-hidden
             className={cn(
               "relative flex items-center justify-center text-muted-foreground",
-              large ? "aspect-square w-full" : "size-10",
+              large ? "aspect-square w-2/3" : "size-10",
             )}
           >
             {icon ?? (

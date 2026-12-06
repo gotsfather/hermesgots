@@ -18,9 +18,10 @@ column less its share of the gaps between them — two gaps at three, three at f
 their gaps are the column exactly and nothing peeks in at either edge: a bot is whole or it is not there.
 The gap is four pixels rather than the strip's usual eight, so a page reads as faces with air between them
 rather than as spaced cards. The row snaps, so a swipe lands on the next page rather than between two
-tiles, and a device with more bots scrolls. The tile is drawn large — the face fills it, its name over up
-to two lines — and wears no ring: a face and its name are the whole of what it is, and an outline around
-one read as a card the reader might not have pressed.
+tiles, and a device with more bots scrolls. The tile is drawn large — its face two-thirds of its width,
+a little over its own box so the art's transparent margin becomes the air between two bots rather than a
+band around each, its name over up to two lines — and wears no ring: a face and its name are the whole of
+what it is, and an outline around one read as a card the reader might not have pressed.
 
 **The chats under it are named.** The rows wear one heading, **Threads**, drawn by the same group the
 Side Chat List uses for "Side Chats". Without it the strip and the rows read as one band of two kinds
