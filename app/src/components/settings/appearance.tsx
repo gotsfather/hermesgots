@@ -4,6 +4,7 @@
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import {
+  BrainIcon,
   CheckIcon,
   CornerDownLeftIcon,
   CornerDownRightIcon,
@@ -55,6 +56,14 @@ export function AppearanceSettings() {
         })}
       </Group>
       <Group>
+        <SwitchRow
+          id="show-thoughts"
+          icon={BrainIcon}
+          title="Show thoughts"
+          subtitle="Read what the bot worked out, inside its work row"
+          checked={chatSettings?.showThoughts ?? DEFAULT_SETTINGS.showThoughts}
+          onCheckedChange={(checked) => saveAppearance({ showThoughts: checked })}
+        />
         <SwitchRow
           id="steer-by-default"
           icon={CornerDownRightIcon}
