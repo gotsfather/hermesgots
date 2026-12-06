@@ -4,8 +4,8 @@
 
 - **G1** A bot's heading names it and counts its routines, and says nothing else; its fold's chevron
   stands at the row's end.
-- **G2** A bot's routines are a grid: one column on a phone, two from 1024px, three from 1280px and
-  four from 1536px.
+- **G2** A bot's routines are a grid: one column on a phone and two from 1024px. (The first build gave
+  it three and four columns at 1280 and 1536px; the reader asked for two everywhere after seeing them.)
 - **G3** A press on a run's bar opens that run's summary inside the card — how it ended, when it ran,
   how long it took and the host's error — and the panel's own corner icon opens the run's transcript.
 - **G4** The screen remembers the drawing the reader picked — List or Agenda — on this device.
@@ -87,8 +87,9 @@ sequenceDiagram
 - **The chevron goes at the row's end for every group heading, not this screen's alone.** Made by the
   agent: `GroupHeading` is shared with Code's sections and the lists, and one heading shape is simpler
   than a variant of it.
-- **The grid's breakpoints are the app's own: 1024, 1280 and 1536.** Made by the agent, because the
-  request names tablet, laptop and wider, and those are the widths the app calls them.
+- **The grid's breakpoint is the app's own tablet width, 1024px, and two columns is the most it
+  takes.** The request first named three at a laptop and four wider; the reader narrowed it to two
+  after seeing the cards at four, so the widths above a tablet lay out the same as a tablet.
 - **A run's summary opens inside the card, not in a sheet.** Made by the user, who named the inline
   card; it keeps the bars and their summary together and leaves the list where the reader was.
 - **The bar says it is open with `aria-expanded` and a ring, and a second press closes it.** Made by

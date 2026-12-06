@@ -17,10 +17,10 @@ async function drive({ page, until, shot }) {
   await page.goto(`${app}/routines`)
   await until(async () => (await page.locator(CARD).count()) > 0, 30_000, "the routines screen")
 
-  // A bot's routines stand side by side once the screen is wide enough: one column on a phone, two
-  // on a tablet, three on a laptop and four wider. The card's own y says which row it is in.
+  // A bot's routines stand side by side once the screen is wide enough: one column on a phone and
+  // two from a tablet up. The card's own y says which row it is in.
   const width = page.viewportSize()?.width ?? 0
-  const columns = width >= 1536 ? 4 : width >= 1280 ? 3 : width >= 1024 ? 2 : 1
+  const columns = width >= 1024 ? 2 : 1
   const rows = await page
     .locator(CARD)
     .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y)))
@@ -99,10 +99,6 @@ for (const { width, dark } of [
   { width: 390, dark: true },
   { width: 1024, dark: false },
   { width: 1024, dark: true },
-  // The two widths above a tablet are walked in the light alone: they exist for the grid's columns,
-  // which a theme does not change.
-  { width: 1280, dark: false },
-  { width: 1536, dark: false },
 ]) {
   await flow(`routines-list-${width}-${dark ? "dark" : "light"}`, drive, {
     viewport: { width, height: width === 390 ? 844 : 900 },

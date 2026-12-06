@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import {
-  ArrowUpRightIcon,
+  ExternalLinkIcon,
   EllipsisIcon,
   PauseIcon,
   PencilIcon,
@@ -154,8 +154,9 @@ export function RoutineSection({
             </p>
           )}
           {/* A bot's routines sit side by side once the screen is wide enough: one column on a
-              phone, two on a tablet, three on a laptop and four on anything wider (lg, xl, 2xl). */}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              phone and two from a tablet up. Two is as wide as a card takes before its name and its
+              bars read worse than a column does. */}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {jobs.map((job) => (
               <JobCard
                 key={job.id}
@@ -375,15 +376,6 @@ function JobCard({
           tabIndex={-1}
           className="flex items-start gap-2 rounded-2xl bg-muted/60 p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="-ml-1 shrink-0 rounded-full"
-            aria-label="Open the run"
-            onClick={() => navigate(routineRunPath(held.id))}
-          >
-            <ArrowUpRightIcon />
-          </Button>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">
               <span className={TONE_TEXT[held.status]}>{STATUS_LABEL[held.status]}</span>
@@ -396,6 +388,17 @@ function JobCard({
               <p className="mt-1 text-xs wrap-anywhere text-destructive-ink">{held.error}</p>
             )}
           </div>
+          {/* The one way out of the card: a link, at its trailing edge, on the summary's centre
+              line — where a reader looks for the thing a summary opens. */}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="-mr-1 shrink-0 self-center rounded-full"
+            aria-label="Open the run"
+            onClick={() => navigate(routineRunPath(held.id))}
+          >
+            <ExternalLinkIcon />
+          </Button>
         </div>
       )}
 
