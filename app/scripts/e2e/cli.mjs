@@ -120,7 +120,7 @@ export const FLOWS = {
   "code-list": {
     script: "e2e/code-list.mjs",
     about:
-      "The Code list drawn in sections: Pinned, Waiting for input, Ready, Idle — and Running where something runs — in that order with the empty ones left out, the project chips in the bar's pill slot, one search from the foot or the bar, the foot's round +, a red pull request's row yellow, a green one's green and one whose checks still run grey, and the unread dot at the row's end in the time's place — absent until this device has read the row, then cleared by reading it again",
+      "The Code list drawn in sections: Pinned, Waiting for input, Ready, Running and Idle in that order, the empty ones left out, the project chips in the bar's pill slot, one search from the foot or the bar, the foot's round +, a red pull request's row yellow, a green one's green and one whose checks still run grey, and the unread dot at the row's end in the time's place — absent until this device has read the row, then cleared by reading it again",
   },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",

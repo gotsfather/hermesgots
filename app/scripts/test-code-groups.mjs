@@ -1,7 +1,8 @@
 /**
- * The sections a session list draws: what the reader pinned, then the section a session's own state
- * puts it in — Waiting for input, Running, Idle, and the project Sessions tab's Closed — in that
- * fixed order, empty sections dropped, and Closed folded until asked.
+ * The sections a session list draws: what the reader pinned, then the section a session's claim puts
+ * it in — Waiting for input, Ready, Running, Idle, and the project Sessions tab's Closed — in that
+ * fixed order, empty sections dropped, and Closed folded until asked. Ready is the pull request's
+ * claim rather than the ladder's (ADR 0207), and the fold only needs the state its row carries.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
