@@ -219,12 +219,10 @@ const HOSTS: Record<string, Host> = {
 }
 
 async function seed({
-  published = false,
   bots = [BOT_A, BOT_B],
   deleteRefuses = "",
   active = BOT_B.id,
 }: {
-  published?: boolean
   bots?: (typeof BOT_A)[]
   /** The sentence a host refuses a delete with, where it refuses one. */
   deleteRefuses?: string
@@ -241,7 +239,6 @@ async function seed({
   await db.profiles.bulkPut(bots)
   await db.conversations.clear()
   await db.messages.clear()
-  if (published) await db.conversations.put(RUN_ROW)
   /** The writes the page made, and the jobs a delete took, so the read after one sees them gone. */
   const writes: { method: string; path: string }[] = []
   const removed = new Set<string>()
@@ -276,24 +273,6 @@ async function seed({
 }
 
 /**
- * The row a delivered run published, as the plugin derives it — the job and the session the run wrote
- * — stamped with the delivery's own time, which is the run's end (G4).
- */
-const RUN_END = Date.parse("2026-11-08T07:00:12Z")
-const RUN_ROW = {
-  id: "routine-job-morning-cron_morning_1",
-  profileId: BOT_A.id,
-  title: "Morning watch",
-  titleEdited: true,
-  hermesSessionId: "cron_morning_1",
-  createdAt: RUN_END + 900,
-  updatedAt: RUN_END + 900,
-  changedAt: RUN_END + 900,
-  routine: true,
-  line: "The tide turns at 06:40.",
-}
-
-/**
  * `/routines`, the app's one screen, with a bot's routines address stepping onto it, a routine's own
  * address, a bot's list, a chat and home behind it — the table a case needs, at the entry it lands on.
  */
@@ -302,6 +281,7 @@ const oneScreen = (entry = "/routines") => (
     <Path />
     <Routes>
       <Route path="routines" element={<RoutinesScreen />} />
+      <Route path="routines/run/:runId" element={<p data-run />} />
       <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
       <Route path="b/:profileId/routines/:jobId" element={<p data-routine />} />
       <Route path="b/:profileId/sidechats" element={<p data-list />} />
@@ -519,23 +499,24 @@ test("a host with no cron says so in its own section's words", async () => {
   })
 })
 
-test("a run's bar opens the row its delivery published, so the run reads as its own screen does", async () => {
-  await seed({ published: true })
-  await mount(oneScreen(), async () => {
-    await until(async () => Boolean(find('button[aria-label^="Succeeded, "]')), "the run's bar")
-    await click(find('button[aria-label^="Succeeded, "]'))
-    await until(async () => path() === `/c/${RUN_ROW.id}`, "the run's own row")
-    assert.ok(find("[data-chat]"), "and the address it opened is the row's, not a card's")
-  })
-})
-
-test("a run with no row of its own still says what happened under the bars", async () => {
+test("a run's bar opens the run's own screen, whichever way it delivered", async () => {
   await seed()
   await mount(oneScreen(), async () => {
     await until(async () => Boolean(find('button[aria-label^="Succeeded, "]')), "the run's bar")
     await click(find('button[aria-label^="Succeeded, "]'))
-    await until(async () => text().includes("Succeeded · "), "the run's own card")
-    assert.equal(path(), "/routines", "and the screen is still where the reader was")
+    await until(async () => path() === "/routines/run/run-morning-1", "the run's own screen")
+    assert.ok(find("[data-run]"), "and the address it opened is the run's, not a card's")
+  })
+})
+
+test("a bar of a run that said nothing still opens it: the screen is where a run is read", async () => {
+  // A silent run published nothing, and the ledger still names it: a bar is its run, so the press
+  // opens the transcript the run wrote rather than a summary drawn only for some runs (ADR 0210).
+  await seed()
+  await mount(oneScreen(), async () => {
+    await until(async () => Boolean(find('button[aria-label^="Failed, "]')), "the run's bar")
+    await click(find('button[aria-label^="Failed, "]'))
+    await until(async () => path().startsWith("/routines/run/"), "the run's own screen")
   })
 })
 
@@ -741,7 +722,7 @@ test("a past run this device holds nothing for says so, and its pencil still ope
   })
 })
 
-test("a past run opens the row it delivered, and a run still ahead says it hasn't happened", async () => {
+test("a past run opens the run the day holds, and a run still ahead says it hasn't happened", async () => {
   const at = new Date()
   at.setHours(12, 0, 0, 0)
   at.setDate(at.getDate() - 2)
@@ -760,18 +741,6 @@ test("a past run opens the row it delivered, and a run still ahead says it hasn'
   }
   try {
     await seed({ bots: [BOT_I] })
-    await db.conversations.put({
-      id: "routine-job-daily-s1",
-      profileId: BOT_I.id,
-      title: "Morning watch",
-      titleEdited: true,
-      hermesSessionId: "s1",
-      createdAt: at.getTime() + 12_000,
-      updatedAt: at.getTime() + 12_000,
-      changedAt: at.getTime() + 12_000,
-      routine: true,
-      line: "The tide turns at 06:40.",
-    })
 
     await mount(oneScreen(), async () => {
       await until(async () => jobNames().length === 2, "the bot's routines")
@@ -787,7 +756,7 @@ test("a past run opens the row it delivered, and a run still ahead says it hasn'
       )
       assert.ok(row, "that day's run")
       await click(row)
-      await until(async () => path() === "/c/routine-job-daily-s1", "the row the run delivered")
+      await until(async () => path() === "/routines/run/run-daily-1", "the run the day holds")
     })
 
     await mount(oneScreen(), async () => {

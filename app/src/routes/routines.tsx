@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react"
-import { useLiveQuery } from "dexie-react-hooks"
 import { useLocation, useNavigate } from "react-router"
 import { CalendarDaysIcon, ListIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 
@@ -27,7 +26,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   ROUTINE_FILTERS,
-  ROUTINE_ROW_PREFIX,
   emptyRoutines,
   filterRoutineJobs,
   routineMark,
@@ -35,7 +33,6 @@ import {
 } from "@/lib/cron"
 import { folded, setFold, useRoutineFolds } from "@/lib/routine-folds"
 import { askAll, askRoutine, useRoutineReads } from "@/lib/routine-reads"
-import { db, type Conversation } from "@/lib/db"
 import { PAGE_BODY } from "@/lib/layout"
 import { usePoll } from "@/lib/poll"
 import { plural } from "@/lib/tools"
@@ -120,21 +117,6 @@ export function RoutinesScreen() {
     if (!openedByVisit(location.state)) return
     navigate(location.pathname, { replace: true, state: null })
   }, [location.state, location.pathname, navigate])
-
-  // Every bot's routine rows in one read: a row is keyed `routine-<job>-<session>`, so the prefix is a
-  // primary-key range and one scan answers every section, then grouped by the bot that holds it. A
-  // write to any bot's conversations therefore costs one scan, not one per drawn bot.
-  const published = useLiveQuery(async () => {
-    const rows = await db.conversations.where("id").startsWith(ROUTINE_ROW_PREFIX).toArray()
-    const byBot = new Map<string, Conversation[]>()
-    for (const row of rows) {
-      if (!row.routine) continue
-      const held = byBot.get(row.profileId)
-      if (held) held.push(row)
-      else byBot.set(row.profileId, [row])
-    }
-    return byBot
-  }, [])
 
   // The read lives in the routines reads door, one answer per bot and connection, each landing on its
   // own — so a bot that is slow, refused or plugin-less never holds another's cards or the screen
@@ -313,7 +295,6 @@ export function RoutinesScreen() {
               label: labelOf(labels, bot),
               jobs: shown,
               runs: read?.cron?.runs ?? {},
-              published: published?.get(bot.id) ?? [],
               // A host with no Gots plugin has no screen that can write a routine, so its runs are
               // drawn without the pencil rather than with one that could only fail.
               editable: !read?.pluginMissing,
@@ -370,7 +351,6 @@ export function RoutinesScreen() {
                       profile={bot}
                       read={read}
                       jobs={shown}
-                      published={published?.get(bot.id) ?? []}
                       onChanged={() => void askRoutine(bot)}
                     />
                   </CollapsibleContent>

@@ -15,7 +15,7 @@ const WORDS = {
   research_scope: "The scope is ready for your approval",
   research_done: "Your research is ready",
   research_failed: "The mission stopped with an error",
-  routine_message: "A bot has a message",
+  routine_message: "A routine ran",
   meeting_done: "Your meeting notes are ready",
   meeting_failed: "Meeting notes failed",
   room_input: "A room is waiting on you",
@@ -32,7 +32,7 @@ const LEGACY_BOTS = {
 
 const UNTITLED = {
   routine_failed: "A routine",
-  routine_message: "A bot",
+  routine_message: "A routine",
   clone_failed: "A project",
   research_brief: "A research mission",
   research_scope: "A research mission",
@@ -43,12 +43,14 @@ const UNTITLED = {
   room_input: "A room",
 }
 
-// What the push is about when it isn't a session.
+// What the push is about when it isn't a session, and the one of those whose screen the id names.
 const SCREENS = { routine_failed: "/routines", clone_failed: "/projects" }
 
 // Where a tap lands: a screen of its own, a room's row, or the screen the push's id names. The same
 // answer as `pushPath` in src/lib/push-kinds.ts, so the two move together.
 function screenFor(kind, sessionId) {
+  if (kind === "routine_message")
+    return sessionId ? `/routines/run/${encodeURIComponent(sessionId)}` : "/routines"
   if (SCREENS[kind]) return SCREENS[kind]
   if (kind === "room_input")
     return sessionId ? `/c/${encodeURIComponent(sessionId)}` : "/"

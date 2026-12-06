@@ -11,10 +11,10 @@
  * no bot to start the room of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins
  * on top in the order they were made, then by when each chat last moved at all (ADR 0182).
  *
- * Routine runs are rows here, shown by default and hidden by the bar's one three-dot switch; that
- * choice is the account's, so every device draws the same list (ADR 0182). At the split width the shell
- * stands this list in its lane and this screen is the item lane asking for a chat, and the lane claims
- * a row by its record rather than by the tag a press carried (`useChatsPane`).
+ * A routine's run is no row of it, or of any list: the routines section is where runs are read
+ * (ADR 0210). At the split width the shell stands this list in its lane and this screen is the item
+ * lane asking for a chat, and the lane claims a row by its record rather than by the tag a press
+ * carried (`useChatsPane`).
  */
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
@@ -29,13 +29,7 @@ import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
 import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
 import { CHAT_FILTERS, type BotListRow } from "@/lib/chat-list"
-import {
-  DEFAULT_SETTINGS,
-  getSettings,
-  listEnabledProfiles,
-  saveAppearance,
-  saveChatFilter,
-} from "@/lib/db"
+import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
 import { useChatsPane, type FeaturePane } from "@/lib/pane"
 import { quietly } from "@/lib/report"
 import { useChatFilter } from "@/lib/use-chat-filter"
@@ -47,12 +41,8 @@ import { useChatFilter } from "@/lib/use-chat-filter"
  */
 const FILTER_KEY = CHATS_PATH
 
-/**
- * The pills the merged list holds, in the order they stand: the bot list's five, less Routines —
- * every run is a row of this list while the bar's switch shows them, and the switch is where they are
- * turned off, so a pill narrowing to them would be a second control over one thing (ADR 0182).
- */
-const PILLS = CHAT_FILTERS.filter((pill) => pill.key !== "routines")
+/** The pills the merged list holds, in the order they stand: the bot list's five. */
+const PILLS = CHAT_FILTERS
 
 /**
  * A row's press: its chat's address, tagged with the bot the row carries — the row's own bot, not
@@ -103,21 +93,14 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   // The ids the rows are read by. A fresh array costs nothing: `useBotRows` keys its query on the ids
   // joined, so the array's identity never decides whether a read runs again.
   const ids = (bots ?? []).map((bot) => bot.id)
-  // The runs switch, read live as the word it says rather than the row it rides: a write of any other
-  // setting re-runs this read and answers the same boolean, so the list is not redrawn for it. A
-  // record written before the switch carries nothing, and the default is the one home it has.
-  const runs = useLiveQuery(
-    async () => (await getSettings()).routineRuns ?? DEFAULT_SETTINGS.routineRuns,
-    [],
-  )
   // The app's one list draws no bot's Main (ADR 0182), and the read leaves a Main out before it spends one
   // of the tails it reads — so the rows arrive with none in them, rather than the screen sifting
   // rows the read had already paid for.
   const answer = useBotRows(ids, filter, { dropMain: true })
 
   // Nothing is drawn until every read has answered: an empty set would say "No chats yet." over a
-  // device with chats in it, and the bar's switch would stand before the list it belongs to.
-  if (!bots || !answer || runs === undefined) return null
+  // device with chats in it.
+  if (!bots || !answer) return null
   return (
     <>
       <ChatList
@@ -136,11 +119,6 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         group="Threads"
         onNewChat={() => navigate(NEW_CHAT_PATH)}
         onNewRoom={() => setAsking(true)}
-        routineRuns={{
-          on: runs,
-          onChange: (next) =>
-            void saveAppearance({ routineRuns: next }).catch(quietly("Saving the runs switch")),
-        }}
         rows={answer.rows}
         selected={selected}
         beside={beside}

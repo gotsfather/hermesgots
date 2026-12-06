@@ -53,6 +53,10 @@ const MissionPage = lazy(() =>
   import("@/routes/research").then((m) => ({ default: m.MissionPage })),
 )
 const RoutinePage = lazy(() => import("@/routes/routine").then((m) => ({ default: m.RoutinePage })))
+/** One run of a routine, opened from its section or from the notification a delivery pushed. */
+const RoutineRunPage = lazy(() =>
+  import("@/routes/routine-run").then((m) => ({ default: m.RoutineRunPage })),
+)
 /** The app's one screen of routines: every enabled bot's, at `/routines`. */
 const RoutinesScreen = lazy(() =>
   import("@/routes/routines").then((m) => ({ default: m.RoutinesScreen })),
@@ -248,6 +252,7 @@ export function AppRoutes() {
         <Route path="meetings/:id/topics/:topic" element={<TopicPage />} />
         {/* The app's one screen of routines, every enabled bot's — where the sidebar's row lands. */}
         <Route path="routines" element={<RoutinesScreen />} />
+        <Route path="routines/run/:runId" element={<RoutineRunPage />} />
         <Route path="canvas" element={<CanvasPage />} />
         <Route path="canvas/:id" element={<CanvasView />} />
         <Route path="canvas/:id/edit" element={<CanvasEdit />} />

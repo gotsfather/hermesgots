@@ -86,10 +86,9 @@
 // enough to scroll a phone's thread, then a patch block reusing that id (it changes the card and
 // table in place, and draws nothing where it sits), then a block naming a component the library
 // doesn't have — which draws as the code the model sent — and a closing line.
-// Say "routine message" for a turn that ends in a routine's delivery: the plugin publishes one chat
-// record per run — titled for the routine, its session the run's own, its line the delivery's first
-// words — so the bot's list grows a row wearing the routine's icon, and that row's screen reads the
-// run's transcript at GET /api/sessions/{id}/messages (G4).
+// Say "routine message" for a turn that ends in a routine's delivery: the host records one run for the
+// routine, whose id is the session the run wrote, so the routines section draws a bar for it and that
+// bar's screen reads the run's transcript at GET /api/sessions/{id}/messages (ADR 0210).
 // Say "draw the map" for a reply whose block is a map: one `Map` of four labelled places on the
 // north waterfront, each with its detail, and a summary — the receipt under it long enough to
 // scroll a phone's thread past the map, so a scroll gesture has somewhere to go.
@@ -1724,7 +1723,9 @@ const USAGE_REFUSAL = "You have used up this account's usage for now. It comes b
 /** A run as a row of Hermes's cron execution ledger. */
 function ledgerRow(job, run) {
   return {
-    id: `${job.id}-${run.start}`,
+    // A run's id is the session it wrote, which is what opens its transcript; a seeded run that names
+    // none is keyed by its job and its start, since nothing opens it (ADR 0210).
+    id: run.session ?? `${job.id}-${run.start}`,
     job_id: job.id,
     source: "schedule",
     status: !run.end ? "running" : run.ok ? "completed" : "failed",
@@ -1772,10 +1773,10 @@ function record(req, row) {
 }
 
 /**
- * A routine's answer, published the way the plugin's platform adapter publishes it: one chat record
- * per run — named for the job and the session the run wrote, so a repeat delivery of the same run is
- * the same row — carrying the routine's name, that session and the delivery's first line. The run's
- * own transcript is a session of its own, which is what its screen reads (G4).
+ * A routine's answer, as a delivery lands now: a run in the job's ledger, whose id is the session the
+ * run wrote, and the transcript that session holds (ADR 0210). Nothing is published into a chat —
+ * a routine's run is the routines section's — so this writes the run and its words, and the section's
+ * bar opens the run's own screen.
  */
 function recordRoutine(req, body) {
   const session = sessionOf(req, body)
@@ -1823,24 +1824,31 @@ function recordRoutine(req, body) {
     },
   ])
   const now = Date.now()
-  const id = `routine-job_mock-${runSession}`
-  // The same run delivered twice is the same row (the plugin derives the id), so nothing is replaced.
-  if (!chatStore().has(id))
-    chatStore().set(id, {
-      at: now,
-      value: {
-        title: "Morning watch",
-        titleEdited: true,
-        hermesSessionId: runSession,
-        createdAt: now,
-        updatedAt: now,
-        routine: true,
-        line: answer,
-      },
-    })
-  routineDeliveries.push(id)
-  // The list's change is a chat's, so every open device reads the row without a reload.
-  noteEvent("chats")
+  // The routine's own job, made by its first delivery: a run belongs to a job, and this is the one a
+  // flow's "routine message" turn stands for.
+  const jobs = cronJobs()
+  let job = jobs.find((one) => one.name === "Morning watch")
+  if (!job) {
+    job = {
+      id: "m0rningwatch",
+      name: "Morning watch",
+      schedule: null,
+      every: 1440,
+      paused: false,
+      runs: [],
+      prompt: "Watch the tide and say when it turns.",
+      deliver: "gots",
+      skills: [],
+    }
+    jobs.push(job)
+  }
+  // One run per turn, as the ledger names it: its id is the session it wrote, so a repeat delivery of
+  // the same run is the same run.
+  if (!job.runs.some((one) => one.session === runSession))
+    job.runs.push({ start: now - 12_000, end: now, ok: true, session: runSession })
+  routineDeliveries.push(runSession)
+  // A job's runs are routine news, so an open routines screen asks its hosts again.
+  noteEvent("cron")
 }
 
 /** The chats a bot's plugin holds here: the default profile's list is the server's own. */

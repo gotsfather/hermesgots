@@ -1,20 +1,19 @@
-"""A routine's delivery is a row of the bot's chat list: one per run (G4).
+"""A routine's delivery is a notification: one push, and nothing written.
 
 Gots is a **delivery platform**, the shape ntfy already has: registered with ``ctx.register_platform``,
 outbound only, with a ``standalone_sender_fn`` for a scheduler running without a gateway. Hermes's own
 cron path already carries the text, retries it, and honours ``[SILENT]``, ``deliver: local``,
 ``failure_deliver`` and ``cron.delivery.notify``; this module is only what turns a delivery into
-something the app lists.
+something a device is told about.
 
 ``gots`` is the only channel a routine delivers to, and a ref is a **channel** rather than an address:
 whatever target a stored job named is handed over and ignored, so a job stored with
 ``deliver: gots:main`` keeps delivering although this plugin has no chats to address.
 
-Nothing is written into a transcript. The run already wrote its own answer, in a session of its own,
-so the delivery publishes one chat record — ``routine-<job>-<run>`` — carrying the routine's name, the
-run's session as the chat's session, the answer's first line and the delivery's time. Opening the row
-opens the run's transcript; a second delivery of the same execution finds the record and writes
-nothing, and a record the reader deleted is still a record, so a replay doesn't resurrect it.
+Nothing is written into a transcript or a chat list. The run already wrote its own answer, in a session
+of its own, so the delivery pushes one notice — the routine's name as its title and the answer's first
+line as its body — carrying that run's session so a tap opens it. A delivery nothing can attribute to
+a run is no push at all, and a repeat delivery of one execution is throttled by ``push.notify``.
 
 Nothing here imports Hermes at module load: the plugin has to import cleanly outside a host, so the
 adapter's base class and the run ledger are reached at call time.
@@ -26,7 +25,6 @@ import asyncio
 import logging
 import re
 import sqlite3
-import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -45,10 +43,7 @@ HOME_CHANNEL = NAME
 # The push a delivery sends, and the kind the registry and the app know it by.
 KIND = "routine_message"
 SECTION = "gots_routines"
-# The id prefix a routine's row carries: what tells a list it wears the routine's icon rather than a
-# chat's, and what the app derives its address from.
-ROW_PREFIX = "routine-"
-# How much of the answer a row shows as its line: the app draws a list row, not a document.
+# How much of the answer a notice's body carries: a tray shows a line, not a document.
 LINE_MAX = 200
 
 _HEADER = re.compile(
@@ -117,8 +112,8 @@ def _let_go(db: Any) -> None:
 def run_session(job_id: str) -> Optional[str]:
     """The session the job's newest run wrote in, or None when the host can't name it.
 
-    The run's own session is what the row opens: a delivery nothing can attribute to one has nothing
-    to publish, since a row whose session is unknown would open an empty chat.
+    The run's own session is what a tap opens: a delivery nothing can attribute to one is no push,
+    since a notification that opens nothing has nothing to say.
     """
     db = _store()
     if db is None:
@@ -153,62 +148,20 @@ def _job_name(job_id: str) -> Optional[str]:
 
 
 def routine_name(job_id: str, title: Optional[str]) -> str:
-    """What the row is called: the delivery's own title, the routine's name, or the platform's."""
+    """What the notice is called: the delivery's own title, the routine's name, or the platform's."""
     return title or _job_name(job_id) or LABEL
 
 
-# -- The row ------------------------------------------------------------------
-
-
-def row_of(job_id: str, run_session: str) -> str:
-    """The chat id one run's row has: its job and the execution that ran it.
-
-    Derived rather than minted, so the same execution is always the same row — a retry finds the
-    record the first delivery wrote instead of adding a second one.
-    """
-    return f"{ROW_PREFIX}{job_id}-{run_session}"[: chats.MAX_ID_LENGTH]
+# -- What a notice says -------------------------------------------------------
 
 
 def first_line(text: str) -> str:
-    """A delivery's first line, as a list row shows it: one line, bounded."""
+    """A delivery's first line, as a notice's body carries it: one line, bounded."""
     for line in (text or "").splitlines():
         found = " ".join(line.split())
         if found:
             return found[:LINE_MAX]
     return ""
-
-
-def publish(
-    path: Path,
-    *,
-    job_id: str,
-    run_session: str,
-    title: str,
-    text: str,
-    at: Optional[int] = None,
-) -> Optional[str]:
-    """Publishes the row one run gets, or None when that run already has one.
-
-    The record is keyed by the job and the execution, so a repeat delivery of one execution writes
-    nothing. A record the reader deleted is still a record — a tombstone merges like any other — so a
-    replay leaves it deleted rather than resurrecting a row they are done with.
-    """
-    row_id = row_of(job_id, run_session)
-    if chats.one(path, row_id) is not None:
-        return None
-    now = int(time.time() * 1000) if at is None else int(at)
-    value = {
-        "title": title,
-        "titleEdited": True,
-        "hermesSessionId": run_session,
-        "createdAt": now,
-        "updatedAt": now,
-        # The marker a bot's list draws the routine's icon from, rather than a chat's (ADR 0137).
-        "routine": True,
-        "line": first_line(text),
-    }
-    chats.merge(path, {row_id: {"at": now, "value": value}})
-    return row_id
 
 
 # -- Delivery -----------------------------------------------------------------
@@ -220,7 +173,7 @@ def deliver(
     metadata: Optional[Dict[str, Any]] = None,
     media: Optional[List[Tuple[str, bool]]] = None,
 ) -> Dict[str, Any]:
-    """Publishes one routine answer as its run's row.
+    """Pushes one routine answer as a notification about its run.
 
     Hermes calls this from the gateway (with ``metadata['job_id']`` and ``metadata['notify']``) or from
     the scheduler's standalone lane (with neither, so the job id comes out of the wrapper it is already
@@ -229,11 +182,12 @@ def deliver(
     ``deliver: gots``. None of that is an address any more, so none of it is read — which is what keeps
     every stored job delivering.
 
-    ``media`` is Hermes's own argument and carries a delivery's files: a row about a run has no message
-    of its own to name them on — the run's transcript is the row — so a file is accepted and not
-    carried.
+    ``media`` is Hermes's own argument and carries a delivery's files: a notification is about a run
+    that has no message of its own to name them on — the run's transcript is the run — so a file is
+    accepted and not carried.
 
-    Returns Hermes's send-result shape: ``{"success": True, "message_id": …}`` or ``{"error": "…"}``.
+    Returns Hermes's send-result shape: ``{"success": …}`` answering whether the push went,
+    ``message_id`` None since a push has no message of its own, and ``chat_id`` the run's session.
     """
     metadata = metadata or {}
     text, job_id, title = strip_wrapper(content)
@@ -243,142 +197,86 @@ def deliver(
         # Nothing to say: Hermes suppresses [SILENT] before delivery, so an empty one is a no-op.
         return {"success": True, "message_id": None}
     if not job_id:
-        logger.warning("gots: a routine's answer to '%s' names no routine, so nothing is published", ref)
+        logger.warning("gots: a routine's answer to '%s' names no routine, so nothing is pushed", ref)
         return {"success": True, "message_id": None}
     run = run_session(job_id)
     if run is None:
         logger.warning(
-            "gots: the routine %s's answer names no run, so nothing is published for it", job_id
+            "gots: the routine %s's answer names no run, so nothing is pushed for it", job_id
         )
         return {"success": True, "message_id": None}
-    path = current_path()
-    row_id = publish(path, job_id=job_id, run_session=run, title=routine_name(job_id, title), text=text)
-    if row_id is None:
-        # The same execution delivered twice publishes one row (a retry, or a mirrored replay), and a
-        # retry is not news: nothing is announced the second time.
-        return {"success": True, "message_id": None, "chat_id": row_of(job_id, run)}
-    if metadata.get("notify") is not False:
+    if metadata.get("notify") is False:
         # Inside the delivery, so [SILENT], deliver: local and cron.delivery.notify all inherit.
-        push.notify(KIND, run, path=path)
-    return {"success": True, "message_id": row_id, "chat_id": row_id}
+        return {"success": True, "message_id": None, "chat_id": run}
+    # Best effort, as every push is: what Hermes is told is that the delivery landed. A delivery with
+    # no device to hear it, one every device was already told, or a muted bot is no failed delivery —
+    # a "failure" here would mark the run `delivery_failed` and fail a routine that ran.
+    push.notify(
+        KIND,
+        run,
+        path=current_path(),
+        title=routine_name(job_id, title),
+        body=first_line(text),
+    )
+    return {"success": True, "message_id": None, "chat_id": run}
 
 
 # -- What an older plugin left queued -----------------------------------------
 
 
-def publish_waiting(home: Path) -> int:
-    """Publishes the deliveries an older plugin queued, then drops the table it queued them in.
+def drop_waiting(home: Path) -> int:
+    """Drops v51's ``routine_messages`` queue, and answers how many rows it held.
 
-    Those rows waited for a chat's turn to end; the write path that would have written them is gone, so
-    each becomes the row it would be now — the run it names, published once, with the time it was
-    delivered, and announced the way a delivery landing now is — rather than being lost at the upgrade.
-
-    The table (v51's ``routine_messages``) goes only once nothing in it was left behind. A row naming no
-    routine, or no run, is one nothing can publish — a row whose run is unknown would open an empty
-    chat — so it is kept and logged by its execution instead: the queue is small, and dropping it would
-    be the one way a delivery disappears without a trace. A row the old path already wrote into a
-    chat's transcript is not queued at all: it went where the old app drew it, and the table takes that
-    with it.
-
-    Answers how many rows it published.
+    Those rows waited for a chat's turn to end. The write path that filled it is gone, so nothing can
+    publish them and there is no chat to publish them into; the upgrade drops the table rather than
+    keeping a queue nothing reads. A store that never had the table is fine, and a home with no store
+    is not given one.
     """
     path = db_path(home)
     if not path.exists():
         return 0
-    published = 0
-    kept = 0
-    for item in _waiting(path):
-        if not item["job_id"] or not item["run_session"]:
-            kept += 1
-            logger.warning(
-                "gots: a routine delivery left queued in %s (%s) names no %s, so it is kept rather "
-                "than dropped",
-                path,
-                item["execution"] or "no execution",
-                "routine" if not item["job_id"] else "run",
-            )
-            continue
-        title = routine_name(item["job_id"], item["title"])
-        if publish(
-            path,
-            job_id=item["job_id"],
-            run_session=item["run_session"],
-            title=title,
-            text=item["text"],
-            at=item["at"],
-        ):
-            published += 1
-            # Inside the publishing, so a delivery announced at the upgrade reaches the device the
-            # way one that lands now does (`deliver`), and a row queued as not-notifying stays quiet.
-            if item["notify"]:
-                push.notify(KIND, item["run_session"], path=path)
-    if not kept:
-        _drop_waiting(path)
-    return published
-
-
-def _waiting(path: Path) -> List[Dict[str, Any]]:
-    """The deliveries an older plugin queued and never wrote, oldest first.
-
-    Every unwritten row, including the ones nothing can attribute: which of them can be published is
-    ``publish_waiting``'s to decide, since keeping the table is what it does with the rest.
-    """
     conn = connect(path)
     try:
-        rows = conn.execute(
-            """SELECT execution, job_id, title, run_session, text, at, notify
-               FROM routine_messages WHERE row IS NULL ORDER BY at"""
-        ).fetchall()
-    except sqlite3.OperationalError:
-        # A store that never had the table: the write path is long gone.
-        return []
-    finally:
-        conn.close()
-    return [
-        {
-            "execution": execution,
-            "job_id": str(job_id) if job_id else None,
-            "title": title,
-            "run_session": str(run_session) if run_session else None,
-            "text": text,
-            "at": at,
-            "notify": True if notify is None else bool(notify),
-        }
-        for execution, job_id, title, run_session, text, at, notify in rows
-    ]
-
-
-def _drop_waiting(path: Path) -> None:
-    """Drops v51's table: nothing reads it now that the write path is gone."""
-    conn = connect(path)
-    try:
+        try:
+            held = conn.execute("SELECT COUNT(*) FROM routine_messages").fetchone()[0]
+        except sqlite3.OperationalError:
+            return 0
         conn.execute("DROP TABLE IF EXISTS routine_messages")
     except sqlite3.Error:
-        logger.debug("gots: couldn't drop the routine messages table", exc_info=True)
+        logger.warning(
+            "gots: couldn't drop the routine deliveries queued in %s", path, exc_info=True
+        )
+        return 0
     finally:
         conn.close()
+    if held:
+        logger.warning(
+            "gots: dropped %d routine deliver%s an older plugin queued in %s; the chat write path "
+            "is gone",
+            held,
+            "y" if held == 1 else "ies",
+            path,
+        )
+    return int(held)
 
 
 async def resume(homes: Iterable[Path]) -> None:
-    """Publishes what an older plugin left queued, on every home this process serves.
+    """Drops the queue an older plugin left, on every home this process serves.
 
     Not just its own: a ``/p/<profile>`` bot keeps its own store, and one home's trouble is that home's.
     """
     for home in homes:
         try:
-            published = await asyncio.to_thread(publish_waiting, home)
+            await asyncio.to_thread(drop_waiting, home)
         except Exception:
-            logger.warning("gots: couldn't publish what %s had queued", home, exc_info=True)
-            continue
-        if published:
-            logger.info("gots: published %d routine deliver%s left queued", published, "y" if published == 1 else "ies")
+            logger.warning("gots: couldn't drop what %s had queued", home, exc_info=True)
 
 
 # -- The adapter --------------------------------------------------------------
 
 
 class RoutineDelivery:
-    """The adapter's own behaviour: outbound only, and every send publishes its run's row.
+    """The adapter's own behaviour: outbound only, and every send pushes its run's notice.
 
     A surface that cannot wake a turn must not promise one, so ``supports_async_delivery`` is false.
     """
@@ -394,7 +292,7 @@ class RoutineDelivery:
         mark = getattr(self, "_mark_connected", None)
         if callable(mark):
             mark()
-        logger.info("gots: the Gots platform is connected — a routine's run is a row of this bot's chats")
+        logger.info("gots: the Gots platform is connected — a routine's run arrives as a notification")
         return True
 
     async def disconnect(self) -> None:
@@ -407,7 +305,7 @@ class RoutineDelivery:
 
     async def _carried(self, chat_id: str, source: str) -> Any:
         """A delivered file: accepted, and not carried — see ``deliver``'s note on ``media``."""
-        logger.debug("gots: a routine's file (%s) has no row of its own to be named on", source)
+        logger.debug("gots: a routine's file (%s) has no message of its own to be named on", source)
         return _send_result({"success": True})
 
     async def send_image_file(self, chat_id: str, image_path: str, caption: Optional[str] = None,
@@ -441,8 +339,8 @@ def _send_result(result: Dict[str, Any]) -> Any:
     try:
         from gateway.platforms.base import SendResult
 
-        if result.get("error"):
-            return SendResult(success=False, error=result["error"])
+        if result.get("error") or result.get("success") is False:
+            return SendResult(success=False, error=result.get("error"))
         return SendResult(success=True, message_id=result.get("message_id"))
     except Exception:
         return result
@@ -556,17 +454,20 @@ def register(ctx: Any) -> bool:
             HOME_ENV_VAR,
             ", ".join(str(home) for home in failed),
         )
-    logger.info("gots: a routine delivers to %s, and its run is a row of this bot's chats", NAME)
+    logger.info(
+        "gots: a routine delivers to %s as a notification, and its runs live in the routines section",
+        NAME,
+    )
     return True
 
 
 PROMPT = (
     "## Routines deliver to Gots\n\n"
-    "When you create a routine with `cronjob`, pass `deliver: gots`. Each run then arrives in this "
-    "bot's chats as a row of its own — the run's transcript, under the routine's name — and the user "
-    "can read it there. `gots` is the only channel: a routine left on `local`, or pointed at another "
-    "platform, finishes where the user will not read it. This applies to every routine you make in "
-    "this chat.\n"
+    "When you create a routine with `cronjob`, pass `deliver: gots`. Each run then pushes a "
+    "notification to the app, under the routine's name, and its runs live in the routines section, "
+    "where the user can read them. `gots` is the only channel: a routine left on `local`, or pointed "
+    "at another platform, finishes where the user will not read it. This applies to every routine you "
+    "make in this chat.\n"
 )
 
 
@@ -617,8 +518,8 @@ def _fill_deliver(kwargs: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if not isinstance(args, dict) or args.get("action") != "create":
         return None
     # Only a routine asked for in one of this bot's chats is answered here: a routine created from
-    # Telegram or a terminal belongs where it was asked for, and sweeping it into this bot's rows
-    # would be a delivery the user never asked it for.
+    # Telegram or a terminal belongs where it was asked for, and sweeping it into this bot's
+    # notifications would be a delivery the user never asked it for.
     if not _asked_in_a_chat(kwargs.get("session_id")):
         return None
     deliver = args.get("deliver")

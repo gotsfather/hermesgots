@@ -54,7 +54,7 @@ export const FLOWS = {
   chat: {
     script: "e2e/chat.mjs",
     about:
-      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a routine's run among them and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, New chat and New room keeping that lane and standing in the item lane with no way back to a list on screen, and on a phone the list is the screen and a row opens one step above it",
+      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a record an older plugin published for a run left out and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, New chat and New room keeping that lane and standing in the item lane with no way back to a list on screen, and on a phone the list is the screen and a row opens one step above it",
   },
   "chat-message": {
     script: "e2e/chat-message.mjs",
@@ -81,10 +81,10 @@ export const FLOWS = {
     about:
       "The Chat list's foot: its button opens New chat and New room as pills standing entirely above it, one line each and right-aligned to it, its face turning from a plus to a cross; and its search circle becomes a field the button's own height in the same row, the muted X in the button's slot closing it, with the bar's height unmoved by either — at 390 and 1024px",
   },
-  "routine-message": {
-    script: "e2e/routine-message.mjs",
+  "routine-run": {
+    script: "e2e/routine-run.mjs",
     about:
-      "A routine's delivery is a row of the bot's chat list, wearing the routine's icon and the delivery's first line, and opening it draws the run's own transcript read-only with no composer and the sentence saying why — at 390 and 1024px in both themes",
+      "A routine's run is nowhere among the chats: the host's ledger names it, the routines section draws its bar, and the bar opens the run's own transcript read-only with no composer and the sentence saying why — at 390 and 1024px in both themes",
   },
   "chat-title": {
     script: "e2e/chat-title.mjs",

@@ -13,27 +13,26 @@
  * The first case draws the app's own route table, so the address itself is what is under test: a
  * build without `/chat` lands on the chat screen's fallback and this list is nowhere.
  *
- * A row is its bot's, drawn the way Code's rows and a routine run's row are: what the row *is* takes
- * the disc — a chat's bubble, Main's home, a routine's clock — and the bot's face stands on the
+ * A row is its bot's, drawn the way Code's rows are: what the row *is* takes the disc — a chat's
+ * bubble, Main's home — and the bot's face stands on the
  * corner, where a wait's alert and a working run's spinner leave it too; a room keeps its members'
  * cluster in the disc's place. No row draws the bot's name as words, so the search is what finds a
  * chat by it: the label the query puts on each row is read beside the title and line.
  *
- * The bar's three-dot holds the list's one switch: whether a routine's run is a row. The last case
+ * A routine's run is no row of it, and a record an older plugin published for one is left out (ADR
+ * 0210). The last case
  * turns it off and on, and reads the choice off the account's record rather than this device's row.
  *
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { AppRoutes } from "@/App"
 import { NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
 import { readBotChats, readBotsChats } from "@/lib/chat-rows"
-import { adoptAppearance, db, getSettings, saveSettings, type Conversation } from "@/lib/db"
+import { db, type Conversation } from "@/lib/db"
 import { acknowledgeRead } from "@/lib/read-state"
-import { syncedAppearance } from "@/lib/sync"
 import { ChatsPage } from "@/routes/chats"
 
 import {
@@ -50,7 +49,6 @@ import {
   nav,
   path,
   seedSettings,
-  settle,
   shutSheet,
   text,
   type,
@@ -99,7 +97,7 @@ interface Seed {
   waits?: "clarify"
   /** The newest reply is still arriving, so the row has a run in flight to draw. */
   streaming?: boolean
-  /** The run a routine's delivery is: its record's own line, and the clock that row wears. */
+  /** A run an older plugin published as a record: no row of any list (ADR 0210). */
   routine?: string
   /** A room whose log ends asking the reader: the member named in the needs-you line. */
   needs?: string
@@ -244,24 +242,6 @@ const pills = () =>
   )
 const bar = (slot: string) => findAll(`[data-slot="header-${slot}"]`)[0] ?? null
 
-/** The bar's three-dot: the list's own control, named for the menu it opens rather than its icon. */
-const menuTrigger = () => find('[data-slot="header-actions"] button[aria-label="List options"]')
-/** The menu it opens, and the switches the menu holds. */
-const menu = () => find('[data-slot="dropdown-menu-content"]')
-const menuItems = () => findAll('[data-slot="dropdown-menu-checkbox-item"]')
-const checked = (element: Element | null) => element?.getAttribute("aria-checked") === "true"
-
-/**
- * A press outside a pop-up: the pointer event the app's own menu dismisses on. It is the same event a
- * browser sends when a thumb lands anywhere else, and the app listens for it rather than for a click.
- */
-async function pressOutside() {
-  await act(async () => {
-    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }))
-  })
-  await settle()
-}
-
 test("every bot's chats and rooms, once, newest first", async () => {
   await seed(device())
   await mount(
@@ -309,18 +289,13 @@ test("every bot's chats and rooms, once, newest first", async () => {
         "and wears the bot's own picture",
       )
 
-      // The bar names the list, and nothing on it leads to a bot: no face, no title link. Its one
-      // control is the list's own menu, which opens the runs switch and goes nowhere.
+      // The bar names the list, and nothing on it leads to a bot: no face, no title link, and no
+      // control trailing it at all — the runs switch it used to hold is gone with the runs.
       assert.equal(wordsOf(bar("title")), "Chat", "the bar's own word")
       assert.ok(missing('[data-slot="header-title"] a'), "and not a link to a bot")
       assert.ok(missing('[data-slot="header-row"] img'), "with no bot's face beside it")
       assert.ok(missing('[data-slot="header-actions"] a'), "and no way to a bot trailing it")
-      assert.equal(
-        findAll('[data-slot="header-actions"] button').length,
-        1,
-        "one control trailing it",
-      )
-      assert.ok(menuTrigger(), "and it is the list's own menu rather than a way to a bot")
+      assert.ok(missing('[data-slot="header-actions"] button'), "nor any control of its own")
 
       // The five pills this list holds, and no Routines among them.
       assert.deepEqual(
@@ -510,7 +485,7 @@ const identity = (): Seed[] => [
 test("a chat's disc keeps its icon and its bot stands on the corner", async () => {
   await seed(identity())
   await mount(screen(), async () => {
-    await until(async () => rowIds().length === 5, "every bot's chats and rooms")
+    await until(async () => rowIds().length === 4, "every bot's chats and rooms")
 
     // A chat at rest is drawn as Code's rows and a routine's are: what it is takes the disc, and
     // whose it is stands on the corner.
@@ -533,15 +508,8 @@ test("a chat's disc keeps its icon and its bot stands on the corner", async () =
       "a working run takes the disc",
     )
     assert.equal(cornerLabel("working"), "Alpha", "and its bot's face stays on the corner")
-    assert.ok(
-      markOf("nightly")?.querySelector("svg.lucide-rotate-ccw-clock"),
-      "a routine's clock takes the disc",
-    )
-    assert.equal(
-      cornerLabel("nightly"),
-      "Beta",
-      "and the face of the bot it ran for stands on the corner",
-    )
+    // A run an older plugin published is no row at all: the routines section is where a run is read.
+    assert.ok(missing('a[href="/c/nightly"]'), "a routine's record draws no row")
 
     // A room is nobody's bot, so its cluster of members stands where a face would, and the cluster is
     // the row's one named picture.
@@ -554,93 +522,23 @@ test("a chat's disc keeps its icon and its bot stands on the corner", async () =
     assert.equal(cornerLabel(ROOM), null, "and no bot's face on its corner")
 
     // The face is the name: no row draws the bot's name as words, so nothing says it twice.
-    for (const id of ["calm", "asking", "working", "nightly"])
+    for (const id of ["calm", "asking", "working"])
       assert.doesNotMatch(wordsOf(rowOf(id)), /\bAlpha\b|\bBeta\b/, `no bot name in ${id}'s row`)
   })
 })
 
-test("the switch hides the runs, and the account carries the choice", async () => {
+test("a run an older plugin published is no row of the list", async () => {
   await seed(identity())
   await mount(screen(), async () => {
-    await until(async () => rowIds().length === 5, "every bot's chats and rooms")
-    // A routine's run is a row of this list, and it is shown by default.
-    assert.ok(rowIds().includes("nightly"), "a run is a row, shown by default")
-
-    // The bar's trailing slot is the three-dot, and the menu it opens holds one row — no heading over
-    // it, and the row named for the state its toggle turns on (ADR 0191).
-    await click(menuTrigger())
-    await until(async () => Boolean(menu()), "the list's menu")
-    assert.equal(menuItems().length, 1, "one switch and no actions")
-    assert.ok(missing('[data-slot="dropdown-menu-label"]'), "with no heading over it")
-    const item = menuItems()[0] ?? null
-    assert.equal(wordsOf(item), "Hide routine runs", "named for the state it turns on")
-    // It reads as a switch rather than an action: a check item says whether a state is on, where a
-    // plain menu item would say "press me and something happens". The toggle it wears is drawn at the
-    // row's end, for the eye alone — the row is the one control, so one press flips it.
-    assert.equal(item?.getAttribute("role"), "menuitemcheckbox", "a switch, not an action")
-    assert.equal(checked(item), false, "off while the runs are drawn")
-    const toggle = item?.querySelector('[data-slot="switch"]') ?? null
-    assert.ok(toggle, "a toggle is drawn at the row's end")
-    assert.equal(toggle?.getAttribute("aria-hidden"), "true", "drawn, and no stop of its own")
-
-    // Turning it on takes every run out of the rows — before the pill and the search narrow them, so
-    // neither can find one — and the press shuts the menu behind it, as every other item's does.
-    await click(item)
-    await until(async () => rowIds().length === 4, "the runs gone")
-    await until(async () => !menu(), "the menu shut on the press")
-    assert.ok(missing(`a[href="/c/nightly"]`), "no run among the rows")
-    assert.deepEqual(
-      [...rowIds()].sort(),
-      ["asking", "calm", ROOM, "working"],
-      "chats and rooms alone",
-    )
-
-    // At the one-pane width the field is the foot's, as it is on a bot's list.
+    await until(async () => rowIds().length === 4, "every bot's chats and rooms")
+    assert.ok(missing('a[href="/c/nightly"]'), "the run's record is no row")
+    assert.ok(missing('[data-slot="header-actions"] button'), "and nothing trails the bar to hide it")
+    // The search cannot find one either, since the row was never drawn to be found.
     await click(find("[data-search-toggle]"))
     await until(async () => Boolean(find("#chats-search")), "the foot's field")
     await type(find("#chats-search"), "nightly")
-    await until(async () => rowIds().length === 0, "the search over the runs it cannot see")
-    assert.match(text(), /No chats match\./, "a hidden run is no match for its own title")
-    await type(find("#chats-search"), "")
-    await until(async () => rowIds().length === 4, "the list the switch left")
-
-    // The choice is the account's: written to this device's row through the appearance clock, so
-    // sync's record carries it — and every device draws the same list.
-    const saved = await getSettings()
-    assert.equal(saved.routineRuns, false, "held in the settings row")
-    assert.ok((saved.appearanceAt ?? 0) > 0, "written through the appearance clock")
-    const record = syncedAppearance(saved).appearance
-    assert.equal(record.value.routineRuns, false, "and the account's record carries it")
-
-    // A second device: one that has not heard the choice draws the runs, and adopting the record
-    // takes them out of its list too. The list follows the account, not this device's memory.
-    await saveSettings({ routineRuns: true, appearanceAt: 0 })
-    await until(async () => rowIds().length === 5, "the runs a device that has not heard draws")
-    await adoptAppearance(record.value, record.at)
-    await until(async () => rowIds().length === 4, "the runs the account's record takes away")
-    assert.equal((await getSettings()).appearanceAt, record.at, "at the clock the record named")
-
-    // Turning it back off, from the same row: reopened, it reads back what the list is doing.
-    await click(menuTrigger())
-    await until(async () => Boolean(menu()), "the menu back")
-    assert.equal(checked(menuItems()[0] ?? null), true, "the row reads back on the list")
-    await click(menuItems()[0] ?? null)
-    await until(async () => rowIds().length === 5, "the runs back")
-    assert.equal((await getSettings()).routineRuns, true, "and the account holds that too")
-
-    // Escape shuts the menu, as it shuts every menu in the app, and so does a press outside.
-    await click(menuTrigger())
-    await until(async () => Boolean(menu()), "the menu open for the Escape")
-    await act(async () => {
-      menu()?.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-      )
-    })
-    await until(async () => !menu(), "the menu shut on Escape")
-    await click(menuTrigger())
-    await until(async () => Boolean(menu()), "the menu opened again")
-    await pressOutside()
-    await until(async () => !menu(), "the menu shut by a press outside")
+    await until(async () => rowIds().length === 0, "the search over a row that is not here")
+    assert.match(text(), /No chats match\./, "a run's title answers no search")
   })
 })
 

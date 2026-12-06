@@ -19,8 +19,8 @@ A device that has the app open (it holds an ``events`` stream) is skipped: it al
 session another surface started is no device's news at all: a push about a session goes only when
 that session, or an ancestor of it, is one of the app's chats — the chat compression moved it
 onto, and the chat a subagent forked it off, are both the chat's news — or is the profile's own
-Bot Chat, which is the bot's Main, or carries a chat record, which is how a routine's run is the
-app's news.
+Bot Chat, which is the bot's Main, or carries a chat record. A routine's run is no chat's: its kind
+is pushed for the run's own session, whatever the app minted.
 
 No push protocol removes a notification from another device, so a dismissal travels the same roads
 backwards: ``dismiss`` tells this profile's own web subscriptions and its ntfy topic that a subject
@@ -619,10 +619,10 @@ def _gots_chat(path: Path, session_id: str) -> bool:
     profile's own Main, or one a chat record names.
 
     ``sessions.is_chat`` answers the ids the app made and the profile's canonical Bot Chat — which
-    is Main, so a reply there is the bot's own news; a routine's run wrote in a session of its own,
-    which the app never minted, and the chat record its delivery published names it — that record is
-    what makes the run the app's news. An id with none of the three is another surface's and
-    nobody's news.
+    is Main, so a reply there is the bot's own news; a chat record names a session the app itself
+    never minted, such as one compression moved onto. An id with none of the three is another
+    surface's and nobody's news. A routine's run is not asked about here: its kind is not a
+    session kind.
     """
     from . import chats, sessions
 

@@ -9,7 +9,8 @@ import { app, assert, flow, markOffsetIn, pass, rung, settled } from "./lib.mjs"
  *
  * The clocks are written here rather than left to the seed's "now", because the order is the claim:
  * the chat the reader wrote in last is the list's top row, and the chat the bot answered two minutes
- * ago sits below it. A run is written with them to prove it is no row of this list.
+ * ago sits below it. A run an older plugin published is written with them to prove it is no row of
+ * this list (ADR 0210).
  *
  * These are Bot Chat v1's screens (ADR 0182): its Developer switch is on for this flow, because the
  * app's default draws one Chat list and no bot's list at all. Under v1 a bot opens on its Main, and
@@ -84,9 +85,9 @@ await flow(
       await settled(page)
     }
 
-    // A Main the plugin publishes, and four rows of the bot's: a chat answered 2 minutes ago, a
-    // routine's delivery 3 minutes ago, a room 6 minutes ago and a chat the reader wrote in 30 seconds
-    // ago that was answered 10 minutes ago.
+    // A Main the plugin publishes, four rows of the bot's, and a record an older plugin published for
+    // a routine's run at 3 minutes: a chat answered 2 minutes ago, a room 6 minutes ago and a chat the
+    // reader wrote in 30 seconds ago that was answered 10 minutes ago, with the run no row at all.
     await page.evaluate(
       async ({ profileId, MAIN, ANSWERED, SPOKEN, RUN, ROOM }) => {
         const { db } = await import("/src/lib/db.ts")
