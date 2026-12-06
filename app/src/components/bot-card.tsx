@@ -98,7 +98,7 @@ export function BotCard({
       "aria-label": news ? newsName(name) : undefined,
       className: cn(
         "relative flex w-19 shrink-0 flex-col items-center gap-1 rounded-2xl bg-card px-1.5 pt-2 pb-1.5 text-card-foreground ring-1 ring-foreground/10 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-        large && "w-auto gap-0.5 px-1 pt-1 pb-1.5",
+        large && "w-auto gap-1.5 px-1 pt-1 pb-1.5",
         selected && "bg-primary/10 ring-2 ring-primary hover:bg-primary/15",
         dimmed && "text-muted-foreground",
         className,

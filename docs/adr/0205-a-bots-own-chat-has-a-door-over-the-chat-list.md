@@ -20,8 +20,9 @@ The gap is four pixels rather than the strip's usual eight, so a page reads as f
 rather than as spaced cards. The row snaps, so a swipe lands on the next page rather than between two
 tiles, and a device with more bots scrolls. The tile is drawn large — its face two-thirds of its width,
 a little over its own box so the art's transparent margin becomes the air between two bots rather than a
-band around each, its name over up to two lines — and wears no ring: a face and its name are the whole of
-what it is, and an outline around one read as a card the reader might not have pressed.
+band around each, and six pixels under it the name, over up to two lines and cut with an ellipsis past the
+second — and wears no ring: a face and its name are the whole of what it is, and an outline around one
+read as a card the reader might not have pressed.
 
 **The chats under it are named.** The rows wear one heading, **Threads**, drawn by the same group the
 Side Chat List uses for "Side Chats". Without it the strip and the rows read as one band of two kinds
