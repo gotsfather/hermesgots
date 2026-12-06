@@ -731,8 +731,15 @@ async function syncReadState(key: CryptoKey) {
  * fields that cross devices is spelled — sync's fingerprint reads it for the same reason.
  */
 export function syncedAppearance(settings: Settings): Doc<Appearance> {
-  const { appearanceAt, steerByDefault, breakReminders, navShortcuts, sidebarLayout, routineRuns } =
-    settings
+  const {
+    appearanceAt,
+    steerByDefault,
+    breakReminders,
+    navShortcuts,
+    showThoughts,
+    sidebarLayout,
+    routineRuns,
+  } = settings
   return {
     appearance: {
       at: appearanceAt ?? 0,
@@ -740,6 +747,7 @@ export function syncedAppearance(settings: Settings): Doc<Appearance> {
         steerByDefault: steerByDefault ?? DEFAULT_SETTINGS.steerByDefault,
         breakReminders: breakReminders ?? DEFAULT_SETTINGS.breakReminders,
         navShortcuts: navShortcuts ?? DEFAULT_SETTINGS.navShortcuts,
+        showThoughts: showThoughts ?? DEFAULT_SETTINGS.showThoughts,
         sidebarLayout: sidebarLayout ?? DEFAULT_SIDEBAR_LAYOUT,
         routineRuns: routineRuns ?? DEFAULT_SETTINGS.routineRuns,
       },

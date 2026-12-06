@@ -35,6 +35,13 @@ interface Switch {
 
 const SWITCHES: Switch[] = [
   {
+    id: "show-thoughts",
+    title: "Show thoughts",
+    subtitle: "Read what the bot worked out, inside its work row",
+    field: "showThoughts",
+    shipped: true,
+  },
+  {
     id: "steer-by-default",
     title: "Steer by default",
     subtitle: "Messages sent mid-reply go straight to it",
