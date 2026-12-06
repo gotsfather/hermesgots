@@ -258,5 +258,5 @@ Projects, attach it to your reply, or describe what it shows. Never commit scree
   (`pids.max`), too many lanes show up as browsers dying (`Target crashed`, `SIGTRAP`,
   `pthread_create: Resource temporarily unavailable`) or pages failing every module load with
   `net::ERR_INSUFFICIENT_RESOURCES`, which reads as flaky flows. That is the cap, not the flow:
-  size `--jobs` to the box (`.agents/skills/verify-gots/doctor.sh` reports the budget), and re-run
+  size `--jobs` to the box (`.agents/skills/verify-gots/visual doctor` reports the budget), and re-run
   a flow that flaked under contention serially — report it, don't rerun until green.

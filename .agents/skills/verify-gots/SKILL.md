@@ -1,234 +1,271 @@
 ---
 name: verify-gots
-description: "Verify Gots — the Hermes companion PWA in app/ — the way a user does: launch the app against the mock Hermes, drive its screens in a real browser, and capture proof. Use when a change must be proven end to end, when running a verification pass over the feature map, or when behavior needs evidence beyond the unit and component tiers."
+description: "Use before opening a pull request: prove the change on screen. Reads the diff, names the flows it touches and the states each owes, captures every state with `.agents/skills/verify-gots/visual`, looks at every capture, fixes what is wrong and captures again, and files only the final shots for the user before the pull request ships."
 ---
 
 # Verify Gots
 
 Gots is a React PWA (`app/`, Vite) whose data comes from a Hermes host carrying the Gots plugin.
-Verification drives the real app in headless Chromium against a mock Hermes (`app/scripts/mock-hermes.mjs`)
-that speaks the same wire format, so every screen is exercised by the same requests a real host
-would see. The harness is the repo's own: the `pnpm e2e` CLI and the flow library
-`app/scripts/e2e/lib.mjs`. Read `features/README.md` first, then the feature file for the behavior
-being proven. `.agents/skills/e2e-testing/SKILL.md` documents the same harness for writing new
-flows; this skill is the contract for a verification run: what to launch, how to tell the instance
-is worth driving, what counts as proof, and how to tear down.
+Its screens are proven the way a user meets them: the real app in headless Chromium against a mock
+Hermes (`app/scripts/mock-hermes.mjs`) that speaks the same wire format, driven by the repo's own
+flow library (`app/scripts/e2e/lib.mjs`).
 
-## Launch
+This skill is the gate that runs **before a pull request exists**. A green suite says the code does
+what its tests say; it says nothing about a clipped sheet, a label that overlaps its value, a
+spinner where content should be, or a screen that is blank in the dark. Those are found by looking
+at the change, so this skill's unit of proof is a capture somebody looked at.
 
-From `app/`, once per checkout: `pnpm install`. Nothing else is built — Vite serves the app.
+The mechanical half is `.agents/skills/verify-gots/visual` (next to this file). It reads the diff,
+names the flows the change reaches, says which states each flow captures and which it owes, runs the
+flows, and checks that every capture arrived and none of them is a failure shot. It starts no server
+of its own: the harness is `pnpm e2e`, and the CLI works from any directory in the repo.
+
+## The loop
+
+1. **Green first.** The change's own tests pass. A capture of a broken build proves nothing.
+2. **Name the flows.** `.agents/skills/verify-gots/visual plan` — from the repo root. Its list is a
+   candidate set; the final set is yours.
+3. **Name the states.** For each flow, the states it already captures and the ones it owes. Decide
+   per state: it can happen (capture it) or it cannot (say why).
+4. **Add what the harness cannot show.** A state with no step in the flow is added to the flow — not
+   captured by hand and not skipped.
+5. **Capture.** `.agents/skills/verify-gots/visual capture <flow>…`.
+6. **Look at every capture** with the vision tool, one at a time. A capture not looked at is not
+   evidence, however green the run was.
+7. **Fix and capture again.** Something wrong on screen is a bug in the change, not a bad
+   screenshot. Fix the code, re-run the same command, look again. Loop until nothing is wrong.
+8. **File only the final captures** with `library_add`, and say in the reply what each one shows.
+9. **Ship.** `pull_request` with `action: "ship"`.
+
+The loop is not done when the captures exist. It is done when every one of them has been looked at
+and the last look found nothing to fix.
+
+## Which flows the change touches
+
+```bash
+.agents/skills/verify-gots/visual plan                 # the merge base with origin/main
+.agents/skills/verify-gots/visual plan --since <ref>   # or a commit, a tag, a branch
+```
+
+It prints the changed files, then three groups:
+
+- **named by the diff** — the flow's own script changed, or a file the diff changes is mounted at an
+  address the flow drives (`app/src/App.tsx` maps a route to the file that draws it).
+- **mentioned by the diff** — a component's name appears in the flow's script. Read the flow before
+  believing it: a shared component (`list-more`, `item-list`) is named by flows that have nothing to
+  do with the change.
+- **no flow mentions these** — a file the change draws and no flow covers. That is either a screen
+  with no flow yet (add one: `.agents/skills/e2e-testing/SKILL.md`) or something no user sees.
+
+Then it prints each flow's states, captured and owed.
+
+Rules:
+
+- A route-level change names every flow that drives that address, which can be twenty. Capture the
+  flows whose steps touch what changed, and take the rest as one screen at rest:
+  `pnpm e2e shot /code --width 390`.
+- A flow the list misses but the diff clearly reaches is added by hand — the list is a reading of the
+  diff, not a verdict on it.
+- A change that draws nothing a user sees (a doc, a script, a migration) has no flow. Say so in one
+  line and go to step 9. Do not capture a screen to have something to show.
+
+## Which states a flow owes
+
+`.agents/skills/verify-gots/visual states <flow>…` lists, per flow, what it captures and what it
+owes. The checklist:
+
+| State | What it is |
+|---|---|
+| rest | the screen with its content — every capture shows it |
+| empty | nothing to show yet |
+| loading | a placeholder while the answer is out |
+| error | the host said no, or the request failed |
+| warning | it works, but something needs the reader |
+| limit | the most the screen will hold: the last item, the cap, the full list |
+| long | text longer than its box: a long name, a wrapped line, a deep path |
+| dark | the dark theme |
+| phone | a phone's width |
+| tablet | a tablet's width |
+
+A state is captured when a `shot(...)` label names it — `shot("empty")`, `shot("code-limit")`. The
+checklist is a prompt, not a quota:
+
+- **Capture the states the change can break.** A change to a list's rows owes empty, limit and long.
+  A change to a request owes loading and error. A change to a control owes phone and dark. A change
+  to a colour or a font owes both themes at both widths.
+- **Record the ones it cannot reach**, in one line each, in the reply: "warning — this screen has no
+  warning state; the host reports it as an error". Silence is not a decision.
+
+## Adding a state the harness cannot show
+
+When a flow has no step for a state that matters, add the step to the flow. The flow is the claim; a
+capture taken by hand is a claim nobody re-runs.
+
+1. **Produce the state.** The mock answers behavior from words in a message (`clean up`, `ask`,
+   `fail`, `long`, `plan`, `think out loud`, `ship`) and from its env vars — its header lists them,
+   and `.agents/skills/mock-server-scenarios.md` has recipes. A state the mock cannot reach is a
+   fixture: `seed(...)` for chats, `page.route` for a payload the app could not compute itself.
+2. **Drive it as a user does** — the control the user taps, never an internal setter.
+3. **Capture it** with a label the checklist reads: `await shot("limit")`.
+4. **Assert it**, so the flow fails when the state stops arriving. A capture with no assertion is a
+   screenshot of whatever happened.
+5. **Prove the assertion bites**: reintroduce the defect in one line, run the flow, require it to
+   fail at that assertion's message, then revert.
+6. If the flow is new, it also takes its row and verdict in `docs/e2e-flow-audit.md` and the
+   matching `STAYS` constant in `app/scripts/test-e2e-registry.mjs`; `pnpm test:unit` fails until
+   both agree.
+
+## Capture
+
+```bash
+.agents/skills/verify-gots/visual capture chat approval --shots "$GOTS_VERIFY_ARTIFACTS/$(git rev-parse --short HEAD)"
+.agents/skills/verify-gots/visual capture chat --keep   # leave the app and mocks up for the next run
+.agents/skills/verify-gots/visual capture chat --jobs 2 # parallel lanes, for several flows
+```
+
+Artifacts live **outside the repo**, in `GOTS_VERIFY_ARTIFACTS` (default `${TMPDIR:-/tmp}/gots-verify`).
+**Never commit a screenshot**, and never add one to the pull request body.
+
+`capture` prints the directory, and `.agents/skills/verify-gots/visual check <dir>` reads it back:
+
+- one capture per flow, or the flow is `MISSING` — it threw before its first shot, or was never run;
+- no `*-failed.png` — the shot the harness saves when a flow throws, which proves nothing;
+- `index.md`, one row per capture with a `Looked` and a `Verdict` column to fill in as you go.
+
+## Looking at a capture
+
+Open every PNG with the vision tool. Look for the things a suite cannot see:
+
+- **Clipped or overlapped** — a sheet cut at the fold, a label over its value, a row taller than its
+  box, a control under the home indicator.
+- **Truncated text** — an ellipsis where a name should be, a number cut to `1.2…`, a path that lost
+  its end.
+- **Empty where content should be** — a blank list, a placeholder that never resolved, a header with
+  no rows under it.
+- **The wrong state** — the error capture showing content, the empty capture showing rows, the limit
+  capture holding three items.
+- **Contrast and theme** — grey on grey, a light panel in the dark theme, a shadow with no surface
+  under it, a border that vanished.
+- **Width** — the phone capture laid out as a desktop, a tablet capture with a phone's padding.
+- **Off-screen controls** — a Send button below the fold, a close button outside the sheet.
+
+A capture that is merely unremarkable is a pass. A capture you did not open is not.
+
+## Fixing
+
+- **The screen is wrong: fix the screen.** Not the capture, not the flow, not the assertion. A
+  clipped sheet is a layout bug; a `-failed.png` is a flow that threw.
+- **The flow is wrong: fix the flow**, then prove it bites (see **Adding a state**).
+- **Re-capture with the same command**, into the same directory, and look again. Do not hand-copy or
+  rename a PNG to stand in for a re-run.
+- **Stop when the last look found nothing.** Then, and only then, file.
+
+## Filing
+
+```js
+library_add({ path: "/abs/path/to/chat-empty.png", folder: "verify-gots-chat" })
+```
+
+- **Only the final captures.** A shot from a run that found a defect is not filed, even after the
+  fix — it shows a screen that no longer exists.
+- **One folder per change**, kebab-case, named for the flow or the change (`verify-gots-chat`,
+  `verify-gots-sessions-tab`).
+- **Kebab-case file names** that say what the capture shows: `chat-empty-phone-dark.png`, not
+  `chat-2.png`. A name already filed in that folder is an error, not an overwrite.
+- **The library resolves paths on the host, not in this sandbox.** A capture written under the
+  sandbox's `/tmp` answers `No such file`: copy it to a path the host sees (the shared mount, e.g.
+  `$HERMES_SAFE_ROOT/.scratch/hermes/<session>/shots/`) and file that copy. `library_add` **moves**
+  the file it is given, so file a copy either way — the capture stays in the artifacts directory for
+  the re-run you may still owe.
+- **Say what each one shows** in the reply, beside its `MEDIA:` line — the state, the width, the
+  theme, and anything a reviewer should know.
+- **A UI change owes the pull-request template's four**: light and dark at a phone's width and a
+  tablet's. Fill that table in the body with the captures' verdicts, not their bytes.
+
+## Launch, doctor, cleanup
 
 ```bash
 cd app
-pnpm e2e up        # the app on :15173 and every mock, left running
-pnpm e2e down      # stop them
+pnpm install          # once per checkout
+pnpm e2e up           # the app on :15173 and every mock, left running
+pnpm e2e down         # stop everything the CLI started
 ```
 
-`pnpm e2e <flow>` starts the same servers itself and stops them when the flow ends; add `--keep`
-to leave them up. A verification run keeps them up (`pnpm e2e up`) so several drives in a row start
-at once.
+`.agents/skills/verify-gots/visual doctor` is the read-only check, from the repo root: exit 0 when
+the instance is worth driving.
 
 | Port | Server |
 |---|---|
-| 15173 | The app (Vite; `--strictPort`) |
-| 18642 | Mock `live`: the plugin's change stream is open |
-| 18643 | Mock `polling`: `MOCK_NO_EVENTS=1`, polling like an older plugin |
-| 18644 | Mock `legacy`: `MOCK_BLOCK_RUN_EVENTS=1`, Hermes v2026.9.24's blocked run stream |
-| 18645 | Mock `no-dictation`: `MOCK_DICTATION=off` |
+| 15173 | The app (Vite, `--strictPort`) |
+| 18642 | `live` — the plugin's change stream is open |
+| 18643 | `polling` — `MOCK_NO_EVENTS=1`, an older plugin |
+| 18644 | `legacy` — `MOCK_BLOCK_RUN_EVENTS=1` |
+| 18645 | `no-dictation` — `MOCK_DICTATION=off` |
+| 18646 | `withheld` — a prompt the host never sends |
+| 18647 | `dropped` — a withheld prompt whose events drop after 1.5s |
+| 18648 | `muted` — a prompt muted on the host |
+| 18649 | `live-clarify` — Hermes's own route, one prompt per question |
+| 18650 | `slow-clarify` — a host that pauses between two questions |
 
-The CLI serves the app on `127.0.0.1` and its readiness probe accepts any family, so launch works
-whether `localhost` here resolves to IPv4 or IPv6 (see the e2e-testing skill's gotcha).
+The list is the CLI's own (`MOCKS` in `app/scripts/e2e/cli.mjs`), and `visual doctor` probes every
+one of them — so a harness that grows a mock does not leave this page wrong.
 
-Ready means usable, not just answering: `pnpm e2e up` prints the five URLs only after each answers
-its probe (the app's `/`, each mock's `/health`), but the app is usable when a fresh browser shows
-its chat route. Prove it with a screen at rest — `pnpm e2e shot / --out <artifacts>/launch-probe.png`
-— and look at the PNG: the composer and the sidebar, or the setup wizard, not an error frame.
-Every drive opens a **fresh browser profile**, so IndexedDB starts empty and Dexie runs its own
-migrations on first touch; the flow's `setUpBot` then finishes onboarding and points the first bot
-at the mock. Seed data comes from the flow's `seed(...)` and from what the mock already holds
-(projects `p_1a2b3c4d` "Gots" and `p_9c0d1e2f` "Smart Home", two repos).
+`.agents/skills/verify-gots/visual capture` starts what it needs and stops it again; `--keep` leaves
+it up. The ports are
+fixed, so **only one run may drive this checkout at a time** — never drive an instance you did not
+start. `--jobs N` is the one sanctioned concurrency: N lanes, each with its own mock ports.
 
-Isolation: the ports are fixed, so **only one run of this checkout may drive them at a time** —
-never drive an instance you didn't start, and never start a second app on 15173. A `--jobs N` sweep
-is the one sanctioned concurrency: N lanes, lane n on its own mock ports (base + 4n) with its own
-mock state, all sharing the one app. A second app can be driven against the same mocks on another
-port (`pnpm e2e <flow> --app http://127.0.0.1:15174`), which is how a branch is compared with
-`main`. The mock keeps its state in the process across flows and runs; flows take fresh ids
-(`runId()`) so their sessions don't collide.
+`doctor` answers in order: the app and each mock respond; which processes are up and which working
+directory owns each pid (a stale server from another tree reads as a regression); the thread budget
+this cgroup has left (a lane wants ~150 per browser); whether Playwright resolves; and the build
+being driven. **Run it first whenever a flow fails with a missing control** — a stale server, not a
+regression, is the common cause.
 
-## Doctor
+This sandbox has Playwright at `/usr/local/lib/node_modules/playwright/index.mjs` with its browsers
+under `/opt/ms-playwright`. A shell that cannot run `npm` sets `PLAYWRIGHT_MODULE` and
+`PLAYWRIGHT_BROWSERS_PATH` rather than installing anything.
 
-```bash
-.agents/skills/verify-gots/doctor.sh
-```
+`pnpm e2e down` stops by port. Never `pkill -f` with a pattern from your own command line — it
+matches your shell; use a bracketed pattern (`pkill -f 'mock-herme[s]'`) and check with `pgrep -af`.
+Cleanup removes instances and scratch state, **never the evidence**: after `down`, confirm the PNGs
+and the `index.md` still sit in the captures directory.
 
-Read-only. It answers, in order: the app and each mock respond (the CLI's own probe, anything under
-500); the mock and Vite processes are up and which working directory owns each pid (so a stale
-server from another tree is visible); the thread budget this cgroup has left (a lane wants ~150 per
-concurrent browser); Playwright resolves (as the CLI finds it — `app/node_modules`, `npm root -g`,
-then `PLAYWRIGHT_MODULE`), and it prints the build being driven (git head, app version), the
-artifact directory, and the fact that the mock's fixed key leaves no credential to validate. This
-sandbox already has Playwright installed: the module is
-`/usr/local/lib/node_modules/playwright/index.mjs` and its browsers are under `/opt/ms-playwright`
-(`PLAYWRIGHT_BROWSERS_PATH`). `pnpm e2e` finds the module through `npm root -g`; a shell that cannot
-run `npm` should set `PLAYWRIGHT_MODULE=/usr/local/lib/node_modules/playwright/index.mjs` and
-`PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright` rather than install anything. Exit 0 is "worth driving", 1 is not. **Run it first whenever anything looks off** — a
-flow failing with a missing control is often a stale server, not a regression.
+## Driving a flow by hand
 
-## Drive
-
-The unit of driving is a flow: a script on `app/scripts/e2e/lib.mjs`, run by the CLI or on its own.
-`features/<feature>.md` pairs each user action with the exact call that performs it; this is the
-harness they all sit on.
+A state you are still working out runs as a throwaway script against servers left up by
+`pnpm e2e up`:
 
 ```bash
 cd app
-pnpm e2e list                     # every flow, one line each
-pnpm e2e chat-message             # one flow
-pnpm e2e approval --polling       # the same on the polling mock
-pnpm e2e all --jobs 4             # the whole sweep in 4 parallel lanes (one per registry slice)
-pnpm e2e shot /code --width 390   # any screen at rest, as a PNG
-```
-
-A drive that is not (yet) a registered flow runs directly against servers left up by
-`pnpm e2e up`, from `app/`:
-
-```bash
 PLAYWRIGHT_MODULE="$(npm root -g)/playwright/index.mjs" \
 APP_URL=http://localhost:15173 MOCK_URL=http://localhost:18642 SHOTS_DIR="$GOTS_VERIFY_ARTIFACTS" \
 node scripts/e2e/my-drive.mjs
 ```
 
-On a full sweep prefer lanes (`--jobs N`, 2-8) to running `all` serially: lanes split the registry
-round-robin, each with its own mocks and shared app, and the wall time divides by the lanes minus
-one startup. Each concurrent browser wants roughly 150 threads and some headroom — `doctor.sh`
-reports the cgroup budget — and a flow that measures wall-clock pacing can flake when lanes contend.
-`all` re-runs its lane failures serially before it reports and marks the ones that pass `passed
-serially, a lane flake: …`; only a failure that reproduces serially counts. For a single suspect
-flow, `pnpm e2e <flow>` is that same serial shape.
+Drive through the UI — roles and accessible names (`getByRole("button", { name: "Allow once" })`),
+never coordinates or tab order. The composer is `getByRole("textbox").last()`, or
+`page.getByLabel("Message")`, which also holds while the `/` menu is open.
 
-A drive script uses the library's real handles — roles and names the app renders, route paths, and
-the helpers:
+Typed input has two traps: `fill(text)` with the text a field already holds fires no input event, so
+React never sees a change; and a synthetic `fill` can be undone when the app's own state re-renders.
+Edit with `press("Control+a")` then `type(text)`, and poll the field's own value before asserting
+what follows.
 
-- `flow(name, body, { viewport, dark })` — opens the app with its bot set up, runs `body`, closes
-  the browser; a throw saves `<name>-failed.png` first. `signedIn({ width, dark, vault })` is the
-  same for a flow that starts before the setup wizard (Identity and the sync function stubbed).
-- `send(text)` types into the composer (`page.getByRole("textbox").last()`) and presses Enter.
-- `seed([{ id, title, projectId? }])` writes chats to Dexie, titled for good (`titleEdited: true`)
-  and with a session id new to the mock — a fixture, never the behavior under test.
-- `lastReply(chatId)` reads the newest reply row: status, text length, reasoning, tool count — the
-  stored side effect, beside what the bubble shows. `stored(chatId)` reads a chat's pull requests.
-- `until(check, ms, what)` polls a check; `settled(page)` waits until nothing the clock drives is
-  still moving before a box or a class is read.
-- `held(pattern, fail)` holds requests back (10s at most) so a placeholder can be looked at mid-load;
-  `watchSkeletons()` / `skeletons()` / `stopSkeletons()` record placeholders that live one commit.
-- `shot(step)` saves `<flow>-<step>.png` under `SHOTS_DIR`; `pass(text)` prints `PASS: …`.
-- `mockAuth`, `compress(session, child)`, `makeProject(until, name)`, `openAfk(page, screen)`,
-  `afkOn(page, screen, until)`, `say(body)` reach the mock the way another device or the plugin
-  would. `assertOneLine` and `assertBreakAtHyphen` measure rendered text.
+The library's handles — `flow`, `shot`, `send`, `seed`, `until`, `settled`, `lastReply`, `held`,
+`watchSkeletons`, `pass`, `LOOKS` — are listed in `app/scripts/e2e/lib.mjs`.
+`.agents/skills/e2e-testing/SKILL.md` documents the harness for writing flows.
 
-Drive through the UI: buttons, links, roles and names — `getByRole("button", { name: "Allow once" })`,
-`getByRole("navigation", { name: "Recents" })`, `getByRole("region", { name: "Waiting on you" })` —
-not coordinates or tab order. The composer is `getByRole("textbox").last()`, or
-`page.getByLabel("Message")`, which also holds while the `/` menu is open (the textbox role flips
-to `combobox` there). When a selector stops matching, check whether the app renamed it before
-blaming the change.
+## Pitfalls
 
-Typed input has two traps: `fill(text)` with the text a field already holds fires no input event,
-so React never sees a change; and a synthetic `fill` can be undone when the app's own state
-re-renders. Edit with `press("Control+a")` then `type(text)`, and poll the field's own value before
-asserting what follows. A menu's panel can be visible while its rows are still loading — assert on
-the rows (`until` an option's count), not the panel.
-
-Prove a new assertion bites before trusting it: reintroduce the defect it covers in one line, run
-the flow, and require it to fail at exactly that assertion's message — then revert. A flow that
-passes against the mutation is testing the mock, not the app. Where a flow would pass on either
-side of a refactor that moves a calculation, prove the source: `page.route` the read and answer a
-payload the app could not compute itself, then assert the stored value and the rendered label.
-
-The mock behaves like a Hermes with the Gots plugin and is steered by words in a message:
-`clean up` asks for an approval, `ask` asks a question, `long` streams slowly, `plan` keeps a todo
-list, `fail` fails a tool call, `image` answers with images, `think out loud` streams reasoning,
-`ship` opens a pull request. Its header lists every word and env var, and
-`.agents/skills/mock-server-scenarios.md` has recipes. The mock stands in for Hermes — a real
-production boundary — and nothing else is mocked: IndexedDB, the plugin's routes and the render
-path are the real code.
-
-## Evidence
-
-Proof artifacts live outside the repo, in `GOTS_VERIFY_ARTIFACTS` (default
-`${TMPDIR:-/tmp}/gots-verify`); pass it to a run as `--shots "$GOTS_VERIFY_ARTIFACTS/<run-id>"`.
-**Never commit screenshots.**
-
-Proof standards:
-
-- Exercise the real user path — a tap on the control the user taps, never an internal setter or a
-  test-only endpoint. `seed(...)` may set up fixtures; it may never stand in for the action.
-- Capture the action **and** the resulting state: `shot(step)` at each state a reviewer would want
-  to see, including before the tap where the next state could regress a layout. A passing assertion
-  doesn't catch a clipped sheet or a broken dark mode — look at the PNGs.
-- Verify side effects beside what is visible: the reply row in Dexie (`lastReply`), a project's AFK
-  switch read back from the Host after a reload, a removed MCP server gone from the list. The final
-  screen alone is not a proof of a write.
-- Mocks only where a production boundary already isolates the system — here, the Hermes host.
-- When the safe path is a dry-run or test mode, verify what it actually skips by observing (files,
-  network, git refs), not by trusting its name.
-- Capture each state to its own named file in the call that makes it (the harness's capture
-  overwrites one path per call), and look at it with the vision tool before calling the state
-  proven. Avoid `page.reload()` between captures in a thread-starved container — every load
-  refetches every Vite module and a couple of reloads exhaust it (`net::ERR_INSUFFICIENT_RESOURCES`);
-  toggle the `dark` class on `<html>` and `setViewportSize` live instead. A capture a sandboxed run
-  wrote under `/tmp` is invisible to the host-side library tool (`No such file`): copy it under the
-  workspace's `files/<session>/` and file that copy.
-
-Each drive ends with `PASS: …` lines per step; a failure saves `<flow>-failed.png` and the run ends
-`FAILED: <flows>`. Server logs are in `$TMPDIR/gots-e2e-logs/`. Keep, per run: the flow's PNGs,
-the `PASS:` transcript, and any read-back values the journey asserted (reply length, request counts).
-Record the feature id and the entry point used with every artifact.
-
-## Cleanup
-
-```bash
-cd app
-pnpm e2e down
-```
-
-That stops everything the CLI started (it kills by port). Kill only what this run started: never
-`pkill -f` with a pattern from your own command line (it matches your shell) — use `pnpm e2e down`,
-or a bracketed pattern (`pkill -f 'mock-herme[s]'`), and check with `pgrep -af` after, since
-`fuser` can no-op silently on hosts that lack it and a stale mock keeps its state, which reads as a
-regression. A run with `--keep` or `pnpm e2e up` leaves servers up on purpose; end with `down`.
-
-Cleanup removes instances and scratch state — the browser profile dies with the flow, the mock's
-state dies with its process. **It never removes the evidence**: after `down`, confirm the PNGs and
-transcripts still sit in `GOTS_VERIFY_ARTIFACTS`. If a drive failed midway, run `down` before the
-next attempt so a broken run can't strand a port.
-
-## Helpers
-
-- `.agents/skills/verify-gots/doctor.sh` — the read-only instance check (see **Doctor**):
-  `GOTS_VERIFY_ARTIFACTS=… .agents/skills/verify-gots/doctor.sh`
-- `app/scripts/e2e/lib.mjs` — every drive helper, listed under **Drive**.
-- `.agents/skills/e2e-testing/e2e` — the same CLI from anywhere in the repo.
-- `app/scripts/mock-hermes.mjs` — the mock's words and env vars, in its header.
-
-## Environment notes
-
-Proven in a Linux container: `pnpm install` with a warm pnpm store, Playwright preinstalled at
-`npm root -g` with its Chromium under `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright`, headless (no
-display). A machine without those needs `npm i -g playwright`, a Playwright Chromium (never
-`playwright install` in a container that already has one), and `PLAYWRIGHT_MODULE` set when
-Playwright sits somewhere the CLI doesn't look.
-
-That stand-in capped threads at 256 (`pids.max`, read-only), which fits one or two headless
-browsers and no more. Everything above was proven there except full-sweep lane scaling: lanes were
-proven at `--jobs 2` (same outcomes as serial; four light flows 107s serial → 78s in two lanes),
-while `--jobs 5` there killed browsers (`Target crashed`, `pthread_create: Resource temporarily
-unavailable`) — the cap, not the flows. `--jobs 4` for the whole sweep needs a normal machine (each
-browser ~150 threads); `.github/workflows/e2e-nightly.yml` runs it that way and its wall time is
-the real number.
-
-If the app's readiness probe loops its full 60s against a Vite that is up, the Vite bound `::1`
-while the probe reached `localhost` over IPv4 — the CLI now probes every family and starts its own
-app on `127.0.0.1`, so only an app started elsewhere needs the manual workaround: `--host
-127.0.0.1` and `--app http://127.0.0.1:<port>`.
+- **A stale server reads as a regression.** `.agents/skills/verify-gots/visual doctor` first, then
+  `pnpm e2e down` before
+  the next attempt.
+- **Thread starvation.** Several browsers on one box kill Vite's module graph
+  (`net::ERR_INSUFFICIENT_RESOURCES`). Prefer toggling the `dark` class and `setViewportSize` live
+  over `page.reload()`, and size `--jobs` to the budget `doctor` reports.
+- **A capture the host cannot see.** A PNG under the sandbox's `/tmp` is invisible to
+  `library_add`; copy it under the shared mount first.
+- **A flow that passes against the mutation** is testing the mock, not the app. Prove the assertion
+  bites before trusting the capture beside it.
+- **A lane flake** is a failure that passes when the same flow runs alone. Re-run it twice serially
+  before blaming the change, and say in the reply which flow it was.
