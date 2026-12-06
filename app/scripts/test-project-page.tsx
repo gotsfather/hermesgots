@@ -158,6 +158,9 @@ const optionsButton = () => labelled("button", "Project options")
 const strip = () => findAll('[data-slot="tabs-trigger"]')
 const stripWords = () => strip().map(wordsOf)
 const activeTab = () => strip().find((one) => one.getAttribute("aria-selected") === "true") ?? null
+/** The panel on screen, and the block its content starts in. */
+const panel = () => find('[data-slot="tabs-content"]')
+const panelBody = () => panel()?.firstElementChild ?? null
 /** One of the Pull requests tab's two groups, by the label it is a section of. */
 const group = (label: string) => find(`section[aria-label="${label}"]`)
 /** The totals a project's usage sheet draws: each stat's label and its number, as the row's pair. */
@@ -259,6 +262,10 @@ test("the strip keeps no gutter of its own, and every panel carries its own", as
       carries(find('[data-slot="tabs-content"]'), "px-4"),
       "the Sessions panel carries the gutter its rows stand inside",
     )
+    assert.ok(
+      carries(panelBody(), "py-6"),
+      "and starts its rows with the breathing room the Pull requests panel has",
+    )
 
     await click(strip()[1])
     await until(() => text().includes("No files yet."), "the Library panel")
@@ -273,6 +280,10 @@ test("the strip keeps no gutter of its own, and every panel carries its own", as
     assert.ok(
       carries(find('[data-slot="tabs-content"]'), "px-4"),
       "the Pull requests panel carries the gutter its rows stand inside",
+    )
+    assert.ok(
+      carries(panelBody(), "py-6"),
+      "and starts its rows on the same line as the Sessions panel's",
     )
   })
 })

@@ -331,31 +331,35 @@ function ProjectView({
             ))}
           </TabsList>
           <TabsContent value="sessions" className="overflow-y-auto px-4">
-            {sessions !== undefined &&
-              (sessionRows.rows.length === 0 ? (
-                <p className="py-6 text-sm text-muted-foreground">No sessions yet.</p>
-              ) : (
-                // Code's own rows, drawn as Code draws them and in Code's sections: the project's name
-                // is left off the line, since every row here is this project's, and each row's link
-                // opens its own chat.
-                <div className="flex flex-col gap-4" data-slot="session-sections">
-                  {sections.map((group) => (
-                    <ItemGroup key={group.key} group={group} listSlot="session-rows">
-                      {(group.items as SessionRow[]).map((row) => (
-                        <li key={row.c.id}>
-                          <SessionItem
-                            row={row}
-                            showProject={false}
-                            now={sessionRows.now}
-                            waiting={row.waiting}
-                            readPoint={sessionRows.readPoint(row.c.id)}
-                          />
-                        </li>
-                      ))}
-                    </ItemGroup>
-                  ))}
-                </div>
-              ))}
+            {/* The panel takes the Pull requests panel's own breathing room, so both start their
+                content on the same line under the strip. */}
+            <div className="py-6">
+              {sessions !== undefined &&
+                (sessionRows.rows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No sessions yet.</p>
+                ) : (
+                  // Code's own rows, drawn as Code draws them and in Code's sections: the project's
+                  // name is left off the line, since every row here is this project's, and each
+                  // row's link opens its own chat.
+                  <div className="flex flex-col gap-4" data-slot="session-sections">
+                    {sections.map((group) => (
+                      <ItemGroup key={group.key} group={group} listSlot="session-rows">
+                        {(group.items as SessionRow[]).map((row) => (
+                          <li key={row.c.id}>
+                            <SessionItem
+                              row={row}
+                              showProject={false}
+                              now={sessionRows.now}
+                              waiting={row.waiting}
+                              readPoint={sessionRows.readPoint(row.c.id)}
+                            />
+                          </li>
+                        ))}
+                      </ItemGroup>
+                    ))}
+                  </div>
+                ))}
+            </div>
           </TabsContent>
           <TabsContent value="library" className="flex-1 overflow-y-auto">
             {server && (
