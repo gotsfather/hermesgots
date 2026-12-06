@@ -25,11 +25,16 @@
  * `scripts/test-session-work.mjs` drives it as a rule.
  */
 
-import { prChecksWait, prIsLive } from "./pull-state.ts"
+import { prIsGreen, prIsLive, prWaitsOnReader } from "./pull-state.ts"
 import type { LiveRuns } from "./hermes.ts"
 import type { Conversation } from "@/lib/db"
 
-export type SessionState = "working" | "waiting" | "idle" | "resolved" | "discarded"
+/**
+ * Where a session stands, as every screen draws it. `ready` is a pull request's own claim — a
+ * session has finished and left an open pull request with nothing wrong — so the ladder below never
+ * answers it and `sessionGroup` does, where a pull request is put beside the session's facts.
+ */
+export type SessionState = "working" | "waiting" | "ready" | "idle" | "resolved" | "discarded"
 
 /** A thread's pill: a session's states, plus a reply that failed. */
 export type ThreadState = "working" | "waiting" | "failed" | "idle"
@@ -88,7 +93,7 @@ const working = (...counts: (number | undefined)[]) => counts.some((count) => (c
  * appear to stall exactly when it was about to carry on, which is why the host reports it beside
  * the subagents (`runs/live`'s `waking`) rather than the app guessing it from a clock.
  */
-export function sessionState(facts: SessionFacts): SessionState {
+export function sessionState(facts: SessionFacts): Exclude<SessionState, "ready"> {
   if (runInFlight(facts.live, facts.local)) return "working"
   if (facts.discardedAt) return "discarded"
   if (facts.resolvedAt) return "resolved"
@@ -163,20 +168,25 @@ type SessionPrs = Pick<Conversation, "resolvedAt" | "discardedAt" | "planPending
 /** A session's own moments and its pull requests: what last activity and the unread dot read. */
 export type SessionActivity = Pick<Conversation, "updatedAt" | "resolvedAt" | "discardedAt" | "prs">
 
-/** Where a Code row's session stands: the group's state, and whether a pull request's arrow claims it. */
+/** Where a Code row's session stands: the group's state, and whether its glyph is a PR's arrow. */
 export interface SessionClaim {
   state: SessionState
   prTick: boolean
 }
 
 /**
- * Where a Code row's session stands, with its pull requests claimed in: the highest claim wins, and
- * a session something runs for claims the row outright — the run first, before a closed mark and
- * before every wait, so neither a wait mark a run has moved past nor a live pull request's checks
- * running or failed (which wait on the watcher rather than the agent) move it to Waiting for input
- * while it runs. Among sessions nothing runs for: closed first, then anything waiting on the user —
- * a question, an approval, a plan or a stall — then a live pull request's checks, then a live pull
- * request with nothing wrong still waiting for its review and merge, as it always has, then idle.
+ * Where a Code row's session stands, with its pull requests claimed in: the session's own claim
+ * first, then — for a session nothing of its own runs for and nothing asks the reader — what its
+ * live pull requests say. A run in flight, a closed mark and a question or an approval all outrank
+ * a pull request, so neither a wait mark a run has moved past nor a check that moved while the agent
+ * works changes where the row stands.
+ *
+ * What is left is read off the pull request alone. One the reader has to fix — open, its checks
+ * failed — is Waiting for input, since that is the reader's move. One open with nothing wrong is
+ * Ready: the session has finished and left its pull request for review and merge, which is neither
+ * running nor idle. Everything else about a live pull request — a draft, or checks still running —
+ * leaves the session Idle, its row keeping the pull request's arrow so that what it left behind is
+ * still read there.
  */
 export function sessionGroup(
   conversation: SessionPrs,
@@ -191,9 +201,9 @@ export function sessionGroup(
   // An answer to ask outranks every pull request: the alert glyph is the question, not the arrow.
   if (state === "waiting") return { state, prTick: false }
   const livePrs = (conversation.prs ?? []).filter(prIsLive)
-  if (livePrs.some(prChecksWait)) return { state: "waiting", prTick: true }
-  if (livePrs.length) return { state: "waiting", prTick: true }
-  return { state: "idle", prTick: false }
+  if (livePrs.some(prWaitsOnReader)) return { state: "waiting", prTick: true }
+  if (livePrs.some(prIsGreen)) return { state: "ready", prTick: true }
+  return { state: "idle", prTick: livePrs.length > 0 }
 }
 
 /**
@@ -205,20 +215,19 @@ export type RowTone = "warning" | "success" | "muted" | "merged" | "destructive"
 
 /**
  * The colour behind a Code row's glyph, top rule winning (ADR 0046): Discarded grey, Resolved
- * green, then any wait yellow — on the human (the claim waiting without the pull request's arrow)
- * or on a live pull request's checks running or failed, which wait on the watcher — then a draft
- * pull request grey, then an open pull request needing nothing green, then everything else at rest
- * grey. Finished pull requests are in none of it: green names an open pull request literally, and a
- * merged one's checks wait on nothing.
+ * green, then any wait on the reader — a question or an approval (the claim waiting without the
+ * pull request's arrow), or an open pull request whose checks failed — then an open pull request
+ * with nothing wrong green, which is the state Ready and a run beside one both wear, then
+ * everything else at rest grey: a draft, checks still running, and a finished pull request, whose
+ * checks wait on nothing.
  */
 export function rowTone(conversation: Pick<Conversation, "prs">, claim: SessionClaim): RowTone {
   if (claim.state === "discarded") return "muted"
   if (claim.state === "resolved") return "success"
   if (claim.state === "waiting" && !claim.prTick) return "warning"
   const live = (conversation.prs ?? []).filter(prIsLive)
-  if (live.some(prChecksWait)) return "warning"
-  if (live.some((pr) => pr.state === "draft")) return "muted"
-  if (live.some((pr) => pr.state === "open")) return "success"
+  if (live.some(prWaitsOnReader)) return "warning"
+  if (live.some(prIsGreen)) return "success"
   return "muted"
 }
 
