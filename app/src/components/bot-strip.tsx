@@ -50,12 +50,12 @@ export function BotStrip({
     return held
   }, [mains])
   return (
-    // The strip lives in the list's own column — no bleed past its gutters — so four tiles fill the
-    // column exactly and no fifth one peeks in at the edge: a bot is whole or it is not there. The
-    // vertical padding is the room a card's focus ring falls in, which a scroll box would cut, and the
-    // negative margin gives that room back. The row snaps, so a swipe lands on the next page of four
-    // rather than between two tiles.
-    <ChipRow label="Bots" className="-my-1 mx-0 snap-x snap-mandatory px-0 py-1">
+    // The strip lives in the list's own column — no bleed past its gutters — so a page of tiles fills
+    // the column exactly and no further one peeks in at the edge: a bot is whole or it is not there.
+    // The vertical padding is the room a card's focus ring falls in, which a scroll box would cut, and
+    // the negative margin gives that room back. The row snaps, so a swipe lands on the next page rather
+    // than between two tiles.
+    <ChipRow label="Bots" className="-my-1 mx-0 snap-x snap-mandatory gap-1 px-0 py-1">
       {sorted.map((bot) => {
         const main = byBot.get(bot.id)
         return (
@@ -66,10 +66,11 @@ export function BotStrip({
             name={labelOf(labels, bot)}
             news={Boolean(main && hasNews(main.updatedAt, readPoint(main.id)))}
             size="lg"
-            // Four to a page: a quarter of the column less its share of the three gaps between them, so
-            // the four of them and their gaps are the column exactly. A device with more bots scrolls, a
-            // page at a time, and never rests with one of them cut by the edge.
-            className="w-auto basis-[calc((100%_-_1.5rem)_/_4)] min-w-0 snap-start ring-0"
+            // Three to a page on a phone and four from the tablet step: a tile is its page's share of the
+            // column less its share of the gaps between them — two gaps at three, three at four — so the
+            // tiles and their gaps are the column exactly. The gap is the strip's, four pixels rather
+            // than eight, so a page reads as faces with air between them rather than as spaced cards.
+            className="w-auto basis-[calc((100%_-_0.5rem)_/_3)] min-w-0 snap-start ring-0 md:basis-[calc((100%_-_0.75rem)_/_4)]"
           />
         )
       })}

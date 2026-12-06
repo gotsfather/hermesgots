@@ -197,25 +197,27 @@ await flow("chat", async ({ page, until, shot }) => {
   assert.equal(await page.locator(LANE).count(), 0, "no lane on a phone")
   assert.equal(await rung(page), 0, "the list stands at the app's only entry")
 
-  // Four bots to a page: the tiles are a quarter of the column less their share of its three gaps, so
-  // four of them fill the strip exactly — nothing peeking in at either edge — and a fifth begins the
-  // next page. Only a browser has widths.
-  const pageOfBots = await page.evaluate(() => {
-    const strip = document.querySelector('[aria-label="Bots"]')
-    const tile = strip?.querySelector("a")
-    if (!strip || !tile) return null
-    const style = getComputedStyle(strip)
-    const gap = parseFloat(style.columnGap) || 0
-    return {
-      across:
-        strip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-      four: tile.getBoundingClientRect().width * 4 + gap * 3,
-    }
-  })
-  assert.ok(pageOfBots, "the strip is on the phone's screen")
+  // Three bots to a page on a phone: the tiles are a third of the column less their share of its two
+  // gaps, so three of them fill the strip exactly — nothing peeking in at either edge — and a fourth
+  // begins the next page. Only a browser has widths.
+  const pageOfBots = (count) =>
+    page.evaluate((count) => {
+      const strip = document.querySelector('[aria-label="Bots"]')
+      const tile = strip?.querySelector("a")
+      if (!strip || !tile) return null
+      const style = getComputedStyle(strip)
+      const gap = parseFloat(style.columnGap) || 0
+      return {
+        across:
+          strip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        page: tile.getBoundingClientRect().width * count + gap * (count - 1),
+      }
+    }, count)
+  const phonePage = await pageOfBots(3)
+  assert.ok(phonePage, "the strip is on the phone's screen")
   assert.ok(
-    Math.abs(pageOfBots.across - pageOfBots.four) <= 2,
-    `four bots fill a phone's page (${pageOfBots.four.toFixed(1)} of ${pageOfBots.across.toFixed(1)}px)`,
+    Math.abs(phonePage.across - phonePage.page) <= 2,
+    `three bots fill a phone's page (${phonePage.page.toFixed(1)} of ${phonePage.across.toFixed(1)}px)`,
   )
   await shot("phone")
 
@@ -254,8 +256,9 @@ await flow("chat", async ({ page, until, shot }) => {
       }
     })
   const firstPage = await pageOf()
-  assert.equal(firstPage.whole, 4, "four bots to a page")
+  assert.equal(firstPage.whole, 3, "three bots to a page on a phone")
   assert.equal(firstPage.cut, 0, "and none cut by the edge")
+  await shot("phone-many")
   await page.evaluate(() => {
     const strip = document.querySelector('[aria-label="Bots"]')
     strip.scrollBy({ left: strip.clientWidth, behavior: "instant" })
@@ -264,7 +267,23 @@ await flow("chat", async ({ page, until, shot }) => {
   const nextPage = await pageOf()
   assert.equal(nextPage.cut, 0, "a swipe lands on whole tiles too")
   assert.ok(nextPage.whole >= 2, `the page it lands on holds bots (${nextPage.whole})`)
-  await shot("phone-many")
+  await shot("phone-many-swiped")
+
+  // From the tablet step the page is four, measured where the breakpoint sits: the strip is still the
+  // list's column, so the four fill it exactly and nothing peeks in.
+  await page.setViewportSize({ width: 820, height: 1000 })
+  await page.goto(`${app}/chat`)
+  await until(async () => (await page.locator(STRIP_TILES).count()) >= 6, 20_000, "six bots at 820px")
+  const tabletPage = await pageOf()
+  assert.equal(tabletPage.whole, 4, "four bots to a page from the tablet step")
+  assert.equal(tabletPage.cut, 0, "and none cut by the edge there either")
+  const tabletFit = await pageOfBots(4)
+  assert.ok(
+    Math.abs(tabletFit.across - tabletFit.page) <= 2,
+    `four fill a tablet's page (${tabletFit.page.toFixed(1)} of ${tabletFit.across.toFixed(1)}px)`,
+  )
+  await shot("tablet-many")
+  await page.setViewportSize({ width: 390, height: 844 })
 
   await page.goto(`${app}/chat`)
   await until(async () => (await page.locator(rowsIn("main")).count()) >= 5, 20_000, "the list again")

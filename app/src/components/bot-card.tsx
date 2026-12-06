@@ -98,7 +98,7 @@ export function BotCard({
       "aria-label": news ? newsName(name) : undefined,
       className: cn(
         "relative flex w-19 shrink-0 flex-col items-center gap-1 rounded-2xl bg-card px-1.5 pt-2 pb-1.5 text-card-foreground ring-1 ring-foreground/10 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-        large && "w-auto gap-1.5 px-2 pt-2.5 pb-2",
+        large && "w-auto gap-0.5 px-1 pt-1 pb-1.5",
         selected && "bg-primary/10 ring-2 ring-primary hover:bg-primary/15",
         dimmed && "text-muted-foreground",
         className,
@@ -121,13 +121,19 @@ export function BotCard({
             aria-hidden
             className={cn(
               "relative flex items-center justify-center text-muted-foreground",
-              large ? "aspect-square w-3/5" : "size-10",
+              large ? "aspect-square w-full" : "size-10",
             )}
           >
             {icon ?? (
               <Bot
                 id={botId}
-                className={cn(large ? "size-full" : "size-10", dimmed && "opacity-40")}
+                className={cn(
+                  // The bot art ships with transparent margin around it, which reads as space between
+                  // two tiles even when their boxes touch: a little over its box, the face fills the
+                  // tile the way a picture does and the margin becomes the air between them.
+                  large ? "size-full scale-[1.15]" : "size-10",
+                  dimmed && "opacity-40",
+                )}
               />
             )}
             {news && (
