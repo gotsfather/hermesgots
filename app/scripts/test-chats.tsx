@@ -20,7 +20,7 @@
  * chat by it: the label the query puts on each row is read beside the title and line.
  *
  * A routine's run is no row of it, and a record an older plugin published for one is left out (ADR
- * 0209). The last case
+ * 0210). The last case
  * turns it off and on, and reads the choice off the account's record rather than this device's row.
  *
  */
@@ -97,7 +97,7 @@ interface Seed {
   waits?: "clarify"
   /** The newest reply is still arriving, so the row has a run in flight to draw. */
   streaming?: boolean
-  /** A run an older plugin published as a record: no row of any list (ADR 0209). */
+  /** A run an older plugin published as a record: no row of any list (ADR 0210). */
   routine?: string
   /** A room whose log ends asking the reader: the member named in the needs-you line. */
   needs?: string

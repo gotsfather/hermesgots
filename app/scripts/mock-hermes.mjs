@@ -88,7 +88,7 @@
 // doesn't have — which draws as the code the model sent — and a closing line.
 // Say "routine message" for a turn that ends in a routine's delivery: the host records one run for the
 // routine, whose id is the session the run wrote, so the routines section draws a bar for it and that
-// bar's screen reads the run's transcript at GET /api/sessions/{id}/messages (ADR 0209).
+// bar's screen reads the run's transcript at GET /api/sessions/{id}/messages (ADR 0210).
 // Say "draw the map" for a reply whose block is a map: one `Map` of four labelled places on the
 // north waterfront, each with its detail, and a summary — the receipt under it long enough to
 // scroll a phone's thread past the map, so a scroll gesture has somewhere to go.
@@ -1724,7 +1724,7 @@ const USAGE_REFUSAL = "You have used up this account's usage for now. It comes b
 function ledgerRow(job, run) {
   return {
     // A run's id is the session it wrote, which is what opens its transcript; a seeded run that names
-    // none is keyed by its job and its start, since nothing opens it (ADR 0209).
+    // none is keyed by its job and its start, since nothing opens it (ADR 0210).
     id: run.session ?? `${job.id}-${run.start}`,
     job_id: job.id,
     source: "schedule",
@@ -1774,7 +1774,7 @@ function record(req, row) {
 
 /**
  * A routine's answer, as a delivery lands now: a run in the job's ledger, whose id is the session the
- * run wrote, and the transcript that session holds (ADR 0209). Nothing is published into a chat —
+ * run wrote, and the transcript that session holds (ADR 0210). Nothing is published into a chat —
  * a routine's run is the routines section's — so this writes the run and its words, and the section's
  * bar opens the run's own screen.
  */

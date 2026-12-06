@@ -511,7 +511,7 @@ test("a run's bar opens the run's own screen, whichever way it delivered", async
 
 test("a bar of a run that said nothing still opens it: the screen is where a run is read", async () => {
   // A silent run published nothing, and the ledger still names it: a bar is its run, so the press
-  // opens the transcript the run wrote rather than a summary drawn only for some runs (ADR 0209).
+  // opens the transcript the run wrote rather than a summary drawn only for some runs (ADR 0210).
   await seed()
   await mount(oneScreen(), async () => {
     await until(async () => Boolean(find('button[aria-label^="Failed, "]')), "the run's bar")

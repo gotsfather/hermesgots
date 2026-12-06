@@ -1,6 +1,6 @@
 # A routine's delivery is a chat
 
-**Superseded by [ADR 0209](0209-a-routines-delivery-is-a-notification.md)** (2026-12-06): a delivery
+**Superseded by [ADR 0210](0210-a-routines-delivery-is-a-notification.md)** (2026-12-06): a delivery
 pushes a notification and writes no record, and a run is opened from the routines section by the session
 Hermes's ledger names. `routine_message`'s being a chat's kind, and the runs switch over a list of
 published rows, went with it. What stands here is the platform itself — the registration, the ledger and

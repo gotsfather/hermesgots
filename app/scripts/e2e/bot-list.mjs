@@ -10,7 +10,7 @@ import { app, assert, flow, markOffsetIn, pass, rung, settled } from "./lib.mjs"
  * The clocks are written here rather than left to the seed's "now", because the order is the claim:
  * the chat the reader wrote in last is the list's top row, and the chat the bot answered two minutes
  * ago sits below it. A run an older plugin published is written with them to prove it is no row of
- * this list (ADR 0209).
+ * this list (ADR 0210).
  *
  * These are Bot Chat v1's screens (ADR 0182): its Developer switch is on for this flow, because the
  * app's default draws one Chat list and no bot's list at all. Under v1 a bot opens on its Main, and

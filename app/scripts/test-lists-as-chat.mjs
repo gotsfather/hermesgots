@@ -25,7 +25,7 @@ const cases = [
   },
   {
     // An older plugin published one record per run; the run is the routines section's, and no chat
-    // list draws it (ADR 0209).
+    // list draws it (ADR 0210).
     name: "a routine's run is the routines section's, not a chat",
     chat: { routine: true },
     listed: false,

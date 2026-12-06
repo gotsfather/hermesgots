@@ -1,6 +1,6 @@
 /**
  * A routine's run has a screen of its own, at `/routines/run/<run>`: the transcript the run wrote,
- * read-only, under a bar naming the routine and when it ran (ADR 0209).
+ * read-only, under a bar naming the routine and when it ran (ADR 0210).
  *
  * The address names the run alone, because a notification cannot name the bot — so the screen asks
  * every enabled bot for its jobs and their runs and takes the answer that holds the run. The boundary
@@ -248,7 +248,7 @@ test("the way back is the routines section", async () => {
 test("a run the ledger no longer names is read from the record an older plugin published for it", async () => {
   // Hermes's ledger keeps the newest runs of a job; a record an older plugin published names the bot a
   // run of that window ran for, which is the one thing the ledger was saying — so the run is still a
-  // run this device can read (ADR 0209).
+  // run this device can read (ADR 0210).
   ownRun("published")
   serve({ hostA: { runs: {}, rows: RUN_ROWS } })
   await seed()

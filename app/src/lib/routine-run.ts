@@ -5,7 +5,7 @@
  * A run's id is the session it wrote — Hermes's ledger names it by the job it belongs to and by
  * nothing of the app's — so a screen that set out from a notification holds no bot and no job. It
  * reads them from the routines door instead: every enabled bot was asked for its jobs and their runs
- * (`routine-reads.ts`), and the bot whose answer holds this run is the bot it ran for (ADR 0209).
+ * (`routine-reads.ts`), and the bot whose answer holds this run is the bot it ran for (ADR 0210).
  */
 import type { Profile } from "@/lib/db"
 import type { CronJob } from "@/lib/hermes"

@@ -201,7 +201,7 @@ export function channelName(category: PushCategoryInfo) {
 
 /**
  * Where a tapped notification goes: the session or the room it is about, the run a routine's delivery
- * pushed (ADR 0209), or the screen of what failed.
+ * pushed (ADR 0210), or the screen of what failed.
  */
 export function pushPath(kind: unknown, id: unknown) {
   if (kind === "routine_failed") return "/routines"

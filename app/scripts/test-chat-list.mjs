@@ -353,7 +353,7 @@ test("the unpinned band under the pins still reads newest first", () => {
 
 test("a record an older plugin published for a run is a row like any other's", () => {
   // The row carries nothing of the kind any more: the runs are the routines section's, and a record
-  // left by an older plugin is drawn by the rule every record is (ADR 0209). What it kept — the
+  // left by an older plugin is drawn by the rule every record is (ADR 0210). What it kept — the
   // delivery's first line and its clock — is dead data, so the row reads its own message instead.
   const row = chatRowOf(
     chat("routine-job-1-cron_1", 400, { routine: true, line: "The tide turns at 06:40" }),

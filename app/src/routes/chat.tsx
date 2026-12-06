@@ -307,7 +307,7 @@ export function ChatPage(props: ChatPageProps) {
     }
     // A record an older plugin published for a run is no chat: its address lands on the run's own
     // screen, before the chat screens' paths, neither of which can take a turn in a `cron` session
-    // (ADR 0209).
+    // (ADR 0210).
     if (chat?.routine) return `run\n${chat.hermesSessionId}`
     const bot = chat
       ? await db.profiles.get(chat.profileId)
