@@ -367,7 +367,7 @@ function ProjectView({
                                   slot="show-more"
                                   onClick={() => setClosedDrawn((n) => n + CLOSED_PAGE)}
                                 >
-                                  Show {Math.min(more, CLOSED_PAGE)} more
+                                  Show more
                                 </ListMore>
                               </div>
                             )

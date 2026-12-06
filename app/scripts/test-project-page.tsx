@@ -710,14 +710,14 @@ test("the Closed section draws 50 sessions at a time", async () => {
       "the heading counts the section, not the rows drawn",
     )
     assert.ok(
-      wordsOf(find('[data-slot="show-more"]')).includes("Show 50 more"),
-      "and the control says which page it draws",
+      wordsOf(find('[data-slot="show-more"]')).includes("Show more"),
+      "and the control names no count, only that there is more",
     )
 
     await click(find('[data-slot="show-more"]'))
     await until(() => sectionRows("Closed").length === 100, "the second page of closed sessions")
     assert.ok(
-      wordsOf(find('[data-slot="show-more"]')).includes("Show 1 more"),
+      Boolean(find('[data-slot="show-more"]')),
       "a page at a time, until one is left",
     )
 
