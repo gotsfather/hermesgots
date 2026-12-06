@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# The visual gate from anywhere in the repo, without cd: .agents/skills/verify-gots/visual <command>
+# <plan|states|capture|check|doctor> — see .agents/skills/verify-gots/SKILL.md.
+exec node "$(dirname "$0")/../../../app/scripts/verify-visual.mjs" "$@"
