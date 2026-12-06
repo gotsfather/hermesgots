@@ -16,7 +16,7 @@ import {
   LockIcon,
 } from "lucide-react"
 
-import { ItemRow, pinnedLine } from "@/components/item-list"
+import { ItemRow, rowLine } from "@/components/item-list"
 import { Badge } from "@/components/ui/badge"
 import { Spinner } from "@/components/ui/spinner"
 import type { SessionRow } from "@/lib/code"
@@ -101,7 +101,9 @@ export function SessionItem({
         ) : undefined
       }
       when={formatWhen(activity, now)}
-      line={pinnedLine(Boolean(session.pinned), line)}
+      line={rowLine(line)}
+      pinned={Boolean(session.pinned)}
+      muted={Boolean(session.muted)}
       selected={session.id === pane?.selected}
       link={{ to: `/c/${session.id}`, replace: Boolean(pane?.open), state: { code: true } }}
     />
