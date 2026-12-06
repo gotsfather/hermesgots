@@ -115,7 +115,9 @@ export function CommunitySettings() {
         id="community"
         checked={joined}
         disabled={busy || me === null}
-        shownAs={joined ? me.login : undefined}
+        // A minted name has its own row below, where it can be changed; the switch says who it is
+        // only where nothing else does.
+        shownAs={joined && !renameable ? me.login : undefined}
         onCheckedChange={(checked) => void change(checked)}
       />
       {joined ? (
