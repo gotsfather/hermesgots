@@ -28,8 +28,9 @@ kept one, and the panel's own icon is the one way to the transcript. The bar say
 unreadable to a reader who cannot tell the greens apart, and drawn in the muted tone often enough
 that it read as furniture. A row now says whose routine it is and the state that time is in, in that
 state's own ink: **Scheduled** for a time still ahead, and for a time that has come the run's own
-ending from the ledger, or **Not recorded** where the host names no run. The time's gutter is 48px and
-right-aligned, so the column of times ends where the rows begin.
+ending from the ledger, or **Not recorded** where the host names no run. The time's gutter is 56px —
+the room "12:33 AM" needs on one line — and right-aligned, so the column of times ends where the
+rows begin.
 
 **The drawing is this device's.** A reader who works on the agenda comes back to the agenda, the way a
 folded bot stays folded; the record is `routine-view.ts`, one value on this device, and the day the

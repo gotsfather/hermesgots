@@ -167,7 +167,7 @@ export function RoutineAgenda({
       // ahead holds none yet — and a day whose run the ledger no longer names has none to open — so
       // those rows say so rather than leading nowhere.
       const past = one.offset < 0 || at.getTime() <= now.getTime()
-      const held = past ? runOn(run, one.date, now) : undefined
+      const held = past ? runOn(run, one.date, slot.start, now) : undefined
       // One bot's name on every row is noise: it is said only where the screen holds more than one.
       const named = many ? run.label : null
       actions.set(
@@ -280,19 +280,17 @@ export function RoutineAgenda({
 }
 
 /**
- * The run this day holds, as the bot's ledger named it: the newest one that started on the day and has
- * started at all, which is the one the row opens — the routine's own screen for a run that hasn't
- * happened yet, and none for a day whose runs the host no longer names.
+ * The run that this row is about, as the bot's ledger named it: the newest one that started in the
+ * row's own minute. A routine that runs at nine and again at five has a row at each, and each row
+ * says how the run at its own time ended — reading the day's last run into every row would put the
+ * evening's answer beside the morning's time. A row whose minute the ledger names no run of holds
+ * none, which the row says as Not recorded.
  */
-function runOn(run: Run, date: Date, now: Date): CronRun | undefined {
-  const start = date.getTime()
-  const end = new Date(date)
-  end.setDate(end.getDate() + 1)
+function runOn(run: Run, date: Date, slot: number, now: Date): CronRun | undefined {
+  const from = date.getTime() + slot * 60_000
+  const to = from + 60_000
   return run.runs
-    .filter(
-      (at) =>
-        at.startedAt >= start && at.startedAt < end.getTime() && at.startedAt <= now.getTime(),
-    )
+    .filter((at) => at.startedAt >= from && at.startedAt < to && at.startedAt <= now.getTime())
     .at(-1)
 }
 

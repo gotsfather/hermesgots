@@ -252,6 +252,14 @@ function JobCard({
    */
   const pick = (run: CronRun) => setPicked((held) => (held === run.id ? null : run.id))
   const held = picked ? runs.find((run) => run.id === picked) : undefined
+  // The panel takes the focus it was opened with. It stands after up to 24 bars, so a keyboard reader
+  // who opened it would tab through the rest of the history to reach its one control; focused, what
+  // opened is announced, and its icon is the next stop.
+  const summary = useRef<HTMLDivElement>(null)
+  const shownRun = held?.id
+  useEffect(() => {
+    if (shownRun) summary.current?.focus()
+  }, [shownRun])
 
   const act = async (action: "pause" | "resume" | "run") => {
     setPending(action)
@@ -359,9 +367,13 @@ function JobCard({
           transcript, so a press on a bar never leaves the list by itself. */}
       {held && (
         <div
+          ref={summary}
           id={`run-summary-${job.id}`}
           data-slot="run-summary"
-          className="flex items-start gap-2 rounded-2xl bg-muted/60 p-2.5"
+          role="region"
+          aria-label={`${job.title} run summary`}
+          tabIndex={-1}
+          className="flex items-start gap-2 rounded-2xl bg-muted/60 p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Button
             variant="ghost"

@@ -516,6 +516,10 @@ test("a run's bar opens its summary in the card, and the panel's icon opens the 
     assert.ok(wordsOf(panel).includes("Succeeded"), "and it says how the run ended")
     assert.ok(wordsOf(panel).includes("Took 12s"), "how long it took, from the ledger's own clock")
     assert.equal(bar?.getAttribute("aria-expanded"), "true", "the bar it opened says so")
+    // The panel stands after up to 24 bars: a keyboard reader who opened it would tab through the
+    // rest of the history to reach its one control, so the panel takes the focus instead.
+    assert.equal(document.activeElement, panel, "the panel takes the focus it opened with")
+    assert.equal(panel.getAttribute("tabindex"), "-1", "as the stop the panel's own control follows")
 
     await click(find('[aria-label="Open the run"]'))
     await until(async () => path() === "/routines/run/run-morning-1", "the run's own screen")
@@ -800,7 +804,9 @@ test("a past run this device holds nothing for says so, and its pencil still ope
 
 test("a past run opens the run the day holds, and a run still ahead says it hasn't happened", async () => {
   const at = new Date()
-  at.setHours(12, 0, 0, 0)
+  // The routine runs at nine, so the row that holds its run is the nine o'clock one: a row is the
+  // time it is drawn at, never any run of the day (see the case below).
+  at.setHours(9, 0, 0, 0)
   at.setDate(at.getDate() - 2)
   const held = HOSTS["routine-i.test"].runs
   HOSTS["routine-i.test"].runs = {
@@ -852,6 +858,61 @@ test("a past run opens the run the day holds, and a run still ahead says it hasn
       assert.equal(path(), "/routines", "the screen stays where the reader was")
       assert.deepEqual(said, ["This run hasn't happened yet."], "and says why")
       toaster.restore()
+    })
+  } finally {
+    HOSTS["routine-i.test"].runs = held
+  }
+})
+
+/**
+ * A row is the time it is drawn at, not the day it stands on: a routine that runs at nine and again
+ * at five has two rows, and the nine o'clock row says how the nine o'clock run ended. Reading the
+ * day's last run into every row would put the evening's answer beside the morning's time.
+ */
+test("an agenda row says how the run at its own time ended, not the day's last run", async () => {
+  const day = new Date()
+  day.setHours(0, 0, 0, 0)
+  day.setDate(day.getDate() - 1)
+  const nine = new Date(day.getTime() + 9 * 3_600_000)
+  const five = new Date(day.getTime() + 17 * 3_600_000)
+  const held = HOSTS["routine-i.test"].runs
+  HOSTS["routine-i.test"].runs = {
+    "job-daily": [
+      {
+        id: "run-morning-1",
+        job_id: "job-daily",
+        status: "failed",
+        started_at: nine.toISOString(),
+        finished_at: new Date(nine.getTime() + 20_000).toISOString(),
+      },
+      {
+        id: "run-evening-1",
+        job_id: "job-daily",
+        status: "completed",
+        started_at: five.toISOString(),
+        finished_at: new Date(five.getTime() + 20_000).toISOString(),
+        delivery_outcome: "delivered",
+      },
+    ],
+  }
+  try {
+    await seed({ bots: [BOT_I] })
+    await mount(oneScreen(), async () => {
+      await until(async () => jobNames().length === 2, "the bot's routines")
+      await chooseView("Agenda")
+      await until(async () => Boolean(findText("h3", "Today")), "today's heading")
+      const section = find(`[data-agenda-day="${dayKeyOf(day)}"]`)
+      assert.ok(section, "the day the routine ran on")
+      const morning = [...section.querySelectorAll("button")].find((one) => {
+        const text = wordsOf(one)
+        return text.includes("Morning watch") && text.includes("9:00")
+      })
+      assert.ok(morning, "the nine o'clock row")
+      assert.ok(wordsOf(morning).includes("Failed"), "which says how the nine o'clock run ended")
+      assert.ok(
+        !wordsOf(morning).includes("Succeeded"),
+        "and never the ending of the evening's run",
+      )
     })
   } finally {
     HOSTS["routine-i.test"].runs = held
