@@ -2,8 +2,9 @@
 // the only way a poll can look at a thread mid-thought. Three stretches of thinking, with a call
 // breaking the first and a second call straight after it — and all of it one row of work, because a
 // thought never ends a run of calls (ADR 0205). A thought reads where it fell: inside the row that
-// holds the call it led into, on the row's own rail, led by a brain mark and read whole — and never
-// in the thread itself.
+// holds the call it led into, on the row's own rail, led by a brain mark and read whole — never in
+// the thread itself, and never in the row's own words (ADR 0206). With Show thoughts off, the row
+// is the same row and its sheet lists the calls alone.
 //
 // What only a browser has is asserted here: the row's height and its one left edge with the reply's
 // words, the list's order as a laid-out sheet draws it, the colours as the theme resolves them, and
@@ -30,8 +31,8 @@ const LINE_SAYING = BUSY_WORDS.thinking.map((word) => `${word}…`)
 const saysWriting = (words) => BUSY_WORDS.writing.some((word) => words === `${word}…`)
 /** Whether the line says the turn is working at all, in a word that rotates. */
 const saysWorking = (words) => saysWriting(words) || LINE_SAYING.includes(words ?? "")
-/** What a finished row says of itself once this device watched it: whole seconds, in its name. */
-const NAME_SPAN = /, thought$/
+/** What a finished row's name says: the calls it ran, and nothing of the thinking they interrupted. */
+const saysCallsOnly = (row) => Boolean(row?.name) && !/thought/i.test(row.name ?? "")
 /** A row still thinking says its own literal word — the rotating ones are the status line's alone. */
 const saysThinking = (label) => label === THINKING_WORD
 /**
@@ -349,26 +350,25 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   await shot("whole")
   pass("three stretches around two calls read in one row's list, in the order they came")
 
-  // The answer begins: the rows settle on the spans this device measured — the sum of the stretches
-  // each row holds, where every one of them was watched.
   // The turn ends and the host's transcript answers for it. A host keeps its reasoning as a row's
   // one string, so the calls' places in it are the live turn's to draw: the reply read back draws
-  // one row, holding every stretch in the order they came, the calls that ran after them in it.
+  // one row holding every call, and its list holds every stretch in the order they came (ADR 0205).
+  // The row's own line names the calls alone: it never says the reply thought (ADR 0206).
   const answered = await until(
     async () => {
       const state = await threadState()
       if (state.rows.length !== 1) return null
-      if (!NAME_SPAN.test(state.rows[0].name ?? "")) return null
-      return state.thread.includes(ANSWER) ? state : null
+      if (!state.thread.includes(ANSWER)) return null
+      return !state.rows[0].pulses && saysCallsOnly(state.rows[0]) ? state : null
     },
     60_000,
-    "the turn to answer and its row to read what it measured",
+    "the turn to answer, and its row to name the calls alone",
   )
   assert.ok(!answered.rows[0].pulses, "nothing pulses once the turn has ended")
-  assert.match(
+  assert.doesNotMatch(
     answered.rows[0].label ?? "",
-    /, thought$/,
-    "and its line says it thought, once, as one more phrase",
+    /thought/i,
+    "and its line says what it ran, nothing of thinking",
   )
   await shot("answered")
   pass(`the answered reply draws one row reading "${answered.rows[0].name}"`)
@@ -381,14 +381,14 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   assert.ok(!answeredState.thread.includes(FIRST), "and no word of the working-out is among them")
   pass("with the sheet shut, the thread holds the answer and none of the working-out")
 
-  // A reload reads the same rows in the same place, still reading the number it measured, with every
-  // list shut and every word out of the thread.
+  // A reload reads the same row in the same place, with its list shut and every word out of the
+  // thread.
   await page.reload()
   await settled(page)
   const restored = await until(
     async () => {
       const state = await threadState()
-      return state.rows.length === 1 && NAME_SPAN.test(state.rows[0].name ?? "") ? state : null
+      return state.rows.length === 1 && saysCallsOnly(state.rows[0]) ? state : null
     },
     20_000,
     "the reloaded thread's row",
@@ -396,17 +396,47 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   assert.deepEqual(
     restored.rows.map((one) => one.name),
     answered.rows.map((one) => one.name),
-    "the same row, still saying the same number",
+    "the same row, still naming the same calls",
   )
   assert.equal(restored.rows[0].expanded, "false", "with its list shut, as a reload draws it")
   assert.ok(!restored.thread.includes(FIRST), "and no word of the working-out in the thread")
-  assert.match(
+  assert.doesNotMatch(
     restored.rows[0].label ?? "",
-    /, thought$/,
-    "the word is read back with the row",
+    /thought/i,
+    "the row is read back without a word of thinking in it",
   )
   await shot("restored")
-  pass("a reload draws the same row, still reading the span this device measured")
+  pass("a reload draws the same row, its line naming the calls alone")
+
+  // The switch in Appearance, read live by the thread: off, the working-out is not drawn at all, and
+  // the row's sheet lists its calls alone (ADR 0206). The row itself is unchanged — one row, naming
+  // the calls — because it never named the thinking.
+  await page.evaluate(async () => {
+    const { saveAppearance } = await import("/src/lib/db.ts")
+    await saveAppearance({ showThoughts: false })
+  })
+  await settled(page)
+  await item.locator(ROW).first().click()
+  const without = await until(
+    async () => {
+      const state = await threadState()
+      if (!state.sheetOpen || !state.list.length) return null
+      return state.list.every((one) => one.kind === "call") ? state : null
+    },
+    15_000,
+    "the sheet to list its calls alone",
+  )
+  assert.ok(without.list.length >= 2, "every call the turn ran still reads in it")
+  assert.equal(without.rows.length, 1, "and the row is still one row")
+  await shot("thoughts-off")
+  pass("with Show thoughts off, the sheet lists its calls alone and no thought is drawn")
+  // Back on, for the legs below: this device ships with thoughts shown.
+  await shut()
+  await page.evaluate(async () => {
+    const { saveAppearance } = await import("/src/lib/db.ts")
+    await saveAppearance({ showThoughts: true })
+  })
+  await settled(page)
 
   // The rows' geometry at a phone's width and a desktop's, in light and in dark: a work row stands
   // 29px, his words' row and the reply's own words share one left edge, and the mark sits inside it.

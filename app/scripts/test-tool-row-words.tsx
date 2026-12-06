@@ -4,8 +4,9 @@ import test from "node:test"
 
 import { MessageItem } from "@/components/chat/message-item"
 import type { Message, ToolEvent } from "@/lib/db"
+import { ShowThoughtsProvider } from "@/lib/show-thoughts"
 import { PR_TOOL } from "@/lib/tools"
-import { click, find, findAll, missing, mount } from "./component-kit.tsx"
+import { click, find, findAll, missing, mount, seedSettings, until } from "./component-kit.tsx"
 
 /** A call as the thread keeps it: its tool and the label its arguments were worded into. */
 function call(toolCallId: string, tool: string, label: string): ToolEvent {
@@ -209,16 +210,11 @@ test("a thought reads in the row's list where it fell, and never splits the row"
       assert.equal(rows.length, 1, "one row holds both calls and the thinking between them")
       assert.equal(
         rows[0].querySelector('[data-slot="work-label"]')?.textContent,
-        "Ran a command, read a file, thought",
-        "the row that holds thinking says it as one more phrase, comma-joined",
+        "Ran a command, read a file",
+        "the row says only what it ran, never that it thought",
       )
       const name = rows[0].getAttribute("aria-label") ?? ""
-      assert.match(name, /, thought$/, "the row's name says it thought, once")
-      assert.equal(
-        name.match(/thought/g)?.length,
-        1,
-        "and never once more for each stretch it holds",
-      )
+      assert.doesNotMatch(name, /thought/i, "and its name says nothing of thinking either")
 
       await click(rows[0])
       assert.deepEqual(
@@ -267,8 +263,8 @@ test("three runs of calls with a thought between each still draw one row", async
       assert.equal(rows.length, 1, "the whole reply's back-to-back work is one row")
       assert.equal(
         rows[0].querySelector('[data-slot="work-label"]')?.textContent,
-        "Ran 6 commands, read 3 files, thought",
-        "and it says it thought once, after the calls",
+        "Ran 6 commands, read 3 files",
+        "and it says what it ran, nothing of thinking",
       )
       await click(rows[0])
       assert.deepEqual(
@@ -291,6 +287,58 @@ test("three runs of calls with a thought between each still draw one row", async
       )
     },
   )
+})
+
+test("with Show thoughts off, the sheet lists its calls alone and no thought is drawn", async () => {
+  await seedSettings({ showThoughts: false })
+  await mount(
+    <ShowThoughtsProvider>
+      <MessageItem
+        message={{
+          ...reply([call("c-1", "terminal", "ls"), call("c-2", "read_file", "parse.ts")]),
+          reasoningRuns: [run("Weighing the parser first."), run("Its blocks, then.", "c-1")],
+        }}
+      />
+    </ShowThoughtsProvider>,
+    async () => {
+      const rows = findAll('[data-slot="tool-group"]')
+      assert.equal(rows.length, 1, "the work row is still one row")
+      assert.equal(
+        rows[0].querySelector('[data-slot="work-label"]')?.textContent,
+        "Ran a command, read a file",
+        "and says what it ran",
+      )
+      await click(rows[0])
+      // The switch is read live, so the list settles on the calls once settings answer.
+      await until(async () => findAll('[data-slot="thought"]').length === 0, "the thoughts to go")
+      assert.deepEqual(timeline(), ["call", "call"], "its list is the calls alone")
+      assert.equal(findAll('[data-slot="thought-item"]').length, 0, "no thought reads anywhere")
+    },
+  )
+  // Back to the state every other case here expects: this device ships with thoughts shown.
+  await seedSettings({})
+})
+
+test("with Show thoughts off, a reply that only thought draws no row at all", async () => {
+  await seedSettings({ showThoughts: false })
+  await mount(
+    <ShowThoughtsProvider>
+      <MessageItem
+        message={{ ...reply([]), reasoningRuns: [run("Only thinking, and nothing run.")] }}
+      />
+    </ShowThoughtsProvider>,
+    async () => {
+      await until(
+        async () => !find('[data-slot="tool-group"]'),
+        "the row that holds only thinking to go",
+      )
+      assert.ok(
+        missing('[data-slot="tool-group"]'),
+        "a row with nothing but thinking to say is not drawn",
+      )
+    },
+  )
+  await seedSettings({})
 })
 
 test("a thought reads whole in the list, with no control over it", async () => {

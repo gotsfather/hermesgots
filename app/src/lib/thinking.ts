@@ -239,14 +239,6 @@ export function thoughtSpan(runs: readonly { spanMs?: number }[]): number | unde
 export const THINKING_WORD = "Thinking"
 
 /**
- * The word a row that ran something says it thought, as one more phrase in its line — `Ran a
- * command, thought` — so it is capitalised where it opens the line and lowercased where it follows
- * a call, joined by the same comma as the calls are (ADR 0202). One word, whatever the stretches
- * came to: a thought is one thing however many times a call broke it.
- */
-export const THOUGHT_WORD = "Thought"
-
-/**
  * Whether a reply draws a status line at all. A reply whose error is shown, or that the host
  * stopped, draws none — its error or "Stopped" stands where the line would — so the count of
  * subagents at work goes to the thread's foot instead of a line that is not there.

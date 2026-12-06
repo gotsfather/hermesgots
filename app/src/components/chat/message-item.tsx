@@ -37,6 +37,7 @@ import { mediaStage } from "@/lib/media-stage"
 import { openuiParts } from "@/lib/openui-block.ts"
 import type { InterfaceDraw, ThreadBlock } from "@/lib/openui-thread.ts"
 import { statusLineOf, thinkingRows, type RunPart } from "@/lib/thinking"
+import { useShowThoughts } from "@/lib/show-thoughts"
 import { cn } from "@/lib/utils"
 import { useReveal } from "@/lib/reveal"
 import { isPlanApproval } from "@/lib/workspace"
@@ -564,6 +565,10 @@ export const MessageItem = memo(function MessageItem({
       message.status,
     ],
   )
+  // Whether the working-out reads at all. Off, it is hidden everywhere it would: the sheet's list,
+  // and the row that would hold nothing but thinking, which is then not drawn at all — the status
+  // line says the turn is thinking instead (ADR 0206).
+  const showThoughts = useShowThoughts()
   // The turn failed: a user message whose send never got there, or a reply that errored instead of
   // answering. The one kept in the thread waits to be sent again; the other says so plainly.
   const failed = message.status === "error"
@@ -731,7 +736,7 @@ export const MessageItem = memo(function MessageItem({
       const at = reminder.contentOffset
       return (at >= segment.start && at < segment.end) || (lastSegment && at === segment.end)
     })
-    const runs = thinkingBySegment.get(i) ?? NO_RUNS
+    const runs = showThoughts ? (thinkingBySegment.get(i) ?? NO_RUNS) : NO_RUNS
     const { parts, placed } = toParts(
       content.slice(segment.start, segment.end),
       segment.tools,

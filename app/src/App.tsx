@@ -8,6 +8,7 @@ import { botMainPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
 import { getActiveProfile } from "@/lib/db"
+import { ShowThoughtsProvider } from "@/lib/show-thoughts"
 import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
 import { useShareReceiver } from "@/lib/share"
@@ -255,7 +256,9 @@ export default function App() {
           path="*"
           element={
             <SetupGate>
-              <AppRoutes />
+              <ShowThoughtsProvider>
+                <AppRoutes />
+              </ShowThoughtsProvider>
             </SetupGate>
           }
         />
