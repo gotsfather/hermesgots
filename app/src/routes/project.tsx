@@ -23,6 +23,7 @@ import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { ItemGroup, SectionHeading } from "@/components/item-list"
 import { PrRow } from "@/components/pr-row"
 import { LibraryTab } from "@/components/library"
+import { ListMore } from "@/components/list-more"
 import { ProjectSettings } from "@/components/project-settings"
 import { ProjectUsagePopup } from "@/components/project-usage"
 import { SessionItem } from "@/components/session-row"
@@ -58,6 +59,13 @@ import { readProjects, useProjects, cloneLine, CLONE_FAILED, makingProject } fro
 import { tell } from "@/lib/tell"
 import { closedWithLivePrs, projectRepos, refreshHeldPrs } from "@/lib/workspace"
 import { BackButton } from "@/components/back-button"
+
+/**
+ * How many of a project's closed sessions its panel draws before the reader asks for the next
+ * page: Closed is the one section a project grows without bound, and a project a year old holds
+ * more rows than a phone should draw at once.
+ */
+const CLOSED_PAGE = 50
 
 /**
  * One Hermes Project: its goal and repos, then its tabs — its own sessions first, then its library
@@ -127,6 +135,7 @@ function ProjectView({
   // Every value the strip can hand back is narrowed by the one rule, so a tab this build no longer
   // draws — `usage` was one — opens on Sessions rather than on a panel nothing names.
   const [tab, setTab] = useState<ProjectTabId>(OPEN_TAB)
+  const [closedDrawn, setClosedDrawn] = useState(CLOSED_PAGE)
   const [reads, setReads] = useState(0)
   const reload = () => setReads((n) => n + 1)
   const streaming = useLive(profile)
@@ -331,31 +340,56 @@ function ProjectView({
             ))}
           </TabsList>
           <TabsContent value="sessions" className="overflow-y-auto px-4">
-            {sessions !== undefined &&
-              (sessionRows.rows.length === 0 ? (
-                <p className="py-6 text-sm text-muted-foreground">No sessions yet.</p>
-              ) : (
-                // Code's own rows, drawn as Code draws them and in Code's sections: the project's name
-                // is left off the line, since every row here is this project's, and each row's link
-                // opens its own chat.
-                <div className="flex flex-col gap-4" data-slot="session-sections">
-                  {sections.map((group) => (
-                    <ItemGroup key={group.key} group={group} listSlot="session-rows">
-                      {(group.items as SessionRow[]).map((row) => (
-                        <li key={row.c.id}>
-                          <SessionItem
-                            row={row}
-                            showProject={false}
-                            now={sessionRows.now}
-                            waiting={row.waiting}
-                            readPoint={sessionRows.readPoint(row.c.id)}
-                          />
-                        </li>
-                      ))}
-                    </ItemGroup>
-                  ))}
-                </div>
-              ))}
+            {/* The panel takes the Pull requests panel's own breathing room, so both start their
+                content on the same line under the strip. */}
+            <div className="py-6">
+              {sessions !== undefined &&
+                (sessionRows.rows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No sessions yet.</p>
+                ) : (
+                  // Code's own rows, drawn as Code draws them and in Code's sections: the project's
+                  // name is left off the line, since every row here is this project's, and each
+                  // row's link opens its own chat.
+                  <div className="flex flex-col gap-4" data-slot="session-sections">
+                    {sections.map((group) => {
+                      const held = group.items as SessionRow[]
+                      const drawn = group.key === "closed" ? held.slice(0, closedDrawn) : held
+                      const more = held.length - drawn.length
+                      return (
+                        <ItemGroup
+                          key={group.key}
+                          group={group}
+                          listSlot="session-rows"
+                          footer={
+                            more > 0 && (
+                              <div className="flex justify-center pt-1">
+                                <ListMore
+                                  slot="show-more"
+                                  onClick={() => setClosedDrawn((n) => n + CLOSED_PAGE)}
+                                >
+                                  Show more
+                                </ListMore>
+                              </div>
+                            )
+                          }
+                        >
+                          {drawn.map((row) => (
+                            <li key={row.c.id}>
+                              <SessionItem
+                                row={row}
+                                showProject={false}
+                                now={sessionRows.now}
+                                waiting={row.waiting}
+                                readPoint={sessionRows.readPoint(row.c.id)}
+                              />
+                            </li>
+                          ))}
+                        </ItemGroup>
+                      )
+                    })}
+                  </div>
+                ))}
+            </div>
           </TabsContent>
           <TabsContent value="library" className="flex-1 overflow-y-auto">
             {server && (

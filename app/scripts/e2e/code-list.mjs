@@ -3,10 +3,10 @@
 // 0202), and no control on the bar to change the order (ADR 0190) — the project chips in the bar's
 // pill slot reading as their names' words at 44px, a search that stands in the foot below a laptop's
 // width and runs the same rows flat, and the round `+` that starts a session. Then the unread dot —
-// the geometry no DOM without layout can prove: its corner on the round icon, absent until this device
-// has read the row, written by the thread rendering when it is opened, and back when activity lands
-// while the list sits open. The whole of it then runs again at a phone's width in the dark and at a
-// tablet's in the light.
+// the geometry no DOM without layout can prove: at the row's end under its time, the time wearing the
+// dot's colour while it stands, absent until this device has read the row, written by the thread
+// rendering when it is opened, and back when activity lands while the list sits open. The whole of it
+// then runs again at a phone's width in the dark and at a tablet's in the light.
 import { app, assert, flow, pass } from "./lib.mjs"
 
 const PROJECT = "p_1a2b3c4d"
@@ -53,7 +53,24 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
   for (const gone of ["Waiting for You", "Working", "Closed"])
     assert.ok(!text.includes(gone), `no "${gone}" heading: the words are Running and Waiting for input`)
   assert.ok((await titles(page))[0].includes("Held at the top"), "what the reader pinned leads")
-  pass("sections in their order, the pinned session first, empty Running left out")
+  // A pinned row's pin stands where the dot does — under its time, on the time's right edge — and
+  // never on the line, which says the session's project and branch.
+  const pinned = rows(page).filter({ hasText: "Held at the top" })
+  const pinTime = await pinned.locator('[data-slot="row-when"]').first().boundingBox()
+  const pinMarks = await pinned.locator('[data-slot="row-marks"]').boundingBox()
+  assert.ok(pinTime && pinMarks, "the pinned row's time and marks measured")
+  assert.ok(pinMarks.y >= pinTime.y + pinTime.height - 1, "the pin stands under the time")
+  assert.ok(
+    Math.abs(pinMarks.x + pinMarks.width - (pinTime.x + pinTime.width)) <= 1,
+    "on the time's right edge",
+  )
+  assert.equal(await pinned.locator('svg[aria-label="Pinned"]').count(), 1, "the pin is what stands there")
+  assert.equal(
+    await pinned.locator('[data-slot="row-line"] svg[aria-label="Pinned"]').count(),
+    0,
+    "and not on the line",
+  )
+  pass("sections in their order, the pinned session first with its pin at the row's end, empty Running left out")
 
   // Inside a section the rows rank by last activity, newest first, and the bar offers nothing that
   // would change it: Code's sort control is gone (ADR 0190).
@@ -131,14 +148,35 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
   })
   await until(async () => (await dotsIn(target)) === 1, 10_000, "the dot once activity lands past the mark")
   const dotBox = await target.locator("[data-unread]").boundingBox()
-  const iconBox = await target.locator("span.size-10").boundingBox()
-  assert.ok(dotBox && iconBox, "both boxes measured")
-  assert.ok(dotBox.x + dotBox.width / 2 > iconBox.x + iconBox.width / 2, "the dot is on the icon's right half")
-  assert.ok(dotBox.y + dotBox.height / 2 < iconBox.y + iconBox.height / 2, "and its top half")
+  const rowBox = await target.locator("a").first().boundingBox()
+  const timeBox = await target.locator('[data-slot="row-when"]').first().boundingBox()
+  assert.ok(dotBox && rowBox && timeBox, "every box measured")
+  assert.ok(
+    dotBox.x + dotBox.width > rowBox.x + rowBox.width - 24,
+    "the dot stands at the row's end",
+  )
+  assert.ok(dotBox.y >= timeBox.y + timeBox.height - 1, "and under the time, which is still drawn")
+  assert.ok(
+    Math.abs(dotBox.x + dotBox.width - (timeBox.x + timeBox.width)) <= 1,
+    "sharing the time's right edge",
+  )
+  // And centred on the row's second line, so the pair reads as one column of news.
+  const lineBox = await target.locator('[data-slot="row-line"]').first().boundingBox()
+  assert.ok(lineBox, "the row's status line measured")
+  assert.ok(
+    Math.abs(dotBox.y + dotBox.height / 2 - (lineBox.y + lineBox.height / 2)) <= 1.5,
+    "the dot is centred on the row's subtext",
+  )
+  // The time wears the dot's own blue while the dot stands, so the two read as one mark.
+  const dotColor = await target.locator("[data-unread]").evaluate((one) => getComputedStyle(one).backgroundColor)
+  const timeColor = await target.locator('[data-slot="row-when"]').first().evaluate((one) => getComputedStyle(one).color)
+  assert.equal(timeColor, dotColor, "the time is the dot's colour")
   await target.locator("a").first().click()
   await page.waitForURL("**/c/cl-idle2", { timeout: 10_000 })
   await until(async () => (await dotsIn(target)) === 0, 5_000, "the dot to clear once the thread renders")
-  pass("the dot sits at the icon's corner, needs a mark to be against, clears when read and returns with new activity")
+  const readColor = await target.locator('[data-slot="row-when"]').first().evaluate((one) => getComputedStyle(one).color)
+  assert.notEqual(readColor, dotColor, "and the time back to the grey a plain row wears")
+  pass("the dot stands at the row's end under its time, the time wearing the dot's colour while it stands, cleared by reading and back with new activity")
 
   await page.reload()
   await until(async () => (await rows(page).count()) === 4, 20_000, "the list after a reload")
