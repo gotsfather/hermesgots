@@ -1,6 +1,6 @@
 // The Code list drawn in sections: what the reader pinned, then the section each open session's state
 // names — Waiting for input, Ready, Running, Idle — in that fixed order with the empty ones left out
-// (ADR 0202, ADR 0207), and no control on the bar to change it (ADR 0190) — the project chips in the
+// (ADR 0202, ADR 0208), and no control on the bar to change it (ADR 0190) — the project chips in the
 // bar's pill slot reading as their names' words at 44px, a search that stands in the foot below a
 // laptop's width and runs the same rows flat, and the round `+` that starts a session. Then the unread
 // dot — the geometry no DOM without layout can prove: at the row's end under its time, the time wearing
