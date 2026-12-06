@@ -51,7 +51,7 @@ const TONE: Record<RoutineTone, TimelineTone> = {
   outline: "muted",
 }
 
-/** One bot's routines, as the screen's pill left them, with the evidence a run's row needs. */
+/** One bot's routines, as the screen's pill left them, with the runs its rows open. */
 export interface AgendaBot {
   profile: Profile
   /** What this bot is called on the screen. */
