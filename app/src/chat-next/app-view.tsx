@@ -19,7 +19,11 @@ import { EmptyChatState } from "@/components/chat/empty-states"
 import { Markdown } from "@/components/chat/markdown"
 import { PointChips } from "@/components/chat/canvas-points"
 import { MessageItem, SentAttachments } from "@/components/chat/message-item"
-import { MessageState, MessageStateActions } from "@/components/chat/message-state"
+import {
+  MessageState,
+  MessageStateActions,
+  MessageStateRemove,
+} from "@/components/chat/message-state"
 import { FollowAfterApproval, FollowOnSend } from "@/components/chat/follow"
 import { useFirstRows } from "@/components/chat/first-rows"
 import { HOST_WORK_MS } from "@/lib/freshness"
@@ -432,22 +436,25 @@ export function AppThreadView({
                             dim
                           />
                         )}
-                        {held.text && (
-                          <div className="max-w-[85%] rounded-3xl bg-muted px-4 py-2.5 whitespace-pre-wrap opacity-60">
-                            <Markdown tone="fill">{held.text}</Markdown>
-                          </div>
-                        )}
-                        <MessageState kind="queued" reason={item.error}>
-                          {/* A row the plugin has not answered yet has no item to act on. */}
-                          {!item.pending && (
-                            <MessageStateActions
-                              send={
-                                queue.paused || item.error ? { label: "Send now" } : undefined
-                              }
-                              onSend={() => queue.act(item.id, "send")}
-                              onRemove={() => queue.act(item.id, "remove")}
-                            />
+                        <div className="flex w-full min-w-0 items-center justify-end gap-1.5">
+                          {held.text && (
+                            <div className="max-w-[85%] rounded-3xl bg-muted px-4 py-2.5 whitespace-pre-wrap opacity-60">
+                              <Markdown tone="fill">{held.text}</Markdown>
+                            </div>
                           )}
+                          {/* Taking it back is the cross beside the message, centred against the
+                              bubble; a row the plugin has not answered yet has nothing to act on. */}
+                          {!item.pending && (
+                            <MessageStateRemove onClick={() => queue.act(item.id, "remove")} />
+                          )}
+                        </div>
+                        <MessageState kind="queued" reason={item.error}>
+                          {!item.pending && (queue.paused || item.error) ? (
+                            <MessageStateActions
+                              send={{ label: "Send now" }}
+                              onSend={() => queue.act(item.id, "send")}
+                            />
+                          ) : null}
                         </MessageState>
                       </div>
                     )

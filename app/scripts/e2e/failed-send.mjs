@@ -75,7 +75,7 @@ const bubbleLook = (row) =>
 
 /** The state a message that never reached the host is in: dimmed, marked beside it, two ways out. */
 async function assertNotSent(page, row, what) {
-  await row.getByRole("img", { name: "Not sent" }).waitFor({ timeout: 20_000 })
+  await row.locator("[data-message-state=notSent]").waitFor({ timeout: 20_000 })
   const look = await bubbleLook(row)
   assert.equal(look.colour, look.green, `${what}: the bubble wears the green a send goes in`)
   assert.notEqual(look.colour, look.grey, `${what}: not the page's flat grey`)
@@ -119,7 +119,7 @@ async function body({ page, seed, send, lastReply, until, shot, row, photo }) {
     "the reply to arrive after the retry",
   )
   assert.equal(
-    await page.getByRole("img", { name: "Not sent" }).count(),
+    await page.locator("[data-message-state=notSent]").count(),
     0,
     "the message is no longer marked",
   )
@@ -201,7 +201,7 @@ async function body({ page, seed, send, lastReply, until, shot, row, photo }) {
   )
   const waiting = row("queue this one behind it")
   assert.equal(
-    await waiting.getByRole("img", { name: "Not sent" }).count(),
+    await waiting.locator("[data-message-state=notSent]").count(),
     0,
     "a queued send isn't marked as failed",
   )
@@ -230,7 +230,7 @@ async function body({ page, seed, send, lastReply, until, shot, row, photo }) {
     "the retried send to wait in the queue",
   )
   assert.equal(
-    await stuck.getByRole("img", { name: "Not sent" }).count(),
+    await stuck.locator("[data-message-state=notSent]").count(),
     0,
     "it waits as a queued send now, not a failed one",
   )

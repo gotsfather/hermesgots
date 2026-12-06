@@ -117,8 +117,8 @@ export async function openDevice(
       [...container.querySelectorAll("[data-unsent]")].map((row) => ({
         text: row.querySelector("[data-held-text]")?.textContent ?? "",
         files: row.querySelector("[data-held-files]")?.textContent ?? "",
-        state: row.querySelector("[data-message-state-label]")?.textContent ?? "",
-        reason: row.querySelector("[data-message-state-reason]")?.textContent ?? "",
+        state: row.querySelector("[data-message-state]")?.getAttribute("data-message-state") ?? "",
+        reason: row.querySelector("[data-message-state-text]")?.textContent ?? "",
         retry: Boolean(row.querySelector("[data-send-state]")),
         cancel: Boolean(row.querySelector("[data-remove-state]")),
         inTurn: Boolean(row.closest("section")),

@@ -77,7 +77,7 @@ test("a message that didn't go is drawn at the end of the flow, not inside a tur
 
     assert.deepEqual(device.turns(), drawn, "the turns are as they were")
     assert.equal(device.unsent()[0].inTurn, false, "drawn after the last turn, not inside one")
-    assert.equal(device.unsent()[0].state, "Not sent", "marked as one that didn't go")
+    assert.equal(device.unsent()[0].state, "notSent", "marked as one that didn't go")
     assert.equal(device.unsent()[0].retry, true, "with Retry")
     assert.equal(device.unsent()[0].cancel, true, "and Cancel")
     assert.equal(device.draft(), "", "the words are out of the field")
@@ -169,9 +169,9 @@ test("a message still on its way when the chat is left is kept, not lost", async
         () => assert.deepEqual(again.unsent().map((one) => one.text), ["still on its way"]),
         "the message kept where the reader finds it again",
       )
-      assert.equal(again.unsent()[0].state, "Not sent", "marked as one the host never took")
+      assert.equal(again.unsent()[0].state, "notSent", "marked as one the host never took")
       assert.equal(again.unsent()[0].retry, true, "with Retry")
-      assert.equal(again.unsent()[0].cancel, true, "and Cancel")
+      assert.equal(again.unsent()[0].cancel, true, "and Remove")
       assert.equal(again.draft(), "", "and nothing of it in the field")
     })
   } finally {
@@ -206,7 +206,7 @@ test("a message the host never took is kept even when its words are already in t
       () => assert.deepEqual(again.unsent().map((one) => one.text), ["ok"]),
       "the second message kept, its words already in the chat",
     )
-    assert.equal(again.unsent()[0].state, "Not sent", "marked as one the host never took")
+    assert.equal(again.unsent()[0].state, "notSent", "marked as one the host never took")
   })
 })
 
@@ -241,9 +241,9 @@ test("a message that didn't go outlives a reopen", async () => {
       () => assert.deepEqual(again.unsent().map((one) => one.text), ["log the whole disk"]),
       "the message to be drawn again from the device",
     )
-    assert.equal(again.unsent()[0].state, "Not sent", "still marked as one that didn't go")
+    assert.equal(again.unsent()[0].state, "notSent", "still marked as one that didn't go")
     assert.equal(again.unsent()[0].retry, true, "with Retry")
-    assert.equal(again.unsent()[0].cancel, true, "and Cancel")
+    assert.equal(again.unsent()[0].cancel, true, "and Remove")
   })
 })
 
@@ -326,7 +326,7 @@ test("a retry that fails again leaves the row exactly where it was", async () =>
     }
     assert.deepEqual(
       device.unsent().map(({ text, state, retry, cancel }) => ({ text, state, retry, cancel })),
-      [{ text: "try me twice", state: "Not sent", retry: true, cancel: true }],
+      [{ text: "try me twice", state: "notSent", retry: true, cancel: true }],
       "still the one row, and nothing sends it by itself",
     )
   } finally {
@@ -354,7 +354,7 @@ test("a host that turns a send down keeps the message, and says why where the re
     } finally {
       answer()
     }
-    assert.equal(device.unsent()[0].state, "Not sent", "marked as one that didn't go")
+    assert.equal(device.unsent()[0].state, "notSent", "marked as one that didn't go")
     assert.deepEqual(said, [], "nothing said in passing")
     assert.equal(
       device.unsent()[0].reason,

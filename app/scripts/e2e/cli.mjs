@@ -224,7 +224,7 @@ export const FLOWS = {
   away: {
     script: "e2e/away.mjs",
     about:
-      "A chat on chat-next whose host can't be reached says so in its header — the host's words, or the device's once the browser is off the network — keeps its composer, draws nothing of it in the thread, answers a send in a breath, and keeps a message the host never took in the thread marked Not sent, with Retry and Cancel, across a reload",
+      "A chat on chat-next whose host can't be reached says so in its header — the host's words, or the device's once the browser is off the network — keeps its composer, draws nothing of it in the thread, answers a send in a breath, and keeps a message the host never took in the thread, in red with its reason and Retry and Remove, across a reload",
   },
   "chat-compaction-seam": {
     script: "e2e/chat-compaction-seam.mjs",

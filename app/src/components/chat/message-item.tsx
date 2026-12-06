@@ -1,5 +1,5 @@
 import { Fragment, Suspense, lazy, memo, useMemo, type ReactNode } from "react"
-import { AlertCircleIcon, RotateCcwIcon, SendHorizontalIcon } from "lucide-react"
+import { RotateCcwIcon, SendHorizontalIcon } from "lucide-react"
 
 import { ApprovalCard } from "@/components/chat/approval-card"
 import { attachmentUrl } from "@/lib/attachment-url"
@@ -20,6 +20,7 @@ import { useRemindersShown } from "@/components/chat/use-reminders-shown"
 import {
   MessageState,
   MessageStateActions,
+  MessageStateRemove,
   MessageStateRetry,
 } from "@/components/chat/message-state"
 import { Message as MessageRow, MessageContent } from "@/components/ui/message"
@@ -32,7 +33,6 @@ import { compactionOf } from "@/lib/compactions"
 import type { Compaction } from "@/lib/hermes"
 import type { FootLine } from "@/lib/thinking"
 import { formatCount, formatDuration, replyActivity } from "@/lib/format"
-import { NOT_SENT } from "@/lib/words"
 import { COLUMN, REPLY_EDGE, REPLY_INSET, REPLY_TEXT } from "@/lib/layout"
 import { drawnCell, mediaKind, type MediaCell } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
@@ -376,20 +376,20 @@ function SteerBubble({
   )
 }
 
-/** Under a queued message: it goes on its own, or waits for a Send once the queue is paused. */
-function QueuedActions({ message, paused }: { message: Message; paused: boolean }) {
+/**
+ * Under a queued message: it goes on its own, or waits for a Send once the queue is paused. Taking it
+ * back is not a word here — it is the cross beside the bubble, in the row above.
+ */
+function QueuedLabel({ message, paused }: { message: Message; paused: boolean }) {
   const refusal = useThreadRefusal()
   return (
     <MessageState kind="queued" reason={message.statusText}>
-      <MessageStateActions
-        send={
-          paused
-            ? { label: "Send now", icon: <SendHorizontalIcon data-icon="inline-start" /> }
-            : undefined
-        }
-        onSend={() => void refusal.write("send your message", () => sendQueued(message))}
-        onRemove={() => void refusal.write("remove your message", () => removeQueued(message))}
-      />
+      {paused ? (
+        <MessageStateActions
+          send={{ label: "Send now", icon: <SendHorizontalIcon data-icon="inline-start" /> }}
+          onSend={() => void refusal.write("send your message", () => sendQueued(message))}
+        />
+      ) : null}
     </MessageState>
   )
 }
@@ -545,6 +545,7 @@ export const MessageItem = memo(function MessageItem({
     const dim = queued || failed
     // The plugin starts a host-queued message itself, so it only waits for a Send when paused.
     const paused = message.hostQueued ? Boolean(message.queuePaused) : !busy
+    const refusal = useThreadRefusal()
     return (
       <MessageRow align="end" className={COLUMN}>
         <MessageContent className="items-end gap-1">
@@ -556,24 +557,24 @@ export const MessageItem = memo(function MessageItem({
               dim={dim}
             />
           ) : null}
-          {(message.content || failed) && (
+          {(message.content || failed || queued) && (
             <div className="flex w-full min-w-0 items-center justify-end gap-1.5">
               {/* A message that didn't go keeps its place but not the strength a delivered one has:
                   it wears the dimmed green a queued message wears, the same cue for a message that
-                  isn't through yet, so the two read alike; a mark sits beside the bubble rather than
-                  under it, so nothing below a short message reads wider than the message. It says
-                  it didn't go and no more. */}
-              {failed && (
-                <AlertCircleIcon
-                  role="img"
-                  aria-label={NOT_SENT}
-                  className="size-4 shrink-0 text-destructive"
-                />
-              )}
+                  isn't through yet, so the two read alike. The mark that says so is on the line under
+                  it, beside the reason, so nothing beside a short message reads wider than the
+                  message. */}
               {message.content && <UserBubble dim={dim}>{message.content}</UserBubble>}
+              {queued ? (
+                <MessageStateRemove
+                  onClick={() =>
+                    void refusal.write("remove your message", () => removeQueued(message))
+                  }
+                />
+              ) : null}
             </div>
           )}
-          {queued && <QueuedActions message={message} paused={paused} />}
+          {queued && <QueuedLabel message={message} paused={paused} />}
           {failed && <FailedActions message={message} actions={actions} reason={reason} />}
         </MessageContent>
       </MessageRow>

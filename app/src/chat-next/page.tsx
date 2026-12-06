@@ -92,6 +92,11 @@ import { clarifyRead, clarifyUnwire, clarifyWire, questionAt } from "@/lib/clari
 import { NOT_TAKEN, WAITING_ON_ANSWER } from "@/lib/format"
 import { PROMPT_RETRY_MS } from "@/lib/freshness"
 import { onWake } from "@/lib/wake"
+import {
+  MessageState,
+  MessageStateActions,
+  MessageStateRemove,
+} from "@/components/chat/message-state"
 import { heldParts, messageParts, messagesOf } from "./messages"
 import type { CanvasPoint } from "@/lib/point-marker"
 import type { ReasoningRun } from "@/lib/thinking"
@@ -652,11 +657,13 @@ function PlainView({
             {/* A row the plugin has not answered yet has no item to act on: the marks wait for it. */}
             <MessageState kind="queued" reason={item.error}>
               {!item.pending && (
-                <MessageStateActions
-                  send={queue.paused || item.error ? { label: "Send now" } : undefined}
-                  onSend={() => queue.act(item.id, "send")}
-                  onRemove={() => queue.act(item.id, "remove")}
-                />
+                <div className="flex w-full items-center justify-between gap-3">
+                  <MessageStateActions
+                    send={queue.paused || item.error ? { label: "Send now" } : undefined}
+                    onSend={() => queue.act(item.id, "send")}
+                  />
+                  <MessageStateRemove onClick={() => queue.act(item.id, "remove")} />
+                </div>
               )}
             </MessageState>
           </HeldRow>

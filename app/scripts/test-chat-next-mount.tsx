@@ -229,7 +229,7 @@ test("a send the host refuses keeps the message in the thread, marked, and pins 
   await mount(chatScreen("c-refused"), async () => {
     await sendFromComposer("Will this go?")
     await until(
-      () => Boolean(find('[data-unsent] [aria-label="Not sent"]')),
+      () => Boolean(find('[data-unsent] [data-message-state="notSent"]')),
       "the message is kept in the thread, marked not sent",
     )
     assert.equal(

@@ -1,40 +1,34 @@
-import { AlertCircleIcon, ClockIcon, RotateCcwIcon } from "lucide-react"
+import { AlertCircleIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { FAILED, NOT_SENT } from "@/lib/words"
+import { NOT_TAKEN } from "@/lib/format"
 
 /**
- * The states of a message the reader is told about, in one vocabulary: one word each, and the word
- * is always the state, never a sentence. What happened — the host's own reason, a provider's refusal
- * — follows it after a middle dot, and the things the reader can do follow that.
+ * What a message's state looks like wherever it is drawn: a mark and the reason in the accent colour
+ * for something that failed, a muted mark and one word for something still on its way, and whatever
+ * the reader can do about it on the line beneath, in the ordinary button colour rather than the
+ * error's.
  *
- * Every state of a message reads here, wherever the message is drawn, so a send that didn't go and a
- * reply that failed look like the same kind of news at the same weight. The reason belongs on this
- * line rather than in a banner above the thread: one message, one place to read about it.
+ * The reason is the whole of the sentence — the host's own words where it refused, the app's where
+ * nothing answered — because a word like "Failed" above a sentence that already says so makes the
+ * reader read it twice. It belongs on the message's own line, not in a banner above the thread: one
+ * message, one place to read about it.
  */
 export type MessageStateKind = "queued" | "notSent" | "failed"
 
-const LABELS: Record<MessageStateKind, string> = {
+/** The whole sentence, for when whoever caused the state said nothing: still a reason, not a label. */
+const FALLBACK: Record<MessageStateKind, string> = {
   queued: "Queued",
-  notSent: NOT_SENT,
-  failed: FAILED,
-}
-
-/** Which states read as something on its way rather than as a fault: one choice, per state. */
-const WAITING: ReadonlySet<MessageStateKind> = new Set(["queued"])
-
-const ICONS: Record<MessageStateKind, typeof ClockIcon> = {
-  queued: ClockIcon,
-  notSent: AlertCircleIcon,
-  failed: AlertCircleIcon,
+  notSent: NOT_TAKEN,
+  failed: "Something went wrong.",
 }
 
 /**
- * One message's state, as the line under it: its mark and word, its reason where one is known, and
- * its actions. Muted while something is on its way and the accent colour when it is a fault, so no
- * state is louder than another because of where it happens to be drawn.
+ * One message's state: its mark and reason, then the controls, on a line of their own. The controls
+ * are never drawn in the error's colour, so the fault is the loud part and the way out of it reads as
+ * a button.
  */
 export function MessageState({
   kind,
@@ -48,28 +42,30 @@ export function MessageState({
   reason?: string
   children?: ReactNode
 } & ComponentProps<"div">) {
-  const Icon = ICONS[kind]
+  const queued = kind === "queued"
+  const Icon = queued ? ClockIcon : AlertCircleIcon
   return (
     <div
       {...rest}
       data-message-state={kind}
-      className={cn(
-        "-my-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs",
-        WAITING.has(kind) ? "text-muted-foreground" : "text-destructive",
-        className,
-      )}
+      className={cn("-my-1 flex w-full min-w-0 flex-col gap-1", className)}
     >
-      <Icon data-icon="inline-start" className="size-3.5 shrink-0" aria-hidden />
-      <span data-message-state-label>{LABELS[kind]}</span>
-      {reason ? (
-        <>
-          <span aria-hidden>·</span>
-          <span data-message-state-reason className="min-w-0 text-muted-foreground">
-            {reason}
-          </span>
-        </>
+      <div
+        className={cn(
+          "flex items-start gap-1.5 text-xs",
+          queued ? "text-muted-foreground" : "text-destructive",
+        )}
+      >
+        <Icon data-icon="inline-start" className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        <span data-message-state-text className="min-w-0">
+          {reason || FALLBACK[kind]}
+        </span>
+      </div>
+      {/* The controls read in the ordinary button colour, never the fault's, even where the screen
+          around the state is drawn in the error colour. */}
+      {children ? (
+        <div className="flex flex-wrap items-center gap-1 text-foreground">{children}</div>
       ) : null}
-      {children}
     </div>
   )
 }
@@ -101,9 +97,9 @@ export function MessageStateRetry({
 }
 
 /**
- * The two controls a held message offers: send it again, and take it back. Both are words, so a
- * control reads the same wherever it is offered — `Retry` for a send that failed, `Send now` for one
- * the paused queue is holding, and `Remove` for taking either back.
+ * The controls a held message offers: send it again, and take it back. Both are words, so a control
+ * reads the same wherever it is offered — `Retry` for a send that failed, `Send now` for one the
+ * paused queue is holding — and both sit under the reason, in the ordinary button colour.
  */
 export function MessageStateActions({
   send,
@@ -113,10 +109,10 @@ export function MessageStateActions({
   /** The control that sends it, where one is offered: a paused queue's, or a failed send's. */
   send?: { label: string; icon?: ReactNode }
   onSend?: () => void
-  onRemove: () => void
+  onRemove?: () => void
 }) {
   return (
-    <span className="ml-auto flex items-center gap-1">
+    <>
       {send ? (
         <Button
           data-send-state
@@ -129,16 +125,44 @@ export function MessageStateActions({
           {send.label}
         </Button>
       ) : null}
-      <Button
-        data-remove-state
-        variant="ghost"
-        size="sm"
-        className="min-h-11 gap-1.5 px-2 text-xs"
-        aria-label="Remove message"
-        onClick={onRemove}
-      >
-        Remove
-      </Button>
-    </span>
+      {onRemove ? (
+        <Button
+          data-remove-state
+          variant="ghost"
+          size="sm"
+          className="min-h-11 gap-1.5 px-2 text-xs"
+          aria-label="Remove message"
+          onClick={onRemove}
+        >
+          Remove
+        </Button>
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * Taking a queued message back is one press beside the message rather than a word under it: the
+ * cross sits at the message's right, centred against the bubble, so the row reads as the message
+ * and the one thing that can be done to it.
+ */
+export function MessageStateRemove({
+  onClick,
+  className,
+}: {
+  onClick: () => void
+  className?: string
+}) {
+  return (
+    <Button
+      data-remove-state
+      variant="ghost"
+      size="icon"
+      aria-label="Remove message"
+      className={cn("size-8 shrink-0 text-muted-foreground", className)}
+      onClick={onClick}
+    >
+      <XIcon className="size-4" />
+    </Button>
   )
 }
