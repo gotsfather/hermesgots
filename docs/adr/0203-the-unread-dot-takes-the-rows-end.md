@@ -17,6 +17,8 @@ own blue; once the item is read the dot goes and the time returns to the muted g
 one mark — a timestamp tinted with the news it carries — rather than a time that vanishes exactly when
 the row moved, which is when a reader most wants to know how long ago that was.
 
+The slot under the time is the row's, not the dot's: a row that is pinned stands its pin there, and one that is muted its bell before the pin, because a pin and a mute are facts about the row a reader scans for in the same place. News outranks both — a row with something unread wears the dot alone — since a list whose every mark stood at once would say nothing at a glance.
+
 The swap lives in `ItemRow`, which every list draws its rows with — Projects, Code, Meetings,
 Research, a bot's chats, a project's sessions and its pull requests — so one column serves them all,
 and `RowMark` stops carrying news at all. The `sr-only` words travel with the dot, and `UnreadNews`
@@ -50,6 +52,9 @@ draws the words and the dot as one shape for a list row's end and the sidebar's 
   say the same thing in the same place.
 - The Code flow's dot case (`scripts/e2e/code-list.mjs`) measures the dot under a time that is still
   drawn, on the time's own right edge and centred on the row's status line, and compares the two colours
-  while the dot stands.
+  while the dot stands; its pinned case measures the pin in that same slot, and that the line no longer
+  carries it.
+- `pinnedLine` is gone: a row's line is its own words (`rowLine`), and the pin, the bell and the dot are
+  the end's. `ChatMarks` carries `muted`, so a chat's mute rides its row as its pin already did.
 - The sidebar's rows are outside this: its four feature rows wear the dot at the row's end already, and
   a bot's row keeps its dot on the picture's corner with the age at the row's end.

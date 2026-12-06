@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { ChevronUpIcon, PinIcon } from "lucide-react"
+import { BellOffIcon, ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
@@ -193,14 +193,9 @@ export function ItemGroup({
   )
 }
 
-export function pinnedLine(pinned: boolean, text: string | undefined) {
-  if (!pinned && !text) return undefined
-  return (
-    <>
-      {pinned && <PinIcon className="size-3.5 shrink-0" aria-label="Pinned" />}
-      {text && <span className="truncate">{text}</span>}
-    </>
-  )
+/** A row's status line, trimmed: the words a row says about itself, in the one place they are cut. */
+export function rowLine(text: string | undefined) {
+  return text ? <span className="truncate">{text}</span> : undefined
 }
 
 /** The icon's three tones, whichever list picks them. */
@@ -283,6 +278,8 @@ export function ItemRow({
   avatar,
   tone,
   unread,
+  pinned,
+  muted,
   botId,
   botName,
   title,
@@ -299,6 +296,13 @@ export function ItemRow({
 }: Omit<RowMarkProps, "className"> & {
   /** New activity since this device last rendered the item: the app's dot at the row's end. */
   unread?: boolean
+  /**
+   * The item is pinned: the pin stands at the row's end, under its time. The dot outranks it, since a
+   * row says the loudest thing it has there, and the pin waits until the news is read.
+   */
+  pinned?: boolean
+  /** The item's pushes are muted: the bell stands with the pin at the row's end, before it. */
+  muted?: boolean
   title: string
   /** The button's own name where the words inside it do not say what pressing it does. */
   label?: string
@@ -356,11 +360,11 @@ export function ItemRow({
         )}
         {children}
       </span>
-      {/* The row's end, in two parts: how long since it was last busy, and under it the dot that says
-          something landed since this device read it — the time wearing the dot's own blue while it
-          stands, so the two read as one mark rather than two. Each part takes the height of the line
-          it stands beside, so the dot is centred on the row's subtext however the two are worded. */}
-      {(when || unread) && (
+      {/* The row's end, in two parts: how long since it was last busy, and under it the one mark the
+          row has to stand there — the dot that says something landed since this device read it, or
+          the pin, which gives way to it. Each part takes the height of the line it stands beside, so
+          the mark is centred on the row's subtext however the two are worded. */}
+      {(when || unread || muted || pinned) && (
         <span data-slot="row-end" className="grid shrink-0 justify-items-end">
           {when && (
             <span
@@ -373,9 +377,26 @@ export function ItemRow({
               {when}
             </span>
           )}
-          {unread && (
-            <span data-slot="row-unread" className="flex h-5 items-center justify-end">
-              <UnreadNews />
+          {(unread || muted || pinned) && (
+            <span
+              data-slot="row-marks"
+              className="flex h-5 items-center justify-end gap-1.5 text-muted-foreground"
+            >
+              {unread && (
+                <span data-slot="row-unread" className="flex items-center">
+                  <UnreadNews />
+                </span>
+              )}
+              {muted && (
+                <span data-slot="row-muted" className="flex items-center">
+                  <BellOffIcon className="size-3.5" aria-label="Muted" />
+                </span>
+              )}
+              {pinned && !unread && (
+                <span data-slot="row-pinned" className="flex items-center">
+                  <PinIcon className="size-3.5" aria-label="Pinned" />
+                </span>
+              )}
             </span>
           )}
         </span>

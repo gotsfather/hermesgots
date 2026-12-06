@@ -234,8 +234,9 @@ test("the subtitle carries no pull request status", async () => {
   )
 })
 
-test("a pinned row leads its line with the pin's mark, and an unpinned row carries none", async () => {
+test("a pinned row wears the pin at its end, under the time, and the dot outranks it", async () => {
   const pinMark = () => document.querySelector('svg[aria-label="Pinned"]')
+  const marks = () => document.querySelector('[data-slot="row-marks"]')
   await drawRow(
     conversation("pinned", {
       pinned: true,
@@ -245,16 +246,43 @@ test("a pinned row leads its line with the pin's mark, and an unpinned row carri
       body: async () => {
         const mark = pinMark()
         assert.ok(mark, "a pinned session's row says so")
-        assert.equal(mark.nextElementSibling?.tagName, "SPAN", "the mark comes before the text")
-        assert.match(mark.nextElementSibling?.textContent ?? "", /a-branch/, "which is the row's detail")
+        assert.ok(marks()?.contains(mark), "at the row's end")
+        assert.match(
+          document.querySelector('[data-slot="row-line"]')?.textContent ?? "",
+          /a-branch/,
+          "and never on the line, which says the row's detail",
+        )
       },
     },
   )
+  // News outranks the pin: the row says the loudest thing it has there.
+  await drawRow(conversation("pinned-news", { pinned: true, updatedAt: Date.now() }), {
+    readPoint: Date.now() - 60_000,
+    body: async () => {
+      assert.ok(document.querySelector('[data-slot="row-unread"]'), "the dot stands")
+      assert.equal(pinMark(), null, "and the pin waits until it is read")
+    },
+  })
   await drawRow(conversation("unpinned"), {
     body: async () => {
       assert.equal(pinMark(), null, "a session that is not pinned carries nothing")
     },
   })
+})
+
+test("a muted row wears the bell at its end, before the pin", async () => {
+  await drawRow(
+    conversation("muted-pinned", { pinned: true, muted: true, updatedAt: 200 }),
+    {
+      readPoint: Date.now(),
+      body: async () => {
+        const end = document.querySelector('[data-slot="row-marks"]')
+        assert.ok(end, "the row's marks")
+        const drawn = [...end.children].map((one) => one.getAttribute("data-slot"))
+        assert.deepEqual(drawn, ["row-muted", "row-pinned"], "the bell, then the pin")
+      },
+    },
+  )
 })
 
 test("a pin write moves the sync clock and leaves the row's time alone", async () => {

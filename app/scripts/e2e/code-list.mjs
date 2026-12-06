@@ -53,7 +53,24 @@ await flow("code-list", async ({ page, seed, shot, until }) => {
   for (const gone of ["Waiting for You", "Working", "Closed"])
     assert.ok(!text.includes(gone), `no "${gone}" heading: the words are Running and Waiting for input`)
   assert.ok((await titles(page))[0].includes("Held at the top"), "what the reader pinned leads")
-  pass("sections in their order, the pinned session first, empty Running left out")
+  // A pinned row's pin stands where the dot does — under its time, on the time's right edge — and
+  // never on the line, which says the session's project and branch.
+  const pinned = rows(page).filter({ hasText: "Held at the top" })
+  const pinTime = await pinned.locator('[data-slot="row-when"]').first().boundingBox()
+  const pinMarks = await pinned.locator('[data-slot="row-marks"]').boundingBox()
+  assert.ok(pinTime && pinMarks, "the pinned row's time and marks measured")
+  assert.ok(pinMarks.y >= pinTime.y + pinTime.height - 1, "the pin stands under the time")
+  assert.ok(
+    Math.abs(pinMarks.x + pinMarks.width - (pinTime.x + pinTime.width)) <= 1,
+    "on the time's right edge",
+  )
+  assert.equal(await pinned.locator('svg[aria-label="Pinned"]').count(), 1, "the pin is what stands there")
+  assert.equal(
+    await pinned.locator('[data-slot="row-line"] svg[aria-label="Pinned"]').count(),
+    0,
+    "and not on the line",
+  )
+  pass("sections in their order, the pinned session first with its pin at the row's end, empty Running left out")
 
   // Inside a section the rows rank by last activity, newest first, and the bar offers nothing that
   // would change it: Code's sort control is gone (ADR 0190).
