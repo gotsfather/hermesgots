@@ -86,6 +86,11 @@ export const FLOWS = {
     about:
       "A routine's run is nowhere among the chats: the host's ledger names it, the routines section draws its bar, and the bar opens the run's own transcript read-only with no composer and the sentence saying why — at 390 and 1024px in both themes",
   },
+  "routines-list": {
+    script: "e2e/routines-list.mjs",
+    about:
+      "The routines screen's folds, as geometry: two folded bot headings stand 8px apart over the heading's unchanged 44px press target, and a section left open keeps 12px of air under its last card before the same gap — at 390 and 1024px",
+  },
   "chat-title": {
     script: "e2e/chat-title.mjs",
     about:

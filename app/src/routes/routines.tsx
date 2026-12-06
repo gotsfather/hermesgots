@@ -69,6 +69,8 @@ import { cn } from "@/lib/utils"
  *
  * A heading folds, and the fold is this device's alone (`routine-folds.ts`): the bot's section starts
  * open, a press writes only that record, and the heading keeps its name, count and mark while closed.
+ * The sections stand 8px apart, so a screen of folded bots is one compact list of 44px rows; an open
+ * section keeps 12px under its last card, so its cards never run into the next bot's heading.
  *
  * A bot's own address lands here rather than on a page of its own (`BotRoutinesRoute`, at
  * `/b/<bot>/routines`): it carries the bot in navigation state, and this screen opens that heading
@@ -292,7 +294,7 @@ export function RoutinesScreen() {
       <div
         className={cn(
           PAGE_BODY,
-          "flex flex-col gap-6 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
+          "flex flex-col gap-2 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
         )}
       >
         {view === "agenda" ? (
@@ -328,19 +330,26 @@ export function RoutinesScreen() {
             )}
             {drawn.map(({ bot, read, shown, count, mark, name }) => {
               const label = labelOf(labels, bot)
+              // An address's bot is open for this visit whatever the record says; every other heading
+              // is the record's, and so is this one after the reader's press. An open section keeps
+              // 12px under its last card, so its cards never run into the next bot's heading.
+              const unfolded = bot.id === opened || !folded(folds, bot.id)
               return (
                 <Collapsible
                   key={bot.id}
-                  // An address's bot is open for this visit whatever the record says; every other
-                  // heading is the record's, and so is this one after the reader's press.
-                  open={bot.id === opened || !folded(folds, bot.id)}
+                  open={unfolded}
                   onOpenChange={(open) => {
                     // The press is the reader's own answer, so the visit's claim on this heading ends
                     // here, and the answer is written as any other press is.
                     setOpened((named) => (named === bot.id ? undefined : named))
                     setFold(bot.id, !open)
                   }}
-                  render={<section className="flex flex-col gap-1" aria-label={label} />}
+                  render={
+                    <section
+                      className={cn("flex flex-col gap-1", unfolded && "pb-3")}
+                      aria-label={label}
+                    />
+                  }
                 >
                   <GroupHeading
                     label={label}
