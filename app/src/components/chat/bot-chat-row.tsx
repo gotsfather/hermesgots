@@ -32,7 +32,7 @@
 import type { ReactNode } from "react"
 import { CircleAlertIcon, MessageCircleIcon, RotateCcwClockIcon } from "lucide-react"
 
-import { ItemRow, pinnedLine } from "@/components/item-list"
+import { ItemRow, rowLine } from "@/components/item-list"
 import { RoomFaces } from "@/components/room/room-faces"
 import { Spinner } from "@/components/ui/spinner"
 import { chatAge, type BotListRow } from "@/lib/chat-list"
@@ -105,7 +105,9 @@ export function BotChatRow({
       title={row.title}
       badge={badge}
       when={chatAge(row.at, now)}
-      line={pinnedLine(row.pinned, row.needs ?? row.line)}
+      line={rowLine(row.needs ?? row.line)}
+      pinned={row.pinned}
+      muted={row.muted}
       warn={Boolean(row.needs)}
       link={link}
     />

@@ -109,6 +109,8 @@ import { useAllProjects } from "@/lib/projects"
 import { useNav } from "@/lib/nav"
 import { useDismissPushes } from "@/lib/push"
 import { acknowledgeRead } from "@/lib/read-state"
+import { useReadPoint } from "@/lib/read-point"
+import { hasNews, type ReadPoint } from "@/lib/session-work"
 import { prefersReducedMotion } from "@/lib/media"
 import { failed } from "@/lib/refusal"
 import {
@@ -297,6 +299,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
   const [query, setQuery] = useState("")
   const [project, setProject] = useState<string>()
   const now = useNow()
+  const readPoint = useReadPoint()
 
   // Each project once, in the order of its newest meeting.
   const projects = [
@@ -383,6 +386,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
                 <MeetingRow
                   meeting={meeting}
                   now={now}
+                  readPoint={readPoint}
                   showProject={!project}
                   selected={meeting.id === pane?.selected}
                   onOpen={() => open(`/meetings/${meeting.id}`)}
@@ -429,12 +433,15 @@ const SOURCE_LABELS = { upload: "Uploaded recording", transcript: "Transcript" }
 function MeetingRow({
   meeting,
   now,
+  readPoint,
   showProject,
   selected,
   onOpen,
 }: {
   meeting: Listed
   now: number
+  /** The item's read point: newer activity dots the row, and one read nowhere shows no dot. */
+  readPoint: ReadPoint
   showProject: boolean
   selected: boolean
   onOpen: () => void
@@ -446,6 +453,7 @@ function MeetingRow({
       icon={<AudioLinesIcon aria-hidden />}
       tone={failed ? "warning" : "success"}
       botId={meeting.bot.botId}
+      unread={hasNews(meeting.updatedAt, readPoint(meeting.id))}
       title={meeting.title}
       when={formatRelative(meeting.createdAt, now)}
       warn={failed}
