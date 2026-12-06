@@ -196,6 +196,24 @@ await flow("chat", async ({ page, until, shot }) => {
   await until(async () => (await page.locator(rowsIn("main")).count()) >= 5, 20_000, "the list")
   assert.equal(await page.locator(LANE).count(), 0, "no lane on a phone")
   assert.equal(await rung(page), 0, "the list stands at the app's only entry")
+
+  // Four bots to a page: the tiles are a quarter of the row less their share of its three gaps, so four
+  // of them stand across a phone's screen and a fifth begins the next page. Only a browser has widths.
+  const pageOfBots = await page.evaluate(() => {
+    const strip = document.querySelector('[aria-label="Bots"]')
+    const tile = strip?.querySelector("a")
+    if (!strip || !tile) return null
+    const gap = parseFloat(getComputedStyle(strip).columnGap) || 0
+    return {
+      across: strip.clientWidth - 32,
+      four: tile.getBoundingClientRect().width * 4 + gap * 3,
+    }
+  })
+  assert.ok(pageOfBots, "the strip is on the phone's screen")
+  assert.ok(
+    Math.abs(pageOfBots.across - pageOfBots.four) <= 2,
+    `four bots fill a phone's page (${pageOfBots.four.toFixed(1)} of ${pageOfBots.across.toFixed(1)}px)`,
+  )
   await shot("phone")
 
   await page.locator(`main a[href="/c/${FIRST.id}"]`).click()

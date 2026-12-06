@@ -36,6 +36,10 @@ export function OnlineDot({ online }: { online?: boolean }) {
  *
  * `news` is the app's unread mark: the dot on the picture's corner, and the words in the name the card
  * is spoken as (`newsName`), since a card that only draws a dot says nothing to a screen reader.
+ *
+ * `size` is how much of a picture the card gives its bot: `sm` is the strip of faces a sheet picks from
+ * (New project), `lg` the one the Chat list stands over its rows, where a bot is a door rather than a
+ * choice and its face is what the reader aims at.
  */
 export function BotCard({
   botId,
@@ -46,6 +50,7 @@ export function BotCard({
   online,
   dimmed = false,
   news = false,
+  size = "sm",
   to,
   className,
   ...props
@@ -63,6 +68,8 @@ export function BotCard({
   dimmed?: boolean
   /** Something unread: the dot on the picture's corner, and the words in the card's own name. */
   news?: boolean
+  /** How much of the card the bot's picture takes. */
+  size?: "sm" | "lg"
   /** Where the card leads, where it is a door: drawn as a link rather than a button. */
   to?: string
 }) {
@@ -72,6 +79,7 @@ export function BotCard({
   // say either on a link: a door is not a state.
   const oneOfMany = props.role === "radio"
   const toggles = !to && !oneOfMany && !icon
+  const large = size === "lg"
 
   // Keep the selected bot visible in a scrolled strip.
   useEffect(() => {
@@ -90,6 +98,7 @@ export function BotCard({
       "aria-label": news ? newsName(name) : undefined,
       className: cn(
         "relative flex w-19 shrink-0 flex-col items-center gap-1 rounded-2xl bg-card px-1.5 pt-2 pb-1.5 text-card-foreground ring-1 ring-foreground/10 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+        large && "w-auto gap-1.5 px-2 pt-2.5 pb-2",
         selected && "bg-primary/10 ring-2 ring-primary hover:bg-primary/15",
         dimmed && "text-muted-foreground",
         className,
@@ -110,14 +119,28 @@ export function BotCard({
           )}
           <span
             aria-hidden
-            className="relative flex size-10 items-center justify-center text-muted-foreground"
+            className={cn(
+              "relative flex items-center justify-center text-muted-foreground",
+              large ? "size-14" : "size-10",
+            )}
           >
-            {icon ?? <Bot id={botId} className={cn("size-10", dimmed && "opacity-40")} />}
+            {icon ?? (
+              <Bot
+                id={botId}
+                className={cn(large ? "size-14" : "size-10", dimmed && "opacity-40")}
+              />
+            )}
             {news && (
               <UnreadDot glow={false} className="absolute -top-0.5 -right-0.5 ring-2 ring-card" />
             )}
           </span>
-          <span className={cn("w-full truncate text-center text-xs", selected && "font-semibold")}>
+          <span
+            className={cn(
+              "w-full text-center",
+              large ? "line-clamp-2 text-sm leading-tight" : "truncate text-xs",
+              selected && "font-semibold",
+            )}
+          >
             {name}
           </span>
         </>

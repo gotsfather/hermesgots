@@ -51,8 +51,9 @@ export function BotStrip({
   }, [mains])
   return (
     // The vertical padding is the room a card's focus ring falls in — a scroll box cuts everything
-    // outside it — and the negative margin gives that room back, so no tile moves.
-    <ChipRow label="Bots" className="-my-1 py-1">
+    // outside it — and the negative margin gives that room back, so no tile moves. The row snaps, so a
+    // swipe lands on a page of four rather than between two tiles.
+    <ChipRow label="Bots" className="-my-1 snap-x snap-mandatory py-1">
       {sorted.map((bot) => {
         const main = byBot.get(bot.id)
         return (
@@ -62,6 +63,11 @@ export function BotStrip({
             botId={bot.botId}
             name={labelOf(labels, bot)}
             news={Boolean(main && hasNews(main.updatedAt, readPoint(main.id)))}
+            size="lg"
+            // Four to a page: a quarter of the row less its share of the three gaps between them, and
+            // no wider than 7rem so the list's column at a laptop width does not stretch a face to the
+            // size of a thumbnail. A device with more bots scrolls, a page at a time.
+            className="w-auto max-w-28 basis-[calc((100%_-_1.5rem)_/_4)] min-w-0 snap-start ring-0"
           />
         )
       })}

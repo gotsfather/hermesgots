@@ -13,6 +13,12 @@ the app's existing sideways row. The tiles stand A–Z by the name this device s
 `/b/<bot>`, which is already every other way into a bot, rather than an address of its own: one door,
 so a sidebar row, a notification and the strip cannot disagree about where a bot opens.
 
+**Four bots to a page, and no ring.** A tile is a quarter of the row less its share of the gaps between
+four of them, and the row snaps, so a swipe lands on the next page of four rather than between two
+tiles; a device with more bots scrolls. The tile is drawn large — a 56px face, its name over up to two
+lines — and wears no ring: a face and its name are the whole of what it is, and an outline around one
+read as a card the reader might not have pressed.
+
 **The chats under it are named.** The rows wear one heading, **Threads**, drawn by the same group the
 Side Chat List uses for "Side Chats". Without it the strip and the rows read as one band of two kinds
 of thing.
