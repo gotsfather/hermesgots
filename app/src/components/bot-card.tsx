@@ -121,13 +121,13 @@ export function BotCard({
             aria-hidden
             className={cn(
               "relative flex items-center justify-center text-muted-foreground",
-              large ? "size-14" : "size-10",
+              large ? "aspect-square w-3/5" : "size-10",
             )}
           >
             {icon ?? (
               <Bot
                 id={botId}
-                className={cn(large ? "size-14" : "size-10", dimmed && "opacity-40")}
+                className={cn(large ? "size-full" : "size-10", dimmed && "opacity-40")}
               />
             )}
             {news && (

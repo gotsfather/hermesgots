@@ -197,15 +197,18 @@ await flow("chat", async ({ page, until, shot }) => {
   assert.equal(await page.locator(LANE).count(), 0, "no lane on a phone")
   assert.equal(await rung(page), 0, "the list stands at the app's only entry")
 
-  // Four bots to a page: the tiles are a quarter of the row less their share of its three gaps, so four
-  // of them stand across a phone's screen and a fifth begins the next page. Only a browser has widths.
+  // Four bots to a page: the tiles are a quarter of the column less their share of its three gaps, so
+  // four of them fill the strip exactly — nothing peeking in at either edge — and a fifth begins the
+  // next page. Only a browser has widths.
   const pageOfBots = await page.evaluate(() => {
     const strip = document.querySelector('[aria-label="Bots"]')
     const tile = strip?.querySelector("a")
     if (!strip || !tile) return null
-    const gap = parseFloat(getComputedStyle(strip).columnGap) || 0
+    const style = getComputedStyle(strip)
+    const gap = parseFloat(style.columnGap) || 0
     return {
-      across: strip.clientWidth - 32,
+      across:
+        strip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
       four: tile.getBoundingClientRect().width * 4 + gap * 3,
     }
   })
@@ -216,6 +219,55 @@ await flow("chat", async ({ page, until, shot }) => {
   )
   await shot("phone")
 
+  // More bots than a page (ADR 0205's strip): four to a page, and the row never rests with a bot cut by
+  // the edge — a swipe moves a whole page of whole tiles. Geometry, so it is measured here.
+  await page.evaluate(async () => {
+    const { db } = await import("/src/lib/db.ts")
+    const first = (await db.profiles.toArray())[0]
+    await db.profiles.bulkPut(
+      ["Alder", "Birch", "Cedar", "Dogwood"].map((name, at) => ({
+        ...first,
+        id: `e2e-strip-${at}`,
+        name,
+        botId: "pixel",
+      })),
+    )
+  })
+  const STRIP_TILES = '[aria-label="Bots"] a[href^="/b/"]'
+  await until(async () => (await page.locator(STRIP_TILES).count()) >= 6, 20_000, "more bots than a page")
+  const pageOf = () =>
+    page.evaluate(() => {
+      const strip = document.querySelector('[aria-label="Bots"]')
+      const style = getComputedStyle(strip)
+      const box = strip.getBoundingClientRect()
+      const left = box.left + parseFloat(style.paddingLeft)
+      const right = box.right - parseFloat(style.paddingRight)
+      const tiles = [...strip.querySelectorAll("a")].map((tile) => {
+        const rect = tile.getBoundingClientRect()
+        const inside = rect.left >= left - 0.5 && rect.right <= right + 0.5
+        const outside = rect.right <= left + 0.5 || rect.left >= right - 0.5
+        return { inside, outside }
+      })
+      return {
+        whole: tiles.filter((tile) => tile.inside).length,
+        cut: tiles.filter((tile) => !tile.inside && !tile.outside).length,
+      }
+    })
+  const firstPage = await pageOf()
+  assert.equal(firstPage.whole, 4, "four bots to a page")
+  assert.equal(firstPage.cut, 0, "and none cut by the edge")
+  await page.evaluate(() => {
+    const strip = document.querySelector('[aria-label="Bots"]')
+    strip.scrollBy({ left: strip.clientWidth, behavior: "instant" })
+  })
+  await page.waitForTimeout(400)
+  const nextPage = await pageOf()
+  assert.equal(nextPage.cut, 0, "a swipe lands on whole tiles too")
+  assert.ok(nextPage.whole >= 2, `the page it lands on holds bots (${nextPage.whole})`)
+  await shot("phone-many")
+
+  await page.goto(`${app}/chat`)
+  await until(async () => (await page.locator(rowsIn("main")).count()) >= 5, 20_000, "the list again")
   await page.locator(`main a[href="/c/${FIRST.id}"]`).click()
   await until(async () => new URL(page.url()).pathname === `/c/${FIRST.id}`, 20_000, "the chat")
   await page.goBack()
