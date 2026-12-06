@@ -31,7 +31,7 @@
 | The agenda (`app/src/components/routine-agenda.tsx`, `components/ui/tasks-events-timeline.tsx`) | changed | G5 | `app/scripts/test-routines-page.tsx` |
 | The device record (`app/src/lib/routine-view.ts`) | new | G4 | `app/scripts/test-routine-view.mjs` |
 | The browser flows (`scripts/e2e/routines-list.mjs`, `routine-run.mjs`, `cli.mjs`) | changed | G2, G3 | `pnpm e2e routines-list`, `pnpm e2e routine-run` |
-| The docs (`docs/agents/app-layout.md`, `docs/adr/0211-…`, `docs/e2e-flow-audit.md`) | new, changed | G1–G5 | — |
+| The docs (`docs/agents/app-layout.md`, `docs/adr/0212-…`, `docs/e2e-flow-audit.md`) | new, changed | G1–G5 | — |
 
 ## Flows
 
