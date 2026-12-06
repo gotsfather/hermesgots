@@ -37,6 +37,7 @@ import { mediaStage } from "@/lib/media-stage"
 import { openuiParts } from "@/lib/openui-block.ts"
 import type { InterfaceDraw, ThreadBlock } from "@/lib/openui-thread.ts"
 import { statusLineOf, thinkingRows, type RunPart } from "@/lib/thinking"
+import { useShowThoughts } from "@/lib/show-thoughts"
 import { cn } from "@/lib/utils"
 import { useReveal } from "@/lib/reveal"
 import { isPlanApproval } from "@/lib/workspace"
@@ -137,9 +138,9 @@ function huggingWork(part: Part, next: Part | undefined) {
  * their `MEDIA:<path>` tags — are one part, which draws as one Gallery.
  *
  * A group of calls carries the thinking that fell among them, so the row it draws opens on what it
- * thought and what it ran, in the order both happened (ADR 0202). A thought anchored to the call
- * before another breaks their row in two: the later call is drawn on its own, under the thought that
- * split them.
+ * thought and what it ran, in the order both happened (ADR 0202). A thought never ends the group: the
+ * next call joins the same row whatever thinking fell between them, and the row's list is where a
+ * thought reads between the calls it came between (ADR 0205).
  */
 function toParts(
   content: string,
@@ -235,15 +236,11 @@ function toParts(
       if (after?.length) parts.push({ kind: "tools", tools: [], runs: place(after) })
     } else {
       const held = parts.at(-1)
-      // Only a row that holds a call takes the next one: a row of thinking alone, behind a card or
-      // opened by a reply that only thought, stays what it is.
+      // A row that holds only thinking never takes the next call; one that holds calls takes it
+      // however much thinking fell since its last.
       const open = held?.kind === "tools" && held.tools.length > 0 ? held : undefined
-      const last = open?.tools.at(-1)
-      // The thought after the last call splits the row there, so the next call is drawn under it.
-      const split = Boolean(last && byCall.has(last.toolCallId))
-      let group = split ? undefined : open
-      if (!group) {
-        group = { kind: "tools", tools: [], runs: opened ? [] : place(top) }
+      const group = open ?? { kind: "tools", tools: [], runs: opened ? [] : place(top) }
+      if (!open) {
         opened = true
         parts.push(group)
       }
@@ -568,6 +565,11 @@ export const MessageItem = memo(function MessageItem({
       message.status,
     ],
   )
+  // Whether the working-out reads at all. Off — and while the settings row has not answered — it is
+  // hidden everywhere it would be: the sheet's list, and the row that would hold nothing but
+  // thinking, which is then not drawn at all, so the status line says the turn is thinking instead
+  // (ADR 0206).
+  const showThoughts = useShowThoughts() === true
   // The turn failed: a user message whose send never got there, or a reply that errored instead of
   // answering. The one kept in the thread waits to be sent again; the other says so plainly.
   const failed = message.status === "error"
@@ -735,7 +737,7 @@ export const MessageItem = memo(function MessageItem({
       const at = reminder.contentOffset
       return (at >= segment.start && at < segment.end) || (lastSegment && at === segment.end)
     })
-    const runs = thinkingBySegment.get(i) ?? NO_RUNS
+    const runs = showThoughts ? (thinkingBySegment.get(i) ?? NO_RUNS) : NO_RUNS
     const { parts, placed } = toParts(
       content.slice(segment.start, segment.end),
       segment.tools,

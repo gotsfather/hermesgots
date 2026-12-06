@@ -1,8 +1,8 @@
 /**
- * A reply's thinking, as the thread and its work row draw it (ADR 0202): the thread draws one row of
- * work — the calls the reply ran, and the thinking that fell among them — and every thought reads
- * inside that row's list, in the order it came, led by a brain mark and cut at two lines with a
- * control that opens the whole of it. The thread itself draws no row of thinking.
+ * A reply's thinking, as the thread and its work row draw it (ADR 0202, ADR 0205): the thread draws
+ * one row of work — every back-to-back call of the reply, and the thinking that fell among them — and
+ * every thought reads inside that row's list, in the order it came, led by a brain mark and read
+ * whole. The thread itself draws no row of thinking.
  *
  * What the row says of itself is `workTimeline`'s and `thoughtSpan`'s in `thinking.ts`; what the
  * footer says is `statusLineOf`'s. This file reads what a reader sees.
@@ -53,7 +53,7 @@ const MARKDOWN = [
 
 const run = (text: string, extra: Partial<ReasoningRun> = {}): ReasoningRun => ({ text, ...extra })
 
-/** A working-out long enough to be cut at two lines, with a last line of its own to look for. */
+/** A working-out long enough to run well past the sheet's first screen, with a last line to look for. */
 const LONG = [...Array.from({ length: 6 }, () => MARKDOWN), "The scan is cheap in the end."].join(
   "\n\n",
 )
@@ -494,7 +494,7 @@ test("a reply whose thinking is broken by tool calls reads each thought in the r
   })
   await screen(undefined, messages, async () => {
     const rows = workRows()
-    assert.equal(rows.length, 2, "the thought between the calls splits their row in two")
+    assert.equal(rows.length, 1, "one row holds both calls and the thinking between them")
     const box = item(rows[0])
 
     await click(rows[0])
@@ -540,7 +540,7 @@ test("a thought after a question's call reads behind the card it followed", asyn
   })
 })
 
-test("a row that thought says so once, whatever its stretches measured", async () => {
+test("a row that thought says nothing of it, whatever its stretches measured", async () => {
   host()
   const reply = (id: string, watches: (number | undefined)[]) => ({
     id,
@@ -553,26 +553,26 @@ test("a row that thought says so once, whatever its stretches measured", async (
   })
   await screen(undefined, turn(reply("merged-watched", [3_000, 5_000])), async () => {
     const [row] = workRows()
-    assert.equal(rowWords(row), "Ran a command, thought", "the row says what it ran, and that it thought")
-    assert.match(
+    assert.equal(rowWords(row), "Ran a command", "the row says what it ran, and nothing of thinking")
+    assert.doesNotMatch(
       row.getAttribute("aria-label") ?? "",
-      /, thought$/,
-      "and its name says it thought, once, without a count",
+      /thought/i,
+      "and its name says nothing of it either, measured or not",
     )
   })
   // A transcript rebuilt on another device carried a span onto one stretch only.
   await screen(undefined, turn(reply("merged-unwatched", [3_000, undefined])), async () => {
     const [row] = workRows()
-    assert.match(
+    assert.doesNotMatch(
       row.getAttribute("aria-label") ?? "",
-      /, thought$/,
-      "and says the same with one stretch unmeasured",
+      /thought/i,
+      "the same with one stretch unmeasured",
     )
     assert.doesNotMatch(row.getAttribute("aria-label") ?? "", /\d/, "never a count, nor a time")
   })
 })
 
-test("a row whose newest stretch still streams says it thought, once", async () => {
+test("a row whose newest stretch still streams says nothing of it", async () => {
   host()
   const id = "streaming-in-a-row"
   const messages = turn({
@@ -583,7 +583,11 @@ test("a row whose newest stretch still streams says it thought, once", async () 
   await screen(undefined, messages, async () => {
     await stream(id)
     const row = toolRow(document.body)
-    assert.match(row.getAttribute("aria-label") ?? "", /, thought$/, "the row says it thought")
+    assert.doesNotMatch(
+      row.getAttribute("aria-label") ?? "",
+      /thought/i,
+      "the row says nothing of the stretch arriving in it",
+    )
     assert.equal(expanded(row), "false", "with its list shut until a tap")
     await click(row)
     assert.match(listBody(), /then its blocks/, "holding the stretch still arriving")
@@ -638,8 +642,8 @@ test("a reply stored before runs draws its thinking in the row of its call", asy
   })
   await screen(undefined, messages, async () => {
     const row = onlyWorkRow()
-    assert.equal(rowWords(row), "Ran a command, thought", "the row is the calls it ran, and its thought")
-    assert.match(row.getAttribute("aria-label") ?? "", /, thought$/, "and says it thought")
+    assert.equal(rowWords(row), "Ran a command", "the row is the calls it ran, and nothing of its thought")
+    assert.doesNotMatch(row.getAttribute("aria-label") ?? "", /thought/i, "and says nothing of thinking")
     await click(row)
     assert.match(listBody(), /blocks are what matter/, "holding all of it")
   })
@@ -712,13 +716,13 @@ test("a coding session's thread draws the same rows, in place, as the same reply
     assert.equal(chat.length, 1, "a chat draws the reply's work as one row")
     assert.equal(
       rowWords(chat[0]),
-      "Ran a command, read a file, thought",
-      "saying what it ran, and that it thought",
+      "Ran a command, read a file",
+      "saying what it ran, and nothing of thinking",
     )
-    assert.match(
+    assert.doesNotMatch(
       chat[0].getAttribute("aria-label") ?? "",
-      /, thought$/,
-      "and claims no time, since one stretch went unwatched",
+      /thought/i,
+      "and its name claims nothing of the stretches it holds",
     )
   })
   await screen("project-1", turn(reply), async () => {
@@ -741,10 +745,10 @@ test("a coding session's thread draws the same rows, in place, as the same reply
     const streaming = workRows()
     assert.equal(streaming.length, 1, "a streaming session keeps its row")
     assert.equal(pulses(toolRow(document.body)), false, "no call runs, so the row holds still")
-    assert.match(
+    assert.doesNotMatch(
       toolRow(document.body).getAttribute("aria-label") ?? "",
-      /, thought$/,
-      "while its name says it thought",
+      /thought/i,
+      "while its name says nothing of the stretch it holds",
     )
     await click(streaming[0])
     assert.match(listBody(), /parse\.ts/, "a tap opens the list here as well")
