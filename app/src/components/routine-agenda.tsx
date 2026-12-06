@@ -167,7 +167,7 @@ export function RoutineAgenda({
       // ahead holds none yet — and a day whose run the ledger no longer names has none to open — so
       // those rows say so rather than leading nowhere.
       const past = one.offset < 0 || at.getTime() <= now.getTime()
-      const held = past ? runOn(run, one.date, slot.start, now) : undefined
+      const held = past ? runOn(run, one.date, now) : undefined
       // One bot's name on every row is noise: it is said only where the screen holds more than one.
       const named = many ? run.label : null
       actions.set(
@@ -280,17 +280,18 @@ export function RoutineAgenda({
 }
 
 /**
- * The run that this row is about, as the bot's ledger named it: the newest one that started in the
- * row's own minute. A routine that runs at nine and again at five has a row at each, and each row
- * says how the run at its own time ended — reading the day's last run into every row would put the
- * evening's answer beside the morning's time. A row whose minute the ledger names no run of holds
- * none, which the row says as Not recorded.
+ * The run this row is about, as the bot's ledger named it: the newest one that started on the day and
+ * has started at all. A row is a routine's day, drawn at the first time it runs that day — a routine
+ * on `0 9,17 * * *` has one row, saying when the day begins and how the day's last run ended — so the
+ * day is what is matched, and a run that started late still belongs to its day. A day whose runs the
+ * host no longer names holds none, which the row says as Not recorded.
  */
-function runOn(run: Run, date: Date, slot: number, now: Date): CronRun | undefined {
-  const from = date.getTime() + slot * 60_000
-  const to = from + 60_000
+function runOn(run: Run, date: Date, now: Date): CronRun | undefined {
+  const from = date.getTime()
+  const to = new Date(date)
+  to.setDate(to.getDate() + 1)
   return run.runs
-    .filter((at) => at.startedAt >= from && at.startedAt < to && at.startedAt <= now.getTime())
+    .filter((at) => at.startedAt >= from && at.startedAt < to.getTime() && at.startedAt <= now.getTime())
     .at(-1)
 }
 
@@ -324,6 +325,9 @@ function itemOf(
     mark: state,
     time: TIME.format(at),
     status: state.word,
+    // A day the routine runs more than once is one row drawn at its first time: how many it holds is
+    // said in the row's name, where a reader who cannot see the day still needs it.
+    note: slot.count > 1 ? `${slot.count} runs` : undefined,
     past,
     pressable: true,
     editable: run.editable,

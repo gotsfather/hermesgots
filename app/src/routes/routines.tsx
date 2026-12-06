@@ -49,9 +49,8 @@ import { cn } from "@/lib/utils"
  * strip in their place. Under the bar stands one section per
  * enabled bot, in label order (`byName` over what each bot is called), each a group heading holding
  * the bot's name and the count the active pill leaves — the number alone, since the screen is
- * routines already — a mark naming the bot's whole set (Failing where every routine that can run is
- * failing, Some failing where only some are, else Paused), and, under that
- * heading, the bot's own cards or its read's own sentence. A bot whose jobs the pill keeps none of is
+ * routines already — and nothing else: the state a routine is in belongs to the card that draws it,
+ * not to the bot's name. Under that heading stand the bot's own cards or its read's own sentence. A bot whose jobs the pill keeps none of is
  * not drawn, and where no bot holds a job the pill keeps the screen says the pill's sentence once —
  * above the sections whose bot said why it has none, or alone where there are none. A bot
  * whose host has not answered with its jobs — still loading, refused, plugin-less — wears no count

@@ -10,8 +10,9 @@
   how long it took and the host's error — and the panel's own corner icon opens the run's transcript.
 - **G4** The screen remembers the drawing the reader picked — List or Agenda — on this device.
 - **G5** An agenda row is the time in a gutter that ends where the rows begin, then the routine and a
-  second line saying whose it is and the state that time is in, in that state's ink; no dot stands
-  beside it.
+  second line saying whose it is and the state that day is in — its last run's ending, or Scheduled
+  ahead — in that state's ink, with how many runs the day holds spoken in the row's name; no dot
+  stands beside it.
 
 ## Non-goals
 

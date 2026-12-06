@@ -197,9 +197,14 @@ const TONE_TEXT: Record<CronRun["status"], string> = {
   unknown: "text-muted-foreground",
 }
 
-/** How long a run took, in the few words a summary line has room for. */
+/**
+ * How long a run took, in the few words a summary line has room for. A run with no end is only still
+ * running when it says it is: the ledger leaves `finished_at` off a failed or unknown run too, and a
+ * failure that reads "Still running" is a lie about the one thing a summary is for.
+ */
 function took(run: CronRun): string {
-  if (!run.finishedAt) return "Still running"
+  if (run.finishedAt === undefined)
+    return run.status === "running" ? "Still running" : "No duration recorded"
   const seconds = Math.max(0, Math.round((run.finishedAt - run.startedAt) / 1000))
   return `Took ${seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}`
 }

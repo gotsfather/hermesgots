@@ -356,9 +356,8 @@ const sectionLabels = () =>
 /** A bot's heading, as its count is said — the app's own words, in the heading's count chip. */
 const headingCount = (label: string) => wordsOf(find(`section[aria-label="${label}"] h2 span`))
 
-/** Whether a heading wears a count pill at all — the mark is a span too, and is not it. */
-const wearsCount = (label: string) =>
-  !missing(`section[aria-label="${label}"] h2 span:not([data-slot="group-mark"])`)
+/** Whether a heading wears a count pill at all. */
+const wearsCount = (label: string) => !missing(`section[aria-label="${label}"] h2 span`)
 
 /** A bot's list, with the one screen behind the control its own bar carries. */
 const listScreen = (profileId: string) => (
@@ -525,6 +524,48 @@ test("a run's bar opens its summary in the card, and the panel's icon opens the 
     await until(async () => path() === "/routines/run/run-morning-1", "the run's own screen")
     assert.ok(find("[data-run]"), "the address it opened is the run's, not a card's")
   })
+})
+
+/**
+ * A run with no end is only "still running" when it says it is running: the ledger leaves
+ * `finished_at` off a failed or unknown run too, and a failure that reads "Still running" is a lie
+ * about the one thing the summary exists to say.
+ */
+test("a run the ledger gives no end says no duration, and never that it is still running", async () => {
+  const held = HOSTS["routine-b.test"].runs
+  HOSTS["routine-b.test"].runs = {
+    "job-night": [
+      {
+        id: "run-night-2",
+        job_id: "job-night",
+        status: "failed",
+        started_at: new Date(Date.now() - 60_000).toISOString(),
+        error: "The model provider didn't respond.",
+      },
+    ],
+  }
+  try {
+    await seed({ bots: [BOT_B] })
+    await mount(oneScreen(), async () => {
+      const bar = findAll("button").find(
+        (one) => (one.getAttribute("aria-label") ?? "").startsWith("Failed, "),
+      )
+      assert.ok(bar, "the failed run's bar")
+      await click(bar)
+      const panel = find('[aria-label="Night audit"] [data-slot="run-summary"]')
+      assert.ok(panel, "the run's summary")
+      assert.ok(
+        wordsOf(panel).includes("No duration recorded"),
+        "a run with no end says so rather than guessing",
+      )
+      assert.ok(
+        !wordsOf(panel).includes("Still running"),
+        "and a failed run never reads as one still going",
+      )
+    })
+  } finally {
+    HOSTS["routine-b.test"].runs = held
+  }
 })
 
 test("a failing run's summary names its error, and a second press on its bar puts it away", async () => {
@@ -865,17 +906,25 @@ test("a past run opens the run the day holds, and a run still ahead says it hasn
 })
 
 /**
- * A row is the time it is drawn at, not the day it stands on: a routine that runs at nine and again
- * at five has two rows, and the nine o'clock row says how the nine o'clock run ended. Reading the
- * day's last run into every row would put the evening's answer beside the morning's time.
+ * A row is a routine's day, drawn at the first time it runs that day: its state is how that day's
+ * last run ended, and how many runs the day holds is said in the row's name. A run that started late
+ * still belongs to its day, so the row never reads Not recorded because the host was slow to start.
  */
-test("an agenda row says how the run at its own time ended, not the day's last run", async () => {
+test("an agenda row says how the day's last run ended, and counts the day's runs for a reader", async () => {
   const day = new Date()
   day.setHours(0, 0, 0, 0)
   day.setDate(day.getDate() - 1)
   const nine = new Date(day.getTime() + 9 * 3_600_000)
-  const five = new Date(day.getTime() + 17 * 3_600_000)
+  // A run that started a minute and a half after the time the row is drawn at.
+  const late = new Date(day.getTime() + 17 * 3_600_000 + 90_000)
   const held = HOSTS["routine-i.test"].runs
+  const jobs = HOSTS["routine-i.test"].jobs
+  // Twice a day, so the day is one row at nine holding two runs.
+  HOSTS["routine-i.test"].jobs = jobs.map((job) =>
+    job.id === "job-daily"
+      ? { ...job, schedule: { kind: "cron", expr: "0 9,17 * * *", display: "0 9,17 * * *" } }
+      : job,
+  )
   HOSTS["routine-i.test"].runs = {
     "job-daily": [
       {
@@ -889,8 +938,8 @@ test("an agenda row says how the run at its own time ended, not the day's last r
         id: "run-evening-1",
         job_id: "job-daily",
         status: "completed",
-        started_at: five.toISOString(),
-        finished_at: new Date(five.getTime() + 20_000).toISOString(),
+        started_at: late.toISOString(),
+        finished_at: new Date(late.getTime() + 20_000).toISOString(),
         delivery_outcome: "delivered",
       },
     ],
@@ -903,19 +952,22 @@ test("an agenda row says how the run at its own time ended, not the day's last r
       await until(async () => Boolean(findText("h3", "Today")), "today's heading")
       const section = find(`[data-agenda-day="${dayKeyOf(day)}"]`)
       assert.ok(section, "the day the routine ran on")
-      const morning = [...section.querySelectorAll("button")].find((one) => {
-        const text = wordsOf(one)
-        return text.includes("Morning watch") && text.includes("9:00")
-      })
-      assert.ok(morning, "the nine o'clock row")
-      assert.ok(wordsOf(morning).includes("Failed"), "which says how the nine o'clock run ended")
-      assert.ok(
-        !wordsOf(morning).includes("Succeeded"),
-        "and never the ending of the evening's run",
+      const row = [...section.querySelectorAll("button")].find((one) =>
+        wordsOf(one).includes("Morning watch"),
       )
+      assert.ok(row, "the day's row for the routine")
+      assert.ok(wordsOf(row).includes("Succeeded"), "which says how the day's last run ended")
+      assert.ok(
+        !wordsOf(row).includes("Failed"),
+        "and not the ending of the run before it",
+      )
+      const name = row.getAttribute("aria-label") ?? ""
+      assert.ok(name.includes("2 runs"), "the row's name says how many runs the day holds")
+      assert.ok(!wordsOf(row).includes("2 runs"), "and the row itself says it nowhere")
     })
   } finally {
     HOSTS["routine-i.test"].runs = held
+    HOSTS["routine-i.test"].jobs = jobs
   }
 })
 
@@ -1274,12 +1326,16 @@ test("a heading opens and closes, starts open, keeps its fold on this device and
     )
 
     // A heading names its bot and counts its routines, and says nothing else: the status lives on
-    // the cards, where it belongs to a routine rather than to the bot.
-    assert.equal(
-      findAll('[data-slot="group-mark"]').length,
-      0,
-      "no heading wears a state word, whatever its bots' routines are doing",
-    )
+    // the cards, where it belongs to a routine rather than to the bot. Its spoken name holds the two
+    // parts and no third word, whatever its bots' routines are doing.
+    for (const label of ["Mainly", "Otherly", "Stately", "Dozily"])
+      assert.equal(
+        (find(`section[aria-label="${label}"] h2 button`)?.getAttribute("aria-label") ?? "").split(
+          ", ",
+        ).length,
+        2,
+        `${label}'s heading is its name and its count alone`,
+      )
     assert.equal(
       find('section[aria-label="Dozily"] h2 button')?.getAttribute("aria-label"),
       "Dozily, 2 routines",

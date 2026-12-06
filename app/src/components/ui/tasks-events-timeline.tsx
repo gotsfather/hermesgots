@@ -40,6 +40,11 @@ export interface TimelineItem {
   time: string
   /** The state, in words for assistive tech when it is not drawn as the mark's own word. */
   status?: string
+  /**
+   * What the row's own words leave out but a reader who cannot see the day still needs, such as how
+   * many times a routine runs in it. It is spoken in the row's name and drawn nowhere.
+   */
+  note?: string
   /** A day that has gone is drawn quieter, so today stands out of the list. */
   past?: boolean
   /**
@@ -136,7 +141,14 @@ export function TasksEventsTimeline({ days, onPick, onEdit, className }: TasksEv
                       <button
                         type="button"
                         onClick={() => onPick(item.id)}
-                        aria-label={[day.label, item.time, item.title, item.status, item.line]
+                        aria-label={[
+                          day.label,
+                          item.time,
+                          item.title,
+                          item.status,
+                          item.line,
+                          item.note,
+                        ]
                           .filter(Boolean)
                           .join(", ")}
                         className={className}

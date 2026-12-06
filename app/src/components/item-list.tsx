@@ -63,8 +63,7 @@ export function SectionHeading({
  *
  * `count` is the count as its caller draws it — a number, or the words a caller writes ("2
  * routines"): `null` draws no pill at all — a heading over a set nobody has answered for makes no
- * claim about how many it holds. `mark` is a word or two drawn beside the count for what the group's
- * whole set is, read as small type and not as a badge.
+ * claim about how many it holds.
  *
  * `fold` draws the heading as the trigger of the collapsible group around it, with the chevron a fold
  * wears. `sticky` pins the heading under the screen's own header while the group scrolls (Code's
@@ -74,7 +73,6 @@ export function SectionHeading({
 export function GroupHeading({
   label,
   count = null,
-  mark,
   fold,
   sticky,
   groupKey,
@@ -83,8 +81,6 @@ export function GroupHeading({
   label: string
   /** The count as its caller words it; `null` for no pill. */
   count?: ReactNode
-  /** What the group's whole set is, drawn beside the count — a small word, not a badge. */
-  mark?: ReactNode
   /** Drawn as the trigger of the collapsible group around it. */
   fold?: boolean
   sticky?: boolean
@@ -108,11 +104,6 @@ export function GroupHeading({
           )}
         >
           {count}
-        </span>
-      )}
-      {mark && (
-        <span data-slot="group-mark" className="shrink-0 text-xs">
-          {mark}
         </span>
       )}
     </>

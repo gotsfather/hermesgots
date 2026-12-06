@@ -28,8 +28,9 @@ kept one, and the panel's own icon is the one way to the transcript. The bar say
 **The agenda's rows are words, not dots.** The dot beside a run said its state in a colour alone —
 unreadable to a reader who cannot tell the greens apart, and drawn in the muted tone often enough
 that it read as furniture. A row now says whose routine it is and the state that time is in, in that
-state's own ink: **Scheduled** for a time still ahead, and for a time that has come the run's own
-ending from the ledger, or **Not recorded** where the host names no run. The time's gutter is 56px —
+state's own ink: **Scheduled** for a time still ahead, and for a time that has come the **day's last run's**
+ending from the ledger — the row is the day, drawn at the first time it runs — or **Not recorded**
+where the host names no run of it. The time's gutter is 56px —
 the room "12:33 AM" needs on one line — and right-aligned, so the column of times ends where the
 rows begin.
 
@@ -58,9 +59,9 @@ agenda shows stays the screen's own.
   (ADR [0201](0201-the-routines-dot-reports-what-is-failing-now.md)) is what tells a reader that
   something, somewhere, is failing, and the Failing pill narrows to it.
 - The summary panel is the first thing on this screen that expands inside a card; the card's height
-  changes with the press, and a grid row grows with its tallest card. Its one control is a link at the
-  summary's trailing edge, on its centre line, so the panel's text never has to share its leading
-  edge with an icon.
+  changes with the press, and a grid row grows with its tallest card. Its one control is a button wearing
+  the external-link icon, at the summary's trailing edge on its centre line, so the panel's text never
+  has to share its leading edge with an icon.
 - The agenda's rows are taller than a dot row was, and a day holds fewer of them on a phone.
 - The remembered drawing is one more piece of this device's state, so two devices can open the screen
   on different drawings, and neither is wrong.
