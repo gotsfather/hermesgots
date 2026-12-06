@@ -19,6 +19,7 @@ import { APPEARANCE_FIELDS, db } from "@/lib/db"
 import { connectionKey } from "@/lib/connection"
 import { noteChange } from "@/lib/live"
 import { setFold } from "@/lib/routine-folds"
+import { setRoutineView } from "@/lib/routine-view"
 import { forgetRoutineReads } from "@/lib/routine-reads"
 import { SideChatsPage } from "@/routes/side-chats"
 import { RoutinesScreen } from "@/routes/routines"
@@ -230,8 +231,10 @@ async function seed({
   active?: string
 } = {}) {
   // The door's answers are this device's, so a freshly seeded one holds none: a case reads its own
-  // hosts rather than the jobs another case's bots left behind.
+  // hosts rather than the jobs another case's bots left behind. The drawing is this device's too, and
+  // a case that left the agenda on would hand the next one a calendar it never asked for.
   forgetRoutineReads()
+  setRoutineView("list")
   // The active bot is the one the page is *not* opened for, so the root address has to read it.
   // A page of a bot's, whose way back is its Side Chat List: Bot Chat v1's screen (ADR 0182).
   await seedSettings({ developer: true, activeProfileId: active, botChatV1: true })
@@ -353,13 +356,8 @@ const sectionLabels = () =>
 /** A bot's heading, as its count is said — the app's own words, in the heading's count chip. */
 const headingCount = (label: string) => wordsOf(find(`section[aria-label="${label}"] h2 span`))
 
-/** Whether a heading wears a count pill at all — the mark is a span too, and is not it. */
-const wearsCount = (label: string) =>
-  !missing(`section[aria-label="${label}"] h2 span:not([data-slot="group-mark"])`)
-
-/** A bot's heading, as its mark is worn beside the count — nothing where the set wears none. */
-const headingMark = (label: string) =>
-  wordsOf(find(`section[aria-label="${label}"] [data-slot="group-mark"]`))
+/** Whether a heading wears a count pill at all. */
+const wearsCount = (label: string) => !missing(`section[aria-label="${label}"] h2 span`)
 
 /** A bot's list, with the one screen behind the control its own bar carries. */
 const listScreen = (profileId: string) => (
@@ -499,24 +497,99 @@ test("a host with no cron says so in its own section's words", async () => {
   })
 })
 
-test("a run's bar opens the run's own screen, whichever way it delivered", async () => {
+/**
+ * A bar is its run, and a press on it opens that run's summary inside the card rather than the run
+ * itself: how it ended, when it ran, how long it took, and the host's own error where it kept one.
+ * The run's screen is one press further, on the panel's own icon, so a reader who only wants to know
+ * how a routine has been doing never leaves the list.
+ */
+test("a run's bar opens its summary in the card, and the panel's icon opens the run", async () => {
   await seed()
   await mount(oneScreen(), async () => {
-    await until(async () => Boolean(find('button[aria-label^="Succeeded, "]')), "the run's bar")
-    await click(find('button[aria-label^="Succeeded, "]'))
+    const bar = find('section[aria-label="Mainly"] button[aria-label^="Succeeded, "]')
+    assert.ok(bar, "the run's bar")
+    await click(bar)
+    assert.equal(path(), "/routines", "the press stays on the screen")
+    const panel = find('[aria-label="Morning watch"] [data-slot="run-summary"]')
+    assert.ok(panel, "the run's summary, inside the card that holds its bar")
+    assert.ok(wordsOf(panel).includes("Succeeded"), "and it says how the run ended")
+    assert.ok(wordsOf(panel).includes("Took 12s"), "how long it took, from the ledger's own clock")
+    assert.equal(bar?.getAttribute("aria-expanded"), "true", "the bar it opened says so")
+    // The panel stands after up to 24 bars: a keyboard reader who opened it would tab through the
+    // rest of the history to reach its one control, so the panel takes the focus instead.
+    assert.equal(document.activeElement, panel, "the panel takes the focus it opened with")
+    assert.equal(panel.getAttribute("tabindex"), "-1", "as the stop the panel's own control follows")
+
+    await click(find('[aria-label="Open the run"]'))
     await until(async () => path() === "/routines/run/run-morning-1", "the run's own screen")
-    assert.ok(find("[data-run]"), "and the address it opened is the run's, not a card's")
+    assert.ok(find("[data-run]"), "the address it opened is the run's, not a card's")
   })
 })
 
-test("a bar of a run that said nothing still opens it: the screen is where a run is read", async () => {
-  // A silent run published nothing, and the ledger still names it: a bar is its run, so the press
-  // opens the transcript the run wrote rather than a summary drawn only for some runs (ADR 0210).
+/**
+ * A run with no end is only "still running" when it says it is running: the ledger leaves
+ * `finished_at` off a failed or unknown run too, and a failure that reads "Still running" is a lie
+ * about the one thing the summary exists to say.
+ */
+test("a run the ledger gives no end says no duration, and never that it is still running", async () => {
+  const held = HOSTS["routine-b.test"].runs
+  HOSTS["routine-b.test"].runs = {
+    "job-night": [
+      {
+        id: "run-night-2",
+        job_id: "job-night",
+        status: "failed",
+        started_at: new Date(Date.now() - 60_000).toISOString(),
+        error: "The model provider didn't respond.",
+      },
+    ],
+  }
+  try {
+    await seed({ bots: [BOT_B] })
+    await mount(oneScreen(), async () => {
+      const bar = findAll("button").find(
+        (one) => (one.getAttribute("aria-label") ?? "").startsWith("Failed, "),
+      )
+      assert.ok(bar, "the failed run's bar")
+      await click(bar)
+      const panel = find('[aria-label="Night audit"] [data-slot="run-summary"]')
+      assert.ok(panel, "the run's summary")
+      assert.ok(
+        wordsOf(panel).includes("No duration recorded"),
+        "a run with no end says so rather than guessing",
+      )
+      assert.ok(
+        !wordsOf(panel).includes("Still running"),
+        "and a failed run never reads as one still going",
+      )
+    })
+  } finally {
+    HOSTS["routine-b.test"].runs = held
+  }
+})
+
+test("a failing run's summary names its error, and a second press on its bar puts it away", async () => {
+  // A failed run keeps the host's error in the ledger, and that is the one thing a reader wants from
+  // a summary: the panel says it without opening the transcript.
   await seed()
   await mount(oneScreen(), async () => {
-    await until(async () => Boolean(find('button[aria-label^="Failed, "]')), "the run's bar")
-    await click(find('button[aria-label^="Failed, "]'))
-    await until(async () => path().startsWith("/routines/run/"), "the run's own screen")
+    const bar = find('section[aria-label="Otherly"] button[aria-label^="Failed, "]')
+    assert.ok(bar, "the failing run's bar")
+    await click(bar)
+    const panel = find('[aria-label="Night audit"] [data-slot="run-summary"]')
+    assert.ok(panel, "the run's summary")
+    assert.ok(wordsOf(panel).includes("Failed"), "named as failed")
+    assert.ok(
+      wordsOf(panel).includes("The model provider didn't respond."),
+      "with the host's own error under it",
+    )
+
+    await click(bar)
+    await until(
+      async () => !find('[aria-label="Night audit"] [data-slot="run-summary"]'),
+      "the summary put away by the same bar",
+    )
+    assert.equal(bar?.getAttribute("aria-expanded"), "false", "and the bar says it is closed")
   })
 })
 
@@ -675,9 +748,22 @@ test("the view menu opens one agenda from thirty days back to thirty ahead, on t
     const runs = findAll("button").filter((one) => wordsOf(one).includes("Morning watch"))
     assert.equal(runs.length, 61, "one row for each day it runs")
     assert.ok((runs[0].textContent ?? "").includes("Agendaly"), "a row says whose routine it is")
+    // The state is a word in the row, and in its spoken name: a run still ahead is Scheduled, and no
+    // dot stands beside it — the colour was never the only thing a reader could read.
+    assert.equal(
+      runs[0].querySelectorAll('[aria-hidden="true"]').length,
+      0,
+      "no dot of its own stands beside the row",
+    )
+    // The oldest day is behind us, and this host's ledger names no run of it: the row says so.
     assert.ok(
-      (runs[0].getAttribute("aria-label") ?? "").includes("No runs yet"),
-      "and the dot's state is said in the row's name, not left to its colour",
+      (runs[0].getAttribute("aria-label") ?? "").includes("Not recorded"),
+      "a time that has come with no run behind it says so, in the row's name",
+    )
+    // The newest day is still ahead, so its row is Scheduled rather than blamed for a missing run.
+    assert.ok(
+      (runs.at(-1)?.getAttribute("aria-label") ?? "").includes("Scheduled"),
+      "and a time still ahead is Scheduled",
     )
     assert.ok(!text().includes("Dusk watch"), "a paused routine is not on the calendar")
 
@@ -694,6 +780,41 @@ test("the view menu opens one agenda from thirty days back to thirty ahead, on t
     await chooseView("List")
     await until(async () => Boolean(find('section[aria-label="Agendaly"]')), "the list again")
     assert.ok(find('[role="group"][aria-label="Routine states"]'), "and the pills back over it")
+  })
+})
+
+/**
+ * The drawing is this device's record: a reader who picks the agenda comes back to the agenda on the
+ * next visit, and a pick back to the list is the same record with the other value. The day the agenda
+ * opens on is not part of it.
+ */
+test("the drawing the reader picked is this device's, and a later visit draws it again", async () => {
+  setRoutineView("list")
+  await seed({ bots: [BOT_I] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 2, "the bot's routines")
+    assert.ok(find('section[aria-label="Agendaly"]'), "the list first")
+    await chooseView("Agenda")
+    await until(async () => Boolean(findText("h3", "Today")), "the agenda")
+    assert.equal(
+      localStorage.getItem("gots:routines-view"),
+      '"agenda"',
+      "the pick is written on this device alone",
+    )
+  })
+
+  await mount(oneScreen(), async () => {
+    await until(async () => Boolean(findText("h3", "Today")), "the agenda on the next visit")
+    assert.ok(
+      missing('[role="group"][aria-label="Routine states"]'),
+      "with the pills gone, as the agenda draws it",
+    )
+    await chooseView("List")
+    await until(
+      async () => Boolean(find('section[aria-label="Agendaly"]')),
+      "and the list on a pick back",
+    )
+    assert.equal(localStorage.getItem("gots:routines-view"), '"list"', "written the same way")
   })
 })
 
@@ -724,7 +845,9 @@ test("a past run this device holds nothing for says so, and its pencil still ope
 
 test("a past run opens the run the day holds, and a run still ahead says it hasn't happened", async () => {
   const at = new Date()
-  at.setHours(12, 0, 0, 0)
+  // The routine runs at nine, so the row that holds its run is the nine o'clock one: a row is the
+  // time it is drawn at, never any run of the day (see the case below).
+  at.setHours(9, 0, 0, 0)
   at.setDate(at.getDate() - 2)
   const held = HOSTS["routine-i.test"].runs
   HOSTS["routine-i.test"].runs = {
@@ -759,10 +882,9 @@ test("a past run opens the run the day holds, and a run still ahead says it hasn
       await until(async () => path() === "/routines/run/run-daily-1", "the run the day holds")
     })
 
+    // The drawing is this device's, so this visit is already on the agenda the last one left it on.
     await mount(oneScreen(), async () => {
-      await until(async () => jobNames().length === 2, "the bot's routines")
-      await chooseView("Agenda")
-      await until(async () => Boolean(findText("h3", "Today")), "today's heading")
+      await until(async () => Boolean(findText("h3", "Today")), "today's heading on the next visit")
       const tomorrow = new Date()
       tomorrow.setHours(0, 0, 0, 0)
       tomorrow.setDate(tomorrow.getDate() + 1)
@@ -780,6 +902,72 @@ test("a past run opens the run the day holds, and a run still ahead says it hasn
     })
   } finally {
     HOSTS["routine-i.test"].runs = held
+  }
+})
+
+/**
+ * A row is a routine's day, drawn at the first time it runs that day: its state is how that day's
+ * last run ended, and how many runs the day holds is said in the row's name. A run that started late
+ * still belongs to its day, so the row never reads Not recorded because the host was slow to start.
+ */
+test("an agenda row says how the day's last run ended, and counts the day's runs for a reader", async () => {
+  const day = new Date()
+  day.setHours(0, 0, 0, 0)
+  day.setDate(day.getDate() - 1)
+  const nine = new Date(day.getTime() + 9 * 3_600_000)
+  // A run that started a minute and a half after the time the row is drawn at.
+  const late = new Date(day.getTime() + 17 * 3_600_000 + 90_000)
+  const held = HOSTS["routine-i.test"].runs
+  const jobs = HOSTS["routine-i.test"].jobs
+  // Twice a day, so the day is one row at nine holding two runs.
+  HOSTS["routine-i.test"].jobs = jobs.map((job) =>
+    job.id === "job-daily"
+      ? { ...job, schedule: { kind: "cron", expr: "0 9,17 * * *", display: "0 9,17 * * *" } }
+      : job,
+  )
+  HOSTS["routine-i.test"].runs = {
+    "job-daily": [
+      {
+        id: "run-morning-1",
+        job_id: "job-daily",
+        status: "failed",
+        started_at: nine.toISOString(),
+        finished_at: new Date(nine.getTime() + 20_000).toISOString(),
+      },
+      {
+        id: "run-evening-1",
+        job_id: "job-daily",
+        status: "completed",
+        started_at: late.toISOString(),
+        finished_at: new Date(late.getTime() + 20_000).toISOString(),
+        delivery_outcome: "delivered",
+      },
+    ],
+  }
+  try {
+    await seed({ bots: [BOT_I] })
+    await mount(oneScreen(), async () => {
+      await until(async () => jobNames().length === 2, "the bot's routines")
+      await chooseView("Agenda")
+      await until(async () => Boolean(findText("h3", "Today")), "today's heading")
+      const section = find(`[data-agenda-day="${dayKeyOf(day)}"]`)
+      assert.ok(section, "the day the routine ran on")
+      const row = [...section.querySelectorAll("button")].find((one) =>
+        wordsOf(one).includes("Morning watch"),
+      )
+      assert.ok(row, "the day's row for the routine")
+      assert.ok(wordsOf(row).includes("Succeeded"), "which says how the day's last run ended")
+      assert.ok(
+        !wordsOf(row).includes("Failed"),
+        "and not the ending of the run before it",
+      )
+      const name = row.getAttribute("aria-label") ?? ""
+      assert.ok(name.includes("2 runs"), "the row's name says how many runs the day holds")
+      assert.ok(!wordsOf(row).includes("2 runs"), "and the row itself says it nowhere")
+    })
+  } finally {
+    HOSTS["routine-i.test"].runs = held
+    HOSTS["routine-i.test"].jobs = jobs
   }
 })
 
@@ -898,9 +1086,9 @@ test("the one screen draws every enabled bot's routines, in bot-name order, with
         }
       }
       for (const [label, count] of [
-        ["Mainly", "1 routine"],
-        ["Otherly", "1 routine"],
-        ["Stately", "4 routines"],
+        ["Mainly", "1"],
+        ["Otherly", "1"],
+        ["Stately", "4"],
       ] as const) {
         assert.ok(headingOf(label).names, `${label}'s heading names its bot`)
         assert.equal(
@@ -912,7 +1100,7 @@ test("the one screen draws every enabled bot's routines, in bot-name order, with
       // The fold's trigger is spoken with its parts separated, not glued into one word.
       assert.equal(
         find('section[aria-label="Stately"] h2 button')?.getAttribute("aria-label"),
-        "Stately, 4 routines, Failing",
+        "Stately, 4 routines",
         "the heading's accessible name separates its label, count and mark",
       )
 
@@ -1036,7 +1224,7 @@ test("a pill narrows every bot at once, its count follows the pill, a bot with n
     assert.deepEqual(sectionLabels(), ["Otherly"], "Failing draws only the bot it keeps a job of")
     assert.equal(
       headingCount("Otherly"),
-      "1 routine",
+      "1",
       "and its heading counts what the pill leaves",
     )
     assert.ok(findText("h3", "Night audit"), "the failing bot's card")
@@ -1044,7 +1232,7 @@ test("a pill narrows every bot at once, its count follows the pill, a bot with n
 
     await click(pill("Healthy"))
     assert.deepEqual(sectionLabels(), ["Mainly"], "Healthy draws only the bot it keeps a job of")
-    assert.equal(headingCount("Mainly"), "1 routine", "with the count the pill leaves")
+    assert.equal(headingCount("Mainly"), "1", "with the count the pill leaves")
     assert.ok(findText("h3", "Morning watch"), "the healthy bot's card")
     assert.ok(!text().includes("Night audit"), "and the failing bot is gone, not drawn empty")
 
@@ -1061,8 +1249,8 @@ test("a pill narrows every bot at once, its count follows the pill, a bot with n
 
     await click(pill("All"))
     assert.deepEqual(sectionLabels(), ["Mainly", "Otherly"], "All brings every bot back")
-    assert.equal(headingCount("Mainly"), "1 routine", "each heading counting its bot's whole set")
-    assert.equal(headingCount("Otherly"), "1 routine", "in the app's own words")
+    assert.equal(headingCount("Mainly"), "1", "each heading counting its bot's whole set")
+    assert.equal(headingCount("Otherly"), "1", "in the app's own words")
   })
 })
 
@@ -1071,11 +1259,11 @@ test("a bot's heading counts the jobs the pill leaves, plural and all", async ()
   await seed({ bots: [BOT_C] })
   await mount(oneScreen(), async () => {
     await until(async () => jobNames().length === 4, "the bot's jobs")
-    assert.equal(headingCount("Stately"), "4 routines", "All counts the bot's whole set")
+    assert.equal(headingCount("Stately"), "4", "All counts the bot's whole set")
     for (const [label, count] of [
-      ["Healthy", "1 routine"],
-      ["Paused", "1 routine"],
-      ["Failing", "2 routines"],
+      ["Healthy", "1"],
+      ["Paused", "1"],
+      ["Failing", "2"],
     ] as const) {
       await click(pill(label))
       assert.equal(headingCount("Stately"), count, `${label} counts what that pill leaves`)
@@ -1085,13 +1273,41 @@ test("a bot's heading counts the jobs the pill leaves, plural and all", async ()
 })
 
 /**
+ * A paused routine says Paused once: its badge carries the word, and the footer's right-hand slot —
+ * where a routine that runs names its next run — stands empty, since "Paused" twice in one card is
+ * noise. The left-hand slot still says when it last ran, which is a clock and not a state.
+ */
+test("a paused routine's card says Paused once, in its badge", async () => {
+  await seed({ bots: [BOT_C] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 4, "the bot's jobs")
+    const card = find('[aria-label="Wind watch"]')
+    assert.ok(card, "the paused routine's card")
+    assert.equal(
+      (card?.textContent?.match(/Paused/g) ?? []).length,
+      1,
+      "the word stands once, in the card's badge",
+    )
+    assert.ok(
+      !/Next |Due now|Last /.test(card?.textContent ?? ""),
+      "and the footer's right-hand slot names no run",
+    )
+    assert.ok(
+      card?.textContent?.includes("Every hour"),
+      "and the card still names its schedule",
+    )
+  })
+})
+
+/**
  * A heading opens and closes, and the fold is this device's: it starts open, a press hides only that
  * bot's cards, the count and the mark stay on the closed heading, a later visit reads the fold back,
- * and the account's appearance record is neither read for it nor written by it. The mark names the
- * bot's whole set — Failing over any, else Paused — so the paused bot still says Paused under Healthy,
- * whose count follows the pill.
+ * and the account's appearance record is neither read for it nor written by it. The mark says how
+ * much of the bot's whole set is broken — Failing only where everything that runs is failing, Some
+ * failing where only some are, else Paused — so the paused bot still says Paused under Healthy, whose
+ * count follows the pill.
  */
-test("a heading opens and closes, starts open, keeps its fold on this device and not in the account, and wears Failing or Paused for the bot's whole set under All", async () => {
+test("a heading opens and closes, starts open, keeps its fold on this device and not in the account, and keeps its name and count while closed", async () => {
   localStorage.clear()
   await seed({ bots: [BOT_A, BOT_B, BOT_C, BOT_G] })
   // What the account's appearance record says before the reader touches a heading. The fold must not
@@ -1109,16 +1325,21 @@ test("a heading opens and closes, starts open, keeps its fold on this device and
       "one section per bot, in bot-name order",
     )
 
-    // The mark names the bot's whole set, whatever the pill leaves: a healthy bot wears none, a
-    // failing one Failing, a paused one Paused, and failing wins over paused in the same set.
-    assert.equal(headingMark("Mainly"), "", "a bot whose whole set is healthy wears no mark")
-    assert.equal(headingMark("Otherly"), "Failing", "a bot with a failing routine says Failing")
-    assert.equal(headingMark("Dozily"), "Paused", "a bot with a paused routine says Paused")
-    assert.equal(headingMark("Stately"), "Failing", "and a set with both says Failing")
+    // A heading names its bot and counts its routines, and says nothing else: the status lives on
+    // the cards, where it belongs to a routine rather than to the bot. Its spoken name holds the two
+    // parts and no third word, whatever its bots' routines are doing.
+    for (const label of ["Mainly", "Otherly", "Stately", "Dozily"])
+      assert.equal(
+        (find(`section[aria-label="${label}"] h2 button`)?.getAttribute("aria-label") ?? "").split(
+          ", ",
+        ).length,
+        2,
+        `${label}'s heading is its name and its count alone`,
+      )
     assert.equal(
       find('section[aria-label="Dozily"] h2 button')?.getAttribute("aria-label"),
-      "Dozily, 2 routines, Paused",
-      "the trigger's name joins the label, the count and the mark with separators",
+      "Dozily, 2 routines",
+      "the trigger's name joins the label and the count with separators",
     )
 
     // Every heading starts open: each bot's cards stand under it.
@@ -1133,7 +1354,7 @@ test("a heading opens and closes, starts open, keeps its fold on this device and
       wordsOf(find('section[aria-label="Mainly"] h2')).startsWith("Mainly"),
       "the heading stays, naming its bot",
     )
-    assert.equal(headingCount("Mainly"), "1 routine", "and keeps its count")
+    assert.equal(headingCount("Mainly"), "1", "and keeps its count")
 
     // The fold is written to this device's own record, keyed by the bot, and nowhere else.
     assert.deepEqual(
@@ -1166,9 +1387,7 @@ test("a heading opens and closes, starts open, keeps its fold on this device and
       ["Dozily", "Mainly", "Stately"],
       "the bots the pill keeps a job of",
     )
-    assert.equal(headingCount("Dozily"), "1 routine", "the count follows the Healthy pill")
-    assert.equal(headingMark("Dozily"), "Paused", "while the mark still says Paused for the bot")
-
+    assert.equal(headingCount("Dozily"), "1", "the count follows the Healthy pill")
     // The closed heading opens again: the press is the reader's own, both ways, and the record drops
     // the bot it opened.
     await click(find('section[aria-label="Mainly"] h2 button'))
@@ -1378,10 +1597,10 @@ test("a refused bot, a plugin-less bot and an empty bot each say so in their own
     // with none really did say zero.
     assert.equal(wearsCount("Cronless"), false, "a refused bot's heading draws no count pill")
     assert.equal(wearsCount("Pluglessly"), false, "and neither does a plugin-less bot's")
-    assert.equal(headingCount("Mainly"), "1 routine", "the bot that answered counts its routine")
+    assert.equal(headingCount("Mainly"), "1", "the bot that answered counts its routine")
     assert.equal(
       headingCount("Emptily"),
-      "0 routines",
+      "0",
       "and one that answered with none counts zero",
     )
 
@@ -1465,7 +1684,7 @@ test("a refused bot, a plugin-less bot and an empty bot each say so in their own
         !says("Mainly", "Cron scheduler is not available."),
         "and says no refusal where they stand",
       )
-      assert.equal(headingCount("Mainly"), "1 routine", "the heading still counts what it holds")
+      assert.equal(headingCount("Mainly"), "1", "the heading still counts what it holds")
     } finally {
       delete HOSTS["routine-a.test"].refuses
     }
@@ -1547,7 +1766,7 @@ test("a ledger the host refuses keeps the jobs and says only the history is miss
       "the failed ledger's quiet line",
     )
     assert.ok(findText("h3", "Morning watch"), "the jobs the host answered still draw their cards")
-    assert.equal(headingCount("Mainly"), "1 routine", "and the heading still counts them")
+    assert.equal(headingCount("Mainly"), "1", "and the heading still counts them")
     assert.ok(
       !text().includes("Routines need the Gots plugin on this Hermes server."),
       "a ledger that failed is not a missing plugin",

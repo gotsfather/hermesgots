@@ -53,7 +53,27 @@ async function drive({ page, send, newChat, lastReply, until, shot }) {
   await settled(page)
   await shot("routines")
 
+  // A press on the bar opens the run's summary inside the card, and the panel's own icon is the one
+  // way to the transcript: reading a run and reading the list are two presses, not one.
   await bar.click()
+  const summary = card.locator('[data-slot="run-summary"]')
+  await summary.waitFor({ timeout: 20_000 })
+  assert.match(
+    await summary.innerText(),
+    /Succeeded/,
+    "the bar opens the run's summary where the bars are, not the run itself",
+  )
+  assert.equal(
+    new URL(page.url()).pathname,
+    "/routines",
+    "and the screen stays where the reader was",
+  )
+  // The panel opens under the bars, at the card's foot: a shot of the screen is a shot of the panel
+  // only once the card is brought to where the reader can see it.
+  await summary.scrollIntoViewIfNeeded()
+  await shot("summary")
+
+  await summary.getByLabel("Open the run").click()
   await until(
     async () => new URL(page.url()).pathname.startsWith(RUN_SCREEN),
     20_000,

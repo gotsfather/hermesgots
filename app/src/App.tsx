@@ -7,12 +7,13 @@ import { AppShell } from "@/components/app-shell"
 import { botMainPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
-import { getActiveProfile } from "@/lib/db"
+import { getActiveProfile, mainChatOf } from "@/lib/db"
 import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
 import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
 import { useShareReceiver } from "@/lib/share"
 import { syncChatsOf, useChatStore } from "@/lib/sync"
+import { tell } from "@/lib/tell"
 import { toHex } from "@/lib/theme"
 import { NewRoomScreen } from "@/components/room/new-room-screen"
 import { ChatPage } from "@/routes/chat"
@@ -116,6 +117,13 @@ function BotHome() {
 }
 
 /**
+ * What a door says when it cannot open the bot's chat (ADR 0211): one sentence for every way that
+ * happens — the host named no Main, the host could not be asked, or the bot is away — since the reader
+ * has one thing to learn from it, which is that there is no chat to open and nothing was opened.
+ */
+const NO_CHAT = "This bot's host couldn't make a chat."
+
+/**
  * A bot's entry. It is a doorway rather than a screen: it lands on the bot's **Main** chat, taking
  * that chat's address in this entry's place so that back from Main is the app rather than this
  * address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the list's
@@ -128,6 +136,13 @@ function BotHome() {
  * **Chat** list under the new UX, which has no such screen and would otherwise draw a blank — and a bot
  * the last chat-list pass could not reach is not asked at all: it is away, not Mainless, and standing
  * this door blank for the merge's own bound is worse than the list it would land.
+ *
+ * A door that finds no chat opens none (ADR 0211). The order is fixed: open the **Main** this device
+ * holds; where it holds none, ask the host once, which is the read that makes the plugin mint one; and
+ * where that answers no Main — or the host cannot be reached, or the ask itself failed — say so in one
+ * generic sentence and land the list such a bot has always landed. Nothing is ever made here: a chat of
+ * the app's own would not be the bot's chat, and a press that quietly made one would leave the reader
+ * talking in a thread their bot never sees as its own.
  *
  * The answer is still out on the first read, so nothing is drawn until it lands.
  */
@@ -151,14 +166,25 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   useEffect(() => {
     if (layout !== "chats" || main !== null || asked.current) return
     asked.current = true
-    const read = store === "unreachable" ? Promise.resolve() : syncChatsOf([profileId])
-    void read.finally(() => setSettled(true))
+    if (store === "unreachable") {
+      tell.error(NO_CHAT)
+      return
+    }
+    void (async () => {
+      await syncChatsOf([profileId])
+      // The ask is what makes the plugin mint a Main, so what it left is the whole answer: a Main it
+      // answered lands on the render below, and anything else is a chat the door does not open.
+      if (!(await mainChatOf(profileId))) tell.error(NO_CHAT)
+      setSettled(true)
+    })()
   }, [layout, main, store, profileId])
 
   if (main === undefined || !layout) return null
   if (!main) {
     if (layout === "v1") return <SideChatsPage />
-    return settled ? <Navigate to={CHATS_PATH} replace /> : null
+    // A bot the last pass found away is answered already: there is nothing to wait for, and the ask it
+    // skipped was the one that would have settled this.
+    return settled || store === "unreachable" ? <Navigate to={CHATS_PATH} replace /> : null
   }
   return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
 }
