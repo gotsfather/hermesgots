@@ -45,6 +45,7 @@ import {
   connection,
   find,
   findAll,
+  findText,
   json,
   missing,
   mount,
@@ -293,13 +294,18 @@ test("every bot's chats and rooms, once, newest first", async () => {
         "and wears the bot's own picture",
       )
 
-      // The bar names the list, and nothing on it leads to a bot: no face, no title link, and no
-      // control trailing it at all — the runs switch it used to hold is gone with the runs.
+      // The bar names the list, and nothing on it leads to a bot: no face, no title link, and the one
+      // control trailing it is the `…` that links a bot — the runs switch it used to hold is gone
+      // with the runs.
       assert.equal(wordsOf(bar("title")), "Chat", "the bar's own word")
       assert.ok(missing('[data-slot="header-title"] a'), "and not a link to a bot")
       assert.ok(missing('[data-slot="header-row"] img'), "with no bot's face beside it")
       assert.ok(missing('[data-slot="header-actions"] a'), "and no way to a bot trailing it")
-      assert.ok(missing('[data-slot="header-actions"] button'), "nor any control of its own")
+      assert.deepEqual(
+        findAll('[data-slot="header-actions"] button').map((one) => one.getAttribute("aria-label")),
+        ["Chat options"],
+        "one `…` of its own, which links a bot",
+      )
 
       // The five pills this list holds, and no Routines among them.
       assert.deepEqual(
@@ -666,9 +672,10 @@ test("a run an older plugin published is no row of the list", async () => {
   await mount(screen(), async () => {
     await until(async () => rowIds().length === 4, "every bot's chats and rooms")
     assert.ok(missing('a[href="/c/nightly"]'), "the run's record is no row")
-    assert.ok(
-      missing('[data-slot="header-actions"] button'),
-      "and nothing trails the bar to hide it",
+    assert.deepEqual(
+      findAll('[data-slot="header-actions"] button').map((one) => one.getAttribute("aria-label")),
+      ["Chat options"],
+      "and only the list's own `…` trails the bar, which hides no run",
     )
     // The search cannot find one either, since the row was never drawn to be found.
     await click(find("[data-search-toggle]"))
@@ -1059,4 +1066,21 @@ test("the merged read is one walk of the index, and keeps the order it holds", a
     ["tie-alpha", "alpha-old"],
     "one bot, exact",
   )
+})
+
+/**
+ * The bar's `…` is the app's one place to link another bot now that Settings lists none: one row,
+ * *Link a bot*, opening the sheet the setup wizard's last step draws.
+ */
+test("the Chat list's `…` links a bot", async () => {
+  await seed(device())
+  await mount(startScreen(), async () => {
+    await until(async () => rowIds().length === 4, "the chats")
+    assert.ok(missing('[role="dialog"]'), "no sheet before it is asked for")
+    await click(find('button[aria-label="Chat options"]'))
+    await until(async () => Boolean(find('[data-bar-menu-item="link"]')), "the menu's one row")
+    assert.equal(wordsOf(find('[data-bar-menu-item="link"]')), "Link a bot", "which links a bot")
+    await click(find('[data-bar-menu-item="link"]'))
+    await until(async () => Boolean(findText('[role="dialog"]', "Link a bot")), "the link sheet")
+  })
 })
