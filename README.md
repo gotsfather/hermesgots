@@ -65,7 +65,7 @@ hermes gateway restart
 
 ### 3. Connect a bot
 
-In Gots, choose **Link a bot**. It shows a code and the commands that use it; the code lasts half an hour. Run the link command on your host: it claims the code and checks in with the bot's name, address and key, so the bot reaches every device you sign in on.
+In Gots, open **Chat** and choose **Link a bot** from the list's `…` menu. It shows a code and the commands that use it; the code lasts half an hour. Run the link command on your host: it claims the code and checks in with the bot's name, address and key, so the bot reaches every device you sign in on.
 
 ```bash
 hermes gots link <code> --site https://app.hermesgots.dev

@@ -1,9 +1,9 @@
 /**
  * A bot's Main as the record keeps it now (G1): a chat like any other, with two things of its own —
- * it cannot be deleted from this device, and it is titled with its own name rather than its bot's.
+ * it cannot be deleted from this device, and its bar names the bot it belongs to.
  * Nothing makes one any more, so nothing here asks for one to be made. Its title is Hermes's, and its
- * bar opens no Edit sheet at all: the press leads to the bot's settings page, so there is no name to
- * write over it and nothing to delete (G2, G13, `chat-settings.tsx`).
+ * bar opens no Edit sheet at all: the press leads to the bot's settings page, under either layout, so
+ * there is no name to write over it, nothing to mute and nothing to delete (G2, G13, `chat-settings.tsx`).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -13,14 +13,17 @@ import { ChatPage } from "@/routes/chat"
 import { db, deleteConversation, type Conversation } from "@/lib/db"
 
 import {
+  Path,
   botProfile,
+  click,
   find,
   findText,
   json,
   mount,
+  path,
   seedSettings,
-  settle,
   until,
+  wordsOf,
 } from "./component-kit.tsx"
 
 const bot = botProfile("main-thread", { id: "bot-1", name: "Mainly" })
@@ -37,9 +40,14 @@ const MAIN: Conversation = {
   changedAt: 10,
 }
 
-async function seed() {
-  // Main's own bar — no name, no Delete — is Bot Chat v1's; the new UX draws a Main as a chat.
-  await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
+async function seed({ v1 = true }: { v1?: boolean } = {}) {
+  // Main's own bar — no name, no Delete — is the one rule: Bot Chat v1 and the Chat list's layout draw
+  // it the same way now that the Settings menu carries no bots.
+  await seedSettings({
+    developer: true,
+    activeProfileId: bot.id,
+    ...(v1 ? { botChatV1: true } : {}),
+  })
   await db.profiles.clear()
   await db.profiles.put(bot)
   await db.messages.clear()
@@ -47,7 +55,7 @@ async function seed() {
   await db.conversations.put(MAIN)
 }
 
-test("a Main is titled with its own name, not its bot's", async () => {
+test("a Main is titled with its bot's name, not its own", async () => {
   await seed()
   globalThis.fetch = async () => json({})
   await mount(
@@ -57,12 +65,35 @@ test("a Main is titled with its own name, not its bot's", async () => {
       </Routes>
     </MemoryRouter>,
     async () => {
-      await settle()
-      assert.equal(
-        find('[data-slot="header-title"]')?.textContent,
-        "Main",
-        "the name its record carries",
+      await until(
+        async () => wordsOf(find('[data-slot="header-title"]')) === "Mainly",
+        "the bot's name over Main",
       )
+    },
+  )
+})
+
+test("Main's title opens its bot's settings under the Chat list's layout too", async () => {
+  await seed({ v1: false })
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={[`/c/${MAIN.id}`]}>
+      <Path />
+      <Routes>
+        <Route path="/c/:id" element={<ChatPage slot="route" />} />
+        <Route path="/settings/bots/:botId" element={<p>the bot's settings</p>} />
+      </Routes>
+    </MemoryRouter>,
+    async () => {
+      await until(
+        async () => Boolean(find('[data-slot="header-title"] a')),
+        "the title's press onto the bot",
+      )
+      assert.equal(wordsOf(find('[data-slot="header-title"]')), "Mainly", "the bot's own name")
+      assert.ok(!find("[data-chat-settings-open]"), "and no Edit sheet's control")
+      assert.ok(!findText("button", "Mute notifications"), "nor a mute to switch on a Main")
+      await click(find('[data-slot="header-title"] a'))
+      await until(async () => path() === `/settings/bots/${bot.id}`, "the bot's settings")
     },
   )
 })

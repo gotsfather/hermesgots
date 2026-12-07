@@ -41,9 +41,11 @@ export function ChatTitlePress({ title, open }: { title: string; open: boolean }
  * **room** is its Host's: its name is the Host's own write, offered only where the Host advertises
  * `rooms_write`, and it carries an id minted once per opening of the question, so a retry after a
  * dropped answer is the same rename (ADR 0123). Its pin, its archive and its disband are its bar's
- * `…`, where every conversation's marks stand (ADR 0196, G7). A bot's **Main** keeps its mute alone:
- * its title is the Host's, its place is permanent, and nothing on any surface renames, pins, archives
- * or deletes it (ADR 0182). A project session is edited here too, on `code`: the repositories it works
+ * `…`, where every conversation's marks stand (ADR 0196, G7). A bot's **Main** opens no sheet at all:
+ * its title is the Host's, its place is permanent, and nothing on any surface renames, pins, archives,
+ * mutes or deletes it (ADR 0182) — the bot's own Mute notifications, on its settings page, is the one
+ * mute its conversation keeps.
+ * A project session is edited here too, on `code`: the repositories it works
  * in — its pin, its resolve, its discard and its delete are its bar's `…` (ADR 0196, G7), and it is
  * never archived, since discarding is its way of being put away. The bot's own mute and delete stay
  * on its settings page.
@@ -73,8 +75,8 @@ export function ChatSettings({
 }) {
   const room = Boolean(chat.room)
   // A bot's Main is the host's record with the host's title: it may not be renamed, pinned, archived or
-  // deleted from any surface (ADR 0182), so the sheet opens with none of those on it. Its mute stays — what a
-  // reader says about Main's notifications is still theirs.
+  // deleted from any surface (ADR 0182), and its screen opens no sheet (its title is the press onto the
+  // bot's settings), so none of those — nor the mute — is drawn for it here.
   const main = Boolean(chat.main)
   // A room's writes are its Host's, and a control that can only come back refused is worse than none.
   const canWrite = usePluginFeatureOn(answerer, "rooms_write")

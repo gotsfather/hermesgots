@@ -269,12 +269,13 @@ _Avoid_: thread, bot chat, "the bot's screen"
 The one permanent conversation a bot has, and what its address opens on. The bot's host keeps it as its
 own **Bot Chat**, and the plugin publishes that session as the bot's one record flagged Main, minting
 one through the bot's gateway where the host has none and following the host's again if it names
-another. It is never renamable, archivable or deletable, and under Bot Chat v1 it reads no context usage and
-its title is a press onto the bot's settings page. Every other chat of the bot's is a **Side chat**;
-the app draws "Main" over whatever title the host gave it. It is no row of **Chat**, the app's one list
-of every bot's chats and rooms (ADR 0182): a Main is reached from the strip of bots that stands over
-that list, each tile a door to the bot's own address, and under the new UX it is drawn as a chat with
-Chat standing beside it (ADR 0205).
+another. It is never renamable, archivable, deletable or muted as a chat; its bar is titled with the
+bot's name and its title is a press onto the bot's settings page under either layout (ADR 0213), and
+under Bot Chat v1 it also reads no context usage. Every other chat of the bot's is a **Side chat**;
+the app draws "Main" over whatever title the host gave it where a list needs a word for it. It is no
+row of **Chat**, the app's one list of every bot's chats and rooms (ADR 0182): a Main is reached from
+the strip of bots that stands over that list, each tile a door to the bot's own address, and under the
+new UX it is drawn as a chat with Chat standing beside it (ADR 0205).
 _Avoid_: bot chat, home chat, default chat, root conversation
 
 **Side chat**:
@@ -505,7 +506,7 @@ The mark Gots leaves on a task it has claimed.
 _Avoid_: claimed, in-progress, assigned, taken
 
 **Bar**:
-A child screen's top bar: the leading control, the head (a bot's 40px picture, only where no list stands beside the screen), the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow, and read from the left on every screen. Its line is one rule's answer (ADR 0196): the away sentence alone, else the words the thread's own row is showing, else the bot's presence — and a session's repositories, which take no live word. Its leading control is the app's menu only on a bot's **Main**, which is where the app is; every screen opened off it — a **Side chat list**, and a chat, a room, a routine's run, the routines page and a new room's picker one rung further down — leads with its way back to the list that holds its row, which is the bot's Side chat list, and a project session with "Back to Code". Main is no rung of a list, so nothing leads back from it — in the new UX's layout. The flat chat list holds Main's row as one more chat, so there Main is drawn as that chat is, with the ring, the Edit sheet its title opens and the same way back the rest of its rows keep (ADR 0162). One slot, one of the two, never both. Every icon control on it is a borderless frosted disc (ADR 0189). Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187) — a label naming a feature still being built and never a switch: no lab feature is gated by it, Canvas runs always, and GenUI's and Meetings' own switches stand in Developer Settings (ADR 0198).
+A child screen's top bar: the leading control, the head (a bot's 40px picture, only where no list stands beside the screen), the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow, and read from the left on every screen. Its line is one rule's answer (ADR 0196): the away sentence alone, else the words the thread's own row is showing, else the bot's presence — and a session's repositories, which take no live word. Its leading control is the app's menu only on a bot's **Main**, which is where the app is; every screen opened off it — a **Side chat list**, and a chat, a room, a routine's run, the routines page and a new room's picker one rung further down — leads with its way back to the list that holds its row, which is the bot's Side chat list, and a project session with "Back to Code". Main is no rung of a list, so nothing leads back from it — in the new UX's layout. The flat chat list holds Main's row as one more chat, so there Main is drawn as that chat is, with the ring, the same way back the rest of its rows keep, and its title pressing onto the bot's settings rather than an Edit sheet (ADR 0162, ADR 0213). One slot, one of the two, never both. Every icon control on it is a borderless frosted disc (ADR 0189). Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187) — a label naming a feature still being built and never a switch: no lab feature is gated by it, Canvas runs always, and GenUI's and Meetings' own switches stand in Developer Settings (ADR 0198).
 _Avoid_: topbar, navbar, toolbar, app bar, header
 
 **Foot**:
@@ -741,7 +742,8 @@ _Avoid_: app setting, local setting, device setting
 The app's one list of every bot's chats and rooms, at `/chat` and the screen the sidebar's **Chat** row
 opens: one flat band, the pins on top and the rest by when each chat last moved at all, each row
 wearing its bot's face, the routine runs among the rows behind a switch on its bar, and five pills —
-All, Unread, Archived, Chats and Rooms. Over the rows stands a strip of every enabled bot, each tile a
+All, Unread, Archived, Chats and Rooms. Its bar trails a `…` whose one row, `Link a bot`, links a host
+(ADR 0213). Over the rows stands a strip of every enabled bot, each tile a
 door into that bot's **Main** (ADR 0205), and the chats under it wear the heading **Threads**. It is the
 app's front door while it draws, so the sidebar has no Bots section then, and a bot's **Main** is no row
 of it: a Main is reached at the bot's own address, which the strip's tile opens.

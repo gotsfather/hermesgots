@@ -1,8 +1,8 @@
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useTheme } from "next-themes"
-import { Navigate, useParams, useSearchParams } from "react-router"
+import { Navigate, useParams } from "react-router"
 import {
   ActivityIcon,
   BugIcon,
@@ -25,7 +25,6 @@ import {
   MessagesSquareIcon,
   MessageSquareTextIcon,
   PaletteIcon,
-  PlusIcon,
   RotateCcwClockIcon,
   SmartphoneIcon,
   TrophyIcon,
@@ -41,21 +40,18 @@ import { AccountSettings } from "@/components/account-settings"
 import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
-import { botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
+import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
 import { chatLayout } from "@/lib/chat-layout"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import type { BotSub } from "@/lib/bot-subs"
 import { botPageOf, botPath, botTabOf, botTabPath, type BotPage, type BotTab } from "@/lib/bot-tabs"
 import { botSubject, botSubOf, botSubPath } from "@/lib/bot-subs"
-import { Banner } from "@/components/banner"
 import { CharmDebugScreen } from "@/components/charm-debug"
 import { CharmUpdateScreen } from "@/components/charm-update"
 import { NetworkLogScreen } from "@/components/network-log"
 import { Gated } from "@/components/gated"
 import { DeveloperOnly } from "@/components/developer-only"
 import { Bot } from "@/components/bot"
-import { OnlineDot } from "@/components/bot-card"
-import { LinkSheet } from "@/components/link-bots"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
@@ -119,15 +115,13 @@ import {
 } from "@/lib/push"
 import type { NtfyState, PushTransportId, PushTransportInfo } from "@/lib/push-transport"
 import type { PushCategory, PushFeature } from "@/lib/push-kinds"
-import { presence, presenceLine, type PresenceAnswer } from "@/lib/presence"
 import { AppWords } from "@/lib/refusal"
 import { tell } from "@/lib/tell"
 import { themeLabel } from "@/lib/theme"
 import { forgetLocalKey, useSyncState } from "@/lib/sync"
-import { useNow } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { spoken } from "@/lib/words"
-import { APP_VERSION, pluginOutdated } from "@/lib/version"
+import { APP_VERSION } from "@/lib/version"
 
 /** What both the notification row and the screen it opens are called: one name, two places. */
 export const NOTIFICATIONS = "Notifications"
@@ -176,22 +170,30 @@ function CharmOnly({ children }: { children: ReactNode }) {
 const MenuContext = createContext<{ active?: string; replace: boolean }>({ replace: false })
 
 /**
- * Settings: a menu whose rows each open a section, with the bots listed on it. Up to tablet width
- * the menu and a section are separate screens; wider, they sit side by side, with the first section
- * open by default.
+ * Settings: a menu whose rows each open a section. Up to tablet width the menu and a section are
+ * separate screens; wider, they sit side by side, with the first section open by default.
+ *
+ * A bot's settings are no longer a row of it: a bot is entered from its **Main** chat's header, and
+ * its page still stands at `/settings/bots/<botId>` for the reader who typed or kept that address.
  */
 export function SettingsPage() {
   const { section, botId, tab, sub, leaf } = useParams()
   const large = useLarge()
   const { up, back, root } = useNav()
   const { account } = useSyncState()
-  const profiles = useLiveQuery(listProfiles, [])
-  // The bots live on the menu itself now, so /settings/bots without a bot is the menu.
+  // A bot's page is the only screen here that needs the device's bots, so the read runs only where an
+  // address names one: the menu itself costs no profile query (ADR 0213).
+  const profiles = useLiveQuery(() => (botId ? listProfiles() : undefined), [botId])
+  const labels = useMemo(
+    () => (profiles === undefined ? undefined : botLabels(profiles)),
+    [profiles],
+  )
+  // A bare `/settings/bots` is the menu, as it was when the bots stood on it.
   const screen = section === "bots" && !botId ? undefined : section
   const separate = !large && Boolean(screen)
   const bot = botId ? profiles?.find((p) => p.id === botId) : undefined
-  // The bot's own screens are titled as the menu's row and the sidebar name it (ADR 0149).
-  const labels = useBotLabels()
+  // The bot's own screens are titled as the menu's row and the sidebar name it (ADR 0149), from the
+  // labels the bot's own read above answered.
   // One reading of the URL's third segment, so nothing downstream narrows it again with a cast.
   const botTab = botTabOf(tab)
   const page = botTab ? botPageOf(botTab) : undefined
@@ -253,7 +255,7 @@ export function SettingsPage() {
         />
       )
     }
-    return screen ? <SectionScreen section={screen} /> : <MenuScreen profiles={profiles} />
+    return screen ? <SectionScreen section={screen} /> : <MenuScreen />
   }
 
   // A bot's settings is two panes of its own: the list where the menu was, the page beside it.
@@ -295,7 +297,7 @@ export function SettingsPage() {
   return (
     <div className="flex min-h-0 flex-1">
       <MenuContext.Provider value={{ active: open, replace: true }}>
-        <MenuScreen className="w-90 flex-none border-r min-[1200px]:w-103" profiles={profiles} />
+        <MenuScreen className="w-90 flex-none border-r min-[1200px]:w-103" />
       </MenuContext.Provider>
       <Screen
         key={open}
@@ -371,24 +373,12 @@ function PaneBack({ bot, tab }: { bot: Profile; tab: BotTab }) {
   )
 }
 
-function MenuScreen({
-  className,
-  profiles,
-}: {
-  className?: string
-  profiles: Profile[] | undefined
-}) {
+function MenuScreen({ className }: { className?: string }) {
   const settings = useLiveQuery(
     async () => ({ ...DEFAULT_SETTINGS, ...(await db.settings.get("settings")) }),
     [],
   )
-  const { registryError } = useSyncState()
   const { theme } = useTheme()
-  const [params, setParams] = useSearchParams()
-  const labels = useBotLabels()
-  const linking = params.get("link") === "1"
-  const setLinking = (open: boolean) =>
-    setParams(open ? { link: "1" } : {}, { replace: true, state: { quiet: true } })
 
   return (
     <Screen
@@ -397,13 +387,6 @@ function MenuScreen({
       leading={<SidebarButton className="md:hidden" />}
     >
       <AccountRow />
-      {registryError && <Banner tone="error">Couldn't refresh bots. {registryError}</Banner>}
-      <Group>
-        {botsByLabel(profiles ?? [], labels).map((profile) => (
-          <BotRow key={profile.id} profile={profile} label={labelOf(labels, profile)} />
-        ))}
-        <LinkBotRow onLink={() => setLinking(true)} />
-      </Group>
       <Group>
         <Row to="appearance" icon={PaletteIcon} title="Appearance" subtitle={themeLabel(theme)} />
         <DictationRow />
@@ -419,49 +402,8 @@ function MenuScreen({
         {settings?.developer && <Row to="developer" icon={TerminalIcon} title="Developer" />}
       </Group>
       <VersionLabel developer={Boolean(settings?.developer)} />
-      <LinkSheet open={linking} onOpenChange={setLinking} />
     </Screen>
   )
-}
-
-/** A bot in the menu: its connectivity dot, then the bot itself. */
-function BotRow({ profile, label }: { profile: Profile; label: string }) {
-  const now = useNow()
-  // The chat-list pass's answer for this bot, when one has run: the dot is that and nothing else.
-  const { chatStores } = useSyncState()
-  const answer = chatStores[profile.id]
-  const online = presence(profile, now, answer)
-  return (
-    <Row
-      to={`bots/${profile.id}`}
-      leading={
-        <>
-          <span className="flex size-3 shrink-0 items-center justify-center">
-            <OnlineDot online={online} />
-          </span>
-          <Bot
-            id={profile.botId}
-            className={cn("size-8 shrink-0", profile.disabled && "opacity-40")}
-          />
-        </>
-      }
-      title={label}
-      subtitle={botStatus(profile, now, answer)}
-    />
-  )
-}
-
-/** A bot's row subtext: a warning first, else when this device last heard its host answer. */
-function botStatus(profile: Profile, now: number, answer?: PresenceAnswer): string | undefined {
-  // The dot's own rule, so a row never says Online beside no dot.
-  if (!profile.hostId || profile.disabled) return undefined
-  if (pluginOutdated(profile.pluginVersion)) return "Plugin out of date"
-  return presenceLine(profile, now, answer)
-}
-
-/** The row that opens the link sheet, at the end of the bots. */
-function LinkBotRow({ onLink }: { onLink: () => void }) {
-  return <ActionRow icon={PlusIcon} title="Link a bot" onClick={onLink} />
 }
 
 /**

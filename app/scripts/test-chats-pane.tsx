@@ -333,7 +333,7 @@ test(
  * A bot's list address belongs to one layout (G9, ADR 0182): `/b/<bot>/sidechats` is the **Side Chat
  * List** under Bot Chat v1, and under the new UX — which has no such screen — it lands the app's one
  * Chat list. The bot's own entry lands its **Main** under either layout, and a bot this device holds
- * no Main for lands `/chat` under the new UX, where there is a list to land rather than nothing.
+ * no Main for lands its settings instead, whichever layout draws the door (ADR 0213).
  */
 test(
   "a bot's side-chat address exists only under Bot Chat v1",
@@ -354,10 +354,13 @@ test(
         "and no Side Chat List is drawn",
       )
     })
-    // A bot with no Main at all lands the same list: there is nothing to open, and the app's own list
-    // is the screen a reader can use.
+    // A bot with no Main at all lands its settings: there is nothing to open, and that page is where
+    // the bot itself can be put right.
     await mount(app(`/b/${beta.id}`), async () => {
-      await until(async () => path() === "/chat", "the Chat list, where the bot has no Main")
+      await until(
+        async () => path() === `/settings/bots/${beta.id}`,
+        "the bot's settings, where the bot has no Main",
+      )
     })
     // Bot Chat v1: the same address is the Side Chat List, and the bot's entry its Main.
     await seedSettings({ activeProfileId: alpha.id, botChatV1: true })

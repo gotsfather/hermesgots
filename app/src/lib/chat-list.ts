@@ -40,9 +40,10 @@ import type { Conversation, Message, Profile } from "./db.ts"
 export const BOT_CHATS = 50
 
 /**
- * The word the app draws on Main: a bot's one permanent conversation is the host's Bot Chat, whose
- * title is Hermes's, so the UI says its own word over it. A record that stops being Main reads as its
- * own thread rather than a second row called Main.
+ * The word a list draws on Main: a bot's one permanent conversation is the host's Bot Chat, whose
+ * title is Hermes's, so a list says the app's own word over it. A record that stops being Main reads
+ * as its own thread rather than a second row called Main. A bar over the conversation names the bot
+ * instead, since its title presses onto the bot's settings.
  */
 export const MAIN_TITLE = "Main"
 

@@ -220,6 +220,22 @@ await flow("chat", async ({ page, until, shot }) => {
   assert.equal(await page.locator(`${LANE}`).count(), 1, "and the list still beside it")
   await shot("split-open")
 
+  // The one bot action left outside Settings stands here, in the list's own `…` (ADR 0213).
+  await page.locator(`${LANE} button[aria-label="Chat options"]`).click()
+  await until(
+    async () =>
+      (await page.getByRole("menuitem", { name: "Link a bot" }).count()) === 1,
+    20_000,
+    "the list's menu",
+  )
+  await shot("list-menu")
+  await page.keyboard.press("Escape")
+  await until(
+    async () => (await page.getByRole("menuitem", { name: "Link a bot" }).count()) === 0,
+    20_000,
+    "the menu closed",
+  )
+
   // The two screens this list starts something on are its item, not pages of their own: New chat and
   // New room keep the list in its lane and stand in the item lane beside it, with no way back to a
   // list that is already on screen — as Code's New session stands beside Code's list.
