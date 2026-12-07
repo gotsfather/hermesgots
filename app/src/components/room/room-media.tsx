@@ -15,6 +15,13 @@ import { getRoomAttachmentUrl, type HermesConfig } from "@/lib/hermes"
 import { mediaItems } from "@/lib/media-items"
 import { roomAttachmentPath, useRoomMedia } from "@/lib/room-media"
 
+/**
+ * A room's files are drawn a tenth larger than a message's is in a chat: a reply's files sit inside
+ * its bubble, and a cell at a chat's size read small in a block of its own. Every height a cell wears
+ * is the app's, over by 10%.
+ */
+const ROOM_CELL = "h-[6.6rem] md:h-[8.8rem] xl:h-[11rem]"
+
 export function RoomRowMedia({
   roomId,
   eventId,
@@ -60,6 +67,7 @@ export function RoomRowMedia({
     <MediaItems
       items={items}
       server={server}
+      size={ROOM_CELL}
       align={align}
       onDownload={download}
       onRetry={(item) => retry(item.key)}

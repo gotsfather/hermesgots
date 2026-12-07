@@ -216,7 +216,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
                 <div
                   role="status"
                   data-slot="room-working"
-                  className="flex items-center gap-2 px-2.5 text-sm text-muted-foreground"
+                  className="flex items-center justify-center gap-2 px-2.5 text-sm text-muted-foreground"
                 >
                   <Spinner className="size-4 text-info" />
                   {live.working}
@@ -323,7 +323,9 @@ const RoomRowView = memo(function RoomRowView({
 }) {
   const files = canMedia && row.attachments?.length ? row.attachments : undefined
   if (row.kind === "notice") {
-    return <SystemLine>{row.text}</SystemLine>
+    // A notice is the app talking about the room rather than a member speaking in it, so it stands
+    // across the thread, centred, as the note about the room's making does.
+    return <SystemLine className="text-center">{row.text}</SystemLine>
   }
   // A message's files are one block, drawn above its words on the row's own edge: the user's on
   // theirs, a member's under its name.
@@ -348,7 +350,9 @@ const RoomRowView = memo(function RoomRowView({
   const bot = member?.profile ? bots.get(member.profile) : undefined
   const spoken = row.name || (member ? memberLabel(member) : "")
   // A reply is a message a room shows, so its files are inside it, under the name, as a message's
-  // words are: a row is the bubble, and nothing stands outside it but the bot's picture.
+  // words are: a row is the bubble, and nothing stands outside it but the bot's picture. A reply that
+  // carries files takes the bubble's whole width — a cell is a share of the row it is given, and a
+  // bubble that fits its content would give its first cell almost none of one.
   const shown = Boolean(media) || Boolean(row.text.trim())
   return (
     // A room is several bots' words, so each reply says who speaks: its bot's picture in the row's
@@ -375,7 +379,9 @@ const RoomRowView = memo(function RoomRowView({
           // A room groups several speakers, so a reply keeps a bubble of its own — but on the app's
           // muted wash rather than the room's own background, and at the size a chat's reply is drawn,
           // so a room reads at the measure a chat does (ADR 0083's text, `REPLY_TEXT`).
-          <Bubble variant="muted" align="start">
+          // The bubble takes the column, not four fifths of it: a reply's files sit inside it now, and
+          // a cell at four fifths of the column, halved again, read smaller than the one it replaced.
+          <Bubble variant="muted" align="start" className={cn("max-w-full", media && "w-full")}>
             <BubbleContent className={cn(REPLY_TEXT, "px-4 py-2.5")}>
               {spoken && (
                 <div data-slot="room-sender" className="min-w-0 truncate text-[13px] font-semibold">

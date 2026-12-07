@@ -136,6 +136,17 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
   assert.notEqual(look.fill, look.surface, "on a wash the room's own background cannot pass for")
   assert.ok(look.radius > 0, "and still a bubble, since a room groups several speakers")
 
+  // A notice is the app talking about the room rather than a member speaking in it, so it stands
+  // across the thread, centred, as the note about a room's making does.
+  assert.equal(
+    await page
+      .locator('[data-slot="room-row"][data-kind="notice"] p')
+      .first()
+      .evaluate((one) => getComputedStyle(one).textAlign),
+    "center",
+    "a notice stands centred across the thread",
+  )
+
   await page.getByText("Hermes, Coder").first().waitFor({ timeout: 5_000 })
   assert.equal(
     await working.count(),
@@ -306,7 +317,25 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
     "the user's photo and a member's own to paint",
   )
   assert.equal(withMedia.user.images.length, 1, "a message's photo is one Gallery cell")
-  assert.match(withMedia.user.text, /Here is the plan/, "the cell is on the row that carried it")
+  // A room's files are drawn a tenth larger than a chat's, inside a bubble wide enough to give a
+  // cell a message's share of it: the app's 160px cell at this width is 176, and its half of the
+  // bubble is wider than a collapsed box ever was.
+  const cell = await page
+    .locator('[data-slot="room-row"] [aria-label="Gallery"] button')
+    .first()
+    .evaluate((one) => {
+      const at = one.getBoundingClientRect()
+      return { width: at.width, height: at.height }
+    })
+  assert.equal(
+    Math.round(cell.height),
+    176,
+    "a room's cell stands a tenth taller than a chat's at a laptop's width",
+  )
+  assert.ok(
+    cell.width > 300,
+    `a cell takes its share of the bubble, not a collapsed box (${Math.round(cell.width)}px)`,
+  )
   assert.match(
     withMedia.user.images[0].src,
     /\/rooms\/room-planning\/attachment\/att_[0-9a-f]+\?event=.*&token=/,

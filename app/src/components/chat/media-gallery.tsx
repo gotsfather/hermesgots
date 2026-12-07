@@ -235,11 +235,14 @@ function Picture({
 export function Cell({
   item,
   server,
+  size,
   onOpen,
   onRefresh,
   onPainted,
 }: {
   item: MediaItem
+  /** The box this cell takes, where a screen draws its files larger than a message's. */
+  size?: string
   /** The bot's own address, which is what a copy this device keeps of its files is keyed by. */
   server?: string
   onOpen?: () => void
@@ -272,7 +275,7 @@ export function Cell({
       // A read that failed keeps its cell and offers the tap again; where the host gave a reason (a
       // cap it refused the file over), that sentence is what the reader can act on, not silence.
       title={failed ? item.note : undefined}
-      className={cn(CELL, "relative block cursor-pointer overflow-hidden bg-muted/40")}
+      className={cn(CELL, size, "relative block cursor-pointer overflow-hidden bg-muted/40")}
     >
       {clip ? (
         <>
@@ -309,6 +312,7 @@ export function Cell({
 function MediaGallery({
   items,
   server,
+  size,
   align = "start",
   onOpen,
   onRefresh,
@@ -316,6 +320,8 @@ function MediaGallery({
   captions,
 }: {
   items: MediaItem[]
+  /** The box a cell takes, where the screen draws its files larger than a message's. */
+  size?: string
   /**
    * A caption under each cell, by the item's key, for a gallery whose pictures are named — a check
    * report's screenshots. The cells keep a message's own size either way.
@@ -351,6 +357,7 @@ function MediaGallery({
           <Cell
             item={item}
             server={server}
+            size={size}
             onOpen={() => onOpen(item)}
             onRefresh={onRefresh ? () => onRefresh(item) : undefined}
             onPainted={onPainted ? () => onPainted(item) : undefined}
@@ -425,6 +432,7 @@ function PageRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
 export function MediaItems({
   items,
   server,
+  size,
   align = "start",
   onDownload,
   onRetry,
@@ -432,6 +440,8 @@ export function MediaItems({
   captions,
 }: {
   items: MediaItem[]
+  /** The box a cell takes, where the screen draws its files larger than a message's. */
+  size?: string
   /** A caption under each cell, by the item's key, as the Gallery takes it. */
   captions?: ReadonlyMap<string, string>
   /** The bot's own address, which is what a copy this device keeps of its files is keyed by. */
@@ -495,6 +505,7 @@ export function MediaItems({
       <MediaGallery
         items={cells}
         server={server}
+        size={size}
         align={align}
         captions={captions}
         onOpen={open}
