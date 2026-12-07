@@ -38,9 +38,9 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
     })
   }, botHost)
 
-  // A room is a row of every bot's list, so it is opened from one: the bot's own screen, where its
-  // chats and the rooms it is seated in stand together (ADR 0115).
-  await page.goto(`${app}/b/${profileId}`)
+  // A room is a row of the app's one Chat list, drawn once however many bots seat it (ADR 0115,
+  // ADR 0182): the bot's own address is no screen since a bot is entered from its chat (ADR 0213).
+  await page.goto(`${app}/chat`)
   const row = page.getByRole("link", { name: /Planning/ })
   await row.waitFor({ timeout: 20_000 })
   await row.click()
@@ -317,9 +317,18 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
     "the user's photo and a member's own to paint",
   )
   assert.equal(withMedia.user.images.length, 1, "a message's photo is one Gallery cell")
-  // A room's files are drawn a tenth larger than a chat's, inside a bubble wide enough to give a
-  // cell a message's share of it: the app's 160px cell at this width is 176, and its half of the
-  // bubble is wider than a collapsed box ever was.
+  // A room's picture is a tenth over a message's own: a chat draws 24px, so this one is 26.
+  assert.equal(
+    Math.round(
+      await hermes
+        .locator('[data-slot="room-picture"] img')
+        .first()
+        .evaluate((one) => one.getBoundingClientRect().width),
+    ),
+    26,
+    "a member's picture stands a tenth over the 24px a chat would draw",
+  )
+  // Its files keep a message's own cell, and take their share of the bubble they sit in.
   const cell = await page
     .locator('[data-slot="room-row"] [aria-label="Gallery"] button')
     .first()
@@ -327,11 +336,7 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
       const at = one.getBoundingClientRect()
       return { width: at.width, height: at.height }
     })
-  assert.equal(
-    Math.round(cell.height),
-    176,
-    "a room's cell stands a tenth taller than a chat's at a laptop's width",
-  )
+  assert.equal(Math.round(cell.height), 160, "a reply's file keeps a message's cell")
   assert.ok(
     cell.width > 300,
     `a cell takes its share of the bubble, not a collapsed box (${Math.round(cell.width)}px)`,
