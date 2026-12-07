@@ -115,13 +115,17 @@ function noticeOf(event: RoomEvent): string | undefined {
  * named none, and the profile it is. One rule, because the header's roster, a reply's bubble and
  * the who-is-working line all name the same people.
  */
+export function memberLabel(member: RoomMember): string {
+  return member.displayName || member.handle || member.profile || member.memberId || ""
+}
+
 /**
  * What a room's screen draws, as blocks: a message is a block of its own, and the notices that fall
  * together are one — two things the Host said in a row read as two lines of one sentence, not as two
  * messages a thread's gap apart. A notice between two messages is a block of its own, so the rule is
  * the run and not the kind.
  */
-export type RoomBlock = { kind: "notices"; rows: RoomRow[] } | { kind: "row"; row: RoomRow }
+type RoomBlock = { kind: "notices"; rows: RoomRow[] } | { kind: "row"; row: RoomRow }
 
 /** The rows as the blocks a screen draws, in the order the fold put them. */
 export function roomBlocks(rows: readonly RoomRow[]): RoomBlock[] {
@@ -133,10 +137,6 @@ export function roomBlocks(rows: readonly RoomRow[]): RoomBlock[] {
     else blocks.push({ kind: "notices", rows: [row] })
   }
   return blocks
-}
-
-export function memberLabel(member: RoomMember): string {
-  return member.displayName || member.handle || member.profile || member.memberId || ""
 }
 
 /** The seated member a row belongs to, by its id, and nothing where the roster no longer holds it. */

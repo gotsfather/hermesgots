@@ -52,7 +52,7 @@ No flow crosses layers: every change is drawn by one screen and reads records th
    Check: `scripts/test-new-room.tsx`, red then green: the note a seated create leaves is drawn as a
    centred line. Done.
 4. **A reply's sender is named above its pictures and its picture is beside the name.** The reply becomes
-   a name line — the member's picture at 24px and the name in a semibold 13px — with the message under it,
+   a name line — the member's picture at 32px and the name in a semibold 13px — with the message under it,
    so the picture no longer trails the bubble's bottom. Goals: G3, G4. After: none. Layers: UI (a room's
    screen). Check: `scripts/e2e/rooms.mjs`, red then green: a member's row holds its picture and its name
    before its words. Done.

@@ -43,7 +43,10 @@ press from any chat's `…` already was.
 - A room's reply keeps a bubble — a room groups several speakers, so its words need a block of their
   own — drawn on the app's muted wash at the size a chat's reply is drawn. Its bot's picture stands in
   the row's own left column at a chat's 32px, level with the name that opens the bubble; the name is
-  the bubble's first line, and the reply's files and words follow it inside that bubble.
+  the bubble's first line, and the reply's files and words follow it inside that bubble. A room's
+  files are one cell size whichever side sent them (240px, 288 from `md`), rather than a chat's share
+  of the row: a reply's bubble fits what it holds, and a cell that were a share of it would have no
+  width at all — and one thread drawing two sizes of the same photo would read as two kinds of file.
 - The lines the app says about the room rather than in it stand centred across the thread, as the note
   about its making does, and the notices that fall together are one block of lines rather than items a
   message's gap apart. The who-is-working line is the exception: it is the app's status line, so it

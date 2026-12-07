@@ -22,7 +22,7 @@ const PHOTO_3 = "plan-three.png"
 const WITH_PHOTO = "Here is the plan."
 const DECK = "deck.zip"
 
-await flow("rooms", async ({ page, profileId, until, shot }) => {
+await flow("rooms", async ({ page, until, shot }) => {
   // The room's members are Hermes profiles, so this device holds a bot for each of them: the bot the
   // flow set up is the Host's own profile, and a second one stands for the other member — on the same
   // Host, since a member's picture comes from the bot seated at its profile on the room's own Host.
@@ -62,9 +62,7 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
   // status on, level with the rows it speaks for rather than across the thread.
   const edges = await page.evaluate(() => {
     const line = document.querySelector('[data-slot="room-working"]')?.getBoundingClientRect()
-    const row = document
-      .querySelector('[data-slot="room-row"]')
-      ?.getBoundingClientRect()
+    const row = document.querySelector('[data-slot="room-row"]')?.getBoundingClientRect()
     return { line: line?.left, row: row?.left }
   })
   assert.ok(
@@ -350,7 +348,7 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
   )
   // Its files keep a message's own cell, and take their share of the bubble they sit in.
   const cell = await page
-    .locator('[data-slot="room-row"] [aria-label="Gallery"] button')
+    .locator('[data-slot="room-row"][data-kind="member"] [aria-label="Gallery"] button')
     .first()
     .evaluate((one) => {
       const at = one.getBoundingClientRect()
@@ -360,7 +358,16 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
   assert.equal(
     Math.round(cell.width),
     288,
-    "a cell stands in a width of its own, so a bubble that hugs its words still holds one",
+    "a reply's cell stands in a width of its own, so a bubble that hugs its words still holds one",
+  )
+  const ownCell = await page
+    .locator('[data-slot="room-row"][data-kind="user"] [aria-label="Gallery"] button')
+    .first()
+    .evaluate((one) => Math.round(one.getBoundingClientRect().width))
+  assert.equal(
+    ownCell,
+    Math.round(cell.width),
+    "and the reader's own file is the same cell, since one thread draws one size of photo",
   )
   assert.match(
     withMedia.user.images[0].src,

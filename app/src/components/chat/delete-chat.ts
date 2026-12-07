@@ -1,7 +1,3 @@
-/**
- * What ends a chat, as the bar's `…` offers it and asks it: one press asks, and the answer stops the
- * turn, takes the row off this device and lets the screen leave (ADR 0196, G8).
- */
 import { Trash2Icon } from "lucide-react"
 
 import type { ConversationEnding } from "@/components/chat/chat-menu"

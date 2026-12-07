@@ -350,12 +350,6 @@ const listScreen = (profileId: string) => (
 const listRows = () =>
   findAll('ul a[href^="/c/"]').map((row) => (row.getAttribute("href") ?? "").slice(3))
 
-/** The sheet's Pin switch, by the row it is drawn in. */
-const pinSwitch = () => find("[data-chat-pin] [role=switch]")
-/** Whether a switch is shut, whichever way the component says so. */
-const shut = (element: Element | null) =>
-  Boolean(element && (element.hasAttribute("disabled") || element.getAttribute("data-disabled") !== null))
-
 test("a room's record merged onto a fresh device is one row, carried by one bot", async () => {
   await fresh()
   await merged()

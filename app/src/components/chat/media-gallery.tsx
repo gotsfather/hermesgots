@@ -340,8 +340,10 @@ function MediaGallery({
 }) {
   if (!items.length) return null
   const columns = items.length >= 5 ? 3 : 2
-  // A cell is a share of the row, whatever the row is, so a message's cells and a reply's are the
-  // same size and a lone cell sits on its own side instead of a whole empty column away.
+  // A cell is a share of the row by default, so a message's cells all stand the same size and a lone
+  // one sits on its own side instead of a whole empty column away. A screen whose row is sized by what
+  // it holds — a room's reply, whose bubble hugs its words — hands a width in instead, because a share
+  // of a box that shrinks to its content is no share at all.
   const width =
     given ?? (columns === 3 ? "w-[calc((100%_-_1rem)/3)]" : "w-[calc((100%_-_0.5rem)/2)]")
   return (

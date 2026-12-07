@@ -15,8 +15,8 @@ import { getRoomAttachmentUrl, type HermesConfig } from "@/lib/hermes"
 import { mediaItems } from "@/lib/media-items"
 import { roomAttachmentPath, useRoomMedia } from "@/lib/room-media"
 
-/** The width a room's file stands in, a message's cell's own at each width. */
-const ROOM_CELL = "w-60 md:w-72"
+/** The width a reply's file stands in, a message's cell's own at each width. */
+export const ROOM_CELL = "w-60 md:w-72"
 
 export function RoomRowMedia({
   roomId,
@@ -24,6 +24,7 @@ export function RoomRowMedia({
   attachments,
   config,
   align,
+  width,
 }: {
   roomId: string
   /** The message the Host committed these files to, which is what their address is signed over. */
@@ -31,6 +32,11 @@ export function RoomRowMedia({
   attachments: RoomAttachment[]
   config: HermesConfig
   align: "start" | "end"
+  /**
+   * The width a cell stands in, where the row's box is decided by what it holds rather than by a column
+   * it spans: a reply's bubble hugs its words, so its files take a width of their own.
+   */
+  width?: string
 }) {
   // The row's files, their states and the two ways one is asked again, folded by the hook the address
   // is signed through; `server` is the Host this device's copies of them are keyed by.
@@ -63,9 +69,7 @@ export function RoomRowMedia({
     <MediaItems
       items={items}
       server={server}
-      // A reply's files stand in a bubble whose width its words decide, so a cell takes a width of
-      // its own: a message's share of a row is no share of a box that hugs what it holds.
-      width={ROOM_CELL}
+      width={width}
       align={align}
       onDownload={download}
       onRetry={(item) => retry(item.key)}

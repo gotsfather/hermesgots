@@ -12,7 +12,7 @@ import { Markdown } from "@/components/chat/markdown"
 import { SystemLine } from "@/components/chat/system-line"
 import { UserBubble } from "@/components/chat/user-bubble"
 import { RoomWaiting } from "@/components/room/room-waiting"
-import { RoomRowMedia } from "@/components/room/room-media"
+import { ROOM_CELL, RoomRowMedia } from "@/components/room/room-media"
 import { Banner } from "@/components/banner"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import {
@@ -237,7 +237,10 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
                 <div
                   role="status"
                   data-slot="room-working"
-                  className="flex items-center gap-2 px-1 text-sm text-muted-foreground"
+                  className={cn(
+                    REPLY_EDGE,
+                    "flex items-center gap-2 text-sm text-muted-foreground",
+                  )}
                 >
                   <Spinner className="size-4 text-info" />
                   {live.working}
@@ -352,6 +355,10 @@ const RoomRowView = memo(function RoomRowView({
       attachments={files}
       config={connection}
       align={row.kind === "user" ? "end" : "start"}
+      // A room's files are one size whichever side sent them: a reply's bubble fits what it holds, so a
+      // cell inside it can be no share of a row, and a reader's own message drawn at a share would put
+      // two sizes of the same photo in one thread.
+      width={ROOM_CELL}
     />
   )
   if (row.kind === "user") {
@@ -366,9 +373,10 @@ const RoomRowView = memo(function RoomRowView({
   const bot = member?.profile ? bots.get(member.profile) : undefined
   const spoken = row.name || (member ? memberLabel(member) : "")
   // A reply is a message a room shows, so its files are inside it, under the name, as a message's
-  // words are: a row is the bubble, and nothing stands outside it but the bot's picture. A reply that
-  // carries files takes the bubble's whole width — a cell is a share of the row it is given, and a
-  // bubble that fits its content would give its first cell almost none of one.
+  // words are: a row is the bubble, and nothing stands outside it but the bot's picture. The bubble
+  // fits what it holds rather than taking the column, so a photo sits in the box it needs and no grey
+  // stands beside it; a cell carries a width of its own (`ROOM_CELL`) because a share of a box whose
+  // width its text decides is no width at all.
   const shown = Boolean(media) || Boolean(row.text.trim())
   return (
     // A room is several bots' words, so each reply says who speaks: its bot's picture in the row's
@@ -396,9 +404,7 @@ const RoomRowView = memo(function RoomRowView({
           // A room groups several speakers, so a reply keeps a bubble of its own — but on the app's
           // muted wash rather than the room's own background, and at the size a chat's reply is drawn,
           // so a room reads at the measure a chat does (ADR 0083's text, `REPLY_TEXT`).
-          // The bubble takes the column, not four fifths of it: a reply's files sit inside it now, and
-          // a cell at four fifths of the column, halved again, read smaller than the one it replaced.
-          <Bubble variant="muted" align="start" className={cn("max-w-full", media && "w-full")}>
+          <Bubble variant="muted" align="start" className="max-w-full">
             <BubbleContent className={cn(REPLY_TEXT, "px-4 py-2.5")}>
               {spoken && (
                 <div data-slot="room-sender" className="min-w-0 truncate text-[13px] font-semibold">
