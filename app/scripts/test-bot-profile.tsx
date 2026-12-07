@@ -123,10 +123,12 @@ test("a bot with nothing said yet says what the tab is for, and starts a thread"
   await mount(settings("/settings/bots/bot-1"), async () => {
     assert.match(text(), /No threads with A bot yet\./, "the tab's one sentence")
     assert.ok(find("[data-profile-empty=\"threads\"]"), "in its own empty state")
-    assert.ok(
-      findAll("button").some((one) => wordsOf(one) === "New thread"),
-      "and the one action the screen can make",
-    )
+    const start = findAll("button").find((one) => wordsOf(one) === "New thread")
+    assert.ok(start, "and the one action the screen can make")
+    await click(start)
+    const opened = await db.conversations.toCollection().last()
+    assert.equal(opened?.profileId, "bot-1", "a thread of this bot's, so it stands picked")
+    assert.match(path(), /^\/c\//, "and the screen it opens is that thread")
   })
 })
 
