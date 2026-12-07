@@ -347,14 +347,17 @@ const RoomRowView = memo(function RoomRowView({
   }
   const bot = member?.profile ? bots.get(member.profile) : undefined
   const spoken = row.name || (member ? memberLabel(member) : "")
+  // A reply is a message a room shows, so its files are inside it, under the name, as a message's
+  // words are: a row is the bubble, and nothing stands outside it but the bot's picture.
+  const shown = Boolean(media) || Boolean(row.text.trim())
   return (
     // A room is several bots' words, so each reply says who speaks: its bot's picture in the row's
-    // own left column, level with the top of the bubble rather than hugging its foot, then the words
-    // inside the bubble under the name. A chat — one bot throughout — needs neither. Its files keep
-    // the column's width, above the bubble.
+    // own left column — level with the name that opens the bubble, not with the bubble's foot, which
+    // is where it used to sit — then the name and what was said inside the bubble. A chat, one bot
+    // throughout, needs neither.
     <div data-slot="message" className="flex min-w-0 gap-2">
       {(bot || spoken) && (
-        <div data-slot="room-picture" className="flex shrink-0 items-start">
+        <div data-slot="room-picture" className="flex shrink-0 items-start pt-2">
           {bot ? (
             <Bot id={bot.botId} className="size-6" />
           ) : (
@@ -368,8 +371,7 @@ const RoomRowView = memo(function RoomRowView({
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        {media}
-        {row.text.trim() && (
+        {shown && (
           // A room groups several speakers, so a reply keeps a bubble of its own — but on the app's
           // muted wash rather than the room's own background, and at the size a chat's reply is drawn,
           // so a room reads at the measure a chat does (ADR 0083's text, `REPLY_TEXT`).
@@ -380,7 +382,8 @@ const RoomRowView = memo(function RoomRowView({
                   {spoken}
                 </div>
               )}
-              <Markdown tone="fill">{row.text}</Markdown>
+              {media}
+              {row.text.trim() && <Markdown tone="fill">{row.text}</Markdown>}
             </BubbleContent>
           </Bubble>
         )}

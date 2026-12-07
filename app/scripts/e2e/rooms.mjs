@@ -89,9 +89,9 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
     "two members, two pictures",
   )
 
-  // Who is speaking is said where the reply is: the bot's picture stands in the row's left column,
-  // level with the top of the bubble rather than at its foot, and the name is the bubble's first
-  // line, above the words.
+  // Who is speaking is said where the reply is: the bot's picture stands in the row's own column,
+  // level with the name that opens the bubble rather than at its foot, and the name is the bubble's
+  // first line, above the words.
   const sender = await hermes.evaluate((row) => {
     const picture = row.querySelector('[data-slot="room-picture"] img')
     const bubble = row.querySelector('[data-slot="bubble"]')
@@ -99,7 +99,8 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
     const words = bubble?.querySelector(
       "[data-slot=bubble-content] > :not([data-slot='room-sender'])",
     )
-    const top = picture?.getBoundingClientRect()
+    const at = picture?.getBoundingClientRect()
+    const line = name?.getBoundingClientRect()
     const box = bubble?.getBoundingClientRect()
     return {
       name: name?.innerText.trim() ?? "",
@@ -107,14 +108,16 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
       first: Boolean(
         name && words && name.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING,
       ),
-      level: Boolean(top && box && Math.abs(top.top - box.top) <= 4),
-      left: Boolean(top && box && top.right <= box.left),
+      level: Boolean(
+        at && line && Math.abs((at.top + at.bottom) / 2 - (line.top + line.bottom) / 2) <= 2,
+      ),
+      left: Boolean(at && box && at.right <= box.left),
     }
   })
   assert.equal(sender.name, "Hermes", "the name it speaks under")
   assert.ok(sender.inBubble && sender.first, "as the bubble's first line, above the words")
   assert.ok(sender.left, "its bot's picture in the row's own column, left of the bubble")
-  assert.ok(sender.level, "level with the bubble's top rather than hugging its foot")
+  assert.ok(sender.level, "level with the name it speaks under, not with the bubble's foot")
 
   // A reply sits on the app's muted wash, at the size a chat's reply is drawn: 15px, not the 14px a
   // bubble holds by default, and a fill the room's own background cannot pass for.
@@ -310,6 +313,16 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
     "the cell draws through an address the plugin signed for the room, the event and the file",
   )
   assert.match(withMedia.member.text, /Hermes/, "the reply carrying its own picture is a member's")
+  assert.equal(
+    await page.evaluate(() => {
+      const row = [...document.querySelectorAll('[data-slot="room-row"][data-kind="member"]')].find(
+        (one) => one.querySelector('[aria-label="Gallery"]'),
+      )
+      return Boolean(row?.querySelector('[data-slot="bubble"] [aria-label="Gallery"]'))
+    }),
+    true,
+    "a member's files are drawn inside its bubble, under the name",
+  )
   assert.match(
     withMedia.member.images[0].src,
     /\/rooms\/room-planning\/attachment\/att_[0-9a-f]+\?event=.*&token=/,
