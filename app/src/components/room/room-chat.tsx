@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useLiveQuery } from "dexie-react-hooks"
+import { UsersIcon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -11,7 +12,6 @@ import { SystemLine } from "@/components/chat/system-line"
 import { UserBubble } from "@/components/chat/user-bubble"
 import { RoomWaiting } from "@/components/room/room-waiting"
 import { RoomRowMedia } from "@/components/room/room-media"
-import { RoomFaces } from "@/components/room/room-faces"
 import { Banner } from "@/components/banner"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/ui/message"
@@ -45,7 +45,7 @@ import { COLUMN, THREAD_GUTTER } from "@/lib/layout"
 import { seatedLine } from "@/lib/room-seats"
 import { useRoom } from "@/lib/room"
 import { memberLabel, type RoomRow } from "@/lib/room-log"
-import { botsByProfile, roomFaces, roomMembersLine, roomName } from "@/lib/rooms"
+import { botsByProfile, roomMembersLine, roomName } from "@/lib/rooms"
 import { cn } from "@/lib/utils"
 
 /**
@@ -157,12 +157,6 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
     [live.members, chat],
   )
   const membersLine = seats.length ? roomMembersLine({ id, members: seats }) : ""
-  // The bar wears the mark the room's row does — its members' pictures in the disc's box — rather than
-  // one answering bot's face, since a room is nobody's bot (ADR 0126, ADR 0115).
-  const faces = useMemo(
-    () => roomFaces({ id, members: seats }, bots ?? [], chat ? seated.get(chat.profileId) : undefined),
-    [id, seats, bots, chat, seated],
-  )
   // The press the room's name answers opens the one Edit sheet: its name and its disband through the
   // Host, its pin and its archive as the reader's own marks, carried to it as a record of their own
   // (ADR 0157). The bar carries no menu of its own and no context ring either, since a room runs no
@@ -175,10 +169,19 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
         title={<ChatTitlePress title={name} open={settingsOpen} />}
         onTitlePress={() => setSettingsOpen(true)}
         line={membersLine ? { words: membersLine } : undefined}
-        // The bot's list beside this room already names the bot with its face, and where the room
-        // stands alone its bar wears its members rather than the one that answers.
+        // The bar wears the app's own room glyph, in the disc a project's bar wears its own, rather than
+        // the cluster the room's row draws: a bar is one screen's, and the line under the title names the
+        // members anyway (ADR 0215).
         head={
-          lead.besideList ? undefined : <RoomFaces shown={faces.shown} more={faces.more} />
+          lead.besideList ? undefined : (
+            <span
+              data-head="room"
+              aria-hidden
+              className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
+            >
+              <UsersIcon className="size-5" />
+            </span>
+          )
         }
         leading={lead.leading}
       />

@@ -14,14 +14,17 @@ bot that happened to answer while the line under it named the others.
 cells: two pictures for a room of two, a 2×2 for three or four, and where members are left over the
 count takes the fourth cell rather than standing outside the cluster, so a room of five draws three
 pictures and a `+2`. The mark's width is the disc's width whatever the roster, so every row in a list
-starts its words on one line. **And a room's bar wears the same mark**, in the slot a chat's bar puts its
-bot's picture in, since a room is nobody's bot (ADR 0115).
+starts its words on one line. **And a room's bar wears the app's own room glyph**, in the 40px disc a
+project's bar wears its own, rather than the cluster: a bar is one screen's, the line under its title
+names the members already, and the bar's slot is where the app says what kind of screen this is.
 
 **What follows, and is accepted.** A room of five shows one picture fewer than ADR 0126 drew, so the
 count can say `+2` where it used to say `+1`; the pictures sit edge to edge rather than overlapping,
 since two 20px pictures are exactly the box's width and the wrap is the whole of the composition. A room
 whose members this device holds one picture each for still draws a 2×2, which is taller than the old
-row of faces — it is the disc's height, and the row's mark column was always 40px tall.
+row of faces — it is the disc's height, and the row's mark column was always 40px tall. A room's bar and
+its row therefore wear different marks, which is the one place a room is drawn two ways: the row says who
+is in it, the bar says what it is, as a project's does.
 
 ## Considered and rejected
 

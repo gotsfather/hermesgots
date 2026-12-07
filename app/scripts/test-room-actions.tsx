@@ -164,25 +164,19 @@ async function openSheet() {
   await until(async () => Boolean(sheet()), "the room's sheet")
 }
 
-test("the room's bar wears its members' pictures where a bot's face would stand", async () => {
+test("the room's bar wears the app's room glyph, not a bot's face or the cluster", async () => {
   await fresh(OPEN)
   await mount(screen(), async () => {
     await until(
-      async () => Boolean(find('[data-slot="header-head"] [data-room-faces]')),
+      async () => Boolean(find('[data-slot="header-head"] [data-head="room"]')),
       "the bar's mark",
     )
-    // The roster seats two, and this device holds a bot for one of them: the other is counted, never
-    // dropped, so the bar says the same thing the room's row does (ADR 0126).
-    assert.equal(
-      findAll('[data-slot="header-head"] [data-room-faces] img').length,
-      1,
-      "the seat this device holds a bot for",
+    assert.ok(find('[data-slot="header-head"] [data-head="room"] svg'), "the app's own room glyph")
+    assert.ok(
+      missing('[data-slot="header-head"] [data-room-faces]'),
+      "and not the cluster the room's row draws",
     )
-    assert.equal(
-      find('[data-slot="header-head"] [data-room-faces-more]')?.textContent,
-      "+1",
-      "and the one it does not, counted",
-    )
+    assert.ok(missing('[data-slot="header-head"] img'), "nor any bot's picture in its place")
   })
 })
 
