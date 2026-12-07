@@ -86,7 +86,7 @@ test("a linked bot's Delete bot asks first, then unlinks its host and lands on t
     { id: "bot-1", name: "A bot", hostId: "host-1" },
     { id: "bot-2", name: "Second bot", hostId: "host-1" },
   ])
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     const control = removeBot()
     assert.ok(control, "the page's foot carries a button reading Delete bot")
     assert.ok(
@@ -142,7 +142,7 @@ test("an unlinked bot's Delete bot asks with the copy that says its chats go too
     { id: "bot-1", name: "A bot" },
     { id: "bot-2", name: "Second bot" },
   ])
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     const control = removeBot()
     assert.ok(control, "the page's foot carries a button reading Delete bot")
     assert.equal(
@@ -176,7 +176,7 @@ test("the bot's page ends on Delete bot, and its header carries no control at al
     { id: "bot-1", name: "A bot", hostId: "host-1" },
     { id: "bot-2", name: "Second bot", hostId: "host-2" },
   ])
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     assert.deepEqual(
       findAll("h1").map((heading) => heading.textContent),
       ["A bot"],
@@ -209,7 +209,7 @@ test("the bot's page ends on Delete bot, and its header carries no control at al
 
 test("an unlinked bot this device would be left without has the button, and it is off", async () => {
   await seed("delete-alone", [{ id: "bot-1", name: "A bot" }])
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     const control = removeBot()
     assert.ok(control, "the page still ends on Delete bot")
     assert.ok(

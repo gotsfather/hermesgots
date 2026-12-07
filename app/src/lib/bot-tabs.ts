@@ -164,3 +164,26 @@ export const ADVANCED_SEGMENT = "advanced"
 export function botAdvancedPath(botId: string): string {
   return `${botPath(botId)}/${ADVANCED_SEGMENT}`
 }
+
+/**
+ * The five tabs a bot's profile holds, in the order its bar draws them. The first is the bot's
+ * threads, and it is the address the profile is at, so a reader who opens a bot lands on what it is
+ * saying rather than on a list of its own attributes.
+ */
+export const PROFILE_TABS = ["threads", "approvals", "browser", "upcoming", "profile"] as const
+
+export type ProfileTab = (typeof PROFILE_TABS)[number]
+
+/** The tab a URL's third segment names, or nothing where it names no tab. */
+export function profileTabOf(segment: string | undefined): ProfileTab | undefined {
+  if (!segment) return undefined
+  return PROFILE_TABS.find((tab) => tab === segment)
+}
+
+/**
+ * A tab's address. The first tab is the profile's own address rather than a segment of its own, so a
+ * bot opens on its threads and its bar says so by the address, not by a word the bar invents.
+ */
+export function botProfileTabPath(botId: string, tab: ProfileTab): string {
+  return tab === "threads" ? botPath(botId) : `${botPath(botId)}/${tab}`
+}
