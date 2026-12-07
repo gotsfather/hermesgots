@@ -31,7 +31,7 @@ import { Banner } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
-import { PickList, PickSurface } from "@/components/settings-chrome"
+import { PickSurface } from "@/components/pick-surface"
 import { BotCard, BotEditScreen, DeleteBot } from "@/components/bot-settings"
 import { FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
@@ -267,20 +267,33 @@ export function BotProfile({
           onOpenChange={(open) => !open && setPicking(false)}
           title="Image"
         >
-          <PickList
-            label="Image"
-            searchable={false}
-            selected={botIdOf(profile.botId)}
-            options={BOTS.map((bot) => ({
-              id: bot.id,
-              label: bot.name,
-              leading: <Bot id={bot.id} className="size-8 shrink-0" />,
-            }))}
-            onPick={(id) => {
-              void updateProfile(profile.id, { botId: id })
-              setPicking(false)
-            }}
-          />
+          {/* The pictures as pictures: two to a row on a phone, more where the sheet becomes the
+              wider card, since picking a face is done by looking rather than by reading. */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {BOTS.map((bot) => {
+              const chosen = bot.id === botIdOf(profile.botId)
+              return (
+                <button
+                  key={bot.id}
+                  type="button"
+                  data-bot-image={bot.id}
+                  aria-pressed={chosen}
+                  className={cn(
+                    "flex flex-col items-center gap-2 rounded-2xl px-2 py-3 outline-none",
+                    "focus-visible:ring-2 focus-visible:ring-ring",
+                    chosen ? "bg-muted ring-1 ring-foreground/10" : "hover:bg-muted/60",
+                  )}
+                  onClick={() => {
+                    void updateProfile(profile.id, { botId: bot.id })
+                    setPicking(false)
+                  }}
+                >
+                  <Bot id={bot.id} className="size-16" />
+                  <span className="text-sm">{bot.name}</span>
+                </button>
+              )
+            })}
+          </div>
         </PickSurface>
         <ConfirmDestructive
           open={asking !== null}

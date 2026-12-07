@@ -268,7 +268,10 @@ const modelOption = (name: string) =>
 async function openPick(id: string) {
   await click(row(id))
   await until(
-    async () => Boolean(find("[data-pick-list]")) || Boolean(find("[role=radiogroup]")),
+    async () =>
+      Boolean(find("[data-pick-list]")) ||
+      Boolean(find("[data-bot-image]")) ||
+      Boolean(find("[role=radiogroup]")),
     "the pick's sheet",
   )
 }
@@ -476,17 +479,20 @@ test("the Server key's edit masks the key, and Save waits for a change", async (
   })
 })
 
-test("the Image row opens the bot characters as a sheet, and a pick is written", async () => {
+test("the Image row opens the bot characters as pictures, and a pick is written", async () => {
   await seed("general-image-pick")
   await mount(general(), async () => {
     await openPick("image")
-    assert.ok(sheet("Image"), "the sheet's radio list is named for the setting it fills")
-    assert.ok(choices("Image").length > 1, "with one row per character")
-    assert.ok(choice("Image", "Bubble"), "each by the name it is called")
+    const pictures = () => findAll("[data-bot-image]")
+    await until(async () => pictures().length > 1, "the characters, drawn as pictures")
+    assert.ok(
+      pictures().find((one) => wordsOf(one) === "Bubble"),
+      "each by the name it is called",
+    )
 
-    await click(choice("Image", "Bubble"))
+    await click(pictures().find((one) => wordsOf(one) === "Bubble") ?? null)
     assert.equal((await db.profiles.get("bot-1"))?.botId, "bubble", "the pick lands on the bot")
-    await until(async () => !sheet("Image"), "the sheet to close behind the pick")
+    await until(async () => pictures().length === 0, "the picker to close behind the pick")
     assert.equal(accent("image"), "Bubble", "and the row shows the character it now wears")
   })
 })

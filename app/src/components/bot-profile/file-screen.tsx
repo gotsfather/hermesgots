@@ -143,9 +143,12 @@ export function ProfileFileScreen({
             id={`profile-file-${file}`}
             data-profile-file={file}
             aria-label={title}
+            // The page it stands on, with nothing drawn around it: the words are the only thing
+            // that changes when the reader presses the pencil, from the markdown read to the
+            // markdown written.
             className={cn(
-              "min-h-96 flex-1 resize-none rounded-2xl bg-muted p-4 font-code text-sm",
-              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+              "min-h-96 w-full flex-1 resize-none bg-transparent p-0 text-sm leading-6",
+              "focus-visible:outline-none",
             )}
             spellCheck={false}
             value={draft}

@@ -6,6 +6,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { BOTS } from "@/components/bots"
 import { db } from "@/lib/db"
 import { SettingsPage } from "@/routes/settings"
 import {
@@ -272,8 +273,22 @@ test("the bot's face is where its picture is changed", async () => {
     assert.ok(face, "the face is a control of its own")
     assert.equal(face!.getAttribute("aria-label"), "Change image")
     await click(face)
-    await until(async () => Boolean(find("[data-pick-list=\"Image\"]")), "the characters")
-    assert.ok(findAll("[data-pick-list=\"Image\"] li > button").length > 1, "one a character")
+    await until(async () => Boolean(find("[data-bot-image]")), "the pictures")
+    assert.equal(
+      findAll("[data-bot-image]").length,
+      BOTS.length,
+      "every character, drawn as the picture it is",
+    )
+    assert.equal(
+      find('[data-bot-image="crumb"]')?.getAttribute("aria-pressed"),
+      "true",
+      "with the one in use marked",
+    )
+    await click(find('[data-bot-image="pixel"]'))
+    await until(async () => {
+      const one = await db.profiles.get("bot-1")
+      return one?.botId === "pixel"
+    }, "the pick, written to the bot")
   })
 })
 
