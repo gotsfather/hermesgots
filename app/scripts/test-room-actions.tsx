@@ -192,6 +192,22 @@ async function openSheet() {
   await until(async () => Boolean(sheet()), "the room's sheet")
 }
 
+test("the room's bar wears the app's room glyph, not a bot's face or the cluster", async () => {
+  await fresh(OPEN)
+  await mount(screen(), async () => {
+    await until(
+      async () => Boolean(find('[data-slot="header-head"] [data-head="room"]')),
+      "the bar's mark",
+    )
+    assert.ok(find('[data-slot="header-head"] [data-head="room"] svg'), "the app's own room glyph")
+    assert.ok(
+      missing('[data-slot="header-head"] [data-room-faces]'),
+      "and not the cluster the room's row draws",
+    )
+    assert.ok(missing('[data-slot="header-head"] img'), "nor any bot's picture in its place")
+  })
+})
+
 test("the room's bar trails the `…`, and its sheet keeps the room's name alone", async () => {
   await fresh(OPEN)
   await mount(screen(), async () => {

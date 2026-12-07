@@ -7,7 +7,9 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  ROOM_NAME,
   botsByProfile,
+  roomName,
   roomRowOf,
   roomAnswerer,
   roomAnswerers,
@@ -128,4 +130,26 @@ test("a room's row says the last message a member sent, and never the reader's o
 test("a room with nothing said and no members line says so on its row", () => {
   const row = roomRowOf({ id: "r", title: "A room", updatedAt: 1 }, { shown: [], more: 0 })
   assert.equal(row.line, "Nothing said in this room yet")
+})
+
+test("a room is called Chat room until its Host names it", () => {
+  assert.equal(roomName(undefined), ROOM_NAME, "a room with no row yet")
+  assert.equal(roomName({ title: "" }), ROOM_NAME, "a row that holds no name")
+  assert.equal(roomName({ title: "  " }, "  "), ROOM_NAME, "a name that is only space")
+  assert.equal(roomName({ title: "Planning" }), "Planning", "a name the Host holds of its own")
+  assert.equal(
+    roomName({ title: "" }, "Planning"),
+    "Planning",
+    "and the Host's read where the row has yet to land it",
+  )
+  assert.equal(
+    roomName({ title: "Planning" }, "Renamed"),
+    "Planning",
+    "the row first, since a rename the user just made is on it (ADR 0123)",
+  )
+  assert.equal(
+    roomRowOf({ id: "r", title: "", updatedAt: 1 }, { shown: [], more: 0 }).title,
+    ROOM_NAME,
+    "a row is named by the same rule the room's own bar reads",
+  )
 })

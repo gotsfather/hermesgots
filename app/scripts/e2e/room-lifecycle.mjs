@@ -68,10 +68,18 @@ await flow("room-lifecycle", async ({ page, profileId, until, shot }) => {
   await page.waitForURL(/\/c\/[^/]+$/, { timeout: 20_000 })
   // The room's own screen, not the bot's Main the app was on: its transcript's viewport is the mark.
   await page.getByLabel("Room messages").waitFor({ timeout: 20_000 })
+  // One name, and the seats under it: a room is made under Chat room, and the roster is the line the
+  // bar says below it rather than the name it wears (ADR 0215).
+  const bar = page.locator('[data-slot="header-title"]').first()
+  assert.equal(
+    (await bar.innerText()).trim(),
+    "Chat room",
+    "the new room opens on the one name every room is made under",
+  )
   assert.match(
-    await page.locator("body").innerText(),
+    await page.locator('[data-slot="header-line"]').first().innerText(),
     /Coder, Test bot/,
-    "the new room opens on the name its seats give it",
+    "with the seats the create seated named under it",
   )
   await page.getByRole("button", { name: "Room options" }).waitFor({ timeout: 10_000 })
 

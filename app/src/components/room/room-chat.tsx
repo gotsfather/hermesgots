@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useLiveQuery } from "dexie-react-hooks"
-import { Trash2Icon } from "lucide-react"
+import { Trash2Icon, UsersIcon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -46,7 +46,7 @@ import { seatedLine } from "@/lib/room-seats"
 import { useRoom } from "@/lib/room"
 import { disbandRoomNow } from "@/lib/room-writes"
 import { memberLabel, roomBlocks, type RoomRow } from "@/lib/room-log"
-import { botsByProfile, roomMembersLine } from "@/lib/rooms"
+import { botsByProfile, roomMembersLine, roomName } from "@/lib/rooms"
 import { cn } from "@/lib/utils"
 
 /**
@@ -150,8 +150,14 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   )
   // The row is the Host's own record — a write's answer or the projection — so it is read first: a
   // rename the user just made is on the row before the room's next read names it (ADR 0123).
-  const name = chat?.title || live.name || "Room"
-  const membersLine = chat?.room ? roomMembersLine({ ...chat.room, members: live.members }) : ""
+  const name = roomName(chat, live.name)
+  // The roster the bar draws: the Host's read where it has one, and the record's seats until it does,
+  // so a room opened cold never shows a bar with no one in it.
+  const seats = useMemo(
+    () => (live.members.length ? live.members : (chat?.room?.members ?? [])),
+    [live.members, chat],
+  )
+  const membersLine = seats.length ? roomMembersLine({ id, members: seats }) : ""
   // The press the room's name answers opens the one Edit sheet — its name through the Host — and the
   // bar trails the `…` every conversation's does: its pin and its archive as the reader's own marks,
   // carried to them as a record of their own (ADR 0157), then the disband, which is the Host's write
@@ -173,10 +179,19 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
         title={<ChatTitlePress title={name} open={settingsOpen} />}
         onTitlePress={() => setSettingsOpen(true)}
         line={membersLine ? { words: membersLine } : undefined}
-        // The bot's list beside this room already names the bot with its face; with no answerer
-        // read yet, the picture stays the app's default face, as `Bot`'s own fallback had it.
+        // The bar wears the app's own room glyph, in the disc a project's bar wears its own, rather than
+        // the cluster the room's row draws: a bar is one screen's, and the line under the title names the
+        // members anyway (ADR 0216).
         head={
-          lead.besideList ? undefined : <Bot id={answerer?.botId} animate className="size-10" />
+          lead.besideList ? undefined : (
+            <span
+              data-head="room"
+              aria-hidden
+              className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
+            >
+              <UsersIcon className="size-5" />
+            </span>
+          )
         }
         leading={lead.leading}
         actions={actions}
