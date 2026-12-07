@@ -46,4 +46,5 @@ press from any chat's `…` already was.
   the bubble's first line, and the reply's files and words follow it inside that bubble.
 - The lines the app says about the room rather than in it stand centred across the thread, as the note
   about its making does, and the notices that fall together are one block of lines rather than items a
-  message's gap apart.
+  message's gap apart. The who-is-working line is the exception: it is the app's status line, so it
+  stands on the left edge every other screen puts its status on.

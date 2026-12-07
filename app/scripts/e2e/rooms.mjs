@@ -17,6 +17,8 @@ const FIRST = "I'll take the API and the routes."
 const SECOND = "Coder here. I'll take the screen and the tests."
 const BOUND = "The room stopped at its round limit."
 const PHOTO = "plan.png"
+const PHOTO_2 = "plan-two.png"
+const PHOTO_3 = "plan-three.png"
 const WITH_PHOTO = "Here is the plan."
 const DECK = "deck.zip"
 
@@ -56,6 +58,19 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
   const working = page.locator('[data-slot="room-working"]')
   await working.waitFor({ timeout: 15_000 })
   assert.match(await working.innerText(), /is working…/, "the working line names the member")
+  // The line is the app's, not the room's: it stands on the same edge every other screen puts its
+  // status on, level with the rows it speaks for rather than across the thread.
+  const edges = await page.evaluate(() => {
+    const line = document.querySelector('[data-slot="room-working"]')?.getBoundingClientRect()
+    const row = document
+      .querySelector('[data-slot="room-row"]')
+      ?.getBoundingClientRect()
+    return { line: line?.left, row: row?.left }
+  })
+  assert.ok(
+    edges.line !== undefined && edges.row !== undefined && Math.abs(edges.line - edges.row) <= 2,
+    `the working line stands on the room's edge (${JSON.stringify(edges)})`,
+  )
 
   // The first member answers, the second passes (which draws nothing), and the second round's reply
   // lands after it; the third round is the Host's bound.
@@ -432,6 +447,63 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
       `a drawn photo is never downloaded twice: the ${index ? "member's" : "user's"} was asked for zero times`,
     )
   await shot("media-reloaded")
+
+  // Two pictures in one message: the reply carries a pair of its own, so a bubble that hugs its words
+  // still draws them side by side, each in a cell of its own width.
+  for (const name of [PHOTO_2, PHOTO_3]) {
+    assert.equal(
+      await pick(page, "Photos", {
+        name,
+        mimeType: "image/png",
+        buffer: Buffer.from(await png(page), "base64"),
+      }),
+      true,
+      `a picture of the pair is taken (${name})`,
+    )
+    await page.getByRole("button", { name: `Remove ${name}` }).waitFor({ timeout: 10_000 })
+  }
+  await composer.fill("Two pictures this time.")
+  await page.getByRole("button", { name: "Send", exact: true }).click()
+  const pair = await until(
+    async () => {
+      const rows = await drawnCells()
+      return rows.find((one) => one.kind === "member" && one.images.length === 2) ?? null
+    },
+    30_000,
+    "a member's reply carrying the pair",
+  )
+  assert.ok(
+    pair.images.every((one) => one.painted),
+    "both of the reply's pictures painted",
+  )
+  const cells = await page.evaluate(() => {
+    const row = [...document.querySelectorAll('[data-slot="room-row"][data-kind="member"]')].find(
+      (one) => one.querySelectorAll('[aria-label="Gallery"] button').length === 2,
+    )
+    const bubble = row?.querySelector('[data-slot="bubble"]')?.getBoundingClientRect()
+    const boxes = [...(row?.querySelectorAll('[aria-label="Gallery"] button') ?? [])].map((one) => {
+      const at = one.getBoundingClientRect()
+      return { left: at.left, top: at.top, right: at.right, width: at.width, height: at.height }
+    })
+    return {
+      bubble: bubble && { left: bubble.left, right: bubble.right, width: bubble.width },
+      boxes,
+    }
+  })
+  assert.equal(cells.boxes.length, 2, "the reply draws both of its pictures")
+  assert.equal(
+    Math.round(cells.boxes[0].top),
+    Math.round(cells.boxes[1].top),
+    "the pair stands side by side rather than one under the other",
+  )
+  assert.ok(cells.boxes[1].left > cells.boxes[0].right, "the second cell stands right of the first")
+  assert.ok(
+    cells.bubble &&
+      cells.boxes[0].left >= cells.bubble.left &&
+      cells.boxes[1].right <= cells.bubble.right + 0.5,
+    `both of the pair stand inside the reply's bubble (${JSON.stringify(cells)})`,
+  )
+  await shot("media-two")
 
   // A file the test host won't take: the app's intake is 9 MB, so a 3 MB file reaches it — and the
   // test host's own 2 MB limit is deliberately below that, which is how this leg reaches a Host

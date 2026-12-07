@@ -232,10 +232,12 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
                 ),
               )}
               {live.working && (
+                // The who-is-working line is the app's, not the room's: it stands on the same edge
+                // every other screen puts its status line on, left, not across the thread.
                 <div
                   role="status"
                   data-slot="room-working"
-                  className="flex items-center justify-center gap-2 px-2.5 text-sm text-muted-foreground"
+                  className="flex items-center gap-2 px-1 text-sm text-muted-foreground"
                 >
                   <Spinner className="size-4 text-info" />
                   {live.working}
