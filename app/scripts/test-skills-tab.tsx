@@ -5,10 +5,10 @@ import { useState } from "react"
 import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-router"
 import { toast } from "sonner"
 
-import { BotSettingsPage } from "@/components/bot-settings"
+import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
 import { Screen } from "@/components/settings-chrome"
 import { botSubOf } from "@/lib/bot-subs"
-import { botPageOf, botTabOf, type BotTab } from "@/lib/bot-tabs"
+import { ADVANCED_SEGMENT, botPageOf, botTabOf, type BotTab } from "@/lib/bot-tabs"
 import { connectionKey } from "@/lib/connection"
 import { db, type Profile } from "@/lib/db"
 import { usePluginFeature } from "@/lib/features"
@@ -161,6 +161,13 @@ function LiveEditor() {
   const { tab, sub } = useParams()
   const profile = useLiveQuery(() => db.profiles.get("bot-1"), [])
   if (!profile) return null
+  // The pages' list is no page of the host's: the route draws it under a segment of its own.
+  if (tab === ADVANCED_SEGMENT)
+    return (
+      <Screen title="Advanced">
+        <BotSettingsList profile={profile} />
+      </Screen>
+    )
   const page = botTabOf(tab) ?? "bot"
   return (
     // The chrome a bot's page is drawn in: the page's one refusal is the Screen's to hold.
@@ -228,10 +235,9 @@ test("the editor's Skills tab is the tab's own address", async () => {
   })
 })
 
-test("the Skills tab opens from the editor, and the address follows it", async () => {
+test("the Skills tab opens from the pages' list, and the address follows it", async () => {
   await seed("skills-nav", ["skills"])
-  await mount(editor("/settings/bots/bot-1"), async () => {
-    assert.equal(here(), "/settings/bots/bot-1", "the bot's own page, at its own address")
+  await mount(editor("/settings/bots/bot-1/advanced"), async () => {
     assert.ok(tabNamed("Skills"), "with the Skills row on it")
     await click(tabNamed("Skills"))
     assert.equal(here(), "/settings/bots/bot-1/skills", "and the address follows the row")
@@ -330,8 +336,8 @@ test("a host that can't list skills has no Skills tab, and its address lands on 
     assert.ok(missing("[data-skills-tab]"), "and nothing of the tab is drawn")
     assert.equal(here(), "/settings/bots/bot-1", "the address is the bot's own")
     assert.ok(
-      find("[data-bot-settings-list]"),
-      "and the pages are listed, which is where a page the host hasn't got leaves the reader",
+      find("[data-bot-card]"),
+      "and the bot's own page is drawn, which is where a page the host hasn't got leaves the reader",
     )
   })
 })

@@ -17,8 +17,6 @@ import {
 import { Link, useNavigate } from "react-router"
 
 import { Banner, Retry } from "@/components/banner"
-import { Bot } from "@/components/bot"
-import { BOTS, botIdOf } from "@/components/bots"
 import { botsByLabel, labelOf } from "@/lib/bot-name"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { CodingTab } from "@/components/bot-coding-tab"
@@ -96,7 +94,6 @@ import { LLM_PROVIDERS } from "@/lib/llm-providers"
 import { MCP_FEATURES } from "@/lib/mcps"
 import { effective, explicitly, rowOn } from "@/lib/settings-values"
 import { botModel, fullModel, setDefaultModel, useModelInfo } from "@/lib/model-info"
-import { setBotMuted } from "@/lib/push"
 import { seedsFromCache, useReadAttempt } from "@/lib/read-attempt"
 import { presenceLine } from "@/lib/presence"
 import { removeHost, setBotEnabled } from "@/lib/registry"
@@ -153,7 +150,7 @@ function gated(page: BotTab): boolean {
 const GENERAL_ANSWERS = { fallbacks: "fallbacks" } as const
 
 /** The registry's Enabled flag, with when this device's last pass heard the bot's host answer. */
-function EnabledSetting({ profile }: { profile: Profile }) {
+export function EnabledSetting({ profile }: { profile: Profile }) {
   const now = useNow()
   const [saving, setSaving] = useState(false)
   const refusal = useScreenRefusal()
@@ -183,18 +180,6 @@ function EnabledSetting({ profile }: { profile: Profile }) {
 }
 
 /** Mutes every push from the bot, on every device. */
-function MutedSetting({ profile }: { profile: Profile }) {
-  return (
-    <SwitchRow
-      id="muted"
-      title="Mute notifications"
-      subtitle="Every push from this bot, on every device"
-      checked={Boolean(profile.muted)}
-      onCheckedChange={(checked) => void setBotMuted(profile.id, checked)}
-    />
-  )
-}
-
 /**
  * The confirmation a bot's deletion asks for, in the words its kind settled: a linked bot's host is
  * unlinked, and an unlinked bot's chats go with it — the profile on the Hermes server staying either
@@ -324,7 +309,13 @@ export function DeleteBot({
   const canDelete = (held ?? 0) > 1
   return (
     <>
-      <DestructiveButton onClick={() => setConfirming(true)} disabled={!linked && !canDelete}>
+      {/* Full width and centred, as the app's other last-resort removals are: the foot of a page is
+          the page's own width, not a button's. */}
+      <DestructiveButton
+        className="w-full"
+        onClick={() => setConfirming(true)}
+        disabled={!linked && !canDelete}
+      >
         Delete bot
       </DestructiveButton>
       <DeleteBotDialog
@@ -352,14 +343,26 @@ type PageBody = {
 }
 
 /**
+ * The bot's own page: what it runs and how it connects, listed under `Advanced` since its profile
+ * keeps only what a reader changes there — its face, its brain and its deletion.
+ */
+export function BotOwnPage({ profile }: { profile: Profile }) {
+  const navigate = useNavigate()
+  return (
+    <BotCard
+      profile={profile}
+      onOpen={(id) => void navigate(botSubPath(profile.id, "bot", id))}
+    />
+  )
+}
+
+/**
  * The bot's own page: its edits drawn as the screen the route pushed, or as the card over the page
  * where there is a pane beside it.
  */
 function botPage({ profile, sub, close, large }: PageBody) {
-  // The page asked for is withheld, or its host hasn't answered: what is left to draw is the bot's
-  // own page. Where a pane sits beside this one, that page is already in it — drawing it again
-  // would put two cards, two Delete bot buttons and two feature reads on one screen.
-  if (!sub) return large ? null : <BotSettingsList profile={profile} />
+  // The page's own rows: what the bot runs and how it connects, each a screen of its own.
+  if (!sub) return <BotOwnPage profile={profile} />
   if (!large) return <BotEditScreen profile={profile} sub={sub} close={close} />
   // From 1024px the bot's page is the pane beside this one, so the pane holds its edit alone.
   return (
@@ -449,9 +452,7 @@ export function BotSettingsPage({
   // A sub of the bot's own page closes back onto that page's address, not onto a segment of its own.
   const close = useCallback(
     () =>
-      navigate(shown === "bot" ? botPath(profile.id) : botTabPath(profile.id, shown), {
-        replace: true,
-      }),
+      navigate(botTabPath(profile.id, shown), { replace: true }),
     [navigate, profile.id, shown],
   )
 
@@ -987,15 +988,11 @@ function FieldForm({
 export function BotCard({
   profile,
   onOpen,
-  onEditImage,
 }: {
   profile: Profile
   onOpen: (id: string) => void
-  /** Where the picture is changed: the profile's own pick, since its face is a door onto the same. */
-  onEditImage?: () => void
 }) {
   const linked = Boolean(profile.hostId)
-  const character = BOTS.find((bot) => bot.id === botIdOf(profile.botId))
   // The version the bot's host runs, off the `info` read the page already makes for its gates.
   const plugin = usePluginVersion(profile)
   const reported = plugin && (plugin.version ?? "No plugin")
@@ -1015,20 +1012,7 @@ export function BotCard({
   return (
     <div className="flex flex-col gap-4" data-bot-card>
       <Group>
-        {linked && <EnabledSetting profile={profile} />}
-        <MutedSetting profile={profile} />
         <ValueRow title="Plugin" value={reported} muted={!plugin?.version} data-setting="plugin" />
-      </Group>
-
-      <Caption>Bot Profile</Caption>
-      <Group>
-        <ValueRow
-          title="Image"
-          value={character?.name ?? ""}
-          onClick={() => onEditImage?.()}
-          trailing={<Bot id={profile.botId} className="size-10" />}
-          data-setting="image"
-        />
       </Group>
 
       {/* A linked bot's server is not the reader's to see, so the card is the unlinked bot's only: the

@@ -215,8 +215,20 @@ export function SettingsPage() {
   // The bot's profile: its own address is its first tab, so a bot with no third segment opens on its
   // threads rather than on a list of its attributes.
   // A bot's own page is its profile, so the page's own sub-screens — its files, and how it connects —
-  // are the profile's, drawn under its fifth tab.
-  const profileTab = tab === "bot" ? "profile" : tab ? profileTabOf(tab) : botId ? "threads" : undefined
+  // are the profile's, drawn under its fifth tab. The `bot` segment itself is `Advanced`'s page for
+  // what the bot runs and how it connects; under it, only a detail (a file) is the profile's, since
+  // a file is read as the document it is rather than as a field of a page.
+  const ownSub = tab === "bot" && sub ? botSubOf("bot", sub) : undefined
+  const profileTab =
+    tab === "bot"
+      ? ownSub?.kind === "detail"
+        ? "profile"
+        : undefined
+      : tab
+        ? profileTabOf(tab)
+        : botId
+          ? "threads"
+          : undefined
   const page = botTab ? botPageOf(botTab) : undefined
   // A page's sub-screen: the row's edit or the list it drills into, named by the fourth segment —
   // and, where that segment names a list, the item behind it by the fifth.
@@ -257,8 +269,6 @@ export function SettingsPage() {
   if (tab && (section !== "bots" || !botId)) return <Navigate to="/settings" replace />
   // A segment that named a page before the list: the page that took its place, in its entry.
   if (botId && botTab && tab !== botTab) return <Navigate to={botTabPath(botId, botTab)} replace />
-  // The bot's own page is the entry itself: a bare `/bot` is the page it already is.
-  if (botId && botTab === "bot" && !botSub) return <Navigate to={botPath(botId)} replace />
   // A fourth segment that names nothing on this page is the page itself, in its own entry.
   if (sub && botTab && !botSub) return <Navigate to={botTabPath(botId!, botTab)} replace />
   // A fifth segment on a page that lists no items addresses the page itself.

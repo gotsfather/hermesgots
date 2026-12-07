@@ -83,10 +83,10 @@ test("each tab is an address of its own, and the bar says which one stands open"
   })
 })
 
-test("the profile's `…` leads to the settings pages, which the address holds under Advanced", async () => {
+test("the profile's `…` mutes the bot and leads to the settings pages under Advanced", async () => {
   await seed("profile-advanced")
   await mount(settings("/settings/bots/bot-1"), async () => {
-    const menu = find('button[aria-label="Advanced settings"]')
+    const menu = find('button[aria-label="Bot settings"]')
     assert.ok(menu, "the bar trails a menu")
     await click(menu)
     await click(
@@ -95,6 +95,23 @@ test("the profile's `…` leads to the settings pages, which the address holds u
     )
     assert.equal(path(), "/settings/bots/bot-1/advanced", "the list's own address")
     assert.ok(find("[data-bot-settings-list]"), "the settings pages, listed")
+  })
+})
+
+test("the `…` mutes the bot, without leaving the profile", async () => {
+  await seed("profile-mute")
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await click(find('button[aria-label="Bot settings"]'))
+    const mute = () => find("[data-profile-mute]")
+    assert.equal(wordsOf(mute()), "Mute notifications", "the row says what it does")
+    await click(mute())
+    await until(async () => Boolean((await db.profiles.get("bot-1"))?.muted), "the bot, muted")
+    assert.equal(
+      wordsOf(find("[data-profile-mute]")),
+      "Unmute notifications",
+      "and the row turns to the way back",
+    )
+    assert.equal(path(), "/settings/bots/bot-1", "the profile stays where it was")
   })
 })
 
@@ -292,18 +309,27 @@ test("the bot's face is where its picture is changed", async () => {
   })
 })
 
-test("the Profile tab carries the bot's own rows under its files, and its deletion at the foot", async () => {
+test("the Profile tab carries the bot's brain under its files, and its deletion at the foot", async () => {
   await seedChats([], { bots: [botProfile("rows", { id: "bot-1", hostId: "host-1" })] })
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
-    await until(async () => Boolean(find("[data-bot-card]")), "the bot's own rows")
-    for (const label of ["Enabled", "Mute notifications", "Bot Profile", "Image", "Plugin"])
-      assert.ok(text().includes(label), `the profile still has ${label}`)
-    assert.ok(
-      missing('[data-setting="name"]'),
-      "and no Name: the bot's name is its host's, with no field to write another (ADR 0149)",
+    await until(async () => Boolean(find('[data-setting="brain-model"]')), "the brain")
+    assert.ok(text().includes("Enabled"), "the bot's own switch, on its profile")
+    assert.match(wordsOf(find('[data-setting="brain-model"]')), /^Model/, "its model")
+    assert.match(wordsOf(find('[data-setting="brain-fallback"]')), /Fallback model/)
+    assert.match(
+      wordsOf(find('[data-setting="brain-fallback"]')),
+      /Not set/,
+      "and a fallback nothing set yet says so",
     )
+    // The rows that left the profile: muting is the menu's, and the plugin and the connection are
+    // `Advanced`'s page for the bot itself.
+    for (const label of ["Mute notifications", "Bot Profile", "Plugin", "API base URL"])
+      assert.ok(!text().includes(label), `the profile no longer holds ${label}`)
+    assert.ok(missing("[data-bot-card]"), "and no card of its own rows")
+
     const remove = findAll("button").find((one) => wordsOf(one) === "Delete bot")
     assert.ok(remove, "Delete bot stands at the profile's foot")
     assert.ok(remove!.closest("[data-bot-profile]"), "inside the profile")
+    assert.match(remove!.className, /w-full/, "across the whole width, its words centred")
   })
 })

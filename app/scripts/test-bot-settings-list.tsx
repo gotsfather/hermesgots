@@ -82,7 +82,7 @@ const iconsPerRow = () =>
 const back = () => find('button[aria-label="Back"]')
 const titles = () => findAll("h1").map((heading) => heading.textContent)
 
-test("Advanced lists every setting in one card, and nothing of the bot itself", async () => {
+test("Advanced lists every setting in one card, the bot's own page last", async () => {
   await seed("list-order", ALL)
   await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     assert.deepEqual(
@@ -95,8 +95,9 @@ test("Advanced lists every setting in one card, and nothing of the bot itself", 
         "mcps",
         "skills",
         "delegation",
+        "bot",
       ],
-      "the settings in list order",
+      "the settings in list order, the bot's own page last",
     )
     assert.deepEqual(
       cards(),
@@ -109,6 +110,7 @@ test("Advanced lists every setting in one card, and nothing of the bot itself", 
           "mcps",
           "skills",
           "delegation",
+          "bot",
         ],
       ],
       "one card of every setting",
@@ -128,12 +130,13 @@ test("Advanced lists every setting in one card, and nothing of the bot itself", 
         "MCPThe servers this bot works with",
         "SkillsThe skills this bot can use",
         "DelegationSubagent model, limits and approvals",
+        "BotThe plugin it runs, and how it connects",
       ],
       "every row is its name over the line saying what it holds",
     )
     assert.deepEqual(
       iconsPerRow(),
-      [1, 1, 1, 1, 1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1],
       "one icon a row, and no chevron beside it",
     )
     assert.deepEqual(
@@ -141,7 +144,11 @@ test("Advanced lists every setting in one card, and nothing of the bot itself", 
       [],
       "no captions: there is one card, and nothing to tell it from",
     )
-    assert.ok(missing("[data-bot-card]"), "and no row of the bot itself: that is its profile's")
+    assert.deepEqual(
+      rows().slice(-1),
+      ["bot"],
+      "the bot's own page — its plugin and its connection — closes the list",
+    )
     assert.deepEqual(
       titles(),
       ["A bot"],
@@ -187,7 +194,7 @@ test("a host that hasn't answered yet keeps the address, and draws the list mean
   await seed("gate-unknown", "away")
   await mount(settings("/settings/bots/bot-1/mcps"), async () => {
     assert.equal(path(), "/settings/bots/bot-1/mcps", "the address it was asked for stands")
-    assert.ok(find("[data-bot-settings-list]"), "and the pages are listed under it")
+    assert.ok(find("[data-bot-card]"), "and the bot's own page is drawn until it answers")
   })
 })
 
@@ -252,7 +259,7 @@ test("an out-of-date plugin's banner is the profile's, and never the list's", as
   await seed("banner-outdated", ALL, { pluginVersion: "0.1.0" }, { version: "0.1.0" })
   await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     assert.doesNotMatch(text(), /out of date/, "a reader listing pages is not told to update")
-    assert.equal(rows().length, 7, "and every row stands")
+    assert.equal(rows().length, 8, "and every row stands")
   })
 })
 
@@ -305,22 +312,19 @@ test("a page still holds what its page held, each setting over its value", async
   })
 })
 
-test("the bot's own edit is drawn under its profile, at an address of its own", async () => {
+test("the bot's own edit is its page's own screen, at an address of its own", async () => {
   await seed("pages-edit", ALL)
   await mount(settings("/settings/bots/bot-1/bot/base-url"), async () => {
-    assert.ok(find("[data-bot-profile]"), "the profile is the screen")
+    await until(async () => Boolean(find("#edit-api-base-url")), "the field")
     assert.deepEqual(
       titles(),
-      ["A bot"],
-      "named for the bot, since the form is drawn inside its profile",
+      ["Edit API base URL"],
+      "named for what the screen does, since the field holds the address",
     )
-    assert.ok(find("#edit-api-base-url"), "holding the bot's address in a field")
     assert.equal(path(), "/settings/bots/bot-1/bot/base-url", "at an address of its own")
-    await click(
-      findAll("button").find((one) => wordsOf(one) === "Cancel") ?? null,
-    )
-    assert.equal(path(), "/settings/bots/bot-1/profile", "and its way out is the profile's tab")
-    assert.ok(find("[data-bot-profile]"), "which is the profile")
+    await click(findAll("button").find((one) => wordsOf(one) === "Cancel") ?? null)
+    await until(async () => path() === "/settings/bots/bot-1/bot", "the page to come back")
+    assert.ok(find("[data-bot-card]"), "the bot's own page, where the row that opened it stands")
   })
 
   // Every drill-in form says what it does, the host's own keys included.
@@ -334,9 +338,9 @@ test("the bot's own edit is drawn under its profile, at an address of its own", 
 test("the address that named the Name edit is the bot's page now", async () => {
   await seed("name-edit-gone", ALL)
   await mount(settings("/settings/bots/bot-1/bot/name"), async () => {
-    assert.equal(path(), "/settings/bots/bot-1", "the bot's own page, in place")
+    assert.equal(path(), "/settings/bots/bot-1/bot", "the bot's own page, in place")
     assert.ok(missing("#edit-name"), "with no field for a name (ADR 0149)")
-    assert.ok(find("[data-bot-profile]"), "and its profile where the card's page was")
+    assert.ok(find("[data-bot-card]"), "and the bot's own page where the card's page was")
   })
 })
 

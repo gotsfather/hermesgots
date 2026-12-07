@@ -9,6 +9,7 @@
  * drawer instead of a screen (ADR 0215).
  */
 import {
+  BellOffIcon,
   CircleAlertIcon,
   ClockIcon,
   CloudIcon,
@@ -32,7 +33,9 @@ import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
 import { PickSurface } from "@/components/pick-surface"
-import { BotCard, BotEditScreen, DeleteBot } from "@/components/bot-settings"
+import { Group } from "@/components/settings-chrome"
+import { BotEditScreen, DeleteBot, EnabledSetting } from "@/components/bot-settings"
+import { ProfileBrain } from "@/components/bot-profile/brain"
 import { FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
@@ -49,6 +52,7 @@ import { pluginOutdated } from "@/lib/version"
 import { useProfileFiles } from "@/lib/profile-files"
 import { tell } from "@/lib/tell"
 import { updateProfile } from "@/lib/db"
+import { setBotMuted } from "@/lib/push"
 import { useBotRows } from "@/lib/chat-rows"
 import { connectionKey } from "@/lib/connection"
 import { chatList } from "@/lib/chat-list"
@@ -184,7 +188,17 @@ export function BotProfile({
           ) : undefined
         }
         actions={
-          <HeaderMenu label="Advanced settings">
+          <HeaderMenu label="Bot settings">
+            <button
+              type="button"
+              data-profile-mute
+              aria-pressed={Boolean(profile.muted)}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
+              onClick={() => void setBotMuted(profile.id, !profile.muted)}
+            >
+              <BellOffIcon className="size-4" />
+              {profile.muted ? "Unmute notifications" : "Mute notifications"}
+            </button>
             <Link to={botAdvancedPath(profile.id)} className="block px-3 py-2 text-sm">
               Advanced settings
             </Link>
@@ -315,7 +329,6 @@ export function BotProfile({
             onSub={onSub}
             press={press}
             askFirst={askFirst}
-            onEditImage={() => setPicking(true)}
           />
         )}
       </div>
@@ -333,7 +346,6 @@ function TabBody({
   onSub,
   press,
   askFirst,
-  onEditImage,
 }: {
   profile: Profile
   tab: ProfileTab
@@ -341,8 +353,6 @@ function TabBody({
   onSub?: (id: string | undefined) => void
   press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
-  /** Where the bot's picture is changed, opened by its face and by the row that names it. */
-  onEditImage: () => void
 }) {
   if (tab === "threads") return <ThreadsTab profile={profile} />
   if (tab === "approvals") return <ApprovalsTab profile={profile} />
@@ -355,7 +365,6 @@ function TabBody({
         onSub={onSub}
         press={press}
         askFirst={askFirst}
-        onEditImage={onEditImage}
       />
     )
   return null
@@ -371,17 +380,14 @@ function ProfileTab({
   onSub,
   press,
   askFirst,
-  onEditImage,
 }: {
   profile: Profile
   onSub?: (id: string | undefined) => void
   press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
-  onEditImage: () => void
 }) {
   const files = useProfileFiles(profile)
   const { root } = useNav()
-  const navigate = useNavigate()
   return (
     <div data-profile-profile className="flex flex-col gap-4">
       {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
@@ -433,12 +439,15 @@ function ProfileTab({
           This bot's host can't open its files.
         </p>
       )}
+      {profile.hostId && (
+        <div className="px-4">
+          <Group>
+            <EnabledSetting profile={profile} />
+          </Group>
+        </div>
+      )}
       <div className="px-4">
-        <BotCard
-          profile={profile}
-          onOpen={(id) => void navigate(botSubPath(profile.id, "bot", id))}
-          onEditImage={onEditImage}
-        />
+        <ProfileBrain profile={profile} />
       </div>
       <div className="px-4">
         <DeleteBot profile={profile} onDeleted={() => root("/settings")} />

@@ -201,8 +201,15 @@ test("the bot's page ends on Delete bot, and its header carries no control at al
     )
     absentText("button", "Remove")
     assert.ok(missing('[data-slot="alert-dialog-trigger"]'), "and nothing there asks first")
-    for (const label of ["Enabled", "Mute notifications", "Bot Profile", "Plugin"])
+    // What the profile keeps: the switch that hides the bot, and its brain. Muting is the bar's
+    // menu, and the plugin and the connection are `Advanced`'s page for the bot itself.
+    for (const label of ["Enabled", "Model", "Fallback model"])
       assert.ok(text().includes(label), `it still has ${label}`)
+    assert.equal(
+      (control as HTMLButtonElement).className.includes("w-full"),
+      true,
+      "and the button is the profile's whole width",
+    )
   })
 })
 

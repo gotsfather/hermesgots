@@ -15,7 +15,11 @@ export type BotPage = {
 
 /** The pages in order with the copy the list draws — the list's structure as data. */
 export const BOT_PAGES = [
-  { segment: "bot", title: "Bot" },
+  {
+    segment: "bot",
+    title: "Bot",
+    subtitle: "The plugin it runs, and how it connects",
+  },
   {
     segment: "general",
     title: "General",
@@ -67,8 +71,14 @@ const OLD_TABS: Record<string, BotTab> = {
   "general-old": "bot",
 }
 
-/** The settings a bot's own page lists: every page but itself, in list order. */
-export const SETTING_PAGES: readonly BotPage[] = BOT_PAGES.filter((page) => page.segment !== "bot")
+/**
+ * The settings pages `Advanced` lists: every page, with the bot's own last — what it runs and how it
+ * connects is the least often changed of them, and the profile's own rows are the brief ones.
+ */
+export const SETTING_PAGES: readonly BotPage[] = [
+  ...BOT_PAGES.filter((page) => page.segment !== "bot"),
+  ...BOT_PAGES.filter((page) => page.segment === "bot"),
+]
 
 /** The page a URL's third segment names, old segments included, or nothing where it names none. */
 export function botTabOf(segment: string | undefined): BotTab | undefined {
