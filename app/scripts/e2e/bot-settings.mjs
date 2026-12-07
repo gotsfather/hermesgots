@@ -46,14 +46,13 @@ const seedSibling = (page) =>
     await db.profiles.add({ ...profile, id: `${profile.id}-sibling`, name: "Sibling bot" })
   })
 
-/** Opens the Settings menu and answers the row naming the flow's bot. */
-const openMenu = async (page, profileId) => {
-  await page.goto(`${app}/settings`)
-  const row = page.locator(`a[href="/settings/bots/${profileId}"]`)
-  await row.waitFor({ timeout: 15_000 })
+/**
+ * Opens the bot's settings at its own address — the page a bot's Main header presses onto, and the
+ * only way in now that the Settings menu lists no bots.
+ */
+const openBot = async (page, profileId) => {
+  await page.goto(`${app}/settings/bots/${profileId}`)
   await settled(page)
-  assert.equal(await menuRow(page).count(), 1, "the Settings menu is what /settings opens")
-  return row
 }
 
 /**
@@ -242,14 +241,8 @@ const wide = async ({ page, profileId, shot }) => {
   page.on("pageerror", (error) => errors.push(error.message))
   await seedPlugin(page, profileId)
   await seedSibling(page)
-  const botRow = await openMenu(page, profileId)
-  await shot("menu")
-
-  await botRow.click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}`, {
-    timeout: 15_000,
-  })
-  await settled(page)
+  await openBot(page, profileId)
+  await shot("bot")
   assert.equal(await menuRow(page).count(), 0, "the bot's list takes the Settings menu's pane")
   const list = await assertList(page, viewport)
   await assertDeleteAtFoot(page, list)
@@ -336,14 +329,8 @@ const phone = async ({ page, profileId, shot }) => {
   page.on("pageerror", (error) => errors.push(error.message))
   await seedPlugin(page, profileId)
   await seedSibling(page)
-  const botRow = await openMenu(page, profileId)
-  await shot("menu")
-
-  await botRow.click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}`, {
-    timeout: 15_000,
-  })
-  await settled(page)
+  await openBot(page, profileId)
+  await shot("bot")
   assert.equal(await menuRow(page).count(), 0, "the list pushed over the Settings menu")
   const back = page.getByRole("button", { name: "Back", exact: true })
   await back.waitFor({ timeout: 15_000 })
