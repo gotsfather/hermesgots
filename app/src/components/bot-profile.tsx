@@ -34,8 +34,13 @@ import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
 import { PickSurface } from "@/components/pick-surface"
-import { Group } from "@/components/settings-chrome"
-import { BotEditScreen, DeleteBot, EnabledSetting } from "@/components/bot-settings"
+import { Caption, Group } from "@/components/settings-chrome"
+import {
+  BotEditScreen,
+  CapabilityRows,
+  DeleteBot,
+  EnabledSetting,
+} from "@/components/bot-settings"
 import { ProfileBrain } from "@/components/bot-profile/brain"
 import { FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
@@ -211,7 +216,7 @@ export function BotProfile({
         }
       />
 
-      <div className="flex flex-col items-center gap-1 px-6 pb-5">
+      <div className="flex flex-col items-center gap-1 px-4 pb-5">
         <button
           type="button"
           aria-label="Change image"
@@ -280,7 +285,7 @@ export function BotProfile({
         })}
       </nav>
 
-      <div className="flex flex-1 flex-col pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <div className="flex flex-1 flex-col pb-[max(2rem,env(safe-area-inset-bottom))]">
         <PickSurface
           open={picking}
           onOpenChange={(open) => !open && setPicking(false)}
@@ -453,6 +458,13 @@ function ProfileTab({
       )}
       <div className="px-4">
         <ProfileBrain profile={profile} />
+      </div>
+      {/* What the bot reaches for: the servers it works with, and the skills it can load. */}
+      <div className="px-4">
+        <Caption>Capabilities</Caption>
+        <Group>
+          <CapabilityRows profile={profile} />
+        </Group>
       </div>
       <div className="px-4">
         <DeleteBot profile={profile} onDeleted={() => root("/settings")} />

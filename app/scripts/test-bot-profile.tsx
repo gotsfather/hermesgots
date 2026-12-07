@@ -283,6 +283,23 @@ test("the Browser tab draws the window and one door, which says it is not built 
   })
 })
 
+test("the profile's last tab holds the bot's capabilities above its deletion", async () => {
+  await seedChats([], { bots: [botProfile("caps", { id: "bot-1" })] })
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(find('[data-bot-page="mcps"]')), "the capabilities")
+    const rows = findAll("[data-profile-profile] [data-bot-page]").map((one) =>
+      one.getAttribute("data-bot-page"),
+    )
+    assert.deepEqual(rows, ["mcps", "skills"], "MCP and Skills, in that order")
+    const caption = findAll("[data-profile-profile] > div > p").find(
+      (one) => wordsOf(one) === "Capabilities",
+    )
+    assert.ok(caption, "under a caption of their own")
+    await click(find('[data-bot-page="mcps"]'))
+    await until(async () => path() === "/settings/bots/bot-1/mcps", "the page it names")
+  })
+})
+
 test("the bot's face is where its picture is changed", async () => {
   await seedChats([], { bots: [botProfile("face", { id: "bot-1", botId: "crumb" })] })
   await mount(settings("/settings/bots/bot-1/profile"), async () => {

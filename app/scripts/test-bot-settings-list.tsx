@@ -82,27 +82,23 @@ const iconsPerRow = () =>
 const back = () => find('button[aria-label="Back"]')
 const titles = () => findAll("h1").map((heading) => heading.textContent)
 
-test("Advanced is three sections: Gots, Hermes and what the bot reaches for", async () => {
+test("Advanced is two sections: what the app owns, and what Hermes serves", async () => {
   await seed("list-order", ALL)
   await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     assert.deepEqual(
       findAll("[data-bot-settings-list] > p").map((one) => wordsOf(one)),
-      ["Gots", "Hermes", "Capabilities"],
-      "three captions, one a section",
+      ["Gots", "Hermes"],
+      "two captions, one a section",
     )
     assert.deepEqual(
       rows(),
-      ["coding", "general", "llm-providers", "speech-to-text", "delegation", "mcps", "skills"],
-      "the pages in their sections' order",
+      ["coding", "general", "llm-providers", "speech-to-text", "delegation"],
+      "the pages in their sections' order: Gots's, then Hermes's",
     )
     assert.deepEqual(
       cards(),
-      [
-        ["coding"],
-        ["general", "llm-providers", "speech-to-text", "delegation"],
-        ["mcps", "skills"],
-      ],
-      "a card per group: Gots's own pages, Hermes's, then the capabilities",
+      [["coding"], ["general", "llm-providers", "speech-to-text", "delegation"]],
+      "a card per group: Gots's own pages, then Hermes's",
     )
     assert.deepEqual(
       findAll("[data-bot-settings-list] [data-setting]").map((one) =>
@@ -119,8 +115,6 @@ test("Advanced is three sections: Gots, Hermes and what the bot reaches for", as
         "LLM ProvidersThe API keys this bot's providers use",
         "Speech-to-textVocabulary, cleanup model and speech model",
         "DelegationSubagent model, limits and approvals",
-        "MCPThe servers this bot works with",
-        "SkillsThe skills this bot can use",
       ],
       "every row is its name over the line saying what it holds",
     )
@@ -221,7 +215,7 @@ test("an out-of-date plugin's banner is the profile's, and never the list's", as
   await seed("banner-outdated", ALL, { pluginVersion: "0.1.0" }, { version: "0.1.0" })
   await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     assert.doesNotMatch(text(), /out of date/, "a reader listing pages is not told to update")
-    assert.equal(rows().length, 7, "and every page row stands")
+    assert.equal(rows().length, 5, "and every page row stands")
   })
 })
 
@@ -277,10 +271,10 @@ test("a page still holds what its page held, each setting over its value", async
 test("the bot's own edit is its page's own screen, at an address of its own", async () => {
   await seed("pages-edit", ALL)
   await mount(settings("/settings/bots/bot-1/bot/base-url"), async () => {
-    await until(async () => Boolean(find("#edit-api-base-url")), "the field")
+    await until(async () => Boolean(find("#edit-api-url")), "the field")
     assert.deepEqual(
       titles(),
-      ["Edit API base URL"],
+      ["Edit API URL"],
       "named for what the screen does, since the field holds the address",
     )
     assert.equal(path(), "/settings/bots/bot-1/bot/base-url", "at an address of its own")

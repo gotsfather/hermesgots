@@ -298,12 +298,32 @@ export function BotSettingsList({
 
       <Caption>Hermes</Caption>
       <Group>{pages(["general", "llm-providers", "speech-to-text", "delegation"])}</Group>
-
-      {/* What the bot reaches for beyond its own model: the servers it works with and the skills it
-          can load. */}
-      <Caption>Capabilities</Caption>
-      <Group>{pages(["mcps", "skills"])}</Group>
     </div>
+  )
+}
+
+/**
+ * What the bot reaches for beyond its own model — the servers it works with and the skills it can
+ * load — drawn on its profile rather than under `Advanced`, since a reader looks for what a bot can
+ * do where the bot is. A row the host says it hasn't got is not drawn, as in the list.
+ */
+export function CapabilityRows({ profile }: { profile: Profile }) {
+  const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
+  return (
+    <>
+      {SETTING_PAGES.filter((page) => page.segment === "mcps" || page.segment === "skills").map(
+        (page) => {
+          if (gated(page.segment) && answers[page.segment] === "no") return null
+          return (
+            <PageRow
+              key={page.segment}
+              page={{ segment: page.segment, title: page.title }}
+              botId={profile.id}
+            />
+          )
+        },
+      )}
+    </>
   )
 }
 
@@ -1033,8 +1053,7 @@ export function BotRows({
           the subagent model lives on the Delegation page. */}
       {!linked && (
         <ValueRow
-          title="API base URL"
-          purpose="Where this bot's Hermes server is"
+          title="API URL"
           value={profile.baseUrl}
           onClick={() => onOpen("base-url")}
           data-setting="base-url"
@@ -1042,8 +1061,7 @@ export function BotRows({
       )}
       {!linked && (
         <ValueRow
-          title="Server key"
-          purpose="The key this app sends to that server"
+          title="API key"
           value={profile.apiKey ? "••••••••" : ""}
           onClick={() => onOpen("server-key")}
           data-setting="server-key"

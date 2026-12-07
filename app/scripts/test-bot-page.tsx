@@ -385,7 +385,7 @@ test("Cancel writes nothing at all, and returns to the page", async () => {
   await seed("general-name-cancel")
   await mount(general("/settings/bots/bot-1/bot"), async () => {
     await click(row("base-url"))
-    await type(find("#edit-api-base-url"), "http://typed-and-abandoned.test/v1")
+    await type(find("#edit-api-url"), "http://typed-and-abandoned.test/v1")
     await click(button("Cancel"))
     assert.equal(
       (await db.profiles.get("bot-1"))?.baseUrl,
@@ -400,10 +400,10 @@ test("Cancel writes nothing at all, and returns to the page", async () => {
 })
 
 
-test("the Server key's edit masks the key, and Save waits for a change", async () => {
+test("the API key's edit masks the key, and Save waits for a change", async () => {
   await seed("general-key-edit")
   await mount(general("/settings/bots/bot-1/bot/server-key"), async () => {
-    const field = find("#edit-server-key") as HTMLInputElement | null
+    const field = find("#edit-api-key") as HTMLInputElement | null
     assert.ok(field, "the key's own field")
     assert.equal(field?.getAttribute("type"), "password", "the key is masked while it is typed")
     assert.ok(find('[aria-label="Show key"]'), "with the way to show it")
@@ -414,10 +414,10 @@ test("the Server key's edit masks the key, and Save waits for a change", async (
     )
 
     await click(find('[aria-label="Show key"]'))
-    assert.equal(find("#edit-server-key")?.getAttribute("type"), "text", "the toggle shows the key")
+    assert.equal(find("#edit-api-key")?.getAttribute("type"), "text", "the toggle shows the key")
     assert.ok(find('[aria-label="Hide key"]'), "and offers to hide it again")
 
-    await type(find("#edit-server-key"), "new-key")
+    await type(find("#edit-api-key"), "new-key")
     assert.equal(
       (button("Save") as HTMLButtonElement | null)?.disabled,
       false,

@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-route
 import { toast } from "sonner"
 
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
+import { BotProfile } from "@/components/bot-profile"
 import { Screen } from "@/components/settings-chrome"
 import { botSubOf } from "@/lib/bot-subs"
 import { ADVANCED_SEGMENT, botPageOf, botTabOf, type BotTab } from "@/lib/bot-tabs"
@@ -169,6 +170,12 @@ function LiveEditor() {
       </Screen>
     )
   const page = botTabOf(tab) ?? "bot"
+  if (tab === "profile")
+    return (
+      <Screen title="Profile">
+        <BotProfile key={profile.id} profile={profile} tab="profile" />
+      </Screen>
+    )
   return (
     // The chrome a bot's page is drawn in: the page's one refusal is the Screen's to hold.
     <Screen title="Skills">
@@ -235,10 +242,10 @@ test("the editor's Skills tab is the tab's own address", async () => {
   })
 })
 
-test("the Skills tab opens from the pages' list, and the address follows it", async () => {
+test("the Skills page opens from the bot's profile, and the address follows it", async () => {
   await seed("skills-nav", ["skills"])
-  await mount(editor("/settings/bots/bot-1/advanced"), async () => {
-    assert.ok(tabNamed("Skills"), "with the Skills row on it")
+  await mount(editor("/settings/bots/bot-1/profile"), async () => {
+    assert.ok(tabNamed("Skills"), "with the Skills row among its capabilities")
     await click(tabNamed("Skills"))
     assert.equal(here(), "/settings/bots/bot-1/skills", "and the address follows the row")
     await drawn()
