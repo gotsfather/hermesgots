@@ -170,23 +170,16 @@ test(
   }),
 )
 
-test("a bot with no Main yet draws its list where its address stands", async () => {
-  // A device that has never met a plugin publishing one: there is no chat to land on, and the list is
-  // what the reader gets rather than a blank screen.
+test("a bot with no Main yet lands its settings where its address stands", async () => {
+  // A device that has never met a plugin publishing one: there is no chat to land on, and the bot's
+  // page — the one Settings no longer lists — is what the reader gets rather than a blank screen.
   await seed([sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/b/${bot.id}`), async () => {
-    await until(async () => rowIds().includes(`/c/${SIDE}`), "the bot's chats")
-    assert.equal(
-      path(),
-      `/b/${bot.id}`,
-      "the address the reader gave it: no Main to replace it with",
+    await until(
+      async () => path() === `/settings/bots/${bot.id}`,
+      "the bot's settings, since it has no Main",
     )
-    assert.ok(
-      findText('[data-slot="header-title"]', "Sidechats"),
-      "and the list's own bar, not nothing",
-    )
-    assert.ok(findText('[data-slot="header-line"]', "Mainly"), "naming the bot it is a list of")
     assert.equal(
       await db.conversations.filter((chat) => Boolean(chat.main)).count(),
       0,
@@ -667,8 +660,8 @@ test("Main's title opens the bot's settings page, and no Edit sheet", async () =
     )
     assert.equal(
       (title()?.textContent ?? "").trim(),
-      "Main",
-      "over the app's own word for it, never the host's title",
+      bot.name,
+      "over the bot's own name, never the host's title",
     )
     assert.ok(missing("[data-chat-settings-open]"), "and no press that opens an Edit sheet")
     await click(title())

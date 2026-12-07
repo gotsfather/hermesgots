@@ -1,5 +1,5 @@
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useTheme } from "next-themes"
 import { Navigate, useParams } from "react-router"
@@ -40,7 +40,7 @@ import { AccountSettings } from "@/components/account-settings"
 import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
-import { botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
+import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
 import { chatLayout } from "@/lib/chat-layout"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import type { BotSub } from "@/lib/bot-subs"
@@ -181,13 +181,19 @@ export function SettingsPage() {
   const large = useLarge()
   const { up, back, root } = useNav()
   const { account } = useSyncState()
-  const profiles = useLiveQuery(listProfiles, [])
+  // A bot's page is the only screen here that needs the device's bots, so the read runs only where an
+  // address names one: the menu itself costs no profile query (ADR 0213).
+  const profiles = useLiveQuery(() => (botId ? listProfiles() : undefined), [botId])
+  const labels = useMemo(
+    () => (profiles === undefined ? undefined : botLabels(profiles)),
+    [profiles],
+  )
   // A bare `/settings/bots` is the menu, as it was when the bots stood on it.
   const screen = section === "bots" && !botId ? undefined : section
   const separate = !large && Boolean(screen)
   const bot = botId ? profiles?.find((p) => p.id === botId) : undefined
-  // The bot's own screens are titled as the menu's row and the sidebar name it (ADR 0149).
-  const labels = useBotLabels()
+  // The bot's own screens are titled as the menu's row and the sidebar name it (ADR 0149), from the
+  // labels the bot's own read above answered.
   // One reading of the URL's third segment, so nothing downstream narrows it again with a cast.
   const botTab = botTabOf(tab)
   const page = botTab ? botPageOf(botTab) : undefined
