@@ -44,7 +44,7 @@ import { COLUMN, THREAD_GUTTER } from "@/lib/layout"
 import { seatedLine } from "@/lib/room-seats"
 import { useRoom } from "@/lib/room"
 import { memberLabel, type RoomRow } from "@/lib/room-log"
-import { botsByProfile, roomMembersLine } from "@/lib/rooms"
+import { botsByProfile, roomMembersLine, roomName } from "@/lib/rooms"
 import { cn } from "@/lib/utils"
 
 /**
@@ -148,7 +148,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   )
   // The row is the Host's own record — a write's answer or the projection — so it is read first: a
   // rename the user just made is on the row before the room's next read names it (ADR 0123).
-  const name = chat?.title || live.name || "Room"
+  const name = roomName(chat, live.name)
   const membersLine = chat?.room ? roomMembersLine({ ...chat.room, members: live.members }) : ""
   // The press the room's name answers opens the one Edit sheet: its name and its disband through the
   // Host, its pin and its archive as the reader's own marks, carried to it as a record of their own
