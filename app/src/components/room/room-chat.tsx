@@ -1,9 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useLiveQuery } from "dexie-react-hooks"
+import { Trash2Icon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
 import { ChatHeader } from "@/components/chat/chat-header"
+import { ChatMenu, type ConversationEnding } from "@/components/chat/chat-menu"
 import { ChatSettings, ChatTitlePress } from "@/components/chat/chat-settings"
 import { Composer } from "@/components/chat/composer"
 import { Markdown } from "@/components/chat/markdown"
@@ -43,6 +45,7 @@ import {
 import { COLUMN, THREAD_GUTTER } from "@/lib/layout"
 import { seatedLine } from "@/lib/room-seats"
 import { useRoom } from "@/lib/room"
+import { disbandRoomNow } from "@/lib/room-writes"
 import { memberLabel, type RoomRow } from "@/lib/room-log"
 import { botsByProfile, roomMembersLine } from "@/lib/rooms"
 import { cn } from "@/lib/utils"
@@ -150,11 +153,20 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   // rename the user just made is on the row before the room's next read names it (ADR 0123).
   const name = chat?.title || live.name || "Room"
   const membersLine = chat?.room ? roomMembersLine({ ...chat.room, members: live.members }) : ""
-  // The press the room's name answers opens the one Edit sheet: its name and its disband through the
-  // Host, its pin and its archive as the reader's own marks, carried to it as a record of their own
-  // (ADR 0157). The bar carries no menu of its own and no context ring either, since a room runs no
-  // model call of its own (ADR 0153).
+  // The press the room's name answers opens the one Edit sheet — its name through the Host — and the
+  // bar trails the `…` every conversation's does: its pin and its archive as the reader's own marks,
+  // carried to them as a record of their own (ADR 0157), then the disband, which is the Host's write
+  // and offered only where the Host can make it. No context ring follows: a room runs no model call of
+  // its own (ADR 0153).
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const canWrite = usePluginFeatureOn(answerer, "rooms_write")
+  const actions = chat && (
+    <ChatMenu
+      chat={chat}
+      ending={answerer && canWrite ? disbandEnding(answerer, chat.id) : undefined}
+      onArchived={lead.stepBack}
+    />
+  )
 
   return (
     <div data-slot="chat-pane" data-pane={slot} className="relative flex min-h-0 flex-1 flex-col">
@@ -170,6 +182,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
           )
         }
         leading={lead.leading}
+        actions={actions}
       />
       <MessageScrollerProvider autoScroll defaultScrollPosition="end">
         <MessageScroller className="flex-1">
@@ -272,13 +285,26 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
           answerer={answerer}
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
-          // An archive keeps the row, so the effect above never fires: the step back is the
-          // press's own.
-          onArchived={lead.stepBack}
         />
       )}
     </div>
   )
+}
+
+/**
+ * A room's ending, as its bar's `…` offers it and as its sheet asked it: the disband is the Host's own
+ * write, and the id the question opened under is the whole of what makes a retry after a dropped
+ * answer the same stop (ADR 0123).
+ */
+function disbandEnding(bot: Profile, roomId: string): ConversationEnding {
+  return {
+    label: "Disband",
+    icon: Trash2Icon,
+    ask: "Disband this room?",
+    description: "Its work stops, and the room is gone for every device. This can't be undone.",
+    confirmLabel: "Disband",
+    write: (questionId) => disbandRoomNow(bot, roomId, questionId),
+  }
 }
 
 /** One row: the user's words on the right, a member's reply on the left with its name and picture. */

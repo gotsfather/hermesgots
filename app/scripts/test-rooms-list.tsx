@@ -782,33 +782,6 @@ test("a room's pin is refused while the app's book is full", async () => {
 })
 
 /**
- * A room's sheet counts the app's one book (`usePinsInApp`), not the list it was opened from: five
- * pins another bot holds shut the room's switch with the line saying so, before any press. That is
- * what leaves no room for a switch that looks turnable over a writer that would refuse it.
- */
-test("a room's sheet reads the app's five, whichever list it was opened from", async () => {
-  await fresh({ marks: true })
-  await merged()
-  // Five pins of another bot's, which a list-scoped count would not see from this room.
-  await seedPinnedList(WRITER, LAST_AT - 60_000)
-  await mount(roomScreen(), async () => {
-    await until(async () => Boolean(find("[data-chat-settings-open]")), "the room's bar")
-    await click(find("[data-chat-settings-open]"))
-    await until(async () => Boolean(findText("[role=dialog]", "Edit room")), "its sheet")
-    await until(async () => Boolean(pinSwitch()), "its pin")
-    assert.equal(pinSwitch()?.getAttribute("aria-checked"), "false", "the room starts unpinned")
-    await until(async () => shut(pinSwitch()), "shut on the app's five, not on this bot's own none")
-    assert.ok(
-      findText("[data-chat-pin]", "Five pins is the most the app holds. Unpin one to make room."),
-      "the line counting the app's pins rather than one list's",
-    )
-    assert.notEqual((await db.conversations.get(ROOM))?.pinned, true, "and nothing was written")
-    assert.equal(pinSwitch()?.getAttribute("aria-checked"), "false", "the switch stays off")
-  })
-  assert.equal(await setPinned(ROOM, true), false, "and the writer refuses the same book")
-})
-
-/**
  * The Host's room has no field to keep a pin or an archive in (ADR 0157), so a room's marks are the
  * reader's, carried as one record of their own in the Host's chat store under the room's id and laid
  * over the room where it is projected (ADR 0157). The record is written at the clock of the mark and

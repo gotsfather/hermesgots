@@ -431,35 +431,15 @@ export function pinsOf(rows: readonly ChatListRow[]): ChatListRow[] {
   return rows.filter((row) => row.pinned && !row.archived)
 }
 
-/** The line a switch wears while it is offered: what turning it on does. */
-const PIN_SUBTITLE = "Stays at the top of its list, on every device."
-
-/** The line a switch wears while the app's pins have yet to be read, so nothing is counted. */
-const PIN_UNKNOWN_SUBTITLE = "The app's pins are still being read."
-
 /** The cap as the sentence names it — a line says "Five pins", not "5 pins". */
 const IN_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]
 
 /**
- * The app's own sentence for a full book of pins, saying what has to happen first: the line the
- * sheet's switch wears where it is offered, and the toast a press from a bar's `…` is answered with,
- * since a bar holds no cap to read and learns of it only from the refused write (ADR 0196).
+ * The app's own sentence for a full book of pins, saying what has to happen first: the toast a press
+ * from a bar's `…` is answered with, since a bar holds no cap to read and learns of it only from the
+ * refused write (ADR 0196).
  */
 export const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most the app holds. Unpin one to make room.`
-
-/** What the Edit sheet's Pin switch says: whether this row is pinned, whether it is drawn at all,
- * whether it may be turned, and the line under it. */
-export interface PinSwitch {
-  /**
-   * Whether the switch belongs on the row: an archived row is drawn by the Archived pill alone, out of
-   * the pinned group every list draws, so a pin on it would be a mark no list could show.
-   */
-  offered: boolean
-  checked: boolean
-  disabled: boolean
-  /** What the switch does while it may be turned, or what has to happen first while it may not. */
-  subtitle: string
-}
 
 /** What the mark on one row says without reading the app's book: whether a Pin is offered here,
  * and whether it is on. The cap is the book's, not the row's — this is the half a bar can afford. */
@@ -471,40 +451,13 @@ export interface PinMark {
 }
 
 /**
- * The mark a Pin row or switch can be offered on, read off the row alone — no book of pins, so a
- * bar's `…` can ask it without mounting every room's row and its Host's log (ADR 0196). The sheet
- * composes this with the cap through `pinSwitchOf`; the menu asks only this.
+ * The mark a Pin row can be offered on, read off the row alone — no book of pins, so a bar's `…` can
+ * ask it without mounting every room's row and its Host's log (ADR 0196).
  */
 export function pinMarkOf(row: Pick<ChatRecord, "pinned" | "archived" | "main">): PinMark {
   const checked = Boolean(row.pinned)
   if (row.main || row.archived) return { offered: false, checked }
   return { offered: true, checked }
-}
-
-/**
- * The Pin switch on one row, read against the app's one book of pins: a pinned row is always
- * turnable — unpinning is what makes room — and an unpinned one is shut once the book holds
- * `PIN_LIMIT` pins, whichever bot or list the press is made in, with the line under it saying so
- * rather than leaving a reader to guess why.
- *
- * `rows` is `undefined` until the book's own reads have answered, and a switch read against a count
- * nobody has made would offer a pin the app has no room for: it is shut, saying what it waits on.
- * The archive rule is `pinMarkOf`'s too, so every surface that draws a switch is told the same
- * thing about an archived row rather than testing the mark itself.
- */
-export function pinSwitchOf(
-  row: Pick<ChatRecord, "pinned" | "archived" | "main">,
-  rows: readonly ChatListRow[] | undefined,
-): PinSwitch {
-  const mark = pinMarkOf(row)
-  if (!mark.offered) return { ...mark, disabled: true, subtitle: PIN_SUBTITLE }
-  if (!rows) return { ...mark, disabled: true, subtitle: PIN_UNKNOWN_SUBTITLE }
-  const full = !mark.checked && pinsOf(rows).length >= PIN_LIMIT
-  return {
-    ...mark,
-    disabled: full,
-    subtitle: full ? PIN_FULL_SUBTITLE : PIN_SUBTITLE,
-  }
 }
 
 /**

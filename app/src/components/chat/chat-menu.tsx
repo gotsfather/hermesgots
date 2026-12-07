@@ -22,6 +22,7 @@ import { mayArchive, PIN_FULL_SUBTITLE, pinMarkOf } from "@/lib/chat-list"
 import { setPinned, useArchivePress } from "@/lib/chat-marks"
 import type { Conversation } from "@/lib/db"
 import { tell } from "@/lib/tell"
+import { randomId } from "@/lib/utils"
 
 /**
  * What ends a conversation, in the caller's words: the row the `…` offers and the question its press
@@ -36,8 +37,12 @@ export interface ConversationEnding {
   ask: string
   description: string
   confirmLabel: string
-  /** The write. A throw is what the screen says: a disband the Host refused has its own words. */
-  write: () => Promise<unknown>
+  /**
+   * The write, handed the id the question was opened under: a retry after a dropped answer is the
+   * same event, which is what makes one safe (ADR 0123). A delete asks its Host for nothing, so it
+   * ignores the id.
+   */
+  write: (questionId: string) => Promise<unknown>
 }
 
 /** The Pin row a conversation's `…` offers, or nothing where `pinMarkOf` offers none — a chat's, a
@@ -65,7 +70,9 @@ export function ChatMenu({
   /** What ends this conversation; absent where the screen offers no ending at all. */
   ending?: ConversationEnding
 }) {
-  const [asking, setAsking] = useState(false)
+  // The id the question is open under, and with it whether it is open at all: minted at the press,
+  // so a question asked again is a new event and a retry of this one is the same (ADR 0123).
+  const [question, setQuestion] = useState("")
   const archive = useArchivePress(onArchived)
   const marks: BarMenuItem[] = []
   const pin = pinAction(chat)
@@ -83,7 +90,7 @@ export function ChatMenu({
                   id: "ending",
                   label: ending.label,
                   icon: ending.icon,
-                  onSelect: () => setAsking(true),
+                  onSelect: () => setQuestion(randomId()),
                 },
               ]
             : []
@@ -91,12 +98,14 @@ export function ChatMenu({
       />
       {ending && (
         <ConfirmDestructive
-          open={asking}
-          onOpenChange={setAsking}
+          open={Boolean(question)}
+          onOpenChange={(open) => {
+            if (!open) setQuestion("")
+          }}
           title={ending.ask}
           description={ending.description}
           confirmLabel={ending.confirmLabel}
-          onConfirm={ending.write}
+          onConfirm={() => ending.write(question)}
         />
       )}
     </>
