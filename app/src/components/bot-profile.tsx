@@ -9,6 +9,7 @@
  * drawer instead of a screen (ADR 0215).
  */
 import {
+  CircleAlertIcon,
   FingerprintIcon,
   HistoryIcon,
   MonitorIcon,
@@ -25,6 +26,7 @@ import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HeaderMenu } from "@/components/header-menu"
+import { ItemRow } from "@/components/item-list"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
 import { useBotRows } from "@/lib/chat-rows"
@@ -36,7 +38,7 @@ import type { Profile } from "@/lib/db"
 import { presenceLine } from "@/lib/presence"
 import { useReadPoint } from "@/lib/read-point"
 import { useSyncState } from "@/lib/sync"
-import { useAllLiveRuns } from "@/lib/waiting"
+import { reasonText, useAllLiveRuns, useWaitingSessions } from "@/lib/waiting"
 import { useNow } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 
@@ -158,6 +160,7 @@ export function BotProfile({
  */
 function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
   if (tab === "threads") return <ThreadsTab profile={profile} />
+  if (tab === "approvals") return <ApprovalsTab profile={profile} />
   const said = {
     approvals: "Nothing is waiting on you.",
     browser: "Coming soon.",
@@ -171,6 +174,39 @@ function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
     >
       {said}
     </p>
+  )
+}
+
+/**
+ * What the bot is waiting on the reader for: every chat and project session of it that holds an
+ * approval or a question, said in the app's own words for the wait, and opening the chat it waits in.
+ */
+function ApprovalsTab({ profile }: { profile: Profile }) {
+  const waits = useWaitingSessions().filter((one) => one.bot === profile.id)
+  if (!waits.length)
+    return (
+      <p
+        data-profile-empty="approvals"
+        className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
+      >
+        Nothing is waiting on you.
+      </p>
+    )
+  return (
+    <ul data-profile-approvals className="flex flex-col gap-0.5 px-2">
+      {waits.map((one) => (
+        <li key={one.sessionId}>
+          <ItemRow
+            icon={<CircleAlertIcon />}
+            tone="warning"
+            warn
+            title={one.title}
+            line={reasonText(one.reason)}
+            link={{ to: `/c/${one.sessionId}` }}
+          />
+        </li>
+      ))}
+    </ul>
   )
 }
 

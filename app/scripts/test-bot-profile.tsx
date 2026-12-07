@@ -15,6 +15,7 @@ import {
   click,
   find,
   findAll,
+  json,
   laptop,
   mount,
   path,
@@ -138,3 +139,43 @@ test(
     })
   }),
 )
+
+/** A host whose `runs/live` answers what the test hands it, as the shared poll reads it. */
+function serveLive(answer: () => Record<string, unknown>) {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    if (url.pathname.endsWith("/plugins/gots/runs/live")) return json(answer())
+    return json({ error: { message: "no route" } }, 404)
+  }) as unknown as typeof fetch
+}
+
+test("the Approvals tab lists what this bot waits on, and opens the chat that waits", async () => {
+  await seedChats([{ id: "chat-wait", title: "A chat waiting", at: 30 }], {
+    bots: [botProfile("approvals", { id: "bot-1", seenAt: Date.now() })],
+  })
+  serveLive(() => ({
+    waiting: { "gots-chat-wait": { kind: "approval", command: "rm -rf build" } },
+  }))
+  await mount(settings("/settings/bots/bot-1/approvals"), async () => {
+    await until(
+      async () => Boolean(find("[data-profile-approvals] a")),
+      "the waiting row",
+    )
+    const row = find("[data-profile-approvals] a")!
+    assert.match(wordsOf(row), /A chat waiting/, "the chat by its own name")
+    assert.match(wordsOf(row), /Approve rm -rf build/, "and the wait in the app's words")
+    await click(row)
+    assert.equal(path(), "/c/chat-wait", "the chat it waits in")
+  })
+})
+
+test("a bot with nothing waiting says so", async () => {
+  await seedChats([], { bots: [botProfile("approvals-empty", { id: "bot-1" })] })
+  serveLive(() => ({ waiting: {} }))
+  await mount(settings("/settings/bots/bot-1/approvals"), async () => {
+    assert.equal(
+      wordsOf(find('[data-profile-empty="approvals"]')),
+      "Nothing is waiting on you.",
+    )
+  })
+})
