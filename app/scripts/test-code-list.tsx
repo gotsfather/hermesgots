@@ -298,3 +298,75 @@ test("Code opens on the pill this device kept, and a project chip is not remembe
     )
   })
 })
+
+test("the list asks the host how many files each session filed, and the line counts what it left", async () => {
+  await seedSettings({ developer: true, activeProfileId: bot.id })
+  await db.profiles.clear()
+  await db.profiles.put(bot)
+  await db.messages.clear()
+  await db.conversations.clear()
+  const shipped = {
+    repo: "acme/gots",
+    number: 7,
+    title: "A change",
+    state: "open" as const,
+    checks: "success" as const,
+    url: "https://example.test/7",
+    at: 5,
+  }
+  await db.conversations.bulkPut([
+    session("filed", {
+      createdAt: 30,
+      updatedAt: 40,
+      prs: [shipped],
+      worktree: { branch: "hermes/filed", repos: [], instructions: "" },
+    }),
+    session("bare", {
+      createdAt: 29,
+      updatedAt: 40,
+      worktree: { branch: "hermes/bare", repos: [], instructions: "" },
+    }),
+  ])
+  // The plugin's own routes: a pull request for the first session, three filed files for it and
+  // none for the other — so a row's count is the host's answer, not a number the seed wrote.
+  const asked: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (/\/plugins\/gots\/prs$/.test(url.pathname))
+      return json({ object: "gots.prs", prs: { "filed-hermes": [shipped] }, unread: [] })
+    const library = /\/sessions\/([^/]+)\/library$/.exec(url.pathname)
+    if (!library) return json({})
+    asked.push(library[1])
+    if (library[1] !== "filed-hermes")
+      return json({ object: "gots.library", worktree: "bare", folders: [] })
+    return json({
+      object: "gots.library",
+      worktree: "filed",
+      folders: [
+        {
+          name: "row-line",
+          files: ["a.png", "b.png", "c.png"].map((name) => ({
+            name,
+            path: `/hermes/projects/p-1/files/filed/row-line/${name}`,
+            folder: "row-line",
+            size: 1,
+            at: 1,
+          })),
+        },
+      ],
+    })
+  }) as unknown as typeof fetch
+  const lines = () =>
+    findAll('[data-slot=session-rows] li [data-slot="row-line"]').map((one) => one.textContent ?? "")
+  await mount(
+    <MemoryRouter>
+      <CodePage />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => asked.includes("filed-hermes"), "the filed session's library read")
+      await until(async () => lines().includes("PR #7 · 3 outputs"), "the line counting what it left")
+      assert.ok(asked.includes("bare-hermes"), "a session that filed nothing is asked too")
+      assert.ok(lines().includes("hermes/bare"), "and its row still names its branch")
+    },
+  )
+})

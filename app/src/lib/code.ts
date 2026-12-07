@@ -35,7 +35,7 @@ import {
 } from "@/lib/session-work"
 import { newsOf } from "@/lib/sidebar-news"
 import { quietly } from "@/lib/report"
-import { prChecksPending, refreshPrsOf, refreshWorkspaces } from "@/lib/workspace"
+import { prChecksPending, refreshLibraries, refreshPrsOf, refreshWorkspaces } from "@/lib/workspace"
 import { cachedTail, needsTailRead, rememberTail } from "@/lib/session-tail"
 import { projectKey, rowsOf } from "@/lib/project-list"
 import { syncProjects, useProjectsCopy } from "@/lib/projects"
@@ -297,14 +297,18 @@ export function useSessionFollowUps(sessions: Conversation[] | undefined, open?:
     }
     // One read for every row this device can read now; a bot whose plugin predates the batch
     // answers them one at a time from inside `refreshPrsOf`.
-    if (ready.length) void refreshPrsOf(ready).catch(quietly("Reading sessions' pull requests"))
+    if (ready.length) {
+      void refreshPrsOf(ready).catch(quietly("Reading sessions' pull requests"))
+      void refreshLibraries(ready).catch(quietly("Reading sessions' libraries"))
+    }
     if (late.length) {
       const now = Date.now()
       for (const id of late) read.current.set(id, now)
       // Their worktrees aren't here yet, so there is no branch to read until the host names one.
       void refreshWorkspaces(late)
-        .then(() => refreshPrsOf(late))
-        .catch(quietly("Reading sessions' pull requests"))
+        .then(() => refreshPrsOf(late).catch(quietly("Reading sessions' pull requests")))
+        .then(() => refreshLibraries(late).catch(quietly("Reading sessions' libraries")))
+        .catch(quietly("Reading a workspace"))
     }
   }, [listed])
 
@@ -328,6 +332,7 @@ export function useSessionFollowUps(sessions: Conversation[] | undefined, open?:
       const at = Date.now()
       for (const id of moved) read.current.set(id, at)
       void refreshWorkspaces(moved).catch(quietly("Reading a workspace"))
+      void refreshLibraries(moved).catch(quietly("Reading sessions' libraries"))
     }
     if (ended.length)
       void refreshPrsOf(ended, { force: true }).catch(quietly("Reading sessions' pull requests"))
@@ -351,8 +356,12 @@ export function useSessionFollowUps(sessions: Conversation[] | undefined, open?:
           now - (read.current.get(c.id) ?? 0) >= SESSION_REREAD_MS,
       )
       for (const c of polled) read.current.set(c.id, now)
-      if (polled.length)
+      if (polled.length) {
         void refreshWorkspaces(polled.map((c) => c.id)).catch(quietly("Reading a workspace"))
+        void refreshLibraries(polled.map((c) => c.id)).catch(
+          quietly("Reading sessions' libraries"),
+        )
+      }
     },
     LIST_MS,
     [],
