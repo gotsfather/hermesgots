@@ -8,7 +8,7 @@ words the reply would be saying" when the reply drew no line of its own.
 0196 gave a conversation one line under its title, decided by `threadLineFor` from the thread's own live
 row, so the bar and the reply's foot could not word one moment twice. A working reply draws no line of
 its own while a call of its runs — its work row already says what it is doing (ADR 0070) — and the bar,
-with nothing to repeat, would have fallen to the bot's presence, which reads as idle. So `0096`'s rule
+with nothing to repeat, would have fallen to the bot's presence, which reads as idle. So `0196`'s rule
 reached past the line and took the reply's *activity* instead: the words `describeActivity` would word
 the turn with, the call's own phrase among them.
 

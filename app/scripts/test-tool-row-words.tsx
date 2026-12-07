@@ -378,7 +378,7 @@ test("with Show thoughts off, a hidden thought is never drawn before the setting
   await seedSettings({})
 })
 
-test("a thought reads whole in the list, with no control over it", async () => {
+test("a thought is drawn whole in the list, with no control over it", async () => {
   const long = `${"The parser keeps its scan. ".repeat(8)}That is the whole of it.`
   await mount(
     <MessageItem
@@ -388,6 +388,9 @@ test("a thought reads whole in the list, with no control over it", async () => {
       await click(find('[data-slot="tool-group"]'))
       const item = find('[data-slot="thought-item"]')
       const words = item?.querySelector('[data-slot="markdown"]')
+      // A DOM without layout measures nothing, so the cap cannot close here: what this pins is that
+      // the list draws every word and holds no control of its own (ADR 0217) — the browser flow reads
+      // where the cap closes.
       assert.match(words?.textContent ?? "", /That is the whole of it\./, "every word is drawn")
       assert.doesNotMatch(
         words?.className ?? "",

@@ -204,12 +204,12 @@ test("a reply running a call says it in its own row, and no line repeats the cal
     assert.equal(row.querySelector("[data-slot=spinner]"), null, "with no sign ahead of them")
     assert.ok(
       missing("[data-slot=status-line]"),
-      "and no line under the reply saying the same call in words and a spinner (ADR 0218)",
+      "and no line under the reply either: its row is the only account of the call",
     )
     assert.doesNotMatch(
       find('[data-slot="bar-line"]')?.textContent ?? "",
       /Running a command/,
-      "and the bar over the thread does not repeat the call either, in words or a spinner",
+      "and the bar over the thread does not repeat the call either, in words or a spinner (ADR 0218)",
     )
   })
 })
@@ -296,7 +296,7 @@ test("a tap opens the whole working-out in the row's list, which never closes it
   })
 })
 
-test("the list reads the run as the reply's own markdown, all of it, with nothing over it", async () => {
+test("the list reads the run as the reply's own markdown, with nothing over it", async () => {
   host()
   await screen(
     undefined,
@@ -326,7 +326,9 @@ test("the list reads the run as the reply's own markdown, all of it, with nothin
         "a fence draws as code, as it does in the reply",
       )
 
-      assert.match(listBody(), /The scan is cheap in the end/, "every word of the run reads")
+      // Every word is in the list; where a long run stops is the cap's to measure, and a DOM without
+      // layout has no height to measure it against (ADR 0217).
+      assert.match(listBody(), /The scan is cheap in the end/, "every word of the run is drawn")
       assert.equal(
         [...body.querySelectorAll("button")].filter((one) =>
           /Read it all|Show less/.test(one.textContent ?? ""),

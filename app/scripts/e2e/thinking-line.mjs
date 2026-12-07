@@ -2,7 +2,8 @@
 // the only way a poll can look at a thread mid-thought. Three stretches of thinking, with a call
 // breaking the first and a second call straight after it — and all of it one row of work, because a
 // thought never ends a run of calls (ADR 0205). A thought reads where it fell: inside the row that
-// holds the call it led into, on the row's own rail, led by a brain mark and read whole — never in
+// holds the call it led into, on the row's own rail, led by a brain mark and read to the cap, the
+// rest of it behind the thought's own tap (ADR 0217) — never in
 // the thread itself, and never in the row's own words (ADR 0206). With Show thoughts off, the row
 // is the same row and its sheet lists the calls alone.
 //
@@ -327,7 +328,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
   assert.match(latched.list[2].text, new RegExp(SECOND), "and the stretch it broke reads under it")
   assert.equal(latched.rows.length, 1, "still one row: the second call has not landed yet")
   await shot("latched")
-  // The same list on a phone, where a long thought still reads whole: the sheet re-lays out for it.
+  // The same list on a phone, where the sheet re-lays out: a stretch this short still fits the cap.
   await page.setViewportSize({ width: 390, height: 844 })
   await settled(page)
   await shot("latched-390")
@@ -494,7 +495,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
   }
   await page.emulateMedia({ colorScheme: "light" })
   pass("every row stands 29px on the reply's one left edge, at 390px and 1024px in both themes")
-  pass("the list reads whole at 390px and 1024px, in light and in dark")
+  pass("the list draws every word of its short stretches at 390px and 1024px, in light and in dark")
 
   // A turn that hands the digging to a subagent: the count of them at work is the status line's own,
   // never a row below it (ADR 0070), so the line is read at both moments the count has. The mock's
