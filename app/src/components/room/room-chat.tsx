@@ -11,6 +11,7 @@ import { SystemLine } from "@/components/chat/system-line"
 import { UserBubble } from "@/components/chat/user-bubble"
 import { RoomWaiting } from "@/components/room/room-waiting"
 import { RoomRowMedia } from "@/components/room/room-media"
+import { RoomFaces } from "@/components/room/room-faces"
 import { Banner } from "@/components/banner"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/ui/message"
@@ -44,7 +45,7 @@ import { COLUMN, THREAD_GUTTER } from "@/lib/layout"
 import { seatedLine } from "@/lib/room-seats"
 import { useRoom } from "@/lib/room"
 import { memberLabel, type RoomRow } from "@/lib/room-log"
-import { botsByProfile, roomMembersLine, roomName } from "@/lib/rooms"
+import { botsByProfile, roomFaces, roomMembersLine, roomName } from "@/lib/rooms"
 import { cn } from "@/lib/utils"
 
 /**
@@ -149,7 +150,19 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   // The row is the Host's own record — a write's answer or the projection — so it is read first: a
   // rename the user just made is on the row before the room's next read names it (ADR 0123).
   const name = roomName(chat, live.name)
-  const membersLine = chat?.room ? roomMembersLine({ ...chat.room, members: live.members }) : ""
+  // The roster the bar draws: the Host's read where it has one, and the record's seats until it does,
+  // so a room opened cold never shows a bar with no one in it.
+  const seats = useMemo(
+    () => (live.members.length ? live.members : (chat?.room?.members ?? [])),
+    [live.members, chat],
+  )
+  const membersLine = seats.length ? roomMembersLine({ id, members: seats }) : ""
+  // The bar wears the mark the room's row does — its members' pictures in the disc's box — rather than
+  // one answering bot's face, since a room is nobody's bot (ADR 0126, ADR 0115).
+  const faces = useMemo(
+    () => roomFaces({ id, members: seats }, bots ?? [], chat ? seated.get(chat.profileId) : undefined),
+    [id, seats, bots, chat, seated],
+  )
   // The press the room's name answers opens the one Edit sheet: its name and its disband through the
   // Host, its pin and its archive as the reader's own marks, carried to it as a record of their own
   // (ADR 0157). The bar carries no menu of its own and no context ring either, since a room runs no
@@ -162,12 +175,10 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
         title={<ChatTitlePress title={name} open={settingsOpen} />}
         onTitlePress={() => setSettingsOpen(true)}
         line={membersLine ? { words: membersLine } : undefined}
-        // The bot's list beside this room already names the bot with its face; with no answerer
-        // read yet, the picture stays the app's default face, as `Bot`'s own fallback had it.
+        // The bot's list beside this room already names the bot with its face, and where the room
+        // stands alone its bar wears its members rather than the one that answers.
         head={
-          lead.besideList ? undefined : (
-            <Bot id={answerer?.botId} animate className="size-10" />
-          )
+          lead.besideList ? undefined : <RoomFaces shown={faces.shown} more={faces.more} />
         }
         leading={lead.leading}
       />

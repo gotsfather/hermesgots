@@ -164,6 +164,28 @@ async function openSheet() {
   await until(async () => Boolean(sheet()), "the room's sheet")
 }
 
+test("the room's bar wears its members' pictures where a bot's face would stand", async () => {
+  await fresh(OPEN)
+  await mount(screen(), async () => {
+    await until(
+      async () => Boolean(find('[data-slot="header-head"] [data-room-faces]')),
+      "the bar's mark",
+    )
+    // The roster seats two, and this device holds a bot for one of them: the other is counted, never
+    // dropped, so the bar says the same thing the room's row does (ADR 0126).
+    assert.equal(
+      findAll('[data-slot="header-head"] [data-room-faces] img').length,
+      1,
+      "the seat this device holds a bot for",
+    )
+    assert.equal(
+      find('[data-slot="header-head"] [data-room-faces-more]')?.textContent,
+      "+1",
+      "and the one it does not, counted",
+    )
+  })
+})
+
 test("the room's bar draws no options button, and the press on its name opens Rename and Disband", async () => {
   await fresh(OPEN)
   await mount(screen(), async () => {
