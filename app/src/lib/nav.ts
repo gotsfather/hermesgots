@@ -72,9 +72,15 @@ export function seedRoot() {
     search: window.location.search,
     hash: window.location.hash,
   }
-  if (here.pathname === HOME_PATH) return
   const state = window.history.state as { idx?: number } | null
   if ((state?.idx ?? 0) > 0) return
+  if (here.pathname === HOME_PATH) return
+  // The app's own start address is the root under its other name, and nothing is behind it: the entry
+  // is renamed to Chats rather than given a copy of itself to step back onto.
+  if (here.pathname === "/") {
+    window.history.replaceState({ ...state, idx: 0 }, "", HOME_PATH)
+    return
+  }
   window.history.replaceState({ ...state, idx: 0 }, "", HOME_PATH)
   window.history.pushState({ idx: 1 }, "", `${here.pathname}${here.search}${here.hash}`)
 }

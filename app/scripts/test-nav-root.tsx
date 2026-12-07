@@ -225,6 +225,19 @@ test("the app lands on Chats in either layout", async () => {
     })()
 })
 
+test("the app's own start address is the root, and nothing stands behind it", async () => {
+  try {
+    // The app is launched at `/`, which is Chats under its other name: the entry is the root already,
+    // so seeding must not push a second copy of it behind the screen the reader lands on.
+    window.history.replaceState(null, "", "/")
+    seedRoot()
+    assert.equal(window.location.pathname, "/chat", "the start address is the root's own")
+    assert.equal(depth(), 0, "with nothing behind it, so the press there arms the exit")
+  } finally {
+    window.history.replaceState(null, "", "/")
+  }
+})
+
 test("an address opened cold gets Chats behind it", async () => {
   try {
     window.history.replaceState(null, "", "/c/abc")
