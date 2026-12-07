@@ -11,6 +11,7 @@ import { Composer } from "@/components/chat/composer"
 import { Markdown } from "@/components/chat/markdown"
 import { SystemLine } from "@/components/chat/system-line"
 import { UserBubble } from "@/components/chat/user-bubble"
+import { HeadMark } from "@/components/head-mark"
 import { RoomWaiting } from "@/components/room/room-waiting"
 import { ROOM_CELL, RoomRowMedia } from "@/components/room/room-media"
 import { Banner } from "@/components/banner"
@@ -184,13 +185,9 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
         // members anyway (ADR 0216).
         head={
           lead.besideList ? undefined : (
-            <span
-              data-head="room"
-              aria-hidden
-              className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
-            >
+            <HeadMark name="room">
               <UsersIcon className="size-5" />
-            </span>
+            </HeadMark>
           )
         }
         leading={lead.leading}

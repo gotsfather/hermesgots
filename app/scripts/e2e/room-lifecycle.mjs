@@ -60,8 +60,8 @@ await flow("room-lifecycle", async ({ page, profileId, until, shot }) => {
     "the pill to count both seats",
   )
 
-  // The first send makes the room on the Host and moves the address to it; its name, until the Host
-  // says otherwise, is the seats it holds.
+  // The first send makes the room on the Host and moves the address to it; the room is called Chat
+  // room, and the seats it holds are named on the line under that name (ADR 0215).
   const composer = page.getByLabel("Message", { exact: true })
   await composer.fill(SENT)
   await page.getByRole("button", { name: "Send", exact: true }).click()
