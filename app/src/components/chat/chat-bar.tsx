@@ -2,10 +2,12 @@
  * A chat's bar, answered once for both chat screens.
  *
  * Main is the bot's own conversation with its host, so its bar is the bot's: the side list sits where
- * every other chat keeps the context ring, the title is the app's own word for it, and the press leads
- * to the bot's settings page rather than an Edit sheet (ADR 0182). Every other chat keeps the ring and
- * its own title, with the `…` the caller offers after it. One answer for the title, the actions, the
- * line under the title and the head, so the two screens cannot drift (ADR 0196).
+ * every other chat keeps the context ring under Bot Chat v1, the title is the bot's own name, and the
+ * press leads to the bot's settings page rather than an Edit sheet (ADR 0182) — under either layout,
+ * since that page is where a bot is configured and the Chat list's menu no longer lists bots. Every
+ * other chat keeps the ring and its own title, with the `…` the caller offers after it. One answer for
+ * the title, the actions, the line under the title and the head, so the two screens cannot drift
+ * (ADR 0196).
  */
 import { useMemo, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
@@ -15,15 +17,14 @@ import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ContextRing } from "@/components/chat/usage-sheet"
 import { barLine, type BarLine, type ThreadLine } from "@/lib/bar-line"
 import { botPath } from "@/lib/bot-tabs"
-import { MAIN_TITLE } from "@/lib/chat-list"
 
 /**
  * Main's title block, as the press onto the page a bot is configured on (ADR 0182): the bot itself, not a
  * chat a reader made, so there is nothing behind its title to edit — the press leads to the bot's own
- * settings page, which is where the sidebar's Settings row opens, and no Edit sheet follows it. The
- * words stay the app's own (`MAIN_TITLE`), since the record's title is the host's.
+ * settings page, and no Edit sheet follows it. The words are the bot's own name, which is the one thing
+ * the screen is of.
  */
-function MainTitle({ botId }: { botId: string }) {
+function MainTitle({ botId, name }: { botId: string; name: string }) {
   return (
     <Link
       to={botPath(botId)}
@@ -32,13 +33,14 @@ function MainTitle({ botId }: { botId: string }) {
       onClick={(event) => event.stopPropagation()}
       className="flex min-h-11 w-full min-w-0 items-center text-left outline-none"
     >
-      <span className="min-w-0 truncate">{MAIN_TITLE}</span>
+      <span className="min-w-0 truncate">{name}</span>
     </Link>
   )
 }
 
 export function useChatBar({
   main,
+  botChat,
   botId,
   title,
   editable,
@@ -55,6 +57,12 @@ export function useChatBar({
   head,
 }: {
   main: boolean
+  /**
+   * Whether the record is the bot's own conversation, which the bar names as the bot and presses onto
+   * its settings — under either layout, since that page is the bot's and the Chat list's menu no
+   * longer lists it.
+   */
+  botChat: boolean
   /** The bot whose bar this is, where the screen has one armed to answer it. */
   botId?: string
   /** The title to draw where nothing presses it: the record's own, or none yet. */
@@ -114,18 +122,18 @@ export function useChatBar({
   )
   return {
     actions,
-    title: main ? (
+    title: botChat ? (
       botId ? (
-        <MainTitle botId={botId} />
+        <MainTitle botId={botId} name={title} />
       ) : (
-        MAIN_TITLE
+        title
       )
     ) : editable ? (
       <ChatTitlePress title={title} open={open} />
     ) : (
       title
     ),
-    onTitlePress: main
+    onTitlePress: botChat
       ? botId
         ? () => navigate(botPath(botId))
         : undefined

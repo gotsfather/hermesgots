@@ -158,6 +158,7 @@ import { hasStarted, mayArchive, PIN_FULL_SUBTITLE, pinMarkOf } from "@/lib/chat
 import { setPinned, useArchivePress } from "@/lib/chat-marks"
 import { drawsMain, useChatLayout } from "@/lib/chat-layout"
 import { useChatLead } from "@/lib/chat-lead"
+import { useBotLabel } from "@/lib/use-bot-labels"
 
 export { SETUP_COPY } from "@/components/chat/empty-states"
 import { dictationHint } from "@/lib/dictation-hint"
@@ -574,7 +575,10 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // One reading of the record's flag, which the lead and the bar both take, so the two cannot
   // disagree — and one reading of the layout, which decides whether that flag is a Main at all.
   const layout = useChatLayout()
-  const main = drawsMain(layout, chat?.main)
+  const botChat = Boolean(chat?.main)
+  const main = drawsMain(layout, botChat)
+  // Main's title is the bot's own name, since the bar presses onto the bot rather than a chat.
+  const botTitle = useBotLabel(botChat ? chat?.profileId : undefined)
   const lead = useChatLead({
     bot: chat && listsAsChat(chat) ? chat.profileId : undefined,
     // A bot's Main is what its own entry opens onto, so it names no list and leads nowhere. A bot's
@@ -663,8 +667,9 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // drift (ADR 0196); `away` is this screen's own, and a session's rest is its repositories'.
   const bar = useChatBar({
     main,
+    botChat,
     botId: chat && bot && bot.baseUrl.trim() ? bot.id : undefined,
-    title: unstarted ? "" : (chat?.title ?? ""),
+    title: botTitle ?? (unstarted ? "" : (chat?.title ?? "")),
     editable,
     open: settingsOpen,
     usage,
@@ -710,7 +715,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
             onLine={session ? undefined : setThreadLine}
             limit={limit}
           />
-          {editable && !main && (
+          {editable && !botChat && (
             <ChatSettings
               chat={chat}
               open={settingsOpen}
@@ -1230,7 +1235,10 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
   })
   // One reading of the flag, which the lead shares, and of the layout that makes it a Main.
   const layout = useChatLayout()
-  const main = drawsMain(layout, conversation?.main)
+  const botChat = Boolean(conversation?.main)
+  const main = drawsMain(layout, botChat)
+  // Main's title is the bot's own name, since the bar presses onto the bot rather than a chat.
+  const botTitle = useBotLabel(botChat ? conversation?.profileId : undefined)
   const lead = useChatLead({
     bot: conversation && listsAsChat(conversation) ? conversation.profileId : undefined,
     // The same guard as the leading control's: a bot's conversation is answered by its list — except
@@ -1295,8 +1303,9 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
         : undefined
   const bar = useChatBar({
     main,
+    botChat,
     botId: conversation && configured ? conversation.profileId : undefined,
-    title: headerTitle,
+    title: botTitle ?? headerTitle,
     editable,
     open: settingsOpen,
     usage,
@@ -1573,7 +1582,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
           providerUsage={providerUsage}
         />
       )}
-      {editable && !main && conversation && (
+      {editable && !botChat && conversation && (
         <ChatSettings
           chat={conversation}
           open={settingsOpen}
