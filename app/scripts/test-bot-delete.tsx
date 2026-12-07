@@ -130,7 +130,10 @@ test("a linked bot's Delete bot asks first, then unlinks its host and lands on t
       "and the host's own record was unlinked, once",
     )
     await until(async () => path() === "/settings", "the Settings menu")
-    assert.match(text(), /Link a bot/, "which is the menu, not a screen about a bot that is gone")
+    assert.ok(
+      find('a[href="/settings/appearance"]'),
+      "which is the menu, not a screen about a bot that is gone",
+    )
   })
 })
 
@@ -164,7 +167,7 @@ test("an unlinked bot's Delete bot asks with the copy that says its chats go too
       "only the bot that was deleted",
     )
     await until(async () => path() === "/settings", "the Settings menu")
-    assert.match(text(), /Link a bot/, "which is the menu")
+    assert.ok(find('a[href="/settings/appearance"]'), "which is the menu")
   })
 })
 

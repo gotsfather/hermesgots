@@ -97,7 +97,7 @@ const screen = (route: string, device: Device, globals = PHONE): Story => ({
 })
 
 // A bot's list has an address of its own: the bot's own address lands on its Main (and, with no Main
-// in this device, draws this same list where it stands).
+// in this device, lands the bot's settings instead, ADR 0213).
 export const ChatListPhone = screen("/b/bot-cubby/sidechats", { chats })
 export const ChatListLaptop = screen("/b/bot-cubby/sidechats", { chats }, LAPTOP)
 export const ChatListEmpty = screen("/b/bot-cubby/sidechats", { chats: [] })

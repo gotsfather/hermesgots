@@ -46,14 +46,44 @@ const seedSibling = (page) =>
     await db.profiles.add({ ...profile, id: `${profile.id}-sibling`, name: "Sibling bot" })
   })
 
-/** Opens the Settings menu and answers the row naming the flow's bot. */
-const openMenu = async (page, profileId) => {
-  await page.goto(`${app}/settings`)
-  const row = page.locator(`a[href="/settings/bots/${profileId}"]`)
-  await row.waitFor({ timeout: 15_000 })
+/**
+ * Opens the bot's settings at its own address — the page a bot's Main header presses onto, and the
+ * only way in now that the Settings menu lists no bots.
+ */
+const openBot = async (page, profileId) => {
+  await page.goto(`${app}/settings/bots/${profileId}`)
   await settled(page)
-  assert.equal(await menuRow(page).count(), 1, "the Settings menu is what /settings opens")
-  return row
+}
+
+/** A Main record, so the bot's own address opens a chat whose header is the way to its settings. */
+const seedMain = (page, profileId) =>
+  page.evaluate(async (id) => {
+    const { db } = await import("/src/lib/db.ts")
+    await db.conversations.put({
+      id: `main-${id}`,
+      profileId: id,
+      title: "Bot Chat",
+      main: true,
+      hermesSessionId: `gots-main-${id}`,
+      createdAt: 1,
+      updatedAt: 2,
+      changedAt: 2,
+    })
+  }, profileId)
+
+/**
+ * Opens the bot's settings the way a phone's reader does: its address lands the Main, and the Main's
+ * header is the press onto the page. It leaves the chat behind it in history, which is what the phone's
+ * back presses are read against.
+ */
+const openBotFromMain = async (page, profileId) => {
+  await page.goto(`${app}/b/${profileId}`)
+  await page.waitForURL((url) => url.pathname.startsWith("/c/"), { timeout: 20_000 })
+  await page.locator('[data-slot="header-title"] a').click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}`, {
+    timeout: 15_000,
+  })
+  await settled(page)
 }
 
 /**
@@ -242,14 +272,8 @@ const wide = async ({ page, profileId, shot }) => {
   page.on("pageerror", (error) => errors.push(error.message))
   await seedPlugin(page, profileId)
   await seedSibling(page)
-  const botRow = await openMenu(page, profileId)
-  await shot("menu")
-
-  await botRow.click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}`, {
-    timeout: 15_000,
-  })
-  await settled(page)
+  await openBot(page, profileId)
+  await shot("bot")
   assert.equal(await menuRow(page).count(), 0, "the bot's list takes the Settings menu's pane")
   const list = await assertList(page, viewport)
   await assertDeleteAtFoot(page, list)
@@ -328,7 +352,7 @@ const wide = async ({ page, profileId, shot }) => {
   assert.deepEqual(errors, [], `no error on the page (${errors.join("; ")})`)
 }
 
-/** 390px: the list pushes over the menu, a page over the list, and back lands where it came from. */
+/** 390px: the list pushes over the chat it was opened from, a page over the list, and back lands where it came from. */
 const phone = async ({ page, profileId, shot }) => {
   const viewport = page.viewportSize()
   assert.ok(viewport, "the page has a viewport")
@@ -336,15 +360,10 @@ const phone = async ({ page, profileId, shot }) => {
   page.on("pageerror", (error) => errors.push(error.message))
   await seedPlugin(page, profileId)
   await seedSibling(page)
-  const botRow = await openMenu(page, profileId)
-  await shot("menu")
-
-  await botRow.click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}`, {
-    timeout: 15_000,
-  })
-  await settled(page)
-  assert.equal(await menuRow(page).count(), 0, "the list pushed over the Settings menu")
+  await seedMain(page, profileId)
+  await openBotFromMain(page, profileId)
+  await shot("bot")
+  assert.equal(await menuRow(page).count(), 0, "no Settings menu is drawn under the list")
   const back = page.getByRole("button", { name: "Back", exact: true })
   await back.waitFor({ timeout: 15_000 })
   assert.ok(await back.isVisible(), "the list screen pushes with a back control")
@@ -382,11 +401,14 @@ const phone = async ({ page, profileId, shot }) => {
   await shot("back-to-list")
 
   await page.goBack()
-  await page.waitForURL((url) => url.pathname === "/settings", { timeout: 15_000 })
+  await page.waitForURL((url) => url.pathname.startsWith("/c/"), { timeout: 15_000 })
   await settled(page)
-  assert.equal(await menuRow(page).count(), 1, "back from the list returns to the Settings menu")
-  assert.ok(await menuRow(page).isVisible(), "the menu is what back from the list draws")
-  await shot("back-to-menu")
+  assert.equal(await menuRow(page).count(), 0, "back from the list returns to the chat, not Settings")
+  assert.ok(
+    await page.locator('[data-slot="header-title"] a').isVisible(),
+    "whose header is the press the page was opened from",
+  )
+  await shot("back-to-chat")
   assert.deepEqual(errors, [], `no error on the page (${errors.join("; ")})`)
 }
 
@@ -403,5 +425,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone the list pushes over the menu and a page over the list, both with a back control, and back returns to the list and then to the menu; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px — light and dark at both widths",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px — light and dark at both widths",
 )

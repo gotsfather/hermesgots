@@ -60,7 +60,7 @@ hermes plugins install gotsfather/hermesgots/plugin --enable
 hermes gateway restart
 ```
 
-Then, in your copy of the app, choose **Link a bot** and run the command it shows, with your own address:
+Then, in your copy of the app, open **Chat**, choose **Link a bot** from the list's `…` menu and run the command it shows, with your own address:
 
 ```bash
 hermes gots link <code> --site https://your-site.example
