@@ -18,7 +18,10 @@ import {
   laptop,
   mount,
   path,
+  seedChats,
   seedSettings,
+  text,
+  until,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -88,6 +91,39 @@ test("the profile's `…` leads to the settings pages, which the address holds u
     )
     assert.equal(path(), "/settings/bots/bot-1/advanced", "the list's own address")
     assert.ok(find("[data-bot-settings-list]"), "the settings pages, listed")
+  })
+})
+
+test("the Threads tab lists what the bot is saying, newest first, and a row opens it", async () => {
+  await seedChats(
+    [
+      { id: "chat-old", title: "An older chat", at: 20, messages: ["hello"] },
+      { id: "chat-new", title: "The newest chat", at: 40, messages: ["and me"] },
+    ],
+    { bots: [botProfile("threads", { id: "bot-1", seenAt: Date.now() })] },
+  )
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 2,
+      "the bot's two chats",
+    )
+    const titles = findAll("[data-profile-threads] a").map((one) => wordsOf(one))
+    assert.equal(titles.length, 2, "one row a chat")
+    assert.match(titles[0], /The newest chat/, "the newest chat leads the list")
+    await click(findAll("[data-profile-threads] a")[1] ?? null)
+    assert.equal(path(), "/c/chat-old", "a row opens its chat")
+  })
+})
+
+test("a bot with nothing said yet says what the tab is for, and starts a chat", async () => {
+  await seedChats([], { bots: [botProfile("threads-empty", { id: "bot-1" })] })
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    assert.match(text(), /Chats with A bot will stand here\./, "the tab's one sentence")
+    assert.ok(find("[data-profile-empty=\"threads\"]"), "in its own empty state")
+    assert.ok(
+      findAll("button").some((one) => wordsOf(one) === "New chat"),
+      "and the one action the screen can make",
+    )
   })
 })
 

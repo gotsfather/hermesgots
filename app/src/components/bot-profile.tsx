@@ -17,19 +17,26 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { Link } from "react-router"
+import { Link, useNavigate } from "react-router"
 
 import { BackButton } from "@/components/back-button"
 import { Bot } from "@/components/bot"
+import { BotChatRow } from "@/components/chat/bot-chat-row"
+import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HeaderMenu } from "@/components/header-menu"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
+import { useBotRows } from "@/lib/chat-rows"
+import { chatList } from "@/lib/chat-list"
 import { botAdvancedPath, botProfileTabPath, type ProfileTab } from "@/lib/bot-tabs"
 import type { BotSub } from "@/lib/bot-subs"
+import { Button } from "@/components/ui/button"
 import type { Profile } from "@/lib/db"
 import { presenceLine } from "@/lib/presence"
+import { useReadPoint } from "@/lib/read-point"
 import { useSyncState } from "@/lib/sync"
+import { useAllLiveRuns } from "@/lib/waiting"
 import { useNow } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 
@@ -138,8 +145,8 @@ export function BotProfile({
         })}
       </nav>
 
-      <div className="flex flex-1 flex-col gap-4 px-4 pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
-        {sub ? null : <TabBody tab={tab} />}
+      <div className="flex flex-1 flex-col pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
+        {sub ? null : <TabBody profile={profile} tab={tab} />}
       </div>
     </div>
   )
@@ -149,9 +156,9 @@ export function BotProfile({
  * One tab's body. Each is a screen's worth of its own: the approvals a bot waits on, the browser it
  * will work in, what it has coming up, and the files it is made of.
  */
-function TabBody({ tab }: { tab: ProfileTab }) {
+function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
+  if (tab === "threads") return <ThreadsTab profile={profile} />
   const said = {
-    threads: "Its chats will stand here.",
     approvals: "Nothing is waiting on you.",
     browser: "Coming soon.",
     upcoming: "Nothing scheduled yet.",
@@ -164,5 +171,53 @@ function TabBody({ tab }: { tab: ProfileTab }) {
     >
       {said}
     </p>
+  )
+}
+
+/**
+ * What the bot is saying: its chats and rooms, newest first, each row the list's own — the disc that
+ * says what the row is, the face on its corner, the dot this device's read point puts there, and the
+ * wait it is in the middle of.
+ */
+function ThreadsTab({ profile }: { profile: Profile }) {
+  const answer = useBotRows([profile.id], "all")
+  const readPoint = useReadPoint()
+  const runs = useAllLiveRuns()
+  const navigate = useNavigate()
+  const now = useNow()
+  const labels = useBotLabels()
+  if (!answer) return null
+  const rows = chatList(answer.rows, "", "latest")
+  const actions = botListActions(profile.id, navigate)
+
+  if (!rows.length)
+    return (
+      <div
+        data-profile-empty="threads"
+        className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
+      >
+        <p className="text-sm text-muted-foreground">
+          {`Chats with ${labelOf(labels, profile)} will stand here.`}
+        </p>
+        <Button variant="outline" onClick={() => void actions.newChat(false)}>
+          New chat
+        </Button>
+      </div>
+    )
+
+  return (
+    <ul data-profile-threads className="flex flex-col gap-0.5 px-2">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <BotChatRow
+            row={row}
+            now={now}
+            readPoint={readPoint(row.id)}
+            live={row.session ? runs[row.session] : undefined}
+            link={actions.press(row, false)}
+          />
+        </li>
+      ))}
+    </ul>
   )
 }
