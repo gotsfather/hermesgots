@@ -30,17 +30,20 @@ export const ThoughtItem = memo(function ThoughtItem({ run }: { run: RunPart }) 
   const [open, setOpen] = useState(false)
   const [more, setMore] = useState(false)
   const words = useRef<HTMLDivElement>(null)
+  const measure = () => {
+    const box = words.current
+    if (box) setMore(box.offsetHeight > THOUGHT_CAP)
+  }
+  useLayoutEffect(measure, [run.text])
   useLayoutEffect(() => {
     const box = words.current
     if (!box) return
-    const measure = () => setMore(box.offsetHeight > THOUGHT_CAP)
-    measure()
     // A sheet opening, a phone turning or a face landing moves the width these words wrap at, and the
-    // thought is a line taller or shorter for it.
+    // thought is a line taller or shorter for it — watched once, while the sheet is open.
     const observer = new ResizeObserver(measure)
     observer.observe(box)
     return () => observer.disconnect()
-  }, [run.text])
+  }, [])
   // A link in the thinking is still a link, and words being selected are being read: a tap that
   // belongs to either of those is not a tap on the cap.
   const tapped = (event: MouseEvent) => {
@@ -48,8 +51,11 @@ export const ThoughtItem = memo(function ThoughtItem({ run }: { run: RunPart }) 
     if (!(window.getSelection()?.isCollapsed ?? true)) return
     setOpen((was) => !was)
   }
+  // The keys belong to the thought only while it is the thing focused: a link inside it is its own
+  // control, and Enter there is the link's, not the cap's.
   const pressed = (event: KeyboardEvent) => {
-    if (!more || (event.key !== "Enter" && event.key !== " ")) return
+    if (!more || event.target !== event.currentTarget) return
+    if (event.key !== "Enter" && event.key !== " ") return
     event.preventDefault()
     setOpen((was) => !was)
   }

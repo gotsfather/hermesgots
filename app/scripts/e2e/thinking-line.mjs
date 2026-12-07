@@ -170,10 +170,9 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
                 [...one.querySelectorAll("button")].find((button) =>
                   /Read it all|Show less/.test(button.textContent ?? ""),
                 )?.textContent ?? null,
-              // What only a laid-out sheet has: the height the thought stands at, the height of the
+              // What only a laid-out sheet has: the height the thought reads at, the height of the
               // whole of it, the shadow that says more waits, and whether the thought is the target
               // that opens it.
-              height: thought ? Math.round(thought.getBoundingClientRect().height) : null,
               clip: clip ? Math.round(clip.getBoundingClientRect().height) : null,
               full: clip ? Math.round(clip.scrollHeight) : null,
               shadow: Boolean(thought?.querySelector("[data-slot=thought-more]")),
