@@ -58,19 +58,20 @@ export function threadLineFor(
 ): ThreadLine | undefined {
   const reply = thread?.at(-1)
   const holds = Boolean(reply && carriesCount(reply))
+  const facts = holds && reply ? replyFacts(reply, replyActivity(reply)) : undefined
   // A thread whose last row is the reader's own, or a reply that failed or was stopped, has no reply
   // to speak for it: the count of subagents at work stands alone on the thread's own row (ADR 0076),
   // and this is that row, so the seed is the chat's rather than a reply's.
-  const line = threadLineOf({
-    running,
-    ...(holds && reply ? { reply: replyFacts(reply, replyActivity(reply)) } : {}),
-  })
-  // A working reply can draw no line of its own — its work row, or the row that holds only its
-  // thinking, is saying what it is doing (ADR 0070) — and the thread then has nothing under it to
-  // repeat. The bar still
-  // has to say what the thread is doing rather than fall to the bot's presence, so it takes the words
-  // the reply would be saying: the call it runs, or the state it is in.
+  const line = threadLineOf({ running, ...(facts ? { reply: facts } : {}) })
   if (!line) {
+    // A call of this reply runs: it has a row of its own under the reply, and that row says it by
+    // pulsing its words (ADR 0092). Saying it here too would put a second live mark on one reply —
+    // the spinner and "Using a tool…" the thread used to draw under a call it was already running
+    // (ADR 0216) — so the thread draws no line while a call runs, and the bar falls to what the
+    // screen says when nothing of the thread is live.
+    if (facts?.runningCall) return undefined
+    // With no call running, a reply that is thinking or writing has no row of its own saying it, and
+    // the bar goes on saying what the thread is doing rather than falling to the bot's presence.
     const working = reply && reply.status === "streaming" ? replyActivity(reply) : undefined
     return working && reply
       ? { line: { text: working, count: "none", countLoader: false }, seed: reply.id }

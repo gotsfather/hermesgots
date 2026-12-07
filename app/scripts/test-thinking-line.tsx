@@ -192,6 +192,28 @@ test("a reply's thinking reads in its row's list, and the thread draws no row of
   })
 })
 
+test("a reply running a call says it in its own row, and no line repeats the call", async () => {
+  host()
+  const id = "running-call"
+  const working: ToolEvent = { ...call("call-1"), status: "running", endedAt: undefined }
+  await screen(undefined, turn({ id, tools: [working] }), async () => {
+    await stream(id)
+    const row = onlyWorkRow()
+    assert.equal(rowWords(row), "Running a command", "the row's words say what it runs")
+    assert.ok(pulses(row), "and they pulse, which is how a row says it is at work (ADR 0092)")
+    assert.equal(row.querySelector("[data-slot=spinner]"), null, "with no sign ahead of them")
+    assert.ok(
+      missing("[data-slot=status-line]"),
+      "and no line under the reply saying the same call in words and a spinner (ADR 0216)",
+    )
+    assert.doesNotMatch(
+      find('[data-slot="bar-line"]')?.textContent ?? "",
+      /Running a command/,
+      "and the bar over the thread does not repeat the call either, in words or a spinner",
+    )
+  })
+})
+
 test("a reply that never thinks draws no row, and the line says it is thinking instead", async () => {
   host()
   const id = "no-reasoning"
