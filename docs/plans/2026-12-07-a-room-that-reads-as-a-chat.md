@@ -41,7 +41,7 @@ No flow crosses layers: every change is drawn by one screen and reads records th
    `routes/chat.tsx` into `components/chat/chat-menu.tsx`, taking the one action that ends what the menu
    is on (a chat's Delete, a room's Disband) as an argument rather than drawing it. Prepares: 2.
    After: none. Layers: UI (the menu, the chat screen). Check: `scripts/test-chat-settings.tsx`, which
-   drives a chat's bar, menu and Delete, green before and after.
+   drives a chat's bar, menu and Delete, green before and after. Done.
 2. **A room's bar trails that `…`.** The room's screen draws the menu — Pin, Archive, then Disband behind
    its own confirmation — and the Edit sheet keeps the room's name alone, as a chat's sheet keeps its name
    and its mute. The pin count the sheet used to draw goes with it, and so does what only it read
