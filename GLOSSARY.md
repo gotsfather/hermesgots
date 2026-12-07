@@ -303,7 +303,7 @@ A chat's record nothing has been said in: its clock never moved past the one it 
 _Avoid_: empty chat, new chat, phantom chat
 
 **Draft session**:
-A project session nothing was sent in: its record's two clocks are level (`updatedAt` never past `createdAt`) and Hermes holds no message for it, with or without a saved draft in it. The repositories it picked are a proposal for a first turn that has not run, so the repository that leaves the project ends the session (`cleanup.end_project_drafts`, ADR 0213), where one that was sent in is only left read-only.
+A project session nothing was sent in: its record's two clocks are level (`updatedAt` never past `createdAt`) and Hermes holds no message for it, with or without a saved draft in it. The repositories it picked are a proposal for a first turn that has not run, so the repository that leaves the project ends the session (`cleanup.end_project_drafts`, ADR 0214), where one that was sent in is only left read-only.
 _Avoid_: empty session, unsent session, draft chat
 
 **Steer**:
