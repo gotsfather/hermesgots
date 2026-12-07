@@ -185,10 +185,16 @@ import { basename, extname, join } from "node:path"
 
 import { handleMeetings } from "./mock-meetings.mjs"
 import { handleTake } from "./mock-takes.mjs"
+
 import { createCanvasStore, editCanvasSession, handleCanvas, seedCanvas } from "./mock-canvas.mjs"
 import { createRoomStore, handleRooms, roomRecords } from "./mock-rooms.mjs"
 import { handleResearch } from "./mock-research.mjs"
 import { durableUserRow } from "./host-row.mjs"
+
+// A still of a page, for the browser screen's frame: the screen draws what the host hands it, and a
+// capture of it should show a page rather than an empty box.
+const BROWSER_FRAME = readFileSync(new URL("./fixtures/browser-page.png", import.meta.url))
+let browserHolder = "bot"
 
 // Two real turns whose tool rows rendered in the wrong place (from session exports), replayed by
 // saying "tool placement plan" or "tool placement report".
@@ -4550,6 +4556,7 @@ http
         version: PLUGIN_VERSION,
         features: [
           "cron_runs",
+          "browser",
           "routine_edit",
           // The bot's own files, read and written from its profile (`profile-files`).
           "profile_files",
@@ -5273,6 +5280,40 @@ http
     if (PLUGIN && EVENTS && !profile && url.pathname === "/api/plugins/gots/events") {
       const since = url.searchParams.get("since")
       return streamEvents(req, res, pluginProfile ?? "", since === null ? undefined : Number(since))
+    }
+    // The bot's browser (plugin/browser.py's routes): one page, one holder, and a frame to draw.
+    // The frame is a still of a page, so a capture of the screen has a page in it; an input is
+    // answered with who holds the browser and records nothing, since there is no real page.
+    if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/browser")) {
+      const route = url.pathname.slice("/api/plugins/gots/browser".length) || "/"
+      const state = (holder) => ({
+        object: "gots.browser",
+        alive: true,
+        url: "https://example.com/",
+        title: "Example Domain",
+        viewport: { w: 390, h: 844 },
+        control: holder,
+        frame_url: `${url.origin}/api/plugins/gots/browser/frame?token=mock`,
+      })
+      if (route === "/frame" && req.method === "GET") {
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" })
+        return res.end(BROWSER_FRAME)
+      }
+      if (route === "/control" && req.method === "POST") {
+        const body = await readBody(req)
+        browserHolder = body?.control === "human" ? "human" : "bot"
+        return json(res, 200, { object: "gots.browser.control", control: browserHolder })
+      }
+      if (route === "/input" && req.method === "POST") {
+        const body = await readBody(req)
+        return json(res, 200, {
+          object: "gots.browser.input",
+          type: body?.action?.type ?? null,
+          control: browserHolder,
+        })
+      }
+      if (route === "/open" && req.method === "POST") return json(res, 200, state(browserHolder))
+      if (route === "/" && req.method === "GET") return json(res, 200, state(browserHolder))
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/cron/runs") {
       const perJob = Math.max(1, Math.min(Number(url.searchParams.get("per_job") ?? 24) || 24, 200))

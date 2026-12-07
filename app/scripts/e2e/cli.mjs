@@ -558,6 +558,11 @@ export const FLOWS = {
     about:
       "A chat's reply text, subagent card and waiting Question start on its header's leading edge at 390, 1024, 1440 and 1920px and stop at the header's 672px box when the pane is wider, centred as the header is with the scrollbar balanced; and a bot's chat list rows start where its header does",
   },
+  browser: {
+    script: "e2e/browser.mjs",
+    about:
+      "The bot's browser on a phone: the screen draws the page its host serves as a frame, its bar naming the page, and taking the browser over holds it — the chip saying who is driving — until it is handed back",
+  },
   canvas: {
     script: "e2e/canvas.mjs",
     about:
