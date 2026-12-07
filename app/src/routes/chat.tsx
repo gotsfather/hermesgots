@@ -553,10 +553,10 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   const [usageOpen, setUsageOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // From 1024px a bot's profile opens as a drawer over its own chat, which stays behind it: the
-  // screen is the bot's, and leaving it to read its profile was a step out and back (ADR 0215).
+  // screen is the bot's, and leaving it to read its profile was a step out and back (ADR 0219).
   const [profileOpen, setProfileOpen] = useState(false)
   // The drawer's own tab and sub-screen: the chat is the screen, so the profile moves between them
-  // without moving the address and leaving it (ADR 0215).
+  // without moving the address and leaving it (ADR 0219).
   const [profileTab, setProfileTab] = useState<ProfileTab>("threads")
   const [profileFile, setProfileFile] = useState<string>()
   const large = useLarge()

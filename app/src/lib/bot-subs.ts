@@ -57,7 +57,7 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
     { id: "base-url", kind: "edit", title: "Edit API URL", label: "API URL" },
     { id: "server-key", kind: "edit", title: "Edit API key", label: "API key" },
     // The bot's own words, edited whole from its profile: a detail, so a phone pushes the editor and
-    // a laptop draws it in the profile's own lane (ADR 0215).
+    // a laptop draws it in the profile's own lane (ADR 0219).
     { id: "soul", kind: "detail", title: "Soul" },
     { id: "user", kind: "detail", title: "User" },
     { id: "memory", kind: "detail", title: "Memory" },

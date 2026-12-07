@@ -6,7 +6,7 @@
  * The screen is a phone's, whatever the window: a face, its name and its state over one bar of five
  * icons, and one body under them. From 1024px it is drawn in the width a list lane has rather than
  * stretched across the pane — an identity is read in one column — and the chat opens it as a side
- * drawer instead of a screen (ADR 0215).
+ * drawer instead of a screen (ADR 0219).
  */
 import {
   BellOffIcon,
