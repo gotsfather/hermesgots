@@ -393,11 +393,12 @@ class _FakeProjectsContext:
         return False
 
 
-def stub_projects_db(projects=None, get_project=None, list_projects=None):
+def stub_projects_db(projects=None, get_project=None, list_projects=None, remove_folder=None):
     """Stands in for hermes_cli.projects_db, which only exists on a Hermes host.
 
-    ``projects`` is what ``list_projects`` returns; ``get_project`` and ``list_projects``
-    override those calls. Returns a ``patch.dict`` for ``sys.modules``.
+    ``projects`` is what ``list_projects`` returns; ``get_project``, ``list_projects`` and
+    ``remove_folder`` override those calls — a caller that removes a folder passes its own recorder.
+    Returns a ``patch.dict`` for ``sys.modules``.
     """
     module = ModuleType("hermes_cli")
     projects_db = ModuleType("hermes_cli.projects_db")
@@ -407,6 +408,7 @@ def stub_projects_db(projects=None, get_project=None, list_projects=None):
     )
     if get_project is not None:
         projects_db.get_project = get_project
+    projects_db.remove_folder = remove_folder or (lambda conn, project_id, path: None)
     module.projects_db = projects_db
     return patch.dict(sys.modules, {"hermes_cli": module, "hermes_cli.projects_db": projects_db})
 

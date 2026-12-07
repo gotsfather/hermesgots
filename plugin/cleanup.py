@@ -1,8 +1,12 @@
-"""Once a day, drops Gots sessions nothing was ever sent in.
+"""The Gots sessions nothing was ever sent in: the daily sweep's, and a removed repository's.
 
 A session counts as empty when its chat record shows no activity (``updatedAt`` never moved past
 ``createdAt``, the app's own test), it is a day old, and Hermes holds no message for it. Anything
 that can't be checked is left alone.
+
+A repository leaving a project ends that project's drafts at once, with no grace (``end_project_drafts``):
+a draft's first send names folders the project no longer has, so what the reader picked is gone
+whether the row is or not.
 """
 
 from __future__ import annotations
@@ -69,6 +73,37 @@ def _empty_chats(records: Dict[str, Dict[str, Any]], hermes_home: Path, now: int
     return found
 
 
+def _draft_chats(
+    records: Dict[str, Dict[str, Any]], project_id: str, hermes_home: Path
+) -> Dict[str, str]:
+    """Chat id → Hermes session id, for each session of the project nothing was ever sent in.
+
+    A draft is the app's own reading of one: a record of this project's whose clock never moved past
+    the one it was made at, and no message in Hermes for its session. A saved draft is one too — the
+    daily sweep spares it because its user kept it, while a project that lost a repository is not that
+    sweep. Anything that can't be checked is left alone, as the sweep leaves it.
+    """
+    found: Dict[str, str] = {}
+    for chat_id, record in records.items():
+        value = record.get("value")
+        if record.get("deleted") or not isinstance(value, dict):
+            continue
+        if value.get("projectId") != project_id or value.get("main") or value.get("room"):
+            continue
+        session_id, created, updated = (
+            value.get("hermesSessionId"),
+            value.get("createdAt"),
+            value.get("updatedAt"),
+        )
+        if not isinstance(session_id, str) or not isinstance(created, (int, float)):
+            continue
+        if isinstance(updated, (int, float)) and updated > created:
+            continue
+        if _has_messages(hermes_home, session_id) is False:
+            found[chat_id] = session_id
+    return found
+
+
 def _project_session_ids(path: Path) -> Dict[str, int]:
     conn = connect(path)
     try:
@@ -101,6 +136,38 @@ def end_session(
         except Exception:
             logger.debug("gots: couldn't delete Hermes session %s", session_id, exc_info=True)
     attachments.remove(hermes_home, session_id)
+
+
+def end_project_drafts(
+    path: Path,
+    project_id: str,
+    hermes_home: Path,
+    db: Any = None,
+    now: Optional[int] = None,
+) -> Dict[str, int]:
+    """Ends every session of ``project_id`` nothing was ever sent in. Returns what it did.
+
+    Runs when a repository leaves the project (``repos.remove``), so the drafts it leaves behind go
+    from every device and from the host at once, with the app closed. A draft the host has a session
+    for loses its worktrees first, and one whose tree it can't remove had work in it and is kept —
+    that is no draft, and ``sessions.blocked`` makes it read-only instead.
+    """
+    result = {"deleted": 0, "kept": 0}
+    if not path.exists():
+        return result
+    for chat_id, session_id in _draft_chats(chats.read(path), project_id, hermes_home).items():
+        if sessions.read(path, session_id):
+            try:
+                dropped = sessions.remove(path, session_id)["removed"]
+            except Exception:
+                logger.debug("gots: couldn't remove the worktrees of %s", session_id, exc_info=True)
+                dropped = False
+            if not dropped:
+                result["kept"] += 1
+                continue
+        end_session(path, chat_id, session_id, hermes_home, db, now)
+        result["deleted"] += 1
+    return result
 
 
 def sweep(hermes_home: Path, db: Any = None, now: Optional[int] = None) -> Dict[str, int]:

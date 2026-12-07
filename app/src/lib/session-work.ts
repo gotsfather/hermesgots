@@ -294,3 +294,30 @@ export function threadState(thread: ThreadFacts): ThreadState {
   if (state === "working" || state === "waiting") return state
   return thread.failed ? "failed" : "idle"
 }
+
+/** Things counted the way a row counts them: "1 output", "3 outputs". */
+const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`
+
+/**
+ * What a Code row's line says of the work a session left: the pull requests it opened and the files
+ * it filed, or — when it left neither — the branch it worked on. One pull request is named by its
+ * own number, since that is what a reader looks up; more than one is a count, because no single
+ * number would speak for the rest. A part that is zero is dropped rather than counted as nothing.
+ * Every pull request the session has counts, finished ones included: the line says what it left, not
+ * what still waits on the reader.
+ */
+export function workLine(
+  session: Pick<Conversation, "prs" | "library" | "worktree">,
+): string | undefined {
+  const prs = session.prs ?? []
+  const outputs = session.library?.count ?? 0
+  if (!prs.length && !outputs) return session.worktree?.branch
+  const pull = !prs.length
+    ? undefined
+    : prs.length === 1
+      ? `PR #${prs[0].number}`
+      : counted(prs.length, "PR")
+  return [pull, outputs ? counted(outputs, "output") : undefined]
+    .filter((part): part is string => Boolean(part))
+    .join(" · ")
+}

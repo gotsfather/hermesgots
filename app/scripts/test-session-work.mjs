@@ -20,6 +20,7 @@ import {
   sessionGroup,
   sessionState,
   threadState,
+  workLine,
 } from "../src/lib/session-work.ts"
 import { pr } from "./fixtures/pr.ts"
 
@@ -557,5 +558,41 @@ test("a run ended between two answers is the session gone with nothing still at 
     endedSessions(answer({ s1: "running" }), answer({ s1: "running" })),
     [],
     "still running",
+  )
+})
+
+test("a row's line counts what a session left, and names its branch when it left nothing", () => {
+  const branch = { branch: "hermes/cosmic", repos: [], instructions: "" }
+  // Nothing filed and nothing shipped: the branch, which is what the row has always said.
+  assert.equal(workLine({ worktree: branch }), "hermes/cosmic", "no pull request, no output: the branch")
+  assert.equal(workLine({}), undefined, "nothing at all says nothing, and the row is free to say its draft")
+  // One pull request is named by its own number, then what was filed beside it.
+  assert.equal(
+    workLine({ worktree: branch, prs: [pr()], library: { count: 3, at: 1 } }),
+    "PR #7 · 3 outputs",
+    "one pull request, three outputs",
+  )
+  assert.equal(
+    workLine({ prs: [pr()], library: { count: 1, at: 1 } }),
+    "PR #7 · 1 output",
+    "one output is said in the singular",
+  )
+  // A part that is zero is dropped rather than counted as nothing (the user's call).
+  assert.equal(workLine({ worktree: branch, prs: [pr()] }), "PR #7", "one pull request, nothing filed")
+  // More than one pull request is a count of them, since no single number would speak for the rest.
+  assert.equal(
+    workLine({ prs: [pr(), { ...pr(), number: 8 }], library: { count: 5, at: 1 } }),
+    "2 PRs · 5 outputs",
+    "two pull requests, five outputs",
+  )
+  assert.equal(workLine({ prs: [pr(), { ...pr(), number: 8 }] }), "2 PRs", "two pull requests, nothing filed")
+  assert.equal(workLine({ prs: [], library: { count: 2, at: 1 } }), "2 outputs", "files and no pull request")
+  // Finished work is still what the session left, so a merged pull request counts.
+  assert.equal(workLine({ prs: [pr("merged")] }), "PR #7", "a merged pull request still counts")
+  // The branch steps aside once there is a count to give.
+  assert.doesNotMatch(
+    workLine({ worktree: branch, prs: [pr()], library: { count: 2, at: 1 } }) ?? "",
+    /hermes\/cosmic/,
+    "the count outranks the branch",
   )
 })
