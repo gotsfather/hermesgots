@@ -82,7 +82,7 @@ const iconsPerRow = () =>
 const back = () => find('button[aria-label="Back"]')
 const titles = () => findAll("h1").map((heading) => heading.textContent)
 
-test("the bot's page is what the bot is under Bot, then every setting in one card under Settings", async () => {
+test("Advanced lists every setting in one card, and nothing of the bot itself", async () => {
   await seed("list-order", ALL)
   await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     assert.deepEqual(
@@ -111,7 +111,7 @@ test("the bot's page is what the bot is under Bot, then every setting in one car
           "delegation",
         ],
       ],
-      "one card of every setting, under the bot's own rows",
+      "one card of every setting",
     )
     assert.deepEqual(
       headings(),
@@ -138,30 +138,24 @@ test("the bot's page is what the bot is under Bot, then every setting in one car
     )
     assert.deepEqual(
       findAll("[data-bot-settings-list] > p").map((one) => wordsOf(one)),
-      ["Bot", "Settings"],
-      "two captions: the bot's own rows, then the settings behind them",
+      [],
+      "no captions: there is one card, and nothing to tell it from",
     )
-    assert.deepEqual(
-      findAll("[data-bot-card] > p").map((one) => wordsOf(one)),
-      ["Bot Profile", "Hermes"],
-      "and the bot's card keeps the names its own cards had",
-    )
-    assert.match(
-      wordsOf(find("[data-bot-card]")),
-      /^Mute notifications/,
-      "the bot's switches lead its card",
-    )
+    assert.ok(missing("[data-bot-card]"), "and no row of the bot itself: that is its profile's")
     assert.deepEqual(
       titles(),
       ["A bot"],
       "the list screen is named by the bot's own name (ADR 0149)",
     )
-    const control = findAll("button").find((one) => wordsOf(one) === "Delete bot")
     assert.ok(
-      control?.closest("[data-bot-settings-list]"),
-      "the list carries one Delete bot, inside its own column",
+      missing("button[data-destructive]"),
+      "and nothing to delete here",
     )
-    assert.equal(control?.closest("header"), null, "and none in the screen's header")
+    assert.equal(
+      findAll("button").some((one) => wordsOf(one) === "Delete bot"),
+      false,
+      "the Delete bot the profile's foot carries is not the list's",
+    )
   })
 })
 
@@ -189,11 +183,11 @@ for (const { feature, segment, name } of GATED) {
   })
 }
 
-test("a host that hasn't answered yet keeps the address, and draws the bot's page meanwhile", async () => {
+test("a host that hasn't answered yet keeps the address, and draws the list meanwhile", async () => {
   await seed("gate-unknown", "away")
   await mount(settings("/settings/bots/bot-1/mcps"), async () => {
     assert.equal(path(), "/settings/bots/bot-1/mcps", "the address it was asked for stands")
-    assert.ok(find("[data-bot-card]"), "and the bot's own page is what is drawn")
+    assert.ok(find("[data-bot-settings-list]"), "and the pages are listed under it")
   })
 })
 
@@ -254,37 +248,11 @@ test("a fourth segment under a page with no sub-screens lands on the page too", 
   })
 })
 
-test("an out-of-date plugin's banner leads the list, in the words the design settled", async () => {
+test("an out-of-date plugin's banner is the profile's, and never the list's", async () => {
   await seed("banner-outdated", ALL, { pluginVersion: "0.1.0" }, { version: "0.1.0" })
   await mount(settings("/settings/bots/bot-1/advanced"), async () => {
-    const list = find("[data-bot-settings-list]")
-    assert.equal(
-      list?.firstElementChild?.textContent,
-      `This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`,
-      "the banner is the first thing on the list",
-    )
-    assert.equal(rows().length, 7, "and every row follows it")
-  })
-})
-
-test("a plugin that isn't out of date has no banner over the list", async () => {
-  await seed(
-    "banner-current",
-    ALL,
-    { pluginVersion: MIN_PLUGIN_VERSION },
-    { version: MIN_PLUGIN_VERSION },
-  )
-  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
-    assert.doesNotMatch(text(), /out of date/, "nothing says the plugin is old")
-    assert.equal(rows().length, 7, "and the list is all there is")
-  })
-})
-
-test("a disabled bot has no banner, however old its plugin", async () => {
-  await seed("banner-disabled", ALL, { pluginVersion: "0.1.0", disabled: true })
-  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
-    assert.doesNotMatch(text(), /out of date/, "a bot that is off is not told to update")
-    assert.equal(rows().length, 7, "and its pages are still listed")
+    assert.doesNotMatch(text(), /out of date/, "a reader listing pages is not told to update")
+    assert.equal(rows().length, 7, "and every row stands")
   })
 })
 
@@ -329,17 +297,6 @@ test(
 )
 
 test("a page still holds what its page held, each setting over its value", async () => {
-  await seed("pages", ALL, { hostId: "host-1" })
-  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
-    assert.deepEqual(titles(), ["A bot"], "the bot's own page, named by its own name")
-    for (const label of ["Enabled", "Image", "Plugin"])
-      assert.ok(text().includes(label), `it still has ${label}`)
-    assert.ok(
-      missing('[data-setting="name"]'),
-      "and no Name: the bot's name is its host's, with no field to write another (ADR 0149)",
-    )
-    absent('[data-setting="subagent-model"]', "and nothing of the Hermes side is forced on it")
-  })
   await seed("pages-coding", ALL, { hostId: "host-1" })
   await mount(settings("/settings/bots/bot-1/coding"), async () => {
     assert.deepEqual(titles(), ["Coding"], "the Coding page")

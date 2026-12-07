@@ -25,8 +25,9 @@ import {
 import { Link, useNavigate } from "react-router"
 
 import { BackButton } from "@/components/back-button"
+import { Banner } from "@/components/banner"
 import { Bot } from "@/components/bot"
-import { BotEditScreen } from "@/components/bot-settings"
+import { BotCard, BotEditScreen, DeleteBot } from "@/components/bot-settings"
 import { FILE_TITLES, ProfileFileEditor } from "@/components/bot-profile/file-editor"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
@@ -36,6 +37,9 @@ import { ItemRow } from "@/components/item-list"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
 import { botSubPath } from "@/lib/bot-subs"
+import { useNav } from "@/lib/nav"
+import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
+import { pluginOutdated } from "@/lib/version"
 import { useProfileFiles } from "@/lib/profile-files"
 import { useBotRows } from "@/lib/chat-rows"
 import { connectionKey } from "@/lib/connection"
@@ -204,40 +208,60 @@ function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
  */
 function ProfileTab({ profile }: { profile: Profile }) {
   const files = useProfileFiles(profile)
-  if (!files?.length)
-    return (
-      <p
-        data-profile-empty="profile"
-        className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
-      >
-        This bot's host can't open its files.
-      </p>
-    )
+  const { root } = useNav()
+  const navigate = useNavigate()
   return (
-    <div data-profile-files className="grid grid-cols-2 gap-3 px-4">
-      {files.map((one) => {
-        const Icon = one.id === "soul" ? HeartIcon : one.id === "memory" ? CloudIcon : UserIcon
-        return (
-          <Link
-            key={one.id}
-            to={botSubPath(profile.id, "bot", one.id)}
-            data-profile-file-card={one.id}
-            className="flex min-h-32 flex-col justify-between rounded-2xl bg-muted p-4 transition-colors hover:bg-muted/70"
-          >
-            <p className="text-xs font-semibold tracking-widest uppercase">
-              {FILE_TITLES[one.id] ?? one.id}
-            </p>
-            <div className="flex items-end justify-between text-muted-foreground">
-              <span className="text-xs">
-                {one.modified === null
-                  ? "Not written yet"
-                  : new Date(one.modified).toLocaleDateString()}
-              </span>
-              <Icon className="size-4" />
-            </div>
-          </Link>
-        )
-      })}
+    <div data-profile-profile className="flex flex-col gap-4">
+      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
+        <div className="px-4">
+          <Banner tone="warning">
+            {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
+          </Banner>
+        </div>
+      )}
+      {files?.length ? (
+        <div data-profile-files className="grid grid-cols-2 gap-3 px-4">
+        {files.map((one) => {
+          const Icon = one.id === "soul" ? HeartIcon : one.id === "memory" ? CloudIcon : UserIcon
+          return (
+            <Link
+              key={one.id}
+              to={botSubPath(profile.id, "bot", one.id)}
+              data-profile-file-card={one.id}
+              className="flex min-h-32 flex-col justify-between rounded-2xl bg-muted p-4 transition-colors hover:bg-muted/70"
+            >
+              <p className="text-xs font-semibold tracking-widest uppercase">
+                {FILE_TITLES[one.id] ?? one.id}
+              </p>
+              <div className="flex items-end justify-between text-muted-foreground">
+                <span className="text-xs">
+                  {one.modified === null
+                    ? "Not written yet"
+                    : new Date(one.modified).toLocaleDateString()}
+                </span>
+                <Icon className="size-4" />
+              </div>
+            </Link>
+          )
+        })}
+        </div>
+      ) : (
+        <p
+          data-profile-empty="profile"
+          className="px-6 text-center text-sm text-muted-foreground"
+        >
+          This bot's host can't open its files.
+        </p>
+      )}
+      <div className="px-4">
+        <BotCard
+          profile={profile}
+          onOpen={(id) => void navigate(botSubPath(profile.id, "bot", id))}
+        />
+      </div>
+      <div className="px-4">
+        <DeleteBot profile={profile} onDeleted={() => root("/settings")} />
+      </div>
     </div>
   )
 }

@@ -192,7 +192,7 @@ const MenuContext = createContext<{ active?: string; replace: boolean }>({ repla
 export function SettingsPage() {
   const { section, botId, tab, sub, leaf } = useParams()
   const large = useLarge()
-  const { up, back, root } = useNav()
+  const { up, back } = useNav()
   const { account } = useSyncState()
   // A bot's page is the only screen here that needs the device's bots, so the read runs only where an
   // address names one: the menu itself costs no profile query (ADR 0213).
@@ -273,13 +273,7 @@ export function SettingsPage() {
       if (!bot) return null
       if (profileTab) return <BotProfileScreen profile={bot} tab={profileTab} sub={botSub} />
       if (page) return <BotPageScreen profile={bot} page={page} sub={botSub} />
-      return (
-        <BotListScreen
-          profile={bot}
-          label={labelOf(labels, bot)}
-          onDeleted={() => root("/settings")}
-        />
-      )
+      return <BotListScreen profile={bot} label={labelOf(labels, bot)} />
     }
     return screen ? <SectionScreen section={screen} /> : <MenuScreen />
   }
@@ -310,7 +304,7 @@ export function SettingsPage() {
           className="w-90 flex-none border-r min-[1200px]:w-103"
           leading={<BackButton label="Back" onClick={() => up("/settings")} />}
         >
-          <BotSettingsList profile={bot} replace onDeleted={() => root("/settings")} />
+          <BotSettingsList profile={bot} replace />
         </Screen>
         <Screen
           key={botTab ?? "bot"}
@@ -353,15 +347,7 @@ export function SettingsPage() {
 }
 
 /** A bot's settings as pushed screens: the list, and a page over it. */
-function BotListScreen({
-  profile,
-  label,
-  onDeleted,
-}: {
-  profile: Profile
-  label: string
-  onDeleted: () => void
-}) {
+function BotListScreen({ profile, label }: { profile: Profile; label: string }) {
   const { up } = useNav()
   return (
     <Screen
@@ -369,7 +355,7 @@ function BotListScreen({
       subject={profile.id}
       leading={<BackButton label="Back" onClick={() => up("/settings")} />}
     >
-      <BotSettingsList profile={profile} onDeleted={onDeleted} />
+      <BotSettingsList profile={profile} />
     </Screen>
   )
 }

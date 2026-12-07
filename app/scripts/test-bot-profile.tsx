@@ -17,6 +17,7 @@ import {
   findAll,
   json,
   laptop,
+  missing,
   mount,
   path,
   seedChats,
@@ -260,5 +261,21 @@ test("the Browser tab draws the window the bot will work in, and says it is not 
       0,
       "with nothing in it to press",
     )
+  })
+})
+
+test("the Profile tab carries the bot's own rows under its files, and its deletion at the foot", async () => {
+  await seedChats([], { bots: [botProfile("rows", { id: "bot-1", hostId: "host-1" })] })
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(find("[data-bot-card]")), "the bot's own rows")
+    for (const label of ["Enabled", "Mute notifications", "Bot Profile", "Image", "Plugin"])
+      assert.ok(text().includes(label), `the profile still has ${label}`)
+    assert.ok(
+      missing('[data-setting="name"]'),
+      "and no Name: the bot's name is its host's, with no field to write another (ADR 0149)",
+    )
+    const remove = findAll("button").find((one) => wordsOf(one) === "Delete bot")
+    assert.ok(remove, "Delete bot stands at the profile's foot")
+    assert.ok(remove!.closest("[data-bot-profile]"), "inside the profile")
   })
 })

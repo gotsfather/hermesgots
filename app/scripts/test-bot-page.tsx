@@ -13,7 +13,8 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { useState } from "react"
 import { MemoryRouter, Route, Routes, useParams } from "react-router"
 
-import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
+import { BotSettingsPage } from "@/components/bot-settings"
+import { BotProfile } from "@/components/bot-profile"
 import { Screen } from "@/components/settings-chrome"
 import { useReadAttempt } from "@/lib/read-attempt"
 import { botSubOf } from "@/lib/bot-subs"
@@ -101,14 +102,12 @@ function LivePage() {
   const { tab, sub } = useParams()
   const profile = useLiveQuery(() => db.profiles.get("bot-1"), [])
   if (!profile) return null
-  // The bot's page is the entry itself; its edits are addressed under its own segment.
+  // The bot's page is its profile; its edits are addressed under its own segment.
   if (!tab)
     return (
-      <Screen title={profile.name}>
-        <div data-general-page>
-          <BotSettingsList key={profile.id} profile={profile} />
-        </div>
-      </Screen>
+      <div data-general-page>
+        <BotProfile key={profile.id} profile={profile} tab="profile" />
+      </div>
     )
   const shown = botTabOf(tab) ?? "bot"
   return (
@@ -274,15 +273,13 @@ async function openPick(id: string) {
   )
 }
 
-test("General is the bot's own switches, then Bot Profile over its card, then its Hermes", async () => {
+test("the bot's own switches, then Bot Profile over its card, then its Hermes", async () => {
   await seed("general-old-groups", { hostId: "host-1" })
   await mount(general(), async () => {
-    assert.deepEqual(headings(), [], "no headings: the captions name the cards")
-
-    assert.equal(
-      wordsOf(findAll("[data-general-page] > div > p")[0] ?? null),
-      "Bot",
-      "the bot's own rows lead, under the caption Bot",
+    assert.deepEqual(
+      findAll("[data-general-page] h1").map((one) => one.textContent),
+      ["A bot"],
+      "the profile's one heading is the bot's name",
     )
     const switches = wordsOf(findAll("[data-bot-card] [data-settings-group]")[0] ?? null)
     assert.match(switches, /Enabled/, "the bot's own switch sits on top, in a card of its own")
@@ -747,7 +744,7 @@ test("an address into a page this bot doesn't have draws no edit of it, and writ
       "/settings/bots/bot-1/speech-to-text/vocabulary",
       "the address it was asked for stands",
     )
-    assert.match(wordsOf(page()), /Bot Profile/, "the bot's own page is what is drawn")
+    assert.match(wordsOf(page()), /General/, "the pages are listed, since that page isn't drawn")
     absent("[data-vocabulary]", "and the page it names is not drawn")
     absent(
       '[data-general-page] input:not([type="checkbox"])',

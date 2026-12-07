@@ -105,8 +105,6 @@ import { AppWords } from "@/lib/refusal"
 import { useSyncState } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
 import { plural } from "@/lib/tools"
-import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
-import { pluginOutdated } from "@/lib/version"
 
 /** What a page wears, and the plugin feature it needs where a host can withhold it. */
 type PageMeta = {
@@ -277,32 +275,20 @@ function PageRow({
 }
 
 /**
- * A bot's own page: the plugin banner when it is out of date, then what the bot is — its switches,
- * its profile and how it connects — under the caption *Bot*, and the settings behind it in one card
- * under *Settings* (ADR 0106). A page the plugin withholds draws no row. Routines is no row of this
- * page: it is one screen for every bot, standing in the sidebar at Code's foot (ADR 0200). The page
- * ends on *Delete bot* at the foot of its column, asking first; an unlinked bot is left alone where
- * this device holds no other bot to fall back on.
+ * The pages of a bot's settings, listed under `Advanced`: one card of rows, each opening the page it
+ * names. What the bot itself is — its switches, its picture, how it connects — is its profile's, so
+ * this list holds no row of it, and nor does it carry the Delete bot the profile's foot holds.
+ * A page the plugin withholds draws no row.
  */
 export function BotSettingsList({
   profile,
   replace,
-  onDeleted,
 }: {
   profile: Profile
   /** Whether the row swaps the pane beside it rather than opening a screen of its own. */
   replace?: boolean
-  onDeleted?: () => void
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
-  const [confirming, setConfirming] = useState(false)
-  const linked = Boolean(profile.hostId)
-  // The rule is the device's own: an unlinked bot cannot be the last one, since removing it would
-  // leave nothing to fall back on. Counted here rather than handed in, so the page a withheld tab
-  // address falls back to carries the same answer as the page its own address opens.
-  const held = useLiveQuery(() => db.profiles.count(), [])
-  const canDelete = (held ?? 0) > 1
-  const navigate = useNavigate()
   // A row the host says it hasn't got is not drawn; a row whose answer hasn't come back yet is, so
   // the card fills in rather than appearing a row at a time.
   const rows = SETTING_PAGES.map((page) => {
@@ -313,17 +299,31 @@ export function BotSettingsList({
 
   return (
     <div className="flex flex-col gap-4" data-bot-settings-list>
-      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
-        <Banner tone="warning">
-          {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
-        </Banner>
-      )}
-      <Caption>Bot</Caption>
-      <BotCard profile={profile} onOpen={(id) => navigate(botSubPath(profile.id, "bot", id))} />
-      <Caption>Settings</Caption>
       <Group>{rows}</Group>
-      {/* The page's own last control, under its last card: the button MCP Details wears as *Remove
-          server*, in this page's words. */}
+    </div>
+  )
+}
+
+/**
+ * The bot's own deletion, at the foot of its profile: the button MCP's page wears as *Remove
+ * server*, in this page's words, and the confirmation it opens in the words its kind settled. An
+ * unlinked bot is left alone where this device holds no other bot to fall back on.
+ */
+export function DeleteBot({
+  profile,
+  onDeleted,
+}: {
+  profile: Profile
+  onDeleted?: () => void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const linked = Boolean(profile.hostId)
+  // The rule is the device's own: an unlinked bot cannot be the last one, since removing it would
+  // leave nothing to fall back on.
+  const held = useLiveQuery(() => db.profiles.count(), [])
+  const canDelete = (held ?? 0) > 1
+  return (
+    <>
       <DestructiveButton onClick={() => setConfirming(true)} disabled={!linked && !canDelete}>
         Delete bot
       </DestructiveButton>
@@ -333,7 +333,7 @@ export function BotSettingsList({
         onOpenChange={setConfirming}
         onDeleted={onDeleted}
       />
-    </div>
+    </>
   )
 }
 
@@ -984,7 +984,7 @@ function FieldForm({
  * its pick — no card holds a field (ADR 0055) — but the plugin is a fact the page reports, so its
  * row opens nothing (ADR 0143).
  */
-function BotCard({ profile, onOpen }: { profile: Profile; onOpen: (id: string) => void }) {
+export function BotCard({ profile, onOpen }: { profile: Profile; onOpen: (id: string) => void }) {
   const linked = Boolean(profile.hostId)
   const [pick, setPick] = useState<string>()
   const character = BOTS.find((bot) => bot.id === botIdOf(profile.botId))
