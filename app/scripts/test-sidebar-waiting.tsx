@@ -205,9 +205,10 @@ test("a run that ends while the app is open dots the bot's row", async () => {
   await mount(sidebar(), async () => {
     await until(async () => Boolean(find('nav[aria-labelledby="bots-heading"] a')), "the bot's row")
     assert.ok(missing("[data-unread]"), "nothing new yet: the run is still in flight")
-    // The run ends on the host and the stream says runs changed. No push reaches this device — the
-    // app is open — so the bot row's own unread mark is what has to say the run is done.
-    live = { sessions: {}, run_ids: {} }
+    // The run ends on the host and the stream says runs changed. A session leaving the run map is not
+    // an end (a host's gap looks the same), so the host answers the moment it ended, and the bot
+    // row's own unread mark is what says the run is done (ADR 0218).
+    live = { sessions: {}, run_ids: {}, ended: { "gots-run-1": Date.now() } }
     await act(async () => noteChange(connectionKey(bot), "runs"))
     await until(async () => Boolean(botDot()), "the bot row's unread dot")
     const row = await db.conversations.get("chat-run")
@@ -228,7 +229,7 @@ test("a project session's run that ends leaves the bot's row to Code's list (ADR
   })
   await mount(sidebar(), async () => {
     await until(async () => Boolean(find('nav[aria-labelledby="bots-heading"] a')), "the bot's row")
-    live = { sessions: {}, run_ids: {} }
+    live = { sessions: {}, run_ids: {}, ended: { "gots-run-2": Date.now() } }
     await act(async () => noteChange(connectionKey(bot), "runs"))
     // A session is no thread of the bot's: its news is Code's row's, which reads the same clock
     // this move writes. Dotting the bot row for it would send the reader to Main for news Main
@@ -243,6 +244,11 @@ test("a project session's run that ends leaves the bot's row to Code's list (ADR
     )
     // The clock that moved is Code's news, so Code's row is the one that wears the dot (ADR 0182's
     // one badge per feature) — still never the bot's, whose list cannot draw the session.
+    // The dot is drawn from a live query over the records, so it lands a tick after the write.
+    await until(
+      async () => Boolean(find('a[href="/code"] [data-unread]')),
+      "Code's row's dot",
+    )
     assert.ok(find('a[href="/code"] [data-unread]'), "Code's row carries it")
   })
 })

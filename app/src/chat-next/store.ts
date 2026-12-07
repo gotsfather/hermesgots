@@ -1,8 +1,10 @@
 import Dexie from "dexie"
 
+import { noteSaid } from "@/lib/chat-news"
 import type { LiveTurn, SessionDb, SessionRow, SessionState } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { FLUSH_INTERVAL_MS } from "@/lib/freshness"
+import { quietly } from "@/lib/report"
 import { rowText } from "@/lib/row-text"
 
 import type { Row, Turn } from "./fold"
@@ -280,6 +282,10 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
     }
   })()
 
+  // The turn whose words this store has already told the chat's clock about: a flush runs on every
+  // streamed word, and one turn is one piece of news (`chat-news.ts`).
+  let notedWords: unknown
+
   let queue: Promise<void> = loaded.catch(() => undefined)
   const enqueue = (work: () => Promise<void>) => {
     const next = queue.then(work)
@@ -316,6 +322,22 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
       if (!sameRecord(written.record, record)) await database.sessionStates.put(record)
     })
     written = { rows, archived, record, bases }
+    // The turn has words on the page: something to read before the run is over, which is the one
+    // thing a chat's dot may say while a run still works (ADR 0218). Noted once for the turn, on the
+    // chat's own clock; a turn whose calls have run and said nothing is no news at all.
+    const live = state.live?.turn
+    const said = live?.parts.some((part) => part.kind === "text" && part.text.trim())
+    if (live && said) {
+      const turn = live.at ?? live.sendId ?? live.row ?? "live"
+      if (turn !== notedWords) {
+        notedWords = turn
+        void noteSaid(session, Date.now(), database).catch(quietly("Noting a chat's words"))
+      }
+    } else if (!live) {
+      // The turn is over: the next one's words are news of their own, even where it opens on the same
+      // moment this one did (a run joined without a row or a send of this device's).
+      notedWords = undefined
+    }
   }
 
   return {

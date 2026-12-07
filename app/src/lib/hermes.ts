@@ -5290,6 +5290,12 @@ export interface LiveRuns {
   subagents: Record<string, number>
   /** How many finished subagents each session's wake turn is still owed (0.83). */
   waking: Record<string, number>
+  /**
+   * When each chat's run last really ended, in ms (0.84): the moment the plugin judged the run over
+   * — its turn ended and nothing of it still works. The app's unread dot reads it, so an end that
+   * landed while the app was closed still counts, and a gap in this answer cannot stand in for one.
+   */
+  ended: Record<string, number>
 }
 
 /** The server's runs in flight and what waits on the user. Needs the Gots plugin. */
@@ -5342,7 +5348,11 @@ export async function getLiveRuns(config: HermesConfig, signal?: AbortSignal): P
   const waking: Record<string, number> = {}
   for (const [id, count] of Object.entries(object(body?.waking)))
     if (typeof count === "number" && count > 0) waking[id] = count
-  return { sessions, runIds, waiting, subagents, waking }
+  // An older plugin says nothing here, which reads as no ends — never as a run that never ended.
+  const ended: Record<string, number> = {}
+  for (const [id, at] of Object.entries(object(body?.ended)))
+    if (typeof at === "number" && at > 0) ended[id] = at
+  return { sessions, runIds, waiting, subagents, waking, ended }
 }
 
 /** Answers the agent's questions. Needs the Gots plugin, which serves the clarify tool on runs. */

@@ -11,9 +11,10 @@ import test from "node:test"
 
 import {
   closedSession,
-  endedSessions,
   hasNews,
   lastActivityAt,
+  newEnds,
+  newWaits,
   readPointOf,
   rowTone,
   runInFlight,
@@ -522,42 +523,50 @@ test("a run is in flight when the host says so, and otherwise when a reply is ar
   assert.equal(runInFlight(undefined, undefined), false, "and a chat with no turn read")
 })
 
-/** One `runs/live` answer, as the poll holds it: the maps the rule reads, and nothing else. */
-const answer = (sessions, subagents = {}, waking = {}) => ({
-  sessions,
-  run_ids: {},
-  waiting: {},
-  subagents,
-  waking,
+/** One `runs/live` answer, as the poll holds it: only the maps these rules read. */
+const answer = ({ waiting = {}, ended = {} } = {}) => ({
+  sessions: {},
+  runIds: {},
+  waiting,
+  subagents: {},
+  waking: {},
+  ended,
 })
 
-test("a run ended between two answers is the session gone with nothing still at work", () => {
+test("a run's end is news the first time this device hears it, and once", () => {
   assert.deepEqual(
-    endedSessions(
-      answer({ s1: "running", s2: "waiting_for_approval" }),
-      answer({ s2: "waiting_for_approval" }),
-    ),
+    newEnds({}, { s1: 50 }),
+    { news: ["s1"], kept: { s1: 50 } },
+    "an end this device never noted: a run that ended while the app was closed",
+  )
+  assert.deepEqual(
+    newEnds({ s1: 50 }, { s1: 50 }),
+    { news: [], kept: { s1: 50 } },
+    "the same end answered again is one dot, not two",
+  )
+  assert.deepEqual(newEnds({ s1: 50 }, { s1: 90 }).news, ["s1"], "the chat's next run is news again")
+  assert.deepEqual(newEnds({ s1: 90 }, { s1: 50 }).news, [], "an end older than the one held is not")
+})
+
+test("the ends a device keeps are the newest few, so the record is no row per chat", () => {
+  const seen = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`s${i}`, i + 1]))
+  const { news, kept } = newEnds(seen, { fresh: 1000 })
+  assert.deepEqual(news, ["fresh"], "the new one is news")
+  assert.equal(Object.keys(kept).length, 200, "and the record stays bounded")
+  assert.equal("s0" in kept, false, "the oldest end is the one let go")
+})
+
+test("a session starting to wait on the reader is news once, not on every answer", () => {
+  const question = { kind: "question", count: 1 }
+  assert.deepEqual(
+    newWaits(answer(), answer({ waiting: { s1: question } })),
     ["s1"],
-    "the session the answer no longer holds, with the one still waiting left out",
-  )
-  // A turn that ended over subagents still working has not ended: the plugin holds its news until
-  // they are gone, and the wake turn it is still owed says the same.
-  assert.deepEqual(
-    endedSessions(answer({ s1: "running" }), answer({}, { s1: 2 })),
-    [],
-    "a subagent of it still works",
+    "the answer that first asks",
   )
   assert.deepEqual(
-    endedSessions(answer({ s1: "running" }), answer({}, {}, { s1: 1 })),
+    newWaits(answer({ waiting: { s1: question } }), answer({ waiting: { s1: question } })),
     [],
-    "a wake turn is still owed",
-  )
-  // Nothing held in flight before is nothing that ended, and a first answer has no before at all.
-  assert.deepEqual(endedSessions(answer({}), answer({})), [], "nothing ran before")
-  assert.deepEqual(
-    endedSessions(answer({ s1: "running" }), answer({ s1: "running" })),
-    [],
-    "still running",
+    "a wait that was already there is not news again",
   )
 })
 

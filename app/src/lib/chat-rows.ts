@@ -198,19 +198,27 @@ async function rowOfChat(
   // cannot. A bot that loses its server moves the same record onto the screen that is the one writer
   // of `messages`, and the newest words the device holds are the ones the row must say — so the
   // session is not asked first, it is asked where it is the store being read.
-  if (opensOnChatNext(chat, bot)) {
+  const next = opensOnChatNext(chat, bot)
+  if (next) {
     const said = await sessionLineOf(chat)
     // A session holding no row is a chat this device has never opened on that screen — but its record
     // may have been written by the other screen before its bot could be called, so the message store
     // is still asked, and the newest words the device holds are the ones the row says.
-    if (said !== undefined) return { ...chatRowOf(chat), bot, line: lineOf(said) }
+    if (said !== undefined)
+      return { ...chatRowOf(chat), bot, line: lineOf(said), newsAt: chat.updatedAt }
   }
   const newest = await newestMessage(chat.id)
   // The row says what the bot last said, and a question or an approval sits on a reply: a read of the
   // newest message that already is one answers both, and one that is the reader's own asks for the
   // reply above it.
   const reply = !newest || isReply(newest) ? newest : await newestReplyOf(chat.id)
-  return { ...chatRowOf(chat, newest, reply), bot }
+  return {
+    ...chatRowOf(chat, newest, reply),
+    bot,
+    // The chat's record is the clock its dot reads, on the screen whose record is the only one that
+    // news moves (`chat-news.ts`); a chat on the older screen keeps reading its reply, as it always has.
+    ...(next ? { newsAt: chat.updatedAt } : {}),
+  }
 }
 
 /**

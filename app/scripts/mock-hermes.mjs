@@ -3395,6 +3395,10 @@ function listOf(said) {
 }
 
 const runs = new Map()
+// Sessions `runs/live` answers without for a moment (`POST /__mock/run-gap`): a host whose map misses
+// a session while its run still works — the gap the app used to read as a run ending, and must not.
+const runGaps = new Map()
+
 // Sessions a finished subagent still owes a wake turn to — `waking` on runs/live, what the plugin
 // reports between a turn ending and its wake turn starting, so no screen reads the session at rest
 // in that window. The delay widens the window on demand (POST /__mock/wake): the real plugin's
@@ -6626,22 +6630,38 @@ http
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/runs/live") {
       const sessions = {}
       const run_ids = {}
+      // A session in a gap is answered as if nothing of it were known, which is what a host's
+      // answer missing a working run looks like to the app.
+      const gapped = (sessionId) => (runGaps.get(sessionId) ?? 0) > Date.now()
       for (const [runId, run] of runs.entries()) {
         if (!run.sessionId || !["running", "waiting_for_approval"].includes(run.status)) continue
         // Keyed by the run's own session unless the fix is on: the chat's lookups go by the id it
         // started with (stream.py `chat_session` walks compression for its session events), never
         // the live tip's.
         const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
+        if (gapped(sessionId)) continue
         if (sessions[sessionId] !== "waiting_for_approval") {
           sessions[sessionId] = run.status
           run_ids[sessionId] = runId
         }
+      }
+      // When each chat's run really ended: the newest ended run of a session nothing of still works
+      // (no run in flight, no wake turn owed) — the plugin's own judgement in `alerts.py`, which the
+      // app's unread dot reads. A session in a gap is left out too, as the run maps are.
+      const ended = {}
+      for (const run of runs.values()) {
+        if (!run.sessionId || !run.endedAt) continue
+        const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
+        if (gapped(sessionId) || sessions[sessionId]) continue
+        if ((wakePending.get(sessionId) ?? 0) > 0) continue
+        if (!(ended[sessionId] >= run.endedAt)) ended[sessionId] = run.endedAt
       }
       // Why each session waits: its run's questions or approval, else a plan to review.
       const waiting = {}
       for (const run of runs.values()) {
         if (!run.sessionId || run.status !== "waiting_for_approval") continue
         const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
+        if (gapped(sessionId)) continue
         if (run.clarify)
           waiting[sessionId] = { kind: "question", count: run.clarify.questions?.length || 1 }
         else
@@ -6669,7 +6689,16 @@ http
       for (const [id, count] of wakePending) {
         if (count > 0) waking[ROOT_RUN_IDS ? chatSessionOf(id) : id] = count
       }
-      return json(res, 200, { object: "gots.runs", sessions, run_ids, waiting, waking })
+      return json(res, 200, { object: "gots.runs", sessions, run_ids, waiting, waking, ended })
+    }
+    // Dev only: POST { session, ms } makes runs/live answer without a session for that long — a host
+    // whose answer misses a working run, which is the gap the app must never read as an end.
+    if (url.pathname === "/__mock/run-gap" && req.method === "POST") {
+      const { session: sessionId, ms = 0 } = await readBody(req)
+      if (!sessionId) return json(res, 400, { error: { message: "session is required" } })
+      const until = Date.now() + (Number(ms) || 0)
+      runGaps.set(sessionId, until)
+      return json(res, 200, { ok: true, session: sessionId, until })
     }
     // Dev only: POST { session_id } mints the reply link a finished run's tray entry would carry, so
     // the reply route can be tried by hand with curl.
