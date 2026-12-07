@@ -3375,7 +3375,35 @@ const PLUGIN_VERSION = process.env.MOCK_PLUGIN_VERSION || "0.29.1"
 // The bot's own files, as the plugin's `profile-files` route serves them: the three ids, their words
 // and when they last changed. A write replaces one whole and answers with all three, as the host does.
 const PROFILE_FILES = [
-  { id: "soul", path: "SOUL.md", text: "You are Muse. Be direct, and kind.", modified: Date.UTC(2026, 10, 16) },
+  {
+    id: "soul",
+    path: "SOUL.md",
+    text: [
+      "# Muse",
+      "",
+      "You are **Muse**, this bot's own self. Be direct, and kind.",
+      "",
+      "## How you answer",
+      "",
+      "- Lead with the answer, then the reason.",
+      "- Ask before you spend someone's money.",
+      "- Prefer `short` over long, always.",
+      "",
+      "> A soul is a promise the bot keeps to itself.",
+      "",
+      "### What you never do",
+      "",
+      "1. Guess at a file you have not read.",
+      "2. Send a message the reader did not ask for.",
+      "",
+      "```ts",
+      "const tone = 'warm'",
+      "```",
+      "",
+      "Read [the glossary](./GLOSSARY.md) when a word is in doubt.",
+    ].join("\n"),
+    modified: Date.UTC(2026, 10, 16),
+  },
   { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: Date.UTC(2026, 10, 18) },
   { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
 ]

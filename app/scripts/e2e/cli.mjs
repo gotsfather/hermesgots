@@ -593,6 +593,7 @@ Options:
   --height <px>        shot: the window's height (default 844 under 768px wide, else 900)
   --dark               shot: dark mode
   --out <file>         shot: the file to write (default: <shots>/shot-<path>-<width>.png)
+  --click <selector>   shot: press this before the capture, for a screen only a press opens
   --jobs <n>           Run the flows in <n> parallel lanes (2-${MAX_LANES}); each lane takes its own
                        mock ports (one set per lane) and they share the app
   --keep               Leave the servers running afterwards (the next run reuses them)`
@@ -617,6 +618,9 @@ const height = Number(option("--height") ?? (width < 768 ? 844 : 900))
 const out = option("--out")
 const jobs = Number(option("--jobs") ?? 1)
 const dark = flag("--dark")
+// A press to make before the shot is taken: a screen whose state is only there after one — a menu
+// open, a sheet up, an editor entered — is otherwise a screen nobody can capture.
+const click = option("--click")
 const polling = flag("--polling")
 const keep = flag("--keep")
 const headed = flag("--headed")
@@ -745,7 +749,7 @@ async function runFlow(name, mockName) {
   return result.status === 0 ? null : label
 }
 
-async function shot(path) {
+async function shot(path, press) {
   process.env.PLAYWRIGHT_MODULE = playwright()
   const { chromium } = await import(process.env.PLAYWRIGHT_MODULE)
   const app = await serveApp()
@@ -770,6 +774,10 @@ async function shot(path) {
     await page.goto(`${app}${path.replaceAll("<bot>", profileId)}`)
     await page.waitForLoadState("networkidle").catch(() => {})
     await page.waitForTimeout(1000)
+    if (press) {
+      await page.click(press)
+      await page.waitForTimeout(400)
+    }
     const slug = path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home"
     const file = resolve(out ?? join(shots, `shot-${slug}-${width}${dark ? "-dark" : ""}.png`))
     mkdirSync(dirname(file), { recursive: true })
@@ -883,7 +891,7 @@ if (invokedDirectly) {
       started.length = 0
     } else if (command === "shot") {
       if (!rest[0]?.startsWith("/")) throw new Error("shot needs a path in the app, like /code")
-      await shot(rest[0])
+      await shot(rest[0], click)
     } else {
       const swept = command === "all" ? Object.keys(FLOWS) : [command, ...rest]
       const unknown = swept.filter((name) => !FLOWS[name])

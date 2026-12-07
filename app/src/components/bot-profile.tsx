@@ -200,13 +200,13 @@ export function BotProfile({
           className="relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => setPicking(true)}
         >
-          <Bot
-            id={profile.botId}
-            label={label}
-            className="size-24 rounded-full bg-muted/60"
-          />
-          <span className="absolute -right-1 -bottom-1 flex size-8 items-center justify-center rounded-full bg-card text-foreground ring-1 ring-foreground/10">
-            <PencilIcon className="size-4" />
+          {/* The face keeps its size, with a ring of room around it so the circle reads as the
+              bot's own rather than as the page's edge. */}
+          <span className="flex size-28 items-center justify-center rounded-full bg-muted/60 p-2">
+            <Bot id={profile.botId} label={label} className="size-24 rounded-full" />
+          </span>
+          <span className="absolute right-1 bottom-1 flex size-6 items-center justify-center rounded-full bg-card text-foreground ring-1 ring-foreground/10">
+            <PencilIcon className="size-3" />
           </span>
         </button>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight" data-bot-profile-name>

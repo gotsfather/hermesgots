@@ -10,6 +10,7 @@
 import { CheckIcon, DownloadIcon, PencilIcon, Trash2Icon, XIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
+import { BackButton } from "@/components/back-button"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Markdown } from "@/components/chat/markdown"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -93,17 +94,24 @@ export function ProfileFileScreen({
         pinned
         title={title}
         leading={
-          <Button
-            variant="outline"
-            size="icon-lg"
-            aria-label={editing ? "Leave the editor" : "Close"}
+          <BackButton
+            label={editing ? "Leave the editor" : "Close"}
+            icon={<XIcon />}
             onClick={guard.back}
-          >
-            <XIcon />
-          </Button>
+          />
         }
         actions={
           <>
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              aria-label={editing ? "Save" : "Edit"}
+              data-file-edit={editing ? "save" : "edit"}
+              disabled={busy || (editing && !changed)}
+              onClick={() => (editing ? save() : setEditing(true))}
+            >
+              {editing ? <CheckIcon /> : <PencilIcon />}
+            </Button>
             <HeaderMenu label="File options">
               <button
                 type="button"
@@ -124,16 +132,6 @@ export function ProfileFileScreen({
                 Delete file
               </button>
             </HeaderMenu>
-            <Button
-              variant="outline"
-              size="icon-lg"
-              aria-label={editing ? "Save" : "Edit"}
-              data-file-edit={editing ? "save" : "edit"}
-              disabled={busy || (editing && !changed)}
-              onClick={() => (editing ? save() : setEditing(true))}
-            >
-              {editing ? <CheckIcon /> : <PencilIcon />}
-            </Button>
           </>
         }
       />
