@@ -12,10 +12,11 @@ six at most — and the room is made on the first send. That send creates the ro
 row the Host answers, moves the address to `/c/<id>`, and hands the message over to the room's screen,
 which sends it as the room's first turn.
 
-**Its name is its seats until the Host names it otherwise.** The create call needs a name, and the person
-has not given one: the seats' own names, in the order they were picked, are what the row is called. A
-rename through the room's menu replaces it, and so does a name the Host gives the room later — the room's
-name is the Host's (ADR 0122), so whatever the Host's record says is what the app draws.
+**Its name is `Chat room` until the Host names it otherwise.** The create call needs a name, and the person
+has not given one: one name for every room is what the row is called, with the seats drawn under it on the
+bar's own line (ADR 0214). A rename through the room's menu replaces it, and so does a name the Host gives
+the room later — the room's name is the Host's (ADR 0122), so whatever the Host's record says is what the
+app draws.
 
 **What follows, and is accepted.** A room opened and left costs the Host nothing and leaves no row: the
 "abandoned creates" the sheet could produce do not exist. A room's seats cannot be changed after it is

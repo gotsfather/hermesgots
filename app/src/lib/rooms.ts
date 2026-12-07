@@ -82,6 +82,12 @@ export function roomAnswerer(
 export const FACES = 4
 
 /**
+ * What a room is called when its Host names it nothing of its own: the app makes every room under one
+ * name, since the bots it seats are drawn under the name rather than as it (ADR 0214).
+ */
+export const ROOM_NAME = "Chat room"
+
+/**
  * The pictures a room's row draws: one per member whose bot this device holds, up to four, and how
  * many members the row could not show.
  *

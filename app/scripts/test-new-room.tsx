@@ -2,7 +2,8 @@
  * Starting a room from the blank screen (ADR 0125): New room opens a room that does not exist yet, the
  * seats are picked above the composer — two at least, six at most, one Host — and the first send is
  * what makes it. Until then the Host is never asked and no row is written; after it, the room exists,
- * opens at its own address on the name its seats give it, and carries the message as its first turn.
+ * opens at its own address on the one name every room is made under, and carries the message as its
+ * first turn.
  *
  * A Host that cannot make rooms draws no control at all rather than one that can only come back
  * refused. A create the Host does refuse says so in its own words, keeps the seats it was made from,
@@ -19,6 +20,7 @@ import { RoomChat } from "@/components/room/room-chat"
 import { db, type Profile } from "@/lib/db"
 import { pluginRoot } from "@/lib/host-url"
 import { COMPOSER_SLOT } from "@/lib/layout"
+import { ROOM_NAME } from "@/lib/rooms"
 import {
   Path,
   botProfile,
@@ -287,8 +289,8 @@ test("a room started from the blank screen opens on its own name and takes the f
     assert.ok(roomId, "the app minted the room's id")
     assert.equal(
       create.body.name,
-      "Coder, Writer",
-      "its name is its seats, until the Host says otherwise",
+      ROOM_NAME,
+      "a room is called Chat room until its Host names it",
     )
     assert.deepEqual(
       (create.body.members as { handle?: string }[]).map((one) => one.handle),
@@ -301,7 +303,7 @@ test("a room started from the blank screen opens on its own name and takes the f
     await until(async () => where() === `/c/${roomId}`, "the room's own address")
     assert.equal(missing('[data-slot="room-seated"]'), true, "a create that seated nothing says nothing")
     const row = await db.conversations.get(roomId)
-    assert.equal(row?.title, "Coder, Writer", "the room is a row this device can draw")
+    assert.equal(row?.title, ROOM_NAME, "the room is a row this device can draw")
   })
 })
 
@@ -539,7 +541,7 @@ test("a room is made as the bot picked first, on that bot's connection", async (
       ["zed", "ada"],
       "and holds every pick, in the order they were picked",
     )
-    assert.equal(create.body.name, "Zed, Ada", "named by its seats, in the order they were picked")
+    assert.equal(create.body.name, ROOM_NAME, "and one name for every room")
   })
 })
 
@@ -573,7 +575,7 @@ test("the room is made on the connection that seats every pick", async () => {
       ["ada", "zed"],
       "and holds every pick, in the order they were picked",
     )
-    assert.equal(create.body.name, "Ada, Zed", "named by its seats, in pick order")
+    assert.equal(create.body.name, ROOM_NAME, "and one name for every room")
   })
 })
 

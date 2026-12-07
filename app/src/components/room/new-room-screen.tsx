@@ -25,7 +25,7 @@ import {
 import { refreshAnswer, usePluginAnswersByServer } from "@/lib/features"
 import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
 import { botModel, fullModel, useModelInfo } from "@/lib/model-info"
-import { FACES, roomSeats } from "@/lib/rooms"
+import { FACES, ROOM_NAME, roomSeats } from "@/lib/rooms"
 import { makerOf, seatedByAny } from "@/lib/room-seats"
 import { startRoom } from "@/lib/room-writes"
 import { tell } from "@/lib/tell"
@@ -58,8 +58,8 @@ const OTHER_HOST = "A room holds one Host's bots. Unpick every bot to change Hos
  * roster is fixed when the room is made, so it is chosen where the room is, before anything is sent.
  * The room is made on the earliest pick whose connection seats them all, and where none does the create
  * adds the missing profiles to the making profile's own roster (ADR 0129).
- * The room's name is its seats' names until the Host names it otherwise — a room's name is the Host's
- * (ADR 0122), and a rename through the room's own menu is how it changes.
+ * The room is called Chat room, and a name the Host gives it is what every screen draws instead: the
+ * seats are named under the name, on the room's own line, rather than by it (ADR 0122, ADR 0214).
  */
 export function NewRoomScreen({ slot }: { slot?: string }) {
   const navigate = useNavigate()
@@ -155,8 +155,8 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
       const seats = chosen.map(seatOf)
       const seated = await startRoom(maker, {
         roomId,
-        // Its name until the Host says otherwise: its seats' labels.
-        name: chosen.map((bot) => labelOf(labels, bot)).join(", "),
+        // One name for every room: the Host's own name, where it gives one, is what every screen draws.
+        name: ROOM_NAME,
         members: seats,
       })
       // A create that added a profile changed the roster this app remembers, so that connection is
