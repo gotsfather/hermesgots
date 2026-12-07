@@ -75,6 +75,28 @@ test("the order the rows arrived in is the order each group draws them in", () =
   assert.deepEqual(shape(threadGroups(rows, NOW)), [["Today", ["newer", "older"]]])
 })
 
+test("a row a hair after midnight yesterday is still Yesterday, not This Week", () => {
+  const rows = [
+    row("late-yesterday", new Date(2026, 11, 19, 23, 59).getTime()),
+    row("early-yesterday", new Date(2026, 11, 19, 0, 30).getTime()),
+    row("week-start", new Date(2026, 11, 14, 0, 30).getTime()),
+    row("older-than-a-week", new Date(2026, 11, 13, 23, 59).getTime()),
+  ]
+  assert.deepEqual(shape(threadGroups(rows, NOW)), [
+    ["Yesterday", ["late-yesterday", "early-yesterday"]],
+    ["This Week", ["week-start"]],
+    ["This Month", ["older-than-a-week"]],
+  ])
+})
+
+test("the heads run newest first, whatever order the rows arrive in", () => {
+  const rows = [row("march", at(2026, 3, 2)), row("today", at(2026, 12, 20, 8))]
+  assert.deepEqual(shape(threadGroups(rows, NOW)), [
+    ["Today", ["today"]],
+    ["March", ["march"]],
+  ])
+})
+
 test("no rows, no group", () => {
   assert.deepEqual(threadGroups([], NOW), [])
 })

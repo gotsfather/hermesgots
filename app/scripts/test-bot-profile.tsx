@@ -167,6 +167,24 @@ test("the Threads tab heads each day's group, and an archived thread is no row o
   })
 })
 
+test("a bot whose only thread is archived says the tab is empty, and starts a thread", async () => {
+  await seedChats([{ id: "chat-put-away", title: "Put away", messages: ["hello"] }], {
+    bots: [botProfile("threads-all-archived", { id: "bot-1", seenAt: Date.now() })],
+  })
+  await db.conversations.update("chat-put-away", { archived: true })
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => Boolean(find('[data-profile-empty="threads"]')),
+      "the tab's own empty state",
+    )
+    assert.match(text(), /No threads with A bot yet\./)
+    assert.ok(
+      findAll("button").some((one) => wordsOf(one) === "New thread"),
+      "and the one action the screen can make",
+    )
+  })
+})
+
 test("a bot with nothing said yet says what the tab is for, and starts a thread", async () => {
   await seedChats([], { bots: [botProfile("threads-empty", { id: "bot-1" })] })
   await mount(settings("/settings/bots/bot-1"), async () => {

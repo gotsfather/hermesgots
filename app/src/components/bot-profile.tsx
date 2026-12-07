@@ -694,7 +694,9 @@ function ThreadsTab({ profile }: { profile: Profile }) {
   const groups = threadGroups(rows, now)
   const actions = botListActions(profile.id, navigate)
 
-  if (!rows.length)
+  // A tab with nothing left to draw — no threads at all, or every one of them archived — is the
+  // empty state, not a blank column: `groups` is where the archived rows have already been dropped.
+  if (!groups.length)
     return (
       <div
         data-profile-empty="threads"

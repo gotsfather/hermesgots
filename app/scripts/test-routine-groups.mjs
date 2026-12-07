@@ -24,6 +24,8 @@ test("an interval with no honest name among the three is Custom", () => {
   assert.equal(routineGroupOf(every(2880)), "custom", "every two days")
   assert.equal(routineGroupOf(every(2160)), "custom", "every thirty-six hours")
   assert.equal(routineGroupOf(every(43201)), "custom", "a month and a minute")
+  assert.equal(routineGroupOf(every(86400)), "custom", "every sixty days")
+  assert.equal(routineGroupOf(every(129600)), "custom", "every ninety days")
 })
 
 test("a cron expression's fields name its head", () => {

@@ -5,9 +5,11 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
+import { saveProfileFile, useProfileFiles } from "@/lib/profile-files"
 import { SettingsPage } from "@/routes/settings"
 import {
   Path,
@@ -203,6 +205,49 @@ test("a host that can't read the files still draws the three tiles, and a press 
       )
     })
     assert.equal(path(), "/settings/bots/bot-1/profile", "and no file screen opens")
+  })
+})
+
+test("a read that lands after a save leaves the saved words in place", async () => {
+  await seedSettings({ activeProfileId: "bot-1" })
+  await db.profiles.clear()
+  await db.profiles.put(botProfile("stale-read", { id: "bot-1" }))
+  const old = [
+    { id: "soul", path: "SOUL.md", text: "# Soul\n\nOld words.", modified: 1 },
+    { id: "user", path: "memories/USER.md", text: "", modified: null },
+    { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
+  ]
+  const saved = [
+    { id: "soul", path: "SOUL.md", text: "# Soul\n\nNew words.", modified: 2 },
+    old[1],
+    old[2],
+  ]
+  let release = () => {}
+  const gate = new Promise<void>((done) => {
+    release = done
+  })
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    if (!url.pathname.includes("/plugins/gots/profile-files")) return json({})
+    if (init?.method === "POST") return json({ files: saved })
+    // The read the probe opened with is held until the save has landed.
+    await gate
+    return json({ files: old })
+  }) as unknown as typeof fetch
+  const profile = botProfile("stale-read", { id: "bot-1" })
+  // The rule's own answer, drawn by a probe: what the store holds for the soul is the whole of what
+  // the file screen would read.
+  const Probe = () => {
+    const files = useProfileFiles(profile)
+    return <p data-soul>{files?.find((one) => one.id === "soul")?.text ?? ""}</p>
+  }
+  await mount(<Probe />, async () => {
+    await until(async () => Boolean(find("[data-soul]")), "the probe")
+    await saveProfileFile(profile, "soul", "# Soul\n\nNew words.")
+    await act(async () => {
+      release()
+    })
+    assert.match(wordsOf(find("[data-soul]")), /New words\./, "the saved words stand")
   })
 })
 

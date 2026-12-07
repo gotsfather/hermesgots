@@ -4,9 +4,10 @@
  *
  * "Daily" is a schedule that runs once a day or more often, "Weekly" one that runs a whole number of
  * weeks apart or on named weekdays, and "Monthly" one that runs on a day of the month. Everything
- * else is Custom: a one-shot, a yearly date, an interval of two days or thirty-six hours, or a stored
- * display no expression here can read. Those are the shapes Hermes stores (`interval`, `cron`,
- * `once`), and an interval with no honest name among the first three is not made to wear one.
+ * else is Custom: a one-shot, a yearly date, an interval of two days, thirty-six hours or two
+ * months, or a stored display no expression here can read. Those are the shapes Hermes stores
+ * (`interval`, `cron`, `once`), and an interval with no honest name among the first three is not made
+ * to wear one.
  */
 import type { CronJob } from "./hermes.ts"
 import { readSchedule, type CronSchedule } from "./schedule.ts"
@@ -42,7 +43,9 @@ export function routineGroupOf(schedule: CronSchedule): RoutineGroupKey {
   if (value.kind === "interval") {
     if (value.minutes <= MINUTES_A_DAY) return "daily"
     if (value.minutes % MINUTES_A_WEEK === 0) return "weekly"
-    if (value.minutes % MINUTES_A_MONTH === 0) return "monthly"
+    // One month's span and no more: sixty days or ninety wears no name among the three, so it is
+    // Custom rather than a monthly routine that only runs four times a year.
+    if (value.minutes === MINUTES_A_MONTH) return "monthly"
     return "custom"
   }
   if (value.kind !== "cron") return "custom"
