@@ -9,6 +9,7 @@ Run: python3 -m unittest plugin.tests.test_profile_files -v
 
 from __future__ import annotations
 
+import threading
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -67,6 +68,32 @@ class ProfileFiles(unittest.TestCase):
         with self.assertRaises(Refused):
             write(self.home, "soul", {"words": "not a string"})
         self.assertFalse((self.home / "SOUL.md").exists())
+
+    def test_two_saves_of_one_file_at_once_leave_one_whole_text(self) -> None:
+        first, second = "A" * 40_000, "B" * 40_000
+        errors: list[BaseException] = []
+
+        def save(text: str) -> None:
+            try:
+                write(self.home, "soul", text)
+            except BaseException as why:  # noqa: BLE001 - the test reports what the writer raised
+                errors.append(why)
+
+        for _ in range(20):
+            threads = [threading.Thread(target=save, args=(first,)), threading.Thread(target=save, args=(second,))]
+            for one in threads:
+                one.start()
+            for one in threads:
+                one.join()
+
+        self.assertEqual(errors, [], "no save was refused: the file is the bot's either way")
+        text = (self.home / "SOUL.md").read_text(encoding="utf-8")
+        self.assertIn(text, (first, second), "the file is one of the two, never a blend of both")
+        self.assertEqual(
+            [one.name for one in self.home.iterdir() if one.name.startswith(".SOUL.md.")],
+            [],
+            "and no half-written copy was left beside it",
+        )
 
     def test_an_empty_text_is_a_file_emptied_rather_than_a_refusal(self) -> None:
         write(self.home, "soul", "something")

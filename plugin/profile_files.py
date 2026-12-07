@@ -17,6 +17,7 @@ profile the request is for.
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -85,10 +86,19 @@ def write(home: Path, file_id: Any, text: Any) -> Dict[str, Any]:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         # The write lands beside the file and is moved over it, so a half-written soul is never the
-        # one Hermes reads into the next session.
-        sibling = path.with_name(f".{path.name}.gots")
-        sibling.write_bytes(encoded)
-        os.replace(sibling, path)
+        # one Hermes reads into the next session. The sibling's name is minted per write rather than
+        # fixed: two saves of one file at once would otherwise share it, and one would truncate the
+        # other's half-written copy.
+        handle, sibling = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".gots")
+        try:
+            with os.fdopen(handle, "wb") as written:
+                written.write(encoded)
+                written.flush()
+                os.fsync(written.fileno())
+            os.replace(sibling, path)
+        except OSError:
+            Path(sibling).unlink(missing_ok=True)
+            raise
     except OSError as why:
         raise Refused(f"That file could not be written: {why.strerror or why}.") from why
     return _one(home, file_id, path.relative_to(home).as_posix())
