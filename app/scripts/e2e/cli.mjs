@@ -16,9 +16,10 @@ const invokedDirectly =
   Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href
 
 // Mocks by what they leave out; each runs on its own port so flows can mix them. A parallel lane
-// takes a set of its own, one port per mock below, so lanes never share mock state.
+// takes a set of its own, one port per mock below, so lanes never share mock state. Exported as
+// data, like `FLOWS`: the reads beside the CLI that report on an instance probe every one of them.
 const MOCK_BASE = Number(process.env.E2E_MOCK_BASE ?? 18642)
-const MOCKS = {
+export const MOCKS = {
   live: { port: MOCK_BASE, env: {} },
   polling: { port: MOCK_BASE + 1, env: { MOCK_NO_EVENTS: "1" } },
   legacy: { port: MOCK_BASE + 2, env: { MOCK_BLOCK_RUN_EVENTS: "1" } },
