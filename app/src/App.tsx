@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, Route, Routes, useParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
-import { botMainPath, routinesVisit } from "@/lib/bot-tabs"
+import { botMainPath, botPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
 import { getActiveProfile, mainChatOf } from "@/lib/db"
@@ -132,17 +132,18 @@ const NO_CHAT = "This bot's host couldn't make a chat."
  * A bot whose Main this device does not hold is asked for once: the app reads that bot's chat list from
  * its plugin, which is the read that makes the plugin mint a Main (the plugin is Main's only writer, so
  * nothing is ever made here), and opens the Main it answers. A host that answers with none lands the
- * bot where it landed before there was one — its **Side Chat List** under Bot Chat v1, the app's one
- * **Chat** list under the new UX, which has no such screen and would otherwise draw a blank — and a bot
- * the last chat-list pass could not reach is not asked at all: it is away, not Mainless, and standing
- * this door blank for the merge's own bound is worse than the list it would land.
+ * bot's **settings** — the page a bot is configured on, which the Settings menu no longer lists, and
+ * the one place its address and key can be put right — under either layout; it asks in both, so the
+ * page is reached from a mint that was tried rather than from a layout's guess. A bot the last
+ * chat-list pass could not reach is not asked at all: it is away, not Mainless, and standing this door
+ * blank for the merge's own bound is worse than the page it would land.
  *
  * A door that finds no chat opens none (ADR 0211). The order is fixed: open the **Main** this device
  * holds; where it holds none, ask the host once, which is the read that makes the plugin mint one; and
  * where that answers no Main — or the host cannot be reached, or the ask itself failed — say so in one
- * generic sentence and land the list such a bot has always landed. Nothing is ever made here: a chat of
- * the app's own would not be the bot's chat, and a press that quietly made one would leave the reader
- * talking in a thread their bot never sees as its own.
+ * generic sentence and land the bot's settings. Nothing is ever made here: a chat of the app's own
+ * would not be the bot's chat, and a press that quietly made one would leave the reader talking in a
+ * thread their bot never sees as its own.
  *
  * The answer is still out on the first read, so nothing is drawn until it lands.
  */
@@ -153,7 +154,6 @@ function BotMain() {
 }
 
 function BotMainOrList({ profileId }: { profileId: string }) {
-  const layout = useChatLayout()
   const main = useBotMain(profileId)
   // What this device's last chat-list pass answered for the bot: the whole evidence behind whether it is
   // worth asking again.
@@ -164,7 +164,7 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   const [settled, setSettled] = useState(false)
 
   useEffect(() => {
-    if (layout !== "chats" || main !== null || asked.current) return
+    if (main !== null || asked.current) return
     asked.current = true
     if (store === "unreachable") {
       tell.error(NO_CHAT)
@@ -177,14 +177,15 @@ function BotMainOrList({ profileId }: { profileId: string }) {
       if (!(await mainChatOf(profileId))) tell.error(NO_CHAT)
       setSettled(true)
     })()
-  }, [layout, main, store, profileId])
+  }, [main, store, profileId])
 
-  if (main === undefined || !layout) return null
+  if (main === undefined) return null
   if (!main) {
-    if (layout === "v1") return <SideChatsPage />
     // A bot the last pass found away is answered already: there is nothing to wait for, and the ask it
     // skipped was the one that would have settled this.
-    return settled || store === "unreachable" ? <Navigate to={CHATS_PATH} replace /> : null
+    return settled || store === "unreachable" ? (
+      <Navigate to={botPath(profileId)} replace />
+    ) : null
   }
   return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
 }
