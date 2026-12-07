@@ -20,6 +20,8 @@ import {
   type HermesProject,
   type HermesProjectFolder,
 } from "@/lib/hermes"
+import { quietly } from "@/lib/report"
+import { deleteProjectDrafts } from "@/lib/session-drafts"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 
@@ -147,6 +149,13 @@ function SettingsForm({
       if (name.trim() !== project.name || goal.trim() !== (project.description ?? ""))
         await updateProject(profile, project.id, { name: name.trim(), description: goal.trim() })
       for (const repo of removed) await removeProjectRepo(profile, project.id, repo)
+      // A removal leaves the project's drafts dead: their first send names a folder it has lost.
+      // Best effort: the host has already ended them, so a store that can't be read leaves the rows
+      // until the next sync rather than failing a removal that happened.
+      if (removed.length)
+        await deleteProjectDrafts(profile.id, project.id).catch(
+          quietly("Deleting the project's drafts"),
+        )
       for (const repo of added) await addProjectRepo(profile, project.id, repo)
       onChanged()
       onClose()
@@ -278,7 +287,8 @@ function SettingsForm({
         description={
           <>
             The server deletes its copy of {joinWords(dropping)}, with any work in it that isn't
-            pushed. Sessions that used it can still be read, but not continued.
+            pushed. Sessions that used it can still be read, but not continued. A session nothing
+            was sent in is deleted.
           </>
         }
         confirmLabel="Remove"

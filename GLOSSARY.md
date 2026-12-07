@@ -302,6 +302,10 @@ _Avoid_: draft chat, empty chat
 A chat's record nothing has been said in: its clock never moved past the one it was made at, and it holds no saved draft, no unsent text and no message. The first send mints one; a New chat press does not, since it opens a screen with no chat's address to fill (ADR 0186). It is no row of any list until it starts — not a bot's list's, not the sidebar's count — and it starts with the first word sent, or with the first draft or half-typed line kept in it. Nothing is deleted and no screen closes while it waits (ADR 0158).
 _Avoid_: empty chat, new chat, phantom chat
 
+**Draft session**:
+A project session nothing was sent in: its record's two clocks are level (`updatedAt` never past `createdAt`) and Hermes holds no message for it, with or without a saved draft in it. The repositories it picked are a proposal for a first turn that has not run, so the repository that leaves the project ends the session (`cleanup.end_project_drafts`, ADR 0214), where one that was sent in is only left read-only.
+_Avoid_: empty session, unsent session, draft chat
+
 **Steer**:
 A message the user sends into a run already under way, drawn where it reached the agent: the user's own bubble, splitting the reply's work at that point, bare. The words are the user's, so the bubble is theirs, and nothing marks it as having arrived mid-run: the place in the reply is what says so. Where this device is drawing the reply, it is drawn at the press rather than when the host takes it, and taken back out if the host never took it — a reply this page is not drawing shows it when the transcript's row lands; the queue draws a message that never reached the agent at all.
 _Avoid_: interrupt, injection, mid-run message
