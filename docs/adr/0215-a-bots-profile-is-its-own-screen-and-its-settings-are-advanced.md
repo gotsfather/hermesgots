@@ -26,6 +26,11 @@ bot's own host — the plugin's `profile-files` route, whose table of three ids 
 can read or write. A host from before that route draws no card at all rather than an editor whose
 Save would fail.
 
+A file a writer is doing two saves of at once is one of the two when they are done, never a blend:
+each save writes a sibling of its own and moves it over the file. A file that is a symlink is read
+through it, which is the file Hermes itself reads into the session's prompt — and a save replaces
+the link with the words, since what the reader typed is what the file is to hold from then on.
+
 **What the bot is, sits under them.** Its switches, the plugin its host runs, its picture and how it
 connects were the *Bot* card of the old page; they are the profile's fifth tab now, with *Delete bot*
 at its foot. **Advanced** keeps the pages: one card of rows, each still at the segment it has always
