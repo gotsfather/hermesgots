@@ -47,20 +47,20 @@ No flow crosses layers: every change is drawn by one screen and reads records th
    and its mute. The pin count the sheet used to draw goes with it, and so does what only it read
    (`PinRow`, `usePinsInApp`, `pinSwitchOf`). Goals: G1. After: 1. Layers: UI (a room's screen, the
    sheet, the room's bar). Check: `scripts/test-room-actions.tsx`, red then green: the bar draws the
-   menu, a press on it pins, archives and disbands.
+   menu, a press on it pins, archives and disbands. Done.
 3. **The note about a room's making is centred.** Goals: G2. After: none. Layers: UI (a room's screen).
    Check: `scripts/test-new-room.tsx`, red then green: the note a seated create leaves is drawn as a
-   centred line.
+   centred line. Done.
 4. **A reply's sender is named above its pictures and its picture is beside the name.** The reply becomes
    a name line — the member's picture at 24px and the name in a semibold 13px — with the message under it,
    so the picture no longer trails the bubble's bottom. Goals: G3, G4. After: none. Layers: UI (a room's
    screen). Check: `scripts/e2e/rooms.mjs`, red then green: a member's row holds its picture and its name
-   before its words.
+   before its words. Done.
 5. **A reply wears the grey wash at a chat's size.** The bubble takes the app's muted fill, the reply's
    words take `REPLY_TEXT` (15px), and the room's rows stand on `REPLY_EDGE`, the inset a chat's reply
    stands on, so the two screens line up. Goals: G5, G6. After: none. Layers: UI (a room's screen).
    Check: `scripts/e2e/rooms.mjs`, red then green: a reply's computed size is 15px and its bubble's fill
-   is the app's muted tone, not the page's.
+   is the app's muted tone, not the page's. Done.
 
 ## Decisions
 
