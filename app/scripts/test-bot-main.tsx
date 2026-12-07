@@ -7,22 +7,22 @@
  * Three cases, and they are the whole of the rule:
  *
  * - a host that answers a list carrying a Main: the door lands on it;
- * - a host that answers with no Main: the door asks once and lands the app's Chat list, which is where
- *   a bot with no Main landed before there was a mint to ask for;
- * - a host the last chat-list pass could not reach: the door asks nothing and lands the list at once,
- *   since a bot known to be away would otherwise stand blank for the merge's own bound.
+ * - a host that answers with no Main: the door asks once, says so, and lands the bot's settings — the
+ *   page the Settings menu no longer lists, and the one place its address and key can be put right;
+ * - a host the last chat-list pass could not reach: the door asks nothing, says so and lands those
+ *   settings at once, since a bot known to be away would otherwise stand blank for the merge's own bound.
  *
- * The order is fixed and nothing is opened outside it (ADR 0211): the Main this device holds, else the
- * Main the host answers when asked, else nothing — with one generic sentence, since a door that lands a
- * list without a word reads as a door that did nothing, and a chat made by the app would not be the
- * bot's chat.
+ * The page a Mainless door lands is the same under either layout, as Main is: ADR 0211's rule is the
+ * order — the Main this device holds, else the Main the host answers when asked, else nothing — and
+ * one generic sentence for every way it ends, since a reader does not need the door's failures told
+ * apart. A chat made by the app would not be the bot's chat, so none is made.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter } from "react-router"
 
 import { AppRoutes } from "@/App"
-import { CHATS_PATH } from "@/lib/chat-layout"
+import { botPath } from "@/lib/bot-tabs"
 import { db, type Profile } from "@/lib/db"
 import { syncChatsOf } from "@/lib/sync"
 
@@ -109,7 +109,7 @@ test("a bot's doorway opens the Main its host answers", async () => {
   })
 })
 
-test("a bot whose host names no Main opens nothing, and says so", async () => {
+test("a bot whose host names no Main opens nothing, and lands its settings", async () => {
   const bot = botProfile("mainless", {
     id: "bot-none",
     botId: "bubble",
@@ -121,7 +121,7 @@ test("a bot whose host names no Main opens nothing, and says so", async () => {
   globalThis.fetch = host({})
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(async () => path() === CHATS_PATH, "the list, since there is no chat to open")
+      await until(async () => path() === botPath(bot.id), "the bot's settings, since there is no chat")
       assert.equal(chats, 1, "after asking its host once")
       assert.deepEqual(said, [NO_CHAT], "and one sentence saying there is no chat")
       assert.equal(
@@ -150,14 +150,14 @@ test("a bot whose ask cannot reach its host says why it opened no chat", async (
   globalThis.fetch = host({}, true)
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(async () => path() === CHATS_PATH, "the list it lands")
+      await until(async () => path() === botPath(bot.id), "the settings it lands")
       assert.equal(chats, 1, "and it did ask, once")
       assert.deepEqual(said, [NO_CHAT], "and says there is no chat to open")
     })
   })
 })
 
-test("a bot the last pass found away lands the list without asking again", async () => {
+test("a bot the last pass found away lands its settings without asking again", async () => {
   const bot = botProfile("away", {
     id: "bot-away",
     botId: "pixel",
@@ -174,9 +174,34 @@ test("a bot the last pass found away lands the list without asking again", async
   chats = 0
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(async () => path() === CHATS_PATH, "the Chat list it lands")
+      await until(async () => path() === botPath(bot.id), "the settings it lands")
       assert.equal(chats, 0, "and no read of a host the device knows is away")
       assert.deepEqual(said, [NO_CHAT], "and says there is no chat to open")
+    })
+  })
+})
+
+/**
+ * Bot Chat v1 drew a Mainless bot's Side Chat List where the door would land it. The door answers with
+ * the bot's settings there too: the page is where a bot is configured, and the layout a device draws
+ * cannot decide where a reader whose bot has no chat ends up.
+ */
+test("a Mainless bot's door lands its settings under Bot Chat v1 too", async () => {
+  const bot = botProfile("mainless-v1", {
+    id: "bot-v1-none",
+    botId: "wink",
+    name: "Epsilon",
+    hermesProfile: "epsilon",
+    createdAt: 5,
+  })
+  await device(bot)
+  await seedSettings({ activeProfileId: bot.id, botChatV1: true })
+  globalThis.fetch = host({})
+  await withToasts(async (said) => {
+    await mount(doorway(bot), async () => {
+      await until(async () => path() === botPath(bot.id), "the settings it lands")
+      assert.equal(chats, 1, "after asking its host once")
+      assert.deepEqual(said, [NO_CHAT], "and says there is no chat")
     })
   })
 })

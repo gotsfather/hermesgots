@@ -55,11 +55,12 @@ export function chatLayout(settings: Pick<Settings, "botChatV1"> | undefined): C
  * Whether a screen is a bot's **Main** as a layout draws it.
  *
  * Main is Bot Chat v1's screen — the one a bot opens on, with no list behind it — so everything only
- * Main does (the list control in the ring's place, a title that leads to the bot's settings page, no
- * Edit sheet and no usage sheet, no way back) belongs to `v1` alone. Under `chats` the same record is
- * a chat with the app's Chat list beside it like any other, with the ring, the sheet and the way back
- * every chat keeps, since that list draws every bot's chats and a Main it could not open would be a
- * conversation the app hides.
+ * Main does *as a layout* (the list control in the ring's place, no usage sheet, no way back) belongs
+ * to `v1` alone. Two things of Main's are not the layout's but the record's, and stand in both: its
+ * bar is titled with the bot's name and its title presses onto the bot's settings page, and it opens
+ * no Edit sheet (ADR 0182). Under `chats` the same record is otherwise a chat with the app's Chat list
+ * beside it, with the ring and the way back every chat keeps, since that list draws every bot's chats
+ * and a Main it could not open would be a conversation the app hides.
  *
  * One rule, asked by the bar and by the lead (`chat-lead.tsx`), so the two cannot disagree about
  * whether the screen in front of the reader is a Main.

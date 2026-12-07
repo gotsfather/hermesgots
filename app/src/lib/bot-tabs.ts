@@ -89,8 +89,8 @@ export function botPath(botId: string): string {
 /**
  * A bot's entry: its own address, which is a doorway rather than a screen. It lands on the bot's Main
  * chat, taking that chat's address in this entry's place, so a bot opens on the conversation it keeps
- * rather than on a list to choose from (an absent Main — a host that publishes none — leaves the
- * bot's list standing where this address is).
+ * rather than on a list to choose from (an absent Main — a host that publishes none — lands the bot's
+ * settings instead, ADR 0213).
  */
 export function botMainPath(botId: string): string {
   return `/b/${botId}`

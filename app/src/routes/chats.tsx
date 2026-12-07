@@ -2,7 +2,8 @@
  * The Chat list: every enabled bot's chats and rooms, as one list, at `/chat` (ADR 0182).
  *
  * It is the shared list body (`components/chat/chat-list.tsx`) with the app's own words: a bar that
- * names the list and leads to no bot, and the app's five pills — All, Unread, Archived, Chats, Rooms.
+ * names the list and leads to no bot, trails a `…` whose one row links a bot, and the app's five
+ * pills — All, Unread, Archived, Chats, Rooms.
  * Over the rows stands a strip of the bots the pill keeps, as doors (`components/bot-strip.tsx`), each
  * tile a link into that bot's address — its doorway opens the bot's Main, and nothing else (ADR 0211).
  * Its foot starts both: New chat opens the New chat screen, where the bot is picked above the composer
@@ -17,13 +18,15 @@
  */
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { MessageCircleIcon } from "lucide-react"
+import { MessageCircleIcon, PlusIcon } from "lucide-react"
 import { useNavigate } from "react-router"
 
 import { BotStrip } from "@/components/bot-strip"
+import { BarMenu, type BarMenuItem } from "@/components/chat/bar-menu"
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
+import { LinkSheet } from "@/components/link-bots"
 import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
 import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
@@ -86,6 +89,15 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
   const filter = useChatFilter(FILTER_KEY, PILLS)
   const navigate = useNavigate()
   const [asking, setAsking] = useState(false)
+  // Linking a bot is the list's own `…` now that the Settings menu lists none: the sheet is where a
+  // host is given the code it claims, and every bot that links appears over the rows as a door.
+  const [linking, setLinking] = useState(false)
+  const linkItem: BarMenuItem = {
+    id: "link",
+    label: "Link a bot",
+    icon: PlusIcon,
+    onSelect: () => setLinking(true),
+  }
   // The bots this device holds and shows. A bot turned off here draws no rows — it is hidden from
   // the app, not deleted — and the set is read live, so turning one on or off redraws the list and
   // the strip over it.
@@ -109,6 +121,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
     <>
       <ChatList
         title="Chat"
+        actions={<BarMenu label="Chat options" above={[linkItem]} />}
         pills={PILLS}
         filter={filter}
         onFilter={(next) =>
@@ -137,6 +150,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
           navigate(NEW_ROOM_PATH, { state: { bot: bot.id } })
         }}
       />
+      <LinkSheet open={linking} onOpenChange={setLinking} />
     </>
   )
 }
