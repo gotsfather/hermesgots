@@ -10,7 +10,10 @@ import {
   botAdvancedPath,
   botMainPath,
   botPath,
+  botProfileTabPath,
   botTabPath,
+  profileTabOf,
+  PROFILE_TABS,
 } from "../src/lib/bot-tabs.ts"
 
 test("a bot's own address is its profile", () => {
@@ -31,4 +34,21 @@ test("the settings pages are listed under Advanced, and only listed there", () =
     true,
     "one address under the bot's own",
   )
+})
+
+test("a tab's address names the tab, and all but the first take a segment", () => {
+  assert.equal(PROFILE_TABS.length, 5, "five tabs, and one bar")
+  assert.equal(botProfileTabPath("bot-1", "threads"), botPath("bot-1"), "the first is the profile's")
+  for (const tab of PROFILE_TABS.slice(1)) {
+    assert.equal(botProfileTabPath("bot-1", tab), `${botPath("bot-1")}/${tab}`)
+  }
+})
+
+test("a segment reads back as its tab, and nothing else reads as one", () => {
+  for (const tab of PROFILE_TABS) {
+    assert.equal(profileTabOf(tab), tab, `${tab} reads back as itself`)
+  }
+  assert.equal(profileTabOf("general"), undefined, "a settings page is not a tab")
+  assert.equal(profileTabOf(undefined), undefined, "and the bare address names none")
+  assert.equal(profileTabOf("advanced"), undefined, "nor does the settings list")
 })

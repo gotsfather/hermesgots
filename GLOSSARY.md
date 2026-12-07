@@ -785,11 +785,11 @@ The state a charm's firmware sits in between being published and being sent: the
 _Avoid_: update prompt, pending update, available update, update banner
 
 **Bot profile**:
-A bot's own screen, at the bot's address: its picture, its name and its **Presence** line over one bar of five icon tabs — its threads, what it is waiting on the reader for, the browser it will work in, what it has coming up, and what it is made of. The fifth tab holds the bot's **Profile file**s and, under them, what the bot is: its switches, the plugin its host runs, its picture, how it connects, and _Delete bot_. From 1024px it opens as the app's side drawer over the bot's chat; below that it is a screen (ADR 0215).
+A bot's own screen, at the bot's address: its picture, its name and its **Presence** line over one bar of five icon tabs — its threads, what it is waiting on the reader for, the browser it will work in, what it has coming up, and what it is made of. The fifth tab holds the bot's **Profile file**s, then its *Models* (the model it thinks with and the head of the chain it falls back on), its *Capabilities* (the servers it works with and the skills it can load), the switch that hides it, and _Delete bot_ at the foot. Muting it is a row of the profile's own menu, and its picture is the face over the bar, which changes the picture when pressed. From 1024px it opens as the app's side drawer over the bot's chat; below that it is a screen (ADR 0219).
 _Avoid_: bot page, bot settings list, bot settings screen
 
 **Advanced**:
-The screen a bot's profile menu opens: the Hermes settings pages of that bot — General, LLM Providers, Coding, Speech-to-text, MCP, Skills, Delegation, Notifications — in one card of rows, each at the segment it has always had. A page the plugin withholds draws no row, and a page's address lands the list where the row is gone.
+The screen a bot's profile menu opens, in two sections. *Gots* is what this app owns: the plugin the host runs, and — for a bot this device links to no host of its own — the address and key it dials, then *Coding* and *Notifications* in a card under them. *Hermes* is what the bot's own server serves: *General*, *LLM Providers*, *Speech-to-text* and *Delegation*. Each row stands at the segment it has always had, and a page the plugin withholds draws no row, so its address lands on the bot's own page.
 _Avoid_: advanced settings, server settings, Hermes settings list
 
 **Profile file**:
