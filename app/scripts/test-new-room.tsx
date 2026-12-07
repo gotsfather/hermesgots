@@ -304,6 +304,17 @@ test("a room started from the blank screen opens on its own name and takes the f
     assert.equal(missing('[data-slot="room-seated"]'), true, "a create that seated nothing says nothing")
     const row = await db.conversations.get(roomId)
     assert.equal(row?.title, ROOM_NAME, "the room is a row this device can draw")
+    // One name, and the bots under it: the bar never says the roster twice (ADR 0214).
+    assert.equal(
+      find('[data-slot="header-title"]')?.textContent?.trim(),
+      ROOM_NAME,
+      "the room's bar wears the one name",
+    )
+    const line = find('[data-slot="header-line"]')?.textContent?.trim() ?? ""
+    assert.ok(
+      line.includes("Coder") && line !== ROOM_NAME,
+      `and the seats are named under it, not in place of it (${line})`,
+    )
   })
 })
 
