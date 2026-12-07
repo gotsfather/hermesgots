@@ -34,16 +34,16 @@ class ProfileFiles(unittest.TestCase):
         self.assertFalse((self.home / "memories").exists(), "reading writes nothing")
 
     def test_a_write_lands_and_reads_back_with_its_words_and_its_clock(self) -> None:
-        written = write(self.home, "soul", "You are Muse, and you are kind.")
+        written = write(self.home, "soul", "You are Sparrow, and you are kind.")
         self.assertEqual(written["id"], "soul")
-        self.assertEqual(written["text"], "You are Muse, and you are kind.")
+        self.assertEqual(written["text"], "You are Sparrow, and you are kind.")
         self.assertTrue(written["modified"], "a written file knows when")
         self.assertEqual(
             (self.home / "SOUL.md").read_text(encoding="utf-8"),
-            "You are Muse, and you are kind.",
+            "You are Sparrow, and you are kind.",
             "and the file on the host is the words the app sent",
         )
-        self.assertEqual(read(self.home)[0]["text"], "You are Muse, and you are kind.")
+        self.assertEqual(read(self.home)[0]["text"], "You are Sparrow, and you are kind.")
 
     def test_a_write_makes_the_memories_folder_it_needs(self) -> None:
         write(self.home, "memory", "The reader prefers short answers.")
@@ -111,3 +111,53 @@ class ProfileFiles(unittest.TestCase):
         self.assertEqual((self.home / "SOUL.md").read_text(encoding="utf-8"), "")
         self.assertEqual(read(self.home)[0]["text"], "")
         self.assertTrue(profile_files.path_of(self.home, "soul").exists(), "the file stays")
+
+    def test_a_file_that_cannot_be_read_is_refused_rather_than_answered_empty(self) -> None:
+        # A soul nobody may read is not an empty soul: answering it as empty would offer a blank card
+        # over words nobody saw, and the next save would write over them.
+        (self.home / "SOUL.md").write_text("Mine.", encoding="utf-8")
+        (self.home / "SOUL.md").chmod(0o000)
+        try:
+            with self.assertRaises(Refused):
+                read(self.home)
+        finally:
+            (self.home / "SOUL.md").chmod(0o600)
+
+    def test_a_file_that_is_not_text_says_so_rather_than_failing_the_route(self) -> None:
+        (self.home / "SOUL.md").write_bytes(b"\xff\xfe not text")
+        with self.assertRaises(Refused):
+            read(self.home)
+
+    def test_a_soul_written_as_an_unencodable_string_is_refused(self) -> None:
+        with self.assertRaises(Refused):
+            write(self.home, "soul", "\ud800")
+
+    def test_a_link_inside_the_home_is_read_through_and_a_save_replaces_it(self) -> None:
+        shared = self.home / "shared-soul.md"
+        shared.write_text("Shared.", encoding="utf-8")
+        (self.home / "SOUL.md").symlink_to(shared)
+        self.assertEqual(read(self.home)[0]["text"], "Shared.", "read through the link")
+        write(self.home, "soul", "Mine now.")
+        self.assertFalse((self.home / "SOUL.md").is_symlink(), "the save leaves a file, not a link")
+        self.assertEqual((self.home / "SOUL.md").read_text(encoding="utf-8"), "Mine now.")
+
+    def test_a_link_leading_out_of_the_home_is_refused_read_or_written(self) -> None:
+        outside = TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        elsewhere = Path(outside.name) / "soul.md"
+        elsewhere.write_text("Not mine.", encoding="utf-8")
+        (self.home / "SOUL.md").symlink_to(elsewhere)
+        with self.assertRaises(Refused):
+            read(self.home)
+        with self.assertRaises(Refused):
+            write(self.home, "soul", "Mine now.")
+        self.assertEqual(elsewhere.read_text(encoding="utf-8"), "Not mine.", "left alone")
+
+    def test_a_memories_folder_that_leads_out_of_the_home_is_refused(self) -> None:
+        outside = TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (self.home / "memories").symlink_to(Path(outside.name), target_is_directory=True)
+        with self.assertRaises(Refused):
+            write(self.home, "user", "The reader is Jack.")
+        self.assertEqual(list(Path(outside.name).iterdir()), [], "nothing written elsewhere")
+

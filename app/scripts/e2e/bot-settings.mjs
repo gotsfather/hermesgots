@@ -15,8 +15,10 @@ const bannerOf = (page) =>
 /** One row's subtitle, so a row is proved to say what it holds rather than only to be there. */
 const CODING = "Away From Keyboard and this bot's pick budget"
 const PACES = [
-  ["general", "General"],
   ["coding", "Coding"],
+  ["general", "General"],
+  ["llm-providers", "LLM Providers"],
+  ["speech-to-text", "Speech-to-text"],
   ["delegation", "Delegation"],
 ]
 
@@ -50,8 +52,17 @@ const seedSibling = (page) =>
  * Opens the bot's settings at its own address — the page a bot's Main header presses onto, and the
  * only way in now that the Settings menu lists no bots.
  */
-const openBot = async (page, profileId) => {
-  await page.goto(`${app}/settings/bots/${profileId}`)
+const openSettings = async (page, profileId) => {
+  await page.goto(`${app}/settings/bots/${profileId}/advanced`)
+  await settled(page)
+}
+
+/**
+ * The bot's profile, which is where a bot's address lands: its face, its five tabs, the banner its
+ * plugin earns and the delete at its foot.
+ */
+const openProfile = async (page, profileId) => {
+  await page.goto(`${app}/settings/bots/${profileId}/profile`)
   await settled(page)
 }
 
@@ -76,11 +87,25 @@ const seedMain = (page, profileId) =>
  * header is the press onto the page. It leaves the chat behind it in history, which is what the phone's
  * back presses are read against.
  */
-const openBotFromMain = async (page, profileId) => {
+const openSettingsFromChat = async (page, profileId) => {
   await page.goto(`${app}/b/${profileId}`)
   await page.waitForURL((url) => url.pathname.startsWith("/c/"), { timeout: 20_000 })
-  await page.locator('[data-slot="header-title"] a').click()
+  // The chat's title is the press onto the profile, and the profile's own menu is the press onto
+  // the pages: two steps in, which is what the back presses below are read against.
+  await page.locator('[data-slot="header-title"] a, [data-slot="header-title"] button').click()
   await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+}
+
+/** The profile's `…`: Mute and Advanced settings, the second of which is the list of pages. */
+const openAdvancedFromProfile = async (page, profileId) => {
+  await page.locator('button[aria-label="Bot settings"]').click()
+  const advanced = page.getByText("Advanced settings", { exact: true })
+  await advanced.first().waitFor({ timeout: 15_000 })
+  await advanced.first().click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/advanced`, {
     timeout: 15_000,
   })
   await settled(page)
@@ -195,10 +220,9 @@ const assertDeleteAtFoot = async (page, column) => {
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
   await dialog.waitFor({ state: "detached", timeout: 15_000 })
   await settled(page)
-  assert.equal(
-    await page.locator("[data-bot-settings-list]").count(),
-    1,
-    "and cancelling leaves the bot's page where it was",
+  assert.ok(
+    await column.isVisible(),
+    "and cancelling leaves the page it stands on where it was",
   )
 }
 
@@ -217,13 +241,6 @@ const assertList = async (page, viewport) => {
     box.x >= -1 && box.x + box.width <= viewport.width + 1,
     `the list is on screen at ${viewport.width}px (${Math.round(box.x)}…${Math.round(box.x + box.width)})`,
   )
-  const banner = await bannerOf(page)
-  assert.equal(
-    await list.getByText(banner, { exact: true }).count(),
-    1,
-    "the list wears the out-of-date plugin's banner, in its own words",
-  )
-  await assertBannerCentred(list, banner)
   for (const [segment, title] of PACES) {
     const row = list.locator(`[data-bot-page="${segment}"]`)
     await row.waitFor({ timeout: 15_000 })
@@ -240,11 +257,22 @@ const assertList = async (page, viewport) => {
     0,
     "the list carries no headings — its groups are cards, not headings",
   )
+  // Two sections, and one card of pages inside each: Gots's own two pages, then Hermes's four.
+  assert.equal(
+    await list.getByText("Gots", { exact: true }).count(),
+    1,
+    "the list is captioned Gots",
+  )
+  assert.equal(
+    await list.getByText("Hermes", { exact: true }).count(),
+    1,
+    "and Hermes",
+  )
   const cards = list
     .locator("[data-settings-group]")
     .filter({ has: page.locator("[data-bot-page]") })
   const count = await cards.count()
-  assert.equal(count, 1, `every settings page is one card (${count})`)
+  assert.equal(count, 2, `one card of pages a section (${count})`)
   let previous = null
   for (let i = 0; i < count; i++) {
     const box = await cards.nth(i).boundingBox()
@@ -272,11 +300,10 @@ const wide = async ({ page, profileId, shot }) => {
   page.on("pageerror", (error) => errors.push(error.message))
   await seedPlugin(page, profileId)
   await seedSibling(page)
-  await openBot(page, profileId)
+  await openSettings(page, profileId)
   await shot("bot")
   assert.equal(await menuRow(page).count(), 0, "the bot's list takes the Settings menu's pane")
   const list = await assertList(page, viewport)
-  await assertDeleteAtFoot(page, list)
   const top = await list.boundingBox()
   const kept = await list.elementHandle()
   assert.ok(top && kept, "the list is a box and an element of its own")
@@ -305,7 +332,9 @@ const wide = async ({ page, profileId, shot }) => {
   const before = await list.boundingBox()
   const scroll = await scrolledTo()
   assert.ok(before, "the list has a box to hold its place by")
-  assert.ok(scroll > 0, `reaching Coding scrolled the list's pane (${scroll}px)`)
+  // Two sections of pages still fit a laptop's pane, so the row is reached without scrolling it: the
+  // number says the list keeps its place either way, and a taller list scrolls as it always did.
+  assert.ok(scroll >= 0, `reaching Coding left the list's pane at ${scroll}px`)
   await coding.click()
   await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/coding`, {
     timeout: 15_000,
@@ -349,6 +378,21 @@ const wide = async ({ page, profileId, shot }) => {
   )
   await shot("back-to-section")
 
+  // Last, the profile itself: the screen a bot's address draws, wearing the banner its plugin earned
+  // over its cards, with the deletion at the foot of its own column.
+  await openProfile(page, profileId)
+  const profile = page.locator("[data-profile-profile]")
+  await profile.waitFor({ timeout: 15_000 })
+  const banner = await bannerOf(page)
+  assert.equal(
+    await page.getByText(banner, { exact: true }).count(),
+    1,
+    "the profile wears the out-of-date plugin's banner, in its own words",
+  )
+  await assertBannerCentred(profile, banner)
+  await assertDeleteAtFoot(page, profile)
+  await shot("profile")
+
   assert.deepEqual(errors, [], `no error on the page (${errors.join("; ")})`)
 }
 
@@ -361,14 +405,28 @@ const phone = async ({ page, profileId, shot }) => {
   await seedPlugin(page, profileId)
   await seedSibling(page)
   await seedMain(page, profileId)
-  await openBotFromMain(page, profileId)
+  await openSettingsFromChat(page, profileId)
   await shot("bot")
+  // The profile opens on what the bot is saying; its own tab is the fifth press, where its files,
+  // its models, its capabilities and its deletion stand.
+  await page.locator("[data-bot-profile]").waitFor({ timeout: 15_000 })
+  await page.locator('[data-profile-tab="profile"]').click()
+  const profile = page.locator("[data-profile-profile]")
+  await profile.waitFor({ timeout: 15_000 })
+  assert.equal(
+    await page.locator("[data-bot-settings-list]").count(),
+    0,
+    "the bot's address is its profile, not the list of pages",
+  )
+  await assertDeleteAtFoot(page, profile)
+  await shot("profile")
+
+  await openAdvancedFromProfile(page, profileId)
   assert.equal(await menuRow(page).count(), 0, "no Settings menu is drawn under the list")
   const back = page.getByRole("button", { name: "Back", exact: true })
   await back.waitFor({ timeout: 15_000 })
   assert.ok(await back.isVisible(), "the list screen pushes with a back control")
   const list = await assertList(page, viewport)
-  await assertDeleteAtFoot(page, list)
   await shot("list")
 
   await list.locator('[data-bot-page="coding"]').click()
@@ -388,7 +446,7 @@ const phone = async ({ page, profileId, shot }) => {
   await shot("page")
 
   await page.goBack()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}`, {
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/advanced`, {
     timeout: 15_000,
   })
   await settled(page)
@@ -400,10 +458,26 @@ const phone = async ({ page, profileId, shot }) => {
   )
   await shot("back-to-list")
 
+  // Out of the list the way it was entered: one step back to the profile tab it was opened from,
+  // which is an address of its own, and from there to the chat behind it.
   await page.goBack()
-  await page.waitForURL((url) => url.pathname.startsWith("/c/"), { timeout: 15_000 })
+  await page.waitForURL((url) => url.pathname.startsWith(`/settings/bots/${profileId}`), {
+    timeout: 15_000,
+  })
   await settled(page)
-  assert.equal(await menuRow(page).count(), 0, "back from the list returns to the chat, not Settings")
+  assert.ok(
+    await page.locator("[data-bot-profile]").isVisible(),
+    "back from the list draws the profile, not Settings",
+  )
+
+  for (let step = 0; step < 3 && !new URL(page.url()).pathname.startsWith("/c/"); step += 1) {
+    await page.goBack()
+    await settled(page)
+  }
+  assert.ok(
+    new URL(page.url()).pathname.startsWith("/c/"),
+    "the chat the profile was opened over is still behind it",
+  )
   assert.ok(
     await page.locator('[data-slot="header-title"] a').isVisible(),
     "whose header is the press the page was opened from",

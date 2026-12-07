@@ -760,7 +760,7 @@ async function shot(path, press) {
   const app = await serveApp()
   const mock = await serveMock(polling ? "polling" : "live")
   process.env.MOCK_URL = mock
-  const { launch, setUpBot, TEST_HOST } = await import("./lib.mjs")
+  const { launch, settled, setUpBot, TEST_HOST } = await import("./lib.mjs")
   const browser = await launch(chromium, !headed)
   try {
     const page = await browser.newPage({
@@ -781,7 +781,8 @@ async function shot(path, press) {
     await page.waitForTimeout(1000)
     if (press) {
       await page.click(press)
-      await page.waitForTimeout(400)
+      // The press is over when the screen has stopped moving, which is what a shot waits for anyway.
+      await settled(page)
     }
     const slug = path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home"
     const file = resolve(out ?? join(shots, `shot-${slug}-${width}${dark ? "-dark" : ""}.png`))

@@ -558,7 +558,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   const [profileOpen, setProfileOpen] = useState(false)
   // The drawer's own tab and sub-screen: the chat is the screen, so the profile moves between them
   // without moving the address and leaving it (ADR 0219).
-  const [profileTab, setProfileTab] = useState<ProfileTab>("threads")
+  const [profileTab, setProfileTab] = useState<ProfileTab | undefined>("threads")
   const [profileFile, setProfileFile] = useState<string>()
   const large = useLarge()
   const { summaries, usage, providerUsage, limit } = useChatSurface(chat, bot, () =>
@@ -675,6 +675,12 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
               // the backdrop would take the words with it (ADR 0219).
               onOpenChange={(open) => {
                 if (!open && holdsUnsavedChanges()) return
+                // What the drawer held is where the reader went, not where the bot is: opening it
+                // again starts at its threads, as a first open does.
+                if (!open) {
+                  setProfileTab(undefined)
+                  setProfileFile(undefined)
+                }
                 setProfileOpen(open)
               }}
             >

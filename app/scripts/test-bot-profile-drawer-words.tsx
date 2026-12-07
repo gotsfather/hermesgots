@@ -33,7 +33,7 @@ const host = (session: string): typeof fetch =>
     if (url.pathname.includes("/plugins/gots/profile-files"))
       return json({
         files: [
-          { id: "soul", path: "SOUL.md", text: "# Soul\n\nYou are **Muse**.", modified: 1 },
+          { id: "soul", path: "SOUL.md", text: "# Soul\n\nYou are **Sparrow**.", modified: 1 },
           { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: null },
           { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
         ],

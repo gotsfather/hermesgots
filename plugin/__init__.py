@@ -1082,7 +1082,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        body = await json_body(request) or {}
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
         try:
             await asyncio.to_thread(
                 profile_files.write, hermes_home(), body.get("id"), body.get("text")
@@ -1097,7 +1099,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        body = await json_body(request) or {}
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
         try:
             files = await asyncio.to_thread(profile_files.remove, hermes_home(), body.get("id"))
         except profile_files.Refused as why:
