@@ -718,18 +718,13 @@ test("a room's row draws its members' pictures, four at most, and counts the res
   await mount(screen("bot-one"), async () => {
     await until(async () => Boolean(find("[data-room-faces]")), "the room's faces")
     const faces = findAll("[data-room-faces] img")
-    assert.equal(faces.length, 4, "four pictures, and no more")
+    assert.equal(faces.length, 3, "three pictures, since the fifth member takes the count's cell")
     assert.deepEqual(
       faces.map((one) => one.getAttribute("src")),
-      [
-        "/bots/nova/happy.png",
-        "/bots/byte/happy.png",
-        "/bots/pip/happy.png",
-        "/bots/wink/happy.png",
-      ],
+      ["/bots/nova/happy.png", "/bots/byte/happy.png", "/bots/pip/happy.png"],
       "the seats in the Host's order",
     )
-    assert.equal(find("[data-room-faces-more]")?.textContent, "+1", "and the fifth counted")
+    assert.equal(find("[data-room-faces-more]")?.textContent, "+2", "and the two left counted")
   })
 })
 
