@@ -122,6 +122,22 @@ test("a back that would throw unsaved words away asks first", async () => {
   })
 })
 
+test("a tab press asks before it throws an editor's words away", async () => {
+  await seedWithFiles()
+  await mount(settings("/settings/bots/bot-1/bot/soul"), async () => {
+    await until(async () => Boolean(find("#profile-file-soul")), "the field")
+    await type(find("#profile-file-soul") as HTMLTextAreaElement, "Half a thought")
+    await click(find('[data-profile-tab="approvals"]'))
+    assert.ok(find("[role='alertdialog']"), "the tab press asks first")
+    assert.equal(path(), "/settings/bots/bot-1/bot/soul", "and the editor stays where it was")
+
+    await click(
+      findAll("[role='alertdialog'] button").find((one) => wordsOf(one) === "Discard") ?? null,
+    )
+    assert.equal(path(), "/settings/bots/bot-1/approvals", "discarding moves to the tab asked for")
+  })
+})
+
 test("a host that can't read the files says so rather than opening nothing", async () => {
   await seedSettings({ activeProfileId: "bot-1" })
   await db.profiles.clear()

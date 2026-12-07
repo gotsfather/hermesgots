@@ -22,10 +22,12 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
+import { useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { BackButton } from "@/components/back-button"
 import { Banner } from "@/components/banner"
+import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { BotCard, BotEditScreen, DeleteBot } from "@/components/bot-settings"
 import { FILE_TITLES, ProfileFileEditor } from "@/components/bot-profile/file-editor"
@@ -38,6 +40,7 @@ import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
 import { botSubPath } from "@/lib/bot-subs"
 import { useNav } from "@/lib/nav"
+import { holdsUnsavedChanges } from "@/lib/unsaved"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { pluginOutdated } from "@/lib/version"
 import { useProfileFiles } from "@/lib/profile-files"
@@ -88,6 +91,8 @@ export function BotProfile({
   profile,
   tab: asked,
   sub,
+  onTab,
+  onSub,
   onClose,
   className,
 }: {
@@ -95,6 +100,13 @@ export function BotProfile({
   tab?: ProfileTab
   /** The sub-screen the address named, where it named one this tab holds. */
   sub?: BotSub
+  /**
+   * What a tab press does where the profile is a drawer: the chat is the screen, so the profile moves
+   * between its own tabs without leaving it. Left off on a screen, where every tab is an address.
+   */
+  onTab?: (tab: ProfileTab) => void
+  /** The drawer's own sub-screen, opened and closed without an address, for the same reason. */
+  onSub?: (id: string | undefined) => void
   onClose?: () => void
   className?: string
 }) {
@@ -102,9 +114,39 @@ export function BotProfile({
   const label = labelOf(labels, profile)
   const tab = asked ?? "threads"
   const navigate = useNavigate()
+  // A press that would throw away what an editor holds asks first, whether it moves the address or
+  // only the profile's own tab: the file is the bot's own words and nothing keeps a copy.
+  const [asking, setAsking] = useState<{ tab?: ProfileTab; sub?: string; to?: string } | null>(null)
+  const settle = (target: { tab?: ProfileTab; sub?: string; to?: string }) => {
+    setAsking(null)
+    if (target.to) return navigate(target.to)
+    if (target.tab !== undefined) {
+      // A drawer moves its own tab; a screen moves the address the tab is.
+      if (onTab) onTab(target.tab)
+      else navigate(botProfileTabPath(profile.id, target.tab), { replace: true })
+    }
+    if (target.sub !== undefined) {
+      if (onSub) onSub(target.sub || undefined)
+      else navigate(botSubPath(profile.id, "bot", target.sub), { replace: true })
+    }
+  }
+  /** A press on the profile's own controls: it acts, and asks first where an editor holds words. */
+  const press = (target: { tab?: ProfileTab; sub?: string; to?: string }) => {
+    if (holdsUnsavedChanges()) return setAsking(target)
+    settle(target)
+  }
+  /** A press a link already knows how to make: it only has to be stopped where words would be lost. */
+  const askFirst = (target: { tab?: ProfileTab; sub?: string }) => {
+    if (!holdsUnsavedChanges()) return false
+    setAsking(target)
+    return true
+  }
   // A sub-screen's own close lands the tab it was opened from, in the sub-screen's place: the profile
   // is the screen, and what was over it is closed rather than stepped back from.
-  const closeSub = () => navigate(botProfileTabPath(profile.id, tab), { replace: true })
+  const closeSub = () => {
+    if (onSub) return onSub(undefined)
+    navigate(botProfileTabPath(profile.id, tab), { replace: true })
+  }
   const now = useNow()
   const { chatStores } = useSyncState()
   const state = presenceLine(profile, now, chatStores[profile.id]) ?? "Not seen yet"
@@ -155,7 +197,25 @@ export function BotProfile({
         {PROFILE_TAB_BAR.map((one) => {
           const Icon = one.icon
           const active = one.segment === tab
-          return (
+          const look = cn(
+            "flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors",
+            active && "bg-background text-foreground shadow-sm",
+          )
+          // In a drawer the tab is a press on the profile itself; on a screen it is an address, so a
+          // reader can keep one, open it in a new tab, and land back on it.
+          return onTab ? (
+            <button
+              key={one.segment}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              aria-label={one.title}
+              data-profile-tab={one.segment}
+              className={look}
+              onClick={() => press({ tab: one.segment })}
+            >
+              <Icon className="size-5" />
+            </button>
+          ) : (
             <Link
               key={one.segment}
               to={botProfileTabPath(profile.id, one.segment)}
@@ -163,10 +223,10 @@ export function BotProfile({
               aria-current={active ? "page" : undefined}
               aria-label={one.title}
               data-profile-tab={one.segment}
-              className={cn(
-                "flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors",
-                active && "bg-background text-foreground shadow-sm",
-              )}
+              className={look}
+              onClick={(event) => {
+                if (askFirst({ tab: one.segment })) event.preventDefault()
+              }}
             >
               <Icon className="size-5" />
             </Link>
@@ -175,6 +235,17 @@ export function BotProfile({
       </nav>
 
       <div className="flex flex-1 flex-col pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
+        <ConfirmDestructive
+          open={asking !== null}
+          title="Discard changes?"
+          description="What you typed in this file isn't saved. Leaving it here leaves the file as it was."
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          onOpenChange={(open) => !open && setAsking(null)}
+          onConfirm={async () => {
+            if (asking) settle(asking)
+          }}
+        />
         {sub ? (
           sub.id in FILE_TITLES ? (
             <ProfileFileEditor profile={profile} file={sub.id} onClose={closeSub} />
@@ -182,7 +253,7 @@ export function BotProfile({
             <BotEditScreen profile={profile} sub={sub} close={closeSub} surface="screen" />
           )
         ) : (
-          <TabBody profile={profile} tab={tab} />
+          <TabBody profile={profile} tab={tab} onSub={onSub} press={press} askFirst={askFirst} />
         )}
       </div>
     </div>
@@ -193,12 +264,26 @@ export function BotProfile({
  * One tab's body. Each is a screen's worth of its own: the approvals a bot waits on, the browser it
  * will work in, what it has coming up, and the files it is made of.
  */
-function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
+function TabBody({
+  profile,
+  tab,
+  onSub,
+  press,
+  askFirst,
+}: {
+  profile: Profile
+  tab: ProfileTab
+  /** What a sub-screen press does where the profile is a drawer: opens it in place. */
+  onSub?: (id: string | undefined) => void
+  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
+}) {
   if (tab === "threads") return <ThreadsTab profile={profile} />
   if (tab === "approvals") return <ApprovalsTab profile={profile} />
   if (tab === "upcoming") return <UpcomingTab profile={profile} />
   if (tab === "browser") return <BrowserTab profile={profile} />
-  if (tab === "profile") return <ProfileTab profile={profile} />
+  if (tab === "profile")
+    return <ProfileTab profile={profile} onSub={onSub} press={press} askFirst={askFirst} />
   return null
 }
 
@@ -207,7 +292,17 @@ function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
  * opening its file whole. A host that can't read the files offers no card at all, since a card that
  * opened nothing is worse than a tab that says only what it can do.
  */
-function ProfileTab({ profile }: { profile: Profile }) {
+function ProfileTab({
+  profile,
+  onSub,
+  press,
+  askFirst,
+}: {
+  profile: Profile
+  onSub?: (id: string | undefined) => void
+  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
+}) {
   const files = useProfileFiles(profile)
   const { root } = useNav()
   const navigate = useNavigate()
@@ -225,13 +320,14 @@ function ProfileTab({ profile }: { profile: Profile }) {
         {files.map((one, place) => {
           const Icon = one.id === "soul" ? HeartIcon : one.id === "memory" ? CloudIcon : UserIcon
           return (
-            <Link
+            <ProfileFileLink
               key={one.id}
-              to={botSubPath(profile.id, "bot", one.id)}
-              data-profile-file-card={one.id}
-              // A third card takes the row under the pair rather than standing alone against its
-              // left edge, which is a grid that reads as unfinished.
-              className={cn("block", place === 2 && "col-span-2")}
+              profile={profile}
+              file={one.id}
+              place={place}
+              onSub={onSub}
+              press={press}
+              askFirst={askFirst}
             >
               <Card
                 size="sm"
@@ -249,7 +345,7 @@ function ProfileTab({ profile }: { profile: Profile }) {
                   <Icon className="size-4" />
                 </div>
               </Card>
-            </Link>
+            </ProfileFileLink>
           )
         })}
         </div>
@@ -354,6 +450,56 @@ function UpcomingTab({ profile }: { profile: Profile }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+/**
+ * One file's card, as a door: an address on a screen, and a press on the profile itself in a drawer,
+ * where moving the address would leave the chat the drawer is over.
+ */
+function ProfileFileLink({
+  profile,
+  file,
+  place,
+  onSub,
+  press,
+  askFirst,
+  children,
+}: {
+  profile: Profile
+  file: string
+  place: number
+  onSub?: (id: string | undefined) => void
+  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
+  children: ReactNode
+}) {
+  // A third card takes the row under the pair rather than standing alone against its left edge,
+  // which is a grid that reads as unfinished.
+  const look = cn("block", place === 2 && "col-span-2")
+  if (onSub)
+    return (
+      <button
+        type="button"
+        data-profile-file-card={file}
+        className={cn(look, "text-left")}
+        onClick={() => press({ sub: file })}
+      >
+        {children}
+      </button>
+    )
+  return (
+    <Link
+      to={botSubPath(profile.id, "bot", file)}
+      data-profile-file-card={file}
+      className={look}
+      onClick={(event) => {
+        if (!askFirst({ sub: file })) return
+        event.preventDefault()
+      }}
+    >
+      {children}
+    </Link>
   )
 }
 

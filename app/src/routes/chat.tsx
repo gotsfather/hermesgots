@@ -44,6 +44,8 @@ import { repoLine } from "@/lib/repo-line"
 import { Refusal } from "@/components/banner"
 import { Bot } from "@/components/bot"
 import { BotProfile } from "@/components/bot-profile"
+import { botSubOf } from "@/lib/bot-subs"
+import type { ProfileTab } from "@/lib/bot-tabs"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { useBreakReminderEligibility } from "@/components/break-reminder-context"
 import { ApprovalCard } from "@/components/chat/approval-card"
@@ -628,6 +630,10 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // From 1024px a bot's profile opens as a drawer over its own chat, which stays behind it: the
   // screen is the bot's, and leaving it to read its profile was a step out and back (ADR 0215).
   const [profileOpen, setProfileOpen] = useState(false)
+  // The drawer's own tab and sub-screen: the chat is the screen, so the profile moves between them
+  // without moving the address and leaving it (ADR 0215).
+  const [profileTab, setProfileTab] = useState<ProfileTab>("threads")
+  const [profileFile, setProfileFile] = useState<string>()
   const large = useLarge()
   const { summaries, usage, providerUsage, limit } = useChatSurface(chat, bot, () =>
     setUsageOpen(true),
@@ -739,7 +745,11 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
                 </PopupHeader>
                 <BotProfile
                   profile={bot}
-                  tab="threads"
+                  tab={profileTab}
+                  sub={profileFile ? botSubOf("bot", profileFile) : undefined}
+                  onTab={setProfileTab}
+
+                  onSub={setProfileFile}
                   onClose={() => setProfileOpen(false)}
                 />
               </PopupContent>

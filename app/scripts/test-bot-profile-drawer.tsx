@@ -99,6 +99,17 @@ test(
       assert.equal(path(), "/c/main-session-drawer", "the chat is still the screen behind it")
       assert.match(text(), /Alpha/, "the drawer names the bot")
       assert.ok(find("[data-bot-profile]")?.closest("[role='dialog']"), "and it is a drawer")
+
+      // The drawer is over the chat, so its own tabs move inside it: a tab press that changed the
+      // address would take the chat away with it.
+      await click(find('[data-profile-tab="profile"]'))
+      await until(async () => Boolean(find("[data-profile-profile]")), "the profile's own tab")
+      assert.equal(path(), "/c/main-session-drawer", "the chat is still the screen behind it")
+      assert.ok(find("[data-bot-profile]")?.closest("[role='dialog']"), "and the drawer still stands")
+
+      await click(find('[data-profile-tab="browser"]'))
+      await until(async () => Boolean(find("[data-profile-browser]")), "the browser's tab")
+      assert.equal(path(), "/c/main-session-drawer", "still the chat's address")
     })
   }),
 )
