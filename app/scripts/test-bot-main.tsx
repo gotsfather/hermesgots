@@ -121,7 +121,7 @@ test("a bot whose host names no Main opens nothing, and lands its settings", asy
   globalThis.fetch = host({})
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(async () => path() === botPath(bot.id), "the bot's settings, since there is no chat")
+      await until(async () => path() === botPath(bot.id), "the bot's profile, since there is no chat")
       assert.equal(chats, 1, "after asking its host once")
       assert.deepEqual(said, [NO_CHAT], "and one sentence saying there is no chat")
       assert.equal(
@@ -150,7 +150,7 @@ test("a bot whose ask cannot reach its host says why it opened no chat", async (
   globalThis.fetch = host({}, true)
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(async () => path() === botPath(bot.id), "the settings it lands")
+      await until(async () => path() === botPath(bot.id), "the profile it lands")
       assert.equal(chats, 1, "and it did ask, once")
       assert.deepEqual(said, [NO_CHAT], "and says there is no chat to open")
     })
@@ -174,7 +174,7 @@ test("a bot the last pass found away lands its settings without asking again", a
   chats = 0
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(async () => path() === botPath(bot.id), "the settings it lands")
+      await until(async () => path() === botPath(bot.id), "the profile it lands")
       assert.equal(chats, 0, "and no read of a host the device knows is away")
       assert.deepEqual(said, [NO_CHAT], "and says there is no chat to open")
     })
@@ -199,7 +199,7 @@ test("a Mainless bot's door lands its settings under Bot Chat v1 too", async () 
   globalThis.fetch = host({})
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(async () => path() === botPath(bot.id), "the settings it lands")
+      await until(async () => path() === botPath(bot.id), "the profile it lands")
       assert.equal(chats, 1, "after asking its host once")
       assert.deepEqual(said, [NO_CHAT], "and says there is no chat")
     })

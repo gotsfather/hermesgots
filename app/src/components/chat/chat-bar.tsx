@@ -24,7 +24,29 @@ import { botPath } from "@/lib/bot-tabs"
  * settings page, and no Edit sheet follows it. The words are the bot's own name, which is the one thing
  * the screen is of.
  */
-function MainTitle({ botId, name }: { botId: string; name: string }) {
+function MainTitle({
+  botId,
+  name,
+  onPress,
+}: {
+  botId: string
+  name: string
+  /** Where the press opens the profile over the chat instead of leaving for its address. */
+  onPress?: () => void
+}) {
+  if (onPress)
+    return (
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation()
+          onPress()
+        }}
+        className="flex w-full min-w-0 text-left outline-none"
+      >
+        <span className="min-w-0 truncate">{name}</span>
+      </button>
+    )
   return (
     <Link
       to={botPath(botId)}
@@ -50,6 +72,8 @@ export function useChatBar({
   usage,
   onOpenUsage,
   onEdit,
+  /** A press on Main's title, where the profile opens over the chat rather than leaving it. */
+  openProfile,
   menu,
   away = false,
   online,
@@ -74,6 +98,8 @@ export function useChatBar({
   usage: Parameters<typeof ContextRing>[0]["usage"]
   onOpenUsage: () => void
   onEdit: () => void
+  /** A press on Main's title, where the profile opens over the chat rather than leaving it. */
+  openProfile?: () => void
   /** The `…` the screen offers, after the ring: a chat's marks and endings, or a session's. */
   menu?: ReactNode
   /** This device could not reach the host. Only the screen that reads away passes it (ADR 0196). */
@@ -126,7 +152,7 @@ export function useChatBar({
     actions,
     title: botChat ? (
       botId ? (
-        <MainTitle botId={botId} name={title} />
+        <MainTitle botId={botId} name={title} onPress={openProfile} />
       ) : (
         title
       )
@@ -137,7 +163,7 @@ export function useChatBar({
     ),
     onTitlePress: botChat
       ? botId
-        ? () => navigate(botPath(botId))
+        ? openProfile ?? (() => navigate(botPath(botId)))
         : undefined
       : editable
         ? onEdit

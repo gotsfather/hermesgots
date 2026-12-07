@@ -15,7 +15,11 @@ export type BotPage = {
 
 /** The pages in order with the copy the list draws — the list's structure as data. */
 export const BOT_PAGES = [
-  { segment: "bot", title: "Bot" },
+  {
+    segment: "bot",
+    title: "Bot",
+    subtitle: "The plugin it runs, and how it connects",
+  },
   {
     segment: "general",
     title: "General",
@@ -67,7 +71,7 @@ const OLD_TABS: Record<string, BotTab> = {
   "general-old": "bot",
 }
 
-/** The settings a bot's own page lists: every page but itself, in list order. */
+/** The settings pages a list draws: every page but the bot's own, whose rows are drawn in its card. */
 export const SETTING_PAGES: readonly BotPage[] = BOT_PAGES.filter((page) => page.segment !== "bot")
 
 /** The page a URL's third segment names, old segments included, or nothing where it names none. */
@@ -151,4 +155,39 @@ export function openedByVisit(state: unknown): string | undefined {
 /** A page's address: every page carries its own segment, General's included. */
 export function botTabPath(botId: string, tab: BotTab): string {
   return `${botPath(botId)}/${tab}`
+}
+
+/**
+ * The segment the bot's settings pages are listed under, beside the profile that leads them: a bot's
+ * address draws its profile, and the pages behind it are `Advanced` — one screen of rows, then the
+ * page each row opens at a segment of its own (which is where the pages already stood).
+ */
+export const ADVANCED_SEGMENT = "advanced"
+
+/** Where a bot's settings pages are listed. */
+export function botAdvancedPath(botId: string): string {
+  return `${botPath(botId)}/${ADVANCED_SEGMENT}`
+}
+
+/**
+ * The five tabs a bot's profile holds, in the order its bar draws them. The first is the bot's
+ * threads, and it is the address the profile is at, so a reader who opens a bot lands on what it is
+ * saying rather than on a list of its own attributes.
+ */
+export const PROFILE_TABS = ["threads", "approvals", "browser", "upcoming", "profile"] as const
+
+export type ProfileTab = (typeof PROFILE_TABS)[number]
+
+/** The tab a URL's third segment names, or nothing where it names no tab. */
+export function profileTabOf(segment: string | undefined): ProfileTab | undefined {
+  if (!segment) return undefined
+  return PROFILE_TABS.find((tab) => tab === segment)
+}
+
+/**
+ * A tab's address. The first tab is the profile's own address rather than a segment of its own, so a
+ * bot opens on its threads and its bar says so by the address, not by a word the bar invents.
+ */
+export function botProfileTabPath(botId: string, tab: ProfileTab): string {
+  return tab === "threads" ? botPath(botId) : `${botPath(botId)}/${tab}`
 }

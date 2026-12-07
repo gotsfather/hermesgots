@@ -3402,6 +3402,42 @@ const runs = new Map()
 const wakePending = new Map()
 let wakeDelayMs = Number(process.env.MOCK_WAKE_DELAY_MS ?? 0)
 const PLUGIN_VERSION = process.env.MOCK_PLUGIN_VERSION || "0.29.1"
+
+// The bot's own files, as the plugin's `profile-files` route serves them: the three ids, their words
+// and when they last changed. A write replaces one whole and answers with all three, as the host does.
+const PROFILE_FILES = [
+  {
+    id: "soul",
+    path: "SOUL.md",
+    text: [
+      "# Soul",
+      "",
+      "You are **Verity**, this bot's own self. Be direct, and kind.",
+      "",
+      "## How you answer",
+      "",
+      "- Lead with the answer, then the reason.",
+      "- Ask before you spend someone's money.",
+      "- Prefer `short` over long, always.",
+      "",
+      "> A soul is a promise the bot keeps to itself.",
+      "",
+      "### What you never do",
+      "",
+      "1. Guess at a file you have not read.",
+      "2. Send a message the reader did not ask for.",
+      "",
+      "```ts",
+      "const tone = 'warm'",
+      "```",
+      "",
+      "Read [the glossary](./GLOSSARY.md) when a word is in doubt.",
+    ].join("\n"),
+    modified: Date.UTC(2026, 10, 16),
+  },
+  { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: Date.UTC(2026, 10, 18) },
+  { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
+]
 // The Hermes version the host reports on /health, which is how a screen knows the host is new
 // enough for it (the new chat screen needs 0.22.5). A host older than that answers with its own;
 // the mock models one host and says so.
@@ -4514,6 +4550,8 @@ http
         features: [
           "cron_runs",
           "routine_edit",
+          // The bot's own files, read and written from its profile (`profile-files`).
+          "profile_files",
           "chats",
           // A chat's pin on Hermes's own session flag, written by `POST chats/{id}/pinned` (ADR
           // 0204): the app asks for it only where this row is advertised.
@@ -5606,6 +5644,17 @@ http
         delegationsOf.delete(key)
         return json(res, 200, { object: "gots.delegation", delegation: null })
       }
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/profile-files") {
+      if (req.method === "POST") {
+        const body = await readBody(req)
+        const one = PROFILE_FILES.find((file) => file.id === body?.id)
+        if (!one || typeof body?.text !== "string")
+          return json(res, 400, { error: { message: "That is not one of the bot's files." } })
+        one.text = body.text
+        one.modified = Date.now()
+      }
+      return json(res, 200, { object: "gots.profile-files", files: PROFILE_FILES })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/openui") {
       if (req.method === "GET")

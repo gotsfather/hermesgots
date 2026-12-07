@@ -54,8 +54,13 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
   bot: [
     // The screen is named for what it does and the field for the setting it holds, so a form's
     // title and its label are never the same two words.
-    { id: "base-url", kind: "edit", title: "Edit API base URL", label: "API base URL" },
-    { id: "server-key", kind: "edit", title: "Edit Server key", label: "Server key" },
+    { id: "base-url", kind: "edit", title: "Edit API URL", label: "API URL" },
+    { id: "server-key", kind: "edit", title: "Edit API key", label: "API key" },
+    // The bot's own words, edited whole from its profile: a detail, so a phone pushes the editor and
+    // a laptop draws it in the profile's own lane (ADR 0219).
+    { id: "soul", kind: "detail", title: "Soul" },
+    { id: "user", kind: "detail", title: "User" },
+    { id: "memory", kind: "detail", title: "Memory" },
   ],
   // The topic is Gots's; the server URL and the token are Hermes's own NTFY_ variables.
   notifications: [
