@@ -89,6 +89,13 @@ await flow(
       )
     }, [MAIN, ...CHATS.map((one) => one.id)])
 
+    // The bot's name, which is what its Main's bar reads: the record keeps Hermes's "Bot Chat", and
+    // the bar names the bot it belongs to (ADR 0213).
+    const botTitle = await page.evaluate(async (id) => {
+      const { db } = await import("/src/lib/db.ts")
+      return (await db.profiles.get(id))?.name ?? ""
+    }, profileId)
+
     // Home lands on the bot's Main, at the app's only entry, with nothing of the doorway left behind.
     // These are Bot Chat v1's screens: a bot's entry lands on its Main, and its other chats are a
     // screen away at its side-chat address (ADR 0182). The new UX draws one Chat list and no bots.
@@ -99,7 +106,7 @@ await flow(
 
     await page.goto(app)
     await page.waitForURL(`**${main}`, { timeout: 20_000 })
-    await until(async () => (await title()) === "Main", 20_000, "the bot's Main")
+    await until(async () => (await title()) === botTitle, 20_000, "the bot's Main")
     assert.equal(await rung(page), 0, "a bot opens on its Main at the app's only entry")
     assert.equal(
       await page.getByRole("button", { name: /^Back to / }).count(),
@@ -279,7 +286,7 @@ await flow(
     assert.equal(here(), list, "a reload keeps the list it was on")
     await page.getByRole("button", { name: "Back to Main" }).first().click()
     await page.waitForURL(`**${main}`, { timeout: 20_000 })
-    await until(async () => (await title()) === "Main", 20_000, "the bot's Main")
+    await until(async () => (await title()) === botTitle, 20_000, "the bot's Main")
     assert.equal(await rung(page), 0, "and the list's control lands Main in the list's own entry")
     pass("a reload keeps the reader where they were, and the list still leads Main")
 

@@ -71,12 +71,17 @@ await flow(
       const { saveSettings } = await import("/src/lib/db.ts")
       await saveSettings({ botChatV1: true })
     })
+    // The bar over Main names the bot, not the record's Hermes title (ADR 0213).
+    const botTitle = await page.evaluate(async (id) => {
+      const { db } = await import("/src/lib/db.ts")
+      return (await db.profiles.get(id))?.name ?? ""
+    }, profileId)
 
     // A launch lands on the bot's Main, in the app's only entry: the doorway's address is replaced by
     // the chat's, so back from Main is the app rather than the doorway again.
     await page.goto(app)
     await page.waitForURL(`**${main}`, { timeout: 20_000 })
-    await until(async () => (await title()) === "Main", 20_000, "Main's bar")
+    await until(async () => (await title()) === botTitle, 20_000, "Main's bar")
     assert.equal(await rung(page), 0, "a bot opens on its Main at the app's only entry")
     assert.equal(
       await page.getByRole("button", { name: /^Back to / }).count(),
