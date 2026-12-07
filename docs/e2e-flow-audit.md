@@ -17,17 +17,17 @@ ticket that lands a family edits its own rows.
 
 ## The arithmetic, and how to check it
 
-The registry in `app/scripts/e2e/cli.mjs` holds **103 keys**, and every one of them has a row
-below. `pnpm e2e list` prints the same 103 keys, and the rows here are grouped by the ticket that
+The registry in `app/scripts/e2e/cli.mjs` holds **104 keys**, and every one of them has a row
+below. `pnpm e2e list` prints the same 104 keys, and the rows here are grouped by the ticket that
 takes them rather than by the registry's order, so the count is the thing to check:
 
 | Verdict | Keys |
 | --------- | ------ |
-| stay | 48 |
+| stay | 49 |
 | component | 51 |
 | plugin | 2 |
 | delete | 2 |
-| **total** | **103** |
+| **total** | **104** |
 
 Of those 103, 97 keys point at a script under `app/scripts/e2e/` (one of them, `todos-legacy`,
 reuses `todos.mjs`, so 96 distinct files) and 6 point at the older
