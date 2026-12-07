@@ -41,5 +41,9 @@ press from any chat's `…` already was.
 - The app no longer says, before a press, that its book of pins is full. It says so when a press is
   refused, which is what every chat's `…` did already.
 - A room's reply keeps a bubble — a room groups several speakers, so its words need a block of their
-  own — drawn on the app's muted wash at the size a chat's reply is drawn, and each reply names its
-  sender above the words with its bot's picture beside the name.
+  own — drawn on the app's muted wash at the size a chat's reply is drawn. Its bot's picture stands in
+  the row's own left column at a chat's 32px, level with the name that opens the bubble; the name is
+  the bubble's first line, and the reply's files and words follow it inside that bubble.
+- The lines the app says about the room rather than in it stand centred across the thread, as the note
+  about its making does, and the notices that fall together are one block of lines rather than items a
+  message's gap apart.

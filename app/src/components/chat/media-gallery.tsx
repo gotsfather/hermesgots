@@ -309,6 +309,7 @@ export function Cell({
 function MediaGallery({
   items,
   server,
+  width: given,
   align = "start",
   onOpen,
   onRefresh,
@@ -316,6 +317,11 @@ function MediaGallery({
   captions,
 }: {
   items: MediaItem[]
+  /**
+   * The width each cell stands in, where a screen gives one rather than a message's share of a row —
+   * a cell inside a bubble, whose own width its content decides.
+   */
+  width?: string
   /**
    * A caption under each cell, by the item's key, for a gallery whose pictures are named — a check
    * report's screenshots. The cells keep a message's own size either way.
@@ -336,7 +342,8 @@ function MediaGallery({
   const columns = items.length >= 5 ? 3 : 2
   // A cell is a share of the row, whatever the row is, so a message's cells and a reply's are the
   // same size and a lone cell sits on its own side instead of a whole empty column away.
-  const width = columns === 3 ? "w-[calc((100%_-_1rem)/3)]" : "w-[calc((100%_-_0.5rem)/2)]"
+  const width =
+    given ?? (columns === 3 ? "w-[calc((100%_-_1rem)/3)]" : "w-[calc((100%_-_0.5rem)/2)]")
   return (
     <div
       role="group"
@@ -425,6 +432,7 @@ function PageRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
 export function MediaItems({
   items,
   server,
+  width,
   align = "start",
   onDownload,
   onRetry,
@@ -432,6 +440,8 @@ export function MediaItems({
   captions,
 }: {
   items: MediaItem[]
+  /** The width each cell stands in, as the Gallery takes it. */
+  width?: string
   /** A caption under each cell, by the item's key, as the Gallery takes it. */
   captions?: ReadonlyMap<string, string>
   /** The bot's own address, which is what a copy this device keeps of its files is keyed by. */
@@ -495,6 +505,7 @@ export function MediaItems({
       <MediaGallery
         items={cells}
         server={server}
+        width={width}
         align={align}
         captions={captions}
         onOpen={open}

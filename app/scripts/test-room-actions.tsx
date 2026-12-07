@@ -55,13 +55,25 @@ const members = [
 /** The writes the app posted, in the order it made them. */
 const posted: { path: string; body: Record<string, unknown> }[] = []
 /** The room as the Host holds it now. */
-const held = { name: "Planning", gone: false, refuseDisband: false, refuseRenameOnce: false }
+const held = {
+  name: "Planning",
+  gone: false,
+  refuseDisband: false,
+  refuseRenameOnce: false,
+  /** The Host's log after the room was stopped by hand: the room's stop and a member's. */
+  stopped: false,
+}
 
 function read() {
   return {
     object: "gots.room",
     room: { id: ROOM, name: held.name, members },
-    events: [],
+    events: held.stopped
+      ? [
+          { seq: 1, event_id: "e1", kind: "room.stop_requested", at: 1 },
+          { seq: 2, event_id: "e2", kind: "turn.cancelled", member_id: "m1", at: 2 },
+        ]
+      : [],
     cursor: 0,
     latestSeq: 0,
     hasMore: false,
@@ -107,6 +119,7 @@ async function fresh(host: string) {
   held.gone = false
   held.refuseDisband = false
   held.refuseRenameOnce = false
+  held.stopped = false
   posted.length = 0
   const bot: Profile = botProfile(host, {
     id: `${host}-bot`,
@@ -385,5 +398,24 @@ test("a room whose row goes leaves its own address for the list", async () => {
     await until(async () => text().includes("Planning"), "the room's screen")
     await db.conversations.delete(ROOM)
     await until(async () => path() === "/", "the room's screen to leave for the list")
+  })
+})
+
+/**
+ * The two things a stop says — the room's, then a member's turn — are one block of lines, not two
+ * items: a thread's gap is a message apart, and these are one thought in two lines.
+ */
+test("a room stopped by hand draws its two notices as one block", async () => {
+  await fresh(OPEN)
+  held.stopped = true
+  await mount(screen(), async () => {
+    await until(
+      async () => text().includes("A member's turn was stopped."),
+      "the stop's second line",
+    )
+    const blocks = findAll('[data-slot="room-row"][data-kind="notice"]')
+    assert.equal(blocks.length, 1, "one block for both lines")
+    assert.match(wordsOf(blocks[0]) ?? "", /The room was stopped\./)
+    assert.match(wordsOf(blocks[0]) ?? "", /A member's turn was stopped\./)
   })
 })

@@ -137,14 +137,19 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
   assert.ok(look.radius > 0, "and still a bubble, since a room groups several speakers")
 
   // A notice is the app talking about the room rather than a member speaking in it, so it stands
-  // across the thread, centred, as the note about a room's making does.
-  assert.equal(
-    await page
-      .locator('[data-slot="room-row"][data-kind="notice"] p')
-      .first()
-      .evaluate((one) => getComputedStyle(one).textAlign),
-    "center",
-    "a notice stands centred across the thread",
+  // across the thread, centred, and as a line rather than a row: two that fall together sit as two
+  // lines of one block, with no message's gap between them.
+  const notice = await page
+    .locator('[data-slot="room-notices"] p')
+    .first()
+    .evaluate((one) => {
+      const at = one.getBoundingClientRect()
+      return { align: getComputedStyle(one).textAlign, height: at.height }
+    })
+  assert.equal(notice.align, "center", "a notice stands centred across the thread")
+  assert.ok(
+    notice.height < 30,
+    `a notice is a line rather than a 44px target (${Math.round(notice.height)}px)`,
   )
 
   await page.getByText("Hermes, Coder").first().waitFor({ timeout: 5_000 })
@@ -317,7 +322,7 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
     "the user's photo and a member's own to paint",
   )
   assert.equal(withMedia.user.images.length, 1, "a message's photo is one Gallery cell")
-  // A room's picture is a tenth over a message's own: a chat draws 24px, so this one is 26.
+  // A room's picture takes the size a chat gives its own: 32px.
   assert.equal(
     Math.round(
       await hermes
@@ -325,8 +330,8 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
         .first()
         .evaluate((one) => one.getBoundingClientRect().width),
     ),
-    26,
-    "a member's picture stands a tenth over the 24px a chat would draw",
+    32,
+    "a member's picture stands at the 32px a chat gives its own",
   )
   // Its files keep a message's own cell, and take their share of the bubble they sit in.
   const cell = await page
@@ -337,9 +342,10 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
       return { width: at.width, height: at.height }
     })
   assert.equal(Math.round(cell.height), 160, "a reply's file keeps a message's cell")
-  assert.ok(
-    cell.width > 300,
-    `a cell takes its share of the bubble, not a collapsed box (${Math.round(cell.width)}px)`,
+  assert.equal(
+    Math.round(cell.width),
+    288,
+    "a cell stands in a width of its own, so a bubble that hugs its words still holds one",
   )
   assert.match(
     withMedia.user.images[0].src,

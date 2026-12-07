@@ -15,6 +15,9 @@ import { getRoomAttachmentUrl, type HermesConfig } from "@/lib/hermes"
 import { mediaItems } from "@/lib/media-items"
 import { roomAttachmentPath, useRoomMedia } from "@/lib/room-media"
 
+/** The width a room's file stands in, a message's cell's own at each width. */
+const ROOM_CELL = "w-60 md:w-72"
+
 export function RoomRowMedia({
   roomId,
   eventId,
@@ -60,6 +63,9 @@ export function RoomRowMedia({
     <MediaItems
       items={items}
       server={server}
+      // A reply's files stand in a bubble whose width its words decide, so a cell takes a width of
+      // its own: a message's share of a row is no share of a box that hugs what it holds.
+      width={ROOM_CELL}
       align={align}
       onDownload={download}
       onRetry={(item) => retry(item.key)}

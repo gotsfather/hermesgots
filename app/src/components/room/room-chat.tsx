@@ -45,7 +45,7 @@ import { COLUMN, REPLY_EDGE, REPLY_TEXT, THREAD_GUTTER } from "@/lib/layout"
 import { seatedLine } from "@/lib/room-seats"
 import { useRoom } from "@/lib/room"
 import { disbandRoomNow } from "@/lib/room-writes"
-import { memberLabel, type RoomRow } from "@/lib/room-log"
+import { memberLabel, roomBlocks, type RoomRow } from "@/lib/room-log"
 import { botsByProfile, roomMembersLine } from "@/lib/rooms"
 import { cn } from "@/lib/utils"
 
@@ -195,23 +195,42 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
                   {wasSeated}
                 </p>
               )}
-              {rows.map((row) => (
-                <MessageScrollerItem
-                  key={row.seq}
-                  data-slot="room-row"
-                  data-kind={row.kind}
-                  className={REPLY_EDGE}
-                >
-                  <RoomRowView
-                    row={row}
-                    roomId={id}
-                    member={row.memberId ? byMember.get(row.memberId) : undefined}
-                    bots={pictures}
-                    connection={connection}
-                    canMedia={canMedia}
-                  />
-                </MessageScrollerItem>
-              ))}
+              {roomBlocks(rows).map((block) =>
+                block.kind === "notices" ? (
+                  // One block for the notices that fell together: a thread's gap is a message apart,
+                  // and two lines the Host said in a row are one thought.
+                  <MessageScrollerItem
+                    key={`notices-${block.rows[0].seq}`}
+                    data-slot="room-row"
+                    data-kind="notice"
+                    className={REPLY_EDGE}
+                  >
+                    <div data-slot="room-notices" className="flex flex-col items-center gap-0.5">
+                      {block.rows.map((row) => (
+                        <SystemLine key={row.seq} className="min-h-0 py-0 text-center">
+                          {row.text}
+                        </SystemLine>
+                      ))}
+                    </div>
+                  </MessageScrollerItem>
+                ) : (
+                  <MessageScrollerItem
+                    key={block.row.seq}
+                    data-slot="room-row"
+                    data-kind={block.row.kind}
+                    className={REPLY_EDGE}
+                  >
+                    <RoomRowView
+                      row={block.row}
+                      roomId={id}
+                      member={block.row.memberId ? byMember.get(block.row.memberId) : undefined}
+                      bots={pictures}
+                      connection={connection}
+                      canMedia={canMedia}
+                    />
+                  </MessageScrollerItem>
+                ),
+              )}
               {live.working && (
                 <div
                   role="status"
@@ -322,11 +341,6 @@ const RoomRowView = memo(function RoomRowView({
   canMedia: boolean
 }) {
   const files = canMedia && row.attachments?.length ? row.attachments : undefined
-  if (row.kind === "notice") {
-    // A notice is the app talking about the room rather than a member speaking in it, so it stands
-    // across the thread, centred, as the note about the room's making does.
-    return <SystemLine className="text-center">{row.text}</SystemLine>
-  }
   // A message's files are one block, drawn above its words on the row's own edge: the user's on
   // theirs, a member's under its name.
   const media = files && (
@@ -358,17 +372,17 @@ const RoomRowView = memo(function RoomRowView({
     // A room is several bots' words, so each reply says who speaks: its bot's picture in the row's
     // own left column — level with the name that opens the bubble, not with the bubble's foot, which
     // is where it used to sit — then the name and what was said inside the bubble. A chat, one bot
-    // throughout, needs neither. The picture is a tenth over a chat's 24px, since several of them name
-    // several speakers in one thread.
+    // throughout, needs neither. The picture takes a chat's 32px, since several of them name several
+    // speakers in one thread.
     <div data-slot="message" className="flex min-w-0 gap-2">
       {(bot || spoken) && (
-        <div data-slot="room-picture" className="flex shrink-0 items-start pt-2">
+        <div data-slot="room-picture" className="flex shrink-0 items-start pt-1">
           {bot ? (
-            <Bot id={bot.botId} className="size-[1.65rem]" />
+            <Bot id={bot.botId} className="size-8" />
           ) : (
             <span
               aria-hidden
-              className="flex size-[1.65rem] items-center justify-center rounded-full bg-muted text-[11px] font-medium"
+              className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium"
             >
               {(spoken || "?").slice(0, 1).toUpperCase()}
             </span>
