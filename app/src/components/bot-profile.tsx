@@ -11,7 +11,6 @@
 import {
   BellOffIcon,
   CircleAlertIcon,
-  ClockIcon,
   CloudIcon,
   FingerprintIcon,
   HeartIcon,
@@ -34,6 +33,7 @@ import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
 import { PickSurface } from "@/components/pick-surface"
+import { RoutineCard } from "@/components/routine-card"
 import { Caption, Group } from "@/components/settings-chrome"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { PAGE_BODY } from "@/lib/layout"
@@ -55,6 +55,7 @@ import { labelOf } from "@/lib/bot-name"
 import { botSubPath } from "@/lib/bot-subs"
 import { useNav } from "@/lib/nav"
 import { holdsUnsavedChanges } from "@/lib/unsaved"
+import { usePluginFeatureOn } from "@/lib/features"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { pluginOutdated } from "@/lib/version"
 import { useProfileFilesRead } from "@/lib/profile-files"
@@ -67,7 +68,6 @@ import { chatList } from "@/lib/chat-list"
 import {
   botAdvancedPath,
   botProfileTabPath,
-  botRoutinePath,
   type ProfileTab,
 } from "@/lib/bot-tabs"
 import type { BotSub } from "@/lib/bot-subs"
@@ -76,10 +76,9 @@ import { Card } from "@/components/ui/card"
 import type { Profile } from "@/lib/db"
 import { presenceLine } from "@/lib/presence"
 import { usePoll } from "@/lib/poll"
-import { formatRelative } from "@/lib/relative"
 import { useReadPoint } from "@/lib/read-point"
 import { askRoutine, useRoutineReads } from "@/lib/routine-reads"
-import { describeSchedule } from "@/lib/schedule"
+import { routineGroups } from "@/lib/routine-groups"
 import { useSyncState } from "@/lib/sync"
 import { reasonText, useAllLiveRuns, useWaitingSessions } from "@/lib/waiting"
 import { useNow } from "@/lib/threads"
@@ -510,9 +509,10 @@ function BrowserTab({ profile }: { profile: Profile }) {
 }
 
 /**
- * What the bot has coming up: its routines that will run, soonest first, each with the schedule it
- * keeps and when it next runs. One read of its host when the tab opens and whenever the app comes
- * back, which is the pace a routine's own screen keeps when it holds no run in flight.
+ * What the bot has coming up: its enabled routines, each drawn as the card the Routines screen draws,
+ * under the head of how often it runs — Daily, Weekly, Monthly and Custom — and A to Z inside each
+ * head. One read of its host when the tab opens and whenever the app comes back, which is the pace a
+ * routine's own screen keeps when it holds no run in flight.
  */
 function UpcomingTab({ profile }: { profile: Profile }) {
   const { of } = useRoutineReads()
@@ -525,12 +525,13 @@ function UpcomingTab({ profile }: { profile: Profile }) {
     false,
     [profile.id, connection],
   )
-  const now = useNow()
-  const upcoming = (read?.cron?.jobs ?? [])
-    .filter((job) => job.enabled)
-    .sort((a, b) => (Date.parse(a.nextRunAt ?? "") || Infinity) - (Date.parse(b.nextRunAt ?? "") || Infinity))
+  // A routine's screen writes through the plugin's own route, so a host whose plugin doesn't
+  // advertise it offers no Edit on a card here, as it offers none on the routines screen.
+  const canEdit = usePluginFeatureOn(profile, "routine_edit")
+  const jobs = (read?.cron?.jobs ?? []).filter((job) => job.enabled)
+  const groups = routineGroups(jobs)
 
-  if (!upcoming.length)
+  if (!jobs.length)
     return (
       <p
         data-profile-empty="upcoming"
@@ -541,21 +542,26 @@ function UpcomingTab({ profile }: { profile: Profile }) {
     )
 
   return (
-    <ul data-profile-upcoming className="flex flex-col gap-0.5 px-2">
-      {upcoming.map((job) => (
-        <li key={job.id}>
-          <ItemRow
-            icon={<ClockIcon />}
-            title={job.title}
-            line={describeSchedule(job.schedule, job.nextRunAt)}
-            when={
-              job.nextRunAt ? formatRelative(Date.parse(job.nextRunAt), now) : undefined
-            }
-            link={{ to: botRoutinePath(profile.id, job.id) }}
-          />
-        </li>
+    <div data-profile-upcoming className="flex flex-col gap-3">
+      {groups.map((group) => (
+        <section key={group.key} className="flex flex-col gap-2" aria-label={group.label}>
+          <GroupHeading label={group.label} count={group.items.length} />
+          <div className="grid grid-cols-1 gap-3">
+            {group.items.map((job) => (
+              <RoutineCard
+                key={job.id}
+                profile={profile}
+                job={job}
+                runs={read?.cron?.runs[job.id] ?? []}
+                canEdit={canEdit}
+                now={read?.syncedAt ?? 0}
+                onChanged={() => void askRoutine(profile)}
+              />
+            ))}
+          </div>
+        </section>
       ))}
-    </ul>
+    </div>
   )
 }
 

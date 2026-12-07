@@ -246,24 +246,39 @@ function serveJobs(jobs: unknown[]) {
   }) as unknown as typeof fetch
 }
 
-test("the Upcoming tab lists the routines that will run, soonest first", async () => {
+test("the Upcoming tab draws each routine's card, A to Z, under the head of its schedule", async () => {
   await seedChats([], { bots: [botProfile("upcoming", { id: "bot-1" })] })
   const soon = new Date(Date.now() + 5 * 60_000).toISOString()
-  const later = new Date(Date.now() + 3 * 86_400_000).toISOString()
   serveJobs([
     {
-      id: "job-later",
+      id: "job-zebra",
+      name: "Zebra check",
+      schedule: { kind: "interval", minutes: 30 },
+      schedule_display: "Every 30m",
+      enabled: true,
+      next_run_at: soon,
+    },
+    {
+      id: "job-apple",
+      name: "Apple check",
+      schedule: { kind: "interval", minutes: 60 },
+      schedule_display: "Every hour",
+      enabled: true,
+      next_run_at: soon,
+    },
+    {
+      id: "job-weekly",
       name: "Tidy the notes",
       schedule: { kind: "cron", expr: "0 9 * * 1" },
       schedule_display: "Mondays at 9",
       enabled: true,
-      next_run_at: later,
+      next_run_at: soon,
     },
     {
-      id: "job-soon",
-      name: "Read the inbox",
-      schedule: { kind: "interval", minutes: 30 },
-      schedule_display: "Every 30m",
+      id: "job-monthly",
+      name: "Pay the bills",
+      schedule: { kind: "cron", expr: "0 9 1 * *" },
+      schedule_display: "Monthly on the 1st",
       enabled: true,
       next_run_at: soon,
     },
@@ -277,16 +292,21 @@ test("the Upcoming tab lists the routines that will run, soonest first", async (
   ])
   await mount(settings("/settings/bots/bot-1/upcoming"), async () => {
     await until(
-      async () => Boolean(find("[data-profile-upcoming] a")),
-      "the routine rows",
+      async () => findAll("[data-profile-upcoming] section").length === 3,
+      "the three schedule groups",
     )
-    const rows = findAll("[data-profile-upcoming] a")
-    assert.equal(rows.length, 2, "a paused routine is not coming up")
-    assert.match(wordsOf(rows[0]), /Read the inbox/, "the soonest runs first")
-    assert.match(wordsOf(rows[0]), /in 5/, "with when it runs")
-    assert.match(wordsOf(rows[1]), /Tidy the notes/, "then the one after it")
-    await click(rows[0])
-    assert.equal(path(), "/b/bot-1/routines/job-soon", "a row opens its routine")
+    const sections = findAll("[data-profile-upcoming] section")
+    assert.deepEqual(
+      sections.map((one) => one.getAttribute("aria-label")),
+      ["Daily", "Weekly", "Monthly"],
+      "each head says how often its cards run",
+    )
+    assert.match(wordsOf(sections[0]), /Apple check[\s\S]*Zebra check/, "A to Z inside a head")
+    assert.doesNotMatch(text(), /A paused routine/, "a paused routine is not coming up")
+    assert.ok(find('[aria-label="Apple check"]'), "a card, not a row")
+    assert.ok(find('button[aria-label="Apple check options"]'), "with the card's own menu")
+    assert.match(wordsOf(sections[0]), /Every 30 minutes/, "the schedule in the card's words")
+    assert.match(wordsOf(sections[2]), /Monthly on the 1st/, "and the monthly one in its own")
   })
 })
 
