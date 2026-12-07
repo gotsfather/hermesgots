@@ -30,8 +30,10 @@ function MainTitle({ botId, name }: { botId: string; name: string }) {
       to={botPath(botId)}
       // The block answers the press too (`onTitlePress`), so a thumb on the line under the words lands
       // as one on them does. Only the link's own press is left to the link, so one press is one step.
+      // The block is already the 44px press target, so the link is the words alone: a height of its
+      // own would open a gap between the name and the line under it.
       onClick={(event) => event.stopPropagation()}
-      className="flex min-h-11 w-full min-w-0 items-center text-left outline-none"
+      className="flex w-full min-w-0 text-left outline-none"
     >
       <span className="min-w-0 truncate">{name}</span>
     </Link>
