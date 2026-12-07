@@ -5808,7 +5808,7 @@ export async function getProfileFiles(
 ): Promise<ProfileFile[]> {
   const response = await request(`${pluginRoot(config.baseUrl)}/profile-files`, {
     headers: headers(config),
-    signal,
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   const body = await response.json()
   const files: unknown = body?.files

@@ -174,19 +174,19 @@ test("the file's menu offers a download and a deletion", async () => {
   })
 })
 
-test("a host that can't read the files says so rather than opening nothing", async () => {
+test("a host that can't read the files draws no card at all", async () => {
   await seedSettings({ activeProfileId: "bot-1" })
   await db.profiles.clear()
   await db.profiles.put(botProfile("files-away", { id: "bot-1" }))
   globalThis.fetch = (async () =>
     json({ error: { message: "no route" } }, 404)) as unknown as typeof fetch
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
-    await until(async () => Boolean(find('[data-profile-empty="profile"]')), "the sentence")
-    assert.equal(
-      wordsOf(find('[data-profile-empty="profile"]')),
-      "This bot's host can't open its files.",
+    await until(async () => Boolean(find('[data-setting="brain-model"]')), "the rest of the tab")
+    assert.equal(findAll("[data-profile-file-card]").length, 0, "no card to press")
+    assert.ok(
+      missing('[data-profile-empty="profile"]'),
+      "and no sentence about the host standing in for them",
     )
-    assert.equal(findAll("[data-profile-file-card]").length, 0, "and no card to press")
   })
 })
 

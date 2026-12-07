@@ -1,5 +1,5 @@
 /**
- * A bot's profile, from 1024px (ADR 0215): the press on its chat's title opens it as a drawer over
+ * A bot's profile, from 1024px (ADR 0219): the press on its chat's title opens it as a drawer over
  * the chat, which stays behind it, rather than leaving the conversation for a screen. Below 1024px
  * the same press is the address, and the profile is the screen.
  */
@@ -98,14 +98,22 @@ test(
       await until(async () => Boolean(find("[data-bot-profile]")), "the profile's drawer")
       assert.equal(path(), "/c/main-session-drawer", "the chat is still the screen behind it")
       assert.match(text(), /Alpha/, "the drawer names the bot")
-      assert.ok(find("[data-bot-profile]")?.closest("[role='dialog']"), "and it is a drawer")
+      assert.equal(
+        find("[data-bot-profile]")?.closest("[data-popup-form]")?.getAttribute("data-popup-form"),
+        "drawer",
+        "and it is the side drawer a laptop gets, not a phone's sheet",
+      )
 
       // The drawer is over the chat, so its own tabs move inside it: a tab press that changed the
       // address would take the chat away with it.
       await click(find('[data-profile-tab="profile"]'))
       await until(async () => Boolean(find("[data-profile-profile]")), "the profile's own tab")
       assert.equal(path(), "/c/main-session-drawer", "the chat is still the screen behind it")
-      assert.ok(find("[data-bot-profile]")?.closest("[role='dialog']"), "and the drawer still stands")
+      assert.equal(
+        find("[data-bot-profile]")?.closest("[data-popup-form]")?.getAttribute("data-popup-form"),
+        "drawer",
+        "and the drawer still stands",
+      )
 
       await click(find('[data-profile-tab="browser"]'))
       await until(async () => Boolean(find("[data-profile-browser]")), "the browser's tab")

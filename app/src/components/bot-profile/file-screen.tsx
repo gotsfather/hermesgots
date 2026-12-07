@@ -16,6 +16,7 @@ import { Markdown } from "@/components/chat/markdown"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HeaderMenu } from "@/components/header-menu"
 import { Refusal } from "@/components/banner"
+import { saveBlob } from "@/lib/save-file"
 import { Button } from "@/components/ui/button"
 import { useScreenRefusal } from "@/components/settings-chrome"
 import { useLeaveGuard } from "@/components/settings-chrome"
@@ -82,13 +83,7 @@ export function ProfileFileScreen({
   }
 
   const download = () => {
-    const blob = new Blob([held?.text ?? ""], { type: "text/markdown;charset=utf-8" })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = title
-    link.click()
-    URL.revokeObjectURL(url)
+    saveBlob(new Blob([held?.text ?? ""], { type: "text/markdown;charset=utf-8" }), title)
     tell.success(`Saved ${title}`)
   }
 
@@ -161,9 +156,12 @@ export function ProfileFileScreen({
         ) : held === undefined ? null : held.text.trim() ? (
           <Markdown>{held.text}</Markdown>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {`Nothing written here yet.`}
-          </p>
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-muted-foreground">Nothing written here yet.</p>
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              Write it
+            </Button>
+          </div>
         )}
       </div>
 

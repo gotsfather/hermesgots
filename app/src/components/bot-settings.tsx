@@ -179,7 +179,6 @@ export function EnabledSetting({ profile }: { profile: Profile }) {
   )
 }
 
-/** Mutes every push from the bot, on every device. */
 /**
  * The confirmation a bot's deletion asks for, in the words its kind settled: a linked bot's host is
  * unlinked, and an unlinked bot's chats go with it — the profile on the Hermes server staying either
