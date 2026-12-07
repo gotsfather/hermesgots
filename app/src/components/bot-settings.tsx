@@ -984,14 +984,21 @@ function FieldForm({
  * its pick — no card holds a field (ADR 0055) — but the plugin is a fact the page reports, so its
  * row opens nothing (ADR 0143).
  */
-export function BotCard({ profile, onOpen }: { profile: Profile; onOpen: (id: string) => void }) {
+export function BotCard({
+  profile,
+  onOpen,
+  onEditImage,
+}: {
+  profile: Profile
+  onOpen: (id: string) => void
+  /** Where the picture is changed: the profile's own pick, since its face is a door onto the same. */
+  onEditImage?: () => void
+}) {
   const linked = Boolean(profile.hostId)
-  const [pick, setPick] = useState<string>()
   const character = BOTS.find((bot) => bot.id === botIdOf(profile.botId))
   // The version the bot's host runs, off the `info` read the page already makes for its gates.
   const plugin = usePluginVersion(profile)
   const reported = plugin && (plugin.version ?? "No plugin")
-  const save = (patch: Partial<Omit<Profile, "id">>) => void updateProfile(profile.id, patch)
 
   // What this device keeps follows the Host's own answer, never the copy it cached from an earlier
   // open (ADR 0132), and only when the version moved: the banner and the Settings menu's tag read
@@ -1018,7 +1025,7 @@ export function BotCard({ profile, onOpen }: { profile: Profile; onOpen: (id: st
         <ValueRow
           title="Image"
           value={character?.name ?? ""}
-          onClick={() => setPick("image")}
+          onClick={() => onEditImage?.()}
           trailing={<Bot id={profile.botId} className="size-10" />}
           data-setting="image"
         />
@@ -1048,26 +1055,6 @@ export function BotCard({ profile, onOpen }: { profile: Profile; onOpen: (id: st
         </>
       )}
 
-      <PickSurface
-        open={pick === "image"}
-        onOpenChange={(open) => !open && setPick(undefined)}
-        title="Image"
-      >
-        <PickList
-          label="Image"
-          searchable={false}
-          selected={botIdOf(profile.botId)}
-          options={BOTS.map((bot) => ({
-            id: bot.id,
-            label: bot.name,
-            leading: <Bot id={bot.id} className="size-8 shrink-0" />,
-          }))}
-          onPick={(id) => {
-            save({ botId: id })
-            setPick(undefined)
-          }}
-        />
-      </PickSurface>
     </div>
   )
 }

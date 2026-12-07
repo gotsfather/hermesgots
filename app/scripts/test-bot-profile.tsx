@@ -24,6 +24,7 @@ import {
   seedSettings,
   text,
   until,
+  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -117,13 +118,13 @@ test("the Threads tab lists what the bot is saying, newest first, and a row open
   })
 })
 
-test("a bot with nothing said yet says what the tab is for, and starts a chat", async () => {
+test("a bot with nothing said yet says what the tab is for, and starts a thread", async () => {
   await seedChats([], { bots: [botProfile("threads-empty", { id: "bot-1" })] })
   await mount(settings("/settings/bots/bot-1"), async () => {
-    assert.match(text(), /Chats with A bot will stand here\./, "the tab's one sentence")
+    assert.match(text(), /No threads with A bot yet\./, "the tab's one sentence")
     assert.ok(find("[data-profile-empty=\"threads\"]"), "in its own empty state")
     assert.ok(
-      findAll("button").some((one) => wordsOf(one) === "New chat"),
+      findAll("button").some((one) => wordsOf(one) === "New thread"),
       "and the one action the screen can make",
     )
   })
@@ -247,20 +248,30 @@ test("a bot with no routine scheduled says so", async () => {
   })
 })
 
-test("the Browser tab draws the window the bot will work in, and says it is not built", async () => {
+test("the Browser tab draws the window and one door, which says it is not built yet", async () => {
   await seedChats([], { bots: [botProfile("browser", { id: "bot-1" })] })
   await mount(settings("/settings/bots/bot-1/browser"), async () => {
     assert.ok(find("[data-profile-browser]"), "the tab draws a window")
-    assert.equal(
-      wordsOf(find("[data-profile-browser-soon]")),
-      "Coming soon.",
-      "and says so in one sentence",
-    )
-    assert.equal(
-      findAll("[data-profile-browser] a, [data-profile-browser] button").length,
-      0,
-      "with nothing in it to press",
-    )
+    const open = find("[data-profile-browser-open]")
+    assert.ok(open, "and one control under it")
+    assert.equal(wordsOf(open), "Open Browser", "which is the browser it opens")
+    assert.doesNotMatch(text(), /Coming soon\./, "nothing says so until it is pressed")
+    await withToasts(async (said) => {
+      await click(open)
+      await until(async () => said.includes("Coming soon."), "the word it says on the press")
+    })
+  })
+})
+
+test("the bot's face is where its picture is changed", async () => {
+  await seedChats([], { bots: [botProfile("face", { id: "bot-1", botId: "crumb" })] })
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    const face = find("[data-profile-image]")
+    assert.ok(face, "the face is a control of its own")
+    assert.equal(face!.getAttribute("aria-label"), "Change image")
+    await click(face)
+    await until(async () => Boolean(find("[data-pick-list=\"Image\"]")), "the characters")
+    assert.ok(findAll("[data-pick-list=\"Image\"] li > button").length > 1, "one a character")
   })
 })
 

@@ -1,6 +1,7 @@
 /**
- * A bot's files, on its profile: three cards that open the file whole, a field that saves what was
- * typed through the bot's host, and a back that asks before it throws unsaved words away.
+ * A bot's files, on screens of their own: the file's name in the bar, its words drawn as the markdown
+ * it is, a pencil that turns them into the text behind them with Save in its place, and a `…` that
+ * downloads or deletes the file.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -18,6 +19,7 @@ import {
   mount,
   path,
   seedSettings,
+  text,
   type,
   until,
   wordsOf,
@@ -32,22 +34,32 @@ const settings = (entry: string) => (
   </MemoryRouter>
 )
 
-/** A bot whose host answers the profile's files, and records what a save sent it. */
+/** A bot whose host answers the profile's files, and records what a save and a removal sent it. */
 async function seedWithFiles() {
   await seedSettings({ activeProfileId: "bot-1" })
-  const bot = botProfile("files", { id: "bot-1", seenAt: Date.now() })
   await db.profiles.clear()
-  await db.profiles.put(bot)
-  const sent: { id: string; text: string }[] = []
+  await db.profiles.put(botProfile("files", { id: "bot-1", seenAt: Date.now() }))
+  const sent: { id: string; text?: string }[] = []
   let files = [
-    { id: "soul", path: "SOUL.md", text: "You are Muse.", modified: Date.UTC(2026, 10, 16) },
+    {
+      id: "soul",
+      path: "SOUL.md",
+      text: "# Soul\n\nYou are **Muse**.",
+      modified: Date.UTC(2026, 10, 16),
+    },
     { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: null },
     { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
   ]
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
-    if (!url.pathname.endsWith("/plugins/gots/profile-files"))
+    if (!url.pathname.includes("/plugins/gots/profile-files"))
       return json({ error: { message: "no route" } }, 404)
+    if (init?.method === "POST" && url.pathname.endsWith("/remove")) {
+      const body = JSON.parse(String(init.body)) as { id: string }
+      sent.push(body)
+      files = files.map((one) => (one.id === body.id ? { ...one, text: "", modified: null } : one))
+      return json({ files })
+    }
     if (init?.method === "POST") {
       const body = JSON.parse(String(init.body)) as { id: string; text: string }
       sent.push(body)
@@ -61,80 +73,102 @@ async function seedWithFiles() {
   return { sent }
 }
 
-test("the profile's three file cards open the file whole", async () => {
+/** The bar's one control of a name, as its `aria-label` says it. */
+const control = (label: string) =>
+  findAll("button").find((one) => one.getAttribute("aria-label") === label) ?? null
+const field = () => find("#profile-file-soul") as HTMLTextAreaElement | null
+const barTitle = () => find("[data-slot='header-title']")?.textContent?.trim() ?? ""
+
+test("a file's card opens the file on a screen of its own, drawn as the markdown it is", async () => {
   await seedWithFiles()
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
-    await until(
-      async () => findAll("[data-profile-file-card]").length === 3,
-      "the three cards",
-    )
+    await until(async () => findAll("[data-profile-file-card]").length === 3, "the three cards")
     assert.deepEqual(
       findAll("[data-profile-file-card]").map((one) => one.getAttribute("data-profile-file-card")),
       ["soul", "user", "memory"],
       "soul, user and memory, in the order the host lists them",
     )
-    assert.match(wordsOf(find('[data-profile-file-card="soul"]')), /Soul/)
     assert.match(wordsOf(find('[data-profile-file-card="soul"]')), /11\/16\/2026/)
     assert.match(wordsOf(find('[data-profile-file-card="user"]')), /Not written yet/)
 
     await click(find('[data-profile-file-card="soul"]'))
     assert.equal(path(), "/settings/bots/bot-1/bot/soul", "the file has an address of its own")
-    await until(async () => Boolean(find("#profile-file-soul")), "the field")
-    assert.equal(
-      (find("#profile-file-soul") as HTMLTextAreaElement).value,
-      "You are Muse.",
-      "holding its words",
+    await until(async () => Boolean(find("[data-profile-file-screen='soul']")), "the file's screen")
+    assert.equal(barTitle(), "SOUL.md", "the file's name heads it")
+    assert.ok(find("[data-slot='markdown']"), "and its words are drawn as markdown")
+    await until(
+      async () => /You are Muse\./.test(text()) && !text().includes("**"),
+      "the markdown read as text, not as asterisks",
     )
+    assert.equal(field(), null, "and nothing typed into until the reader asks to edit")
   })
 })
 
-test("Save writes the file through the bot's host, and the card says when", async () => {
+test("the pencil shows the text behind the markdown, and Save writes the file", async () => {
   const { sent } = await seedWithFiles()
   await mount(settings("/settings/bots/bot-1/bot/soul"), async () => {
-    await until(async () => Boolean(find("#profile-file-soul")), "the field")
-    await type(find("#profile-file-soul") as HTMLTextAreaElement, "You are Muse, and you are kind.")
-    await click(buttonNamed("Save"))
+    await until(async () => Boolean(control("Edit")), "the pencil")
+    await click(control("Edit"))
+    await until(async () => Boolean(field()), "the field")
+    assert.equal(field()!.value, "# Soul\n\nYou are **Muse**.", "the text it was written in")
+    await type(field()!, "# Soul\n\nYou are Muse, and you are kind.")
+    await click(control("Save"))
     await until(async () => sent.length === 1, "the write")
-    assert.deepEqual(sent[0], {
-      id: "soul",
-      text: "You are Muse, and you are kind.",
-    })
-    // The write's own answer is the list the profile draws, so the card says the new date.
-    await click(find('[data-profile-tab="profile"]'))
-    await until(
-      async () => /12\/7\/2026/.test(wordsOf(find('[data-profile-file-card="soul"]'))),
-      "the card's new date",
-    )
+    assert.deepEqual(sent[0], { id: "soul", text: "# Soul\n\nYou are Muse, and you are kind." })
+    await until(async () => Boolean(find("[data-slot='markdown']")), "the file, drawn again")
+    await until(async () => !field(), "with the word behind the markdown no longer on screen")
   })
 })
 
-test("a back that would throw unsaved words away asks first", async () => {
+test("a back that would throw unsaved words away asks first, and discarding leaves", async () => {
   await seedWithFiles()
   await mount(settings("/settings/bots/bot-1/bot/soul"), async () => {
-    await until(async () => Boolean(find("#profile-file-soul")), "the field")
-    await type(find("#profile-file-soul") as HTMLTextAreaElement, "Half a thought")
-    await click(find('button[aria-label="Close"]'))
+    await until(async () => Boolean(control("Edit")), "the pencil")
+    await click(control("Edit"))
+    await until(async () => Boolean(field()), "the field")
+    await type(field()!, "Half a thought")
+    await click(control("Leave the editor"))
     assert.ok(find("[role='alertdialog']"), "the back asks")
     await click(
       findAll("[role='alertdialog'] button").find((one) => wordsOf(one) === "Keep editing") ?? null,
     )
-    assert.equal(path(), "/settings/bots/bot-1/bot/soul", "keeping the edit stays in it")
-  })
-})
+    assert.ok(field(), "keeping the edit stays in it")
 
-test("a tab press asks before it throws an editor's words away", async () => {
-  await seedWithFiles()
-  await mount(settings("/settings/bots/bot-1/bot/soul"), async () => {
-    await until(async () => Boolean(find("#profile-file-soul")), "the field")
-    await type(find("#profile-file-soul") as HTMLTextAreaElement, "Half a thought")
-    await click(find('[data-profile-tab="approvals"]'))
-    assert.ok(find("[role='alertdialog']"), "the tab press asks first")
-    assert.equal(path(), "/settings/bots/bot-1/bot/soul", "and the editor stays where it was")
-
+    await click(control("Leave the editor"))
     await click(
       findAll("[role='alertdialog'] button").find((one) => wordsOf(one) === "Discard") ?? null,
     )
-    assert.equal(path(), "/settings/bots/bot-1/approvals", "discarding moves to the tab asked for")
+    await until(async () => Boolean(find("[data-profile-files]")), "the profile's cards")
+  })
+})
+
+test("an edit nothing was typed in leaves without a word", async () => {
+  await seedWithFiles()
+  await mount(settings("/settings/bots/bot-1/bot/soul"), async () => {
+    await until(async () => Boolean(control("Edit")), "the pencil")
+    await click(control("Edit"))
+    await until(async () => Boolean(field()), "the field")
+    await click(control("Leave the editor"))
+    assert.equal(field(), null, "the screen goes back to reading the file")
+    assert.ok(find("[data-slot='markdown']"), "drawn as markdown again")
+    assert.equal(find("[role='alertdialog']"), null, "with nothing asked")
+  })
+})
+
+test("the file's menu offers a download and a deletion", async () => {
+  const { sent } = await seedWithFiles()
+  await mount(settings("/settings/bots/bot-1/bot/soul"), async () => {
+    await until(async () => Boolean(find('button[aria-label="File options"]')), "the menu")
+    await click(find('button[aria-label="File options"]'))
+    await until(async () => Boolean(find('[data-file-action="download"]')), "the menu's rows")
+    assert.match(wordsOf(find('[data-file-action="download"]')), /Download/)
+    await click(find('[data-file-action="delete"]'))
+    assert.ok(find("[role='alertdialog']"), "deleting asks first")
+    await click(
+      findAll("[role='alertdialog'] button").find((one) => wordsOf(one) === "Delete") ?? null,
+    )
+    await until(async () => sent.length === 1, "the removal")
+    assert.deepEqual(sent[0], { id: "soul" })
   })
 })
 
@@ -142,12 +176,10 @@ test("a host that can't read the files says so rather than opening nothing", asy
   await seedSettings({ activeProfileId: "bot-1" })
   await db.profiles.clear()
   await db.profiles.put(botProfile("files-away", { id: "bot-1" }))
-  globalThis.fetch = (async () => json({ error: { message: "no route" } }, 404)) as unknown as typeof fetch
+  globalThis.fetch = (async () =>
+    json({ error: { message: "no route" } }, 404)) as unknown as typeof fetch
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
-    await until(
-      async () => Boolean(find('[data-profile-empty="profile"]')),
-      "the sentence",
-    )
+    await until(async () => Boolean(find('[data-profile-empty="profile"]')), "the sentence")
     assert.equal(
       wordsOf(find('[data-profile-empty="profile"]')),
       "This bot's host can't open its files.",
@@ -155,8 +187,3 @@ test("a host that can't read the files says so rather than opening nothing", asy
     assert.equal(findAll("[data-profile-file-card]").length, 0, "and no card to press")
   })
 })
-
-/** A button by the words it shows. */
-function buttonNamed(name: string) {
-  return findAll("button").find((one) => wordsOf(one) === name) ?? null
-}

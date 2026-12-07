@@ -15,7 +15,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from plugin import profile_files
-from plugin.profile_files import FILES, MAX_BYTES, Refused, read, write
+from plugin.profile_files import FILES, MAX_BYTES, Refused, read, remove, write
 
 
 class ProfileFiles(unittest.TestCase):
@@ -63,6 +63,16 @@ class ProfileFiles(unittest.TestCase):
         with self.assertRaises(Refused):
             write(self.home, "user", "x" * (MAX_BYTES + 1))
         self.assertEqual(read(self.home)[1]["text"], "as it was", "the last whole write stands")
+
+    def test_removing_a_file_leaves_it_empty_and_removing_it_again_is_the_same_answer(self) -> None:
+        write(self.home, "user", "The reader is Jack.")
+        files = remove(self.home, "user")
+        self.assertEqual(files[1]["text"], "", "the file reads as empty once it is gone")
+        self.assertIsNone(files[1]["modified"], "and holds no clock")
+        self.assertFalse((self.home / "memories" / "USER.md").exists(), "nothing is left on the host")
+        self.assertEqual(remove(self.home, "user")[1]["text"], "", "removing it again is not a refusal")
+        with self.assertRaises(Refused):
+            remove(self.home, "../SOUL.md")
 
     def test_a_file_written_as_something_other_than_text_is_refused(self) -> None:
         with self.assertRaises(Refused):

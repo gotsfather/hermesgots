@@ -1,0 +1,179 @@
+/**
+ * One of a bot's files, on a screen of its own: the file's name in the bar, its words drawn as the
+ * markdown it is, and the two controls the bar carries — the `…` that downloads or deletes it, and the
+ * pencil that turns it into its own text, editable, with Save in that pencil's place.
+ *
+ * A file is a document, not a setting: reading it is reading the bot's own writing, so the screen
+ * renders it as the thread renders a reply. Editing shows the text the markdown was written in, since
+ * that is what the host holds and what a writer is changing.
+ */
+import { CheckIcon, DownloadIcon, PencilIcon, Trash2Icon, XIcon } from "lucide-react"
+import { useEffect, useState } from "react"
+
+import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { Markdown } from "@/components/chat/markdown"
+import { ChatHeader } from "@/components/chat/chat-header"
+import { HeaderMenu } from "@/components/header-menu"
+import { Refusal } from "@/components/banner"
+import { Button } from "@/components/ui/button"
+import { useScreenRefusal } from "@/components/settings-chrome"
+import { useLeaveGuard } from "@/components/settings-chrome"
+import type { Profile } from "@/lib/db"
+import {
+  removeProfileFile,
+  saveProfileFile,
+  useProfileFiles,
+} from "@/lib/profile-files"
+import { tell } from "@/lib/tell"
+import { useUnsavedChanges } from "@/lib/unsaved"
+import { cn } from "@/lib/utils"
+
+/** What each file is called where a reader meets it. */
+export const FILE_TITLES: Record<string, string> = {
+  soul: "Soul",
+  user: "User",
+  memory: "Memory",
+}
+
+export function ProfileFileScreen({
+  profile,
+  file,
+  onClose,
+  onDeleted,
+}: {
+  profile: Profile
+  /** The file's id: `soul`, `user` or `memory`. */
+  file: string
+  /** The way back, wherever the screen was opened from. */
+  onClose: () => void
+  /** Where a deletion leaves the reader: the profile, with the card it was opened from. */
+  onDeleted: () => void
+}) {
+  const files = useProfileFiles(profile)
+  const held = files?.find((one) => one.id === file)
+  const [draft, setDraft] = useState("")
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const refusal = useScreenRefusal()
+  // The host's words land after the screen opens, so the field takes them the moment they do — and
+  // again after a save, where the write's own answer is what the screen now holds.
+  useEffect(() => {
+    if (!editing && held) setDraft(held.text)
+  }, [held?.text, held?.id, editing]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changed = editing && held !== undefined && draft !== held.text
+  useUnsavedChanges(changed)
+  // The bar's back is the screen's own: it leaves an edit first, asking where words would go.
+  const guard = useLeaveGuard(() => (editing && !changed ? setEditing(false) : onClose()))
+  const title = held?.path?.split("/").pop() || `${FILE_TITLES[file] ?? "File"}.md`
+
+  const save = () => {
+    setBusy(true)
+    void refusal
+      .write("save that", async () => saveProfileFile(profile, file, draft))
+      .then(() => setEditing(false))
+      .finally(() => setBusy(false))
+  }
+
+  const download = () => {
+    const blob = new Blob([held?.text ?? ""], { type: "text/markdown;charset=utf-8" })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = title
+    link.click()
+    URL.revokeObjectURL(url)
+    tell.success(`Saved ${title}`)
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-profile-file-screen={file}>
+      <ChatHeader
+        pinned
+        title={title}
+        leading={
+          <Button
+            variant="outline"
+            size="icon-lg"
+            aria-label={editing ? "Leave the editor" : "Close"}
+            onClick={guard.back}
+          >
+            <XIcon />
+          </Button>
+        }
+        actions={
+          <>
+            <HeaderMenu label="File options">
+              <button
+                type="button"
+                data-file-action="download"
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm"
+                onClick={download}
+              >
+                <DownloadIcon className="size-4" />
+                Download
+              </button>
+              <button
+                type="button"
+                data-file-action="delete"
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-destructive"
+                onClick={() => setConfirming(true)}
+              >
+                <Trash2Icon className="size-4" />
+                Delete file
+              </button>
+            </HeaderMenu>
+            <Button
+              variant="outline"
+              size="icon-lg"
+              aria-label={editing ? "Save" : "Edit"}
+              data-file-edit={editing ? "save" : "edit"}
+              disabled={busy || (editing && !changed)}
+              onClick={() => (editing ? save() : setEditing(true))}
+            >
+              {editing ? <CheckIcon /> : <PencilIcon />}
+            </Button>
+          </>
+        }
+      />
+
+      <div className="flex min-h-0 flex-1 flex-col px-4 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
+        <Refusal hold={refusal} />
+        {editing ? (
+          <textarea
+            id={`profile-file-${file}`}
+            data-profile-file={file}
+            aria-label={title}
+            className={cn(
+              "min-h-96 flex-1 resize-none rounded-2xl bg-muted p-4 font-code text-sm",
+              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            )}
+            spellCheck={false}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        ) : held === undefined ? null : held.text.trim() ? (
+          <Markdown>{held.text}</Markdown>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {`Nothing written here yet.`}
+          </p>
+        )}
+      </div>
+
+      <ConfirmDestructive
+        open={confirming}
+        title={`Delete ${title}?`}
+        description="The file is removed from the bot's host. What it held is gone."
+        confirmLabel="Delete"
+        onOpenChange={setConfirming}
+        onConfirm={async () => {
+          await removeProfileFile(profile, file)
+          onDeleted()
+        }}
+      />
+      {guard.dialog}
+    </div>
+  )
+}

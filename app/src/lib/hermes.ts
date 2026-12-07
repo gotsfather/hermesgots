@@ -5838,3 +5838,22 @@ export async function writeProfileFile(
   const files: unknown = body?.files
   return Array.isArray(files) ? (files as ProfileFile[]) : []
 }
+
+/**
+ * Removes one of the bot's files, answering with all three as they now stand: the editor is done
+ * with it, and the card that led there reads it as never written.
+ */
+export async function deleteProfileFile(
+  config: HermesConfig,
+  id: string,
+): Promise<ProfileFile[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profile-files/remove`, {
+    method: "POST",
+    headers: { ...headers(config), "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  const files: unknown = body?.files
+  return Array.isArray(files) ? (files as ProfileFile[]) : []
+}

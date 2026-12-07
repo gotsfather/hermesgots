@@ -1086,6 +1086,18 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         files = await asyncio.to_thread(profile_files.read, hermes_home())
         return web.json_response({"object": "gots.profile-files", "files": files})
 
+    async def delete_profile_file(request: "web.Request") -> "web.Response":
+        """Removes one of the bot's files, answering with all of them as they now stand."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request) or {}
+        try:
+            files = await asyncio.to_thread(profile_files.remove, hermes_home(), body.get("id"))
+        except profile_files.Refused as why:
+            return _error(web, str(why), 400)
+        return web.json_response({"object": "gots.profile-files", "files": files})
+
     async def session_db():
         """Hermes's own session store — the one that deletes a session — or None.
 
@@ -3340,6 +3352,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # one route for both, since the write answers with every file as the read would.
     app.router.add_get(f"{PREFIX}/profile-files", get_profile_files)
     app.router.add_post(f"{PREFIX}/profile-files", post_profile_file)
+    app.router.add_post(f"{PREFIX}/profile-files/remove", delete_profile_file)
     app.router.add_get(f"{PREFIX}/info", info)
     app.router.add_get(f"{PREFIX}/chats", list_chats)
     app.router.add_post(f"{PREFIX}/chats", merge_chats)

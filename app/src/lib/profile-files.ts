@@ -10,7 +10,12 @@ import { useEffect } from "react"
 
 import { connectionKey } from "@/lib/connection"
 import type { Profile } from "@/lib/db"
-import { getProfileFiles, writeProfileFile, type ProfileFile } from "@/lib/hermes"
+import {
+  deleteProfileFile,
+  getProfileFiles,
+  writeProfileFile,
+  type ProfileFile,
+} from "@/lib/hermes"
 import { createStore } from "@/lib/store"
 
 /** Every bot's files this device holds, by `connectionKey(profile)`. */
@@ -62,6 +67,13 @@ export async function saveProfileFile(
   text: string,
 ): Promise<ProfileFile[]> {
   const files = await writeProfileFile(profile, id, text)
+  keep(connectionKey(profile), files)
+  return files
+}
+
+/** Removes one file and keeps the answer, as a save does: the whole list, as the host now holds it. */
+export async function removeProfileFile(profile: Profile, id: string): Promise<ProfileFile[]> {
+  const files = await deleteProfileFile(profile, id)
   keep(connectionKey(profile), files)
   return files
 }

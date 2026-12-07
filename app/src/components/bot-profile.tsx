@@ -16,6 +16,7 @@ import {
   HeartIcon,
   HistoryIcon,
   MonitorIcon,
+  PencilIcon,
   Rows3Icon,
   ShieldCheckIcon,
   UserIcon,
@@ -29,8 +30,10 @@ import { BackButton } from "@/components/back-button"
 import { Banner } from "@/components/banner"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
+import { BOTS, botIdOf } from "@/components/bots"
+import { PickList, PickSurface } from "@/components/settings-chrome"
 import { BotCard, BotEditScreen, DeleteBot } from "@/components/bot-settings"
-import { FILE_TITLES, ProfileFileEditor } from "@/components/bot-profile/file-editor"
+import { FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -44,6 +47,8 @@ import { holdsUnsavedChanges } from "@/lib/unsaved"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { pluginOutdated } from "@/lib/version"
 import { useProfileFiles } from "@/lib/profile-files"
+import { tell } from "@/lib/tell"
+import { updateProfile } from "@/lib/db"
 import { useBotRows } from "@/lib/chat-rows"
 import { connectionKey } from "@/lib/connection"
 import { chatList } from "@/lib/chat-list"
@@ -114,6 +119,7 @@ export function BotProfile({
   const label = labelOf(labels, profile)
   const tab = asked ?? "threads"
   const navigate = useNavigate()
+  const [picking, setPicking] = useState(false)
   // A press that would throw away what an editor holds asks first, whether it moves the address or
   // only the profile's own tab: the file is the bot's own words and nothing keeps a copy.
   const [asking, setAsking] = useState<{ tab?: ProfileTab; sub?: string; to?: string } | null>(null)
@@ -151,6 +157,18 @@ export function BotProfile({
   const { chatStores } = useSyncState()
   const state = presenceLine(profile, now, chatStores[profile.id]) ?? "Not seen yet"
 
+  // A file is a screen of its own, its own bar and all: reading a markdown file is reading a
+  // document, and the profile's face and tabs are not part of it.
+  if (sub && sub.id in FILE_TITLES)
+    return (
+      <ProfileFileScreen
+        profile={profile}
+        file={sub.id}
+        onClose={closeSub}
+        onDeleted={closeSub}
+      />
+    )
+
   return (
     <div
       data-bot-profile
@@ -175,13 +193,22 @@ export function BotProfile({
       />
 
       <div className="flex flex-col items-center gap-1 px-6 pb-5">
-        <span className="relative">
+        <button
+          type="button"
+          aria-label="Change image"
+          data-profile-image
+          className="relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setPicking(true)}
+        >
           <Bot
             id={profile.botId}
             label={label}
             className="size-24 rounded-full bg-muted/60"
           />
-        </span>
+          <span className="absolute -right-1 -bottom-1 flex size-8 items-center justify-center rounded-full bg-card text-foreground ring-1 ring-foreground/10">
+            <PencilIcon className="size-4" />
+          </span>
+        </button>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight" data-bot-profile-name>
           {label}
         </h1>
@@ -235,6 +262,26 @@ export function BotProfile({
       </nav>
 
       <div className="flex flex-1 flex-col pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
+        <PickSurface
+          open={picking}
+          onOpenChange={(open) => !open && setPicking(false)}
+          title="Image"
+        >
+          <PickList
+            label="Image"
+            searchable={false}
+            selected={botIdOf(profile.botId)}
+            options={BOTS.map((bot) => ({
+              id: bot.id,
+              label: bot.name,
+              leading: <Bot id={bot.id} className="size-8 shrink-0" />,
+            }))}
+            onPick={(id) => {
+              void updateProfile(profile.id, { botId: id })
+              setPicking(false)
+            }}
+          />
+        </PickSurface>
         <ConfirmDestructive
           open={asking !== null}
           title="Discard changes?"
@@ -247,13 +294,16 @@ export function BotProfile({
           }}
         />
         {sub ? (
-          sub.id in FILE_TITLES ? (
-            <ProfileFileEditor profile={profile} file={sub.id} onClose={closeSub} />
-          ) : (
-            <BotEditScreen profile={profile} sub={sub} close={closeSub} surface="screen" />
-          )
+          <BotEditScreen profile={profile} sub={sub} close={closeSub} surface="screen" />
         ) : (
-          <TabBody profile={profile} tab={tab} onSub={onSub} press={press} askFirst={askFirst} />
+          <TabBody
+            profile={profile}
+            tab={tab}
+            onSub={onSub}
+            press={press}
+            askFirst={askFirst}
+            onEditImage={() => setPicking(true)}
+          />
         )}
       </div>
     </div>
@@ -270,6 +320,7 @@ function TabBody({
   onSub,
   press,
   askFirst,
+  onEditImage,
 }: {
   profile: Profile
   tab: ProfileTab
@@ -277,13 +328,23 @@ function TabBody({
   onSub?: (id: string | undefined) => void
   press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
+  /** Where the bot's picture is changed, opened by its face and by the row that names it. */
+  onEditImage: () => void
 }) {
   if (tab === "threads") return <ThreadsTab profile={profile} />
   if (tab === "approvals") return <ApprovalsTab profile={profile} />
   if (tab === "upcoming") return <UpcomingTab profile={profile} />
   if (tab === "browser") return <BrowserTab profile={profile} />
   if (tab === "profile")
-    return <ProfileTab profile={profile} onSub={onSub} press={press} askFirst={askFirst} />
+    return (
+      <ProfileTab
+        profile={profile}
+        onSub={onSub}
+        press={press}
+        askFirst={askFirst}
+        onEditImage={onEditImage}
+      />
+    )
   return null
 }
 
@@ -297,11 +358,13 @@ function ProfileTab({
   onSub,
   press,
   askFirst,
+  onEditImage,
 }: {
   profile: Profile
   onSub?: (id: string | undefined) => void
   press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
+  onEditImage: () => void
 }) {
   const files = useProfileFiles(profile)
   const { root } = useNav()
@@ -361,6 +424,7 @@ function ProfileTab({
         <BotCard
           profile={profile}
           onOpen={(id) => void navigate(botSubPath(profile.id, "bot", id))}
+          onEditImage={onEditImage}
         />
       </div>
       <div className="px-4">
@@ -396,9 +460,9 @@ function BrowserTab({ profile }: { profile: Profile }) {
           </div>
         </div>
       </div>
-      <p data-profile-browser-soon className="text-sm text-muted-foreground">
-        Coming soon.
-      </p>
+      <Button data-profile-browser-open onClick={() => tell.info("Coming soon.")}>
+        Open Browser
+      </Button>
     </div>
   )
 }
@@ -559,11 +623,9 @@ function ThreadsTab({ profile }: { profile: Profile }) {
         className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
       >
         <p className="text-sm text-muted-foreground">
-          {`Chats with ${labelOf(labels, profile)} will stand here.`}
+          {`No threads with ${labelOf(labels, profile)} yet.`}
         </p>
-        <Button variant="outline" onClick={() => void actions.newChat(false)}>
-          New chat
-        </Button>
+        <Button onClick={() => void actions.newChat(false)}>New thread</Button>
       </div>
     )
 

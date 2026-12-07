@@ -75,6 +75,22 @@ def read(home: Path) -> List[Dict[str, Any]]:
     return [_one(home, file_id, relative) for file_id, relative in FILES]
 
 
+def remove(home: Path, file_id: Any) -> List[Dict[str, Any]]:
+    """Removes one file the bot wrote, answering with the three as they now stand.
+
+    A file nobody wrote is already gone, so removing it is the answer it would give: the profile that
+    follows reads it as empty rather than holding a card for a file the host says it hasn't got.
+    """
+    path = path_of(home, file_id)
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as why:
+        raise Refused(f"That file could not be removed: {why.strerror or why}.") from why
+    return read(home)
+
+
 def write(home: Path, file_id: Any, text: Any) -> Dict[str, Any]:
     """Writes one file whole, answering with the file as it now stands."""
     path = path_of(home, file_id)
