@@ -1,19 +1,20 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useLiveQuery } from "dexie-react-hooks"
+import { Trash2Icon } from "lucide-react"
 
 import { Bot } from "@/components/bot"
 import { ChatHeader } from "@/components/chat/chat-header"
+import { ChatMenu, type ConversationEnding } from "@/components/chat/chat-menu"
 import { ChatSettings, ChatTitlePress } from "@/components/chat/chat-settings"
 import { Composer } from "@/components/chat/composer"
 import { Markdown } from "@/components/chat/markdown"
 import { SystemLine } from "@/components/chat/system-line"
 import { UserBubble } from "@/components/chat/user-bubble"
 import { RoomWaiting } from "@/components/room/room-waiting"
-import { RoomRowMedia } from "@/components/room/room-media"
+import { ROOM_CELL, RoomRowMedia } from "@/components/room/room-media"
 import { Banner } from "@/components/banner"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
-import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/ui/message"
 import {
   MessageScroller,
   MessageScrollerContent,
@@ -40,10 +41,11 @@ import {
   type Profile,
   type RoomMember,
 } from "@/lib/db"
-import { COLUMN, THREAD_GUTTER } from "@/lib/layout"
+import { COLUMN, REPLY_EDGE, REPLY_TEXT, THREAD_GUTTER } from "@/lib/layout"
 import { seatedLine } from "@/lib/room-seats"
 import { useRoom } from "@/lib/room"
-import { memberLabel, type RoomRow } from "@/lib/room-log"
+import { disbandRoomNow } from "@/lib/room-writes"
+import { memberLabel, roomBlocks, type RoomRow } from "@/lib/room-log"
 import { botsByProfile, roomMembersLine } from "@/lib/rooms"
 import { cn } from "@/lib/utils"
 
@@ -150,11 +152,20 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
   // rename the user just made is on the row before the room's next read names it (ADR 0123).
   const name = chat?.title || live.name || "Room"
   const membersLine = chat?.room ? roomMembersLine({ ...chat.room, members: live.members }) : ""
-  // The press the room's name answers opens the one Edit sheet: its name and its disband through the
-  // Host, its pin and its archive as the reader's own marks, carried to it as a record of their own
-  // (ADR 0157). The bar carries no menu of its own and no context ring either, since a room runs no
-  // model call of its own (ADR 0153).
+  // The press the room's name answers opens the one Edit sheet — its name through the Host — and the
+  // bar trails the `…` every conversation's does: its pin and its archive as the reader's own marks,
+  // carried to them as a record of their own (ADR 0157), then the disband, which is the Host's write
+  // and offered only where the Host can make it. No context ring follows: a room runs no model call of
+  // its own (ADR 0153).
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const canWrite = usePluginFeatureOn(answerer, "rooms_write")
+  const actions = chat && (
+    <ChatMenu
+      chat={chat}
+      ending={answerer && canWrite ? disbandEnding(answerer, chat.id) : undefined}
+      onArchived={lead.stepBack}
+    />
+  )
 
   return (
     <div data-slot="chat-pane" data-pane={slot} className="relative flex min-h-0 flex-1 flex-col">
@@ -165,48 +176,70 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
         // The bot's list beside this room already names the bot with its face; with no answerer
         // read yet, the picture stays the app's default face, as `Bot`'s own fallback had it.
         head={
-          lead.besideList ? undefined : (
-            <Bot id={answerer?.botId} animate className="size-10" />
-          )
+          lead.besideList ? undefined : <Bot id={answerer?.botId} animate className="size-10" />
         }
         leading={lead.leading}
+        actions={actions}
       />
       <MessageScrollerProvider autoScroll defaultScrollPosition="end">
         <MessageScroller className="flex-1">
           <MessageScrollerViewport aria-label="Room messages">
             <MessageScrollerContent className={cn("w-full gap-6 pt-32 pb-6", THREAD_GUTTER)}>
               {wasSeated && (
+                // A sentence about the room itself rather than anyone in it, so it stands across the
+                // thread, centred, where a member's words never do.
                 <p
                   data-slot="room-seated"
-                  className={cn(COLUMN, "px-3.5 text-sm text-muted-foreground")}
+                  className="px-3.5 text-center text-sm text-muted-foreground"
                 >
                   {wasSeated}
                 </p>
               )}
-              {rows.map((row) => (
-                <MessageScrollerItem
-                  key={row.seq}
-                  data-slot="room-row"
-                  data-kind={row.kind}
-                  className={COLUMN}
-                >
-                  <RoomRowView
-                    row={row}
-                    roomId={id}
-                    member={row.memberId ? byMember.get(row.memberId) : undefined}
-                    bots={pictures}
-                    connection={connection}
-                    canMedia={canMedia}
-                  />
-                </MessageScrollerItem>
-              ))}
+              {roomBlocks(rows).map((block) =>
+                block.kind === "notices" ? (
+                  // One block for the notices that fell together: a thread's gap is a message apart,
+                  // and two lines the Host said in a row are one thought.
+                  <MessageScrollerItem
+                    key={`notices-${block.rows[0].seq}`}
+                    data-slot="room-row"
+                    data-kind="notice"
+                    className={REPLY_EDGE}
+                  >
+                    <div data-slot="room-notices" className="flex flex-col items-center gap-0.5">
+                      {block.rows.map((row) => (
+                        <SystemLine key={row.seq} className="min-h-0 py-0 text-center">
+                          {row.text}
+                        </SystemLine>
+                      ))}
+                    </div>
+                  </MessageScrollerItem>
+                ) : (
+                  <MessageScrollerItem
+                    key={block.row.seq}
+                    data-slot="room-row"
+                    data-kind={block.row.kind}
+                    className={REPLY_EDGE}
+                  >
+                    <RoomRowView
+                      row={block.row}
+                      roomId={id}
+                      member={block.row.memberId ? byMember.get(block.row.memberId) : undefined}
+                      bots={pictures}
+                      connection={connection}
+                      canMedia={canMedia}
+                    />
+                  </MessageScrollerItem>
+                ),
+              )}
               {live.working && (
+                // The who-is-working line is the app's, not the room's: it stands on the same edge
+                // every other screen puts its status line on, left, not across the thread.
                 <div
                   role="status"
                   data-slot="room-working"
                   className={cn(
-                    COLUMN,
-                    "flex items-center gap-2 px-3.5 text-sm text-muted-foreground",
+                    REPLY_EDGE,
+                    "flex items-center gap-2 text-sm text-muted-foreground",
                   )}
                 >
                   <Spinner className="size-4 text-info" />
@@ -272,13 +305,26 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
           answerer={answerer}
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
-          // An archive keeps the row, so the effect above never fires: the step back is the
-          // press's own.
-          onArchived={lead.stepBack}
         />
       )}
     </div>
   )
+}
+
+/**
+ * A room's ending, as its bar's `…` offers it and as its sheet asked it: the disband is the Host's own
+ * write, and the id the question opened under is the whole of what makes a retry after a dropped
+ * answer the same stop (ADR 0123).
+ */
+function disbandEnding(bot: Profile, roomId: string): ConversationEnding {
+  return {
+    label: "Disband",
+    icon: Trash2Icon,
+    ask: "Disband this room?",
+    description: "Its work stops, and the room is gone for every device. This can't be undone.",
+    confirmLabel: "Disband",
+    write: (questionId) => disbandRoomNow(bot, roomId, questionId),
+  }
 }
 
 /** One row: the user's words on the right, a member's reply on the left with its name and picture. */
@@ -300,13 +346,6 @@ const RoomRowView = memo(function RoomRowView({
   canMedia: boolean
 }) {
   const files = canMedia && row.attachments?.length ? row.attachments : undefined
-  if (row.kind === "notice") {
-    return (
-      <div className={cn(COLUMN, "px-1")}>
-        <SystemLine>{row.text}</SystemLine>
-      </div>
-    )
-  }
   // A message's files are one block, drawn above its words on the row's own edge: the user's on
   // theirs, a member's under its name.
   const media = files && (
@@ -316,6 +355,10 @@ const RoomRowView = memo(function RoomRowView({
       attachments={files}
       config={connection}
       align={row.kind === "user" ? "end" : "start"}
+      // A room's files are one size whichever side sent them: a reply's bubble fits what it holds, so a
+      // cell inside it can be no share of a row, and a reader's own message drawn at a share would put
+      // two sizes of the same photo in one thread.
+      width={ROOM_CELL}
     />
   )
   if (row.kind === "user") {
@@ -329,31 +372,51 @@ const RoomRowView = memo(function RoomRowView({
   }
   const bot = member?.profile ? bots.get(member.profile) : undefined
   const spoken = row.name || (member ? memberLabel(member) : "")
+  // A reply is a message a room shows, so its files are inside it, under the name, as a message's
+  // words are: a row is the bubble, and nothing stands outside it but the bot's picture. The bubble
+  // fits what it holds rather than taking the column, so a photo sits in the box it needs and no grey
+  // stands beside it; a cell carries a width of its own (`ROOM_CELL`) because a share of a box whose
+  // width its text decides is no width at all.
+  const shown = Boolean(media) || Boolean(row.text.trim())
   return (
-    <Message align="start" data-slot="message">
-      <MessageAvatar>
-        {bot ? (
-          <Bot id={bot.botId} className="size-8" />
-        ) : (
-          <span
-            aria-hidden
-            className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium"
-          >
-            {(spoken || "?").slice(0, 1).toUpperCase()}
-          </span>
-        )}
-      </MessageAvatar>
-      <MessageContent>
-        {spoken && <MessageHeader>{spoken}</MessageHeader>}
-        {media}
-        {row.text.trim() && (
-          <Bubble variant="outline" align="start">
-            <BubbleContent>
-              <Markdown tone="fill">{row.text}</Markdown>
+    // A room is several bots' words, so each reply says who speaks: its bot's picture in the row's
+    // own left column — level with the name that opens the bubble, not with the bubble's foot, which
+    // is where it used to sit — then the name and what was said inside the bubble. A chat, one bot
+    // throughout, needs neither. The picture takes a chat's 32px, since several of them name several
+    // speakers in one thread.
+    <div data-slot="message" className="flex min-w-0 gap-2">
+      {(bot || spoken) && (
+        <div data-slot="room-picture" className="flex shrink-0 items-start pt-1">
+          {bot ? (
+            <Bot id={bot.botId} className="size-8" />
+          ) : (
+            <span
+              aria-hidden
+              className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium"
+            >
+              {(spoken || "?").slice(0, 1).toUpperCase()}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        {shown && (
+          // A room groups several speakers, so a reply keeps a bubble of its own — but on the app's
+          // muted wash rather than the room's own background, and at the size a chat's reply is drawn,
+          // so a room reads at the measure a chat does (ADR 0083's text, `REPLY_TEXT`).
+          <Bubble variant="muted" align="start" className="max-w-full">
+            <BubbleContent className={cn(REPLY_TEXT, "px-4 py-2.5")}>
+              {spoken && (
+                <div data-slot="room-sender" className="min-w-0 truncate text-[13px] font-semibold">
+                  {spoken}
+                </div>
+              )}
+              {media}
+              {row.text.trim() && <Markdown tone="fill">{row.text}</Markdown>}
             </BubbleContent>
           </Bubble>
         )}
-      </MessageContent>
-    </Message>
+      </div>
+    </div>
   )
 })

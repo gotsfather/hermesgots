@@ -319,6 +319,12 @@ test("a room whose create seated a profile says so once, above its first message
       "The Host was configured to seat coder.",
       "one line, naming the bots the Host now seats",
     )
+    // It is about the room rather than anyone in it: the one line in the thread that stands centred.
+    assert.match(
+      find('[data-slot="room-seated"]')?.className ?? "",
+      /\btext-center\b/,
+      "centred across the thread",
+    )
   })
 })
 

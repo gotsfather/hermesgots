@@ -9,11 +9,9 @@
  * session leaves every Hermes surface as well. A room's are the reader's rather than the Host's (ADR
  * 0121): its row's `changedAt` is the Host's clock and stays it, the marks are stamped in a field of
  * their own, and the pass that carries them is the bots' whose roster seats the room (ADR 0157). The
- * rules that read the marks — the cap and what its switch says — are `chat-list.ts`'s: this module
- * writes a mark, counts the app's book of pins before it writes one, and answers that book to the
- * switch that offers one.
+ * rule that reads the marks — the cap — is `chat-list.ts`'s: this module writes a mark, counts the
+ * app's book of pins before it writes one, and says whether the write made it.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { useCallback, useEffect, useRef } from "react"
 
 import { chatRowOf, PIN_LIMIT, pinsOf, type ChatListRow } from "./chat-list"
@@ -29,7 +27,7 @@ import {
 } from "./db"
 import { hasPluginFeature, hostAnswered, setSessionArchived, setSessionPinned } from "./hermes"
 import { noteFailure, quietly } from "./report"
-import { readRoomNeeds, useRoomNeeds, type RoomNeedsRow } from "./room"
+import { readRoomNeeds, type RoomNeedsRow } from "./room"
 import { seatingBots } from "./rooms"
 import { syncChatsOf } from "./sync"
 
@@ -298,17 +296,4 @@ async function markRoom(
   const bots = new Map((await db.profiles.toArray()).map((bot) => [bot.id, bot]))
   const seated = seatingBots(room, row, bots).map((bot) => bot.id)
   if (seated.length) void syncChatsOf(seated)
-}
-
-/**
- * The app's book of pins — the chats, a routine's run among them, and the rooms the enabled bots'
- * rosters seat — which is what the cap is counted over: one book across every bot, whichever list a
- * row is drawn in (ADR 0182). `undefined` until every read has answered, and that answer is what a sheet
- * reads a switch by: a book read as empty would offer a sixth pin over one already holding five.
- */
-export function usePinsInApp(): ChatListRow[] | undefined {
-  const rooms = useRoomNeeds()
-  const held = useLiveQuery(readPinBook, [])
-  if (!held || !rooms) return undefined
-  return bookOf(held, rooms)
 }

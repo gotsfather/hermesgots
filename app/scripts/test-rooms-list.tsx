@@ -350,12 +350,6 @@ const listScreen = (profileId: string) => (
 const listRows = () =>
   findAll('ul a[href^="/c/"]').map((row) => (row.getAttribute("href") ?? "").slice(3))
 
-/** The sheet's Pin switch, by the row it is drawn in. */
-const pinSwitch = () => find("[data-chat-pin] [role=switch]")
-/** Whether a switch is shut, whichever way the component says so. */
-const shut = (element: Element | null) =>
-  Boolean(element && (element.hasAttribute("disabled") || element.getAttribute("data-disabled") !== null))
-
 test("a room's record merged onto a fresh device is one row, carried by one bot", async () => {
   await fresh()
   await merged()
@@ -779,33 +773,6 @@ test("a room's pin is refused while the app's book is full", async () => {
   assert.equal((await db.conversations.get(ROOM))?.pinned, true, "so the room is pinned")
   // The pass the pin fired is read to its end, so nothing of this room outlives the test that made it.
   await until(async () => Boolean(stored[ROOM]), "the mark to reach the Host's store")
-})
-
-/**
- * A room's sheet counts the app's one book (`usePinsInApp`), not the list it was opened from: five
- * pins another bot holds shut the room's switch with the line saying so, before any press. That is
- * what leaves no room for a switch that looks turnable over a writer that would refuse it.
- */
-test("a room's sheet reads the app's five, whichever list it was opened from", async () => {
-  await fresh({ marks: true })
-  await merged()
-  // Five pins of another bot's, which a list-scoped count would not see from this room.
-  await seedPinnedList(WRITER, LAST_AT - 60_000)
-  await mount(roomScreen(), async () => {
-    await until(async () => Boolean(find("[data-chat-settings-open]")), "the room's bar")
-    await click(find("[data-chat-settings-open]"))
-    await until(async () => Boolean(findText("[role=dialog]", "Edit room")), "its sheet")
-    await until(async () => Boolean(pinSwitch()), "its pin")
-    assert.equal(pinSwitch()?.getAttribute("aria-checked"), "false", "the room starts unpinned")
-    await until(async () => shut(pinSwitch()), "shut on the app's five, not on this bot's own none")
-    assert.ok(
-      findText("[data-chat-pin]", "Five pins is the most the app holds. Unpin one to make room."),
-      "the line counting the app's pins rather than one list's",
-    )
-    assert.notEqual((await db.conversations.get(ROOM))?.pinned, true, "and nothing was written")
-    assert.equal(pinSwitch()?.getAttribute("aria-checked"), "false", "the switch stays off")
-  })
-  assert.equal(await setPinned(ROOM, true), false, "and the writer refuses the same book")
 })
 
 /**
