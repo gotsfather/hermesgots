@@ -100,9 +100,6 @@ const PROFILE_TAB_BAR: readonly Tab[] = [
   { segment: "profile", title: "Profile", icon: FingerprintIcon },
 ]
 
-/** What a press on a file tile says while the host can't answer for the bot's files. */
-const FILE_REFUSED = "Couldn't read this bot's files from its host."
-
 /**
  * The one inset every tab's body stands on: the page's own 16px gutter on both sides, and 16px above,
  * so no tab starts flush under the bar and no tab's rows run to the screen's edge. The rows inside a
@@ -609,7 +606,7 @@ function ProfileFileLink({
         type="button"
         data-profile-file-card={file}
         className={cn(look, "text-left")}
-        onClick={() => tell.error(FILE_REFUSED)}
+        onClick={() => tell.error("Couldn't read this bot's files from its host.")}
       >
         {children}
       </button>
