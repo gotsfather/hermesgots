@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
 } from "react"
@@ -30,17 +31,18 @@ export const ThoughtItem = memo(function ThoughtItem({ run }: { run: RunPart }) 
   const [open, setOpen] = useState(false)
   const [more, setMore] = useState(false)
   const words = useRef<HTMLDivElement>(null)
-  const measure = () => {
+  // Measured before the paint, so a thought that does not fit is never drawn whole for a frame: an
+  // observer's first report arrives after it, which is too late for the shadow.
+  useLayoutEffect(() => {
     const box = words.current
     if (box) setMore(box.offsetHeight > THOUGHT_CAP)
-  }
-  useLayoutEffect(measure, [run.text])
+  }, [run.text])
   useLayoutEffect(() => {
     const box = words.current
     if (!box) return
-    // A sheet opening, a phone turning or a face landing moves the width these words wrap at, and the
-    // thought is a line taller or shorter for it — watched once, while the sheet is open.
-    const observer = new ResizeObserver(measure)
+    // The width these words wrap at moves with the sheet and the phone, and the thought is a line
+    // taller or shorter for it — watched once, while the sheet is open, rather than rebuilt per delta.
+    const observer = new ResizeObserver(() => setMore(box.offsetHeight > THOUGHT_CAP))
     observer.observe(box)
     return () => observer.disconnect()
   }, [])
@@ -50,6 +52,11 @@ export const ThoughtItem = memo(function ThoughtItem({ run }: { run: RunPart }) 
     if (!more || (event.target as HTMLElement).closest("a")) return
     if (!(window.getSelection()?.isCollapsed ?? true)) return
     setOpen((was) => !was)
+  }
+  // A link inside a capped thought is clipped out of sight, and a keyboard would still tab to it: the
+  // thought opens under it instead, so what the reader reaches is what the reader can see.
+  const reached = (event: FocusEvent) => {
+    if (more && !open && event.target !== event.currentTarget) setOpen(true)
   }
   // The keys belong to the thought only while it is the thing focused: a link inside it is its own
   // control, and Enter there is the link's, not the cap's.
@@ -70,6 +77,7 @@ export const ThoughtItem = memo(function ThoughtItem({ run }: { run: RunPart }) 
       aria-label={more ? (open ? "Show less of the thought" : "Show all of the thought") : undefined}
       className="flex min-w-0 flex-1 flex-col py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       onClick={tapped}
+      onFocus={reached}
       onKeyDown={pressed}
     >
       {/* The cap and the shadow live on the words' own box, so what is measured against it and what

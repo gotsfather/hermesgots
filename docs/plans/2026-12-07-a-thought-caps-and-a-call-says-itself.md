@@ -62,7 +62,8 @@ a reply's stored facts that the bar and the thread's foot both read.
 
 - While a call runs, a chat's bar reads the bot's presence rather than the call's words. The reply's row
   under it is the live thing, and the flow that reads the bar is what will say so.
-- A long thought costs one layout measure and one `ResizeObserver` while its sheet is open.
+- A long thought costs one layout measure when its words change, and one `ResizeObserver`
+  while its sheet is open.
 - A thought still streaming while its sheet is open can grow past the cap under the reader; the shadow
   appears when it does, and a thought the reader opened stays open.
 

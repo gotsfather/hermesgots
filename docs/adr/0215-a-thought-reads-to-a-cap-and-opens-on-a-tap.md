@@ -27,7 +27,9 @@ shadow at the bottom of a thought says there is more of it, and the thought itse
   sentence saying the words are there. A short shadow closes over the last line, drawn in the sheet's
   own colour fading out, so the edge of the box reads as more text rather than as a cut.
 - **The whole thought is the target.** A tap anywhere on it opens all of it; a tap again puts it back
-  at the cap. A tap that lands on a link in the thinking stays the link's.
+  at the cap. A tap that lands on a link in the thinking stays the link's, and so does its Enter: the
+  keys are the cap's only while the thought itself is focused. A link reached by keyboard opens the
+  thought under it, since a link clipped out of sight is still in the tab order.
 - **A thought that fits the cap is no target at all.** Not a tap, not a tab stop, not a shadow, and no
   `aria-expanded`: there is nothing hidden to open, and a control that does nothing is a lie about the
   screen.
@@ -55,5 +57,6 @@ shadow at the bottom of a thought says there is more of it, and the thought itse
 
 - A thought is read by a tap that was not needed before. A reader scanning a long reply's working-out
   sees the first seven lines of each stretch, and the calls between them, without scrolling.
-- The list pays one layout measure per thought while its sheet is open, and one observer per thought.
+- The list pays one layout measure when a thought's words change and one when the box they wrap in
+  resizes, plus one observer per thought while its sheet is open.
 - A thought that fits is unchanged in every way but the wrapper it is drawn in.
