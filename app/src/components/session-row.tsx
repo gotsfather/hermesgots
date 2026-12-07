@@ -27,7 +27,7 @@ import { formatWhen, joinWords } from "@/lib/format"
 import type { HermesProject } from "@/lib/hermes"
 import type { FeaturePane } from "@/lib/pane"
 import { folderName } from "@/lib/project-list"
-import { hasNews, lastActivityAt, rowTone, type SessionState } from "@/lib/session-work"
+import { hasNews, lastActivityAt, rowTone, workLine, type SessionState } from "@/lib/session-work"
 import { reasonText, type WaitingReason } from "@/lib/waiting"
 
 function StateIcon({ state }: { state: SessionState }) {
@@ -76,7 +76,7 @@ export function SessionItem({
   const wait = waiting ? reasonText(waiting) : undefined
   const detail = removed.length
     ? `${joinWords(removed)} removed`
-    : (wait ?? session.worktree?.branch ?? draft)
+    : (wait ?? workLine(session) ?? draft)
   const line = [showProject ? project?.name : undefined, detail].filter(Boolean).join(" · ")
   return (
     <ItemRow

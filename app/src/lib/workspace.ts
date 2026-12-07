@@ -219,15 +219,29 @@ export async function refreshWorkspace(conversationId: string): Promise<ReadAnsw
 }
 
 /**
+ * Reads the filed files of every named session, the way the Code screen asks after the rows it
+ * lists: a row's line says how many outputs its session left, so the count has to be here even for
+ * a session this device never opened. A few at a time, and a host that answers none of them waits
+ * for the next tick with the rest of the list, as its workspaces do.
+ */
+export async function refreshLibraries(conversationIds: string[]) {
+  for (let at = 0; at < conversationIds.length; at += PRS_READS_AT_ONCE) {
+    const read = conversationIds.slice(at, at + PRS_READS_AT_ONCE).map((id) => refreshLibrary(id))
+    const answered = await Promise.all(read)
+    if (!answered.includes("read") && answered.includes("failed")) return
+  }
+}
+
+/**
  * Reads the session's filed files from the plugin: the count its pill shows. A session with no
  * worktree has no library folder yet, so there is nothing to count.
  */
-export async function refreshLibrary(conversationId: string) {
+export async function refreshLibrary(conversationId: string): Promise<ReadAnswer> {
   const found = await tracked(conversationId)
-  if (!found?.conversation.worktree || unsupported.cooling(found.key)) return
+  if (!found?.conversation.worktree || unsupported.cooling(found.key)) return "none"
   const { conversation, profile } = found
   const readAt = libraryRead.get(conversationId) ?? conversation.library?.at ?? 0
-  if (Date.now() - readAt < LIBRARY_MS) return
+  if (Date.now() - readAt < LIBRARY_MS) return "none"
   let library
   try {
     library = await getSessionLibrary(
@@ -238,14 +252,15 @@ export async function refreshLibrary(conversationId: string) {
   } catch (error) {
     noteFailure("Reading a session's library", error)
     if (await lacksRoute(profile, error, "sessions")) unsupported.start(found.key)
-    return
+    return "failed"
   }
   unsupported.clear(found.key)
   libraryRead.set(conversationId, Date.now())
   const count = library.folders.reduce((total, folder) => total + folder.files.length, 0)
   const current = conversation.library
-  if (current && current.count === count) return
-  await db.conversations.update(conversationId, { library: { count, at: Date.now() } })
+  if (!current || current.count !== count)
+    await db.conversations.update(conversationId, { library: { count, at: Date.now() } })
+  return "read"
 }
 
 /**
