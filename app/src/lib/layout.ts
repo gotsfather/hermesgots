@@ -49,3 +49,10 @@ export const REPLY_EDGE = `${REPLY_INSET} ${COLUMN}`
 
 /** The size a reply's words are drawn at — the measure a screen copying the look must share. */
 export const REPLY_TEXT = "text-[15px] leading-relaxed"
+
+/**
+ * How tall a thought reads in a work row's list before the words past it wait behind a tap, in px
+ * (ADR 0215): seven lines of the thought's own type, which is enough of a stretch to judge whether to
+ * read on and still leaves the calls under it in view inside a phone's sheet.
+ */
+export const THOUGHT_CAP = 176

@@ -19,6 +19,7 @@ import { assert, app, flow, mock, mockPost, pass, settled } from "./lib.mjs"
 // What a row reads is the app's own rule, imported rather than restated: a second copy of the label
 // format here could drift from the one the thread draws and still pass.
 import { BUSY_WORDS } from "../../src/lib/busy-words.ts"
+import { THOUGHT_CAP } from "../../src/lib/layout.ts"
 import { THINKING_WORD } from "../../src/lib/thinking.ts"
 
 /** The reply's own item on the page: its rows, its calls and the sheet are all drawn inside it. */
@@ -50,7 +51,7 @@ const SECOND = "The first look says five gigabytes"
 const THIRD = "The journal's own accounting agrees"
 const ANSWER = "Here's where the space is going"
 
-await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
+await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat }) => {
   await page.goto(`${app}/new-chat`)
   await send("think out loud, then stall: where did the space under /var/log go?")
   await page.waitForURL("**/c/**", { timeout: 15_000 })
@@ -151,20 +152,35 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
             }
           }),
           // The list an open row draws, in the order its rail reads: a thought, or a call.
-          list: [...(sheet?.querySelectorAll("ol li") ?? [])].map((one) => ({
-            kind: one.getAttribute("data-slot") === "thought" ? "thought" : "call",
-            text: (one.textContent ?? "").trim(),
-            brain: Boolean(one.querySelector("svg")),
-            cut: Boolean(
-              one
-                .querySelector("[data-slot=markdown]")
-                ?.className.match(/line-clamp-\d/),
-            ),
-            control:
-              [...one.querySelectorAll("button")].find((button) =>
-                /Read it all|Show less/.test(button.textContent ?? ""),
-              )?.textContent ?? null,
-          })),
+          list: [...(sheet?.querySelectorAll("ol li") ?? [])].map((one) => {
+            const thought = one.querySelector("[data-slot=thought-item]")
+            // The box the cap and the shadow sit on: the thought's words, clipped at the cap while the
+            // thought is shut (ADR 0215).
+            const clip = thought?.firstElementChild
+            return {
+              kind: one.getAttribute("data-slot") === "thought" ? "thought" : "call",
+              text: (one.textContent ?? "").trim(),
+              brain: Boolean(one.querySelector("svg")),
+              cut: Boolean(
+                one
+                  .querySelector("[data-slot=markdown]")
+                  ?.className.match(/line-clamp-\d/),
+              ),
+              control:
+                [...one.querySelectorAll("button")].find((button) =>
+                  /Read it all|Show less/.test(button.textContent ?? ""),
+                )?.textContent ?? null,
+              // What only a laid-out sheet has: the height the thought stands at, the height of the
+              // whole of it, the shadow that says more waits, and whether the thought is the target
+              // that opens it.
+              height: thought ? Math.round(thought.getBoundingClientRect().height) : null,
+              clip: clip ? Math.round(clip.getBoundingClientRect().height) : null,
+              full: clip ? Math.round(clip.scrollHeight) : null,
+              shadow: Boolean(thought?.querySelector("[data-slot=thought-more]")),
+              target: thought?.getAttribute("role") ?? null,
+              expanded: thought?.getAttribute("aria-expanded") ?? null,
+            }
+          }),
           sheetOpen: Boolean(sheet),
           text: [...(own?.querySelectorAll("[data-slot=markdown]") ?? [])].map(edge),
           thread: (own?.textContent ?? "").trim(),
@@ -289,6 +305,11 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
   assert.match(opened.list[0].text, /safe to drop/, "its whole stretch reads, the last piece too")
   assert.equal(opened.list[0].cut, false, "nothing is cut at a line")
   assert.equal(opened.list[0].control, null, "and no control stands over it")
+  // A stretch this short fits the cap a thought reads to, so it is no target and wears no shadow
+  // (ADR 0215): the cap is what a long working-out meets, not what every thought becomes.
+  assert.equal(opened.list[0].shadow, false, "a thought that fits the cap keeps no shadow")
+  assert.equal(opened.list[0].target, null, "and is no target: there is nothing behind it to open")
+  assert.equal(opened.list[0].expanded, null, "nor does it claim a state it hasn't got")
   await shot("opened")
   pass("a tap opens the row's list, the whole stretch reading under its brain mark")
 
@@ -591,4 +612,95 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot }) => {
     await mockPost("/__mock/wake", { delay: 0 })
     await page.unroute(/\/sessions\/[^/]+\/agents$/)
   }
+
+  // A working-out longer than a thought reads to: the list shows a stretch of it and keeps the rest
+  // behind the words, closed on a shadow — no control, no count, no sentence saying they are there —
+  // and the thought itself is the tap that opens it and the tap that puts it back (ADR 0215).
+  await shut()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await newChat({ title: "a long working-out" })
+  await settled(page)
+  await send("think at length: where did the space under /var/log go?")
+  await until(
+    async () => ((await threadState()).rows.length === 1 ? true : null),
+    30_000,
+    "the long-thinking turn's row",
+  )
+  await item.locator(ROW).first().click()
+  const capped = await until(
+    async () => {
+      const state = await threadState()
+      const one = state.list[0]
+      return state.sheetOpen && one?.kind === "thought" && one.full > THOUGHT_CAP ? state : null
+    },
+    30_000,
+    "the long stretch in the row's list",
+  )
+  const long = capped.list[0]
+  assert.equal(long.clip, THOUGHT_CAP, `the thought stands at the ${THOUGHT_CAP}px cap`)
+  assert.ok(long.full > THOUGHT_CAP, `and holds ${long.full}px of words behind it`)
+  assert.equal(long.shadow, true, "a shadow closes over the words it keeps")
+  assert.equal(long.target, "button", "the thought is what opens it: no second control")
+  assert.equal(long.expanded, "false", "said to assistive tech as shut")
+  assert.equal(long.control, null, "and nothing on the screen reads as a control")
+  // The cap holds at every width the sheet is drawn at, in both themes, and each is what the pull
+  // request shows: a phone's sheet and a tablet's, light and dark.
+  for (const [width, height] of [
+    [390, 844],
+    [1024, 1112],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme })
+      await until(
+        async () =>
+          (await page.evaluate(() => document.documentElement.classList.contains("dark"))) ===
+          (theme === "dark")
+            ? true
+            : null,
+        10_000,
+        `the app to draw its ${theme} theme at ${width}px`,
+      )
+      await settled(page)
+      assert.equal(
+        (await threadState()).list[0].clip,
+        THOUGHT_CAP,
+        `the thought stands at the cap at ${width}px in the ${theme}`,
+      )
+      await shot(`thought-capped-${width}-${theme}`)
+    }
+  }
+  await page.emulateMedia({ colorScheme: "light" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settled(page)
+  pass(`a ${long.full}px working-out reads ${long.clip}px of it, closed on a shadow and nothing else`)
+
+  await page.locator("[data-slot=thought-item]").first().click()
+  const openedWide = await until(
+    async () => {
+      const state = await threadState()
+      const one = state.list[0]
+      return one?.expanded === "true" ? state : null
+    },
+    10_000,
+    "the thought to open on all of it",
+  )
+  assert.equal(openedWide.list[0].clip, openedWide.list[0].full, "every word of it reads")
+  assert.equal(openedWide.list[0].shadow, false, "the shadow goes with the words it hid")
+  await shot("thought-open")
+  pass("a tap opens the thought on the whole of its working-out, the shadow gone with it")
+
+  await page.locator("[data-slot=thought-item]").first().click()
+  const shutAgain = await until(
+    async () => {
+      const state = await threadState()
+      return state.list[0]?.expanded === "false" && state.list[0]?.shadow ? state : null
+    },
+    10_000,
+    "the thought to close back to the cap",
+  )
+  assert.equal(shutAgain.list[0].clip, THOUGHT_CAP, "back at the cap it reads to")
+  await shot("thought-shut-again")
+  await shut()
+  pass("a second tap puts it back at the cap, the shadow closing over the words again")
 })
