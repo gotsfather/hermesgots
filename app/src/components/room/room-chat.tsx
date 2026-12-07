@@ -189,9 +189,11 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
           <MessageScrollerViewport aria-label="Room messages">
             <MessageScrollerContent className={cn("w-full gap-6 pt-32 pb-6", THREAD_GUTTER)}>
               {wasSeated && (
+                // A sentence about the room itself rather than anyone in it, so it stands across the
+                // thread, centred, where a member's words never do.
                 <p
                   data-slot="room-seated"
-                  className={cn(COLUMN, "px-3.5 text-sm text-muted-foreground")}
+                  className={cn(COLUMN, "px-3.5 text-center text-sm text-muted-foreground")}
                 >
                   {wasSeated}
                 </p>
