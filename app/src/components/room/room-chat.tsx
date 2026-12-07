@@ -176,9 +176,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
         // The bot's list beside this room already names the bot with its face; with no answerer
         // read yet, the picture stays the app's default face, as `Bot`'s own fallback had it.
         head={
-          lead.besideList ? undefined : (
-            <Bot id={answerer?.botId} animate className="size-10" />
-          )
+          lead.besideList ? undefined : <Bot id={answerer?.botId} animate className="size-10" />
         }
         leading={lead.leading}
         actions={actions}
@@ -325,9 +323,7 @@ const RoomRowView = memo(function RoomRowView({
 }) {
   const files = canMedia && row.attachments?.length ? row.attachments : undefined
   if (row.kind === "notice") {
-    return (
-      <SystemLine>{row.text}</SystemLine>
-    )
+    return <SystemLine>{row.text}</SystemLine>
   }
   // A message's files are one block, drawn above its words on the row's own edge: the user's on
   // theirs, a member's under its name.
@@ -352,40 +348,43 @@ const RoomRowView = memo(function RoomRowView({
   const bot = member?.profile ? bots.get(member.profile) : undefined
   const spoken = row.name || (member ? memberLabel(member) : "")
   return (
-    // Who is speaking, then what they said: a room is several bots' words, so each reply is named at
-    // the top and carries its bot's picture beside the name, where a chat — one bot throughout —
-    // needs neither. Its files and its words follow on the same edge.
-    <div data-slot="message" className="flex flex-col gap-1.5">
+    // A room is several bots' words, so each reply says who speaks: its bot's picture in the row's
+    // own left column, level with the top of the bubble rather than hugging its foot, then the words
+    // inside the bubble under the name. A chat — one bot throughout — needs neither. Its files keep
+    // the column's width, above the bubble.
+    <div data-slot="message" className="flex min-w-0 gap-2">
       {(bot || spoken) && (
-        <div data-slot="room-sender" className="flex min-w-0 items-center gap-2 px-1">
+        <div data-slot="room-picture" className="flex shrink-0 items-start">
           {bot ? (
-            <Bot id={bot.botId} className="size-6 shrink-0" />
+            <Bot id={bot.botId} className="size-6" />
           ) : (
             <span
               aria-hidden
-              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium"
+              className="flex size-6 items-center justify-center rounded-full bg-muted text-[11px] font-medium"
             >
               {(spoken || "?").slice(0, 1).toUpperCase()}
             </span>
           )}
-          {spoken && (
-            <span className="min-w-0 truncate text-[13px] font-semibold text-foreground">
-              {spoken}
-            </span>
-          )}
         </div>
       )}
-      {media}
-      {row.text.trim() && (
-        // A room groups several speakers, so a reply keeps a bubble of its own — but on the app's
-        // muted wash rather than the room's own background, and at the size a chat's reply is drawn,
-        // so a room reads at the measure a chat does (ADR 0083's text, `REPLY_TEXT`).
-        <Bubble variant="muted" align="start">
-          <BubbleContent className={cn(REPLY_TEXT, "px-4 py-2.5")}>
-            <Markdown tone="fill">{row.text}</Markdown>
-          </BubbleContent>
-        </Bubble>
-      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        {media}
+        {row.text.trim() && (
+          // A room groups several speakers, so a reply keeps a bubble of its own — but on the app's
+          // muted wash rather than the room's own background, and at the size a chat's reply is drawn,
+          // so a room reads at the measure a chat does (ADR 0083's text, `REPLY_TEXT`).
+          <Bubble variant="muted" align="start">
+            <BubbleContent className={cn(REPLY_TEXT, "px-4 py-2.5")}>
+              {spoken && (
+                <div data-slot="room-sender" className="min-w-0 truncate text-[13px] font-semibold">
+                  {spoken}
+                </div>
+              )}
+              <Markdown tone="fill">{row.text}</Markdown>
+            </BubbleContent>
+          </Bubble>
+        )}
+      </div>
     </div>
   )
 })

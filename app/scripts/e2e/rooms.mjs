@@ -89,28 +89,32 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
     "two members, two pictures",
   )
 
-  // Who is speaking stands above what they said, with the bot's own picture on that line — not at the
-  // bubble's bottom, where a face trailing a long reply read as part of the message.
+  // Who is speaking is said where the reply is: the bot's picture stands in the row's left column,
+  // level with the top of the bubble rather than at its foot, and the name is the bubble's first
+  // line, above the words.
   const sender = await hermes.evaluate((row) => {
-    const line = row.querySelector('[data-slot="room-sender"]')
+    const picture = row.querySelector('[data-slot="room-picture"] img')
     const bubble = row.querySelector('[data-slot="bubble"]')
-    const picture = line?.querySelector("img")
-    const at = picture?.getBoundingClientRect()
-    const box = line?.getBoundingClientRect()
+    const name = row.querySelector('[data-slot="bubble"] [data-slot="room-sender"]')
+    const words = bubble?.querySelector(
+      "[data-slot=bubble-content] > :not([data-slot='room-sender'])",
+    )
+    const top = picture?.getBoundingClientRect()
+    const box = bubble?.getBoundingClientRect()
     return {
-      name: line?.innerText.trim() ?? "",
-      picture: Boolean(picture),
-      above: Boolean(
-        line && bubble && line.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING,
+      name: name?.innerText.trim() ?? "",
+      inBubble: Boolean(name && bubble?.contains(name)),
+      first: Boolean(
+        name && words && name.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING,
       ),
-      level: Boolean(
-        at && box && Math.abs((at.top + at.bottom) / 2 - (box.top + box.bottom) / 2) <= 2,
-      ),
+      level: Boolean(top && box && Math.abs(top.top - box.top) <= 4),
+      left: Boolean(top && box && top.right <= box.left),
     }
   })
-  assert.equal(sender.name, "Hermes", "the name it speaks under, at the top of its reply")
-  assert.ok(sender.picture && sender.above, "its bot's picture on that line, above the words")
-  assert.ok(sender.level, "level with the name rather than under the bubble")
+  assert.equal(sender.name, "Hermes", "the name it speaks under")
+  assert.ok(sender.inBubble && sender.first, "as the bubble's first line, above the words")
+  assert.ok(sender.left, "its bot's picture in the row's own column, left of the bubble")
+  assert.ok(sender.level, "level with the bubble's top rather than hugging its foot")
 
   // A reply sits on the app's muted wash, at the size a chat's reply is drawn: 15px, not the 14px a
   // bubble holds by default, and a fill the room's own background cannot pass for.
@@ -205,8 +209,7 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
           })(),
           // The room's own bar, not the list's beside it: at the split width both are on screen, and
           // the list's stands first in the document.
-          title:
-            document.querySelector('[data-slot="chat-pane"] header')?.innerText.trim() ?? "",
+          title: document.querySelector('[data-slot="chat-pane"] header')?.innerText.trim() ?? "",
           overflow: document.documentElement.scrollWidth > window.innerWidth,
         }
       })
@@ -404,7 +407,9 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
   await refusedToast.first().waitFor({ timeout: 20_000 })
   assert.match(
     await refusedToast.first().innerText(),
-    new RegExp(`${DECK.replace(".", "\\.")} is larger than the 2 MB limit for a room attachment\\.`),
+    new RegExp(
+      `${DECK.replace(".", "\\.")} is larger than the 2 MB limit for a room attachment\\.`,
+    ),
     "the test host refuses the file in the plugin's words, naming its own limit",
   )
   assert.equal(
