@@ -137,6 +137,23 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
   )
   await shot("transcript")
 
+  // The bar trails the `…` a chat's does: its marks, then the one action that ends the room. The
+  // control is what a reader finds the room's pin and its archive behind, so it is captured where it
+  // is opened rather than left to a screen at rest.
+  const options = page.getByRole("button", { name: "Room options" })
+  await options.waitFor({ timeout: 10_000 })
+  await options.click()
+  const optionRows = page.getByRole("menuitem")
+  await optionRows.first().waitFor({ timeout: 10_000 })
+  assert.deepEqual(
+    (await optionRows.allInnerTexts()).map((one) => one.trim()),
+    ["Pin", "Archive", "Disband"],
+    "a room's pin and its archive, then the action that ends it",
+  )
+  await shot("menu")
+  await page.keyboard.press("Escape")
+  await optionRows.first().waitFor({ state: "hidden", timeout: 10_000 })
+
   // A reload lands on the same transcript: what the device read is what it draws, and the Host is
   // asked only for what came after it.
   await page.reload()
