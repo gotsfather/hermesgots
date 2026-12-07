@@ -71,14 +71,8 @@ const OLD_TABS: Record<string, BotTab> = {
   "general-old": "bot",
 }
 
-/**
- * The settings pages `Advanced` lists: every page, with the bot's own last — what it runs and how it
- * connects is the least often changed of them, and the profile's own rows are the brief ones.
- */
-export const SETTING_PAGES: readonly BotPage[] = [
-  ...BOT_PAGES.filter((page) => page.segment !== "bot"),
-  ...BOT_PAGES.filter((page) => page.segment === "bot"),
-]
+/** The settings pages a list draws: every page but the bot's own, whose rows are drawn in its card. */
+export const SETTING_PAGES: readonly BotPage[] = BOT_PAGES.filter((page) => page.segment !== "bot")
 
 /** The page a URL's third segment names, old segments included, or nothing where it names none. */
 export function botTabOf(segment: string | undefined): BotTab | undefined {

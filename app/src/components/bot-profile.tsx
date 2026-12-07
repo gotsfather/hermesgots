@@ -19,6 +19,7 @@ import {
   MonitorIcon,
   PencilIcon,
   Rows3Icon,
+  SettingsIcon,
   ShieldCheckIcon,
   UserIcon,
   XIcon,
@@ -199,7 +200,11 @@ export function BotProfile({
               <BellOffIcon className="size-4" />
               {profile.muted ? "Unmute notifications" : "Mute notifications"}
             </button>
-            <Link to={botAdvancedPath(profile.id)} className="block px-3 py-2 text-sm">
+            <Link
+              to={botAdvancedPath(profile.id)}
+              className="flex items-center gap-2 px-3 py-2 text-sm"
+            >
+              <SettingsIcon className="size-4" />
               Advanced settings
             </Link>
           </HeaderMenu>

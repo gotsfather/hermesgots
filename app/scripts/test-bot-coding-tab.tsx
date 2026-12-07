@@ -134,8 +134,8 @@ test("a host that advertises afk_picks has a Coding tab, holding the bot's pick 
     assert.ok(codingTab(), "the Coding page is on the list")
     assert.deepEqual(
       tabNames(),
-      ["General", "Coding", "Bot"],
-      "in page order, the bot's own page last",
+      ["Coding", "General"],
+      "in the sections' order: Gots's Coding first, then Hermes's General",
     )
     assert.equal(here(), "/settings/bots/bot-1/coding", "the address is the tab's own")
     assert.equal(shown(), "3 tasks", "the budget the bot's own route answers")

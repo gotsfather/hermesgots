@@ -82,87 +82,49 @@ const iconsPerRow = () =>
 const back = () => find('button[aria-label="Back"]')
 const titles = () => findAll("h1").map((heading) => heading.textContent)
 
-test("Advanced lists every setting in one card, the bot's own page last", async () => {
+test("Advanced is three sections: Gots, Hermes and what the bot reaches for", async () => {
   await seed("list-order", ALL)
   await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     assert.deepEqual(
+      findAll("[data-bot-settings-list] > p").map((one) => wordsOf(one)),
+      ["Gots", "Hermes", "Capabilities"],
+      "three captions, one a section",
+    )
+    assert.deepEqual(
       rows(),
-      [
-        "general",
-        "llm-providers",
-        "coding",
-        "speech-to-text",
-        "mcps",
-        "skills",
-        "delegation",
-        "bot",
-      ],
-      "the settings in list order, the bot's own page last",
+      ["coding", "general", "llm-providers", "speech-to-text", "delegation", "mcps", "skills"],
+      "the pages in their sections' order",
     )
     assert.deepEqual(
       cards(),
       [
-        [
-          "general",
-          "llm-providers",
-          "coding",
-          "speech-to-text",
-          "mcps",
-          "skills",
-          "delegation",
-          "bot",
-        ],
+        ["coding"],
+        ["general", "llm-providers", "speech-to-text", "delegation"],
+        ["mcps", "skills"],
       ],
-      "one card of every setting",
+      "a card per group: Gots's own pages, Hermes's, then the capabilities",
     )
     assert.deepEqual(
-      headings(),
-      [],
-      "and no headings: a caption names a card, and none is a heading",
+      findAll("[data-bot-settings-list] [data-setting]").map((one) =>
+        one.getAttribute("data-setting"),
+      ),
+      ["base-url", "server-key", "plugin"],
+      "and the bot's own address, key and plugin lead it, under Gots",
     )
     assert.deepEqual(
       findAll("[data-bot-page]").map((one) => one.textContent),
       [
+        "CodingAway From Keyboard and this bot's pick budget",
         "GeneralModel, limits, session timeouts and update settings",
         "LLM ProvidersThe API keys this bot's providers use",
-        "CodingAway From Keyboard and this bot's pick budget",
         "Speech-to-textVocabulary, cleanup model and speech model",
+        "DelegationSubagent model, limits and approvals",
         "MCPThe servers this bot works with",
         "SkillsThe skills this bot can use",
-        "DelegationSubagent model, limits and approvals",
-        "BotThe plugin it runs, and how it connects",
       ],
       "every row is its name over the line saying what it holds",
     )
-    assert.deepEqual(
-      iconsPerRow(),
-      [1, 1, 1, 1, 1, 1, 1, 1],
-      "one icon a row, and no chevron beside it",
-    )
-    assert.deepEqual(
-      findAll("[data-bot-settings-list] > p").map((one) => wordsOf(one)),
-      [],
-      "no captions: there is one card, and nothing to tell it from",
-    )
-    assert.deepEqual(
-      rows().slice(-1),
-      ["bot"],
-      "the bot's own page — its plugin and its connection — closes the list",
-    )
-    assert.deepEqual(
-      titles(),
-      ["A bot"],
-      "the list screen is named by the bot's own name (ADR 0149)",
-    )
-    assert.ok(
-      missing("button[data-destructive]"),
-      "and nothing to delete here",
-    )
-    assert.equal(
-      findAll("button").some((one) => wordsOf(one) === "Delete bot"),
-      false,
-      "the Delete bot the profile's foot carries is not the list's",
-    )
+    assert.deepEqual(headings(), [], "and no headings: a caption names a card, and none is a heading")
   })
 })
 
@@ -259,7 +221,7 @@ test("an out-of-date plugin's banner is the profile's, and never the list's", as
   await seed("banner-outdated", ALL, { pluginVersion: "0.1.0" }, { version: "0.1.0" })
   await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     assert.doesNotMatch(text(), /out of date/, "a reader listing pages is not told to update")
-    assert.equal(rows().length, 8, "and every row stands")
+    assert.equal(rows().length, 7, "and every page row stands")
   })
 })
 

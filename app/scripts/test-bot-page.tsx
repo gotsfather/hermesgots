@@ -299,17 +299,17 @@ test("the profile keeps the bot's switch and its brain, and nothing of its setti
   })
 })
 
-test("the brain's rows say what they are for, and hold what the bot wears", async () => {
+test("the models rows hold what the bot thinks with, and nothing else", async () => {
   await seed("general-values", { botId: "pixel" })
   await mount(general(), async () => {
-    assert.ok(
-      rowText("brain-model").startsWith("ModelThe model this bot thinks with"),
-      "the model row says what it is for",
+    assert.equal(rowText("brain-model").startsWith("Model"), true, "the model row is named")
+    assert.doesNotMatch(rowText("brain-model"), /thinks with/, "with no line under it")
+    assert.equal(
+      rowText("brain-fallback").startsWith("Fallback model"),
+      true,
+      "and the fallback's is named too",
     )
-    assert.ok(
-      rowText("brain-fallback").startsWith("Fallback modelWhat it tries when that model fails"),
-      "and so does the fallback's",
-    )
+    assert.doesNotMatch(rowText("brain-fallback"), /when that model fails/, "with no line either")
     assert.ok(missing('[data-setting="name"]'), "no Name row: the name is the host's")
     assert.ok(
       missing('[data-setting="plugin"]'),
@@ -323,11 +323,7 @@ test("the brain's rows say what they are for, and hold what the bot wears", asyn
 test("a setting that holds nothing says Not set, muted, and nothing is typed into", async () => {
   await seed("general-empty", { apiKey: "" })
   await mount(general(), async () => {
-    assert.equal(
-      rowText("brain-fallback"),
-      "Fallback modelWhat it tries when that model failsNot set",
-      "a fallback nothing set says so",
-    )
+    assert.equal(rowText("brain-fallback"), "Fallback modelNot set", "a fallback nothing set says so")
     assert.equal(accent("brain-fallback"), null, "and the words are not in the accent colour")
     absent('[data-general-page] input:not([type="checkbox"])', "no card holds a text box")
     absent("[data-general-page] textarea", "and nothing else on the page is typed into")
@@ -355,13 +351,18 @@ test("an unlinked bot is asked for its address and key on its own page, and a li
 test("the Hermes card is the unlinked bot's own address and key, and a linked bot has none", async () => {
   await seed("general-delegation", { hostId: "host-1" })
   await mount(general("/settings/bots/bot-1/bot"), async () => {
-    assert.ok(!caption("Hermes"), "a linked bot has no row for one, with or without the feature")
+    assert.ok(!row("base-url"), "a linked bot has no address of its own to set")
+    assert.ok(!row("server-key"), "nor a key")
+    assert.ok(row("plugin"), "only the plugin it runs")
   })
 
   await seed("general-address", {}, [])
   await mount(general("/settings/bots/bot-1/bot"), async () => {
-    assert.ok(caption("Hermes"), "an unlinked bot's own address and key keep the caption")
-    assert.deepEqual(rowsIn("Hermes"), ["base-url", "server-key"])
+    assert.deepEqual(
+      findAll("[data-bot-card] [data-setting]").map((one) => one.getAttribute("data-setting")),
+      ["base-url", "server-key", "plugin"],
+      "an unlinked bot's address, its key, then the plugin — in that order",
+    )
   })
 })
 
@@ -635,7 +636,7 @@ test("the bot's own page names the plugin its host runs, and asks nothing else a
     { version: "0.81.0" },
   )
   await mount(general("/settings/bots/bot-1/bot"), async () => {
-    await until(() => rowText("plugin") === "Plugin0.81.0", "the plugin's answer")
+    await until(() => rowText("plugin") === "Plugin version0.81.0", "the plugin's answer")
     assert.equal(accent("plugin"), "0.81.0", "the row holds the version the host runs")
 
     await until(
@@ -667,7 +668,7 @@ test("a host that answers without a plugin says No plugin, and nothing is writte
     version: null,
   })
   await mount(general("/settings/bots/bot-1/bot"), async () => {
-    await until(() => rowText("plugin") === "PluginNo plugin", "the host's answer")
+    await until(() => rowText("plugin") === "Plugin versionNo plugin", "the host's answer")
     assert.equal(accent("plugin"), null, "an absence reads muted rather than as a value")
     // The host said it runs no plugin, so the version this device stored is gone: the banner that
     // read it cannot keep calling a bot out of date on an answer that says otherwise.
@@ -682,7 +683,11 @@ test("a host that answers without a plugin says No plugin, and nothing is writte
 test("a plugin answer still owed draws no value line at all", async () => {
   await seed("plugin-owed", { hostId: "host-1" }, FEATURES, { away: true })
   await mount(general("/settings/bots/bot-1/bot"), async () => {
-    assert.equal(rowText("plugin"), "Plugin", "the row names the plugin and holds nothing yet")
+    assert.equal(
+      rowText("plugin"),
+      "Plugin version",
+      "the row names the plugin and holds nothing yet",
+    )
     assert.equal(
       row("plugin")?.querySelector(".text-primary") ?? null,
       null,

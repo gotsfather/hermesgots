@@ -23,18 +23,16 @@ export function ProfileBrain({ profile }: { profile: Profile }) {
 
   return (
     <>
-      <Caption>Brain</Caption>
+      <Caption>Models</Caption>
       <Group>
         <ValueRow
           title="Model"
-          purpose="The model this bot thinks with"
           value={own ? fullModel(own) : ""}
           onClick={() => setPick("model")}
           data-setting="brain-model"
         />
         <ValueRow
           title="Fallback model"
-          purpose="What it tries when that model fails"
           value={first ? fullModel(first) : "Not set"}
           muted={!first}
           onClick={() => setPick("fallback")}

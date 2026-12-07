@@ -274,17 +274,35 @@ export function BotSettingsList({
   replace?: boolean
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
+  const navigate = useNavigate()
   // A row the host says it hasn't got is not drawn; a row whose answer hasn't come back yet is, so
   // the card fills in rather than appearing a row at a time.
-  const rows = SETTING_PAGES.map((page) => {
-    const segment = page.segment
-    if (gated(segment) && answers[segment] === "no") return null
-    return <PageRow key={segment} page={page} botId={profile.id} replace={replace} />
-  })
+  const pages = (segments: BotTab[]) =>
+    SETTING_PAGES.filter((page) => segments.includes(page.segment)).map((page) => {
+      if (gated(page.segment) && answers[page.segment] === "no") return null
+      return <PageRow key={page.segment} page={page} botId={profile.id} replace={replace} />
+    })
 
   return (
     <div className="flex flex-col gap-4" data-bot-settings-list>
-      <Group>{rows}</Group>
+      {/* What this app owns: the bot's own address, key and plugin, and the two pages Gots keeps
+          for it — apart from the pages Hermes serves, since the two answer to different hosts. */}
+      <Caption>Gots</Caption>
+      <Group>
+        <BotRows
+          profile={profile}
+          onOpen={(id) => void navigate(botSubPath(profile.id, "bot", id))}
+        />
+      </Group>
+      <Group>{pages(["coding", "notifications"])}</Group>
+
+      <Caption>Hermes</Caption>
+      <Group>{pages(["general", "llm-providers", "speech-to-text", "delegation"])}</Group>
+
+      {/* What the bot reaches for beyond its own model: the servers it works with and the skills it
+          can load. */}
+      <Caption>Capabilities</Caption>
+      <Group>{pages(["mcps", "skills"])}</Group>
     </div>
   )
 }
@@ -985,7 +1003,7 @@ function FieldForm({
  * its pick — no card holds a field (ADR 0055) — but the plugin is a fact the page reports, so its
  * row opens nothing (ADR 0143).
  */
-export function BotCard({
+export function BotRows({
   profile,
   onOpen,
 }: {
@@ -1010,35 +1028,45 @@ export function BotCard({
   }, [profile.id, profile.pluginVersion, plugin])
 
   return (
-    <div className="flex flex-col gap-4" data-bot-card>
-      <Group>
-        <ValueRow title="Plugin" value={reported} muted={!plugin?.version} data-setting="plugin" />
-      </Group>
-
-      {/* A linked bot's server is not the reader's to see, so the card is the unlinked bot's only: the
-          subagent model lives on the Delegation page. */}
+    <>
+      {/* A linked bot's server is not the reader's to see, so those rows are the unlinked bot's only:
+          the subagent model lives on the Delegation page. */}
       {!linked && (
-        <>
-          <Caption>Hermes</Caption>
-          <Group>
-            <ValueRow
-              title="API base URL"
-              purpose="Where this bot's Hermes server is"
-              value={profile.baseUrl}
-              onClick={() => onOpen("base-url")}
-              data-setting="base-url"
-            />
-            <ValueRow
-              title="Server key"
-              purpose="The key this app sends to that server"
-              value={profile.apiKey ? "••••••••" : ""}
-              onClick={() => onOpen("server-key")}
-              data-setting="server-key"
-            />
-          </Group>
-        </>
+        <ValueRow
+          title="API base URL"
+          purpose="Where this bot's Hermes server is"
+          value={profile.baseUrl}
+          onClick={() => onOpen("base-url")}
+          data-setting="base-url"
+        />
       )}
+      {!linked && (
+        <ValueRow
+          title="Server key"
+          purpose="The key this app sends to that server"
+          value={profile.apiKey ? "••••••••" : ""}
+          onClick={() => onOpen("server-key")}
+          data-setting="server-key"
+        />
+      )}
+      <ValueRow title="Plugin version" value={reported} muted={!plugin?.version} data-setting="plugin" />
+    </>
+  )
+}
 
+/** The bot's own page, the rows of it drawn as a card of their own. */
+export function BotCard({
+  profile,
+  onOpen,
+}: {
+  profile: Profile
+  onOpen: (id: string) => void
+}) {
+  return (
+    <div data-bot-card>
+      <Group>
+        <BotRows profile={profile} onOpen={onOpen} />
+      </Group>
     </div>
   )
 }
