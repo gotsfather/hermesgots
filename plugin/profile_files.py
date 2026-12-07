@@ -1,0 +1,94 @@
+"""The files a bot is made of, as the app edits them: its soul, and what it remembers.
+
+Three files, by id, and nothing else — an address the app can name is an address this route can be
+made to write, so the list is fixed here rather than taken from the request. They are Hermes's own:
+
+- ``SOUL.md`` at the profile's home, which Hermes reads into every session's prompt.
+- ``memories/USER.md`` and ``memories/MEMORY.md``, which it reads beside it.
+
+A file that isn't there reads as empty and is written into being, with its folder made first: a bot
+whose soul nobody wrote yet is a bot with an empty soul, not a refusal. Writes go to a sibling and are
+moved over the file, so a write cut short leaves the last whole one standing.
+
+Nothing here writes a path derived from the request: the ids are the table, and the home is the
+profile the request is for.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
+
+# The one name the app knows a file by, and where it stands under the profile's home. The order is the
+# order the profile draws them in: what the bot is, who it is for, and what it has learned.
+FILES: Tuple[Tuple[str, str], ...] = (
+    ("soul", "SOUL.md"),
+    ("user", "memories/USER.md"),
+    ("memory", "memories/MEMORY.md"),
+)
+
+# What one file may hold. A soul is prose, not a document store; a write past this is refused rather
+# than kept, since the app has no way to page one and the host's prompt has no room for it anyway.
+MAX_BYTES = 256 * 1024
+
+
+class Refused(Exception):
+    """A request the app should be told no to, in words it can show."""
+
+
+def path_of(home: Path, file_id: Any) -> Path:
+    """Where a file the app named stands, or a refusal where it named none of ours."""
+    for known, relative in FILES:
+        if known == file_id:
+            return Path(home) / relative
+    raise Refused("That is not one of the bot's files.")
+
+
+def _modified(path: Path) -> int | None:
+    try:
+        return int(path.stat().st_mtime * 1000)
+    except OSError:
+        return None
+
+
+def _one(home: Path, file_id: str, relative: str) -> Dict[str, Any]:
+    path = Path(home) / relative
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        text = ""
+    except OSError:
+        text = ""
+    return {
+        "id": file_id,
+        "path": relative,
+        "text": text,
+        "modified": _modified(path),
+    }
+
+
+def read(home: Path) -> List[Dict[str, Any]]:
+    """Every file the profile holds, as the app draws them: its id, where it stands, its words, and
+    when it last changed — nothing where it has never been written."""
+    return [_one(home, file_id, relative) for file_id, relative in FILES]
+
+
+def write(home: Path, file_id: Any, text: Any) -> Dict[str, Any]:
+    """Writes one file whole, answering with the file as it now stands."""
+    path = path_of(home, file_id)
+    if not isinstance(text, str):
+        raise Refused("A file is written as text.")
+    encoded = text.encode("utf-8")
+    if len(encoded) > MAX_BYTES:
+        raise Refused(f"That file is larger than {MAX_BYTES // 1024} KB.")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # The write lands beside the file and is moved over it, so a half-written soul is never the
+        # one Hermes reads into the next session.
+        sibling = path.with_name(f".{path.name}.gots")
+        sibling.write_bytes(encoded)
+        os.replace(sibling, path)
+    except OSError as why:
+        raise Refused(f"That file could not be written: {why.strerror or why}.") from why
+    return _one(home, file_id, path.relative_to(home).as_posix())
