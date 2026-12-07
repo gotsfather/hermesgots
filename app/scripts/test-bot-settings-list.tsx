@@ -348,20 +348,22 @@ test("a page still holds what its page held, each setting over its value", async
   })
 })
 
-test("a page's own edit is a screen the list's page pushes, with the list under it", async () => {
+test("the bot's own edit is drawn under its profile, at an address of its own", async () => {
   await seed("pages-edit", ALL)
   await mount(settings("/settings/bots/bot-1/bot/base-url"), async () => {
+    assert.ok(find("[data-bot-profile]"), "the profile is the screen")
     assert.deepEqual(
       titles(),
-      ["Edit API base URL"],
-      "the screen says what it does, not what the field says",
+      ["A bot"],
+      "named for the bot, since the form is drawn inside its profile",
     )
     assert.ok(find("#edit-api-base-url"), "holding the bot's address in a field")
     assert.equal(path(), "/settings/bots/bot-1/bot/base-url", "at an address of its own")
-    await click(back())
-    assert.equal(path(), "/settings/bots/bot-1", "and Back returns to the bot's own page")
-    assert.deepEqual(titles(), ["A bot"], "which is the bot's own name")
-    assert.ok(find("[data-bot-profile]"), "drawn as its profile")
+    await click(
+      findAll("button").find((one) => wordsOf(one) === "Cancel") ?? null,
+    )
+    assert.equal(path(), "/settings/bots/bot-1/profile", "and its way out is the profile's tab")
+    assert.ok(find("[data-bot-profile]"), "which is the profile")
   })
 
   // Every drill-in form says what it does, the host's own keys included.
@@ -407,15 +409,15 @@ test(
   "an edit drawn as a card is a pop-up: closing it asks nothing",
   laptop(async () => {
     await seed("wide-edit", ALL)
-    await mount(settings("/settings/bots/bot-1/bot/base-url"), async () => {
-      await until(async () => Boolean(find("#edit-api-base-url")), "the card's field")
-      await type(find("#edit-api-base-url"), "http://typed-and-abandoned.test/v1")
+    await mount(settings("/settings/bots/bot-1/general/timezone"), async () => {
+      await until(async () => Boolean(find("#edit-timezone")), "the card's field")
+      await type(find("#edit-timezone"), "typed-and-abandoned")
       // Clicking out of the card — Escape here — is the whole of saying no.
       await shutSheet(() => find('[role="dialog"]'))
       assert.equal(
         path(),
-        "/settings/bots/bot-1",
-        "the card closes onto the bot's own page",
+        "/settings/bots/bot-1/general",
+        "the card closes onto the page it was opened over",
       )
       assert.ok(
         missing('[role="alertdialog"]'),

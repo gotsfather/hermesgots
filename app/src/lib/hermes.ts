@@ -5786,3 +5786,55 @@ export async function clearDictations(
   })
   return dictationTotals((await response.json())?.stats)
 }
+
+/** One of the files a bot is made of, as its profile reads and writes them. */
+export interface ProfileFile {
+  /** The id the app names it by: `soul`, `user` or `memory`. */
+  id: string
+  /** Where it stands under the bot's home, as the host spells it. */
+  path: string
+  text: string
+  /** When it last changed, or null where it has never been written. */
+  modified: number | null
+}
+
+/**
+ * The bot's own files: its soul, who it is for, and what it remembers. One read for all three —
+ * `profile-files` in the plugin — so a card and the editor it opens agree about what is on the host.
+ */
+export async function getProfileFiles(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<ProfileFile[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profile-files`, {
+    headers: headers(config),
+    signal,
+  })
+  const body = await response.json()
+  const files: unknown = body?.files
+  if (!Array.isArray(files)) return []
+  return files.filter(
+    (one): one is ProfileFile =>
+      typeof one?.id === "string" && typeof one?.text === "string" && typeof one?.path === "string",
+  )
+}
+
+/**
+ * Writes one of them whole, answering with all three as they now stand: a file the host refused is
+ * thrown with its reason, which is what the editor says above its bar.
+ */
+export async function writeProfileFile(
+  config: HermesConfig,
+  id: string,
+  text: string,
+): Promise<ProfileFile[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profile-files`, {
+    method: "POST",
+    headers: { ...headers(config), "Content-Type": "application/json" },
+    body: JSON.stringify({ id, text }),
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  const files: unknown = body?.files
+  return Array.isArray(files) ? (files as ProfileFile[]) : []
+}

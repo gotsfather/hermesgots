@@ -214,7 +214,9 @@ export function SettingsPage() {
   const advanced = tab === ADVANCED_SEGMENT
   // The bot's profile: its own address is its first tab, so a bot with no third segment opens on its
   // threads rather than on a list of its attributes.
-  const profileTab = tab ? profileTabOf(tab) : botId ? "threads" : undefined
+  // A bot's own page is its profile, so the page's own sub-screens — its files, and how it connects —
+  // are the profile's, drawn under its fifth tab.
+  const profileTab = tab === "bot" ? "profile" : tab ? profileTabOf(tab) : botId ? "threads" : undefined
   const page = botTab ? botPageOf(botTab) : undefined
   // A page's sub-screen: the row's edit or the list it drills into, named by the fourth segment —
   // and, where that segment names a list, the item behind it by the fifth.
@@ -269,7 +271,7 @@ export function SettingsPage() {
   if (!large) {
     if (botScreen) {
       if (!bot) return null
-      if (profileTab) return <BotProfileScreen profile={bot} tab={profileTab} />
+      if (profileTab) return <BotProfileScreen profile={bot} tab={profileTab} sub={botSub} />
       if (page) return <BotPageScreen profile={bot} page={page} sub={botSub} />
       return (
         <BotListScreen
@@ -288,7 +290,12 @@ export function SettingsPage() {
     if (!bot) return null
     return (
       <div className="flex min-h-0 flex-1 justify-center">
-        <BotProfile profile={bot} tab={profileTab} className="w-103 flex-none border-x" />
+        <BotProfile
+          profile={bot}
+          tab={profileTab}
+          sub={botSub}
+          className="w-103 flex-none border-x"
+        />
       </div>
     )
   }
@@ -368,9 +375,34 @@ function BotListScreen({
 }
 
 /** A bot's profile as a pushed screen: its close returns to the chat it was opened over. */
-function BotProfileScreen({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
+function BotProfileScreen({
+  profile,
+  tab,
+  sub,
+}: {
+  profile: Profile
+  tab: ProfileTab
+  sub?: BotSub
+}) {
   const { up } = useNav()
-  return <BotProfile profile={profile} tab={tab} onClose={() => up(botMainPath(profile.id))} />
+  const leave = () => up(botMainPath(profile.id))
+  // A file holding changes asks before its back throws them away — the header's back and the
+  // system's own (Android's gesture) alike, since both leave the same screen.
+  const guard = useLeaveGuard(leave)
+  useEffect(
+    () =>
+      setBackGuard(() => {
+        guard.back()
+        return true
+      }),
+    [guard.back],
+  )
+  return (
+    <>
+      <BotProfile profile={profile} tab={tab} sub={sub} onClose={guard.back} />
+      {guard.dialog}
+    </>
+  )
 }
 
 /** One page of a bot's settings, or one of its sub-screens, under the list that opened it. */

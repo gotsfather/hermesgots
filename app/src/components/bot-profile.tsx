@@ -11,11 +11,14 @@
 import {
   CircleAlertIcon,
   ClockIcon,
+  CloudIcon,
   FingerprintIcon,
+  HeartIcon,
   HistoryIcon,
   MonitorIcon,
   Rows3Icon,
   ShieldCheckIcon,
+  UserIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -23,6 +26,8 @@ import { Link, useNavigate } from "react-router"
 
 import { BackButton } from "@/components/back-button"
 import { Bot } from "@/components/bot"
+import { BotEditScreen } from "@/components/bot-settings"
+import { FILE_TITLES, ProfileFileEditor } from "@/components/bot-profile/file-editor"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -30,6 +35,8 @@ import { HeaderMenu } from "@/components/header-menu"
 import { ItemRow } from "@/components/item-list"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
+import { botSubPath } from "@/lib/bot-subs"
+import { useProfileFiles } from "@/lib/profile-files"
 import { useBotRows } from "@/lib/chat-rows"
 import { connectionKey } from "@/lib/connection"
 import { chatList } from "@/lib/chat-list"
@@ -89,6 +96,10 @@ export function BotProfile({
   const labels = useBotLabels()
   const label = labelOf(labels, profile)
   const tab = asked ?? "threads"
+  const navigate = useNavigate()
+  // A sub-screen's own close lands the tab it was opened from, in the sub-screen's place: the profile
+  // is the screen, and what was over it is closed rather than stepped back from.
+  const closeSub = () => navigate(botProfileTabPath(profile.id, tab), { replace: true })
   const now = useNow()
   const { chatStores } = useSyncState()
   const state = presenceLine(profile, now, chatStores[profile.id]) ?? "Not seen yet"
@@ -159,7 +170,15 @@ export function BotProfile({
       </nav>
 
       <div className="flex flex-1 flex-col pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]">
-        {sub ? null : <TabBody profile={profile} tab={tab} />}
+        {sub ? (
+          sub.id in FILE_TITLES ? (
+            <ProfileFileEditor profile={profile} file={sub.id} onClose={closeSub} />
+          ) : (
+            <BotEditScreen profile={profile} sub={sub} close={closeSub} surface="screen" />
+          )
+        ) : (
+          <TabBody profile={profile} tab={tab} />
+        )}
       </div>
     </div>
   )
@@ -174,16 +193,52 @@ function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
   if (tab === "approvals") return <ApprovalsTab profile={profile} />
   if (tab === "upcoming") return <UpcomingTab profile={profile} />
   if (tab === "browser") return <BrowserTab profile={profile} />
-  const said = {
-    profile: "Its soul and its memories will stand here.",
-  }[tab]
+  if (tab === "profile") return <ProfileTab profile={profile} />
+  return null
+}
+
+/**
+ * What the bot is made of: its soul, who it is there for, and what it remembers — three cards, each
+ * opening its file whole. A host that can't read the files offers no card at all, since a card that
+ * opened nothing is worse than a tab that says only what it can do.
+ */
+function ProfileTab({ profile }: { profile: Profile }) {
+  const files = useProfileFiles(profile)
+  if (!files?.length)
+    return (
+      <p
+        data-profile-empty="profile"
+        className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
+      >
+        This bot's host can't open its files.
+      </p>
+    )
   return (
-    <p
-      data-profile-empty={tab}
-      className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
-    >
-      {said}
-    </p>
+    <div data-profile-files className="grid grid-cols-2 gap-3 px-4">
+      {files.map((one) => {
+        const Icon = one.id === "soul" ? HeartIcon : one.id === "memory" ? CloudIcon : UserIcon
+        return (
+          <Link
+            key={one.id}
+            to={botSubPath(profile.id, "bot", one.id)}
+            data-profile-file-card={one.id}
+            className="flex min-h-32 flex-col justify-between rounded-2xl bg-muted p-4 transition-colors hover:bg-muted/70"
+          >
+            <p className="text-xs font-semibold tracking-widest uppercase">
+              {FILE_TITLES[one.id] ?? one.id}
+            </p>
+            <div className="flex items-end justify-between text-muted-foreground">
+              <span className="text-xs">
+                {one.modified === null
+                  ? "Not written yet"
+                  : new Date(one.modified).toLocaleDateString()}
+              </span>
+              <Icon className="size-4" />
+            </div>
+          </Link>
+        )
+      })}
+    </div>
   )
 }
 

@@ -462,14 +462,18 @@ export function BotSettingsPage({
  * One of the bot's own edits, wherever it is drawn: the screen the route pushed, or the card over the
  * bot's page where a pane sits beside it.
  */
-function BotEditScreen({
+export function BotEditScreen({
   profile,
   sub,
   close,
+  surface,
 }: {
   profile: Profile
   sub: BotSub
   close: () => void
+  /** Where the form is drawn, where the caller knows better than the width: the profile's lane is a
+   * screen at every width, since the profile itself already stands in one. */
+  surface?: "screen" | "card"
 }) {
   const large = useLarge()
   const edit = botEdit(sub.id)
@@ -484,7 +488,7 @@ function BotEditScreen({
       kind={edit.kind}
       // A page's own edit is the screen the route pushes; where a pane sits beside it, the card is
       // the surface and its close is the cancel.
-      surface={large ? "card" : "screen"}
+      surface={surface ?? (large ? "card" : "screen")}
       onSave={async (value) => {
         await updateProfile(profile.id, edit.patch(value))
         close()
