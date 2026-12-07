@@ -88,7 +88,7 @@ import { cn } from "@/lib/utils"
 type Tab = { segment: ProfileTab; title: string; icon: LucideIcon }
 
 /**
- * The five, in the order Muse's own profile holds them. The first is the bot's threads and is the
+ * The five, in the order a reader walks them. The first is the bot's threads and is the
  * address a bot's profile is at, so a reader lands on what the bot is saying.
  */
 const PROFILE_TAB_BAR: readonly Tab[] = [
@@ -468,7 +468,8 @@ function ProfileTab({
 /**
  * The browser the bot will work in, which is not built yet: a window drawn from the app's own
  * surfaces, holding the bot's face and the field it will be asked in, saying so in one sentence.
- * Nothing in it is a control — a press that did nothing would be worse than the word.
+ * Its one control is the door, and the door says it is not built yet — a press that did nothing
+ * would be worse than the word.
  */
 function BrowserTab({ profile }: { profile: Profile }) {
   const labels = useBotLabels()
@@ -623,7 +624,9 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
             warn
             title={one.title}
             line={reasonText(one.reason)}
-            link={{ to: `/c/${one.sessionId}` }}
+            // The bot the chat belongs to travels with the press, as it does from the thread list:
+            // the shell names the bot before the chat's own read answers.
+            link={{ to: `/c/${one.sessionId}`, state: { bot: profile.id } }}
           />
         </li>
       ))}

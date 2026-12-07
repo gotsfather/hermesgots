@@ -73,7 +73,11 @@ export function ProfileFileScreen({
     setBusy(true)
     void refusal
       .write("save that", async () => saveProfileFile(profile, file, draft))
-      .then(() => setEditing(false))
+      // A write the host refused leaves the words where they were typed: closing the editor over a
+      // draft nobody kept is the one thing a save must not do on its way to failing.
+      .then((written) => {
+        if (written) setEditing(false)
+      })
       .finally(() => setBusy(false))
   }
 

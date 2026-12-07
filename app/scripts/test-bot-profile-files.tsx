@@ -23,6 +23,7 @@ import {
   text,
   type,
   until,
+  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -45,7 +46,7 @@ async function seedWithFiles() {
     {
       id: "soul",
       path: "SOUL.md",
-      text: "# Soul\n\nYou are **Muse**.",
+      text: "# Soul\n\nYou are **Verity**.",
       modified: Date.UTC(2026, 10, 16),
     },
     { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: null },
@@ -98,7 +99,7 @@ test("a file's card opens the file on a screen of its own, drawn as the markdown
     assert.equal(barTitle(), "SOUL.md", "the file's name heads it")
     assert.ok(find("[data-slot='markdown']"), "and its words are drawn as markdown")
     await until(
-      async () => /You are Muse\./.test(text()) && !text().includes("**"),
+      async () => /You are Verity\./.test(text()) && !text().includes("**"),
       "the markdown read as text, not as asterisks",
     )
     assert.ok(!field(), "and nothing typed into until the reader asks to edit")
@@ -111,11 +112,11 @@ test("the pencil shows the text behind the markdown, and Save writes the file", 
     await until(async () => Boolean(control("Edit")), "the pencil")
     await click(control("Edit"))
     await until(async () => Boolean(field()), "the field")
-    assert.equal(field()!.value, "# Soul\n\nYou are **Muse**.", "the text it was written in")
-    await type(field()!, "# Soul\n\nYou are Muse, and you are kind.")
+    assert.equal(field()!.value, "# Soul\n\nYou are **Verity**.", "the text it was written in")
+    await type(field()!, "# Soul\n\nYou are Verity, and you are kind.")
     await click(control("Save"))
     await until(async () => sent.length === 1, "the write")
-    assert.deepEqual(sent[0], { id: "soul", text: "# Soul\n\nYou are Muse, and you are kind." })
+    assert.deepEqual(sent[0], { id: "soul", text: "# Soul\n\nYou are Verity, and you are kind." })
     await until(async () => Boolean(find("[data-slot='markdown']")), "the file, drawn again")
     await until(async () => !field(), "with the word behind the markdown no longer on screen")
   })
@@ -186,5 +187,43 @@ test("a host that can't read the files says so rather than opening nothing", asy
       "This bot's host can't open its files.",
     )
     assert.equal(findAll("[data-profile-file-card]").length, 0, "and no card to press")
+  })
+})
+
+test("a save the host refuses keeps the editor open, with the words it was refused", async () => {
+  const files = [
+    { id: "soul", path: "SOUL.md", text: "# Soul\n\nYou are **Verity**.", modified: 1 },
+    { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: null },
+    { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
+  ]
+  await seedSettings({ activeProfileId: "bot-1" })
+  await db.profiles.clear()
+  await db.profiles.put(botProfile("refused-save", { id: "bot-1" }))
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    if (!url.pathname.includes("/plugins/gots/profile-files"))
+      return json({ error: { message: "no route" } }, 404)
+    if (init?.method === "POST")
+      return json({ error: { message: "That file is larger than 256 KB." } }, 400)
+    return json({ files })
+  }) as unknown as typeof fetch
+  await mount(settings("/settings/bots/bot-1/bot/soul"), async () => {
+    await until(async () => Boolean(control("Edit")), "the pencil")
+    await click(control("Edit"))
+    const field = () => find("#profile-file-soul") as HTMLTextAreaElement | null
+    await until(async () => Boolean(field()), "the field")
+    await type(field()!, "# Soul\n\nToo much to take")
+
+    // The profile is not a `Screen`, so the file screen's hold has nowhere to draw a refusal and
+    // says it in passing instead — but the draft is the editor's, and a refused write keeps it.
+    await withToasts(async (said) => {
+      await click(control("Save"))
+      await until(
+        async () => said.some((one) => /larger than 256 KB/.test(one)),
+        "the host's refusal",
+      )
+      assert.ok(field(), "the editor stays open")
+      assert.equal(field()?.value, "# Soul\n\nToo much to take", "with the words it could not save")
+    })
   })
 })

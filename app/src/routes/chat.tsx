@@ -38,6 +38,7 @@ import type { ThreadLine } from "@/lib/bar-line"
 import { presenceLine } from "@/lib/presence"
 import { useChatStore } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
+import { holdsUnsavedChanges } from "@/lib/unsaved"
 import { useLarge } from "@/lib/media"
 import { useOnline } from "@/lib/online"
 import { repoLine } from "@/lib/repo-line"
@@ -667,7 +668,16 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
             />
           )}
           {botChat && bot && (
-            <Popup open={profileOpen} onOpenChange={setProfileOpen}>
+            <Popup
+              open={profileOpen}
+              // A press that would close the drawer while a file holds unsaved words is refused: the
+              // file's own back is the way out that asks, and a drawer dismissed by Escape, a swipe or
+              // the backdrop would take the words with it (ADR 0219).
+              onOpenChange={(open) => {
+                if (!open && holdsUnsavedChanges()) return
+                setProfileOpen(open)
+              }}
+            >
               <PopupContent size="md" className="flex h-full flex-col p-0">
                 <PopupHeader>
                   <PopupTitle className="sr-only">{botTitle || "Profile"}</PopupTitle>
