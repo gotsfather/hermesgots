@@ -54,6 +54,7 @@ export const menuPress =
 /** How many entries stand behind the one on screen, Chats being the first of them. */
 export const depth = () => (window.history.state as { idx?: number } | null)?.idx ?? 0
 
+
 /**
  * Gives an address opened cold — a notification's chat, a share, a reload — the root behind it, so a
  * press back reaches Chats before it can leave the app (ADR 0213). It runs before the router mounts
@@ -75,7 +76,7 @@ export function seedRoot() {
   const state = window.history.state as { idx?: number } | null
   if ((state?.idx ?? 0) > 0) return
   window.history.replaceState({ ...state, idx: 0 }, "", HOME_PATH)
-  window.history.pushState({ ...state, idx: 1 }, "", `${here.pathname}${here.search}${here.hash}`)
+  window.history.pushState({ idx: 1 }, "", `${here.pathname}${here.search}${here.hash}`)
 }
 
 export function useNav() {
@@ -97,6 +98,7 @@ export function useNav() {
       // it rather than pushing a second copy over the first.
       if (target === HOME_PATH) {
         if (steps) window.history.go(-steps)
+        else void navigate(HOME_PATH, { replace: true })
         return
       }
       if (!steps) return void navigate(target, { state })
@@ -110,10 +112,15 @@ export function useNav() {
    * Returns to the parent screen: back when it opened this one, else in this one's place. `state`
    * rides the entry that takes this one's place, so a screen that both opens and is stepped back
    * onto can tell the two apart.
+   *
+   * Chats is the only root, and every screen the app opened was pushed by the screen holding it, so
+   * from two steps up the parent named here is what stands behind. From the first step it is not:
+   * that one entry is the root itself — where a screen an address opened cold stands — so the parent
+   * takes this entry's place and the root stays where it is.
    */
   const up = useCallback(
     (to: string, state?: Record<string, unknown>) => {
-      if (depth()) window.history.back()
+      if (depth() > 1 || (depth() === 1 && to === HOME_PATH)) window.history.back()
       else void navigate(to, { replace: true, state })
     },
     [navigate],

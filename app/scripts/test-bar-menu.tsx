@@ -291,7 +291,7 @@ test("Delete in the menu asks first, and takes the chat away only when answered"
     await until(async () => Boolean(findText("[role=alertdialog]", "Delete this chat?")), "the ask")
     assert.ok(await db.conversations.get(CHAT), "a confirmation asked is not a chat deleted")
     await click(findText("[role=alertdialog] button", "Delete"))
-    await until(async () => path() === "/", "the way out once it is gone")
+    await until(async () => path() === "/chat", "the way out once it is gone")
     assert.equal(await db.conversations.get(CHAT), undefined, "and the chat with it")
   })
 })

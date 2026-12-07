@@ -50,10 +50,9 @@ interface SidebarGate {
  * Today's sidebar, top to bottom: the one place the features, their labels and their order live.
  * `end` is the address being the whole screen, so an address under it is no row of this one.
  *
- * The Chat row leads the list: it opens the app's one list of every bot's chats and rooms, has no
- * counterpart under Bot Chat v1 (whose sidebar carries the bots instead), and so is the one row gated
- * to a layout. It keeps its id and its place in the account's record whatever layout a device draws,
- * since the record is the account's rather than a layout's.
+ * The Chat row leads the list: it opens the app's one list of every bot's chats and rooms, which is
+ * the app's home in either layout (ADR 0213), so a device under Bot Chat v1 draws it too — its bots
+ * are the way into their chats, and this row is the way back to the app's own list.
  */
 export const SIDEBAR_FEATURES = [
   {
@@ -62,7 +61,7 @@ export const SIDEBAR_FEATURES = [
     address: "/chat",
     lab: false,
     switch: null,
-    layout: "chats",
+    layout: null,
     charm: false,
     end: true,
   },

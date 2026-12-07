@@ -33,6 +33,7 @@ import {
   path,
   seedChat,
   seedSettings,
+  settle,
   until,
 } from "./component-kit.tsx"
 
@@ -123,6 +124,7 @@ test(
     try {
       await mount(
         <MemoryRouter initialEntries={["/settings/bots/bot-1/coding"]}>
+          <Path />
           <Routes>
             <Route path="/settings/:section?/:botId?/:tab?/:sub?" element={<SettingsPage />} />
           </Routes>
@@ -134,7 +136,13 @@ test(
             "the page the list opened, not the list with the segment dropped",
           )
           assert.equal(pressBack(), "screen", "the screen takes the press")
-          assert.deepEqual(history.backs, [1], "and steps back to the screen behind it")
+          assert.deepEqual(
+            history.backs,
+            [],
+            "and the list takes the pane's entry rather than stepping onto the root",
+          )
+          await settle()
+          assert.equal(path(), "/settings/bots/bot-1", "the list the bot's page stepped up to")
         },
       )
     } finally {

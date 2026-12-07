@@ -151,12 +151,12 @@ await flow(
       const { saveSettings } = await import("/src/lib/db.ts")
       await saveSettings({ botChatV1: true })
     })
-    // The list at its own address, at the app's only entry: the lane holds it and Main stands beside
-    // it in the item lane.
+    // The list at its own address, one step above the app's Chat list: the lane holds it and Main
+    // stands beside it in the item lane.
     await page.goto(`${app}${list}`)
     await page.waitForURL(`**${list}`, { timeout: 20_000 })
     await until(async () => (await mine()).length === 3, 20_000, "the three rows this flow wrote")
-    assert.equal(await rung(page), 0, "and it stands at the app's only entry")
+    assert.equal(await rung(page), 1, "and it stands one step above the app's Chat list")
     assert.deepEqual(
       await mine(),
       written,
@@ -259,7 +259,7 @@ await flow(
     assert.deepEqual(await mine("main"), written, "the one order, at a phone's width too")
     await press(`main ul a[href="/c/${ANSWERED}"]`)
     await page.waitForURL(`**/c/${ANSWERED}`, { timeout: 20_000 })
-    assert.equal(await rung(page), 1, "a chat picked on a phone stands one step above the list")
+    assert.equal(await rung(page), 2, "a chat picked on a phone stands one step above the list")
     assert.equal(await laneOpen(), false, "with no list beside it at this width")
     await shot("phone-chat")
     pass("a row picked on a phone opens its chat one step above the list")
@@ -279,7 +279,7 @@ await flow(
     await page.getByRole("button", { name: "Back to Test bot" }).click()
     await page.waitForURL(`**${list}`, { timeout: 20_000 })
     await until(async () => (await mine("main")).length === 3, 20_000, "the list again")
-    assert.equal(await rung(page), 0, "in the entry the conversation stood in")
+    assert.equal(await rung(page), 1, "in the entry the conversation stood in")
     await shot("phone-back-to-list")
     pass("a phone's conversation carries its way back, leading its bar")
 
@@ -295,9 +295,9 @@ await flow(
     await assertPictureCentred(DRAWER_BOT_ROW(profileId), "in the drawer")
     await press(DRAWER_BOT_ROW(profileId))
     await page.waitForURL(`**/c/${MAIN}`, { timeout: 20_000 })
-    assert.equal(await rung(page), 0, "at the app's only entry, whatever the bot was last in")
+    assert.equal(await rung(page), 1, "one step above the Chat list, whatever the bot was last in")
     await shot("phone-main")
-    pass("a bot pressed from the sidebar lands on its Main, at the app's only entry")
+    pass("a bot pressed from the sidebar lands on its Main, over the Chat list")
   },
   { viewport: { width: 1280, height: 900 } },
 )

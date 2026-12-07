@@ -58,7 +58,7 @@ test("the Chat row ends at its own address", () => {
     true,
     "and the address is the whole screen, so nothing under it marks the row",
   )
-  assert.equal(chat.layout, "chats", "drawn under the app's Chat layout, as it has been")
+  assert.equal(chat.layout, null, "the app's home, so drawn under either layout (ADR 0213)")
 })
 
 test("a row the record does not name takes its default place", () => {

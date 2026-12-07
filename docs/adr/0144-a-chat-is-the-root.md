@@ -1,5 +1,10 @@
 # A chat is the root, and a bot's list is a screen it opens
 
+**Superseded in part by [ADR 0213](0213-chats-is-the-apps-one-root.md)** (2026-12-06): no screen but
+Chats is a root any more, so a chat, Code and Settings are opened on top of it and back reaches it
+before it reaches the app's edge. What this record says about the press at the app's edge — the menu
+and the arm to exit — stands, and is now that one screen's.
+
 **Superseded in part by [ADR 0154](0154-a-conversation-sits-one-step-off-its-bot-s-list.md)**
 (2026-11-14): a conversation is one step off its bot's list, so `root()` is for places and never for a
 conversation, and the memory this record's landing leaned on is deleted with `lib/launch.ts`.

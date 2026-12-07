@@ -267,7 +267,7 @@ test("disband asks first, and the room's row goes as the Host's deletion", async
     const sent = posted.find((one) => one.path.endsWith("/disband"))
     assert.equal(typeof sent?.body.cancel_id, "string", "the stop carries an id of its own")
     await until(async () => (await db.conversations.get(ROOM)) === undefined, "the row to go")
-    await until(async () => path() === "/", "the screen to leave for the list")
+    await until(async () => path() === "/chat", "the screen to leave for the list")
   })
 })
 
@@ -277,7 +277,7 @@ test("a room open on a device leaves when its row goes", async () => {
     await until(async () => text().includes("Planning"), "the room")
     // A disband on another device reaches this one as the record's deletion: the row goes.
     await db.conversations.delete(ROOM)
-    await until(async () => path() === "/", "the screen to leave rather than draw a gone chat")
+    await until(async () => path() === "/chat", "the screen to leave rather than draw a gone chat")
   })
 })
 
@@ -350,6 +350,6 @@ test("a room whose row goes leaves its own address for the list", async () => {
   await mount(page(), async () => {
     await until(async () => text().includes("Planning"), "the room's screen")
     await db.conversations.delete(ROOM)
-    await until(async () => path() === "/", "the room's screen to leave for the list")
+    await until(async () => path() === "/chat", "the room's screen to leave for the list")
   })
 })

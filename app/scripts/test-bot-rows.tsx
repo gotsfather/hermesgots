@@ -424,10 +424,10 @@ test("a thread's render writes its mark, which is the moment the row measures ag
   })
 })
 
-test("the sidebar draws Chat and no Bots under the new default, and Bots under Bot Chat v1", async () => {
-  // The app's front door is one list of every bot's chats (G3, ADR 0182): the sidebar's rows are the
-  // app's screens, and the Chat row leads them. Bots are the frozen layout's, drawn under `v1` alone
-  // — and the Chat row is the new layout's, so the two never stand together.
+test("the sidebar draws Chat under either layout, and Bots under Bot Chat v1 alone", async () => {
+  // The app's front door is one list of every bot's chats (G3, ADR 0182), and it is the app's home in
+  // either layout (ADR 0213): the sidebar's rows are the app's screens, and the Chat row leads them
+  // both. Bots are the frozen layout's alone.
   await seed({ id: "layout-thread", at: 2 })
   await seedSettings({ developer: true, activeProfileId: bot.id })
   await mount(screen("/"), async () => {
@@ -441,14 +441,14 @@ test("the sidebar draws Chat and no Bots under the new default, and Bots under B
     assert.equal(missing(botRow()), true, "and no Bots section: the bots are Settings' to open")
     assert.equal(findAll("h2").some((one) => wordsOf(one) === "Bots"), false, "not even its heading")
   })
-  // Bot Chat v1 turns the section back on and takes the Chat row away: two layouts, one of each.
+  // Bot Chat v1 turns the section on, and keeps the Chat row: the app has one home in both layouts.
   await seedSettings({ developer: true, activeProfileId: bot.id, botChatV1: true })
   await mount(screen("/"), async () => {
     await until(async () => Boolean(botRow()), "the bot's row")
-    assert.equal(missing('a[href="/chat"]'), true, "no Chat row under the frozen layout")
+    assert.ok(find('a[href="/chat"]'), "the Chat row leads the frozen layout too")
     assert.deepEqual(
       findAll('nav[aria-label="Main"] a').map((row) => row.getAttribute("data-sidebar-row")),
-      ["projects", "code", "routines", "research", "canvas"],
+      ["chat", "projects", "code", "routines", "research", "canvas"],
       "the rows v1 draws, in the catalogue's order",
     )
   })

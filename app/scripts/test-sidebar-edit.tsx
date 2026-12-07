@@ -619,7 +619,7 @@ test("the column belongs to the mode, and grows out of the resting row's geometr
     const column = () => find('[data-sidebar-row="projects"] [data-sidebar-gutter]')
 
     // One on each row the mode arranges, and none on the rows it does not.
-    assert.equal(findAll("[data-sidebar-gutter]").length, 7, "one on each row the mode arranges")
+    assert.equal(findAll("[data-sidebar-gutter]").length, 8, "one on each row the mode arranges")
     assert.ok(
       find('[data-sidebar-row="canvas:p1"] [data-sidebar-gutter]'),
       "the pinned canvas's too",

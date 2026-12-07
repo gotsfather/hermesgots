@@ -1664,7 +1664,8 @@ test(
   atWidth(390, async () => {
     serveCanvases({ version: 3, undos: 0 })
     await seedCanvasChat("c1")
-    const history = atDepth(1)
+    // The list stands one step above the app's Chat list (ADR 0213), so what it opened stands two up.
+    const history = atDepth(2)
     try {
       await mount(
         <MemoryRouter initialEntries={["/canvas/c1"]}>
@@ -1836,7 +1837,7 @@ test(
   atWidth(390, async () => {
     serveCanvases({ version: 3, undos: 0 })
     await seedCanvasChat(CANVAS.id)
-    const history = atDepth(1)
+    const history = atDepth(2)
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
         await until(() => Boolean(composerField()), "the chat to draw")
@@ -1858,8 +1859,9 @@ test(
 test(
   "a canvas's chat the app opened is led by the drawer, and the press is the app's",
   atWidth(390, async () => {
-    // Nothing stands behind the app's own entry — a pinned canvas, or an address opened cold — so the
-    // press is the app's, which arms its exit rather than stepping onto a screen that isn't there.
+    // At the app's root nothing stands behind it, so the press is the app's, which arms its exit rather
+    // than stepping onto a screen that isn't there. Every screen the app opens sits above that root
+    // (ADR 0213), so this is the one depth where that press is the app's.
     serveCanvases({ version: 3, undos: 0 })
     await seedCanvasChat(CANVAS.id)
     const history = atDepth(0)
@@ -1893,7 +1895,7 @@ test(
     // and it leads to the list the reader came from (ADR 0130).
     serveCanvases({ version: 0, undos: 0, listed: ["c12"] })
     await seedCanvasChat("c12")
-    const history = atDepth(1)
+    const history = atDepth(2)
     try {
       await drawCanvas(["/canvas/c12"], async () => {
         await until(

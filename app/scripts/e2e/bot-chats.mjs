@@ -7,11 +7,12 @@ const CHATS = [
 ]
 
 /**
- * Where a bot's screens stand, rung by rung (ADR 0161): a bot's entry is its **Main** — Home and the
- * sidebar's row both land that chat, at the app's only entry, whatever this device was last in — and
- * the **Side Chat List** is a screen the chat opens above it. So the ways back — a chat's leading
- * control, the list's own control and the platform's back button — walk Main, the list, the chat, and
- * each lands the rung behind it. The claims are the browser's own history stack: `history.state.idx`,
+ * Where a bot's screens stand, rung by rung (ADR 0161, ADR 0213): a bot's entry is its **Main** —
+ * the sidebar's row and the bot's own address both open that chat one step above the app's Chat
+ * list, whatever this device was last in — and the **Side Chat List** is a screen the chat opens
+ * above it. So the ways back — a chat's leading control, the list's own control and the platform's
+ * back button — walk Main, the list, the chat, and each lands the rung behind it, with the Chat list
+ * as the one thing below Main. The claims are the browser's own history stack: `history.state.idx`,
  * the address it shows, and its own back button, which no DOM without a session history and no faked
  * `history.back` has (ADR 0019).
  *
@@ -89,35 +90,36 @@ await flow(
       )
     }, [MAIN, ...CHATS.map((one) => one.id)])
 
-    // Home lands on the bot's Main, at the app's only entry, with nothing of the doorway left behind.
-    // These are Bot Chat v1's screens: a bot's entry lands on its Main, and its other chats are a
-    // screen away at its side-chat address (ADR 0182). The new UX draws one Chat list and no bots.
+    // The bot's own address opens its Main one step above the app's Chat list, with nothing of the
+    // doorway left behind. These are Bot Chat v1's screens: a bot's entry lands on its Main, and its
+    // other chats are a screen away at its side-chat address (ADR 0182). The app's home is the one
+    // Chat list in either layout, so the Chat list is what stands under Main (ADR 0213).
     await page.evaluate(async () => {
       const { saveSettings } = await import("/src/lib/db.ts")
       await saveSettings({ botChatV1: true })
     })
 
-    await page.goto(app)
+    await page.goto(`${app}/b/${profileId}`)
     await page.waitForURL(`**${main}`, { timeout: 20_000 })
     await until(async () => (await title()) === "Main", 20_000, "the bot's Main")
-    assert.equal(await rung(page), 0, "a bot opens on its Main at the app's only entry")
+    assert.equal(await rung(page), 1, "a bot opens on its Main, one step above the Chat list")
     assert.equal(
       await page.getByRole("button", { name: /^Back to / }).count(),
       0,
       "and Main is the bot's entry, so nothing leads back from it",
     )
     await shot("main")
-    pass("Home lands on the bot's Main, at the app's only entry")
+    pass("a bot's address opens its Main, one step above the app's Chat list")
 
     // The sidebar's row lands there too, whatever this device was last in.
     await page.locator(`aside a[href="/b/${profileId}"]`).first().click()
     await page.waitForURL(`**${main}`, { timeout: 20_000 })
-    assert.equal(await rung(page), 0, "the bot's own row lands its Main, at the app's only entry")
+    assert.equal(await rung(page), 1, "the bot's own row lands its Main over the Chat list")
     pass("a bot pressed from the sidebar lands on its Main")
 
     // Main's control opens the list one step above it.
     await openList("the bot's Side Chat List")
-    assert.equal(await rung(page), 1, "the list stands one step above Main")
+    assert.equal(await rung(page), 2, "the list stands one step above Main")
     const seated = await rooms()
     assert.ok(seated.length > 0, "this device seats the bot in a room, to be listed")
     assert.deepEqual(
@@ -252,7 +254,7 @@ await flow(
     await page.locator(`main ul a[href="${picked}"]`).click()
     await page.waitForURL(`**${picked}`, { timeout: 20_000 })
     await until(async () => (await title()) === CHATS[0].title, 20_000, "the chat picked")
-    assert.equal(await rung(page), 2, "a side chat picked from the list stands one step above it")
+    assert.equal(await rung(page), 3, "a side chat picked from the list stands one step above it")
     assert.equal(
       await page.getByRole("button", { name: "Back to Test bot" }).count(),
       1,
@@ -265,10 +267,10 @@ await flow(
     // steps up to Main.
     await page.getByRole("button", { name: "Back to Test bot" }).click()
     await page.waitForURL(`**${list}`, { timeout: 20_000 })
-    assert.equal(await rung(page), 1, "the control leading the bar steps onto the list")
+    assert.equal(await rung(page), 2, "the control leading the bar steps onto the list")
     await page.goBack()
     await page.waitForURL(`**${main}`, { timeout: 20_000 })
-    assert.equal(await rung(page), 0, "and the list's press steps up to Main, which is the app's edge")
+    assert.equal(await rung(page), 1, "and the list's press steps up to Main")
     await shot("browser-back")
     pass("the list's press lands Main")
 
@@ -280,17 +282,20 @@ await flow(
     await page.getByRole("button", { name: "Back to Main" }).first().click()
     await page.waitForURL(`**${main}`, { timeout: 20_000 })
     await until(async () => (await title()) === "Main", 20_000, "the bot's Main")
-    assert.equal(await rung(page), 0, "and the list's control lands Main in the list's own entry")
+    assert.equal(await rung(page), 1, "and the list's control lands Main in the list's own entry")
     pass("a reload keeps the reader where they were, and the list still leads Main")
 
     // A side chat opened cold answers back with the list, in the chat's own entry.
     await page.goto(`${app}/c/${CHATS[1].id}`)
     await page.waitForURL(`**/c/${CHATS[1].id}`, { timeout: 20_000 })
     await until(async () => (await title()) === CHATS[1].title, 20_000, "the cold side chat")
-    assert.equal(await rung(page), 0, "opened at the app's only entry")
+    assert.equal(await rung(page), 1, "opened one step above the Chat list")
     await page.getByRole("button", { name: "Back to Test bot" }).click()
     await page.waitForURL(`**${list}`, { timeout: 20_000 })
-    assert.equal(await rung(page), 0, "the list takes the chat's entry rather than the app leaving")
+    assert.equal(await rung(page), 1, "the list takes the chat's entry, with the Chat list behind it")
+    await page.goBack()
+    await page.waitForURL(`**/chat`, { timeout: 20_000 })
+    assert.equal(await rung(page), 0, "and the press below it lands the app's Chat list")
     pass("a side chat opened cold lands its bot's Side Chat List")
   },
   { viewport: { width: 1024, height: 900 } },

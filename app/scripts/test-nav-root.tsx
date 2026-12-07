@@ -50,6 +50,16 @@ function Menu() {
   )
 }
 
+/** A screen's control back to its parent, as a chat's "Back to <bot>" is. */
+function Parent() {
+  const { up } = useNav()
+  return (
+    <button type="button" onClick={() => up("/settings")}>
+      Back to Settings
+    </button>
+  )
+}
+
 async function press(label: string) {
   const row = [...document.querySelectorAll("a")].find((each) => each.textContent === label)
   assert.ok(row, `the ${label} row stands in the menu`)
@@ -140,6 +150,51 @@ test("a press on the row already open is no move at all", async () => {
       assert.deepEqual(history.backs, [], "nothing is stepped back")
       assert.equal(nav(), before, "and nothing is opened")
     })
+  } finally {
+    history.restore()
+  }
+})
+
+test("a control from the first step opens its parent in its place", async () => {
+  const history = atDepth(1)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/chat", "/c/abc"]}>
+        <Parent />
+        <Nav />
+        <Routes>
+          <Route path="*" element={null} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await click(document.querySelector("button"))
+        assert.deepEqual(history.backs, [], "nothing is stepped back onto the root")
+        assert.equal(nav(), "REPLACE:/settings", "the parent takes the cold entry's place")
+      },
+    )
+  } finally {
+    history.restore()
+  }
+})
+
+test("a control from a screen the app opened steps back to it", async () => {
+  const history = atDepth(2)
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/chat", "/c/abc"]}>
+        <Parent />
+        <Nav />
+        <Routes>
+          <Route path="*" element={null} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const before = nav()
+        await click(document.querySelector("button"))
+        assert.deepEqual(history.backs, [1], "the parent it opened from stands behind it")
+        assert.equal(nav(), before, "and nothing is opened in its place")
+      },
+    )
   } finally {
     history.restore()
   }
