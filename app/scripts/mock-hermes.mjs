@@ -3405,7 +3405,7 @@ const PLUGIN_VERSION = process.env.MOCK_PLUGIN_VERSION || "0.29.1"
 
 // The bot's own files, as the plugin's `profile-files` route serves them: the three ids, their words
 // and when they last changed. A write replaces one whole and answers with all three, as the host does.
-const PROFILE_FILES = [
+const FRESH_PROFILE_FILES = () => [
   {
     id: "soul",
     path: "SOUL.md",
@@ -3438,6 +3438,7 @@ const PROFILE_FILES = [
   { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: Date.UTC(2026, 10, 18) },
   { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
 ]
+const PROFILE_FILES = FRESH_PROFILE_FILES()
 // The Hermes version the host reports on /health, which is how a screen knows the host is new
 // enough for it (the new chat screen needs 0.22.5). A host older than that answers with its own;
 // the mock models one host and says so.
@@ -5656,6 +5657,16 @@ http
       }
       return json(res, 200, { object: "gots.profile-files", files: PROFILE_FILES })
     }
+    // The removal the profile's `…` offers: one file emptied, all three answered, as the plugin does.
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/profile-files/remove") {
+      const body = await readBody(req)
+      const one = PROFILE_FILES.find((file) => file.id === body?.id)
+      if (!one)
+        return json(res, 400, { error: { message: "That is not one of the bot's files." } })
+      one.text = ""
+      one.modified = null
+      return json(res, 200, { object: "gots.profile-files", files: PROFILE_FILES })
+    }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/openui") {
       if (req.method === "GET")
         return json(res, 200, {
@@ -6860,6 +6871,12 @@ http
       // A client on Hermes's own route waits on one prompt, which this ends the same way.
       for (const resolve of [...pendingPrompts.values()]) resolve({ timeout: true })
       return json(res, 200, { ok: true })
+    }
+    // Dev only: POST puts the bot's three files back, so a flow that edits or deletes one starts
+    // from the same three the next flow reads.
+    if (url.pathname === "/__mock/profile-files" && req.method === "POST") {
+      PROFILE_FILES.splice(0, PROFILE_FILES.length, ...FRESH_PROFILE_FILES())
+      return json(res, 200, { object: "gots.profile-files", files: PROFILE_FILES })
     }
     // Dev only: POST { fail } makes the plugin's read of a session's pull requests fail, like a
     // host that can't reach GitHub (also from the start, with MOCK_PRS_FAIL=1).

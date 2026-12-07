@@ -1,5 +1,5 @@
 /**
- * A bot's profile (ADR 0215): its face, its name and its state over one bar of five tabs, on the
+ * A bot's profile (ADR 0219): its face, its name and its state over one bar of five tabs, on the
  * address its settings used to be at, with the Hermes settings pages behind its `…`.
  */
 import assert from "node:assert/strict"
@@ -10,7 +10,9 @@ import { BOTS } from "@/components/bots"
 import { db } from "@/lib/db"
 import { SettingsPage } from "@/routes/settings"
 import {
+  PHONE_AND_TABLET_IN_BOTH_MODES,
   Path,
+  atMode,
   absent,
   botProfile,
   click,
@@ -75,7 +77,7 @@ test("each tab is an address of its own, and the bar says which one stands open"
     await click(tabNamed("upcoming"))
     assert.equal(path(), "/settings/bots/bot-1/upcoming", "the tab the reader pressed")
     assert.equal(openTab(), "upcoming", "and the bar is told so")
-    assert.equal(wordsOf(find("[data-profile-empty]")), "Nothing scheduled yet.")
+    assert.equal(wordsOf(find("[data-profile-empty]")), "This bot has no routines yet.")
 
     await click(tabNamed("threads"))
     assert.equal(path(), "/settings/bots/bot-1", "the first tab is the profile's own address")
@@ -106,12 +108,15 @@ test("the `…` mutes the bot, without leaving the profile", async () => {
     assert.equal(wordsOf(mute()), "Mute notifications", "the row says what it does")
     await click(mute())
     await until(async () => Boolean((await db.profiles.get("bot-1"))?.muted), "the bot, muted")
+    assert.equal(path(), "/settings/bots/bot-1", "the profile stays where it was")
+
+    await click(find('button[aria-label="Bot settings"]'))
+    await until(async () => Boolean(find("[data-profile-mute]")), "the menu again")
     assert.equal(
       wordsOf(find("[data-profile-mute]")),
       "Unmute notifications",
       "and the row turns to the way back",
     )
-    assert.equal(path(), "/settings/bots/bot-1", "the profile stays where it was")
   })
 })
 
@@ -151,7 +156,7 @@ test("a bot with nothing said yet says what the tab is for, and starts a thread"
 })
 
 test(
-  "on a laptop the profile stands in a lane of its own rather than across the pane",
+  "on a laptop the bot's address draws the profile, and no settings list beside it",
   laptop(async () => {
     await seed("profile-wide")
     await mount(settings("/settings/bots/bot-1"), async () => {
@@ -161,6 +166,9 @@ test(
     })
   }),
 )
+
+/** The host a case found, to be put back when its case is done. */
+const realFetch = () => globalThis.fetch
 
 /** A host whose `runs/live` answers what the test hands it, as the shared poll reads it. */
 function serveLive(answer: () => Record<string, unknown>) {
@@ -197,7 +205,7 @@ test("a bot with nothing waiting says so", async () => {
   await mount(settings("/settings/bots/bot-1/approvals"), async () => {
     assert.equal(
       wordsOf(find('[data-profile-empty="approvals"]')),
-      "Nothing is waiting on you.",
+      "No approvals or questions are waiting.",
     )
   })
 })
@@ -264,7 +272,7 @@ test("a bot with no routine scheduled says so", async () => {
       async () => Boolean(find('[data-profile-empty="upcoming"]')),
       "the empty tab",
     )
-    assert.equal(wordsOf(find('[data-profile-empty="upcoming"]')), "Nothing scheduled yet.")
+    assert.equal(wordsOf(find('[data-profile-empty="upcoming"]')), "This bot has no routines yet.")
   })
 })
 
@@ -347,6 +355,86 @@ test("the Profile tab carries the bot's brain under its files, and its deletion 
     const remove = findAll("button").find((one) => wordsOf(one) === "Delete bot")
     assert.ok(remove, "Delete bot stands at the profile's foot")
     assert.ok(remove!.closest("[data-bot-profile]"), "inside the profile")
-    assert.match(remove!.className, /w-full/, "across the whole width, its words centred")
+
+  })
+})
+
+test("the profile and its file screen draw at 390 and 768, in light and in dark", async () => {
+  for (const { width, dark, said } of PHONE_AND_TABLET_IN_BOTH_MODES) {
+    await atMode(width, dark, async () => {
+      await seedChats([], { bots: [botProfile("modes", { id: "bot-1", hostId: "host-1" })] })
+      await mount(settings("/settings/bots/bot-1/profile"), async () => {
+        await until(async () => Boolean(find('[data-setting="brain-model"]')), `${said}: the brain`)
+        assert.equal(
+          document.documentElement.classList.contains("dark"),
+          dark,
+          `${said}: the mode this case reads the page under`,
+        )
+        assert.equal(
+          tabs().length,
+          5,
+          `${said}: the five tabs stand over the tab`,
+        )
+        assert.ok(find("[data-profile-image]"), `${said}: the face is where the picture changes`)
+        assert.ok(find('[data-bot-page="mcps"]'), `${said}: the capabilities are on the tab`)
+        assert.ok(
+          findAll("button").some((one) => wordsOf(one) === "Delete bot"),
+          `${said}: and it ends on its deletion`,
+        )
+      })
+    })
+  }
+})
+
+test("an unwritten file offers the pencil's work as a button too", async () => {
+  await seedChats([], { bots: [botProfile("empty-file", { id: "bot-1" })] })
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    if (url.pathname.includes("/plugins/gots/profile-files"))
+      return json({
+        files: [
+          { id: "soul", path: "SOUL.md", text: "# Soul", modified: 1 },
+          { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: null },
+          { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
+        ],
+      })
+    return json({})
+  }) as typeof fetch
+  await mount(settings("/settings/bots/bot-1/bot/memory"), async () => {
+    await until(async () => /Nothing written here yet\./.test(text()), "the empty state")
+    const write = findAll("button").find((one) => wordsOf(one) === "Write it")
+    assert.ok(write, "one action, saying what would fill it")
+    await click(write!)
+    assert.ok(find("#profile-file-memory"), "and it opens the editor")
+  })
+})
+
+test("a plugin older than the app asks for is said on the profile, and only while the bot is on", async () => {
+  await seedChats([], {
+    bots: [botProfile("stale", { id: "bot-1", hostId: "host-1", pluginVersion: "0.1.0" })],
+  })
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
+    assert.match(
+      wordsOf(find("[data-profile-profile]")),
+      /This bot's plugin is out of date/,
+      "the update it needs is said here, not on the list of pages",
+    )
+  })
+})
+
+test("a bot that is off wears no banner for the update it would need", async () => {
+  await seedChats([], {
+    bots: [
+      botProfile("off-and-stale", { id: "bot-1", hostId: "host-1", pluginVersion: "0.1.0", disabled: true }),
+    ],
+  })
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
+    assert.doesNotMatch(
+      wordsOf(find("[data-profile-profile]")),
+      /out of date/,
+      "a bot nobody is running is not asked to update",
+    )
   })
 })

@@ -7,11 +7,16 @@ made to write, so the list is fixed here rather than taken from the request. The
 - ``memories/USER.md`` and ``memories/MEMORY.md``, which it reads beside it.
 
 A file that isn't there reads as empty and is written into being, with its folder made first: a bot
-whose soul nobody wrote yet is a bot with an empty soul, not a refusal. Writes go to a sibling and are
-moved over the file, so a write cut short leaves the last whole one standing.
+whose soul nobody wrote yet is a bot with an empty soul, not a refusal. A file that is there but
+cannot be read is a refusal, not an empty soul — answering it as empty would have the app offer a
+blank card over words nobody could see, and the next save write over them.
+
+Writes go to a sibling and are moved over the file, so a write cut short leaves the last whole one
+standing.
 
 Nothing here writes a path derived from the request: the ids are the table, and the home is the
-profile the request is for.
+profile the request is for. A link that leads out of that home is refused, read or written, though a
+link that lands inside it is read through, since that is how Hermes is pointed at a shared soul.
 """
 
 from __future__ import annotations
@@ -53,14 +58,25 @@ def _modified(path: Path) -> int | None:
         return None
 
 
+def _inside(home: Path, path: Path) -> None:
+    """Refuses a file whose link leads out of the profile's own home — the one place this route is."""
+    try:
+        path.resolve().relative_to(Path(home).resolve())
+    except ValueError as why:
+        raise Refused("That file leads outside the bot's own folder.") from why
+
+
 def _one(home: Path, file_id: str, relative: str) -> Dict[str, Any]:
     path = Path(home) / relative
+    _inside(home, path)
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         text = ""
-    except OSError:
-        text = ""
+    except OSError as why:
+        raise Refused(f"That file could not be read: {why.strerror or why}.") from why
+    except UnicodeDecodeError as why:
+        raise Refused("That file is not written as text.") from why
     return {
         "id": file_id,
         "path": relative,
@@ -82,6 +98,7 @@ def remove(home: Path, file_id: Any) -> List[Dict[str, Any]]:
     follows reads it as empty rather than holding a card for a file the host says it hasn't got.
     """
     path = path_of(home, file_id)
+    _inside(home, path)
     try:
         path.unlink()
     except FileNotFoundError:
@@ -96,11 +113,17 @@ def write(home: Path, file_id: Any, text: Any) -> Dict[str, Any]:
     path = path_of(home, file_id)
     if not isinstance(text, str):
         raise Refused("A file is written as text.")
-    encoded = text.encode("utf-8")
+    try:
+        encoded = text.encode("utf-8")
+    except UnicodeEncodeError as why:
+        raise Refused("A file is written as text.") from why
     if len(encoded) > MAX_BYTES:
         raise Refused(f"That file is larger than {MAX_BYTES // 1024} KB.")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
+        # The folder is made before the link is followed, so a `memories/` that leads out of the home
+        # is refused after it exists rather than written through.
+        _inside(home, path)
         # The write lands beside the file and is moved over it, so a half-written soul is never the
         # one Hermes reads into the next session. The sibling's name is minted per write rather than
         # fixed: two saves of one file at once would otherwise share it, and one would truncate the

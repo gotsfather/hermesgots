@@ -35,6 +35,7 @@ import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
 import { PickSurface } from "@/components/pick-surface"
 import { Caption, Group } from "@/components/settings-chrome"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { PAGE_BODY } from "@/lib/layout"
 import {
   BotEditScreen,
@@ -140,11 +141,19 @@ export function BotProfile({
     if (target.tab !== undefined) {
       // A drawer moves its own tab; a screen moves the address the tab is.
       if (onTab) onTab(target.tab)
-      else navigate(botProfileTabPath(profile.id, target.tab), { replace: true })
+      else
+        navigate(botProfileTabPath(profile.id, target.tab), {
+          replace: true,
+          state: { quiet: true },
+        })
     }
     if (target.sub !== undefined) {
       if (onSub) onSub(target.sub || undefined)
-      else navigate(botSubPath(profile.id, "bot", target.sub), { replace: true })
+      else
+        navigate(botSubPath(profile.id, "bot", target.sub), {
+          replace: true,
+          state: { quiet: true },
+        })
     }
   }
   /** A press on the profile's own controls: it acts, and asks first where an editor holds words. */
@@ -162,7 +171,7 @@ export function BotProfile({
   // is the screen, and what was over it is closed rather than stepped back from.
   const closeSub = () => {
     if (onSub) return onSub(undefined)
-    navigate(botProfileTabPath(profile.id, tab), { replace: true })
+    navigate(botProfileTabPath(profile.id, tab), { replace: true, state: { quiet: true } })
   }
   const now = useNow()
   const { chatStores } = useSyncState()
@@ -196,23 +205,18 @@ export function BotProfile({
         }
         actions={
           <HeaderMenu label="Bot settings">
-            <button
-              type="button"
+            <DropdownMenuItem
               data-profile-mute
               aria-pressed={Boolean(profile.muted)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
               onClick={() => void setBotMuted(profile.id, !profile.muted)}
             >
-              <BellOffIcon className="size-4" />
+              <BellOffIcon />
               {profile.muted ? "Unmute notifications" : "Mute notifications"}
-            </button>
-            <Link
-              to={botAdvancedPath(profile.id)}
-              className="flex items-center gap-2 px-3 py-2 text-sm"
-            >
-              <SettingsIcon className="size-4" />
+            </DropdownMenuItem>
+            <DropdownMenuItem render={<Link to={botAdvancedPath(profile.id)} />}>
+              <SettingsIcon />
               Advanced settings
-            </Link>
+            </DropdownMenuItem>
           </HeaderMenu>
         }
       />
@@ -273,6 +277,7 @@ export function BotProfile({
               key={one.segment}
               to={botProfileTabPath(profile.id, one.segment)}
               replace
+              state={{ quiet: true }}
               aria-current={active ? "page" : undefined}
               aria-label={one.title}
               data-profile-tab={one.segment}
@@ -444,11 +449,7 @@ function ProfileTab({
           )
         })}
         </div>
-      ) : (
-        <p data-profile-empty="profile" className="text-center text-sm text-muted-foreground">
-          This bot's host can't open its files.
-        </p>
-      )}
+      ) : null}
       {profile.hostId && (
         <Group>
           <EnabledSetting profile={profile} />
@@ -526,7 +527,7 @@ function UpcomingTab({ profile }: { profile: Profile }) {
         data-profile-empty="upcoming"
         className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
       >
-        Nothing scheduled yet.
+        This bot has no routines yet.
       </p>
     )
 
@@ -611,7 +612,7 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
         data-profile-empty="approvals"
         className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
       >
-        Nothing is waiting on you.
+        No approvals or questions are waiting.
       </p>
     )
   return (
