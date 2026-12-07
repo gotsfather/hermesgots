@@ -179,3 +179,69 @@ test("a bot with nothing waiting says so", async () => {
     )
   })
 })
+
+/** A host whose jobs route answers what the test hands it, and whose run ledger is empty. */
+function serveJobs(jobs: unknown[]) {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    if (url.pathname.endsWith("/api/jobs")) return json({ jobs })
+    if (url.pathname.endsWith("/plugins/gots/cron/runs")) return json({ jobs: {} })
+    return json({ error: { message: "no route" } }, 404)
+  }) as unknown as typeof fetch
+}
+
+test("the Upcoming tab lists the routines that will run, soonest first", async () => {
+  await seedChats([], { bots: [botProfile("upcoming", { id: "bot-1" })] })
+  const soon = new Date(Date.now() + 5 * 60_000).toISOString()
+  const later = new Date(Date.now() + 3 * 86_400_000).toISOString()
+  serveJobs([
+    {
+      id: "job-later",
+      name: "Tidy the notes",
+      schedule: { kind: "cron", expr: "0 9 * * 1" },
+      schedule_display: "Mondays at 9",
+      enabled: true,
+      next_run_at: later,
+    },
+    {
+      id: "job-soon",
+      name: "Read the inbox",
+      schedule: { kind: "interval", minutes: 30 },
+      schedule_display: "Every 30m",
+      enabled: true,
+      next_run_at: soon,
+    },
+    {
+      id: "job-paused",
+      name: "A paused routine",
+      schedule: { display: "Every hour" },
+      enabled: false,
+      next_run_at: soon,
+    },
+  ])
+  await mount(settings("/settings/bots/bot-1/upcoming"), async () => {
+    await until(
+      async () => Boolean(find("[data-profile-upcoming] a")),
+      "the routine rows",
+    )
+    const rows = findAll("[data-profile-upcoming] a")
+    assert.equal(rows.length, 2, "a paused routine is not coming up")
+    assert.match(wordsOf(rows[0]), /Read the inbox/, "the soonest runs first")
+    assert.match(wordsOf(rows[0]), /in 5/, "with when it runs")
+    assert.match(wordsOf(rows[1]), /Tidy the notes/, "then the one after it")
+    await click(rows[0])
+    assert.equal(path(), "/b/bot-1/routines/job-soon", "a row opens its routine")
+  })
+})
+
+test("a bot with no routine scheduled says so", async () => {
+  await seedChats([], { bots: [botProfile("upcoming-empty", { id: "bot-1" })] })
+  serveJobs([])
+  await mount(settings("/settings/bots/bot-1/upcoming"), async () => {
+    await until(
+      async () => Boolean(find('[data-profile-empty="upcoming"]')),
+      "the empty tab",
+    )
+    assert.equal(wordsOf(find('[data-profile-empty="upcoming"]')), "Nothing scheduled yet.")
+  })
+})

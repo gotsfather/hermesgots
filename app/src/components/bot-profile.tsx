@@ -10,6 +10,7 @@
  */
 import {
   CircleAlertIcon,
+  ClockIcon,
   FingerprintIcon,
   HistoryIcon,
   MonitorIcon,
@@ -30,13 +31,23 @@ import { ItemRow } from "@/components/item-list"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
 import { useBotRows } from "@/lib/chat-rows"
+import { connectionKey } from "@/lib/connection"
 import { chatList } from "@/lib/chat-list"
-import { botAdvancedPath, botProfileTabPath, type ProfileTab } from "@/lib/bot-tabs"
+import {
+  botAdvancedPath,
+  botProfileTabPath,
+  botRoutinePath,
+  type ProfileTab,
+} from "@/lib/bot-tabs"
 import type { BotSub } from "@/lib/bot-subs"
 import { Button } from "@/components/ui/button"
 import type { Profile } from "@/lib/db"
 import { presenceLine } from "@/lib/presence"
+import { usePoll } from "@/lib/poll"
+import { formatRelative } from "@/lib/relative"
 import { useReadPoint } from "@/lib/read-point"
+import { askRoutine, useRoutineReads } from "@/lib/routine-reads"
+import { describeSchedule } from "@/lib/schedule"
 import { useSyncState } from "@/lib/sync"
 import { reasonText, useAllLiveRuns, useWaitingSessions } from "@/lib/waiting"
 import { useNow } from "@/lib/threads"
@@ -161,6 +172,7 @@ export function BotProfile({
 function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
   if (tab === "threads") return <ThreadsTab profile={profile} />
   if (tab === "approvals") return <ApprovalsTab profile={profile} />
+  if (tab === "upcoming") return <UpcomingTab profile={profile} />
   const said = {
     approvals: "Nothing is waiting on you.",
     browser: "Coming soon.",
@@ -174,6 +186,56 @@ function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
     >
       {said}
     </p>
+  )
+}
+
+/**
+ * What the bot has coming up: its routines that will run, soonest first, each with the schedule it
+ * keeps and when it next runs. One read of its host when the tab opens and whenever the app comes
+ * back, which is the pace a routine's own screen keeps when it holds no run in flight.
+ */
+function UpcomingTab({ profile }: { profile: Profile }) {
+  const { of } = useRoutineReads()
+  const connection = connectionKey(profile)
+  const read = of(profile.id, connection)
+  usePoll(
+    () => {
+      void askRoutine(profile)
+    },
+    false,
+    [profile.id, connection],
+  )
+  const now = useNow()
+  const upcoming = (read?.cron?.jobs ?? [])
+    .filter((job) => job.enabled)
+    .sort((a, b) => (Date.parse(a.nextRunAt ?? "") || Infinity) - (Date.parse(b.nextRunAt ?? "") || Infinity))
+
+  if (!upcoming.length)
+    return (
+      <p
+        data-profile-empty="upcoming"
+        className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
+      >
+        Nothing scheduled yet.
+      </p>
+    )
+
+  return (
+    <ul data-profile-upcoming className="flex flex-col gap-0.5 px-2">
+      {upcoming.map((job) => (
+        <li key={job.id}>
+          <ItemRow
+            icon={<ClockIcon />}
+            title={job.title}
+            line={describeSchedule(job.schedule, job.nextRunAt)}
+            when={
+              job.nextRunAt ? formatRelative(Date.parse(job.nextRunAt), now) : undefined
+            }
+            link={{ to: botRoutinePath(profile.id, job.id) }}
+          />
+        </li>
+      ))}
+    </ul>
   )
 }
 
