@@ -410,6 +410,92 @@ function skillsIn(body: unknown): Skill[] {
     : []
 }
 
+/** A bot's own browser, as the screen reads it: the page it is on, and the address of its next frame. */
+export type BrowserState = {
+  /** Whether a browser is running; false before the screen opens one, and after one stops. */
+  alive: boolean
+  url: string
+  title: string
+  /** The page's size, which a tap's position is measured against. */
+  viewport: { w: number; h: number }
+  /** Who is driving: the bot, or the reader who took over. */
+  control: "bot" | "human"
+  /** Where the screen draws the newest frame; signed, so an `<img>` can carry it. */
+  frame_url: string
+}
+
+/** One thing the reader does to the page. */
+export type BrowserAction =
+  | { type: "click"; x: number; y: number }
+  | { type: "scroll"; dy: number }
+  | { type: "text"; text: string }
+  | { type: "key"; key: string }
+  | { type: "back" }
+  | { type: "reload" }
+  | { type: "go"; url: string }
+
+/** The browser's answer as the screen takes it: `frame_url` and the page, whatever the host adds. */
+function browserOf(body: unknown): BrowserState {
+  const data = (body ?? {}) as Partial<BrowserState>
+  return {
+    alive: data.alive === true,
+    url: typeof data.url === "string" ? data.url : "",
+    title: typeof data.title === "string" ? data.title : "",
+    viewport: { w: Number(data.viewport?.w) || 390, h: Number(data.viewport?.h) || 844 },
+    control: data.control === "human" ? "human" : "bot",
+    frame_url: typeof data.frame_url === "string" ? data.frame_url : "",
+  }
+}
+
+/** Opens the bot's browser — the one its own browser calls use — and answers what it is on. */
+export async function openBrowser(config: HermesConfig, signal?: AbortSignal): Promise<BrowserState> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/open`, {
+    method: "POST",
+    headers: headers(config),
+    signal,
+  })
+  return browserOf(await response.json())
+}
+
+/** What the browser is on now, without starting one. */
+export async function readBrowser(config: HermesConfig, signal?: AbortSignal): Promise<BrowserState> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser`, {
+    headers: headers(config),
+    signal,
+  })
+  return browserOf(await response.json())
+}
+
+/** One input from the reader: a tap, a scroll, text, a key, or a step back or reload. */
+export async function sendBrowserInput(
+  config: HermesConfig,
+  action: BrowserAction,
+  signal?: AbortSignal,
+): Promise<void> {
+  await request(`${pluginRoot(config.baseUrl)}/browser/input`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ action }),
+    signal,
+  })
+}
+
+/** Takes the browser over, or gives it back, answering who holds it now. */
+export async function holdBrowser(
+  config: HermesConfig,
+  control: "bot" | "human",
+  signal?: AbortSignal,
+): Promise<"bot" | "human"> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/control`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ control }),
+    signal,
+  })
+  const body = (await response.json()) as { control?: string }
+  return body.control === "human" ? "human" : "bot"
+}
+
 /**
  * Every skill the bot's profile holds — the ones it can run and the ones switched off or that no
  * longer load, each carrying `enabled`/`loadError` so a caller filters to what it needs — for the
