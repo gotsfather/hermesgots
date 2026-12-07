@@ -16,6 +16,7 @@ import {
   find,
   findAll,
   json,
+  missing,
   mount,
   path,
   seedSettings,
@@ -100,7 +101,7 @@ test("a file's card opens the file on a screen of its own, drawn as the markdown
       async () => /You are Muse\./.test(text()) && !text().includes("**"),
       "the markdown read as text, not as asterisks",
     )
-    assert.equal(field(), null, "and nothing typed into until the reader asks to edit")
+    assert.ok(!field(), "and nothing typed into until the reader asks to edit")
   })
 })
 
@@ -132,7 +133,7 @@ test("a back that would throw unsaved words away asks first, and discarding leav
     await click(
       findAll("[role='alertdialog'] button").find((one) => wordsOf(one) === "Keep editing") ?? null,
     )
-    assert.ok(field(), "keeping the edit stays in it")
+    assert.ok(Boolean(field()), "keeping the edit stays in it")
 
     await click(control("Leave the editor"))
     await click(
@@ -149,9 +150,9 @@ test("an edit nothing was typed in leaves without a word", async () => {
     await click(control("Edit"))
     await until(async () => Boolean(field()), "the field")
     await click(control("Leave the editor"))
-    assert.equal(field(), null, "the screen goes back to reading the file")
+    assert.ok(!field(), "the screen goes back to reading the file")
     assert.ok(find("[data-slot='markdown']"), "drawn as markdown again")
-    assert.equal(find("[role='alertdialog']"), null, "with nothing asked")
+    assert.ok(missing("[role='alertdialog']"), "with nothing asked")
   })
 })
 
