@@ -41,7 +41,7 @@ import {
   type Profile,
   type RoomMember,
 } from "@/lib/db"
-import { COLUMN, THREAD_GUTTER } from "@/lib/layout"
+import { COLUMN, REPLY_EDGE, REPLY_TEXT, THREAD_GUTTER } from "@/lib/layout"
 import { seatedLine } from "@/lib/room-seats"
 import { useRoom } from "@/lib/room"
 import { disbandRoomNow } from "@/lib/room-writes"
@@ -192,7 +192,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
                 // thread, centred, where a member's words never do.
                 <p
                   data-slot="room-seated"
-                  className={cn(COLUMN, "px-3.5 text-center text-sm text-muted-foreground")}
+                  className="px-3.5 text-center text-sm text-muted-foreground"
                 >
                   {wasSeated}
                 </p>
@@ -202,7 +202,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
                   key={row.seq}
                   data-slot="room-row"
                   data-kind={row.kind}
-                  className={COLUMN}
+                  className={REPLY_EDGE}
                 >
                   <RoomRowView
                     row={row}
@@ -218,10 +218,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
                 <div
                   role="status"
                   data-slot="room-working"
-                  className={cn(
-                    COLUMN,
-                    "flex items-center gap-2 px-3.5 text-sm text-muted-foreground",
-                  )}
+                  className="flex items-center gap-2 px-2.5 text-sm text-muted-foreground"
                 >
                   <Spinner className="size-4 text-info" />
                   {live.working}
@@ -329,9 +326,7 @@ const RoomRowView = memo(function RoomRowView({
   const files = canMedia && row.attachments?.length ? row.attachments : undefined
   if (row.kind === "notice") {
     return (
-      <div className={cn(COLUMN, "px-1")}>
-        <SystemLine>{row.text}</SystemLine>
-      </div>
+      <SystemLine>{row.text}</SystemLine>
     )
   }
   // A message's files are one block, drawn above its words on the row's own edge: the user's on
@@ -382,8 +377,11 @@ const RoomRowView = memo(function RoomRowView({
       )}
       {media}
       {row.text.trim() && (
-        <Bubble variant="outline" align="start">
-          <BubbleContent>
+        // A room groups several speakers, so a reply keeps a bubble of its own — but on the app's
+        // muted wash rather than the room's own background, and at the size a chat's reply is drawn,
+        // so a room reads at the measure a chat does (ADR 0083's text, `REPLY_TEXT`).
+        <Bubble variant="muted" align="start">
+          <BubbleContent className={cn(REPLY_TEXT, "px-4 py-2.5")}>
             <Markdown tone="fill">{row.text}</Markdown>
           </BubbleContent>
         </Bubble>
