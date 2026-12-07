@@ -50,8 +50,9 @@ reaches a host route.
 4. **Upcoming draws the routine card, grouped by its schedule.** Goals: G5. After: 1. Layers: the routine
    grouping rule, the tab body. Check: `node --test scripts/test-routine-groups.mjs` red then green, then
    `pnpm test:component` over `scripts/test-bot-profile.tsx`.
-5. **Every tab shares one margin.** Goals: G1. After: 2, 3, 4. Layers: the tab body. Check:
-   `pnpm test:component` — every tab's body carries the one inset, red then green.
+5. **Every tab shares one margin.** Goals: G1. After: 2, 3, 4. Layers: the tab body. Check: the
+   `bot-settings` browser flow at 390px and 1024px, and the verify-gots captures of each tab, looked
+   at — a margin is geometry, so no DOM without layout can measure it (ADR 0019).
 
 ## Decisions
 
@@ -66,6 +67,9 @@ reaches a host route.
 - **The routine card moves to `components/` with its options menu whole.** Made by the agent, because
   the request asks for the routines screen's card and a card that lost its menu would be a fourth
   kind of card.
+- **The one margin is checked in a browser, not a component test.** Made by the agent, per ADR 0019:
+  a margin is geometry no DOM without layout can measure, so the `bot-settings` flow and the captured
+  screens are its proof.
 
 ## Risks
 

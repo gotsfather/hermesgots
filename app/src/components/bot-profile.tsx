@@ -104,6 +104,13 @@ const PROFILE_TAB_BAR: readonly Tab[] = [
 const FILE_REFUSED = "Couldn't read this bot's files from its host."
 
 /**
+ * The one inset every tab's body stands on: the page's own 16px gutter on both sides, and 16px above,
+ * so no tab starts flush under the bar and no tab's rows run to the screen's edge. The rows inside a
+ * tab keep their own bleed (`ItemRow`'s) so their content lands on the same edge as the header's.
+ */
+const TAB_BODY = cn(PAGE_BODY, "pt-4")
+
+/**
  * A bot's profile. `onClose` is the way back where the screen was pushed — nothing on a laptop,
  * where the profile stands in a lane of its own.
  */
@@ -344,13 +351,15 @@ export function BotProfile({
         {sub ? (
           <BotEditScreen profile={profile} sub={sub} close={closeSub} surface="screen" />
         ) : (
-          <TabBody
-            profile={profile}
-            tab={tab}
-            onSub={onSub}
-            press={press}
-            askFirst={askFirst}
-          />
+          <div className={cn(TAB_BODY, "flex min-h-0 flex-1 flex-col")}>
+            <TabBody
+              profile={profile}
+              tab={tab}
+              onSub={onSub}
+              press={press}
+              askFirst={askFirst}
+            />
+          </div>
         )}
       </div>
     </div>
@@ -413,7 +422,7 @@ function ProfileTab({
   return (
     // The born of a settings page, so a caption and its card stand apart by the same gap here as
     // they do on every other page of the app (ADR 0166).
-    <div data-profile-profile className={cn(PAGE_BODY, "flex flex-col gap-4")}>
+    <div data-profile-profile className="flex flex-col gap-4">
       {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
         <Banner tone="warning">
           {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
@@ -483,7 +492,7 @@ function ProfileTab({
 function BrowserTab({ profile }: { profile: Profile }) {
   const labels = useBotLabels()
   return (
-    <div data-profile-browser className="flex flex-1 flex-col items-center gap-5 px-4">
+    <div data-profile-browser className="flex flex-1 flex-col items-center gap-5">
       <div className="w-full rounded-3xl bg-muted/70 p-4">
         <div className="overflow-hidden rounded-xl border bg-background">
           <div className="flex items-center gap-1.5 border-b bg-muted/60 px-3 py-2.5">
@@ -647,7 +656,7 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
       </p>
     )
   return (
-    <ul data-profile-approvals className="flex flex-col gap-0.5 px-2">
+    <ul data-profile-approvals className="flex flex-col gap-0.5">
       {waits.map((one) => (
         <li key={one.sessionId}>
           <ItemRow
