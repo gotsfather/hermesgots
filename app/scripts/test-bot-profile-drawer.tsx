@@ -1,0 +1,104 @@
+/**
+ * A bot's profile, from 1024px (ADR 0215): the press on its chat's title opens it as a drawer over
+ * the chat, which stays behind it, rather than leaving the conversation for a screen. Below 1024px
+ * the same press is the address, and the profile is the screen.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { MemoryRouter } from "react-router"
+
+import { AppRoutes } from "@/App"
+import { db, type Profile } from "@/lib/db"
+import {
+  Path,
+  botProfile,
+  click,
+  find,
+  json,
+  laptop,
+  mount,
+  path,
+  seedSettings,
+  text,
+  until,
+} from "./component-kit.tsx"
+
+/** A host that names one Main for the bot, and answers the rest of the reads with nothing. */
+const host = (session: string): typeof fetch =>
+  (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({ name: "gots", features: ["chats", "draft_text", "room_marks"] })
+    if (url.pathname.endsWith("/plugins/gots/chats"))
+      return json({
+        object: "gots.chats",
+        chats: {
+          [`main-${session}`]: {
+            at: 1_700_000_000_000,
+            value: {
+              title: "Bot Chat",
+              hermesSessionId: session,
+              createdAt: 1_700_000_000_000,
+              updatedAt: 1_700_000_000_000,
+              main: true,
+            },
+          },
+        },
+      })
+    return json({})
+  }) as typeof fetch
+
+async function device(bot: Profile) {
+  await seedSettings({ activeProfileId: bot.id })
+  await db.profiles.clear()
+  await db.profiles.put(bot)
+  await db.conversations.clear()
+  await db.messages.clear()
+}
+
+const doorway = (bot: Profile) => (
+  <MemoryRouter initialEntries={[`/b/${bot.id}`]}>
+    <Path />
+    <AppRoutes />
+  </MemoryRouter>
+)
+
+/** The title block the bar draws for Main: the bot's own name, as the press onto its profile. */
+const titlePress = () =>
+  find("[data-slot='header-title']")?.querySelector("button, a") ??
+  (find("[data-slot='header-title']") as HTMLElement | null)
+
+test(
+  "from 1024px the bot's name opens its profile as a drawer over the chat",
+  laptop(async () => {
+    const bot = botProfile("drawer", {
+      id: "bot-drawer",
+      botId: "crumb",
+      name: "Alpha",
+      hermesProfile: "alpha",
+      createdAt: 1,
+    })
+    await device(bot)
+    const calls: string[] = []
+    const base = host("session-drawer")
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(String(input instanceof Request ? input.url : input))
+      return base(input, init)
+    }) as typeof fetch
+    await mount(doorway(bot), async () => {
+      await until(async () => path() === "/c/main-session-drawer", `the bot's Main ${calls.join(" ")}`)
+      await until(async () => Boolean(titlePress()), "the bar's title")
+      assert.equal(
+        find("[data-bot-profile]"),
+        null,
+        "nothing of the profile stands over the chat before it is asked",
+      )
+
+      await click(titlePress())
+      await until(async () => Boolean(find("[data-bot-profile]")), "the profile's drawer")
+      assert.equal(path(), "/c/main-session-drawer", "the chat is still the screen behind it")
+      assert.match(text(), /Alpha/, "the drawer names the bot")
+      assert.ok(find("[data-bot-profile]")?.closest("[role='dialog']"), "and it is a drawer")
+    })
+  }),
+)

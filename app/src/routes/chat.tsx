@@ -38,10 +38,13 @@ import type { ThreadLine } from "@/lib/bar-line"
 import { presenceLine } from "@/lib/presence"
 import { useChatStore } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
+import { useLarge } from "@/lib/media"
 import { useOnline } from "@/lib/online"
 import { repoLine } from "@/lib/repo-line"
 import { Refusal } from "@/components/banner"
 import { Bot } from "@/components/bot"
+import { BotProfile } from "@/components/bot-profile"
+import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { useBreakReminderEligibility } from "@/components/break-reminder-context"
 import { ApprovalCard } from "@/components/chat/approval-card"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -622,6 +625,10 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   }, [ready, slot, id])
   const [usageOpen, setUsageOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // From 1024px a bot's profile opens as a drawer over its own chat, which stays behind it: the
+  // screen is the bot's, and leaving it to read its profile was a step out and back (ADR 0215).
+  const [profileOpen, setProfileOpen] = useState(false)
+  const large = useLarge()
   const { summaries, usage, providerUsage, limit } = useChatSurface(chat, bot, () =>
     setUsageOpen(true),
   )
@@ -675,6 +682,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     usage,
     onOpenUsage: () => setUsageOpen(true),
     onEdit: () => setSettingsOpen(true),
+    openProfile: large && botChat ? () => setProfileOpen(true) : undefined,
     menu,
     away,
     online,
@@ -722,6 +730,20 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
               onOpenChange={setSettingsOpen}
               code={session ? { repos: sessionRepos.map((repo) => repo.name) } : undefined}
             />
+          )}
+          {botChat && bot && (
+            <Popup open={profileOpen} onOpenChange={setProfileOpen}>
+              <PopupContent size="md" className="flex h-full flex-col p-0">
+                <PopupHeader>
+                  <PopupTitle className="sr-only">{botTitle || "Profile"}</PopupTitle>
+                </PopupHeader>
+                <BotProfile
+                  profile={bot}
+                  tab="threads"
+                  onClose={() => setProfileOpen(false)}
+                />
+              </PopupContent>
+            </Popup>
           )}
           {!main && (
             <UsageSheet
