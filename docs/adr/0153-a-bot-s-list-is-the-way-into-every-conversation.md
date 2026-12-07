@@ -1,5 +1,10 @@
 # A bot's list is the way into every conversation
 
+**Superseded in part by [ADR 0215](0215-a-rooms-bar-trails-the-menu-a-chats-does.md)** (2026-12-07):
+a room's bar trails the `…` a chat's does — its pin, its archive and its disband — and its Edit sheet
+keeps only its name. What this record says about a bot's address being its list, its order, its panes,
+its rooms and the one press on the title stands.
+
 **Superseded in part by [ADR 0196](0196-a-conversations-bar-is-one-head-and-one-line.md)** (2026-12-03):
 a chat's bar trails a `…` again — Pin (or Unpin), Archive (or Unarchive) | Delete — and the Edit sheet
 keeps only the chat's name and its mute. What this record says about a bot's address being its list,

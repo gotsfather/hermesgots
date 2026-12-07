@@ -82,13 +82,32 @@ export function roomAnswerer(
 export const FACES = 4
 
 /**
+ * What a room is called when its Host names it nothing of its own: the app makes every room under one
+ * name, since the bots it seats are drawn under the name rather than as it (ADR 0215).
+ */
+export const ROOM_NAME = "Chat room"
+
+/**
+ * A room's name as every surface says it (ADR 0122, ADR 0215): the name the Host's record holds, the
+ * read beside it where the row has yet to land one, and `Chat room` where neither says anything.
+ *
+ * The row comes first because a rename the user just made is on it before the room's next read names
+ * it (ADR 0123). Nothing is derived from the roster: the bots a room seats are drawn under its name,
+ * on the bar's own line, so a bar never says the same thing twice.
+ */
+export function roomName(chat: Pick<Conversation, "title"> | undefined, hostName?: string): string {
+  return chat?.title?.trim() || hostName?.trim() || ROOM_NAME
+}
+
+/**
  * The pictures a room's row draws: one per member whose bot this device holds, up to four, and how
  * many members the row could not show.
  *
- * A row is one line tall, so the cluster is bounded rather than scrolled: four faces at a 20px size
- * with an 8px overlap, and a `+N` for the rest (ADR 0126). A member whose bot this device does not
- * hold has no picture to draw — it is still counted, so a room of two shows nothing extra for a
- * member that happens to be unlinked here.
+ * The cluster fills the square a chat's disc takes — four cells of 20px — so a row's words start
+ * where every other row's do; three pictures and the count where members are left over, four where
+ * they are not (ADR 0126, ADR 0216). A member whose bot this device does not hold has no picture to
+ * draw — it is still counted, so a room of two shows nothing extra for a member that happens to be
+ * unlinked here.
  */
 export function roomFaces(
   room: Room,
@@ -179,7 +198,7 @@ export function roomRowOf(
   const members = chat.room ? roomMembersLine(chat.room) : undefined
   return {
     id: chat.id,
-    title: chat.title,
+    title: roomName(chat),
     line: said ?? members ?? NO_ROOM_MESSAGES,
     at: chat.updatedAt,
     pinned: Boolean(chat.pinned),

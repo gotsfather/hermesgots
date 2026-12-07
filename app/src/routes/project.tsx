@@ -20,6 +20,7 @@ import { ChatHeader } from "@/components/chat/chat-header"
 import { ChatTitlePress } from "@/components/chat/chat-settings"
 import { PR_GROUPS } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { HeadMark } from "@/components/head-mark"
 import { ItemGroup, SectionHeading } from "@/components/item-list"
 import { PrRow } from "@/components/pr-row"
 import { LibraryTab } from "@/components/library"
@@ -295,13 +296,9 @@ function ProjectView({
         line={subtitle ? { words: subtitle } : undefined}
         head={
           beside ? undefined : (
-            <span
-              data-head="project"
-              aria-hidden
-              className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
-            >
+            <HeadMark name="project">
               <FolderKanbanIcon className="size-5" />
-            </span>
+            </HeadMark>
           )
         }
         leading={beside ? null : <BackButton label="Back to Projects" onClick={onLeave} />}

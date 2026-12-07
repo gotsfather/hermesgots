@@ -1,23 +1,13 @@
 import { useState } from "react"
-import { ArchiveIcon, BellOffIcon, GitForkIcon, PinIcon } from "lucide-react"
+import { BellOffIcon, GitForkIcon } from "lucide-react"
 
-import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
-import {
-  DestructiveButton,
-  Group,
-  SwitchRow,
-  fieldInnerClass,
-  fieldLabelClass,
-} from "@/components/settings-chrome"
-import { Button } from "@/components/ui/button"
+import { Group, SwitchRow, fieldInnerClass, fieldLabelClass } from "@/components/settings-chrome"
 import { InputGroup, InputGroupInput } from "@/components/ui/input-group"
-import { mayArchive, pinSwitchOf } from "@/lib/chat-list"
-import { setPinned, useArchivePress, usePinsInApp } from "@/lib/chat-marks"
 import { updateConversation, type Conversation, type Profile } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
 import { setThreadMuted } from "@/lib/push"
-import { disbandRoomNow, renameRoomTo } from "@/lib/room-writes"
+import { renameRoomTo } from "@/lib/room-writes"
 import { randomId } from "@/lib/utils"
 
 /**
@@ -40,47 +30,6 @@ export function ChatTitlePress({ title, open }: { title: string; open: boolean }
 }
 
 /**
- * The sheet's pin row, drawn for a room — the one conversation whose bar trails no `…` —
- * and the only surface that reads the app's pins: `usePinsInApp` mounts a second `useRoomNeeds` —
- * every room's row, and a read of its Host's log for each of them — so it is read here, where a sheet
- * that is shut unmounts it. What it answers decides whether a switch is drawn at all and whether it
- * may be turned: both rules are `pinSwitchOf`'s, this row and its line included.
- *
- * The cap is also held by the writer (`setPinned` counts the app's book before it writes), which
- * answers whether the mark was made. A refused write is what the switch cannot see — the book is read
- * a moment before the press, and a second device can spend the last slot in between — so the row says
- * so under its own title, in the sheet's voice, and the count it was read against decides the next
- * press.
- */
-function PinRow({ chat }: { chat: Conversation }) {
-  const pins = usePinsInApp()
-  const pin = pinSwitchOf(chat, pins)
-  const [refused, setRefused] = useState(false)
-  if (!pin.offered) return null
-  return (
-    <SwitchRow
-      id="chat-pin"
-      data-chat-pin
-      icon={PinIcon}
-      title="Pin"
-      subtitle={pin.subtitle}
-      extra={
-        refused ? (
-          <span role="alert" data-chat-pin-refused className="text-sm text-destructive">
-            Not pinned — the app already holds five.
-          </span>
-        ) : undefined
-      }
-      checked={pin.checked}
-      disabled={pin.disabled}
-      onCheckedChange={(checked) => {
-        void setPinned(chat.id, checked).then((written) => setRefused(!written))
-      }}
-    />
-  )
-}
-
-/**
  * A conversation's own settings, from the press its bar's title answers.
  *
  * What a bar trails is its own `…`, drawn from `BarMenu` (ADR 0196, G7): a chat's Pin, Archive and
@@ -89,13 +38,13 @@ function PinRow({ chat }: { chat: Conversation }) {
  * is shown, and the mute as a switch of the app's own card.
  *
  * What is being edited is read off the record it is handed rather than off scalar props beside it. A
- * **room** is its Host's: its name and its disband are the Host's own writes, offered only
- * where the Host advertises `rooms_write`, and each carries an id minted once per opening of its
- * question, so a retry after a dropped answer is the same rename and the same stop (ADR 0123). Its pin
- * and its archive are still the reader's own marks, drawn on any Host — a room draws no `…`, so its
- * sheet keeps them. A bot's **Main** opens no sheet at all: its title is the Host's, its place is
- * permanent, and nothing on any surface renames, pins, archives, mutes or deletes it (ADR 0182) — the
- * bot's own Mute notifications, on its settings page, is the one mute its conversation keeps.
+ * **room** is its Host's: its name is the Host's own write, offered only where the Host advertises
+ * `rooms_write`, and it carries an id minted once per opening of the question, so a retry after a
+ * dropped answer is the same rename (ADR 0123). Its pin, its archive and its disband are its bar's
+ * `…`, where every conversation's marks stand (ADR 0196, G7). A bot's **Main** opens no sheet at all:
+ * its title is the Host's, its place is permanent, and nothing on any surface renames, pins, archives,
+ * mutes or deletes it (ADR 0182) — the bot's own Mute notifications, on its settings page, is the one
+ * mute its conversation keeps.
  * A project session is edited here too, on `code`: the repositories it works
  * in — its pin, its resolve, its discard and its delete are its bar's `…` (ADR 0196, G7), and it is
  * never archived, since discarding is its way of being put away. The bot's own mute and delete stay
@@ -106,7 +55,6 @@ export function ChatSettings({
   answerer,
   open,
   onOpenChange,
-  onArchived,
   code,
 }: {
   chat: Conversation
@@ -124,47 +72,28 @@ export function ChatSettings({
   answerer?: Profile
   open: boolean
   onOpenChange: (open: boolean) => void
-  /**
-   * Where to go once a room is archived. An archive is a way out of the conversation, so once
-   * the write has answered the screen takes the step back onto the bot's list — the move the bar's
-   * back control answers with (ADR 0154) — and the sheet goes with the screen. An unarchive names
-   * none: a row coming back is a reason to stay, so the sheet stands. A chat's archive names its own,
-   * in the menu that offers it.
-   */
-  onArchived?: () => void
 }) {
   const room = Boolean(chat.room)
   // A bot's Main is the host's record with the host's title: it may not be renamed, pinned, archived or
   // deleted from any surface (ADR 0182), and its screen opens no sheet (its title is the press onto the
   // bot's settings), so none of those — nor the mute — is drawn for it here.
   const main = Boolean(chat.main)
-  // A room's bar trails no `…`, so this sheet keeps its pin and its archive.
-  const keepsOwnMarks = room
   // A room's writes are its Host's, and a control that can only come back refused is worse than none.
   const canWrite = usePluginFeatureOn(answerer, "rooms_write")
   const roomHost = room && canWrite && answerer ? answerer : undefined
-  const [disbanding, setDisbanding] = useState(false)
-  // A sheet opened again asks its own question: the latch held the exit window, not the record.
-  const archive = useArchivePress(onArchived, open)
-  // One id per opening of each question: a name saved again after a dropped answer is the same
-  // rename, and a Disband the same stop, which is the whole of what makes a retry safe (ADR 0123).
-  // A question is opened by the sheet it is asked in, so both are let go when that closes and the
-  // next opening asks its own.
+  // One id per opening of the name's question: a name saved again after a dropped answer is the same
+  // rename, which is the whole of what makes a retry safe (ADR 0123). It is let go when the sheet
+  // closes, so the next opening asks its own.
   const [renameId, setRenameId] = useState("")
-  const [cancelId, setCancelId] = useState("")
   const setSheetOpen = (next: boolean) => {
     if (!next) {
       setRenameId("")
-      setCancelId("")
       // An edit abandoned here is not a field that stands refused for good.
       setTyped(undefined)
       setRefusal(undefined)
     }
     onOpenChange(next)
   }
-  // Archive is offered by the pill every layout has, and the way back with it: a row an archive that
-  // arrived by merge set aside is in no pill but Archived, and a row nothing could bring back is a
-  // trap.
   // The field holds what is being typed, and the record what was last written: an edit abandoned or
   // refused leaves the name as it was, and the Host's words stand under the field that asked for it.
   const [typed, setTyped] = useState<string>()
@@ -195,123 +124,81 @@ export function ChatSettings({
   }
 
   return (
-    <>
-      <Popup open={open} onOpenChange={setSheetOpen}>
-        {/* The field is the sheet's first control, and a phone opens its keyboard for whichever
+    <Popup open={open} onOpenChange={setSheetOpen}>
+      {/* The field is the sheet's first control, and a phone opens its keyboard for whichever
             control takes the focus — over a sheet the reader only just opened. */}
-        <PopupContent initialFocus={false}>
-          <PopupHeader className="pb-2">
-            <PopupTitle>{room ? "Edit room" : code ? "Edit session" : "Edit chat"}</PopupTitle>
-          </PopupHeader>
-          <div className="flex flex-col gap-6 px-4 pb-4 sm:px-6">
-            {/* A room's name is its Host's, so the field waits for a Host that can write one; a chat's
+      <PopupContent initialFocus={false}>
+        <PopupHeader className="pb-2">
+          <PopupTitle>{room ? "Edit room" : code ? "Edit session" : "Edit chat"}</PopupTitle>
+        </PopupHeader>
+        <div className="flex flex-col gap-6 px-4 pb-4 sm:px-6">
+          {/* A room's name is its Host's, so the field waits for a Host that can write one; a chat's
                 and a run's are this device's own row. Main's is Hermes's, and is drawn as the app's own
                 word wherever a row or a bar names it. */}
-            {(!room || roomHost) && !main && (
-              <div className="flex flex-col gap-2">
-                <label htmlFor="chat-name" className={fieldLabelClass}>
-                  Name
-                </label>
-                <InputGroup className="h-12 rounded-full bg-muted">
-                  <InputGroupInput
-                    id="chat-name"
-                    data-chat-name
-                    className={fieldInnerClass}
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={name}
-                    onChange={(event) => {
-                      setTyped(event.target.value)
-                      // The words were about the name that was refused: another one is a new ask.
-                      setRefusal(undefined)
-                    }}
-                    onBlur={() => void saveName()}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") event.currentTarget.blur()
-                    }}
-                  />
-                </InputGroup>
-                {refusal && (
-                  <p role="alert" className="px-1 text-sm text-destructive">
-                    {refusal}
-                  </p>
-                )}
-              </div>
-            )}
-            {code && code.repos.length > 0 && (
-              <section data-session-repos className="flex flex-col gap-2">
-                <h3 className="px-1 text-sm font-medium">
-                  {code.repos.length === 1 ? "Repository" : "Repositories"}
-                </h3>
-                <Group>
-                  {code.repos.map((name) => (
-                    <div key={name} className="flex min-h-14 items-center gap-4 bg-muted px-5 py-3">
-                      <GitForkIcon className="size-5 shrink-0" />
-                      <span className="min-w-0 flex-1 truncate text-base">{name}</span>
-                    </div>
-                  ))}
-                </Group>
-              </section>
-            )}
-            <Group>
-              {/* A room has no mute: it runs no model call of its own, so nothing pushes for it. */}
-              {!room && (
-                <SwitchRow
-                  id="chat-muted"
-                  icon={BellOffIcon}
-                  title="Mute notifications"
-                  subtitle="Every push from this chat"
-                  checked={Boolean(chat.muted)}
-                  onCheckedChange={(checked) => void setThreadMuted(chat.id, checked)}
-                />
-              )}
-              {/* The pin row is a component of its own, so the reads behind its cap are mounted with
-                  the sheet and shut with it: a conversation screen would otherwise read every room's
-                  row and its Host's log for a count nobody asked for. A chat and a session draw none
-                  — their pin is the bar's `…`, and a bar could not afford that read (ADR 0196). */}
-              {open && !code && keepsOwnMarks && <PinRow chat={chat} />}
-            </Group>
+          {(!room || roomHost) && !main && (
             <div className="flex flex-col gap-2">
-              {!code && keepsOwnMarks && mayArchive(chat) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  data-chat-archive
-                  className="h-11 rounded-full"
-                  onClick={() => archive(chat)}
-                >
-                  <ArchiveIcon data-icon="inline-start" />
-                  {chat.archived ? "Unarchive" : "Archive"}
-                </Button>
-              )}
-              {/* A room is disbanded, never deleted: its row going is the Host's own deletion. */}
-              {room && roomHost && (
-                <DestructiveButton
-                  onClick={() => {
-                    setCancelId(randomId())
-                    setDisbanding(true)
+              <label htmlFor="chat-name" className={fieldLabelClass}>
+                Name
+              </label>
+              <InputGroup className="h-12 rounded-full bg-muted">
+                <InputGroupInput
+                  id="chat-name"
+                  data-chat-name
+                  className={fieldInnerClass}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={name}
+                  onChange={(event) => {
+                    setTyped(event.target.value)
+                    // The words were about the name that was refused: another one is a new ask.
+                    setRefusal(undefined)
                   }}
-                >
-                  Disband room
-                </DestructiveButton>
+                  onBlur={() => void saveName()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur()
+                  }}
+                />
+              </InputGroup>
+              {refusal && (
+                <p role="alert" className="px-1 text-sm text-destructive">
+                  {refusal}
+                </p>
               )}
             </div>
-          </div>
-        </PopupContent>
-      </Popup>
-
-      {room && roomHost && (
-        <ConfirmDestructive
-          open={disbanding}
-          onOpenChange={setDisbanding}
-          title="Disband this room?"
-          description="Its work stops, and the room is gone for every device. This can't be undone."
-          confirmLabel="Disband"
-          onConfirm={() => disbandRoomNow(roomHost, chat.id, cancelId)}
-        />
-      )}
-    </>
+          )}
+          {code && code.repos.length > 0 && (
+            <section data-session-repos className="flex flex-col gap-2">
+              <h3 className="px-1 text-sm font-medium">
+                {code.repos.length === 1 ? "Repository" : "Repositories"}
+              </h3>
+              <Group>
+                {code.repos.map((name) => (
+                  <div key={name} className="flex min-h-14 items-center gap-4 bg-muted px-5 py-3">
+                    <GitForkIcon className="size-5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate text-base">{name}</span>
+                  </div>
+                ))}
+              </Group>
+            </section>
+          )}
+          {/* A room has no mute — it runs no model call of its own, so nothing pushes for it —
+                and no group of its own: its marks are its bar's `…`. */}
+          {!room && (
+            <Group>
+              <SwitchRow
+                id="chat-muted"
+                icon={BellOffIcon}
+                title="Mute notifications"
+                subtitle="Every push from this chat"
+                checked={Boolean(chat.muted)}
+                onCheckedChange={(checked) => void setThreadMuted(chat.id, checked)}
+              />
+            </Group>
+          )}
+        </div>
+      </PopupContent>
+    </Popup>
   )
 }
