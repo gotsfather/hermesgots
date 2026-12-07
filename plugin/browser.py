@@ -1,0 +1,580 @@
+"""The bot's own browser: one headless Chromium per bot, and the pump that feeds the screen.
+
+The browser is the agent's browser — Hermes drives it over CDP (the plugin's ``gots`` provider
+hands it the same ``cdp_url`` every time), so what the phone draws is the page the agent is on, and
+a tap from the phone lands in the same page it is reading.
+
+One browser per profile home, profiled under ``<HERMES_HOME>/plugin-data/gots/browser-profile``, so
+a login survives between turns the way a person's browser does. Nothing is launched until something
+asks for it, and a browser nothing has driven or looked at for ``IDLE_STOP_S`` is stopped.
+
+The pump is one thread per browser holding one CDP connection: it keeps the newest JPEG from
+``Page.startScreencast``, the page's address, and the queue of input the phone sent. Every send from
+another thread goes through that queue, so one thread owns the socket and a timeout on ``recv`` is
+what lets it drain.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import os
+import secrets
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+# The page is a phone's, always: the agent browses what the user will see, and a 1280px desktop
+# scaled onto a phone could not be read, let alone tapped.
+WIDTH, HEIGHT = 390, 844
+FRAME_QUALITY = 50
+IDLE_STOP_S = 30 * 60
+LAUNCH_TIMEOUT_S = 30.0
+ACT_TIMEOUT_S = 10.0
+
+# Why each: no first-run tab or default-browser bar, no field-trial or update pings, no component
+# downloads, nothing installed behind the agent's back, and no keyring prompt on an unattended host.
+_FLAGS: Tuple[str, ...] = (
+    "--headless=new",
+    "--remote-debugging-port=0",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-default-apps",
+    "--disable-sync",
+    "--disable-features=Translate",
+    "--disable-dev-shm-usage",
+)
+
+BOT, HUMAN = "bot", "human"
+
+
+class BrowserError(RuntimeError):
+    """Something a person can act on: no Chromium, a launch that never answered, a dead browser."""
+
+
+def chromium_executable() -> Optional[str]:
+    """The Chromium to drive: Hermes's own pick when this host has Hermes importable, else the
+    binaries a host is likely to carry, so a test outside Hermes can still find one."""
+    try:
+        from hermes_cli.browser_runtime import chromium_executable as hermes_pick
+
+        found = hermes_pick()
+        if found and os.path.isfile(found):
+            return found
+    except Exception:  # health: no Hermes here is a host we can still serve
+        logger.debug("gots: no Hermes browser runtime to ask for a Chromium", exc_info=True)
+    pinned = Path("/etc/hermes/chromium-executable-path")
+    try:
+        if pinned.is_file():
+            found = pinned.read_text(encoding="utf-8").strip()
+            if found and os.path.isfile(found):
+                return found
+    except OSError:
+        pass
+    for name in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome"):
+        found = shutil.which(name)
+        if found:
+            return found
+    roots = [
+        os.environ.get("PLAYWRIGHT_BROWSERS_PATH", ""),
+        str(Path.home() / "pw-browsers"),
+        str(Path.home() / ".cache" / "ms-playwright"),
+    ]
+    for root in roots:
+        if not root or not os.path.isdir(root):
+            continue
+        for found in sorted(Path(root).glob("chromium*/**/chrome"), reverse=True):
+            if found.is_file():
+                return str(found)
+    return None
+
+
+def _devtools_endpoint(profile: Path, proc: subprocess.Popen) -> Tuple[int, str]:
+    """The port and path Chromium wrote once it was listening; Chromium picks the port itself, so a
+    fixed port can never race another browser on the host."""
+    port_file = profile / "DevToolsActivePort"
+    deadline = time.monotonic() + LAUNCH_TIMEOUT_S
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise BrowserError(f"The browser stopped as it started (exit {proc.returncode}).")
+        try:
+            lines = port_file.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        if len(lines) >= 2 and lines[0].isdigit():
+            return int(lines[0]), lines[1].strip()
+        time.sleep(0.1)
+    raise BrowserError(f"The browser never answered in {int(LAUNCH_TIMEOUT_S)} seconds.")
+
+
+def _launch(profile: Path) -> Tuple[subprocess.Popen, str]:
+    """Start a Chromium on ``profile`` and answer it with its CDP address.
+
+    A host whose kernel refuses Chromium's own sandbox (a container, Ubuntu 23.10+) dies at launch
+    with ``No usable sandbox``: the launch is tried once more with the bypass Hermes uses there, and
+    only for that reason — a browser that would sandbox its pages keeps doing so.
+    """
+    executable = chromium_executable()
+    if not executable:
+        raise BrowserError(
+            "No Chromium on this host. Run `hermes tools` and install the browser, or set "
+            "browser.executable_path."
+        )
+    profile.mkdir(parents=True, exist_ok=True)
+    log = profile / "chromium.log"
+    for bypass in ((), ("--no-sandbox", "--disable-dev-shm-usage")):
+        (profile / "DevToolsActivePort").unlink(missing_ok=True)
+        proc = _spawn(executable, profile, bypass, log)
+        try:
+            port, path = _devtools_endpoint(profile, proc)
+            return proc, f"ws://127.0.0.1:{port}{path}"
+        except BrowserError:
+            _terminate(proc)
+            if bypass or "sandbox" not in _tail(log).lower():
+                raise
+    raise BrowserError("The browser would not start.")
+
+
+def _spawn(executable: str, profile: Path, extra: Tuple[str, ...], log: Path) -> subprocess.Popen:
+    with open(log, "ab") as handle:
+        return subprocess.Popen(  # noqa: S603 -- the host's own browser binary, resolved above
+            [
+                executable,
+                *_FLAGS,
+                *extra,
+                f"--user-data-dir={profile}",
+                f"--window-size={WIDTH},{HEIGHT}",
+                "about:blank",
+            ],
+            stdout=handle,
+            stderr=handle,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+
+
+def _tail(log: Path, chars: int = 2000) -> str:
+    try:
+        with open(log, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, handle.tell() - chars))
+            return handle.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def _terminate(proc: subprocess.Popen) -> None:
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+class Browser:
+    """One Chromium, one CDP connection, one pump thread, one newest frame."""
+
+    def __init__(self, home: Path, *, launch: Callable[[Path], Tuple[subprocess.Popen, str]] = _launch):
+        self.home = Path(home)
+        self.profile = self.home / "plugin-data" / "gots" / "browser-profile"
+        self._launch = launch
+        self._proc: Optional[subprocess.Popen] = None
+        self._ws: Any = None
+        self._cdp_url = ""
+        self._thread: Optional[threading.Thread] = None
+        self._stop = threading.Event()
+        self._lock = threading.RLock()
+        self._queue: List[Dict[str, Any]] = []
+        self._pending: Dict[int, str] = {}
+        self._next_id = 0
+        self._frame: Optional[bytes] = None
+        self._frame_at = 0.0
+        self._viewport: Tuple[int, int] = (WIDTH, HEIGHT)
+        self._url = ""
+        self._title = ""
+        self._targets: List[str] = []
+        self._session_id: Optional[str] = None
+        self._control = BOT
+        self._control_at = 0.0
+        self._used = 0.0
+        self._token = secrets.token_urlsafe(24)
+
+    # ── lifecycle ───────────────────────────────────────────────────────────────────────────────
+
+    def start(self) -> None:
+        with self._lock:
+            if self._live():
+                self._used = time.time()
+                return
+            self._stop.clear()
+            proc, cdp_url = self._launch(self.profile)
+            self._proc, self._cdp_url = proc, cdp_url
+            self._ws = self._connect(cdp_url)
+            self._token = secrets.token_urlsafe(24)
+            self._used = time.time()
+            self._thread = threading.Thread(target=self._pump, name="gots-browser", daemon=True)
+            self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        thread, ws, proc = self._thread, self._ws, self._proc
+        self._thread, self._ws, self._proc = None, None, None
+        try:
+            if ws is not None:
+                ws.close()
+        except Exception:  # health: a socket already gone is the state we wanted
+            pass
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=3)
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+    def _live(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None and self._ws is not None
+
+    def cdp_url(self) -> str:
+        """Where Hermes attaches. Raises rather than hand out an address nothing answers."""
+        with self._lock:
+            if not self._live():
+                raise BrowserError("The browser is not running.")
+            return self._cdp_url
+
+    def alive(self) -> bool:
+        with self._lock:
+            return self._live()
+
+    def touch(self) -> None:
+        self._used = time.time()
+
+    def idle_for(self) -> float:
+        return time.time() - self._used
+
+    # ── what the screen reads ───────────────────────────────────────────────────────────────────
+
+    def state(self) -> Dict[str, Any]:
+        with self._lock:
+            live = self._live()
+            return {
+                "alive": live,
+                "url": self._url,
+                "title": self._title,
+                "viewport": {"w": self._viewport[0], "h": self._viewport[1]},
+                "control": self._control,
+                "frame": self._frame_at,
+                "token": self._token if live else "",
+            }
+
+    def frame(self) -> Optional[bytes]:
+        with self._lock:
+            return self._frame
+
+    def control(self, holder: str) -> Dict[str, Any]:
+        """Who is driving: ``human`` refuses the bot's browser tools until it is given back."""
+        if holder not in (BOT, HUMAN):
+            raise BrowserError(f"A control is {BOT} or {HUMAN}; {holder!r} is neither.")
+        with self._lock:
+            if holder != self._control:
+                self._control, self._control_at = holder, time.time()
+            self._used = time.time()
+            return {"control": self._control, "since": self._control_at}
+
+    def human_holds(self) -> bool:
+        with self._lock:
+            return self._control == HUMAN
+
+    # ── what the screen sends ──────────────────────────────────────────────────────────────────
+
+    def act(self, action: Any) -> None:
+        """Apply one action, and answer once the browser has it (not once the page has redrawn)."""
+        if not isinstance(action, dict) or action.get("type") not in _ACTIONS:
+            raise BrowserError("An action names a type: click, scroll, text, key, go, back or reload.")
+        done = threading.Event()
+        with self._lock:
+            if not self._live():
+                raise BrowserError("The browser is not running.")
+            self._queue.append({**action, "done": done})
+            self._used = time.time()
+        if not done.wait(ACT_TIMEOUT_S):
+            raise BrowserError("The browser did not take that in time.")
+
+    # ── CDP ────────────────────────────────────────────────────────────────────────────────────
+
+    def _connect(self, cdp_url: str) -> Any:
+        from websockets.sync.client import connect
+
+        try:
+            # Loopback must never be dialled through a proxy the host set for the internet.
+            return connect(cdp_url, open_timeout=10, max_size=None, proxy=None)
+        except TypeError:  # a websockets older than the proxy argument
+            return connect(cdp_url, open_timeout=10, max_size=None)
+
+    def _send(self, method: str, params: Optional[Dict[str, Any]] = None, purpose: str = "",
+              session: Optional[str] = None) -> int:
+        with self._lock:
+            self._next_id += 1
+            message: Dict[str, Any] = {"id": self._next_id, "method": method, "params": params or {}}
+            if purpose:
+                self._pending[self._next_id] = purpose
+            if session:
+                message["sessionId"] = session
+            ws = self._ws
+            if ws is None:
+                raise BrowserError("The browser is not running.")
+            ws.send(json.dumps(message))
+            return self._next_id
+
+    def _pump(self) -> None:
+        try:
+            self._send("Target.setDiscoverTargets", {"discover": True})
+        except BrowserError:  # stopped between the launch and the first word
+            return
+        while not self._stop.is_set():
+            raw: Optional[str] = None
+            try:
+                raw = self._ws.recv(timeout=0.25) if self._ws is not None else None
+            except TimeoutError:
+                raw = None
+            except Exception as exc:  # health: a closed socket ends the pump, quietly
+                if not self._stop.is_set():
+                    logger.info("gots: the browser connection closed (%s)", exc)
+                break
+            if raw:
+                try:
+                    self._handle(json.loads(raw))
+                except (ValueError, TypeError):
+                    logger.debug("gots: a CDP message this pump could not read", exc_info=True)
+            self._drain()
+            self._address()
+
+    def _handle(self, message: Dict[str, Any]) -> None:
+        purpose = self._pending.pop(message.get("id"), "") if "id" in message else ""
+        method = message.get("method")
+        params = message.get("params") or {}
+        if purpose == "attach":
+            result = message.get("result") or {}
+            self._session_id = result.get("sessionId")
+            if self._session_id:
+                self._send("Page.enable", {}, session=self._session_id)
+                self._send(
+                    "Page.startScreencast",
+                    {
+                        "format": "jpeg",
+                        "quality": FRAME_QUALITY,
+                        "maxWidth": WIDTH,
+                        "maxHeight": HEIGHT,
+                        "everyNthFrame": 1,
+                    },
+                    session=self._session_id,
+                )
+                self._address(session=self._session_id)
+            return
+        if purpose == "address":
+            value = ((message.get("result") or {}).get("result") or {}).get("value")
+            if isinstance(value, str) and "\n" in value:
+                title, _, url = value.partition("\n")
+                with self._lock:
+                    self._title, self._url = title, url
+            return
+        if method == "Target.targetCreated":
+            info = params.get("targetInfo") or {}
+            if info.get("type") == "page" and info.get("targetId"):
+                with self._lock:
+                    self._targets.append(info["targetId"])
+                self._attach()
+            return
+        if method == "Target.targetDestroyed":
+            gone = params.get("targetId")
+            with self._lock:
+                self._targets = [each for each in self._targets if each != gone]
+                if self._session_id and gone is not None:
+                    # The page the phone was drawing is gone: follow the newest one left.
+                    self._session_id = None
+            self._attach()
+            return
+        if method == "Page.screencastFrame":
+            data = params.get("data") or ""
+            metadata = params.get("metadata") or {}
+            try:
+                jpeg = base64.b64decode(data)
+            except (ValueError, TypeError):
+                return
+            with self._lock:
+                self._frame, self._frame_at = jpeg, time.time()
+                self._viewport = (
+                    int(metadata.get("deviceWidth") or WIDTH),
+                    int(metadata.get("deviceHeight") or HEIGHT),
+                )
+            ack = params.get("sessionId")
+            if ack and self._session_id:
+                self._send("Page.screencastFrameAck", {"sessionId": ack}, session=self._session_id)
+            return
+
+    def _attach(self) -> None:
+        with self._lock:
+            if self._session_id is not None or not self._targets:
+                return
+            target = self._targets[-1]
+            self._session_id = "attaching"
+        try:
+            self._send("Target.attachToTarget", {"targetId": target, "flatten": True}, purpose="attach")
+        except BrowserError:
+            pass
+
+    def _address(self, session: Optional[str] = None) -> None:
+        session = session or self._session_id
+        if not session or session == "attaching":
+            return
+        if time.time() - getattr(self, "_asked_at", 0.0) < 1.0:
+            return
+        self._asked_at = time.time()
+        self._send(
+            "Runtime.evaluate",
+            {"expression": "document.title + String.fromCharCode(10) + location.href", "returnByValue": True},
+            purpose="address",
+            session=session,
+        )
+
+    def _drain(self) -> None:
+        while True:
+            with self._lock:
+                if not self._queue:
+                    return
+                if self._session_id in (None, "attaching"):
+                    return  # nothing to send to yet: the action waits for the page, not the other way round
+                action = self._queue.pop(0)
+            try:
+                self._apply(action)
+            except Exception as exc:  # health: a dropped action never hangs the phone's request
+                logger.info("gots: the browser did not take an action (%s)", exc)
+            finally:
+                action["done"].set()
+
+    def _apply(self, action: Dict[str, Any]) -> None:
+        session = self._session_id
+        if not session or session == "attaching":
+            raise BrowserError("The browser has no page yet.")
+        kind = action["type"]
+        width, height = self._viewport
+        if kind == "click":
+            x, y = float(action["x"]) * width, float(action["y"]) * height
+            for event, held in (("mousePressed", 1), ("mouseReleased", 0)):
+                self._send(
+                    "Input.dispatchMouseEvent",
+                    {"type": event, "x": x, "y": y, "button": "left", "buttons": held,
+                     "clickCount": 1, "pointerType": "mouse"},
+                    session=session,
+                )
+            return
+        if kind == "scroll":
+            self._send(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseWheel", "x": width / 2, "y": height / 2, "deltaX": 0,
+                 "deltaY": float(action.get("dy") or 0)},
+                session=session,
+            )
+            return
+        if kind == "text":
+            self._send("Input.insertText", {"text": str(action.get("text") or "")}, session=session)
+            return
+        if kind == "key":
+            key = str(action.get("key") or "")
+            code = _KEYS.get(key)
+            if code is None:
+                raise BrowserError(f"No such key: {key!r}.")
+            for event in ("keyDown", "keyUp"):
+                self._send(
+                    "Input.dispatchKeyEvent",
+                    {"type": event, "key": key, "code": key, "windowsVirtualKeyCode": code,
+                     "nativeVirtualKeyCode": code},
+                    session=session,
+                )
+            return
+        if kind == "go":
+            url = str(action.get("url") or "")
+            if not _addressable(url):
+                raise BrowserError(f"That is not an address a browser opens: {url[:40]!r}.")
+            self._send("Page.navigate", {"url": url}, session=session)
+            return
+        if kind == "back":
+            self._send("Runtime.evaluate", {"expression": "history.back()"}, session=session)
+            return
+        if kind == "reload":
+            self._send("Page.reload", {}, session=session)
+            return
+        raise BrowserError(f"No such action: {kind!r}.")
+
+
+_ACTIONS = frozenset({"click", "scroll", "text", "key", "go", "back", "reload"})
+_KEYS = {"Enter": 13, "Backspace": 8, "Tab": 9, "Escape": 27}
+
+
+def _addressable(url: str) -> bool:
+    lowered = url.strip().lower()
+    return lowered.startswith(("http://", "https://", "about:", "data:"))
+
+
+# ── the bot's one browser ────────────────────────────────────────────────────────────────────────
+
+_browsers: Dict[str, Browser] = {}
+_guard = threading.Lock()
+_janitor: Optional[threading.Thread] = None
+
+
+def browser_for(home: Path) -> Browser:
+    """The bot's browser, made here if it isn't yet. Starting it is the caller's move."""
+    key = str(Path(home))
+    global _janitor
+    with _guard:
+        found = _browsers.get(key)
+        if found is None:
+            found = _browsers[key] = Browser(Path(home))
+        if _janitor is None:
+            _janitor = threading.Thread(target=_sweep, name="gots-browser-janitor", daemon=True)
+            _janitor.start()
+        return found
+
+
+def existing(home: Path) -> Optional[Browser]:
+    with _guard:
+        return _browsers.get(str(Path(home)))
+
+
+def stop_all() -> None:
+    with _guard:
+        browsers = list(_browsers.values())
+        _browsers.clear()
+    for each in browsers:
+        each.stop()
+
+
+def _sweep() -> None:
+    """Stop a browser nothing has driven or looked at; a human holding control is never stopped."""
+    while True:
+        time.sleep(60)
+        with _guard:
+            browsers = list(_browsers.items())
+        for key, each in browsers:
+            try:
+                if not each.alive():
+                    with _guard:
+                        _browsers.pop(key, None)
+                    continue
+                if not each.human_holds() and each.idle_for() > IDLE_STOP_S:
+                    each.stop()
+                    with _guard:
+                        _browsers.pop(key, None)
+            except Exception:  # health: the sweep keeps going over the other bots
+                logger.debug("gots: the browser sweep skipped one", exc_info=True)
