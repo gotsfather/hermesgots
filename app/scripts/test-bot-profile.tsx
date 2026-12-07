@@ -141,6 +141,32 @@ test("the Threads tab lists what the bot is saying, newest first, and a row open
   })
 })
 
+test("the Threads tab heads each day's group, and an archived thread is no row of it", async () => {
+  const today = Date.now() - 60_000
+  const yesterday = today - 86_400_000
+  await seedChats(
+    [
+      { id: "chat-today", title: "Said today", at: today, messages: ["hello"] },
+      { id: "chat-yesterday", title: "Said yesterday", at: yesterday, messages: ["hello"] },
+      { id: "chat-archived", title: "Put away", at: today, messages: ["hello"] },
+    ],
+    { bots: [botProfile("thread-groups", { id: "bot-1", seenAt: Date.now() })] },
+  )
+  await db.conversations.update("chat-archived", { archived: true })
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] section").length === 2,
+      "the two groups",
+    )
+    assert.deepEqual(
+      findAll("[data-profile-threads] section").map((one) => one.getAttribute("aria-label")),
+      ["Today", "Yesterday"],
+      "each head says when its rows moved",
+    )
+    assert.doesNotMatch(text(), /Put away/, "the archived thread is left out")
+  })
+})
+
 test("a bot with nothing said yet says what the tab is for, and starts a thread", async () => {
   await seedChats([], { bots: [botProfile("threads-empty", { id: "bot-1" })] })
   await mount(settings("/settings/bots/bot-1"), async () => {

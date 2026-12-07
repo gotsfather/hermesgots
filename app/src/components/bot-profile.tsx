@@ -49,7 +49,7 @@ import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HeaderMenu } from "@/components/header-menu"
-import { ItemRow } from "@/components/item-list"
+import { GroupHeading, ItemRow } from "@/components/item-list"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
 import { botSubPath } from "@/lib/bot-subs"
@@ -83,6 +83,7 @@ import { describeSchedule } from "@/lib/schedule"
 import { useSyncState } from "@/lib/sync"
 import { reasonText, useAllLiveRuns, useWaitingSessions } from "@/lib/waiting"
 import { useNow } from "@/lib/threads"
+import { threadGroups } from "@/lib/thread-groups"
 import { cn } from "@/lib/utils"
 
 /** One tab of the bar: the segment that opens it, what it is called, and the mark it wears. */
@@ -636,9 +637,11 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
 }
 
 /**
- * What the bot is saying: its chats and rooms, newest first, each row the list's own — the disc that
- * says what the row is, the face on its corner, the dot this device's read point puts there, and the
- * wait it is in the middle of.
+ * What the bot is saying: its chats and rooms, newest first, grouped under the head of when they
+ * moved — Today, Yesterday, This Week, This Month, then the month's or year's name — and each row the
+ * list's own: the disc that says what the row is, the face on its corner, the dot this device's read
+ * point puts there, and the wait it is in the middle of. A thread the reader archived is no row here;
+ * the bot's chat list is where the Archived pill brings it back.
  */
 function ThreadsTab({ profile }: { profile: Profile }) {
   const answer = useBotRows([profile.id], "all")
@@ -649,6 +652,7 @@ function ThreadsTab({ profile }: { profile: Profile }) {
   const labels = useBotLabels()
   if (!answer) return null
   const rows = chatList(answer.rows, "", "latest")
+  const groups = threadGroups(rows, now)
   const actions = botListActions(profile.id, navigate)
 
   if (!rows.length)
@@ -665,18 +669,25 @@ function ThreadsTab({ profile }: { profile: Profile }) {
     )
 
   return (
-    <ul data-profile-threads className="flex flex-col gap-0.5 px-2">
-      {rows.map((row) => (
-        <li key={row.id}>
-          <BotChatRow
-            row={row}
-            now={now}
-            readPoint={readPoint(row.id)}
-            live={row.session ? runs[row.session] : undefined}
-            link={actions.press(row, false)}
-          />
-        </li>
+    <div data-profile-threads className="flex flex-col gap-1">
+      {groups.map((group) => (
+        <section key={group.label} className="flex flex-col gap-1" aria-label={group.label}>
+          <GroupHeading label={group.label} count={group.items.length} />
+          <ul className="flex flex-col gap-0.5">
+            {group.items.map((row) => (
+              <li key={row.id}>
+                <BotChatRow
+                  row={row}
+                  now={now}
+                  readPoint={readPoint(row.id)}
+                  live={row.session ? runs[row.session] : undefined}
+                  link={actions.press(row, false)}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   )
 }
