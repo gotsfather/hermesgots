@@ -358,16 +358,17 @@ const RoomRowView = memo(function RoomRowView({
     // A room is several bots' words, so each reply says who speaks: its bot's picture in the row's
     // own left column — level with the name that opens the bubble, not with the bubble's foot, which
     // is where it used to sit — then the name and what was said inside the bubble. A chat, one bot
-    // throughout, needs neither.
+    // throughout, needs neither. The picture is a tenth over a chat's 24px, since several of them name
+    // several speakers in one thread.
     <div data-slot="message" className="flex min-w-0 gap-2">
       {(bot || spoken) && (
         <div data-slot="room-picture" className="flex shrink-0 items-start pt-2">
           {bot ? (
-            <Bot id={bot.botId} className="size-6" />
+            <Bot id={bot.botId} className="size-[1.65rem]" />
           ) : (
             <span
               aria-hidden
-              className="flex size-6 items-center justify-center rounded-full bg-muted text-[11px] font-medium"
+              className="flex size-[1.65rem] items-center justify-center rounded-full bg-muted text-[11px] font-medium"
             >
               {(spoken || "?").slice(0, 1).toUpperCase()}
             </span>
