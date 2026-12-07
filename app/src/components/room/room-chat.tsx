@@ -171,7 +171,7 @@ export function RoomChat({ id, slot }: { id: string; slot?: string }) {
         line={membersLine ? { words: membersLine } : undefined}
         // The bar wears the app's own room glyph, in the disc a project's bar wears its own, rather than
         // the cluster the room's row draws: a bar is one screen's, and the line under the title names the
-        // members anyway (ADR 0215).
+        // members anyway (ADR 0216).
         head={
           lead.besideList ? undefined : (
             <span

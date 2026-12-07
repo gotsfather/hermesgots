@@ -5,7 +5,7 @@ that happens to answer says the wrong thing: the row is a place several bots are
 already lists their names. A list of names is slow to scan; the row's first slot is where the eye lands.
 
 **So a room's row draws its members' own pictures**, in the order the Host seats them, each picture
-inside the box a chat's disc takes rather than spread past it (ADR 0215): two pictures a line, four
+inside the box a chat's disc takes rather than spread past it (ADR 0216): two pictures a line, four
 cells. Where a member is left over, the count takes the last cell, so a room of five draws three
 pictures and a `+2` chip in the row's muted tone. A rail draws one picture — the member the row is most
 likely to answer as — because a 44px rail has a slot, not a width.
@@ -18,7 +18,7 @@ members in its line, and there the cluster stays decoration and is hidden. A mem
 it is counted in the `+N` rather than drawn as a gap or a placeholder face, so the count can say more
 than the cluster shows for a reason other than length. And the cluster is bounded rather than scrolled —
 four cells, filling the square a chat's disc takes, so a room of six and a room of four look different at
-a glance and neither grows the row taller (ADR 0215).
+a glance and neither grows the row taller (ADR 0216).
 
 ## Considered and rejected
 

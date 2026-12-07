@@ -69,7 +69,7 @@ await flow("room-lifecycle", async ({ page, profileId, until, shot }) => {
   // The room's own screen, not the bot's Main the app was on: its transcript's viewport is the mark.
   await page.getByLabel("Room messages").waitFor({ timeout: 20_000 })
   // One name, and the seats under it: a room is made under Chat room, and the roster is the line the
-  // bar says below it rather than the name it wears (ADR 0214).
+  // bar says below it rather than the name it wears (ADR 0215).
   const bar = page.locator('[data-slot="header-title"]').first()
   assert.equal(
     (await bar.innerText()).trim(),

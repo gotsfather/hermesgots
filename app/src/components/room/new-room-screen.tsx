@@ -59,7 +59,7 @@ const OTHER_HOST = "A room holds one Host's bots. Unpick every bot to change Hos
  * The room is made on the earliest pick whose connection seats them all, and where none does the create
  * adds the missing profiles to the making profile's own roster (ADR 0129).
  * The room is called Chat room, and a name the Host gives it is what every screen draws instead: the
- * seats are named under the name, on the room's own line, rather than by it (ADR 0122, ADR 0214).
+ * seats are named under the name, on the room's own line, rather than by it (ADR 0122, ADR 0215).
  */
 export function NewRoomScreen({ slot }: { slot?: string }) {
   const navigate = useNavigate()

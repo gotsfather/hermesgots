@@ -14,7 +14,7 @@ which sends it as the room's first turn.
 
 **Its name is `Chat room` until the Host names it otherwise.** The create call needs a name, and the person
 has not given one: one name for every room is what the row is called, with the seats drawn under it on the
-bar's own line (ADR 0214). A rename through the room's menu replaces it, and so does a name the Host gives
+bar's own line (ADR 0215). A rename through the room's menu replaces it, and so does a name the Host gives
 the room later — the room's name is the Host's (ADR 0122), so whatever the Host's record says is what the
 app draws.
 
