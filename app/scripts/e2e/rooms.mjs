@@ -10,7 +10,7 @@
 // in its reply. A tap opens the app's Previewer on it, the copy this device keeps draws it again
 // after a reload with the Host never asked, and a file the test host won't take is refused in the
 // plugin's words, naming the test host's own limit.
-import { app, assert, flow, mock, pass, pick, png, settled } from "./lib.mjs"
+import { app, assert, botHost, flow, pass, pick, png, settled } from "./lib.mjs"
 
 const SENT = "Plan the next release."
 const FIRST = "I'll take the API and the routes."
@@ -22,7 +22,8 @@ const DECK = "deck.zip"
 
 await flow("rooms", async ({ page, profileId, until, shot }) => {
   // The room's members are Hermes profiles, so this device holds a bot for each of them: the bot the
-  // flow set up is the Host's own profile, and a second one stands for the other member.
+  // flow set up is the Host's own profile, and a second one stands for the other member — on the same
+  // Host, since a member's picture comes from the bot seated at its profile on the room's own Host.
   await page.evaluate(async (baseUrl) => {
     const { addProfile, db } = await import("/src/lib/db.ts")
     const [bot] = await db.profiles.toArray()
@@ -35,7 +36,7 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
       hermesProfile: "coder",
       pluginChats: true,
     })
-  }, mock)
+  }, botHost)
 
   // A room is a row of every bot's list, so it is opened from one: the bot's own screen, where its
   // chats and the rooms it is seated in stand together (ADR 0115).
@@ -87,6 +88,47 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
     await coder.locator("img").getAttribute("src"),
     "two members, two pictures",
   )
+
+  // Who is speaking stands above what they said, with the bot's own picture on that line — not at the
+  // bubble's bottom, where a face trailing a long reply read as part of the message.
+  const sender = await hermes.evaluate((row) => {
+    const line = row.querySelector('[data-slot="room-sender"]')
+    const bubble = row.querySelector('[data-slot="bubble"]')
+    const picture = line?.querySelector("img")
+    const at = picture?.getBoundingClientRect()
+    const box = line?.getBoundingClientRect()
+    return {
+      name: line?.innerText.trim() ?? "",
+      picture: Boolean(picture),
+      above: Boolean(
+        line && bubble && line.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+      level: Boolean(
+        at && box && Math.abs((at.top + at.bottom) / 2 - (box.top + box.bottom) / 2) <= 2,
+      ),
+    }
+  })
+  assert.equal(sender.name, "Hermes", "the name it speaks under, at the top of its reply")
+  assert.ok(sender.picture && sender.above, "its bot's picture on that line, above the words")
+  assert.ok(sender.level, "level with the name rather than under the bubble")
+
+  // A reply sits on the app's muted wash, at the size a chat's reply is drawn: 15px, not the 14px a
+  // bubble holds by default, and a fill the room's own background cannot pass for.
+  const look = await hermes.evaluate((row) => {
+    const content = row.querySelector('[data-slot="bubble-content"]')
+    const style = getComputedStyle(content)
+    const surface = getComputedStyle(document.querySelector('[data-slot="chat-pane"]'))
+    return {
+      size: parseFloat(style.fontSize),
+      fill: style.backgroundColor,
+      surface: surface.backgroundColor,
+      radius: parseFloat(style.borderTopLeftRadius),
+    }
+  })
+  assert.equal(look.size, 15, "a room's reply is drawn at a chat's size")
+  assert.notEqual(look.fill, look.surface, "on a wash the room's own background cannot pass for")
+  assert.ok(look.radius > 0, "and still a bubble, since a room groups several speakers")
+
   await page.getByText("Hermes, Coder").first().waitFor({ timeout: 5_000 })
   assert.equal(
     await working.count(),
@@ -144,7 +186,10 @@ await flow("rooms", async ({ page, profileId, until, shot }) => {
             // clientWidth leaves the scroller's own scrollbar out of the room a row is centred in.
             return rect ? { left: rect.left, right: rect.left + at.clientWidth } : null
           })(),
-          title: document.querySelector("header")?.innerText.trim() ?? "",
+          // The room's own bar, not the list's beside it: at the split width both are on screen, and
+          // the list's stands first in the document.
+          title:
+            document.querySelector('[data-slot="chat-pane"] header')?.innerText.trim() ?? "",
           overflow: document.documentElement.scrollWidth > window.innerWidth,
         }
       })

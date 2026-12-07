@@ -15,7 +15,6 @@ import { RoomWaiting } from "@/components/room/room-waiting"
 import { RoomRowMedia } from "@/components/room/room-media"
 import { Banner } from "@/components/banner"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
-import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/ui/message"
 import {
   MessageScroller,
   MessageScrollerContent,
@@ -358,30 +357,37 @@ const RoomRowView = memo(function RoomRowView({
   const bot = member?.profile ? bots.get(member.profile) : undefined
   const spoken = row.name || (member ? memberLabel(member) : "")
   return (
-    <Message align="start" data-slot="message">
-      <MessageAvatar>
-        {bot ? (
-          <Bot id={bot.botId} className="size-8" />
-        ) : (
-          <span
-            aria-hidden
-            className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium"
-          >
-            {(spoken || "?").slice(0, 1).toUpperCase()}
-          </span>
-        )}
-      </MessageAvatar>
-      <MessageContent>
-        {spoken && <MessageHeader>{spoken}</MessageHeader>}
-        {media}
-        {row.text.trim() && (
-          <Bubble variant="outline" align="start">
-            <BubbleContent>
-              <Markdown tone="fill">{row.text}</Markdown>
-            </BubbleContent>
-          </Bubble>
-        )}
-      </MessageContent>
-    </Message>
+    // Who is speaking, then what they said: a room is several bots' words, so each reply is named at
+    // the top and carries its bot's picture beside the name, where a chat — one bot throughout —
+    // needs neither. Its files and its words follow on the same edge.
+    <div data-slot="message" className="flex flex-col gap-1.5">
+      {(bot || spoken) && (
+        <div data-slot="room-sender" className="flex min-w-0 items-center gap-2 px-1">
+          {bot ? (
+            <Bot id={bot.botId} className="size-6 shrink-0" />
+          ) : (
+            <span
+              aria-hidden
+              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium"
+            >
+              {(spoken || "?").slice(0, 1).toUpperCase()}
+            </span>
+          )}
+          {spoken && (
+            <span className="min-w-0 truncate text-[13px] font-semibold text-foreground">
+              {spoken}
+            </span>
+          )}
+        </div>
+      )}
+      {media}
+      {row.text.trim() && (
+        <Bubble variant="outline" align="start">
+          <BubbleContent>
+            <Markdown tone="fill">{row.text}</Markdown>
+          </BubbleContent>
+        </Bubble>
+      )}
+    </div>
   )
 })
