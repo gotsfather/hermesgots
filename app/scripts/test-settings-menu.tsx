@@ -60,12 +60,16 @@ test("the Settings menu lists no bots, and no way to link one", async () => {
   })
 })
 
-test("a bot's settings still open at its own address", async () => {
+test("a bot's profile still opens at its own address", async () => {
   await seed()
   await atMode(390, false, async () => {
     await mount(screen("/settings/bots/bot-1"), async () => {
-      await until(async () => Boolean(find("[data-bot-settings-list]")), "the bot's list")
-      assert.ok(findText("h1", "Alpha"), "titled as the bot's own page")
+      await until(async () => Boolean(find("[data-bot-profile]")), "the bot's profile")
+      assert.ok(findText("h1", "Alpha"), "titled as the bot's own name")
+      await mount(screen("/settings/bots/bot-1/advanced"), async () => {
+        await until(async () => Boolean(find("[data-bot-settings-list]")), "the pages")
+        assert.ok(findText("h1", "Alpha"), "and its settings pages list under Advanced")
+      })
     })
   })
 })

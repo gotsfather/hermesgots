@@ -52,6 +52,7 @@ import {
 } from "@/lib/bot-tabs"
 import type { BotSub } from "@/lib/bot-subs"
 import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
 import type { Profile } from "@/lib/db"
 import { presenceLine } from "@/lib/presence"
 import { usePoll } from "@/lib/poll"
@@ -230,22 +231,24 @@ function ProfileTab({ profile }: { profile: Profile }) {
               data-profile-file-card={one.id}
               // A third card takes the row under the pair rather than standing alone against its
               // left edge, which is a grid that reads as unfinished.
-              className={cn(
-                "flex min-h-32 flex-col justify-between rounded-2xl bg-muted p-4 transition-colors hover:bg-muted/70",
-                place === 2 && "col-span-2",
-              )}
+              className={cn("block", place === 2 && "col-span-2")}
             >
-              <p className="text-xs font-semibold tracking-widest uppercase">
-                {FILE_TITLES[one.id] ?? one.id}
-              </p>
-              <div className="flex items-end justify-between text-muted-foreground">
-                <span className="text-xs">
-                  {one.modified === null
-                    ? "Not written yet"
-                    : new Date(one.modified).toLocaleDateString()}
-                </span>
-                <Icon className="size-4" />
-              </div>
+              <Card
+                size="sm"
+                className="h-full min-h-32 justify-between transition-colors hover:bg-muted/60"
+              >
+                <p className="px-4 text-xs font-semibold tracking-widest uppercase">
+                  {FILE_TITLES[one.id] ?? one.id}
+                </p>
+                <div className="flex items-end justify-between px-4 text-muted-foreground">
+                  <span className="text-xs">
+                    {one.modified === null
+                      ? "Not written yet"
+                      : new Date(one.modified).toLocaleDateString()}
+                  </span>
+                  <Icon className="size-4" />
+                </div>
+              </Card>
             </Link>
           )
         })}

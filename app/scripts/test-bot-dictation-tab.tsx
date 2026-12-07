@@ -75,7 +75,10 @@ test("a host that can't hear speech has no Speech-to-text page, and its address 
     assert.ok(!speechPage(), "no Speech-to-text page")
     assert.ok(!row("vocabulary"), "and no setting to read")
     assert.equal(here(), "/settings/bots/bot-1", "the address is the bot's own")
-    assert.ok(find("[data-bot-card]"), "and the bot's own page is what is drawn")
+    assert.ok(
+      find("[data-bot-settings-list]"),
+      "and the pages are listed, which is where a page the host hasn't got leaves the reader",
+    )
   })
 })
 

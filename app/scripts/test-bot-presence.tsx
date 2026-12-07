@@ -16,7 +16,16 @@ import { ConversationList } from "@/components/conversation-list"
 import { db, type Profile } from "@/lib/db"
 import { syncChatsOf } from "@/lib/sync"
 import { SettingsPage } from "@/routes/settings"
-import { botProfile, findAll, json, mount, seedSettings, until, wordsOf } from "./component-kit.tsx"
+import {
+  botProfile,
+  findAll,
+  findText,
+  json,
+  mount,
+  seedSettings,
+  until,
+  wordsOf,
+} from "./component-kit.tsx"
 
 const HOUR = 3_600_000
 
@@ -80,14 +89,11 @@ const sidebarRow = (id: string) =>
   findAll("a").find((one) => one.getAttribute("href") === `/b/${id}`) ?? null
 
 /** A bot's Enabled row on its own page: its switch, its title and the line under it. */
-const enabledRow = () => wordsOf(document.querySelector('label[for="enabled"]'))
+const enabledRow = () => wordsOf(findText("label", "Enabled"))
 
 /** Waits for the bot's Enabled row, which is where its page says whether its host is answering. */
 const untilEnabled = () =>
-  until(
-    async () => Boolean(document.querySelector('label[for="enabled"]')),
-    "the bot's Enabled row",
-  )
+  until(async () => Boolean(findText("label", "Enabled")), "the bot's Enabled row")
 
 test("a bot whose host answered this pass reads online, however old its last answer was", async () => {
   await device(held("presence-answer", "bot-1", Date.now() - 2 * HOUR))
@@ -103,7 +109,8 @@ test("a bot whose host answered this pass reads online, however old its last ans
     )
   })
 
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
+    console.log("DOM:", document.body.textContent?.slice(0, 300))
     await untilEnabled()
     const row = enabledRow()
     assert.match(row, /Online/, "the bot's page says the same")
@@ -116,7 +123,7 @@ test("a host that didn't answer this pass reads away, though it answered a minut
   host.answers = false
   await syncChatsOf(["bot-1"])
 
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await untilEnabled()
     assert.match(enabledRow(), /Last seen/, "and a bot's own page says the same sentence")
   })
@@ -135,7 +142,7 @@ test("a bot nothing has answered for reads nothing at all, rather than offline",
     )
   })
 
-  await mount(settings("/settings/bots/bot-2"), async () => {
+  await mount(settings("/settings/bots/bot-2/profile"), async () => {
     await untilEnabled()
     assert.match(
       enabledRow(),

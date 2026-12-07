@@ -329,7 +329,10 @@ test("a host that can't list skills has no Skills tab, and its address lands on 
     assert.equal(tabNamed("Skills"), null, "no Skills page")
     assert.ok(missing("[data-skills-tab]"), "and nothing of the tab is drawn")
     assert.equal(here(), "/settings/bots/bot-1", "the address is the bot's own")
-    assert.ok(find("[data-bot-card]"), "and the bot's own page is what is drawn")
+    assert.ok(
+      find("[data-bot-settings-list]"),
+      "and the pages are listed, which is where a page the host hasn't got leaves the reader",
+    )
   })
 })
 

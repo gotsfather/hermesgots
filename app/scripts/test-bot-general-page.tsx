@@ -336,11 +336,11 @@ test("a read the host refuses says so, and draws no host row over it", async () 
   })
 })
 
-test("a host without the page lands on the bot's own page, which needs nothing new", async () => {
+test("a host without the page lands on the list of pages, which needs nothing new", async () => {
   await seed("general-absent", { features: [] })
   await mount(page("/settings/bots/bot-1/general"), async () => {
     await until(async () => path() === "/settings/bots/bot-1", "the fallback")
-    assert.ok(find("[data-bot-card]"), "the bot's own page")
+    assert.ok(find("[data-bot-settings-list]"), "the pages this bot does have")
   })
 })
 

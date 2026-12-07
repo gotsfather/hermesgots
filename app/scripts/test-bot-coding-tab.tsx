@@ -178,7 +178,10 @@ test("a host without afk_picks has no Coding tab, and its address lands on the b
   await mount(editor("/settings/bots/bot-1/coding"), async () => {
     assert.ok(missing('[data-bot-page="coding"]'), "no Coding page")
     assert.equal(here(), "/settings/bots/bot-1", "the address is the bot's own")
-    assert.ok(find("[data-bot-card]"), "and the bot's own page is what is drawn")
+    assert.ok(
+      find("[data-bot-settings-list]"),
+      "and the pages are listed, which is where a page the host hasn't got leaves the reader",
+    )
     assert.ok(missing("[data-pick-budget]"), "and no budget to set")
   })
 })
