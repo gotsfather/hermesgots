@@ -110,7 +110,7 @@ test("a linked bot's Delete bot asks first, then unlinks its host and lands on t
 
     await click(inDialog("Cancel"))
     await shut()
-    assert.equal(path(), "/settings/bots/bot-1", "Cancel leaves the bot where it was")
+    assert.equal(path(), "/settings/bots/bot-1/advanced", "Cancel leaves the bot where it was")
     assert.ok(await db.profiles.get("bot-1"), "and the bot stands")
 
     await click(removeBot())

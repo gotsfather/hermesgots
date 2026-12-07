@@ -44,7 +44,16 @@ import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
 import { chatLayout } from "@/lib/chat-layout"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import type { BotSub } from "@/lib/bot-subs"
-import { botPageOf, botPath, botTabOf, botTabPath, type BotPage, type BotTab } from "@/lib/bot-tabs"
+import {
+  ADVANCED_SEGMENT,
+  botAdvancedPath,
+  botPageOf,
+  botPath,
+  botTabOf,
+  botTabPath,
+  type BotPage,
+  type BotTab,
+} from "@/lib/bot-tabs"
 import { botSubject, botSubOf, botSubPath } from "@/lib/bot-subs"
 import { CharmDebugScreen } from "@/components/charm-debug"
 import { CharmUpdateScreen } from "@/components/charm-update"
@@ -196,6 +205,9 @@ export function SettingsPage() {
   // labels the bot's own read above answered.
   // One reading of the URL's third segment, so nothing downstream narrows it again with a cast.
   const botTab = botTabOf(tab)
+  // The bot's settings pages are `Advanced`'s, listed under a segment of their own — a segment that
+  // names no page, since the list is no page of the host's.
+  const advanced = tab === ADVANCED_SEGMENT
   const page = botTab ? botPageOf(botTab) : undefined
   // A page's sub-screen: the row's edit or the list it drills into, named by the fourth segment —
   // and, where that segment names a list, the item behind it by the fifth.
@@ -227,12 +239,16 @@ export function SettingsPage() {
     return <Navigate to="/settings" replace />
   // The bot pages: a hand-typed segment naming one this screen doesn't have lands on the bot's own
   // list, and one asked for on anything but a bot lands on the section without it.
-  if (tab && !botTab) return <Navigate to={botId ? botPath(botId) : "/settings"} replace />
+  if (tab && !botTab && !advanced)
+    return <Navigate to={botId ? botPath(botId) : "/settings"} replace />
   if (tab && (section !== "bots" || !botId)) return <Navigate to="/settings" replace />
   // A segment that named a page before the list: the page that took its place, in its entry.
   if (botId && botTab && tab !== botTab) return <Navigate to={botTabPath(botId, botTab)} replace />
   // The bot's own page is the entry itself: a bare `/bot` is the page it already is.
   if (botId && botTab === "bot" && !botSub) return <Navigate to={botPath(botId)} replace />
+  // A bot's own address is its profile; the settings pages behind it are listed under `Advanced`,
+  // which is what its address names until the profile exists.
+  if (botId && !tab) return <Navigate to={botAdvancedPath(botId)} replace />
   // A fourth segment that names nothing on this page is the page itself, in its own entry.
   if (sub && botTab && !botSub) return <Navigate to={botTabPath(botId!, botTab)} replace />
   // A fifth segment on a page that lists no items addresses the page itself.

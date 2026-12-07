@@ -165,6 +165,15 @@ test("the bot's page is what the bot is under Bot, then every setting in one car
   })
 })
 
+test("a bot's own address lands on Advanced, where its settings pages are listed", async () => {
+  await seed("advanced-address", ALL)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    assert.equal(path(), "/settings/bots/bot-1/advanced", "the list's own address, in place")
+    assert.deepEqual(titles(), ["A bot"], "named by the bot the list is of")
+    assert.equal(rows().length, 7, "holding every page it held before")
+  })
+})
+
 /** The page each feature gates, and the row that page would have drawn. */
 const GATED = [
   { feature: "llm_providers", segment: "llm-providers", name: "LLM Providers" },
@@ -183,7 +192,7 @@ for (const { feature, segment, name } of GATED) {
     )
     await mount(settings(`/settings/bots/bot-1/${segment}`), async () => {
       assert.ok(missing(`[data-bot-page="${segment}"]`), `no ${name} row on the settings card`)
-      assert.equal(path(), "/settings/bots/bot-1", "the bot's own address, in place")
+      assert.equal(path(), "/settings/bots/bot-1/advanced", "the bot's own address, in place")
       assert.ok(find("[data-bot-card]"), "and the bot's page is what is drawn")
     })
   })
@@ -202,8 +211,8 @@ test("the segments that named pages before the list land where those pages are n
   await mount(settings("/settings/bots/bot-1/chat"), async () => {
     assert.equal(
       path(),
-      "/settings/bots/bot-1",
-      "chat's page is gone, so its address is the bot's own list",
+      "/settings/bots/bot-1/advanced",
+      "chat's page is gone, so its address is the list's now",
     )
     assert.ok(find("[data-bot-settings-list]"), "and the list is what is drawn")
   })
@@ -224,7 +233,7 @@ test("a bot's settings offers no Models page", async () => {
 test("the address that named the Models page lands on the bot's list", async () => {
   await seed("models-address", ALL)
   await mount(settings("/settings/bots/bot-1/models"), async () => {
-    assert.equal(path(), "/settings/bots/bot-1", "the bot's own list, in the address asked for")
+    assert.equal(path(), "/settings/bots/bot-1/advanced", "the bot's own list, in the address asked for")
     assert.ok(find("[data-bot-settings-list]"), "the list is what is drawn")
     assert.ok(find("[data-bot-card]"), "with the bot's own card above it")
   })
@@ -233,7 +242,7 @@ test("the address that named the Models page lands on the bot's list", async () 
 test("an address naming no page of this bot's lands on its list", async () => {
   await seed("unknown-segment", ALL)
   await mount(settings("/settings/bots/bot-1/nonsense"), async () => {
-    assert.equal(path(), "/settings/bots/bot-1", "the bot's own list")
+    assert.equal(path(), "/settings/bots/bot-1/advanced", "the bot's own list")
     assert.ok(find("[data-bot-settings-list]"), "and the list is what is drawn")
   })
 })
@@ -301,7 +310,7 @@ test("on a phone a row pushes its page, and the page's back returns to the list"
     assert.equal(path(), "/settings/bots/bot-1/coding", "the page has an address of its own")
     assert.deepEqual(titles(), ["Coding"], "named for the page it opened")
     await click(back())
-    assert.equal(path(), "/settings/bots/bot-1", "back returns to the list")
+    assert.equal(path(), "/settings/bots/bot-1/advanced", "back returns to the list")
     assert.deepEqual(titles(), ["A bot"], "which is the bot's own name")
   })
 })
@@ -360,7 +369,7 @@ test("a page's own edit is a screen the list's page pushes, with the list under 
     assert.ok(find("#edit-api-base-url"), "holding the bot's address in a field")
     assert.equal(path(), "/settings/bots/bot-1/bot/base-url", "at an address of its own")
     await click(back())
-    assert.equal(path(), "/settings/bots/bot-1", "and Back returns to the page it came from")
+    assert.equal(path(), "/settings/bots/bot-1/advanced", "and Back returns to the page it came from")
     assert.deepEqual(titles(), ["A bot"], "which is the bot's own name")
   })
 
@@ -375,7 +384,7 @@ test("a page's own edit is a screen the list's page pushes, with the list under 
 test("the address that named the Name edit is the bot's page now", async () => {
   await seed("name-edit-gone", ALL)
   await mount(settings("/settings/bots/bot-1/bot/name"), async () => {
-    assert.equal(path(), "/settings/bots/bot-1", "the bot's own page, in place")
+    assert.equal(path(), "/settings/bots/bot-1/advanced", "the bot's own page, in place")
     assert.ok(missing("#edit-name"), "with no field for a name (ADR 0149)")
     assert.ok(find("[data-bot-card]"), "and the card the row opened from")
   })
@@ -414,7 +423,7 @@ test(
       await shutSheet(() => find('[role="dialog"]'))
       assert.equal(
         path(),
-        "/settings/bots/bot-1",
+        "/settings/bots/bot-1/advanced",
         "the card closes onto the page it was opened over",
       )
       assert.ok(

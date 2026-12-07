@@ -152,3 +152,15 @@ export function openedByVisit(state: unknown): string | undefined {
 export function botTabPath(botId: string, tab: BotTab): string {
   return `${botPath(botId)}/${tab}`
 }
+
+/**
+ * The segment the bot's settings pages are listed under, beside the profile that leads them: a bot's
+ * address draws its profile, and the pages behind it are `Advanced` — one screen of rows, then the
+ * page each row opens at a segment of its own (which is where the pages already stood).
+ */
+export const ADVANCED_SEGMENT = "advanced"
+
+/** Where a bot's settings pages are listed. */
+export function botAdvancedPath(botId: string): string {
+  return `${botPath(botId)}/${ADVANCED_SEGMENT}`
+}
