@@ -31,10 +31,19 @@ each save writes a sibling of its own and moves it over the file. A file that is
 through it, which is the file Hermes itself reads into the session's prompt — and a save replaces
 the link with the words, since what the reader typed is what the file is to hold from then on.
 
-**What the bot is, sits under them.** Its switches, the plugin its host runs, its picture and how it
-connects were the *Bot* card of the old page; they are the profile's fifth tab now, with *Delete bot*
-at its foot. **Advanced** keeps the pages: one card of rows, each still at the segment it has always
-had, so a typed address, a kept link and a notification all land where they did.
+**What the bot is, sits under them, in two sections of its own.** *Models* holds the model the bot
+thinks with and what it falls back on — the same two settings `General` keeps, surfaced where a reader
+looks for what the bot is, both opening the app's one model picker, the fallback saying *Not set*
+until one is chosen. *Capabilities* holds the servers it works with and the skills it can load. Its
+own switch, its picture and *Delete bot*, full width at the foot, complete the tab; muting it is a row
+of the profile's menu, since muting is about a bot's noise rather than about what it is.
+
+**Advanced is two sections, in the order a reader answers them.** *Gots* is what this app owns —
+the address and key it dials, the plugin its host runs, then *Coding* and *Notifications* in a card
+under them. *Hermes* is what the bot's own server serves: *General*, *LLM Providers*,
+*Speech-to-text* and *Delegation*. Each row is still at the segment it has always had, so a typed
+address, a kept link and a notification all land where they did, and a caption over a card sits at the
+same gutter and gap here as on every other page of the app.
 
 **From 1024px the profile opens as a drawer over the bot's chat.** The chat's bar names the bot, and
 the press on that name opens the profile in the app's side drawer with the conversation still behind
