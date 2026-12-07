@@ -245,3 +245,20 @@ test("a bot with no routine scheduled says so", async () => {
     assert.equal(wordsOf(find('[data-profile-empty="upcoming"]')), "Nothing scheduled yet.")
   })
 })
+
+test("the Browser tab draws the window the bot will work in, and says it is not built", async () => {
+  await seedChats([], { bots: [botProfile("browser", { id: "bot-1" })] })
+  await mount(settings("/settings/bots/bot-1/browser"), async () => {
+    assert.ok(find("[data-profile-browser]"), "the tab draws a window")
+    assert.equal(
+      wordsOf(find("[data-profile-browser-soon]")),
+      "Coming soon.",
+      "and says so in one sentence",
+    )
+    assert.equal(
+      findAll("[data-profile-browser] a, [data-profile-browser] button").length,
+      0,
+      "with nothing in it to press",
+    )
+  })
+})

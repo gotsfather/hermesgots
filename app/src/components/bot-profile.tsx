@@ -173,10 +173,8 @@ function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
   if (tab === "threads") return <ThreadsTab profile={profile} />
   if (tab === "approvals") return <ApprovalsTab profile={profile} />
   if (tab === "upcoming") return <UpcomingTab profile={profile} />
+  if (tab === "browser") return <BrowserTab profile={profile} />
   const said = {
-    approvals: "Nothing is waiting on you.",
-    browser: "Coming soon.",
-    upcoming: "Nothing scheduled yet.",
     profile: "Its soul and its memories will stand here.",
   }[tab]
   return (
@@ -186,6 +184,39 @@ function TabBody({ profile, tab }: { profile: Profile; tab: ProfileTab }) {
     >
       {said}
     </p>
+  )
+}
+
+/**
+ * The browser the bot will work in, which is not built yet: a window drawn from the app's own
+ * surfaces, holding the bot's face and the field it will be asked in, saying so in one sentence.
+ * Nothing in it is a control — a press that did nothing would be worse than the word.
+ */
+function BrowserTab({ profile }: { profile: Profile }) {
+  const labels = useBotLabels()
+  return (
+    <div data-profile-browser className="flex flex-1 flex-col items-center gap-5 px-4">
+      <div className="w-full rounded-3xl bg-muted/70 p-4">
+        <div className="overflow-hidden rounded-xl border bg-background">
+          <div className="flex items-center gap-1.5 border-b bg-muted/60 px-3 py-2.5">
+            <span aria-hidden className="size-2.5 rounded-full bg-muted-foreground/25" />
+            <span aria-hidden className="size-2.5 rounded-full bg-muted-foreground/35" />
+            <span aria-hidden className="size-2.5 rounded-full bg-muted-foreground/45" />
+          </div>
+          <div className="flex flex-col items-center gap-3 px-6 py-10">
+            <Bot
+              id={profile.botId}
+              label={labelOf(labels, profile)}
+              className="size-16 opacity-80"
+            />
+            <span aria-hidden className="h-8 w-full max-w-52 rounded-full bg-muted" />
+          </div>
+        </div>
+      </div>
+      <p data-profile-browser-soon className="text-sm text-muted-foreground">
+        Coming soon.
+      </p>
+    </div>
   )
 }
 
