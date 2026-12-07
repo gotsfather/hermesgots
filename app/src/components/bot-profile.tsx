@@ -35,6 +35,7 @@ import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
 import { PickSurface } from "@/components/pick-surface"
 import { Caption, Group } from "@/components/settings-chrome"
+import { PAGE_BODY } from "@/lib/layout"
 import {
   BotEditScreen,
   CapabilityRows,
@@ -216,7 +217,7 @@ export function BotProfile({
         }
       />
 
-      <div className="flex flex-col items-center gap-1 px-4 pb-5">
+      <div className={cn(PAGE_BODY, "flex flex-col items-center gap-1 pb-5")}>
         <button
           type="button"
           aria-label="Change image"
@@ -241,9 +242,10 @@ export function BotProfile({
         </p>
       </div>
 
+      <div className={PAGE_BODY}>
       <nav
         aria-label={`${label}'s profile`}
-        className="mx-4 flex items-center justify-between rounded-full bg-muted p-1.5"
+        className="flex items-center justify-between rounded-full bg-muted p-1.5"
       >
         {PROFILE_TAB_BAR.map((one) => {
           const Icon = one.icon
@@ -284,6 +286,7 @@ export function BotProfile({
           )
         })}
       </nav>
+      </div>
 
       <div className="flex flex-1 flex-col pb-[max(2rem,env(safe-area-inset-bottom))]">
         <PickSurface
@@ -399,16 +402,16 @@ function ProfileTab({
   const files = useProfileFiles(profile)
   const { root } = useNav()
   return (
-    <div data-profile-profile className="flex flex-col gap-4">
+    // The born of a settings page, so a caption and its card stand apart by the same gap here as
+    // they do on every other page of the app (ADR 0166).
+    <div data-profile-profile className={cn(PAGE_BODY, "flex flex-col gap-4")}>
       {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
-        <div className="px-4">
-          <Banner tone="warning">
-            {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
-          </Banner>
-        </div>
+        <Banner tone="warning">
+          {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
+        </Banner>
       )}
       {files === undefined ? null : files.length ? (
-        <div data-profile-files className="grid grid-cols-2 gap-3 px-4">
+        <div data-profile-files className="grid grid-cols-2 gap-3">
         {files.map((one, place) => {
           const Icon = one.id === "soul" ? HeartIcon : one.id === "memory" ? CloudIcon : UserIcon
           return (
@@ -442,33 +445,22 @@ function ProfileTab({
         })}
         </div>
       ) : (
-        <p
-          data-profile-empty="profile"
-          className="px-6 text-center text-sm text-muted-foreground"
-        >
+        <p data-profile-empty="profile" className="text-center text-sm text-muted-foreground">
           This bot's host can't open its files.
         </p>
       )}
       {profile.hostId && (
-        <div className="px-4">
-          <Group>
-            <EnabledSetting profile={profile} />
-          </Group>
-        </div>
-      )}
-      <div className="px-4">
-        <ProfileBrain profile={profile} />
-      </div>
-      {/* What the bot reaches for: the servers it works with, and the skills it can load. */}
-      <div className="px-4">
-        <Caption>Capabilities</Caption>
         <Group>
-          <CapabilityRows profile={profile} />
+          <EnabledSetting profile={profile} />
         </Group>
-      </div>
-      <div className="px-4">
-        <DeleteBot profile={profile} onDeleted={() => root("/settings")} />
-      </div>
+      )}
+      <ProfileBrain profile={profile} />
+      {/* What the bot reaches for: the servers it works with, and the skills it can load. */}
+      <Caption>Capabilities</Caption>
+      <Group>
+        <CapabilityRows profile={profile} />
+      </Group>
+      <DeleteBot profile={profile} onDeleted={() => root("/settings")} />
     </div>
   )
 }

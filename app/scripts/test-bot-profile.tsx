@@ -291,7 +291,7 @@ test("the profile's last tab holds the bot's capabilities above its deletion", a
       one.getAttribute("data-bot-page"),
     )
     assert.deepEqual(rows, ["mcps", "skills"], "MCP and Skills, in that order")
-    const caption = findAll("[data-profile-profile] > div > p").find(
+    const caption = findAll("[data-profile-profile] > p").find(
       (one) => wordsOf(one) === "Capabilities",
     )
     assert.ok(caption, "under a caption of their own")
