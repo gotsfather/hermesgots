@@ -58,6 +58,12 @@ not when there was something to read.
   their record.
 - A device that has never seen an end — a fresh install — dots every chat the plugin still holds an
   end for, once.
+- The phone's **notification is the second record of the same news**, and the one a host restart
+  cannot take away: while the app is closed the Android service queues each news notice as it lands
+  (`NoticeArrivals`), the service worker keeps the same rows in a cache of its own, and the page
+  turns both into the chat's clock when it next runs (`newsArrivals`, `noteArrivals`). A notice that
+  was never sent — notifications off, or a turn shorter than the quiet floor — leaves only the host's
+  `ended`, which is why both sources are kept.
 - `ChatListRow` carries `newsAt` for a chat the new screen draws: the record's clock, which the dot
   reads. `at` stays the row's ordering and age.
 - A chat the older chat screen draws — a bot whose host cannot answer its own chat route — keeps its

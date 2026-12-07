@@ -12,9 +12,11 @@ import org.json.JSONException;
 
 /**
  * Hands the page the Mark as read presses the tray queued while it wasn't running
- * ({@link TrayReads}), and the swipes ({@link TrayDismisses}), and clears them: the read marks are
- * the page's and a swipe holds no key of the account's, so both wait here for the page, which tells
- * the account what a dismissal left (ADR 0169). The rows go as they were written; the page's own
+ * ({@link TrayReads}), the swipes ({@link TrayDismisses}) and the notices that landed while it
+ * wasn't running ({@link NoticeArrivals}), and clears them: the read marks are the page's, a swipe
+ * holds no key of the account's, and a notice is the phone's word that a chat holds news, so all
+ * three wait here for the page, which tells the account what a dismissal left (ADR 0169) and turns
+ * each notice into its chat's dot (ADR 0218). The rows go as they were written; the page's own
  * rules (`src/lib/tray-reads.ts`, `src/lib/push.ts`) read them.
  *
  * It also hands the page this phone's notice key ({@link NoticeKey}), which the page gives each bot's
@@ -60,6 +62,26 @@ public class TrayPlugin extends Plugin {
         }
         JSObject answer = new JSObject();
         answer.put("dismisses", dismisses);
+        call.resolve(answer);
+    }
+
+    @PluginMethod
+    public void takeArrivals(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(NoticeArrivals.PREFS, Context.MODE_PRIVATE);
+        String stored;
+        synchronized (NoticeArrivals.INSTANCE) {
+            stored = prefs.getString(NoticeArrivals.KEY, null);
+            prefs.edit().remove(NoticeArrivals.KEY).apply();
+        }
+        JSArray arrivals;
+        try {
+            arrivals = stored == null ? new JSArray() : new JSArray(stored);
+        } catch (JSONException unreadable) {
+            // A queue that can't be read is gone either way: the page is handed nothing.
+            arrivals = new JSArray();
+        }
+        JSObject answer = new JSObject();
+        answer.put("arrivals", arrivals);
         call.resolve(answer);
     }
 

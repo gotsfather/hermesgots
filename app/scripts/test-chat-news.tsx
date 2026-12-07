@@ -11,7 +11,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { noteChatNews, noteRunNews } from "@/lib/chat-news"
+import { noteArrivals, noteChatNews, noteRunNews } from "@/lib/chat-news"
 import { db } from "@/lib/db"
 import type { LiveRuns } from "@/lib/hermes"
 import { acknowledgeRead } from "@/lib/read-state"
@@ -165,4 +165,17 @@ test("the thread's writer notes the turn's words once, so the row dots mid-run",
   await store.apply(words(" and more"))
   await new Promise((done) => setTimeout(done, 600))
   assert.equal(await clockOf(), noted, "one turn is one piece of news, however many words arrive")
+})
+
+test("a notice the phone took while the app was closed is the news, with no host at all", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await until(async () => Boolean(rowOf(CHAT)), "the chat's row")
+    // The host has restarted and answers no end for this run; the phone kept the notice it received,
+    // and that is the record the dot is dated by (ADR 0218).
+    const landed = Date.now()
+    await noteArrivals([{ session: SESSION, at: landed }])
+    await until(dotted, "the dot the phone's own record earns")
+    assert.equal(await clockOf(), landed, "dated by when the notice landed, not when it was read")
+  })
 })

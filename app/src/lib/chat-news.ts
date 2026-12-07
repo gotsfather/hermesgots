@@ -57,45 +57,68 @@ const keepEnds = (next: Record<string, number>) => {
   }
 }
 
-/**
- * The chats of these sessions, as the table this database holds them in: a device database that keeps
- * only a thread's own rows (`SESSION_STORES`) has none, and nothing of the chat's to move.
- */
-async function chatsOf(database: Dexie, sessions: readonly string[]): Promise<Conversation[]> {
-  let table: Table<Conversation, string>
-  try {
-    table = database.table<Conversation, string>("conversations")
-  } catch {
-    return []
-  }
-  const found = await Promise.all(
-    [...new Set(sessions)].map((session) =>
-      table.where("hermesSessionId").equals(session).toArray(),
-    ),
-  )
-  return found.flat()
+/** One chat's session, and the moment its news is dated by. */
+interface Move {
+  session: string
+  at: number
 }
 
 /**
- * These chats hold news as of `at`: their clocks move, unless a thread is on screen (the open screen
- * marks it read as the clock moves) or the chat is closed — a resolved or discarded session has
- * nothing more to say, and its row is not one a dot should lift. One transaction for the batch, so a
- * host's answer carrying a restart's worth of ends is one write rather than one each.
+ * These chats hold news as of their moments: their clocks move, unless a thread is on screen (the
+ * open screen marks it read as the clock moves) or the chat is closed — a resolved or discarded
+ * session has nothing more to say, and its row is not one a dot should lift. One transaction for the
+ * batch, so an answer carrying a restart's worth of ends is one write rather than one each.
  */
-async function moveClocks(database: Dexie, sessions: readonly string[], at: number) {
-  const chats = (await chatsOf(database, sessions)).filter(
-    (chat) => !closedSession(chat) && !chatOnScreen(chat.id) && chat.updatedAt < at,
+async function moveClocks(database: Dexie, moves: readonly Move[]) {
+  let table: Table<Conversation, string>
+  try {
+    // A device database that keeps only a thread's own rows (`SESSION_STORES`) has no chats in it.
+    table = database.table<Conversation, string>("conversations")
+  } catch {
+    return
+  }
+  const when = new Map<string, number>()
+  for (const move of moves) when.set(move.session, Math.max(move.at, when.get(move.session) ?? 0))
+  const found = await Promise.all(
+    [...when.keys()].map((session) =>
+      table.where("hermesSessionId").equals(session).toArray(),
+    ),
   )
+  const chats = found
+    .flat()
+    .filter(
+      (chat) =>
+        !closedSession(chat) &&
+        !chatOnScreen(chat.id) &&
+        chat.updatedAt < (when.get(chat.hermesSessionId ?? "") ?? 0),
+    )
   if (!chats.length) return
-  const table = database.table<Conversation, string>("conversations")
   await database.transaction("rw", table, async () => {
-    for (const chat of chats) await table.update(chat.id, { updatedAt: at })
+    for (const chat of chats) {
+      await table.update(chat.id, { updatedAt: when.get(chat.hermesSessionId ?? "") ?? 0 })
+    }
   })
 }
 
 /** One chat holds news as of `at`, for a writer that has the session and not a poll's answer. */
 export function noteChatNews(session: string, at = Date.now(), database: Dexie = db) {
-  return moveClocks(database, [session], at)
+  return moveClocks(database, [{ session, at }])
+}
+
+/**
+ * The notices a phone received while the app was closed are news as well, as of the moment they
+ * landed (`tray-reads.ts`'s `newsArrivals`). This is the one source nothing can take away: the phone
+ * wrote it when the run ended, so a host that has restarted since — and answers no end for it — still
+ * leaves the dot standing.
+ */
+export function noteArrivals(
+  arrivals: readonly { session: string; at: number }[],
+  database: Dexie = db,
+): Promise<void> {
+  return moveClocks(
+    database,
+    arrivals.map(({ session, at }) => ({ session, at })),
+  )
 }
 
 /**
@@ -117,7 +140,9 @@ export async function noteRunNews(
   // Kept before the clocks move: a write that throws must not make the same end news twice.
   if (news.length) keepEnds(kept)
   const waits = before ? newWaits(before, next) : []
-  if (news.length || waits.length) await moveClocks(database, [...news, ...waits], Date.now())
+  const now = Date.now()
+  const moves = [...news, ...waits].map((session) => ({ session, at: now }))
+  if (moves.length) await moveClocks(database, moves)
 }
 
 /**
