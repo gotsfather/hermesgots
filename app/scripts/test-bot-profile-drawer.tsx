@@ -16,6 +16,7 @@ import {
   find,
   json,
   laptop,
+  missing,
   mount,
   path,
   seedSettings,
@@ -88,9 +89,8 @@ test(
     await mount(doorway(bot), async () => {
       await until(async () => path() === "/c/main-session-drawer", `the bot's Main ${calls.join(" ")}`)
       await until(async () => Boolean(titlePress()), "the bar's title")
-      assert.equal(
-        find("[data-bot-profile]"),
-        null,
+      assert.ok(
+        missing("[data-bot-profile]"),
         "nothing of the profile stands over the chat before it is asked",
       )
 

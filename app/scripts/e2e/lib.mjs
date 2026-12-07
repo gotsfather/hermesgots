@@ -290,7 +290,7 @@ export async function flow(
 export const botHost = "http://test-bot.test"
 
 /** Any name under `.test` is a bot's host in a flow, and every one of them answers as the mock. */
-const TEST_HOST = /^http:\/\/[a-z0-9.-]+\.test\//
+export const TEST_HOST = /^http:\/\/[a-z0-9.-]+\.test\//
 
 const botPatch = (baseUrl) => ({
   baseUrl: `${baseUrl}/v1`,

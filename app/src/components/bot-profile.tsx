@@ -221,14 +221,19 @@ function ProfileTab({ profile }: { profile: Profile }) {
       )}
       {files?.length ? (
         <div data-profile-files className="grid grid-cols-2 gap-3 px-4">
-        {files.map((one) => {
+        {files.map((one, place) => {
           const Icon = one.id === "soul" ? HeartIcon : one.id === "memory" ? CloudIcon : UserIcon
           return (
             <Link
               key={one.id}
               to={botSubPath(profile.id, "bot", one.id)}
               data-profile-file-card={one.id}
-              className="flex min-h-32 flex-col justify-between rounded-2xl bg-muted p-4 transition-colors hover:bg-muted/70"
+              // A third card takes the row under the pair rather than standing alone against its
+              // left edge, which is a grid that reads as unfinished.
+              className={cn(
+                "flex min-h-32 flex-col justify-between rounded-2xl bg-muted p-4 transition-colors hover:bg-muted/70",
+                place === 2 && "col-span-2",
+              )}
             >
               <p className="text-xs font-semibold tracking-widest uppercase">
                 {FILE_TITLES[one.id] ?? one.id}

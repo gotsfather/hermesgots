@@ -751,12 +751,19 @@ async function shot(path) {
   const app = await serveApp()
   const mock = await serveMock(polling ? "polling" : "live")
   process.env.MOCK_URL = mock
-  const { launch, setUpBot } = await import("./lib.mjs")
+  const { launch, setUpBot, TEST_HOST } = await import("./lib.mjs")
   const browser = await launch(chromium, !headed)
   try {
     const page = await browser.newPage({
       viewport: { width, height },
       colorScheme: dark ? "dark" : "light",
+    })
+    // The bot's named host answers as the mock does, so a screen a shot draws has the host it would
+    // have in a flow: its plugin's version, its files and its routines, not the empty states a dead
+    // host leaves.
+    await page.route(TEST_HOST, async (route) => {
+      const url = new URL(route.request().url())
+      await route.continue({ url: `${mock}${url.pathname}${url.search}` })
     })
     await page.goto(app)
     const profileId = await setUpBot(page)
