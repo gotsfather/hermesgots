@@ -118,9 +118,10 @@ def _devtools_endpoint(profile: Path, proc: subprocess.Popen) -> Tuple[int, str]
 def _launch(profile: Path) -> Tuple[subprocess.Popen, str]:
     """Start a Chromium on ``profile`` and answer it with its CDP address.
 
-    A host whose kernel refuses Chromium's own sandbox (a container, Ubuntu 23.10+) dies at launch
-    with ``No usable sandbox``: the launch is tried once more with the bypass Hermes uses there, and
-    only for that reason — a browser that would sandbox its pages keeps doing so.
+    A host whose kernel refuses Chromium's own sandbox (a container, Ubuntu 23.10+) dies at launch,
+    saying ``No usable sandbox`` or ``Failed to move to new namespace``: the launch is tried once more
+    with the bypass Hermes uses there — a browser that would sandbox its pages keeps doing so, since
+    the plain launch is the one always tried first.
     """
     executable = chromium_executable()
     if not executable:
@@ -138,7 +139,8 @@ def _launch(profile: Path) -> Tuple[subprocess.Popen, str]:
             return proc, f"ws://127.0.0.1:{port}{path}"
         except BrowserError:
             _terminate(proc)
-            if bypass or "sandbox" not in _tail(log).lower():
+            # A browser still running answered nothing in time; the bypass is for one that died.
+            if bypass or proc.poll() is None:
                 raise
     raise BrowserError("The browser would not start.")
 
