@@ -122,83 +122,81 @@ export function ChatSettings({
   }
 
   return (
-    <>
-      <Popup open={open} onOpenChange={setSheetOpen}>
-        {/* The field is the sheet's first control, and a phone opens its keyboard for whichever
+    <Popup open={open} onOpenChange={setSheetOpen}>
+      {/* The field is the sheet's first control, and a phone opens its keyboard for whichever
             control takes the focus — over a sheet the reader only just opened. */}
-        <PopupContent initialFocus={false}>
-          <PopupHeader className="pb-2">
-            <PopupTitle>{room ? "Edit room" : code ? "Edit session" : "Edit chat"}</PopupTitle>
-          </PopupHeader>
-          <div className="flex flex-col gap-6 px-4 pb-4 sm:px-6">
-            {/* A room's name is its Host's, so the field waits for a Host that can write one; a chat's
+      <PopupContent initialFocus={false}>
+        <PopupHeader className="pb-2">
+          <PopupTitle>{room ? "Edit room" : code ? "Edit session" : "Edit chat"}</PopupTitle>
+        </PopupHeader>
+        <div className="flex flex-col gap-6 px-4 pb-4 sm:px-6">
+          {/* A room's name is its Host's, so the field waits for a Host that can write one; a chat's
                 and a run's are this device's own row. Main's is Hermes's, and is drawn as the app's own
                 word wherever a row or a bar names it. */}
-            {(!room || roomHost) && !main && (
-              <div className="flex flex-col gap-2">
-                <label htmlFor="chat-name" className={fieldLabelClass}>
-                  Name
-                </label>
-                <InputGroup className="h-12 rounded-full bg-muted">
-                  <InputGroupInput
-                    id="chat-name"
-                    data-chat-name
-                    className={fieldInnerClass}
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={name}
-                    onChange={(event) => {
-                      setTyped(event.target.value)
-                      // The words were about the name that was refused: another one is a new ask.
-                      setRefusal(undefined)
-                    }}
-                    onBlur={() => void saveName()}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") event.currentTarget.blur()
-                    }}
-                  />
-                </InputGroup>
-                {refusal && (
-                  <p role="alert" className="px-1 text-sm text-destructive">
-                    {refusal}
-                  </p>
-                )}
-              </div>
-            )}
-            {code && code.repos.length > 0 && (
-              <section data-session-repos className="flex flex-col gap-2">
-                <h3 className="px-1 text-sm font-medium">
-                  {code.repos.length === 1 ? "Repository" : "Repositories"}
-                </h3>
-                <Group>
-                  {code.repos.map((name) => (
-                    <div key={name} className="flex min-h-14 items-center gap-4 bg-muted px-5 py-3">
-                      <GitForkIcon className="size-5 shrink-0" />
-                      <span className="min-w-0 flex-1 truncate text-base">{name}</span>
-                    </div>
-                  ))}
-                </Group>
-              </section>
-            )}
-            {/* A room has no mute — it runs no model call of its own, so nothing pushes for it —
-                and no group of its own: its marks are its bar's `…`. */}
-            {!room && (
-              <Group>
-                <SwitchRow
-                  id="chat-muted"
-                  icon={BellOffIcon}
-                  title="Mute notifications"
-                  subtitle="Every push from this chat"
-                  checked={Boolean(chat.muted)}
-                  onCheckedChange={(checked) => void setThreadMuted(chat.id, checked)}
+          {(!room || roomHost) && !main && (
+            <div className="flex flex-col gap-2">
+              <label htmlFor="chat-name" className={fieldLabelClass}>
+                Name
+              </label>
+              <InputGroup className="h-12 rounded-full bg-muted">
+                <InputGroupInput
+                  id="chat-name"
+                  data-chat-name
+                  className={fieldInnerClass}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={name}
+                  onChange={(event) => {
+                    setTyped(event.target.value)
+                    // The words were about the name that was refused: another one is a new ask.
+                    setRefusal(undefined)
+                  }}
+                  onBlur={() => void saveName()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur()
+                  }}
                 />
+              </InputGroup>
+              {refusal && (
+                <p role="alert" className="px-1 text-sm text-destructive">
+                  {refusal}
+                </p>
+              )}
+            </div>
+          )}
+          {code && code.repos.length > 0 && (
+            <section data-session-repos className="flex flex-col gap-2">
+              <h3 className="px-1 text-sm font-medium">
+                {code.repos.length === 1 ? "Repository" : "Repositories"}
+              </h3>
+              <Group>
+                {code.repos.map((name) => (
+                  <div key={name} className="flex min-h-14 items-center gap-4 bg-muted px-5 py-3">
+                    <GitForkIcon className="size-5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate text-base">{name}</span>
+                  </div>
+                ))}
               </Group>
-            )}
-          </div>
-        </PopupContent>
-      </Popup>
-    </>
+            </section>
+          )}
+          {/* A room has no mute — it runs no model call of its own, so nothing pushes for it —
+                and no group of its own: its marks are its bar's `…`. */}
+          {!room && (
+            <Group>
+              <SwitchRow
+                id="chat-muted"
+                icon={BellOffIcon}
+                title="Mute notifications"
+                subtitle="Every push from this chat"
+                checked={Boolean(chat.muted)}
+                onCheckedChange={(checked) => void setThreadMuted(chat.id, checked)}
+              />
+            </Group>
+          )}
+        </div>
+      </PopupContent>
+    </Popup>
   )
 }
