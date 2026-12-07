@@ -67,7 +67,7 @@ export function threadLineFor(
     // A call of this reply runs: it has a row of its own under the reply, and that row says it by
     // pulsing its words (ADR 0092). Saying it here too would put a second live mark on one reply —
     // the spinner and "Using a tool…" the thread used to draw under a call it was already running
-    // (ADR 0216) — so the thread draws no line while a call runs, and the bar falls to what the
+    // (ADR 0218) — so the thread draws no line while a call runs, and the bar falls to what the
     // screen says when nothing of the thread is live.
     if (facts?.runningCall) return undefined
     // With no call running, a reply that is thinking or writing has no row of its own saying it, and

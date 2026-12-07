@@ -67,8 +67,8 @@ Send these phrases in a chat message to trigger specific mock behaviors:
 | `long` / `slow` | 20-step slow reply (1s per step) — tests stream resume after disconnect |
 | `think out loud` | Three paced stretches of reasoning before the answer, each of two or three pieces, with a look at the disk after the first two — `du -sh /var/log`, then `journalctl --disk-usage` run back to back with no reply text between them (both recorded in the transcript with their results): one `reasoning.available` event per piece on a run, one `reasoning_content` delta per piece on a completion — so the thinking before the calls is one run and the two stretches that follow them are two more, all three drawn as one row above the one tool group the calls made, a tool row never landing between two thought rows |
 | `think out loud` + `stall` | The same three stretches and two calls, then a 2.5s hold after the last with nothing else on the wire, so a client's thinking rows are the only thing on it |
-| `think at length` (+ `stall`) | One long working-out before the answer: eight paragraphs of markdown, far taller than the cap a thought reads to (ADR 0215), so the row it opens draws the first stretch of it closed on a shadow, and a tap reads the rest; with `stall`, a hold after the last piece |
-| `think long between calls` | The long working-out of `think at length` between two calls: a short stretch, `du -sh /var/log`, the long stretch, `journalctl --disk-usage`, then a short stretch and the answer — so a row's list reads call, working-out, call at the moment the second call lands, and the working-out between them is the one the cap closes (ADR 0215) |
+| `think at length` (+ `stall`) | One long working-out before the answer: eight paragraphs of markdown, far taller than the cap a thought reads to (ADR 0217), so the row it opens draws the first stretch of it closed on a shadow, and a tap reads the rest; with `stall`, a hold after the last piece |
+| `think long between calls` | The long working-out of `think at length` between two calls: a short stretch, `du -sh /var/log`, the long stretch, `journalctl --disk-usage`, then a short stretch and the answer — so a row's list reads call, working-out, call at the moment the second call lands, and the working-out between them is the one the cap closes (ADR 0217) |
 | `draw the interface` | A reply carrying an interface: an `openui-lang` block with `# id: sales`, the receipt under it (long enough to scroll a phone's thread), a pause, then a patch block reusing that id — it changes the card and table in place and draws nothing where it sits — then a block naming a component the library doesn't have (it draws as the code the model sent), then a closing line. One reply, so a patch never arrives as a second message |
 | `fail` | Tool call fails with "Permission denied" |
 | `fail the turn` | The run ends as failed before it says anything, with no answer in the transcript |
@@ -329,7 +329,7 @@ pnpm mock
 # In chat: "think at length"
 # The one long run is drawn to the cap: the opened row shows its first stretch closed on a shadow,
 # with no control and no count, and a tap on the thought reads all of it; a second tap puts it back
-# (ADR 0215)
+# (ADR 0217)
 
 # In chat: "think long between calls"
 # The long stretch sits between two calls: open the row while the second call lands and the list

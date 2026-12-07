@@ -155,7 +155,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
           list: [...(sheet?.querySelectorAll("ol li") ?? [])].map((one) => {
             const thought = one.querySelector("[data-slot=thought-item]")
             // The box the cap and the shadow sit on: the thought's words, clipped at the cap while the
-            // thought is shut (ADR 0215).
+            // thought is shut (ADR 0217).
             const clip = thought?.firstElementChild
             return {
               kind: one.getAttribute("data-slot") === "thought" ? "thought" : "call",
@@ -305,7 +305,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
   assert.equal(opened.list[0].cut, false, "nothing is cut at a line")
   assert.equal(opened.list[0].control, null, "and no control stands over it")
   // A stretch this short fits the cap a thought reads to, so it is no target and wears no shadow
-  // (ADR 0215): the cap is what a long working-out meets, not what every thought becomes.
+  // (ADR 0217): the cap is what a long working-out meets, not what every thought becomes.
   assert.equal(opened.list[0].shadow, false, "a thought that fits the cap keeps no shadow")
   assert.equal(opened.list[0].target, null, "and is no target: there is nothing behind it to open")
   assert.equal(opened.list[0].expanded, null, "nor does it claim a state it hasn't got")
@@ -614,7 +614,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
 
   // A working-out longer than a thought reads to: the list shows a stretch of it and keeps the rest
   // behind the words, closed on a shadow — no control, no count, no sentence saying they are there —
-  // and the thought itself is the tap that opens it and the tap that puts it back (ADR 0215).
+  // and the thought itself is the tap that opens it and the tap that puts it back (ADR 0217).
   await shut()
   await page.setViewportSize({ width: 390, height: 844 })
   await newChat({ title: "a long working-out" })

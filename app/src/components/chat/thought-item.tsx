@@ -13,7 +13,7 @@ import { THOUGHT_CAP } from "@/lib/layout"
 import type { RunPart } from "@/lib/thinking"
 
 /**
- * One stretch of a reply's thinking, as the work row's list draws it (ADR 0202, ADR 0215): its words
+ * One stretch of a reply's thinking, as the work row's list draws it (ADR 0202, ADR 0217): its words
  * up to `THOUGHT_CAP`, and the rest of them behind a tap — no control, no count, no sentence saying
  * they are there. A thought holding more than the cap closes on a shadow at its bottom edge, the
  * sheet's own colour fading over the words it keeps, and the whole thought is what opens it: one tap

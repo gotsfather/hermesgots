@@ -89,7 +89,7 @@ test("a thread with no reply to speak for it still hands the count its own row",
 test("a reply running a call is said by its row, not by the thread's line", () => {
   // The run's call has its own row under the reply, and that row says what it is doing by pulsing its
   // words (ADR 0092). A line over it saying the same call in a spinner and a sentence is the same fact
-  // drawn twice on one reply, so the thread hands the bar nothing (ADR 0216).
+  // drawn twice on one reply, so the thread hands the bar nothing (ADR 0218).
   const running = {
     id: "m-3",
     conversationId: "c-1",

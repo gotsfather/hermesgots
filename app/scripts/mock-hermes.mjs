@@ -1921,7 +1921,7 @@ const REASONING = [
   },
 ]
 // What a turn asked to think at length says: one long working-out in markdown, paragraph after
-// paragraph, far taller than the cap a thought reads to (ADR 0215). One stretch with no call on it, so
+// paragraph, far taller than the cap a thought reads to (ADR 0217). One stretch with no call on it, so
 // it lands as a single run that nothing breaks.
 const REASONING_AT_LENGTH = {
   pieces: [
@@ -1940,7 +1940,7 @@ const REASONING_AT_LENGTH = {
 // What a turn asked to think between calls says: the short stretch of "think out loud" before it, the
 // long working-out of "think at length" in the middle, and a short stretch after — a call on each side
 // of the long one, so the row's list reads call, thought, call and the thought between them is the one
-// a cap closes (ADR 0215). Each piece lands as an event of its own, as a run's reasoning does.
+// a cap closes (ADR 0217). Each piece lands as an event of its own, as a run's reasoning does.
 const REASONING_BETWEEN_CALLS = [
   {
     pieces: [
@@ -2202,7 +2202,7 @@ async function playTurn(req, body, last, out) {
   // back to back, nothing said between them — so the thread draws all three stretches as one row
   // above the one tool group those calls made. Asked to think at length it says far more of it in one
   // stretch instead, and "think long between calls" puts that stretch between two calls, so the row's
-  // list reads call, thought, call and the thought is the one the cap closes (ADR 0215).
+  // list reads call, thought, call and the thought is the one the cap closes (ADR 0217).
   const atLength = /\bthink at length\b/i.test(last)
   const betweenCalls = /\bthink long between calls\b/i.test(last)
   if (atLength || betweenCalls || /\bthink out loud\b/i.test(last)) {

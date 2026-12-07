@@ -204,7 +204,7 @@ test("a reply running a call says it in its own row, and no line repeats the cal
     assert.equal(row.querySelector("[data-slot=spinner]"), null, "with no sign ahead of them")
     assert.ok(
       missing("[data-slot=status-line]"),
-      "and no line under the reply saying the same call in words and a spinner (ADR 0216)",
+      "and no line under the reply saying the same call in words and a spinner (ADR 0218)",
     )
     assert.doesNotMatch(
       find('[data-slot="bar-line"]')?.textContent ?? "",
