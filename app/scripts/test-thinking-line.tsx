@@ -192,6 +192,28 @@ test("a reply's thinking reads in its row's list, and the thread draws no row of
   })
 })
 
+test("a reply running a call says it in its own row, and no line repeats the call", async () => {
+  host()
+  const id = "running-call"
+  const working: ToolEvent = { ...call("call-1"), status: "running", endedAt: undefined }
+  await screen(undefined, turn({ id, tools: [working] }), async () => {
+    await stream(id)
+    const row = onlyWorkRow()
+    assert.equal(rowWords(row), "Running a command", "the row's words say what it runs")
+    assert.ok(pulses(row), "and they pulse, which is how a row says it is at work (ADR 0092)")
+    assert.equal(row.querySelector("[data-slot=spinner]"), null, "with no sign ahead of them")
+    assert.ok(
+      missing("[data-slot=status-line]"),
+      "and no line under the reply either: its row is the only account of the call",
+    )
+    assert.doesNotMatch(
+      find('[data-slot="bar-line"]')?.textContent ?? "",
+      /Running a command/,
+      "and the bar over the thread does not repeat the call either, in words or a spinner (ADR 0218)",
+    )
+  })
+})
+
 test("a reply that never thinks draws no row, and the line says it is thinking instead", async () => {
   host()
   const id = "no-reasoning"
@@ -274,7 +296,7 @@ test("a tap opens the whole working-out in the row's list, which never closes it
   })
 })
 
-test("the list reads the run as the reply's own markdown, all of it, with nothing over it", async () => {
+test("the list reads the run as the reply's own markdown, with nothing over it", async () => {
   host()
   await screen(
     undefined,
@@ -304,7 +326,9 @@ test("the list reads the run as the reply's own markdown, all of it, with nothin
         "a fence draws as code, as it does in the reply",
       )
 
-      assert.match(listBody(), /The scan is cheap in the end/, "every word of the run reads")
+      // Every word is in the list; where a long run stops is the cap's to measure, and a DOM without
+      // layout has no height to measure it against (ADR 0217).
+      assert.match(listBody(), /The scan is cheap in the end/, "every word of the run is drawn")
       assert.equal(
         [...body.querySelectorAll("button")].filter((one) =>
           /Read it all|Show less/.test(one.textContent ?? ""),
