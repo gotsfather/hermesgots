@@ -315,7 +315,7 @@ function ProfileTab({
           </Banner>
         </div>
       )}
-      {files?.length ? (
+      {files === undefined ? null : files.length ? (
         <div data-profile-files className="grid grid-cols-2 gap-3 px-4">
         {files.map((one, place) => {
           const Icon = one.id === "soul" ? HeartIcon : one.id === "memory" ? CloudIcon : UserIcon

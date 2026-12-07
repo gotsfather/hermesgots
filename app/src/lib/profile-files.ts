@@ -40,7 +40,13 @@ export function readProfileFiles(profile: Profile): Promise<ProfileFile[]> {
       keep(key, files)
       return files
     })
-    .catch(() => held.get().get(key) ?? [])
+    // A host that can't answer is an answer of nothing, kept: the profile says so rather than
+    // reading as one still asking, and a list it already answered stands where one exists.
+    .catch(() => {
+      const known = held.get().get(key) ?? []
+      keep(key, known)
+      return known
+    })
     .finally(() => asking.delete(key))
   asking.set(key, read)
   return read
