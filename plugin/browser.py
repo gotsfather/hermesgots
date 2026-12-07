@@ -130,6 +130,11 @@ def _launch(profile: Path) -> Tuple[subprocess.Popen, str]:
             "browser.executable_path."
         )
     profile.mkdir(parents=True, exist_ok=True)
+    # One profile belongs to one browser (the registry above), so a lock sitting in it was a process
+    # that is gone: Chromium aborts at launch when it finds a lock it cannot prove is stale, and a
+    # browser the idle sweep stopped is started again on this same profile.
+    for stale in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
+        (profile / stale).unlink(missing_ok=True)
     log = profile / "chromium.log"
     for bypass in ((), ("--no-sandbox", "--disable-dev-shm-usage")):
         (profile / "DevToolsActivePort").unlink(missing_ok=True)
