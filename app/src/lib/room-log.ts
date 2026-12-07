@@ -119,6 +119,26 @@ export function memberLabel(member: RoomMember): string {
   return member.displayName || member.handle || member.profile || member.memberId || ""
 }
 
+/**
+ * What a room's screen draws, as blocks: a message is a block of its own, and the notices that fall
+ * together are one — two things the Host said in a row read as two lines of one sentence, not as two
+ * messages a thread's gap apart. A notice between two messages is a block of its own, so the rule is
+ * the run and not the kind.
+ */
+type RoomBlock = { kind: "notices"; rows: RoomRow[] } | { kind: "row"; row: RoomRow }
+
+/** The rows as the blocks a screen draws, in the order the fold put them. */
+export function roomBlocks(rows: readonly RoomRow[]): RoomBlock[] {
+  const blocks: RoomBlock[] = []
+  for (const row of rows) {
+    const last = blocks.at(-1)
+    if (row.kind !== "notice") blocks.push({ kind: "row", row })
+    else if (last?.kind === "notices") last.rows.push(row)
+    else blocks.push({ kind: "notices", rows: [row] })
+  }
+  return blocks
+}
+
 /** The seated member a row belongs to, by its id, and nothing where the roster no longer holds it. */
 export function memberOf(members: RoomMember[], memberId?: string): RoomMember | undefined {
   return memberId ? members.find((member) => member.memberId === memberId) : undefined

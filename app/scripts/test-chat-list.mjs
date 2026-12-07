@@ -18,8 +18,8 @@ import {
   mayArchive,
   orderChatRows,
   PIN_LIMIT,
+  pinMarkOf,
   pinsOf,
-  pinSwitchOf,
   sideChats,
 } from "../src/lib/chat-list.ts"
 import { botLabels, labelOf } from "../src/lib/bot-name.ts"
@@ -548,77 +548,16 @@ test("a pin on an archived row is no pin the list counts", () => {
     ["pin-1", "pin-2", "pin-3", "pin-4"],
     "the pinned rows the list draws are the pins",
   )
-  const sixth = chatRowOf(chat("sixth", 950))
-  assert.equal(
-    pinSwitchOf(sixth, [...pins, behind]).disabled,
-    false,
-    "four pins and one behind the pill is room for a fifth",
-  )
-  const five = [...pins, chatRowOf(chat("pin-5", 105, { pinned: true, pinnedAt: 5 })), behind]
-  assert.equal(
-    pinSwitchOf(sixth, five).disabled,
-    true,
-    "and five it draws shuts the switch, whatever sits behind the pill",
-  )
 })
 
-test("a switch read before the list has answered is shut, and says so rather than the cap", () => {
-  // `usePinsInApp` answers nothing until both of its reads have: read as an empty book, a sheet
-  // would offer a sixth pin over a list already holding five.
-  const sixth = chatRowOf(chat("sixth", 900))
-  const waiting = pinSwitchOf(sixth, undefined)
-  assert.equal(waiting.offered, true, "the switch is this row's to draw")
-  assert.equal(waiting.disabled, true, "but it cannot be turned on a count nothing has made")
-  assert.equal(
-    waiting.subtitle,
-    "The app's pins are still being read.",
-    "and the line says what it waits on rather than the cap, which nothing has counted",
-  )
-})
-
-test("an archived row is offered no pin at all", () => {
-  // The rule belongs to the switch, not to a screen: a pin on a row out of every list is a mark no
-  // list could draw, so every surface that asks for a switch is told to draw none.
-  const behind = chatRowOf(
-    chat("behind-the-pill", 900, { pinned: true, pinnedAt: 90, archived: true }),
-  )
-  assert.equal(pinSwitchOf(behind, []).offered, false, "an archived row has no switch")
-  assert.equal(
-    pinSwitchOf(chatRowOf(chat("plain", 1)), []).offered,
-    true,
-    "a row nobody archived has one",
-  )
-})
-
-test("the sixth pin's switch is off and says why, and a pinned row can always be unpinned", () => {
-  const pins = [1, 2, 3, 4, 5].map((n) =>
-    chatRowOf(chat(`pin-${n}`, 100 + n, { pinned: true, pinnedAt: n })),
-  )
-  const sixth = chatRowOf(chat("sixth", 900))
-  const rows = [...pins, sixth]
-
-  const off = pinSwitchOf(sixth, rows)
-  assert.equal(off.checked, false, "a row nobody pinned reads off")
-  assert.equal(off.disabled, true, "and at five the switch will not be turned")
-  assert.equal(
-    off.subtitle,
-    "Five pins is the most the app holds. Unpin one to make room.",
-    "the line says the app holds five, and that one has to be unpinned first",
-  )
-
-  const on = pinSwitchOf(pins[0], rows)
-  assert.equal(on.checked, true, "a pinned row reads on")
-  assert.equal(on.disabled, false, "and can always be turned off, even at five")
-  assert.equal(
-    on.subtitle,
-    "Stays at the top of its list, on every device.",
-    "the line says what the switch does",
-  )
-
-  const room = pinSwitchOf(sixth, rows.slice(0, 4))
-  assert.equal(room.checked, false)
-  assert.equal(room.disabled, false, "below five the switch is offered")
-  assert.equal(room.subtitle, "Stays at the top of its list, on every device.")
+test("an archived row is offered no pin, and neither is Main", () => {
+  // The rule belongs to the mark, not to a screen: a pin on a row out of every list is a mark no list
+  // could draw, so the bar's `…` is told to draw none.
+  const behind = chat("behind-the-pill", 900, { pinned: true, pinnedAt: 90, archived: true })
+  assert.equal(pinMarkOf(behind).offered, false, "an archived row is offered none")
+  assert.equal(pinMarkOf(behind).checked, true, "though the mark it carries is still read")
+  assert.equal(pinMarkOf(chat("plain", 1)).offered, true, "a row nobody archived is offered one")
+  assert.equal(pinMarkOf(chat("pinned", 2, { pinned: true })).checked, true, "and reads its mark")
 })
 
 test("the pills stand in one order, Archived straight after Unread", () => {
@@ -877,10 +816,10 @@ test("Main is offered no pin and no way to put it away", () => {
   // Both rules are read off the record, as every surface reads them.
   const main = chat("main-1", 100, { main: true, createdAt: 1 })
   assert.equal(mayArchive(main), false, "Main is never archived, though it is a listed chat")
-  assert.equal(pinSwitchOf(main, []).offered, false, "and is offered no pin at all")
-  assert.equal(pinSwitchOf(main, []).checked, false)
+  assert.equal(pinMarkOf(main).offered, false, "and is offered no pin at all")
+  assert.equal(pinMarkOf(main).checked, false)
   const ordinary = chat("a", 100, { createdAt: 1 })
   assert.equal(mayArchive(ordinary), true, "a chat of the reader's own is offered both")
-  assert.equal(pinSwitchOf(ordinary, []).offered, true)
+  assert.equal(pinMarkOf(ordinary).offered, true)
   assert.equal(chatRowOf(main).main, true, "and the row says which of the two it is")
 })
