@@ -44,7 +44,7 @@ import {
   EnabledSetting,
 } from "@/components/bot-settings"
 import { ProfileBrain } from "@/components/bot-profile/brain"
-import { FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
+import { FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -57,7 +57,7 @@ import { useNav } from "@/lib/nav"
 import { holdsUnsavedChanges } from "@/lib/unsaved"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { pluginOutdated } from "@/lib/version"
-import { useProfileFiles } from "@/lib/profile-files"
+import { useProfileFilesRead } from "@/lib/profile-files"
 import { tell } from "@/lib/tell"
 import { updateProfile } from "@/lib/db"
 import { setBotMuted } from "@/lib/push"
@@ -100,6 +100,9 @@ const PROFILE_TAB_BAR: readonly Tab[] = [
   { segment: "upcoming", title: "Upcoming", icon: HistoryIcon },
   { segment: "profile", title: "Profile", icon: FingerprintIcon },
 ]
+
+/** What a press on a file tile says while the host can't answer for the bot's files. */
+const FILE_REFUSED = "Couldn't read this bot's files from its host."
 
 /**
  * A bot's profile. `onClose` is the way back where the screen was pushed — nothing on a laptop,
@@ -390,9 +393,10 @@ function TabBody({
 }
 
 /**
- * What the bot is made of: its soul, who it is there for, and what it remembers — three cards, each
- * opening its file whole. A host that can't read the files offers no card at all, since a card that
- * opened nothing is worse than a tab that says only what it can do.
+ * What the bot is made of: its soul, who it is there for, and what it remembers — three tiles, each
+ * opening its file whole. The three stand whatever the host says, because a bot is made of its three
+ * files whether or not its host answers for them; a host that refused the read is what a press says
+ * in a toast, rather than a tile that vanished or a screen with nothing on it.
  */
 function ProfileTab({
   profile,
@@ -405,7 +409,7 @@ function ProfileTab({
   press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
 }) {
-  const files = useProfileFiles(profile)
+  const { files, failed } = useProfileFilesRead(profile)
   const { root } = useNav()
   return (
     // The born of a settings page, so a caption and its card stand apart by the same gap here as
@@ -416,16 +420,17 @@ function ProfileTab({
           {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
         </Banner>
       )}
-      {files === undefined ? null : files.length ? (
-        <div data-profile-files className="grid grid-cols-2 gap-3">
-        {files.map((one, place) => {
-          const Icon = one.id === "soul" ? HeartIcon : one.id === "memory" ? CloudIcon : UserIcon
+      <div data-profile-files className="grid grid-cols-2 gap-3">
+        {FILE_IDS.map((id, place) => {
+          const one = files?.find((file) => file.id === id)
+          const Icon = id === "soul" ? HeartIcon : id === "memory" ? CloudIcon : UserIcon
           return (
             <ProfileFileLink
-              key={one.id}
+              key={id}
               profile={profile}
-              file={one.id}
+              file={id}
               place={place}
+              refused={failed}
               onSub={onSub}
               press={press}
               askFirst={askFirst}
@@ -435,13 +440,17 @@ function ProfileTab({
                 className="h-full min-h-32 justify-between transition-colors hover:bg-muted/60"
               >
                 <p className="px-4 text-xs font-semibold tracking-widest uppercase">
-                  {FILE_TITLES[one.id] ?? one.id}
+                  {FILE_TITLES[id] ?? id}
                 </p>
                 <div className="flex items-end justify-between px-4 text-muted-foreground">
                   <span className="text-xs">
-                    {one.modified === null
-                      ? "Not written yet"
-                      : new Date(one.modified).toLocaleDateString()}
+                    {failed
+                      ? "Couldn't read"
+                      : !files
+                        ? "Reading…"
+                        : one?.modified == null
+                          ? "Not written yet"
+                          : new Date(one.modified).toLocaleDateString()}
                   </span>
                   <Icon className="size-4" />
                 </div>
@@ -449,8 +458,7 @@ function ProfileTab({
             </ProfileFileLink>
           )
         })}
-        </div>
-      ) : null}
+      </div>
       {profile.hostId && (
         <Group>
           <EnabledSetting profile={profile} />
@@ -552,13 +560,16 @@ function UpcomingTab({ profile }: { profile: Profile }) {
 }
 
 /**
- * One file's card, as a door: an address on a screen, and a press on the profile itself in a drawer,
- * where moving the address would leave the chat the drawer is over.
+ * One file's tile, as a door: an address on a screen, and a press on the profile itself in a drawer,
+ * where moving the address would leave the chat the drawer is over. A host that refused the read
+ * still has a tile — the bot is made of its files whatever its host says — and its press says so in
+ * a toast rather than opening a screen with nothing on it.
  */
 function ProfileFileLink({
   profile,
   file,
   place,
+  refused,
   onSub,
   press,
   askFirst,
@@ -567,6 +578,8 @@ function ProfileFileLink({
   profile: Profile
   file: string
   place: number
+  /** The host refused the read: the tile stands, and its press is a toast. */
+  refused: boolean
   onSub?: (id: string | undefined) => void
   press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
@@ -575,6 +588,17 @@ function ProfileFileLink({
   // A third card takes the row under the pair rather than standing alone against its left edge,
   // which is a grid that reads as unfinished.
   const look = cn("block", place === 2 && "col-span-2")
+  if (refused)
+    return (
+      <button
+        type="button"
+        data-profile-file-card={file}
+        className={cn(look, "text-left")}
+        onClick={() => tell.error(FILE_REFUSED)}
+      >
+        {children}
+      </button>
+    )
   if (onSub)
     return (
       <button

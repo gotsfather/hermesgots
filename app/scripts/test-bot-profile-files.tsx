@@ -174,19 +174,35 @@ test("the file's menu offers a download and a deletion", async () => {
   })
 })
 
-test("a host that can't read the files draws no card at all", async () => {
+test("a host that can't read the files still draws the three tiles, and a press says why", async () => {
   await seedSettings({ activeProfileId: "bot-1" })
   await db.profiles.clear()
   await db.profiles.put(botProfile("files-away", { id: "bot-1" }))
   globalThis.fetch = (async () =>
     json({ error: { message: "no route" } }, 404)) as unknown as typeof fetch
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
-    await until(async () => Boolean(find('[data-setting="brain-model"]')), "the rest of the tab")
-    assert.equal(findAll("[data-profile-file-card]").length, 0, "no card to press")
-    assert.ok(
-      missing('[data-profile-empty="profile"]'),
-      "and no sentence about the host standing in for them",
+    await until(
+      async () => findAll("[data-profile-file-card]").length === 3,
+      "the bot's three tiles",
     )
+    assert.deepEqual(
+      findAll("[data-profile-file-card]").map((one) => one.getAttribute("data-profile-file-card")),
+      ["soul", "user", "memory"],
+      "soul, user and memory, whatever the host answered",
+    )
+    assert.match(
+      wordsOf(find('[data-profile-file-card="soul"]')),
+      /Couldn't read/,
+      "the tile says the host didn't answer",
+    )
+    await withToasts(async (said) => {
+      await click(find('[data-profile-file-card="soul"]'))
+      await until(
+        async () => said.some((one) => /Couldn't read this bot's files/.test(one)),
+        "the toast a press on a dead host says",
+      )
+    })
+    assert.equal(path(), "/settings/bots/bot-1/profile", "and no file screen opens")
   })
 })
 
