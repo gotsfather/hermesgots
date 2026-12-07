@@ -240,6 +240,8 @@ function drawnEvent(row) {
 }
 
 function say(room, id, text, file) {
+  // A reply carries the files it is given: one, or the couple a bubble draws side by side.
+  const files = file ? (Array.isArray(file) ? file : [file]) : []
   const seated = room.members.find((one) => one.member_id === id)
   const row = event(
     room,
@@ -249,13 +251,13 @@ function say(room, id, text, file) {
       text,
       member_id: id,
       thread_id: "room-thread",
-      ...(file ? { attachments: [file.meta] } : {}),
+      ...(files.length ? { attachments: files.map((one) => one.meta) } : {}),
     },
   )
   room.events.push(row)
   // The store commits a file to the event that carries it: a reply's own picture is readable through
   // that reply's address and no other.
-  if (file) file.eventId = row.event_id
+  for (const one of files) one.eventId = row.event_id
   room.at = Date.now()
 }
 
@@ -268,15 +270,20 @@ function rest(room) {
 /** The round settled, which a room's screen draws as nothing at all. */
 function settles(room) {
   room.events.push(
-    event(room, "room.activity", { kind: "gateway", id: "gw-1" }, {
-      status: "settled",
-      thread_id: "room-thread",
-    }),
+    event(
+      room,
+      "room.activity",
+      { kind: "gateway", id: "gw-1" },
+      {
+        status: "settled",
+        thread_id: "room-thread",
+      },
+    ),
   )
 }
 
 /** What the rounds a send wakes do to the room, one step at a time. */
-function rounds(store, room, noteEvent, text = "", image = false) {
+function rounds(store, room, noteEvent, text = "", pictures = 0) {
   // One round at a time, as the Host's driver runs it: a second send waits for the round in hand
   // rather than stacking a second timeline on the same room.
   for (const timer of room.timers) clearTimeout(timer)
@@ -322,10 +329,13 @@ function rounds(store, room, noteEvent, text = "", image = false) {
   }
   if (/hold/i.test(text)) {
     // A round with time in it, so a Stop lands while a member is still working.
-    step(0, working([
-      { memberId: "m1", status: "running" },
-      { memberId: "m2", status: "queued" },
-    ]))
+    step(
+      0,
+      working([
+        { memberId: "m1", status: "running" },
+        { memberId: "m2", status: "queued" },
+      ]),
+    )
     step(HOLD, () => say(room, "m1", "Still working on it."))
     return
   }
@@ -334,23 +344,28 @@ function rounds(store, room, noteEvent, text = "", image = false) {
   // the Host never invents one of its own for a member it was handed (rooms.py, ADR 0124).
   const first = room.members[0]?.member_id ?? "m1"
   const second = room.members[1]?.member_id ?? "m2"
-  step(0, working([
-    { memberId: first, status: "running" },
-    { memberId: second, status: "queued" },
-  ]))
+  step(
+    0,
+    working([
+      { memberId: first, status: "running" },
+      { memberId: second, status: "queued" },
+    ]),
+  )
   // The first round: the first member answers, and the second passes — silence, which the room draws
   // as nothing.
   // A message that carried a picture is answered with one: a member's own media is a file of the
   // store's, committed to the reply's event, so it draws exactly as the user's does.
   step(ROUND, () => {
-    say(
-      room,
-      first,
-      "I'll take the API and the routes.",
-      image
-        ? keepFile(store, { name: MEMBER_PHOTO, mime: "image/png", bytes: MEMBER_PHOTO_BYTES })
-        : undefined,
+    // The message carried pictures, so the reply carries as many of its own: a reply's files are
+    // drawn exactly as the reader's are.
+    const own = Array.from({ length: pictures }, (_, at) =>
+      keepFile(store, {
+        name: pictures > 1 ? `${at + 1}-${MEMBER_PHOTO}` : MEMBER_PHOTO,
+        mime: "image/png",
+        bytes: MEMBER_PHOTO_BYTES,
+      }),
     )
+    say(room, first, "I'll take the API and the routes.", own)
     room.activity = [{ memberId: second, status: "running" }]
   })
   step(PASS, () => {
@@ -446,7 +461,10 @@ export async function handleRooms(req, res, path, { json, readBody, readRaw, not
     for (const timer of room.timers) clearTimeout(timer)
     room.disbanded_at = Date.now()
     noteEvent("room", id)
-    return (json(res, 200, { object: "gots.room.record", at: room.disbanded_at, deleted: true }), true)
+    return (
+      json(res, 200, { object: "gots.room.record", at: room.disbanded_at, deleted: true }),
+      true
+    )
   }
   const rename = /^\/api\/plugins\/gots\/rooms\/([^/]+)$/.exec(path)
   if (rename && req.method === "POST") {
@@ -597,7 +615,7 @@ export async function handleRooms(req, res, path, { json, readBody, readRaw, not
     for (const one of carried) one.eventId = appended.event_id
     room.at = Date.now()
     noteEvent("room", room.room_id)
-    rounds(store, room, noteEvent, text, carried.some((one) => one.meta.kind === "image"))
+    rounds(store, room, noteEvent, text, carried.filter((one) => one.meta.kind === "image").length)
     json(res, 200, { object: "gots.room.sent", event: drawnEvent(appended) })
     return true
   }
@@ -625,11 +643,16 @@ export async function handleRooms(req, res, path, { json, readBody, readRaw, not
       say(room, "m1", "Approved — clearing the build.")
     } else {
       room.events.push(
-        event(room, "turn.cancelled", { kind: "gateway", id: "gw-1" }, {
-          member_id: "m1",
-          thread_id: "room-thread",
-          reason: "denied",
-        }),
+        event(
+          room,
+          "turn.cancelled",
+          { kind: "gateway", id: "gw-1" },
+          {
+            member_id: "m1",
+            thread_id: "room-thread",
+            reason: "denied",
+          },
+        ),
       )
     }
     settles(room)
@@ -667,17 +690,27 @@ export async function handleRooms(req, res, path, { json, readBody, readRaw, not
     room.timers = []
     const working = room.activity.map((one) => one.memberId)
     room.events.push(
-      event(room, "room.stop_requested", { kind: "user", id: "user" }, {
-        thread_id: "room-thread",
-        ...(body?.cancel_id ? { cancel_id: body.cancel_id } : {}),
-      }),
+      event(
+        room,
+        "room.stop_requested",
+        { kind: "user", id: "user" },
+        {
+          thread_id: "room-thread",
+          ...(body?.cancel_id ? { cancel_id: body.cancel_id } : {}),
+        },
+      ),
     )
     room.events.push(
-      event(room, "turn.cancelled", { kind: "gateway", id: "gw-1" }, {
-        member_id: working[0] ?? "m1",
-        thread_id: "room-thread",
-        reason: "stopped",
-      }),
+      event(
+        room,
+        "turn.cancelled",
+        { kind: "gateway", id: "gw-1" },
+        {
+          member_id: working[0] ?? "m1",
+          thread_id: "room-thread",
+          reason: "stopped",
+        },
+      ),
     )
     room.waiting = []
     room.at = Date.now()

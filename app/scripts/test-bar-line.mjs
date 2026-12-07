@@ -13,6 +13,7 @@ import {
   describeActivity,
   replyActivity,
 } from "../src/lib/format.ts"
+import { activityOf } from "../src/lib/tools.ts"
 
 /** A thread's decided line, as the thread hands it over. */
 const line = (text, count = "none") => ({
@@ -83,6 +84,29 @@ test("a thread with no reply to speak for it still hands the count its own row",
     seed: "c-1",
   })
   assert.equal(threadLineFor([], 0, "c-1"), undefined, "and nothing at all when nothing runs")
+})
+
+test("a reply running a call is said by its row, not by the thread's line", () => {
+  // The run's call has its own row under the reply, and that row says what it is doing by pulsing its
+  // words (ADR 0092). A line over it saying the same call in a spinner and a sentence is the same fact
+  // drawn twice on one reply, so the thread hands the bar nothing (ADR 0218).
+  const running = {
+    id: "m-3",
+    conversationId: "c-1",
+    role: "assistant",
+    content: "",
+    status: "streaming",
+    tools: [{ toolCallId: "t-1", tool: "browser_exec", status: "running", startedAt: 1 }],
+  }
+  assert.equal(threadLineFor([running], 0, "c-1"), undefined)
+  assert.equal(
+    replyActivity(running),
+    `${activityOf(running.tools[0])}…`,
+    "the words the reply would be saying are the call's own, which its row says instead",
+  )
+  // A turn that has only thought is not a call: the bar goes on saying it, as it always has.
+  const thinking = { ...running, tools: [], reasoning: "Let me work this out" }
+  assert.equal(threadLineFor([thinking], 0, "c-1")?.line.text, THINKING_ACTIVITY)
 })
 
 test("a reply whose own row is saying what it does still words the bar", () => {

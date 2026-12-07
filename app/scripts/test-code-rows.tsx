@@ -220,20 +220,43 @@ test("a resolved or discarded session is never dotted, whatever landed since the
     })
 })
 
-test("the subtitle carries no pull request status", async () => {
+test("the line counts the pull requests and files the row's session left", async () => {
+  const line = () => document.querySelector('[data-slot="row-line"]')?.textContent ?? ""
+  const branch = { branch: "feature-branch", repos: [], instructions: "" }
+  // Nothing left behind: the branch, which is what the line has always said.
+  await drawRow(conversation("line-branch", { worktree: branch }), {
+    body: async () => assert.match(line(), /feature-branch/, "the branch is the line"),
+  })
+  // One pull request and its outputs: the number a reader looks up, then what was filed beside it.
   await drawRow(
-    conversation("pr-line", {
+    conversation("line-one", {
+      worktree: branch,
       prs: [pr("open", "success")],
-      worktree: { branch: "feature-branch", repos: [], instructions: "" },
+      library: { count: 3, at: 5 },
     }),
     {
       body: async () => {
-        const text = document.body.textContent ?? ""
-        assert.match(text, /feature-branch/, "the branch is the subtitle")
-        assert.doesNotMatch(text, /· (Open|Draft|Merged|Closed)\b/, "no pull request state word")
+        assert.equal(line(), "PR #7 · 3 outputs", "the number, then the count")
+        assert.doesNotMatch(line(), /feature-branch/, "and the branch steps aside")
+        assert.doesNotMatch(line(), /\b(Open|Draft|Merged|Closed)\b/, "with no state word")
       },
     },
   )
+  // More than one is a count, since no single number would speak for the rest.
+  await drawRow(
+    conversation("line-many", {
+      prs: [pr(), { ...pr(), number: 8 }],
+      library: { count: 5, at: 5 },
+    }),
+    {
+      body: async () => assert.equal(line(), "2 PRs · 5 outputs", "two pull requests, five outputs"),
+    },
+  )
+  // A wait on the reader is what the line says first: it is their move, and a count is not.
+  await drawRow(conversation("line-wait", { planPending: true, prs: [pr()] }), {
+    waiting: { kind: "plan" },
+    body: async () => assert.match(line(), /Plan ready for review/, "the wait outranks the count"),
+  })
 })
 
 test("a pinned row wears the pin at its end, under the time, and the dot outranks it", async () => {

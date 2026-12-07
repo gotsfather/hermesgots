@@ -12,6 +12,7 @@ import {
   PRS_READS_AT_ONCE,
   PRS_TICK_MAX,
   refreshHeldPrs,
+  refreshLibraries,
   refreshPrs,
   refreshPrsOf,
   refreshWorkspaces,
@@ -625,6 +626,37 @@ test("worktree reads stop when the host answers none of them", async () => {
   }) as unknown as typeof fetch
 
   await refreshWorkspaces(ids)
+
+  assert.equal(
+    reads,
+    PRS_READS_AT_ONCE,
+    "one chunk, then the rest of the list waits for the next tick",
+  )
+})
+
+test("library reads stop when the host answers none of them", async () => {
+  const profile = botProfile("prs-libraries-down")
+  await seedChat({ id: "prs-l0", projectId: "p-1", profile })
+  const first = await db.conversations.get("prs-l0")
+  assert.ok(first)
+  const ids = Array.from({ length: 9 }, (_, n) => `prs-l${n}`)
+  for (const id of ids.slice(1))
+    await db.conversations.put({ ...first, id, hermesSessionId: `${id}-hermes` })
+  for (const id of ids) await db.conversations.update(id, { worktree })
+
+  let reads = 0
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    // A plugin that has the route, on a host that isn't answering: the missing-route cooldown is
+    // not what this case is about.
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["sessions"] })
+    if (!/\/library$/.test(url.pathname)) return json({})
+    reads += 1
+    throw new TypeError("Failed to fetch")
+  }) as unknown as typeof fetch
+
+  await refreshLibraries(ids)
 
   assert.equal(
     reads,

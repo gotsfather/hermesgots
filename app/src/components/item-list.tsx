@@ -252,9 +252,8 @@ export function RowMark({ icon, avatar, tone, botId, botName, className }: RowMa
   return (
     /*
       The mark's column is the icon disc's own height, and whatever stands in it is centred on that
-      column's axis. A row with a disc fills it; a row whose mark is smaller than a disc — a room's
-      cluster of faces — stands on the same centre line as every other row's icon rather than on the
-      column's top edge, which is where a mark of its own height would otherwise sit.
+      column's axis. A row with a disc fills it; a row whose mark is the members' pictures — a room's
+      cluster — fills the same square, so every row's words start on one line (ADR 0216).
     */
     <span data-slot="row-mark" className={cn("flex h-10 shrink-0 items-center", className)}>
       <span className="relative">

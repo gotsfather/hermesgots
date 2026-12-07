@@ -1921,7 +1921,7 @@ const REASONING = [
   },
 ]
 // What a turn asked to think at length says: one long working-out in markdown, paragraph after
-// paragraph, far taller than the height an opened row is drawn to. One stretch with no call on it, so
+// paragraph, far taller than the cap a thought reads to (ADR 0217). One stretch with no call on it, so
 // it lands as a single run that nothing breaks.
 const REASONING_AT_LENGTH = {
   pieces: [
@@ -1937,6 +1937,35 @@ const REASONING_AT_LENGTH = {
     "None of this is mine to decide alone, so the answer names the folders and says what each one costs to lose. The deleting is theirs.",
   ],
 }
+// What a turn asked to think between calls says: the short stretch of "think out loud" before it, the
+// long working-out of "think at length" in the middle, and a short stretch after — a call on each side
+// of the long one, so the row's list reads call, thought, call and the thought between them is the one
+// a cap closes (ADR 0217). Each piece lands as an event of its own, as a run's reasoning does.
+const REASONING_BETWEEN_CALLS = [
+  {
+    pieces: [
+      "A call before the working-out, so the reader has something above the long stretch.",
+      "Then the whole of it, which is what the cap is for.",
+    ],
+    call: { tool: "terminal", emoji: "🖥️", label: "du -sh /var/log", result: "5.1G\t/var/log" },
+  },
+  {
+    pieces: REASONING_AT_LENGTH.pieces,
+    // The call after it, on the same row: the stretch it broke reads between the two.
+    call: {
+      tool: "terminal",
+      emoji: "🖥️",
+      label: "journalctl --disk-usage",
+      result: "Archived and active journals take up 2.0G",
+    },
+  },
+  {
+    pieces: [
+      "The call after the long stretch lands on the same row, and the answer follows it.",
+      "Nothing else under /var/log is worth a decision out of this pass.",
+    ],
+  },
+]
 // On top of the turn's own pause, so a client's working line is up before any reasoning lands.
 const REASONING_LEAD_MS = 2500
 // Between pieces, slow enough that each is seen to arrive as an event of its own, and long enough
@@ -2171,17 +2200,19 @@ async function playTurn(req, body, last, out) {
   // Hermes streams reasoning in: a completion's `reasoning_content` delta and a run's
   // `reasoning.available` event. Three stretches of it, with a call run after each of the first two —
   // back to back, nothing said between them — so the thread draws all three stretches as one row
-  // above the one tool group those calls made. Asked to think at length it
-  // says far more of it in one stretch instead, which no row is drawn short enough to cap.
+  // above the one tool group those calls made. Asked to think at length it says far more of it in one
+  // stretch instead, and "think long between calls" puts that stretch between two calls, so the row's
+  // list reads call, thought, call and the thought is the one the cap closes (ADR 0217).
   const atLength = /\bthink at length\b/i.test(last)
-  if (atLength || /\bthink out loud\b/i.test(last)) {
+  const betweenCalls = /\bthink long between calls\b/i.test(last)
+  if (atLength || betweenCalls || /\bthink out loud\b/i.test(last)) {
     // After the turn's own pause, so the client's working line is up before any reasoning lands.
     await sleep(REASONING_LEAD_MS)
-    // One loop for both scenarios: they differ in what the stretches hold, not in how they go out.
+    // One loop for all three scenarios: they differ in what the stretches hold, not in how they go out.
     // The index runs across every piece of the turn, so the pace holds between them and a stretch's
     // own call fires the moment its last piece has landed.
     let index = 0
-    for (const stretch of atLength ? [REASONING_AT_LENGTH] : REASONING) {
+    for (const stretch of betweenCalls ? REASONING_BETWEEN_CALLS : atLength ? [REASONING_AT_LENGTH] : REASONING) {
       for (const piece of stretch.pieces) {
         if (out.closed()) break
         if (index) await sleep(REASONING_PACE_MS)
