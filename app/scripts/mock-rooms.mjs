@@ -356,9 +356,9 @@ function rounds(store, room, noteEvent, text = "", pictures = 0) {
   // A message that carried a picture is answered with one: a member's own media is a file of the
   // store's, committed to the reply's event, so it draws exactly as the user's does.
   step(ROUND, () => {
-    // The message carried pictures, so the reply carries as many of its own, up to the couple a
-    // bubble draws side by side: a reply's files are drawn exactly as the reader's are.
-    const own = Array.from({ length: Math.min(pictures, 2) }, (_, at) =>
+    // The message carried pictures, so the reply carries as many of its own: a reply's files are
+    // drawn exactly as the reader's are.
+    const own = Array.from({ length: pictures }, (_, at) =>
       keepFile(store, {
         name: pictures > 1 ? `${at + 1}-${MEMBER_PHOTO}` : MEMBER_PHOTO,
         mime: "image/png",
