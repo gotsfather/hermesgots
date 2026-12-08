@@ -204,12 +204,12 @@ const assertBarMenuBare = async (page, label) => {
 
 /**
  * The profile's one warning: the out-of-date plugin's banner, in the app's own words, with those
- * words on one line and its icon centred on them. Both the line count and the centres are layout,
- * so only a browser can measure them (ADR 0019): the description's height over its own line-height
- * is the count, and the icon's middle against the text's is the centring — a pixel apart at most,
- * since the icon spans the text's rows and half the grid's 2px row gap is that pixel. One line is
- * the claim the profile's own copy makes: the sentence is cut to what a phone's column holds, so a
- * regression that spends the room reads as a count of 2 rather than as a missing word.
+ * words on one line and its icon centred on them. Both the line count and the centres are layout, so
+ * only a browser can measure them (ADR 0019): the description's height over its own line-height is
+ * the count, and the icon's middle against the text's is the centring. One line is the claim the
+ * profile's own copy makes — the sentence is cut to what a phone's column holds — and the centring is
+ * exact here because a lone description is one row: a row span over one row would leave the icon half
+ * the grid's row gap low, which is why the span is asked for only beside a title.
  */
 const assertBanner = async (profile, words) => {
   const banner = profile.locator('[data-slot="alert"]').filter({ hasText: words })
@@ -235,7 +235,7 @@ const assertBanner = async (profile, words) => {
   assert.ok(text !== null, "the banner draws its text")
   assert.equal(lines, 1, `the banner's words hold one line (${lines})`)
   assert.ok(
-    Math.abs(icon - text) <= 1,
+    Math.abs(icon - text) < 0.5,
     `the banner's icon is centred on its text (${icon.toFixed(1)} against ${text.toFixed(1)})`,
   )
 }
