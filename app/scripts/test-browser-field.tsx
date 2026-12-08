@@ -21,6 +21,7 @@ import {
   find,
   findAll,
   json,
+  missing,
   mount,
   seedSettings,
   settle,
@@ -147,7 +148,7 @@ test("a tap that lands in nothing to type into opens no dialog", async () => {
     await tap(320, 180)
     await until(async () => sent.length === 1, "the tap posted")
     assert.deepEqual(sent[0], { type: "click", x: 0.25, y: 0.25 })
-    assert.equal(dialog(), null, "a link or a button is nothing to type into")
+    assert.ok(missing("[data-browser-typing]"), "a link or a button is nothing to type into")
   })
 })
 

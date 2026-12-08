@@ -80,8 +80,8 @@ const bar = () => find("header") as HTMLElement | null
 const address = () => find('input[aria-label="Address"]')
 const reload = () => find('button[aria-label="Reload"]')
 const menuTrigger = () => find('button[aria-label="Browser options"]')
-const fab = () => find("[data-browser-mode]")
-const mode = () => fab()?.getAttribute("data-browser-mode")
+const fab = () => find("[data-control-fab]")
+const mode = () => fab()?.getAttribute("data-control-fab")
 
 /** The page's address in the field, which is how a test knows the bar has read the host. */
 async function read() {

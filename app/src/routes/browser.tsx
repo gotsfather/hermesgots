@@ -4,6 +4,7 @@ import { ArrowLeftIcon, BotIcon, Globe, HandIcon, KeyboardIcon, RotateCwIcon } f
 
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
+import { ControlFab } from "@/components/control-fab"
 import { EmptyPane } from "@/components/empty-pane"
 import { HeaderMenu } from "@/components/header-menu"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
@@ -410,22 +411,17 @@ export function BrowserPage({ botId }: { botId: string }) {
               The toast that says which way the switch went rises above this button rather than over
               it, or the reader could not press it again while the words were up.
             */}
-            <Button
-              data-browser-mode={took ? "human" : "bot"}
-              data-toast-above
-              aria-label={
+            <ControlFab
+              state={took ? "human" : "bot"}
+              icon={took ? HandIcon : BotIcon}
+              label={took ? "You" : "Bot"}
+              description={
                 took
                   ? "You have control — give the browser back to the bot"
                   : "The bot has control — take the browser over"
               }
-              onClick={() => void give(took ? "bot" : "human")}
-              className="absolute right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 h-14 gap-2 rounded-full pr-5 pl-4 shadow-lg"
-            >
-              {took ? <HandIcon className="size-5" /> : <BotIcon className="size-5" />}
-              <span aria-hidden className="text-sm font-semibold">
-                {took ? "You" : "Bot"}
-              </span>
-            </Button>
+              onPress={() => void give(took ? "bot" : "human")}
+            />
           </div>
         </>
       )}

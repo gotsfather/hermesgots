@@ -94,13 +94,13 @@ await flow(
     pass("the menu holds a page back")
 
     // The FAB says who drives and hands the browser over, saying which way it went.
-    const fab = page.locator("[data-browser-mode]")
-    assert.equal(await fab.getAttribute("data-browser-mode"), "bot", "the FAB starts on the bot")
+    const fab = page.locator("[data-control-fab]")
+    assert.equal(await fab.getAttribute("data-control-fab"), "bot", "the FAB starts on the bot")
     await fab.click()
     await page.waitForFunction(() => document.body.innerText.includes("You have control"), null, {
       timeout: 20_000,
     })
-    assert.equal(await fab.getAttribute("data-browser-mode"), "human", "the FAB says you drive")
+    assert.equal(await fab.getAttribute("data-control-fab"), "human", "the FAB says you drive")
     const held = await (await fetch(`${mock}/api/plugins/gots/browser`)).json()
     assert.equal(held.control, "human", "the host has the reader holding it")
     await shot("you")
@@ -110,7 +110,7 @@ await flow(
       null,
       { timeout: 20_000 },
     )
-    assert.equal(await fab.getAttribute("data-browser-mode"), "bot", "the FAB handed it back")
+    assert.equal(await fab.getAttribute("data-control-fab"), "bot", "the FAB handed it back")
     pass("the FAB hands the browser over and back, saying so each way")
   },
   { viewport: { width: 390, height: 844 }, touch: true },
