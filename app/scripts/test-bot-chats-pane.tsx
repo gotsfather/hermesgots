@@ -461,11 +461,11 @@ test(
 )
 
 /**
- * The bot is named once on the pair of panes: the Side Chat List's line names it, and the chat beside
- * that list repeats neither its face nor its name (ADR 0153).
+ * The bot is named on both panes: the Side Chat List's line names it, and the chat beside that list
+ * wears its face, which is the door onto its profile at every width (ADR 0228).
  */
 test(
-  "the Side Chat List names the bot once, and the chat beside it repeats no face",
+  "the Side Chat List names the bot, and the chat beside it wears its face",
   laptop(async () => {
     localStorage.clear()
     await seed()
@@ -476,17 +476,15 @@ test(
         /Mainly/,
         "the list's bar names the bot",
       )
-      assert.equal(
-        findAll('[data-slot="item-lane"] [data-slot="header-row"] [role="img"]').length,
-        0,
-        "and the chat beside it repeats no face",
-      )
+      const face = find('[data-slot="item-lane"] [data-slot="header-head"]')
+      assert.ok(face, "and the chat beside it wears the bot's face")
+      assert.equal(face?.tagName, "BUTTON", "which is a door onto the bot's profile")
     })
   }),
 )
 
 test(
-  "Main beside its list is drawn as a side chat is: its title, and no face",
+  "Main beside its list is drawn as a side chat is: its title and its face",
   laptop(async () => {
     localStorage.clear()
     await seed()
@@ -494,9 +492,9 @@ test(
       await until(async () => Boolean(mainTitle()), "Main in the item lane")
       assert.equal(mainTitle()?.textContent?.trim(), "Mainly", "named as the bot it is")
       assert.equal(
-        findAll('[data-slot="item-lane"] [data-slot="header-row"] [role="img"]').length,
-        0,
-        "Main's bar repeats no face beside the list that wears it",
+        findAll('[data-slot="item-lane"] [data-slot="header-head"] [role="img"]').length,
+        1,
+        "with its face beside the title, as every chat draws it",
       )
     })
   }),
