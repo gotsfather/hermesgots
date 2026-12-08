@@ -89,15 +89,20 @@ const seedMain = (page, profileId) =>
 const seedSession = (page, profileId) =>
   page.evaluate(async (id) => {
     const { db } = await import("/src/lib/db.ts")
+    // A clock of its own, a minute behind now: the tab heads its rows by when they moved, and a
+    // session seeded at the epoch would head a 1970 no reader would see.
+    const at = Date.now() - 60_000
     await db.conversations.put({
-      id: `session-${id}`,
+      // One id across the flow's widths and themes: the chat list a bot carries is merged with the
+      // host's, which outlives a pass, so a fresh id each time would draw the row once per pass.
+      id: "threads-session",
       profileId: id,
       projectId: "p_1a2b3c4d",
       title: "A coding session",
       hermesSessionId: `gots-session-${id}`,
-      createdAt: 1,
-      updatedAt: 3,
-      changedAt: 3,
+      createdAt: at,
+      updatedAt: at + 1_000,
+      changedAt: at + 1_000,
       prs: [],
     })
   }, profileId)
