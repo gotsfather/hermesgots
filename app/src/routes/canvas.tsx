@@ -43,6 +43,10 @@ import { PreviewerProvider } from "@/components/chat/previewer"
 import { UsageSheet } from "@/components/chat/usage-sheet"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { ItemGroup } from "@/components/item-list"
+import { UnreadDot } from "@/components/unread-dot"
+import { acknowledgeRead } from "@/lib/read-state"
+import { useReadPoint } from "@/lib/read-point"
+import { hasNews } from "@/lib/session-work"
 import { setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
 import { Button } from "@/components/ui/button"
@@ -154,7 +158,16 @@ const openedBy = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
  * whole of what tells two canvases apart at a glance, and where a record holds none the mark its
  * reader chose stands in, which is the same slot the sidebar's row draws it in.
  */
-function CanvasTile({ canvas, now }: { canvas: Canvas; now: number }) {
+function CanvasTile({
+  canvas,
+  now,
+  unread = false,
+}: {
+  canvas: Canvas
+  now: number
+  /** Newer than the point this device has read it to: the tile wears the app's dot. */
+  unread?: boolean
+}) {
   const line = canvas.version > 0 ? `Version ${canvas.version}` : BUILDING_ACTIVITY
   return (
     <Link
@@ -177,6 +190,9 @@ function CanvasTile({ canvas, now }: { canvas: Canvas; now: number }) {
             <CanvasMark mark={canvas.mark} large />
           </span>
         )}
+        {/* The same dot every list row wears, on the corner a reader glances at: this canvas moved
+            since this device last had it on screen. */}
+        {unread && <UnreadDot className="absolute top-2 right-2 ring-2 ring-background" />}
       </div>
       <div className="min-w-0 px-0.5">
         <p className="truncate text-sm font-medium">{canvas.title}</p>
@@ -204,6 +220,7 @@ export function CanvasPage() {
   // offers. Asked before a bot is read, `undefined` is no connection rather than a hook out of order.
   const filesFeature = usePluginFeature(profile, "attachments")
   const now = useNow()
+  const readPoint = useReadPoint()
   const [starting, setStarting] = useState(false)
   const importable = usePluginFeatureOn(profile, "canvas_transfer")
   const browsable = usePluginFeatureOn(profile, "canvas_gallery")
@@ -386,7 +403,11 @@ export function CanvasPage() {
             <ul className={TILES} aria-label="Canvases">
               {visible.map((canvas) => (
                 <li key={canvas.id} className="min-w-0">
-                  <CanvasTile canvas={canvas} now={now} />
+                  <CanvasTile
+                    canvas={canvas}
+                    now={now}
+                    unread={hasNews(canvas.at, readPoint(canvas.id))}
+                  />
                 </li>
               ))}
             </ul>
@@ -398,7 +419,11 @@ export function CanvasPage() {
             >
               {archived.map((canvas) => (
                 <li key={canvas.id} className="min-w-0">
-                  <CanvasTile canvas={canvas} now={now} />
+                  <CanvasTile
+                    canvas={canvas}
+                    now={now}
+                    unread={hasNews(canvas.at, readPoint(canvas.id))}
+                  />
                 </li>
               ))}
             </ItemGroup>
@@ -794,6 +819,12 @@ export function CanvasView() {
   useEffect(() => setBackGuard(back()), [back])
   const { canvas, profile, missing, elsewhere, loaded, away, reading } = useCanvas(id)
   useLeftElsewhere(id, canvas, elsewhere)
+  // The canvas has been read here as of the record's own clock, which is what clears its tile's dot —
+  // and, through the account's read status, the dot on every other device.
+  const seenAt = canvas?.at
+  useEffect(() => {
+    if (id && seenAt) acknowledgeRead(id, seenAt)
+  }, [id, seenAt])
   const { awayNow, online } = useAway(away)
   // Whether this bot's host keeps a vault, which is what its options sheet offers the backup switch
   // on: a host from before it writes no notes, and a switch that writes nothing is a promise broken.
@@ -1221,6 +1252,12 @@ export function CanvasEdit() {
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
   const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
   useLeftElsewhere(id, canvas, elsewhere)
+  // Either screen of a canvas is a read of it: the tile's dot clears from the chat as it does from
+  // the page.
+  const seenAt = canvas?.at
+  useEffect(() => {
+    if (id && seenAt) acknowledgeRead(id, seenAt)
+  }, [id, seenAt])
   const { awayNow, online } = useAway(away)
   // The same read the preview makes: a canvas's options are the same sheet on both screens.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
