@@ -130,6 +130,10 @@ moved with them: the page's pencil is gone, and *Edit canvas* is a row of the op
 at a display's width, where the chat already stands beside the page. The consequence the 2026-12-02
 amendment named is reversed with them: a wide reader no longer manages the canvas by narrowing.
 
+The head's row spans the item pane rather than a chat's 672px column (ADR 0166, amended with it), so
+its title begins on the page's own edge and its marks end on the chat's — a page fills its pane, and
+the bar over it does too.
+
 The line under the title now says one state at a time, in one order: the host being away, a plan
 waiting on the reader's OK in the warning ink, a build at work with its spinner, and only then the
 bot's name, the version and a slow read's Syncing. It is a statement, never a control: the title

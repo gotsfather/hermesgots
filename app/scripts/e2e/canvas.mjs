@@ -896,6 +896,8 @@ await flow(
         heads: heads.length,
         control: box(control),
         middle: box(middle),
+        // The item lane's own: the list beside it trails actions of its own.
+        actions: box(document.querySelector('[data-slot="item-lane"] [data-slot="header-actions"]')),
         frame: box(frame),
         pageHoldsHead: Boolean(page && head && page.contains(head)),
         chatHoldsHead: Boolean(chat && head && chat.contains(head)),
@@ -945,6 +947,25 @@ await flow(
     assert.ok(
       measured.head.bottom <= measured.page.y + 1,
       "and it stands above both, in one row of its own",
+    )
+    // The bar's content stands on the pane's edges, not in a thread's centred column: the title
+    // begins on the page's own gutter and the marks end on the chat's, so the head reads as the
+    // item's bar rather than a 672px column floating in the middle of two panes (ADR 0166, 0130).
+    const edges = {
+      title: measured.control.x - measured.page.x,
+      marks: measured.head.right - measured.actions.right,
+    }
+    console.log(
+      `wide 1600 — head content: title ${edges.title}px in from the page's edge, ` +
+        `marks ${edges.marks}px in from the chat's`,
+    )
+    assert.ok(
+      edges.title <= 24,
+      `the title begins on the pane's gutter, not a centred column (${edges.title}px in)`,
+    )
+    assert.ok(
+      edges.marks <= 24,
+      `and the marks end on the chat's edge (${edges.marks}px in)`,
     )
     assert.ok(measured.pageHoldsFrame, "the frame is the page's")
     // The title's control fills the header's middle slot, so a press anywhere on the title line lands.

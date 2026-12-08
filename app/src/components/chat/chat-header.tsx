@@ -61,6 +61,9 @@ export function SidebarButton({ className }: { className?: string }) {
  * takes 8px of room inside the block and the same 8px is pulled back off its left margin, so the words
  * sit where a bar with no press sits and the line before it keeps its gap (ADR 0228).
  * `className` can pin it in the page's flow instead.
+ * `span` makes the row fill the bar instead of centring a chat's 672px column: a head over a pane
+ * that is not a thread — a canvas's page, and the one head it shares with the chat at a display's
+ * width — begins on the bar's own gutter and ends on its other edge (ADR 0166, 0130).
  */
 export function ChatHeader({
   title,
@@ -76,6 +79,7 @@ export function ChatHeader({
   actions,
   below,
   onTitlePress,
+  span = false,
   className,
 }: {
   title: ReactNode
@@ -109,6 +113,8 @@ export function ChatHeader({
   below?: ReactNode
   /** The press the whole title block answers, for a title that is a control. */
   onTitlePress?: () => void
+  /** Whether the row spans the bar rather than a chat's centred 672px column. */
+  span?: boolean
   className?: string
 }) {
   // The bar takes the surface it stands on: a pop-up is its own ground, so a bar inside one is drawn
@@ -142,7 +148,7 @@ export function ChatHeader({
         className,
       )}
     >
-      <div data-slot="header-row" className={cn(COLUMN, "flex items-center gap-3")}>
+      <div data-slot="header-row" className={cn(span ? "w-full" : COLUMN, "flex items-center gap-3")}>
         {leading ? (
           <div data-slot="header-leading" className="pointer-events-auto shrink-0">
             {leading}

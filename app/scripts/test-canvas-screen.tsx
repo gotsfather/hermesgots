@@ -535,6 +535,15 @@ test(
         )
         const row = find('[data-slot="header-row"]')
         assert.ok(row, "the header's one row")
+        // The head spans its bar rather than a chat's centred column: the page fills its pane, and at
+        // a display's width this one bar stands over the page and the chat, so its title begins on the
+        // page's edge and its marks end on the chat's (ADR 0166, 0130).
+        assert.ok(row.className.includes("w-full"), "the head's row fills the bar")
+        assert.equal(
+          row.className.includes("max-w-[672px]"),
+          false,
+          "not a chat's centred column",
+        )
         assert.ok(
           labelled("button", "Back to Canvas"),
           "a phone's page leads back to the list, in the row's first slot",

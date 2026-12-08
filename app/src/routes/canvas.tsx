@@ -875,6 +875,7 @@ function CanvasHead({
   })
   return (
     <ChatHeader
+      span
       className="relative pb-2"
       leading={
         leadsBack ? (

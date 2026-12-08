@@ -31,3 +31,11 @@ left a 704–724px pane — 1440px with the sidebar open — 2px off; the review
 and card at 390, 1024, 1440 and 1920px, and a bot's chat list rows against its header at 390 and
 1920px. This amends ADR 0114's numbers and ADR 0047's frame; ADR 0047's rule — a card fills its
 container and never passes the box — stands.
+
+**Amended 2026-12-08, on a head that spans two panes**: the canvas's one head over the page and the
+chat takes `span`, so its row fills the bar rather than centring the column. A page fills its pane —
+its frame is the pane's own width — so a 672px column centred over an 868px item pane left the title
+98px in from the page's edge and the marks 98px in from the chat's: a bar floating in the middle of
+two panes. The column stays the rule for a thread and a list, whose words are what it measures; a bar
+over something that fills its pane now follows that thing's edges instead. The canvas flow measures
+both edges at 1600px.
