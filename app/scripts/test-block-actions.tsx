@@ -31,6 +31,7 @@ const played: { src: string; paused: number }[] = []
 class Sound {
   src = ""
   onended: (() => void) | null = null
+  onerror: (() => void) | null = null
   paused = 0
   async play() {
     played.push(this)
@@ -138,5 +139,30 @@ test("a host with no voice says so in a toast, and nothing plays", async () => {
 test("a reply still being written offers no symbols yet", async () => {
   await mount(<MessageItem message={reply({ status: "streaming" })} />, async () => {
     assert.equal(copies().length, 0, "a block still moving is not one to take")
+  })
+})
+
+test("a sound this browser can't play says so, and the press is let go of", async () => {
+  played.length = 0
+  globalThis.fetch = (async () =>
+    new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { "Content-Type": "audio/wav" },
+    })) as typeof fetch
+  await withToasts(async (said) => {
+    await mount(
+      <VoiceProvider host={HOST}>
+        <MessageItem message={reply()} />
+      </VoiceProvider>,
+      async () => {
+        await click(plays()[0])
+        await until(async () => played.length === 1, "the sound to start")
+        played[0].onerror?.()
+        await until(async () => said.length > 0, "the failure to be said")
+        assert.deepEqual(said, ["The sound the host sent couldn't play."])
+        assert.equal(played[0].paused, 1, "the press is let go of rather than left spinning")
+        assert.ok(find('[aria-label="Speak this text"]'), "and the symbol is a play again")
+      },
+    )
   })
 })

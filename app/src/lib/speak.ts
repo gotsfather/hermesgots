@@ -27,17 +27,31 @@ export const REFUSED = {
   bad_text: "This block couldn't be read aloud.",
   host: "This bot's host couldn't read that aloud.",
   away: "Couldn't reach this bot's host.",
+  slow: "This bot's host took too long to read that aloud.",
+  blocked: "This device wouldn't play the sound.",
+  sound: "The sound the host sent couldn't play.",
 } as const
 
 export type Refusal = keyof typeof REFUSED
 
+/** The two names a browser gives a sound it refused to start, and the two a waiting press runs out with. */
+const BLOCKED = new Set(["NotAllowedError", "NotSupportedError"])
+const SLOW = new Set(["TimeoutError", "AbortError"])
+
 /**
  * The word a press's failure is said by: the host's own code where it named one this app knows, the
- * host's otherwise, and `away` where the press never reached it — a request with no answer carries no
- * status, which is what tells the two apart.
+ * host's otherwise, and — for a failure that carries no status at all — the browser's own reason where
+ * it refused to start the sound or the press ran out of time, else `away`. What tells a refusal from a
+ * press that never landed is the status, a number the app's own client puts on every answer it got.
  */
 export function refusalOf(error: unknown): Refusal {
-  if (!error || typeof error !== "object" || !("status" in error)) return "away"
-  const code = (error as { code?: unknown }).code
-  return typeof code === "string" && code in REFUSED ? (code as Refusal) : "host"
+  if (error && typeof error === "object") {
+    const name = (error as { name?: unknown }).name
+    if (typeof name === "string" && BLOCKED.has(name)) return "blocked"
+    if (typeof name === "string" && SLOW.has(name)) return "slow"
+    if (typeof (error as { status?: unknown }).status !== "number") return "away"
+    const code = (error as { code?: unknown }).code
+    return typeof code === "string" && code in REFUSED ? (code as Refusal) : "host"
+  }
+  return "away"
 }

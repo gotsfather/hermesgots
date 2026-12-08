@@ -29,5 +29,14 @@ test("a failure the app can't name is the host's, and one that never landed is a
   assert.equal(refusalOf({ status: 500 }), "host")
   assert.equal(refusalOf(new TypeError("Failed to fetch")), "away")
   assert.equal(refusalOf(undefined), "away")
+  assert.equal(refusalOf({ status: "200" }), "away", "only a number is a status the client wrote")
   assert.equal(REFUSED.away, "Couldn't reach this bot's host.")
+})
+
+test("a browser that refuses the sound, or a host that runs out of time, says its own reason", () => {
+  assert.equal(refusalOf(new DOMException("blocked", "NotAllowedError")), "blocked")
+  assert.equal(refusalOf(new DOMException("no source", "NotSupportedError")), "blocked")
+  assert.equal(refusalOf(new DOMException("timed out", "TimeoutError")), "slow")
+  assert.equal(refusalOf(new DOMException("aborted", "AbortError")), "slow")
+  assert.equal(REFUSED.blocked, "This device wouldn't play the sound.")
 })

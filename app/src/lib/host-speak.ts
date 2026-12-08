@@ -88,6 +88,13 @@ export async function speakBlock(id: string, host: Speaker, text: string) {
     audio.onended = () => {
       if (press === mine) settle()
     }
+    // A file that won't decode, or a type this browser can't play, never ends: it fails, and a press
+    // that only listened for the end would stay a spinner with its blob URL held for the session.
+    audio.onerror = () => {
+      if (press !== mine) return
+      settle()
+      tell.error(REFUSED.sound)
+    }
     mine.state = "playing"
     announce()
     await audio.play()
