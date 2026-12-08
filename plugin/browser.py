@@ -400,6 +400,9 @@ class Browser:
             if info.get("type") == "page" and info.get("targetId"):
                 with self._lock:
                     self._targets.append(info["targetId"])
+                # A page the bot opened is where its work is, so the phone draws that one: Hermes's
+                # harness opens a tab of its own for a `new_tab` navigation, and a screen left on the
+                # page it started on would show nothing of what the bot is doing.
                 self._attach()
             return
         if method == "Target.targetDestroyed":
@@ -430,12 +433,15 @@ class Browser:
             return
 
     def _attach(self) -> None:
+        """Attach to the newest page target, letting go of the last one the phone was drawing."""
         with self._lock:
-            if self._session_id is not None or not self._targets:
+            if self._session_id == "attaching" or not self._targets:
                 return
             target = self._targets[-1]
-            self._session_id = "attaching"
+            previous, self._session_id = self._session_id, "attaching"
         try:
+            if previous:
+                self._send("Target.detachFromTarget", {"sessionId": previous})
             self._send("Target.attachToTarget", {"targetId": target, "flatten": True}, purpose="attach")
         except BrowserError:
             pass

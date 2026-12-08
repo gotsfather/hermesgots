@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { botProfileTabPath } from "@/lib/bot-tabs"
+import { pageAddress } from "@/lib/browser-address"
 import { serverConfig } from "@/lib/connection"
 import { db } from "@/lib/db"
 import { usePluginFeature, usePluginSettled } from "@/lib/features"
@@ -44,9 +45,11 @@ const message = (error: unknown) =>
   error instanceof Error && error.message ? error.message : "The browser didn't answer."
 
 /**
- * One bot's browser, on the phone: the page the bot is on, drawn from a frame, with a tap, a scroll,
- * text and a key going back to the same browser. Taking over holds it — the bot's own browser tools
- * are refused until it is handed back — so two drivers never fight over one page.
+ * One bot's browser, on the phone: the page the bot is on, drawn from a frame, with an address, a
+ * tap, a scroll, text and a key going back to the same browser. The address is the reader's own way
+ * anywhere: without one the field that sends text types into the page, which on a page with nothing
+ * focused does nothing at all. Taking over holds the browser — the bot's own browser tools are
+ * refused until it is handed back — so two drivers never fight over one page.
  *
  * The bot rides the address (`?bot=`), since a browser is one bot's and the only way in is that bot's
  * Browser tab (ADR 0221): a page opened for the wrong bot would hold and drive somebody else's.
@@ -66,6 +69,9 @@ export function BrowserPage({ botId }: { botId: string }) {
   const [opening, setOpening] = useState(true)
   const [tick, setTick] = useState(0)
   const [typed, setTyped] = useState("")
+  /** The address in the field: the page's own, until the reader starts typing another. */
+  const [where, setWhere] = useState("")
+  const editing = useRef(false)
   const picture = useRef<HTMLImageElement>(null)
   const press = useRef<{ y: number; moved: number } | null>(null)
   const bot = profile?.id
@@ -114,6 +120,13 @@ export function BrowserPage({ botId }: { botId: string }) {
     }, FRAME_MS)
     return () => clearInterval(timer)
   }, [page?.alive])
+
+  // Where the page has got to, unless the reader is typing an address of their own: the bot's own
+  // navigation moves the field with it, and a half-typed address is never replaced under a thumb.
+  useEffect(() => {
+    if (!page?.url || editing.current) return
+    setWhere(page.url)
+  }, [page?.url])
 
   const send = useCallback(
     async (action: BrowserAction) => {
@@ -210,6 +223,54 @@ export function BrowserPage({ botId }: { botId: string }) {
         <p className={cn(PAGE_BODY, "py-4 text-sm text-muted-foreground")}>{error}</p>
       ) : (
         <>
+          {/*
+            The address, where a browser keeps one: the reader's own way anywhere. What it sends is
+            a page to open, so the text field above it stays what it is — typing into the page.
+          */}
+          <form
+            data-browser-address
+            className="flex items-center gap-2 border-b bg-background px-3 py-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const address = pageAddress(where)
+              if (!address) {
+                setError(
+                  "That isn't an address a browser opens. Try example.com or localhost:5173.",
+                )
+                return
+              }
+              setWhere(address)
+              setError(null)
+              void send({ type: "go", url: address })
+            }}
+          >
+            <Input
+              value={where}
+              onChange={(event) => setWhere(event.target.value)}
+              onFocus={() => {
+                editing.current = true
+              }}
+              onBlur={() => {
+                editing.current = false
+              }}
+              placeholder="example.com"
+              aria-label="Address"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="h-8 text-sm"
+            />
+            <Button type="submit" size="sm" disabled={!where.trim()}>
+              Go
+            </Button>
+          </form>
+          {error ? (
+            <p data-browser-error className="border-b px-3 py-2 text-xs text-muted-foreground">
+              {error}
+            </p>
+          ) : null}
           <div className="flex min-h-0 flex-1 items-center justify-center bg-muted p-2">
             {frame ? (
               <img
@@ -270,7 +331,6 @@ export function BrowserPage({ botId }: { botId: string }) {
                 Enter
               </Button>
             </form>
-            {error ? <p className="text-xs text-muted-foreground">{error}</p> : null}
           </div>
         </>
       )}

@@ -1,7 +1,8 @@
 """The bot's browser, exercised against a real Chromium (``plugin/browser.py``).
 
 A launch, an address, a JPEG of the page, a tap that lands, text that reaches a field, and a stop.
-The cases skip where the machine has no Chromium — CI has none, a host running Hermes does.
+The cases skip where the machine has no Chromium — CI has none, a host running Hermes does. Which
+page the phone is shown is decided off the socket alone, so those cases run anywhere.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import unittest
 import urllib.request
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any, Dict, List
 from unittest import mock
 
 from plugin import browser as browsers
@@ -145,3 +147,92 @@ class BrowserTest(unittest.TestCase):
         browser.start()
         self.assertTrue(browser.alive())
         type(self).browser = browser
+
+
+class RecordingSocket:
+    """The browser's socket, recorded: these cases ask what the pump decided, not what Chrome drew."""
+
+    def __init__(self) -> None:
+        self.sent: List[Dict[str, Any]] = []
+
+    def send(self, raw: str) -> None:
+        self.sent.append(json.loads(raw))
+
+    def close(self) -> None:
+        pass
+
+
+class FollowTest(unittest.TestCase):
+    """Which page the phone draws, decided off a socket no browser answers (``Browser._handle``).
+
+    Hermes's browser harness opens a tab of its own on the browser it shares with the plugin, so the
+    page the phone was left on is not the page the bot works in: the pump follows the newest page, and
+    lets the last one go before it attaches, so one screencast feeds the screen at a time.
+    """
+
+    def setUp(self) -> None:
+        self.home = TemporaryDirectory()
+        self.browser = browsers.Browser(Path(self.home.name))
+        self.socket = RecordingSocket()
+        self.browser._ws = self.socket
+
+    def tearDown(self) -> None:
+        self.home.cleanup()
+
+    def sent(self, method: str) -> List[Dict[str, Any]]:
+        return [message for message in self.socket.sent if message.get("method") == method]
+
+    def page(self, target: str) -> None:
+        """A page target appearing, as Chrome announces one."""
+        self.browser._handle(
+            {
+                "method": "Target.targetCreated",
+                "params": {"targetInfo": {"type": "page", "targetId": target}},
+            }
+        )
+
+    def answered(self, session: str) -> None:
+        """Answer the last attach the pump sent, as Chrome does, with the session it minted."""
+        attach = self.sent("Target.attachToTarget")[-1]
+        self.browser._handle({"id": attach["id"], "result": {"sessionId": session}})
+
+    def test_a_page_the_bot_opens_is_the_page_the_phone_draws(self) -> None:
+        self.page("blank")
+        self.answered("S1")
+        self.assertEqual(self.browser._session_id, "S1")
+
+        self.page("shopping")
+        self.assertEqual(
+            [message["method"] for message in self.socket.sent[-2:]],
+            ["Target.detachFromTarget", "Target.attachToTarget"],
+            "the page left behind is let go before the new one is attached",
+        )
+        self.assertEqual(self.sent("Target.detachFromTarget")[-1]["params"]["sessionId"], "S1")
+        self.assertEqual(self.sent("Target.attachToTarget")[-1]["params"]["targetId"], "shopping")
+
+        self.answered("S2")
+        self.assertEqual(self.browser._session_id, "S2")
+        self.assertEqual(
+            self.sent("Page.startScreencast")[-1]["sessionId"], "S2", "and the new page is what is drawn"
+        )
+
+    def test_a_target_that_is_not_a_page_leaves_the_page_alone(self) -> None:
+        self.page("blank")
+        self.answered("S1")
+        sent = len(self.socket.sent)
+        self.browser._handle(
+            {
+                "method": "Target.targetCreated",
+                "params": {"targetInfo": {"type": "worker", "targetId": "worker-1"}},
+            }
+        )
+        self.assertEqual(len(self.socket.sent), sent, "a worker is no page to show")
+        self.assertEqual(self.browser._session_id, "S1")
+
+    def test_the_page_that_closed_gives_way_to_the_newest_left(self) -> None:
+        self.page("one")
+        self.answered("S1")
+        self.page("two")
+        self.answered("S2")
+        self.browser._handle({"method": "Target.targetDestroyed", "params": {"targetId": "two"}})
+        self.assertEqual(self.sent("Target.attachToTarget")[-1]["params"]["targetId"], "one")
