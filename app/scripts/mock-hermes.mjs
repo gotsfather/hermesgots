@@ -563,6 +563,11 @@ function cronJobs(profile = "default") {
     make(2, "Uptime check", null, 15, { streak: 2 }),
     make(3, "Morning digest", "0 8 * * *", 1440, { paused: true, history: 9 }),
     make(4, "Standup notes", "30 9 * * 1-5", 1440, { history: 12 }),
+    // A name that outruns one line at every width with six evenly spaced times in a day, and a
+    // schedule too long to fit beside any name: the routines flow measures that a card clips its
+    // words and reads the interval, and no other flow counts these.
+    make(5, "Rotate the deploy logs and file the weekly report", "0 1,5,9,13,17,21 * * *", 240),
+    make(6, "Audit sweep", "0 5,7,9,11,13,15 * * *", 1440),
   ]
   cronByProfile.set(profile, jobs)
   return jobs
