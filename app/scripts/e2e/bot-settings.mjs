@@ -112,6 +112,26 @@ const openAdvancedFromProfile = async (page, profileId) => {
 }
 
 /**
+ * The bar of the profile's tabs is a phone's, whatever window it stands in (ADR 0219): never wider than
+ * the 412px the app draws a phone's screen at — Material 3's width, and the width its list lanes keep
+ * — and centred in the lane it stands in, so a drawer or a tablet shows the same five icons at the same
+ * distance rather than spreading them across the pane.
+ */
+const assertTabBarLane = async (page, lane, where) => {
+  const bar = await lane.locator("nav").first().boundingBox()
+  const box = await lane.boundingBox()
+  assert.ok(bar && box, `the profile draws its tab bar (${where})`)
+  assert.ok(
+    Math.abs(bar.width - 412) <= 1,
+    `the tab bar is a phone's 412px, not the lane's (${where}: ${Math.round(bar.width)})`,
+  )
+  assert.ok(
+    Math.abs(bar.x + bar.width / 2 - (box.x + box.width / 2)) <= 1,
+    `and it is centred in the lane it stands in (${where}: ${Math.round(bar.x + bar.width / 2)} against the lane's ${Math.round(box.x + box.width / 2)})`,
+  )
+}
+
+/**
  * The `…` a bar trails where that bar sits in the flow rather than floating over what it scrolls: the
  * glyph alone on the bar's own ground, as `BackButton` draws itself there (ADR 0189). A fill of its
  * own is a disc that belongs to a floating bar, and in a popup it is a shade off the surface it
@@ -471,6 +491,25 @@ const wide = async ({ page, profileId, shot }) => {
   await drawer.waitFor({ state: "detached", timeout: 15_000 })
   assert.ok(new URL(page.url()).pathname.startsWith("/c/"), "and its close lands the chat")
 
+  // The bar a phone is drawn at, on the displays wider than it: 412px centred in the drawer a laptop
+  // opens, and in the screen a tablet pushes (ADR 0219).
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await settled(page)
+  await page
+    .locator('[data-slot="header-title"] button, [data-slot="header-title"] a')
+    .first()
+    .click()
+  await drawer.waitFor({ timeout: 15_000 })
+  await settled(page)
+  await assertTabBarLane(page, drawer, "a 1440px drawer")
+  await shot("drawer-wide")
+  await page.getByRole("button", { name: "Close", exact: true }).click()
+  await drawer.waitFor({ state: "detached", timeout: 15_000 })
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await openProfile(page, profileId)
+  await assertTabBarLane(page, page.locator("[data-bot-profile]"), "a 768px screen")
+  await shot("tablet")
+
   // A bot whose host names no chat at all: its door draws the chat it could not open, saying why
   // (ADR 0221), and its bar is the way onto the profile.
   // Every chat of the bot's, whichever id the host named its Main by, so the door has none to open.
@@ -632,5 +671,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar held to a phone's 412px centred in the lane it stands in — read again in a 1440px drawer and on a 768px tablet's pushed screen — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
 )

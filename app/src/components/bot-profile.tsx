@@ -308,7 +308,10 @@ export function BotProfile({
       <div className={PAGE_BODY}>
       <nav
         aria-label={`${label}'s profile`}
-        className="flex items-center justify-between rounded-full bg-muted p-1.5"
+        // The screen is a phone's whatever the window (ADR 0219): the bar is the width a phone is
+        // drawn at — Material 3's 412px, which the app's list lanes keep — and centred in the pane or
+        // drawer it stands in, rather than spreading its five icons across it.
+        className="mx-auto flex w-full max-w-103 items-center justify-between rounded-full bg-muted p-1.5"
       >
         {PROFILE_TAB_BAR.map((one) => {
           const Icon = one.icon
