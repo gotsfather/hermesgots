@@ -142,9 +142,11 @@ test("a reply that is only a fence keeps the fence's own copy, and nothing else"
       <MessageItem message={reply({ content: "```js\nconst a = 1\n```", tools: [] })} />
     </VoiceProvider>,
     async () => {
+      // The fence draws through the reply's own markdown, which arrives on its own: wait for it, so an
+      // empty row is never read as "no symbols".
+      await until(async () => Boolean(find('[aria-label="Copy code"]')), "the fence's own copy")
       assert.equal(copies().length, 0, "no block copy over a fence alone")
       assert.equal(plays().length, 0, "and nothing offering to read code aloud")
-      assert.ok(find('[aria-label="Copy code"]'), "the fence carries its own copy")
     },
   )
 })
