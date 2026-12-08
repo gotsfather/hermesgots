@@ -19,7 +19,7 @@ const TAG = new RegExp(
     "\\S+?(?:[^\\S\\n]+\\S+?)*?\\.[A-Za-z0-9]{1,16}|" +
     PATH_START +
     "\\S+)" +
-    "(?=[\\s`\"'*_,;:)\\]\\[}\"" +
+    '(?=[\\s`"\'*_,;:)\\]\\[}"' +
     CJK_TERMINATORS +
     "]|MEDIA:|\\.(?:\\s|$)|$)[`\"'*_]{0,3}\\.?",
   "gi",
@@ -70,6 +70,26 @@ function group(parts: MediaPart[]): MediaPart[] {
 }
 
 /**
+ * Text either side of a fence is one part again once the tags are out: a part is a markdown
+ * document of its own, so a footnote or a link defined after a fence only reaches the line that uses
+ * it if the two stand in the same one.
+ */
+function joined(text: string, parts: MediaPart[]): MediaPart[] {
+  const whole: MediaPart[] = []
+  for (const part of parts) {
+    const last = whole.at(-1)
+    if (part.kind === "text" && last?.kind === "text")
+      whole[whole.length - 1] = {
+        kind: "text",
+        at: last.at,
+        text: text.slice(last.at, part.at + part.text.length),
+      }
+    else whole.push(part)
+  }
+  return whole
+}
+
+/**
  * Splits a reply into text and the media it names with `MEDIA:<path>` tags: each tag its own part,
  * and the tags sent together (only whitespace between) one part, which draws as one Gallery. What a
  * part's files are — and so where each one draws — is the reader's to say, from the type the host
@@ -102,5 +122,5 @@ export function mediaImages(text: string): MediaPart[] {
   }
   if (fence) parts.push({ kind: "text", at: fencedFrom, text: text.slice(fencedFrom) })
   else scan(text.slice(plainFrom), plainFrom, parts)
-  return group(parts)
+  return joined(text, group(parts))
 }

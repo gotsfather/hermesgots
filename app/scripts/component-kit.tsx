@@ -1456,6 +1456,7 @@ export function afkHost({
 
 export async function warmMarkdown() {
   await import("@/components/chat/markdown-renderer")
+  await import("@/components/chat/markdown-renderer-html")
   await settle()
 }
 

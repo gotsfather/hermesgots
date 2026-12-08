@@ -1,5 +1,7 @@
-import { type ComponentProps, type ReactNode } from "react"
+import { type ComponentProps, type MouseEvent, type ReactNode } from "react"
+import { CheckIcon } from "lucide-react"
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown"
+import remarkBreaks from "remark-breaks"
 import remarkGfm from "remark-gfm"
 
 import { CodeBlock, PAINT, type Tone } from "@/components/chat/code-block"
@@ -21,6 +23,41 @@ function InlineCode({ children, tone }: { children: ReactNode; tone: Tone }) {
   )
 }
 
+/** A link inside the message — a footnote's number or its way back — scrolls to its target. */
+function jump(event: MouseEvent<HTMLAnchorElement>, href: string) {
+  const target = document.getElementById(decodeURIComponent(href.slice(1)))
+  if (!target) return
+  event.preventDefault()
+  target.scrollIntoView({ block: "center" })
+}
+
+function Kbd({ children }: { children: ReactNode }) {
+  const mono = useMonoFace()
+  return (
+    <kbd
+      className={cn(
+        mono,
+        "rounded-md border border-current/30 px-1.5 py-0.5 text-[0.85em] whitespace-nowrap",
+      )}
+    >
+      {children}
+    </kbd>
+  )
+}
+
+function CheckBox({ checked }: { checked: boolean }) {
+  return (
+    <span
+      role="checkbox"
+      aria-checked={checked}
+      aria-disabled
+      className="mr-2 inline-flex size-4 translate-y-[3px] items-center justify-center rounded-[5px] border border-current/60"
+    >
+      {checked && <CheckIcon className="size-3" strokeWidth={3} />}
+    </span>
+  )
+}
+
 /** The renderer's components, built once per tone so a block's identity does not change per render. */
 const componentsFor = (tone: Tone): ComponentProps<typeof ReactMarkdown>["components"] => ({
   pre: ({ children }) => <>{children}</>,
@@ -33,18 +70,41 @@ const componentsFor = (tone: Tone): ComponentProps<typeof ReactMarkdown>["compon
     }
     return <InlineCode tone={tone}>{children}</InlineCode>
   },
-  a: ({ children, href }) => (
-    <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-      {children}
-    </a>
-  ),
+  a: ({ children, href }) =>
+    href?.startsWith("#") ? (
+      <a
+        href={href}
+        onClick={(event) => jump(event, href)}
+        className="underline underline-offset-4"
+      >
+        {children}
+      </a>
+    ) : (
+      <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+        {children}
+      </a>
+    ),
+  input: ({ type, checked }) =>
+    type === "checkbox" ? <CheckBox checked={!!checked} /> : <input type={type} disabled />,
+  kbd: ({ children }) => <Kbd>{children}</Kbd>,
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto">
-      <table className="w-full text-left text-sm">{children}</table>
+      <table className="w-max min-w-full text-left text-sm">{children}</table>
     </div>
   ),
-  th: ({ children }) => <th className="border-b px-2 py-1 font-medium">{children}</th>,
-  td: ({ children }) => <td className="border-b px-2 py-1">{children}</td>,
+  th: ({ children, style }) => (
+    <th
+      style={style}
+      className="border-b border-current/20 px-2 py-1 font-medium whitespace-nowrap"
+    >
+      {children}
+    </th>
+  ),
+  td: ({ children, style }) => (
+    <td style={style} className="max-w-xs border-b border-current/20 px-2 py-1 align-top">
+      {children}
+    </td>
+  ),
 })
 
 const COMPONENTS: Record<Tone, ComponentProps<typeof ReactMarkdown>["components"]> = {
@@ -57,11 +117,29 @@ const COMPONENTS: Record<Tone, ComponentProps<typeof ReactMarkdown>["components"
 const urlTransform = (url: string) =>
   url.startsWith("data:image/") ? url : defaultUrlTransform(url)
 
+const REMARK = [remarkGfm]
+/** What someone typed on a new line is a new line, where the words are theirs. */
+const REMARK_TYPED = [remarkGfm, remarkBreaks]
+
 /** The markdown renderer, loaded on its own so the app starts without it. */
-export default function MarkdownRenderer({ children, tone }: { children: string; tone: Tone }) {
+export default function MarkdownRenderer({
+  children,
+  tone,
+  prefix,
+  rehype,
+}: {
+  children: string
+  tone: Tone
+  /** What this message's footnote ids start with, so two messages never share one. */
+  prefix: string
+  /** What reads raw HTML, for a block that holds some: its own chunk, since the parser is large. */
+  rehype?: ComponentProps<typeof ReactMarkdown>["rehypePlugins"]
+}) {
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={tone === "fill" ? REMARK_TYPED : REMARK}
+      rehypePlugins={rehype}
+      remarkRehypeOptions={{ clobberPrefix: prefix }}
       components={COMPONENTS[tone]}
       urlTransform={urlTransform}
     >

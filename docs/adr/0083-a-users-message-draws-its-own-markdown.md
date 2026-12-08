@@ -78,3 +78,13 @@ way, so a message cannot flip from its syntax to its rendering as it moves betwe
   the bubble's styling has to keep both halves: drop the elements' pre-wrap and every message
   collapses to its paragraphs; drop the wrapper's `whitespace-normal` and every message gains a blank
   line between its blocks.
+
+**Amended 2026-12-08: the typed lines are breaks, and nothing inherits pre-wrap.** The two whitespace
+rules above kept a typed line break by letting `pre-wrap` stand on every element, which also painted
+react-markdown's own newlines wherever a container held more than one child: a loose list, a nested
+list, a quote with a list in it and the footnote list each gained blank lines, and a hard break drew
+as a blank one. The bubble's renderer is now `whitespace-normal` with `remark-breaks` on its `fill`
+tone alone, so a line someone typed is a `<br>` in the paragraph and every newline the parser leaves
+between blocks paints nothing. The reply keeps CommonMark's soft break. The list container's
+exception goes with the rule it was an exception to, and a bubble spaces its blocks and bullets as a
+reply does: the tones differ in colour, not in rhythm.

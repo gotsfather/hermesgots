@@ -1,9 +1,10 @@
-import type { HTMLAttributes, ReactNode, Ref } from "react"
+import { useEffect, useState, type HTMLAttributes, type ReactNode, type Ref } from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
 
 import { useMonoFace } from "@/components/chat/code-face"
 import { Button } from "@/components/ui/button"
 import { copyText, useCopied } from "@/lib/copied"
+import { highlightFence } from "@/lib/highlight"
 import { cn } from "@/lib/utils"
 
 /**
@@ -54,7 +55,7 @@ export function CodeFrame({
     <div
       {...root}
       ref={ref}
-      className={cn("my-3 overflow-hidden rounded-2xl", PAINT[tone].fill, className)}
+      className={cn("my-3 overflow-hidden rounded-2xl not-italic", PAINT[tone].fill, className)}
     >
       <div
         className={cn(
@@ -82,6 +83,30 @@ export function CodeFrame({
  * about. One piece, so a command reads the same in a card as in the words it came from, and can be
  * taken away with the same press (ADR 0087).
  */
+/** A pause this long in a fence's growth, and it is highlighted: a streaming fence isn't, per flush. */
+const HIGHLIGHT_AFTER_MS = 200
+/** Past this, the colour isn't worth the time it takes to lay down. */
+const HIGHLIGHT_MAX = 20_000
+
+/** The fence's source as highlighted HTML once its words have stopped changing, else nothing yet. */
+function useHighlighted(code: string, language: string | undefined, on: boolean) {
+  const [done, setDone] = useState<{ code: string; language?: string; html: string }>()
+  useEffect(() => {
+    if (!on || !language || code.length > HIGHLIGHT_MAX) return
+    let live = true
+    const timer = setTimeout(() => {
+      highlightFence(code, language)
+        .then((html) => live && html && setDone({ code, language, html }))
+        .catch(() => undefined)
+    }, HIGHLIGHT_AFTER_MS)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [code, language, on])
+  return done?.code === code && done.language === language ? done.html : undefined
+}
+
 export function CodeBlock({
   language,
   code,
@@ -98,6 +123,9 @@ export function CodeBlock({
   className?: string
 }) {
   const mono = useMonoFace()
+  // The syntax colours are the page's: a bubble's fill is the primary colour, which they would not
+  // read on.
+  const html = useHighlighted(code, language, tone === "page")
 
   return (
     <CodeFrame data-md-code language={language} code={code} tone={tone} className={className}>
@@ -108,7 +136,7 @@ export function CodeBlock({
           scrolling && "max-h-[30dvh] overflow-y-auto overscroll-contain",
         )}
       >
-        <code>{code}</code>
+        {html ? <code dangerouslySetInnerHTML={{ __html: html }} /> : <code>{code}</code>}
       </pre>
     </CodeFrame>
   )
