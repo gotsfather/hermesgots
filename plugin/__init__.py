@@ -1412,8 +1412,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         if denied is not None:
             return denied
         held = await asyncio.to_thread(webbridge.settings, store_path())
-        # A reader opening the setting is waiting on the answer, so this one asks the daemon now.
-        answer = await asyncio.to_thread(webbridge.status, held["url"])
+        # A reader opening the setting while WebBridge is in use is waiting on how the daemon is, so
+        # this asks it now; a built-in-only bot never waits on a computer it doesn't use.
+        answer = None
+        if webbridge.asks(held):
+            answer = await asyncio.to_thread(webbridge.probe, held["url"])
         return web.json_response(webbridge.record(held, answer))
 
     async def set_webbridge(request: "web.Request") -> "web.Response":
@@ -1423,11 +1426,15 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         body = await json_body(request)
         try:
             held = await asyncio.to_thread(webbridge.save, store_path(), body)
-        except webbridge.AddressRefused as refused:
+        except webbridge.Refused as refused:
             return _error(web, str(refused), 400, refused.code)
         except Exception:
             return _error(web, "Couldn't save this bot's WebBridge setting.", 503)
-        answer = await asyncio.to_thread(webbridge.status, held["url"])
+        # Only a write that moved the address or the mode is about the daemon: a switch saved alone
+        # answers with no status rather than wait out a sleeping computer for one.
+        answer = None
+        if webbridge.asks(held, body):
+            answer = await asyncio.to_thread(webbridge.probe, held["url"])
         return web.json_response(webbridge.record(held, answer))
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
