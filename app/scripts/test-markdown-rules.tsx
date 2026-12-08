@@ -94,3 +94,35 @@ test("raw HTML draws a short list of tags and drops the rest", async () => {
     },
   )
 })
+
+test("a tag that only looks like HTML stays the words typed", async () => {
+  await mountMarkdown(
+    <Markdown>
+      {"Returns `Promise<void>` and Promise<void> here, the <main> element, a <T> type."}
+    </Markdown>,
+    () => {
+      const words = find("[data-slot=markdown]")?.textContent ?? ""
+      assert.match(words, /Promise<void> here, the <main> element, a <T> type\./)
+    },
+  )
+})
+
+test("an id a message writes itself is dropped, and its notes keep theirs", async () => {
+  await mountMarkdown(
+    <Markdown>{'<div id="mine" name="x">words</div>\n\nA claim.[^a]\n\n[^a]: Note.'}</Markdown>,
+    () => {
+      const root = find("[data-slot=markdown]")
+      assert.equal(root?.querySelector("#mine"), null, "no id of its own")
+      assert.equal(root?.querySelector("[name]"), null, "no name either")
+      assert.ok(root?.querySelector("[data-footnotes] li[id]"), "the footnote keeps its id")
+    },
+  )
+})
+
+test("a link into the message that cannot be decoded does not throw", async () => {
+  await mountMarkdown(<Markdown>{'<a href="#100%">odd</a>'}</Markdown>, () => {
+    const link = findAll("a").find((a) => a.textContent === "odd") as HTMLElement | undefined
+    assert.ok(link, "the link is drawn")
+    link.click()
+  })
+})

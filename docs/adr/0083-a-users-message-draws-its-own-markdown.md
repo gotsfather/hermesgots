@@ -31,20 +31,12 @@ message at all, so it stays characters (ADR 0082 settles which words go in that 
 decision only says how a message in a thread is drawn).
 
 **A typed line break stays, and a block boundary is not a line break.** On the bubble the renderer's
-wrapper is `whitespace-normal` with `[&_*:not(ul):not(ol)]:whitespace-pre-wrap`, and the bubble itself
-keeps `whitespace-pre-wrap` for the `Suspense` fallback's sake. Normal on the wrapper matters because
-react-markdown leaves a newline between one top-level block and the next: under an inherited pre-wrap
-that newline paints a blank line nobody typed, on top of the gap the blocks already get. Pre-wrap on
-the elements is what keeps the breaks inside a paragraph, so a two-line note stays two lines.
-
-**Amended 2026-11-04: a list container is the one element left normal.** The same newline appears
-*between one `<li>` and the next*, inside the list rather than between blocks, so the blanket `[&_*]`
-painted it too: three bullets in a bubble came out as three bullets and two empty lines — a gap no
-margin explained and no margin could close, which is why tightening the items' own margins left the
-bubble looking unchanged. The exception is the container only: a `<ul>` and an `<ol>` stay normal, and
-every element inside them keeps the pre-wrap, so a bullet with a typed line break in it still breaks
-where it was typed. The items' margins then drop to nothing and their line height is the only space
-between them, so a bubble's list reads as one list.
+wrapper is `whitespace-normal`, and the `fill` tone alone reads the words with `remark-breaks`, so a
+line someone typed is a `<br>` inside its paragraph and a two-line note stays two lines. Normal on the
+wrapper matters because react-markdown leaves a newline between one block and the next, between one
+`<li>` and the next, and between a quote's paragraphs: nothing in the bubble inherits `pre-wrap`, so
+none of those newlines paints, and a bubble spaces its blocks and bullets as a reply does. The
+reply keeps CommonMark's soft break.
 
 **Both thread renderers draw it.** `message-item.tsx` is the row every conversation draws — a chat's,
 a coding session's, a delegated agent's sub-thread — and `chat-next/page.tsx` is the dev route whose
@@ -74,17 +66,17 @@ way, so a message cannot flip from its syntax to its rendering as it moves betwe
   text fallback holds the message's place until it lands. A chunk that *fails* is the renderer's own
   problem, and it was already the reply's: the deferred work in `fixes.md` records it rather than
   papering over it here.
-- The whitespace pair is the rule that keeps line breaks without inventing them, so a later change to
-  the bubble's styling has to keep both halves: drop the elements' pre-wrap and every message
-  collapses to its paragraphs; drop the wrapper's `whitespace-normal` and every message gains a blank
-  line between its blocks.
+- The whitespace rule is the pair that keeps line breaks without inventing them, so a later change to
+  the bubble's styling has to keep both halves: the `fill` tone's `remark-breaks` (drop it and every
+  message collapses to its paragraphs) and the wrapper's `whitespace-normal` (drop it, or let any
+  element above it hand down `pre-wrap`, and every message gains a blank line between blocks, list
+  items and a quote's paragraphs).
 
-**Amended 2026-12-08: the typed lines are breaks, and nothing inherits pre-wrap.** The two whitespace
-rules above kept a typed line break by letting `pre-wrap` stand on every element, which also painted
-react-markdown's own newlines wherever a container held more than one child: a loose list, a nested
-list, a quote with a list in it and the footnote list each gained blank lines, and a hard break drew
-as a blank one. The bubble's renderer is now `whitespace-normal` with `remark-breaks` on its `fill`
-tone alone, so a line someone typed is a `<br>` in the paragraph and every newline the parser leaves
-between blocks paints nothing. The reply keeps CommonMark's soft break. The list container's
-exception goes with the rule it was an exception to, and a bubble spaces its blocks and bullets as a
-reply does: the tones differ in colour, not in rhythm.
+## History
+
+- Until 2026-12-08 the typed lines were kept by `pre-wrap` on every element under a `whitespace-normal`
+  wrapper, with `<ul>` and `<ol>` left normal (2026-11-04, after three bullets drew with two empty
+  lines between them). That still painted react-markdown's own newlines wherever a container held more
+  than one child — a loose list, a nested list, a quote with a list in it, the footnote list — and drew
+  a hard break as a blank line. `remark-breaks` on the `fill` tone replaced it, and the bubble's own
+  `pre-wrap` went with it.

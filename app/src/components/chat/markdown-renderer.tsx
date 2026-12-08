@@ -11,21 +11,31 @@ import { cn } from "@/lib/utils"
 
 export type { Tone }
 
+/** The chip a code span and a key wear, so one change to its padding moves both. */
+const CHIP = "rounded-md px-1.5 py-0.5 text-[0.85em]"
+
 function InlineCode({ children, tone }: { children: ReactNode; tone: Tone }) {
   const mono = useMonoFace()
   return (
-    <code
-      data-md-code
-      className={cn(mono, "rounded-md px-1.5 py-0.5 text-[0.85em]", PAINT[tone].fill)}
-    >
+    <code data-md-code className={cn(mono, CHIP, PAINT[tone].fill)}>
       {children}
     </code>
   )
 }
 
-/** A link inside the message — a footnote's number or its way back — scrolls to its target. */
+/**
+ * A link inside the message — a footnote's number or its way back — scrolls to its target, looked
+ * for in the message alone: an id is never read from the rest of the app.
+ */
 function jump(event: MouseEvent<HTMLAnchorElement>, href: string) {
-  const target = document.getElementById(decodeURIComponent(href.slice(1)))
+  let id = href.slice(1)
+  try {
+    id = decodeURIComponent(id)
+  } catch {
+    // A malformed escape finds nothing, which is the same as not scrolling.
+  }
+  const root = event.currentTarget.closest("[data-slot=markdown]")
+  const target = [...(root?.querySelectorAll("[id]") ?? [])].find((one) => one.id === id)
   if (!target) return
   event.preventDefault()
   target.scrollIntoView({ block: "center" })
@@ -34,14 +44,7 @@ function jump(event: MouseEvent<HTMLAnchorElement>, href: string) {
 function Kbd({ children }: { children: ReactNode }) {
   const mono = useMonoFace()
   return (
-    <kbd
-      className={cn(
-        mono,
-        "rounded-md border border-current/30 px-1.5 py-0.5 text-[0.85em] whitespace-nowrap",
-      )}
-    >
-      {children}
-    </kbd>
+    <kbd className={cn(mono, CHIP, "border border-current/30 whitespace-nowrap")}>{children}</kbd>
   )
 }
 
@@ -66,24 +69,31 @@ const componentsFor = (tone: Tone): ComponentProps<typeof ReactMarkdown>["compon
     const match = /language-([\w-]+)/.exec(className ?? "")
     const text = String(children ?? "")
     if (match || text.includes("\n")) {
-      return <CodeBlock language={match?.[1]} code={text.replace(/\n$/, "")} tone={tone} />
+      return (
+        <CodeBlock
+          language={match?.[1]}
+          code={text.replace(/\n$/, "")}
+          tone={tone}
+          highlight={tone === "page"}
+        />
+      )
     }
     return <InlineCode tone={tone}>{children}</InlineCode>
   },
-  a: ({ children, href }) =>
-    href?.startsWith("#") ? (
+  a: ({ children, href }) => {
+    const inside = href?.startsWith("#")
+    return (
       <a
         href={href}
-        onClick={(event) => jump(event, href)}
+        {...(inside
+          ? { onClick: (event: MouseEvent<HTMLAnchorElement>) => jump(event, href!) }
+          : { target: "_blank", rel: "noreferrer" })}
         className="underline underline-offset-4"
       >
         {children}
       </a>
-    ) : (
-      <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-        {children}
-      </a>
-    ),
+    )
+  },
   input: ({ type, checked }) =>
     type === "checkbox" ? <CheckBox checked={!!checked} /> : <input type={type} disabled />,
   kbd: ({ children }) => <Kbd>{children}</Kbd>,
@@ -117,9 +127,11 @@ const COMPONENTS: Record<Tone, ComponentProps<typeof ReactMarkdown>["components"
 const urlTransform = (url: string) =>
   url.startsWith("data:image/") ? url : defaultUrlTransform(url)
 
-const REMARK = [remarkGfm]
 /** What someone typed on a new line is a new line, where the words are theirs. */
-const REMARK_TYPED = [remarkGfm, remarkBreaks]
+const PLUGINS: Record<Tone, ComponentProps<typeof ReactMarkdown>["remarkPlugins"]> = {
+  page: [remarkGfm],
+  fill: [remarkGfm, remarkBreaks],
+}
 
 /** The markdown renderer, loaded on its own so the app starts without it. */
 export default function MarkdownRenderer({
@@ -137,7 +149,7 @@ export default function MarkdownRenderer({
 }) {
   return (
     <ReactMarkdown
-      remarkPlugins={tone === "fill" ? REMARK_TYPED : REMARK}
+      remarkPlugins={PLUGINS[tone]}
       rehypePlugins={rehype}
       remarkRehypeOptions={{ clobberPrefix: prefix }}
       components={COMPONENTS[tone]}

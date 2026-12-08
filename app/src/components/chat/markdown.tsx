@@ -3,6 +3,7 @@ import { lazy, memo, Suspense, useId } from "react"
 import { useCodeFace } from "@/components/chat/code-face"
 import { Diagram } from "@/components/chat/diagram"
 import type { Tone } from "@/components/chat/markdown-renderer"
+import { holdsHtml } from "@/lib/markdown-html"
 import { markdownBlocks } from "@/lib/markdown-blocks"
 import { mermaidParts } from "@/lib/mermaid-fences"
 import { cn } from "@/lib/utils"
@@ -14,8 +15,6 @@ void load()
 const MarkdownRenderer = lazy(load)
 // Asked for only by a block that holds a tag, since the parser behind it is the larger part.
 const MarkdownRendererHtml = lazy(() => import("@/components/chat/markdown-renderer-html"))
-/** An opening, closing or self-closing tag; an autolink's `<https://…>` has no space or `>` after its name. */
-const TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^>]*)?\/?>/i
 
 /** One block, kept while later ones stream in after it. */
 const Block = memo(function Block({
@@ -27,7 +26,7 @@ const Block = memo(function Block({
   tone: Tone
   prefix: string
 }) {
-  const Renderer = TAG.test(text) ? MarkdownRendererHtml : MarkdownRenderer
+  const Renderer = holdsHtml(text) ? MarkdownRendererHtml : MarkdownRenderer
   return (
     <Renderer tone={tone} prefix={prefix}>
       {text}
@@ -67,7 +66,7 @@ export const Markdown = memo(function Markdown({
         // One look for both tones: the tone only changes colours. Block spacing is the wrapper's;
         // what sits inside a list item or a quote spaces itself from the one before it.
         "min-w-0 space-y-3 break-words",
-        "[&_blockquote]:border-l-2 [&_blockquote]:border-current/30 [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote>*+*]:mt-2",
+        "[&_blockquote]:border-l-2 [&_blockquote]:border-current/30 [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote_:is(code,kbd,table,details,[data-md-code])]:not-italic [&_blockquote>*+*]:mt-2",
         "[&_:is(h1,h2,h3)]:mt-2 [&_:is(h4,h5,h6)]:font-medium [&_:is(h4,h5,h6)]:text-current/70 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&>:first-child]:mt-0",
         "[&_hr]:border-current/25",
         "[&_li]:my-1 [&_li:has(>p)]:my-2 [&_li>*+*]:mt-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5",
@@ -75,9 +74,8 @@ export const Markdown = memo(function Markdown({
         "[&_[data-footnotes]]:border-t [&_[data-footnotes]]:border-current/20 [&_[data-footnotes]]:pt-3 [&_[data-footnotes]]:text-sm",
         "[&_mark]:rounded-sm [&_mark]:bg-current/20 [&_mark]:px-0.5 [&_mark]:text-inherit",
         "[&_details]:rounded-xl [&_details]:border [&_details]:border-current/20 [&_details]:px-3 [&_details]:py-1 [&_summary]:min-h-9 [&_summary]:cursor-pointer [&_summary]:py-1.5 [&_summary]:font-medium",
-        // On a bubble the words are the typed ones: `remark-breaks` turns each newline into a break,
-        // so nothing needs the pre-wrap the bubble used to hand down — which also painted the newline
-        // react-markdown leaves between blocks (ADR 0083, amended 2026-12-08).
+        // On a bubble the lines someone typed are breaks (`remark-breaks`), so the wrapper is normal
+        // and the newline react-markdown leaves between two blocks paints nothing (ADR 0083).
         tone === "fill" && "whitespace-normal",
         className,
       )}
