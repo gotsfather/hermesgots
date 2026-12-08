@@ -319,9 +319,10 @@ export function BotProfile({
       <div className={PAGE_BODY}>
       <nav
         aria-label={`${label}'s profile`}
-        // The screen is a phone's whatever the window (ADR 0219): the bar is the width a phone is
-        // drawn at — Material 3's 412px, which the app's list lanes keep — and centred in the pane or
-        // drawer it stands in, rather than spreading its five icons across it.
+        // The screen is a phone's whatever the window (ADR 0219): the bar is never wider than the 412px
+        // a phone is drawn at — Material 3's, which the app's list lanes keep — and never wider than the
+        // lane's own column, whose 16px gutters it keeps like the cards under it. Within that it
+        // centres, so the five icons sit at one distance instead of spreading across the pane.
         className="mx-auto flex w-full max-w-103 items-center justify-between rounded-full bg-muted p-1.5"
       >
         {PROFILE_TAB_BAR.map((one) => {
