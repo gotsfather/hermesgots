@@ -189,6 +189,7 @@ function CanvasTile({
   bot,
   now,
   unread = false,
+  replace = false,
 }: {
   canvas: Canvas
   /** The bot whose plugin holds it, which the corner of its picture wears. */
@@ -196,6 +197,11 @@ function CanvasTile({
   now: number
   /** Newer than the point this device has read it to: the tile wears the app's dot. */
   unread?: boolean
+  /**
+   * Whether the press takes this canvas's place rather than a step of its own: beside the list lane
+   * the item swapped in is the lane's, so back is the list's own and no rung is kept per canvas.
+   */
+  replace?: boolean
 }) {
   // A build the host is running is what the tile says, whatever version sits under it: the page a
   // reader would open is the one being written. A build whose plan waits for an approval is the one
@@ -214,6 +220,7 @@ function CanvasTile({
   return (
     <Link
       to={`/canvas/${canvas.id}`}
+      replace={replace}
       onClick={openedBy(canvas.id)}
       data-canvas-tile
       className="group flex min-w-0 flex-col gap-2 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
@@ -627,6 +634,7 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
                     bot={profiles?.get(canvas.profileId)}
                     now={now}
                     unread={hasNews(canvas.at, readPoint(canvas.id))}
+                    replace={Boolean(pane)}
                   />
                 </li>
               ))}
@@ -782,13 +790,12 @@ function useCanvasManagement(id: string, hold: RefusalHold) {
  * The head both canvas screens wear (ADR 0130). A title the record hasn't answered for yet is still
  * "Canvas", since the address may name one this device hasn't read.
  *
- * What leads the row is how the reader arrived, and that one rule holds on both screens, decided
- * here rather than by either of them. At the app's own entry nothing stands behind the screen — an
- * address a browser opened, a sidebar row, a pinned canvas — so the head leads with the drawer the
- * sidebar is collapsed into (the header draws it itself, and a wide screen, where the sidebar stands,
- * leads with nothing), and a device's back press is the app's, which arms its exit. A screen the
- * list opened leads back to it, and that press steps there too. The `Preview` / `Edit` corner is the
- * way to the canvas's other screen, not the way out of this one, so it never decides the left.
+ * What leads the row is decided here rather than by either of the screens. Where the Canvas list
+ * stands beside the item — the split widths — the list is already the head's left, so nothing leads
+ * and a control back to it would be the list answering itself. On a phone the page leads back to the
+ * list, which is the rung above it, and that press steps there; the chat leads onto the page once it
+ * has one, and to the list where it has none. The title is the options door on either screen, and the
+ * marks are the menu beside it; there is no corner control between the two screens any more.
  */
 function CanvasHead({
   canvas,
@@ -819,8 +826,8 @@ function CanvasHead({
   onOpenOptions: () => void
   /**
    * The screen's leading control, where it has one: the words it is called by and the step it takes.
-   * A caller that leaves them out leads with the drawer, which is the app's own entry — nothing
-   * stands behind the screen, so the back press is the app's too.
+   * A caller that leaves them out leads with nothing where the bar stands whole, and with the drawer
+   * where the sidebar is collapsed behind it — the list beside the item is what leads there.
    */
   leaveLabel?: string
   onLeave?: () => void
@@ -855,7 +862,7 @@ function CanvasHead({
     <ChatHeader
       className="relative pb-2"
       leading={
-        leadsBack ? <BackButton label={leaveLabel ?? "All canvases"} onClick={onLeave} /> : undefined
+        leadsBack ? <BackButton label={leaveLabel ?? "Back to Canvas"} onClick={onLeave} /> : undefined
       }
       // The subtitle's away sentence stays outside the control: a live region inside a button
       // becomes part of its name.
@@ -1040,6 +1047,9 @@ export function CanvasView() {
   const { back, up } = useNav()
   const navigate = useNavigate()
   useEffect(() => setBackGuard(back()), [back])
+  // Whether the Canvas list stands beside this page: where it does, the list is the head's left, and a
+  // control back to it would be the list answering itself. On a phone it is the one thing that leads.
+  const pane = useCanvasPane()
   const { canvas, profile, missing, elsewhere, loaded, away, reading } = useCanvas(id)
   useLeftElsewhere(id, canvas, elsewhere)
   // The canvas has been read here as of the record's own clock, which is what clears its tile's dot —
@@ -1360,8 +1370,9 @@ export function CanvasView() {
           missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
-        leaveLabel="All canvases"
-        {...(depth() > 0 ? { onLeave: () => up("/canvas") } : {})}
+        // A phone's page is a rung below the list, and its head leads back to it; beside the lane the
+        // list already stands there, so the head leads with nothing (ADR 0130, amended 2026-12-08).
+        {...(pane ? {} : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
         actions={
           // The canvas's marks (G7, G9): the page's head carries them too, since at a display's
           // width this head is the one over both of the canvas's screens (ADR 0130, amended).
@@ -1560,7 +1571,7 @@ export function CanvasEdit() {
         missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
-        leaveLabel={versioned ? "The page" : "All canvases"}
+        leaveLabel={versioned ? "Back to the page" : "Back to Canvas"}
         // This screen always leads somewhere: the page when it has one, and the list where it does
         // not — the two rungs of the canvas above it (ADR 0130, amended).
         onLeave={leave}

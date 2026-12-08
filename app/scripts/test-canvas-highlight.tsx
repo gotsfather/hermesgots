@@ -241,7 +241,7 @@ test("a canvas the flow opened marks its row", async () => {
       await click(find("[data-canvas-options-open]"))
       await until(() => Boolean(find("[data-canvas-options]")), "the options to open")
       await click(findText("[data-canvas-options] button", "Edit canvas"))
-      await until(async () => Boolean(labelled("button", "The page")), "the edit screen")
+      await until(async () => Boolean(labelled("button", "Back to the page")), "the edit screen")
       assert.deepEqual(says("p1"), { current: "page", filled: true }, "the canvas's own chat")
     })
   })

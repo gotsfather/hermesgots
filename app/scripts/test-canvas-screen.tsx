@@ -9,7 +9,6 @@ import test from "node:test"
 import { StrictMode, act } from "react"
 import { Link, MemoryRouter, Route, Routes } from "react-router"
 
-import { DrawerContext } from "@/components/drawer-context"
 import { awayLine } from "@/lib/away"
 import { BRIDGE_MESSAGE, POINT_MESSAGE, type CanvasDoc } from "@/lib/canvas-bridge"
 import { SCROLL_MESSAGE } from "@/lib/canvas-document"
@@ -432,7 +431,7 @@ test(
         await until(() => /Loading…/.test(text()), "the loading line")
         // The edit screen always leads somewhere: with no page yet it is the list, drawn from the
         // first frame rather than appearing once a record lands under the reader's thumb.
-        const list = labelled("button", "All canvases")
+        const list = labelled("button", "Back to Canvas")
         assert.ok(list, "the list's arrow leads the head")
         assert.ok(
           list.compareDocumentPosition(find("h1")!) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -449,7 +448,7 @@ test(
         await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
           await until(() => /Loading…/.test(text()), "the loading line, pushed")
           assert.ok(
-            find('[aria-label="All canvases"]'),
+            find('[aria-label="Back to Canvas"]'),
             "the way back to the list leads a chat the list opened, before the record lands",
           )
           assert.ok(
@@ -534,13 +533,21 @@ test(
         const row = find('[data-slot="header-row"]')
         assert.ok(row, "the header's one row")
         assert.ok(
-          row.contains(find('[aria-label="Open conversations"]')),
-          "the sidebar's button sits in the row",
+          labelled("button", "Back to Canvas"),
+          "a phone's page leads back to the list, in the row's first slot",
         )
         assert.ok(
-          missing('[aria-label="All canvases"]'),
-          "and no way back, where the sidebar is a drawer",
+          row.contains(labelled("button", "Back to Canvas")),
+          "which is where the bar keeps its leading control",
         )
+        assert.ok(
+          missing('[aria-label="Open conversations"]'),
+          "so the drawer gives way to it rather than standing beside it",
+        )
+        // The leading control wears the same borderless disc the trailing ones do (ADR 0189).
+        const leading = labelled("button", "Back to Canvas")!.className.split(/\s+/)
+        assert.ok(leading.includes("border-0"), "the leading control is borderless")
+        assert.equal(leading.includes("border"), false, "as every icon control on the bar is")
         await until(
           () => Boolean(find('button[aria-label="Canvas options"]')),
           "the marks the canvas's head trails",
@@ -585,37 +592,6 @@ const saysTitleAlone = (control: Element | null, title: string) => {
   )
   assert.equal(wordsOf(control), title, "so what a reader hears is the title alone")
 }
-
-test(
-  "a phone's canvas head opens the app's sidebar, where the canvas list stands",
-  atWidth(390, async () => {
-    // The head's way out on a phone is the sidebar: it holds the canvas list, and the drawer is the
-    // only door to it while the sidebar is collapsed (ADR 0130's row, read from the left).
-    serveCanvases({ version: 3, undos: 0 })
-    await seedCanvasChat(CANVAS.id)
-    const opened: string[] = []
-    await mount(
-      <DrawerContext.Provider value={() => opened.push("sidebar")}>
-        <MemoryRouter initialEntries={[`/canvas/${CANVAS.id}`]}>
-          <Routes>
-            <Route path="/canvas/:id" element={<CanvasView />} />
-          </Routes>
-        </MemoryRouter>
-      </DrawerContext.Provider>,
-      async () => {
-        await until(() => Boolean(find("iframe[data-canvas-frame]")), "the canvas to draw")
-        const drawer = find('[aria-label="Open conversations"]')
-        assert.ok(drawer, "the sidebar's button leads the header")
-        // The row's leading control wears the same borderless disc the trailing ones do (ADR 0189).
-        const leading = drawer!.className.split(/\s+/)
-        assert.ok(leading.includes("border-0"), "the leading control is borderless")
-        assert.equal(leading.includes("border"), false, "as every icon control on the bar is")
-        await click(drawer)
-        assert.deepEqual(opened, ["sidebar"], "and pressing it opens the sidebar")
-      },
-    )
-  }),
-)
 
 test(
   "a tap on the canvas's header opens its options, and both heads trail the marks",
@@ -960,7 +936,7 @@ test("a phone's canvas opens on the page, and its chat is an address the options
       await until(() => Boolean(composerField()), "the chat to draw")
       assert.ok(missing("iframe[data-canvas-frame]"), "the edit screen draws no page")
       assert.ok(missing("[data-canvas-flip]"), "and wears no corner of its own")
-      assert.ok(labelled("button", "The page"), "its head leads with the page")
+      assert.ok(labelled("button", "Back to the page"), "its head leads with the page")
 
       // Back is the edit screen's own, and it is the same move as the head's leading control: the page
       // the reader came from, one rung above the list.
@@ -973,7 +949,7 @@ test("a phone's canvas opens on the page, and its chat is an address the options
         assert.equal(pressed, "screen", "the edit screen takes the press")
         assert.equal(history.backs.length, 1, "and steps back to the page behind it")
         assert.ok(missing("iframe[data-canvas-frame]"), "drawing no page in its place")
-        await click(labelled("button", "The page"))
+        await click(labelled("button", "Back to the page"))
         assert.equal(history.backs.length, 2, "and the head's control takes the same step")
       } finally {
         history.restore()
@@ -1055,7 +1031,7 @@ test(
       await until(() => Boolean(composerField()), "the edit screen to draw")
       const history = atDepth(1)
       try {
-        await click(labelled("button", "The page"))
+        await click(labelled("button", "Back to the page"))
         await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to be drawn")
         assert.equal(nav(), `REPLACE:/canvas/${CANVAS.id}`, "the page takes this entry's place")
         assert.deepEqual(history.backs, [], "and it navigates rather than stepping back")
@@ -1182,14 +1158,14 @@ test("a canvas with no version opens on Edit and leads to its page once one land
       // screen is where the reader types to the bot (ADR 0130, amended 2026-11-16).
       assert.doesNotMatch(text(), BUILDING_LINE, "and says nothing about the build")
       assert.ok(missing("[data-canvas-flip]"), "with no corner to flip by")
-      assert.ok(labelled("button", "All canvases"), "the list is what leads, with no page above it")
-      assert.ok(missing('[aria-label="The page"]'), "and no page is offered where there is none")
+      assert.ok(labelled("button", "Back to Canvas"), "the list is what leads, with no page above it")
+      assert.ok(missing('[aria-label="Back to the page"]'), "and no page is offered where there is none")
       assert.ok(
         missing('[aria-label="Open conversations"]'),
         "the drawer gives way to the way back to the list",
       )
       assert.ok(
-        labelled("button", "All canvases")!.compareDocumentPosition(find("h1")!) &
+        labelled("button", "Back to Canvas")!.compareDocumentPosition(find("h1")!) &
           Node.DOCUMENT_POSITION_FOLLOWING,
         "and the way back is drawn before the title",
       )
@@ -1198,7 +1174,7 @@ test("a canvas with no version opens on Edit and leads to its page once one land
       // reloaded and no corner invented.
       host.version = 1
       await act(async () => noteChange(connectionKey(bot), "canvas"))
-      await until(() => Boolean(labelled("button", "The page")), "the page to become the lead")
+      await until(() => Boolean(labelled("button", "Back to the page")), "the page to become the lead")
       assert.doesNotMatch(text(), BUILDING_LINE)
       assert.ok(missing("[data-canvas-flip]"), "and still no corner")
     })
@@ -1594,67 +1570,71 @@ test(
 )
 
 test(
-  "a wide screen's canvas head is led by nothing where the sidebar stands",
-  laptop(async () => {
-    // The sidebar is drawn at this width, so a canvas the app opened needs no control in its head:
-    // the drawer's button is the phone's alone, and there is nothing behind the screen to step to.
+  "the list beside a canvas is what leads it, and a phone's page leads back to the list",
+  async () => {
     serveCanvases({ version: 3, undos: 0 })
     await seedCanvasChat("c1")
-    const history = atDepth(0)
-    try {
-      await mount(
-        <MemoryRouter initialEntries={["/canvas/c1"]}>
-          <Routes>
-            <Route path="/canvas/:id" element={<CanvasView />} />
-          </Routes>
-        </MemoryRouter>,
-        async () => {
+    /** The page at its own address, with nothing else on screen. */
+    const page = () => (
+      <MemoryRouter initialEntries={["/canvas/c1"]}>
+        <Routes>
+          <Route path="/canvas/:id" element={<CanvasView />} />
+        </Routes>
+      </MemoryRouter>
+    )
+    // A phone draws one screen at a time, so the page is a rung below the list whatever the history
+    // says: it leads there even where the app opened it, and the drawer gives way to that control.
+    await atWidth(390, async () => {
+      const history = atDepth(0)
+      try {
+        await mount(page(), async () => {
           await until(
             () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
             "the canvas to draw",
           )
-          assert.ok(
-            missing('[aria-label="All canvases"]'),
-            "no way back is drawn where the sidebar stands and nothing is behind",
-          )
-          assert.ok(
-            labelled("button", "Open conversations")?.className.includes("md:hidden"),
-            "and the drawer's button is the narrow screen's alone",
-          )
-          assert.equal(pressBack(), "app", "so the press is the app's, which leaves it")
-          assert.deepEqual(history.backs, [], "and steps nowhere")
-        },
-      )
-    } finally {
-      history.restore()
-    }
-    // Opened from the list at this width the head leads back to it, arrow and all: the sidebar
-    // standing does not take the step away, only the drawer's button it makes pointless.
-    const pushed = atDepth(1)
-    try {
-      await mount(
-        <MemoryRouter initialEntries={["/canvas/c1"]}>
-          <Routes>
-            <Route path="/canvas/:id" element={<CanvasView />} />
-          </Routes>
-        </MemoryRouter>,
-        async () => {
-          await until(
-            () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
-            "the canvas to draw",
-          )
-          const back = labelled("button", "All canvases")
-          assert.ok(back, "a wide screen's canvas the list opened leads back to it")
+          assert.ok(labelled("button", "Back to Canvas"), "a phone's page leads back to the list")
           assert.ok(
             missing('[aria-label="Open conversations"]'),
-            "with no drawer drawn beside it, the sidebar already standing",
+            "and the drawer gives way to it",
           )
-        },
-      )
-    } finally {
-      pushed.restore()
-    }
-  }),
+          assert.equal(pressBack(), "app", "a press with nothing behind arms the app's exit")
+        })
+      } finally {
+        history.restore()
+      }
+    })()
+    // 1440 with the sidebar open is the split width: the list keeps its lane and the page is the item
+    // beside it, so a control back to the list would be the list answering itself. The head leads
+    // with nothing at any depth, and the press is the list's own (ADR 0130, amended 2026-12-08).
+    await atWidth(1440, async () => {
+      for (const steps of [0, 1]) {
+        const history = atDepth(steps)
+        try {
+          await mount(page(), async () => {
+            await until(
+              () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
+              "the canvas to draw",
+            )
+            assert.ok(
+              missing('[aria-label="Back to Canvas"]'),
+              "no way back is drawn where the lane already stands there",
+            )
+            assert.ok(
+              labelled("button", "Open conversations")?.className.includes("md:hidden"),
+              "and the drawer's button is the narrow screen's alone",
+            )
+            assert.equal(
+              pressBack(),
+              steps ? "screen" : "app",
+              "the back press is the list's own, never a canvas opened before",
+            )
+          })
+        } finally {
+          history.restore()
+        }
+      }
+    })()
+  },
 )
 
 test(
@@ -1675,11 +1655,11 @@ test(
             () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
             "the canvas to draw",
           )
-          const back = labelled("button", "All canvases")
+          const back = labelled("button", "Back to Canvas")
           assert.ok(back, "the way back to the list leads a canvas the list opened")
           assert.equal(
             back!.getAttribute("aria-label"),
-            "All canvases",
+            "Back to Canvas",
             "named for the screen it goes to",
           )
           assert.ok(
@@ -1789,47 +1769,6 @@ test(
 )
 
 test(
-  "a canvas the app opened is led by the drawer, and the back press is the app's",
-  atWidth(390, async () => {
-    // Nothing stands behind the app's own entry, so its head leads with the drawer the sidebar is
-    // collapsed into, and the back press is the app's own: it arms the exit rather than stepping onto
-    // a screen that isn't there.
-    serveCanvases({ version: 3, undos: 0 })
-    await seedCanvasChat("c1")
-    const history = atDepth(0)
-    try {
-      await mount(
-        <MemoryRouter initialEntries={["/canvas/c1"]}>
-          <Routes>
-            <Route path="/canvas/:id" element={<CanvasView />} />
-          </Routes>
-        </MemoryRouter>,
-        async () => {
-          await until(
-            () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
-            "the canvas to draw",
-          )
-          const drawer = labelled("button", "Open conversations")
-          assert.ok(drawer, "the drawer's button leads a canvas with nothing behind it")
-          assert.ok(
-            document.querySelector('[data-slot="header-row"]')!.contains(drawer),
-            "and it is the head's first control",
-          )
-          assert.ok(
-            missing('[aria-label="All canvases"]'),
-            "no way back is drawn where there is no screen behind",
-          )
-          assert.equal(pressBack(), "app", "the press is the app's, which leaves it")
-          assert.deepEqual(history.backs, [], "nothing goes up")
-        },
-      )
-    } finally {
-      history.restore()
-    }
-  }),
-)
-
-test(
   "a canvas's chat nothing pushed still leads to the page, without a step to take",
   atWidth(390, async () => {
     // An address a browser took, or a phone sent here by the canvas's own: nothing stands behind the
@@ -1841,7 +1780,7 @@ test(
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
         await until(() => Boolean(composerField()), "the chat to draw")
-        const page = labelled("button", "The page")
+        const page = labelled("button", "Back to the page")
         assert.ok(page, "the head still leads with the page")
         assert.ok(missing('[aria-label="Open conversations"]'), "and the drawer gives way to it")
         await click(page)
@@ -1869,7 +1808,7 @@ test(
           "the address to forward to the chat",
         )
         assert.deepEqual(history.backs, [], "forwarded in the list's own entry, never stepped to")
-        const back = labelled("button", "All canvases")
+        const back = labelled("button", "Back to Canvas")
         assert.ok(back, "the way back to the list leads the screen")
         await click(back)
         assert.deepEqual(history.backs, [1], "and pressing it steps back to the list")
@@ -2058,7 +1997,7 @@ test(
     await seedCanvasChat(CANVAS.id)
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(composerField()), "the edit screen to draw")
-      assert.ok(labelled("button", "The page"), "its head leads with the page")
+      assert.ok(labelled("button", "Back to the page"), "its head leads with the page")
       await click(find('button[aria-label="Add context"]'))
       await until(
         () => Boolean(find('button[aria-label="Point at the page"]')),
@@ -2075,7 +2014,7 @@ test(
       await until(() => Boolean(find("[data-point-banner]")), "the page, waiting for a tap")
       assert.ok(find("iframe[data-canvas-frame]"), "the page itself is drawn")
       assert.ok(
-        missing('button[aria-label="The page"]'),
+        missing('button[aria-label="Back to the page"]'),
         "and the edit screen's leading control went with the screen it belonged to",
       )
     })

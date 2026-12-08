@@ -1712,7 +1712,7 @@ test(
           await until(() => Boolean(find("[data-canvas-list]")), "the Canvas list to land on")
           await settle()
           assert.ok(
-            missing('button[aria-label="The page"]'),
+            missing('button[aria-label="Back to the page"]'),
             "and the edit screen to be gone",
           )
           assert.deepEqual(said, [ELSEWHERE], "one toast, in the words it is said in")
