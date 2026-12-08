@@ -193,6 +193,37 @@ class BrowserTest(unittest.TestCase):
         title = wait_for(lambda: self.browser.state()["title"] == "hello" and "hello")
         self.assertEqual(title, "hello", "the text never reached the field")
 
+    def test_a_browser_whose_last_page_closed_opens_a_blank_one(self) -> None:
+        """A browser with no page draws nothing and takes no tap: it opens a fresh blank one.
+
+        A reader can close the only tab the bot had, from the profile's list, and a browser that then
+        answers nothing would leave the screen empty until the browser was stopped (ADR 0228).
+        """
+        self.open_page()
+        with self.browser._lock:
+            open_tabs = list(self.browser._targets)
+        for one in open_tabs:
+            self.browser.close_tab(one)
+        self.assertTrue(wait_for(lambda: self.browser._targets), "the browser opened a page again")
+        self.assertTrue(
+            wait_for(lambda: self.browser._session_id not in (None, "attaching")),
+            "and the pump attached to it",
+        )
+        # The screen's next tap is taken rather than refused after a timeout.
+        self.assertIn("focus", self.browser.act({"type": "click", "x": 0.5, "y": 0.5}))
+
+    def test_a_closed_browser_forgets_the_tabs_it_had(self) -> None:
+        """A new process has no tabs: an id from the last one is no page to report closing."""
+        self.open_page()
+        with self.browser._lock:
+            before = list(self.browser._targets)
+        self.assertTrue(before, "the browser had a page")
+        self.browser.stop()
+        self.browser.start()
+        self.assertFalse(
+            self.browser.close_tab(before[0]), "a tab of the process before is not there to close"
+        )
+
     def test_a_tap_takes_its_own_answer_and_no_other_taps(self) -> None:
         """Two taps in flight: the first's answer can never open a dialog for the second.
 

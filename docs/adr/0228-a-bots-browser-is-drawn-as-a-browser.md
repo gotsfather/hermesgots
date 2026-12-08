@@ -53,6 +53,13 @@ says which happened. The row goes from the list as the answer lands, and a toast
 closed*, or *That tab had already gone*. A plugin from before the route advertises no `browser_close`,
 so an app on one draws no close rather than a control that can only fail.
 
+Three things make that hold at the edges. A browser whose **last** tab closes opens a fresh blank one:
+a browser with no page draws nothing and takes no tap, and a reader closing the only row would
+otherwise be left with a dead pane. A browser's tabs are forgotten when it stops, so a tab id from the
+process before can never report a page closed. And a turn that finds a page open reuses it, so its row
+takes the page the browser is drawing (`asked`) rather than waiting for a target that is never
+created — without which every row for a reused tab would answer *already gone* and leave the page up.
+
 **The page waits while the bot drives.** A tap, a scroll, a word or a key on the page is the reader's
 only while the reader holds the browser: with the bot driving, the screen sends none of them and says
 *Take the browser over to use the page* instead. A tap that reached the bot's page mid-turn would move

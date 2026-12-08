@@ -164,6 +164,28 @@ class RoutesTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(found["closed"], "the page was there to close")
         self.assertIsNone(browser_sessions.find(Path(self.home.name), "task-close"))
 
+    async def test_a_turn_that_reuses_the_live_tab_can_still_close_it(self) -> None:
+        """A turn that finds a page open reuses it; its row still names the tab it works in."""
+        await self.open_browser()
+        session = browsers.existing(Path(self.home.name))
+        session.asked("turn-reuse", "about:blank", "")
+        # The pump learns of the page as it starts: the row takes it as soon as either path knows it.
+        self.assertTrue(
+            wait_for(
+                lambda: (browser_sessions.find(Path(self.home.name), "turn-reuse") or {}).get("target")
+            ),
+            "the row took the page the turn found",
+        )
+        answer = await self.client.post(
+            "/api/plugins/gots/browser/sessions/close",
+            headers={"X-Key": KEY},
+            json={"id": "turn-reuse"},
+        )
+        self.assertEqual(answer.status, 200, await answer.text())
+        self.assertTrue((await answer.json())["closed"], "the page was there to close")
+        self.assertIsNone(browser_sessions.find(Path(self.home.name), "turn-reuse"))
+        self.assertTrue(wait_for(lambda: session.state()["alive"]), "the browser is still up")
+
     async def test_closing_a_session_nothing_knows_is_a_miss(self) -> None:
         await self.open_browser()
         answer = await self.client.post(

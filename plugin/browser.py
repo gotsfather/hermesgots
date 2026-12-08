@@ -290,6 +290,9 @@ class Browser:
                 self._used = time.time()
                 return
             self._stop.clear()
+            # A browser that starts is a new process: the tabs and the session of the last one are
+            # gone with it, and a stale id would let a close report a page it never closed (ADR 0228).
+            self._targets, self._session_id, self._frame = [], None, None
             proc, cdp_url = self._launch(self.profile)
             self._proc, self._cdp_url = proc, cdp_url
             self._ws = self._connect(cdp_url)
@@ -302,6 +305,10 @@ class Browser:
         self._stop.set()
         thread, ws, proc = self._thread, self._ws, self._proc
         self._thread, self._ws, self._proc = None, None, None
+        with self._lock:
+            # Nothing of this process outlives it: a tab id kept here would answer for a page that
+            # is gone (ADR 0228).
+            self._targets, self._session_id, self._frame = [], None, None
         try:
             if ws is not None:
                 ws.close()
@@ -393,6 +400,11 @@ class Browser:
         browser_sessions.record(self.home, task, page, title)
         with self._lock:
             self._task, self._found, self._recorded = str(task), str(page), ""
+            # A turn that finds a page open reuses it, and no target is created for it: the row takes
+            # the page the browser is drawing, so its tab can be closed from the list (ADR 0228).
+            live = self._targets[-1] if self._targets else ""
+        if live:
+            browser_sessions.attach(self.home, str(task), live)
 
     def _note(self, url: str, title: str) -> None:
         """Settle that row with the page the turn went to, when it is not the one it found."""
@@ -570,7 +582,13 @@ class Browser:
                 if self._session_id and gone is not None:
                     # The page the phone was drawing is gone: follow the newest one left.
                     self._session_id = None
+                empty = not self._targets
             self._attach()
+            # A browser with no page draws nothing and takes no tap — the reader can close the last
+            # tab from the profile's list. A browser's own answer to that is a fresh blank one, and
+            # so is the screen's, rather than a pane that stays empty until the browser stops.
+            if empty and not self._stop.is_set():
+                self._open_blank()
             return
         if method == "Page.screencastFrame":
             data = params.get("data") or ""
@@ -613,6 +631,13 @@ class Browser:
                 self._focus_wait = None
             raise
         return tap
+
+    def _open_blank(self) -> None:
+        """Give a browser whose last page closed a blank one, so the screen always has a page."""
+        try:
+            self._send("Target.createTarget", {"url": "about:blank"})
+        except BrowserError:
+            pass
 
     def _attach(self) -> None:
         """Attach to the newest page target, letting go of the last one the phone was drawing."""
