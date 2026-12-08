@@ -71,6 +71,7 @@ class ToolsTest(unittest.TestCase):
         for name in webbridge_tools.TOOLS:
             self.assertEqual(self.call(name)["code"], "webbridge_off", name)
             self.assertEqual(webbridge_tools.before_tool(name)["action"], "block", name)
+            self.assertIn(webbridge_tools.before_tool(name)["code"], ("webbridge_off", "browser_off"))
         self.assertIsNone(webbridge_tools.before_tool("browser_exec"))
         self.assertEqual(self.daemon.calls, [])
 
@@ -83,6 +84,7 @@ class ToolsTest(unittest.TestCase):
         self.mode("webbridge")
         for name in webbridge_tools.BUILTIN_TOOLS:
             self.assertEqual(webbridge_tools.before_tool(name)["action"], "block", name)
+            self.assertIn(webbridge_tools.before_tool(name)["code"], ("webbridge_off", "browser_off"))
         self.assertIsNone(webbridge_tools.before_tool("webbridge_navigate"))
         self.assertIsNone(webbridge_tools.before_tool("terminal"))
 
@@ -117,7 +119,10 @@ class ToolsTest(unittest.TestCase):
         self.assertEqual(sent["session"], "gots-task-1")
         self.assertEqual(sent["args"], {"url": "https://x.example", "newTab": True, "group_title": "Shop"})
         row = browser_sessions.recent(self.home)[0]
-        self.assertEqual((row["id"], row["url"], row["browser"]), ("task-1", "https://x.example/", "webbridge"))
+        self.assertEqual((row["id"], row["url"], row["browser"]), ("webbridge:task-1", "https://x.example/", "webbridge"))
+        # A navigate with no task writes no row.
+        webbridge_tools.handler("webbridge_navigate")({"url": "https://y.example"})
+        self.assertEqual(len(browser_sessions.recent(self.home)), 1)
 
     def test_each_task_has_its_own_group(self) -> None:
         self.mode("alongside")
@@ -138,6 +143,12 @@ class ToolsTest(unittest.TestCase):
         self.assertTrue(Path(answered["path"]).read_bytes().startswith(b"\xff\xd8"))
         self.assertTrue(answered["path"].startswith(str(self.home / "plugin-data" / "gots" / "webbridge")))
         self.assertEqual(self.daemon.calls[-1]["args"]["method"], "Page.captureScreenshot")
+        second = self.call("webbridge_screenshot")["path"]
+        self.assertNotEqual(second, answered["path"], "two captures never share a name")
+        self.assertEqual(Path(second).parent.name, "gots-task-1", "the task's own folder")
+        self.daemon.answers["close_session"] = {"ok": True, "data": {}}
+        self.call("webbridge_session_close")
+        self.assertFalse(Path(second).parent.exists(), "closing the group deletes its captures")
 
     def test_a_capture_that_isnt_what_was_asked_for_is_refused(self) -> None:
         self.mode("alongside")
@@ -158,6 +169,8 @@ class ToolsTest(unittest.TestCase):
             ("webbridge_network", {"cmd": "list"}),
         ):
             self.assertEqual(self.call(name, args)["code"], "scripts_off", name)
+        # One element's capture reads its box by a script, so it is refused too: no script runs.
+        self.assertEqual(self.call("webbridge_screenshot", {"selector": "#cart"})["code"], "scripts_off")
         self.assertEqual(self.daemon.calls, [])
         self.mode("webbridge", scripts=True)
         self.daemon.answers["evaluate"] = {"ok": True, "data": {"type": "number", "value": 2}}

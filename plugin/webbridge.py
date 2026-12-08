@@ -25,7 +25,6 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -50,7 +49,6 @@ NO_EXTENSION = "no_extension"
 DAEMON_DOWN = "daemon_down"
 UNREACHABLE = "unreachable"
 NOT_WEBBRIDGE = "not_webbridge"
-UNKNOWN = "unknown"
 
 BUILTIN = "builtin"
 ALONGSIDE = "alongside"
@@ -85,7 +83,8 @@ def address(raw: Any) -> str:
     """The daemon's address as the setting keeps it: a scheme, a host, maybe a port, no path.
 
     ``https`` anywhere, ``http`` only on loopback. A path, a query or a login in the address is
-    refused rather than dropped, so what is kept is exactly what was typed less a trailing slash.
+    refused rather than dropped; what is kept is the scheme and host lowercased, with the port and an
+    IPv6 address's brackets as typed.
     What an http(s) address is at all is ``link.base_address``'s rule, shared with every other
     address the plugin reads.
     """
@@ -165,26 +164,18 @@ def save(path: Path, body: Any) -> Dict[str, Any]:
 def probe(url: str, timeout: float = STATUS_TIMEOUT_S) -> Dict[str, Any]:
     """Asks the daemon at ``url`` how it is, and answers one state word with what it said.
 
-    Never raises: every way the ask can end is a state, since the answer is for a screen to draw.
+    Never raises: every way the ask can end is a state, since the answer is for a screen to draw. An
+    address ``address()`` wouldn't keep is never opened (``_fetch``).
     """
-    request = urllib.request.Request(f"{url}/status", headers={"Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 -- checked
-            body = response.read(64 * 1024)
-    except urllib.error.HTTPError as error:
-        # A tunnel or proxy in front of a dead daemon answers for it with a gateway error.
-        state = DAEMON_DOWN if error.code in (502, 503, 504) else NOT_WEBBRIDGE
-        return _status(state)
-    except (urllib.error.URLError, OSError, ValueError):
-        return _status(UNREACHABLE)
-    if not body.strip():
-        # The same proxy answers empty bodies for a while before its first 502.
-        return _status(DAEMON_DOWN)
-    try:
-        said = json.loads(body)
-    except ValueError:
-        return _status(NOT_WEBBRIDGE)
-    if not isinstance(said, dict) or "running" not in said:
+        said = _fetch(url, "/status", None, timeout, 64 * 1024)
+    except CommandFailed as failed:
+        # The transport's words, as a screen's states: a slow answer is an unreachable daemon, and
+        # an oversized one no daemon's.
+        if failed.code in (DAEMON_DOWN, UNREACHABLE, NOT_WEBBRIDGE):
+            return _status(failed.code)
+        return _status(UNREACHABLE if failed.code == "timeout" else NOT_WEBBRIDGE)
+    if "running" not in said:
         return _status(NOT_WEBBRIDGE)
     version = said.get("version") if isinstance(said.get("version"), str) else None
     update = any(said.get(key) for key in ("version_mismatch", "skill_mismatch", "update_available"))
@@ -196,7 +187,7 @@ def probe(url: str, timeout: float = STATUS_TIMEOUT_S) -> Dict[str, Any]:
 
 
 def _status(state: str, version: Optional[str] = None, update: bool = False) -> Dict[str, Any]:
-    return {"state": state, "version": version, "update": update, "checked_at": int(time.time())}
+    return {"state": state, "version": version, "update": update}
 
 
 def asks(held: Dict[str, Any], before: Optional[Dict[str, Any]] = None) -> bool:
@@ -215,8 +206,9 @@ def record(held: Dict[str, Any], answer: Optional[Dict[str, Any]]) -> Dict[str, 
 
 
 COMMAND_TIMEOUT_S = 120.0
-# A reply is cut here: a page's text or a tree is read by a model, and a reply the size of a whole
-# page's markup would crowd out the turn it was asked for.
+# A reply over this is refused as `too_large`: a page's text or a tree is read by a model, and one the
+# size of a whole page's markup would crowd out the turn. A capture, which rides base64 inside its
+# reply, may ask for more (`command`'s ``limit``).
 REPLY_MAX = 4 * 1024 * 1024
 
 
@@ -239,25 +231,52 @@ def command(
     args: Optional[Dict[str, Any]] = None,
     session: str = "",
     timeout: float = COMMAND_TIMEOUT_S,
+    limit: int = REPLY_MAX,
 ) -> Any:
     """Sends one action to the daemon at ``url`` in the tab group ``session``, and answers its data.
 
     Raises ``CommandFailed`` with a code for every way it can fail, so no caller reads a message.
     """
     payload = json.dumps({"action": action, "args": args or {}, "session": session}).encode()
-    request = urllib.request.Request(
-        f"{url}/command",
-        data=payload,
-        method="POST",
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-    )
+    said = _fetch(url, "/command", payload, timeout, limit, action)
+    if "ok" not in said:
+        raise CommandFailed(_NOT_WEBBRIDGE, NOT_WEBBRIDGE)
+    if said.get("ok") is not True:
+        error = said.get("error") if isinstance(said.get("error"), dict) else {}
+        code = error.get("code") if isinstance(error.get("code"), str) else "refused"
+        message = error.get("message") if isinstance(error.get("message"), str) else ""
+        raise CommandFailed(message or f"WebBridge refused {action}.", code)
+    return said.get("data")
+
+
+def _fetch(
+    url: str, path: str, payload: Optional[bytes], timeout: float, limit: int, action: str = "status"
+) -> Dict[str, Any]:
+    """One request to the daemon, answered as the JSON object it sent. ``probe`` and ``command`` both
+    read through it, so a proxy's way of answering for a dead daemon is taught once.
+
+    Only an address ``address()`` keeps is opened, so no other scheme reaches ``urlopen``.
+    """
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 -- checked
-            body = response.read(REPLY_MAX + 1)
-    except urllib.error.HTTPError as error:
-        if error.code in (502, 503, 504):
-            raise CommandFailed(_DOWN, DAEMON_DOWN) from None
-        body = error.read(REPLY_MAX + 1)
+        request = urllib.request.Request(
+            f"{address(url)}{path}",
+            data=payload,
+            method="POST" if payload is not None else "GET",
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                body = response.read(limit + 1)
+        except urllib.error.HTTPError as error:
+            # A tunnel or proxy in front of a dead daemon answers for it with a gateway error.
+            if error.code in (502, 503, 504):
+                raise CommandFailed(_DOWN, DAEMON_DOWN) from None
+            body = error.read(limit + 1)
+            # Another error with nothing in it is a server that isn't the daemon, not a dead one.
+            if not body.strip():
+                raise CommandFailed(_NOT_WEBBRIDGE, NOT_WEBBRIDGE) from None
+    except CommandFailed:
+        raise
     except TimeoutError:
         raise CommandFailed(
             f"WebBridge didn't answer {action} in {int(timeout)} seconds.", "timeout"
@@ -265,21 +284,17 @@ def command(
     except (urllib.error.URLError, OSError, ValueError):
         raise CommandFailed(_UNREACHABLE, UNREACHABLE) from None
     if not body.strip():
+        # The same proxy answers empty bodies for a while before its first 502.
         raise CommandFailed(_DOWN, DAEMON_DOWN)
-    if len(body) > REPLY_MAX:
+    if len(body) > limit:
         raise CommandFailed("WebBridge's reply was too large to read.", "too_large")
     try:
         said = json.loads(body)
     except ValueError:
         raise CommandFailed(_NOT_WEBBRIDGE, NOT_WEBBRIDGE) from None
-    if not isinstance(said, dict) or "ok" not in said:
+    if not isinstance(said, dict):
         raise CommandFailed(_NOT_WEBBRIDGE, NOT_WEBBRIDGE)
-    if said.get("ok") is not True:
-        error = said.get("error") if isinstance(said.get("error"), dict) else {}
-        code = error.get("code") if isinstance(error.get("code"), str) else "unknown"
-        message = error.get("message") if isinstance(error.get("message"), str) else ""
-        raise CommandFailed(message or f"WebBridge refused {action}.", code)
-    return said.get("data")
+    return said
 
 
 _DOWN = "WebBridge's daemon isn't answering on the user's computer. Ask them to start it."

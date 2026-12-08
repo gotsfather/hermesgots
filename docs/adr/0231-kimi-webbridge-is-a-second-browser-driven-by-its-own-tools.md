@@ -36,9 +36,12 @@ task (`gots-<task>`).
 - No upload tool: WebBridge's takes paths on the browser's computer. Screenshots and PDFs come back
   through `cdp` as bytes and are kept under the bot's plugin data, never at a path the model names.
 - `webbridge_eval`, `webbridge_cdp` and `webbridge_network` answer `scripts_off` until the owner turns
-  page scripts on.
-- Every refusal carries a code — the daemon's own, or `webbridge_off`, `scripts_off`, `daemon_down`,
-  `unreachable`, `not_webbridge`, `bad_capture` — so nothing reads a message to decide.
+  page scripts on, and so does a screenshot of one element, whose box is read by a script: off means
+  no script runs in the user's pages at all.
+- Every refusal carries a code — a tool's `{ error, code }` and `before_tool`'s block alike — the
+  daemon's own or one of the plugin's (`webbridge.py` and `webbridge_tools.py` are the list), so
+  nothing reads a message to decide. The app acts on `webbridge_off`, `browser_off` and `scripts_off`.
 - The phone's live view and Take over stay the built-in browser's: the user is at their own Chrome. A
-  WebBridge session's row in the Browser tab carries `browser: "webbridge"`.
+  WebBridge session's row in the Browser tab carries `browser: "webbridge"`, is keyed apart from the
+  built-in browser's row for the same task, and is settled by each navigate in that task.
 - Canvas checks stay on the built-in browser whatever the mode.
