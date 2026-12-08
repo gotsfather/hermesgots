@@ -2,7 +2,7 @@
  * The browser screen's door when there is no page to draw: the sentence, and the host's own reason
  * for not showing one on the line under it.
  *
- * A host that can't says why in its words (`info`'s `browser_reason`, ADR 0222), and a host that is
+ * A host that can't says why in its words (`info`'s `browser_reason`, ADR 0225), and a host that is
  * away has said nothing at all: it is not a host that answered without the feature, and the screen
  * says the one it heard rather than the one it didn't.
  */
@@ -52,7 +52,7 @@ test("a host that answered without the browser is told so", async () => {
 
 /**
  * A host that can't says why, in its own words (`info`'s `browser_reason`), and the pane quotes them:
- * "can't show a browser" alone leaves a reader with nothing to fix (ADR 0222).
+ * "can't show a browser" alone leaves a reader with nothing to fix (ADR 0225).
  */
 test("a host that says why it can't is quoted in the pane", async () => {
   const bot = botProfile("sandboxed", { id: "bot-sandbox", botId: "crumb", createdAt: 3 })

@@ -20,7 +20,7 @@ from unittest import mock
 from plugin import browser as browsers
 from plugin import browser_gots
 
-from .test_browser_session import CHROMIUM, wait_for
+from .test_browser_session import CHROMIUM, temp_home, wait_for
 
 
 class Base:
@@ -69,7 +69,7 @@ def plant_config(backend="local", provider=None, saved=None):
 @unittest.skipUnless(CHROMIUM, "no Chromium on this machine")
 class ProviderTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.home = TemporaryDirectory(ignore_cleanup_errors=True)
+        self.home = temp_home()
         self.patch = mock.patch.object(browsers, "chromium_executable", lambda *a, **k: CHROMIUM)
         self.patch.start()
         self.constant = mock.patch.object(

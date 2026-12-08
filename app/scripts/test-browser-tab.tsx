@@ -131,6 +131,36 @@ test("a host too old to list sessions still offers the browser", async () => {
   })
 })
 
+test("a session the bot starts while the tab is open appears when the reader comes back", async () => {
+  const one = bot("grown")
+  const held: Record<string, unknown>[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({ name: "gots", features: ["browser", "browser_sessions"] })
+    if (url.pathname.endsWith("/plugins/gots/browser/sessions"))
+      return json({ object: "gots.browser.sessions", sessions: [...held] })
+    return json({})
+  }) as typeof fetch
+
+  await mount(view(one), async () => {
+    await until(
+      async () => wordsOf(find('[data-profile-empty="browser"]')) === "The bot hasn't browsed yet.",
+      "the tab with nothing to open",
+    )
+    // The bot browses in a chat, while this tab sits behind it: the reader comes back to it.
+    held.push({
+      id: "task-9",
+      at: "2026-12-08T10:00:00+00:00",
+      url: "https://example.com/hired",
+      title: "A page it opened",
+    })
+    document.dispatchEvent(new Event("visibilitychange"))
+    await until(async () => rows().length === 1, "the session the bot started")
+    assert.match(wordsOf(rows()[0]), /A page it opened/, "and the page it was on")
+  })
+})
+
 test("a host that can't show a browser is told so in the tab", async () => {
   host(["chats", "context"])
   await mount(view(bot("no-browser")), async () => {

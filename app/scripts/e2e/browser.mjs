@@ -5,7 +5,7 @@
 // What the mock answers is a still of a page and the holder it keeps: the page's pixels are the
 // browser's own to paint, so a DOM without one proves nothing about the frame, and the control is a
 // round trip the screen has to make and read back. The address a row opens is the browser's own, with
-// the bot on it — the only way in (ADR 0223).
+// the bot on it — the only way in (ADR 0226).
 import { app, assert, flow, mock, pass } from "./lib.mjs"
 
 await flow(
