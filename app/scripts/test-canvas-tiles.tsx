@@ -14,6 +14,7 @@ import { CanvasPage } from "@/routes/canvas"
 import {
   atWidth,
   botProfile,
+  click,
   find,
   json,
   mount,
@@ -220,6 +221,34 @@ test("the list narrows from one field, wherever the width puts it", async () => 
         assert.equal(find("[data-search-toggle]"), null, "the foot draws no second search")
         await type(fields()[0]!, "marked")
         await until(async () => tiles().length === 1, "the tile the words keep")
+      },
+    )
+  })
+})
+
+/**
+ * The foot's New starts nothing of its own: the hero is the screen's one form, so the press puts the
+ * caret in it rather than opening a second one.
+ */
+test("the foot's New puts the caret in the hero's field", async () => {
+  serveCanvases()
+  await seed()
+
+  await atWidth(390, async () => {
+    await mount(
+      <MemoryRouter initialEntries={["/canvas"]}>
+        <CanvasPage />
+      </MemoryRouter>,
+      async () => {
+        await until(async () => tiles().length === 4, "the tiles")
+        assert.equal(document.querySelectorAll("textarea").length, 1, "one form, and the hero's")
+        await click(find("[data-new-menu]"))
+        assert.equal(
+          document.activeElement?.getAttribute("aria-label"),
+          "What the canvas should be",
+          "the press lands the caret in the prompt",
+        )
+        assert.equal(find("[data-new-menu]")?.getAttribute("aria-label"), "New canvas")
       },
     )
   })

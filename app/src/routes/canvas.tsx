@@ -113,7 +113,7 @@ import { ItemSearch } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { filterByFuzzy } from "@/lib/fuzzy"
-import { useXLarge } from "@/lib/media"
+import { prefersReducedMotion, useXLarge } from "@/lib/media"
 import {
   CANVAS_FILTERS,
   CANVAS_PATH,
@@ -302,6 +302,18 @@ export function CanvasPage() {
 
   const importHold = useRefusal(profile?.id)
 
+  // The hero is the screen's one form, so the foot's New starts nothing of its own: it puts the
+  // reader in front of the prompt and the caret in it.
+  const hero = useRef<HTMLElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const startHere = () => {
+    hero.current?.scrollIntoView({
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+      block: "start",
+    })
+    field.current?.focus()
+  }
+
   /** A canvas read from a file the reader picked, made on the section's bot (`canvas_transfer`). */
   const bring = async (file: File | undefined) => {
     if (!profile || !file || starting) return
@@ -452,7 +464,7 @@ export function CanvasPage() {
           "flex flex-col gap-8 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:pt-10",
         )}
       >
-        <section className="flex flex-col gap-3">
+        <section ref={hero} className="flex flex-col gap-3">
           <h2 className="text-center text-2xl font-semibold tracking-tight md:text-3xl">
             What should it be?
           </h2>
@@ -480,6 +492,7 @@ export function CanvasPage() {
             onSend={create}
             onQueue={create}
             onStop={() => false}
+            fieldRef={field}
           />
           <Refusal hold={importHold} />
           {blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
@@ -525,6 +538,8 @@ export function CanvasPage() {
         searchOpen={footSearch}
         onSearchOpenChange={setFootSearch}
         searchLabel="Search canvases"
+        onNew={startHere}
+        newLabel="New canvas"
       />
     </div>
   )

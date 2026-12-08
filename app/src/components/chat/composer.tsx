@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react"
 import { ArrowUpIcon, MicIcon, SquareIcon } from "lucide-react"
 
@@ -138,6 +139,7 @@ export function Composer({
   placeholder,
   fieldLabel = "Message",
   sendLabel = "Send",
+  fieldRef,
 }: {
   busy: boolean
   /** Whether a message sent while a reply runs steers it unless it starts with `/queue`. */
@@ -231,6 +233,12 @@ export function Composer({
   fieldLabel?: string
   /** What the submit button is called: `Send` where a message goes, `Make it` where a canvas starts. */
   sendLabel?: string
+  /**
+   * The field itself, for a screen with a control that puts the caret in it — a list's New, which
+   * starts nothing of its own and sends the reader to the one form the screen has. The field keeps
+   * its own ref; this is a second reader of the same node, never a second field.
+   */
+  fieldRef?: RefObject<HTMLTextAreaElement | null>
 }) {
   // Send's own state, for the two ways a surface shuts it: `disabled` shuts the field too, while
   // `sendBlocked` leaves the field the reader's draft. Everything Send's press does follows both.
@@ -972,7 +980,10 @@ export function Composer({
       >
         {notice}
         <InputGroupTextarea
-          ref={textarea}
+          ref={(node) => {
+            textarea.current = node
+            if (fieldRef) fieldRef.current = node
+          }}
           value={value}
           onChange={(event) => {
             setValue(event.target.value)
