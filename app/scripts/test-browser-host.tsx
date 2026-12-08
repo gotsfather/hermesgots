@@ -24,9 +24,10 @@ async function device(bot: Profile) {
   await db.profiles.put(bot)
 }
 
-const screen = (
-  <MemoryRouter initialEntries={["/browser"]}>
-    <BrowserPage />
+/** The page at the address a profile's Browser tab opens it at: the bot rides `?bot=`. */
+const screen = (bot: Profile) => (
+  <MemoryRouter initialEntries={[`/browser?bot=${bot.id}`]}>
+    <BrowserPage botId={bot.id} />
   </MemoryRouter>
 )
 
@@ -40,7 +41,7 @@ test("a host that answered without the browser is named", async () => {
     return json({})
   }) as typeof fetch
 
-  await mount(screen, async () => {
+  await mount(screen(bot), async () => {
     await until(async () => pane().includes("can't show a browser"), "the pane saying so")
     assert.match(pane(), /can't show a browser\./, "the host answered without the feature")
     assert.match(pane(), /no-browser\.test/, "and the pane names the host it asked about")
@@ -58,7 +59,7 @@ test("a host that answered nothing is told apart from one that refused", async (
     throw new TypeError("fetch failed")
   }) as typeof fetch
 
-  await mount(screen, async () => {
+  await mount(screen(bot), async () => {
     await until(async () => pane().includes("didn't answer"), "the pane saying nobody answered")
     assert.doesNotMatch(pane(), /can't show a browser/, "no claim about a host that said nothing")
     assert.match(pane(), /quiet\.test/, "and the address it asked is still named")

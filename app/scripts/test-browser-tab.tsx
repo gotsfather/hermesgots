@@ -1,0 +1,114 @@
+/**
+ * The Browser tab of a bot's profile: the sessions the bot's host opened a browser for, newest
+ * first, each one opening the browser page for *that* bot — and the pane for a host that can't show
+ * a browser at all, or one too old to list its sessions.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { MemoryRouter } from "react-router"
+
+import { BrowserTab } from "@/components/bot-profile/browser"
+import type { Profile } from "@/lib/db"
+
+import { botProfile, find, findAll, json, missing, mount, until, wordsOf } from "./component-kit.tsx"
+
+const bot = (name: string): Profile => botProfile(name, { id: `bot-${name}` })
+
+/** A host answering its `info` and the sessions it has opened a browser for. */
+function host(features: string[], sessions: Record<string, unknown>[] = []) {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info")) return json({ name: "gots", features })
+    if (url.pathname.endsWith("/plugins/gots/browser/sessions"))
+      return json({ object: "gots.browser.sessions", sessions })
+    return json({})
+  }) as typeof fetch
+}
+
+const rows = () => findAll("[data-browser-session]")
+
+/** The tab as the profile mounts it, inside the router its rows link through. */
+const view = (profile: Profile) => (
+  <MemoryRouter>
+    <BrowserTab profile={profile} />
+  </MemoryRouter>
+)
+
+test("the sessions stand newest first, and each one opens this bot's browser", async () => {
+  const one = bot("sessions")
+  host(["browser", "browser_sessions"], [
+    {
+      id: "task-2",
+      at: "2026-12-08T09:30:00+00:00",
+      url: "https://example.com/two",
+      title: "Second page",
+    },
+    {
+      id: "task-1",
+      at: "2026-12-08T08:00:00+00:00",
+      url: "https://example.com/one",
+      title: "First page",
+    },
+  ])
+  await mount(view(one), async () => {
+    await until(async () => rows().length === 2, "both sessions")
+    assert.deepEqual(
+      rows().map((row) => row.getAttribute("data-browser-session")),
+      ["task-2", "task-1"],
+      "the host's order stands: newest first",
+    )
+    assert.match(wordsOf(rows()[0]), /Second page/, "the page the session was on")
+    for (const row of rows())
+      assert.equal(
+        row.getAttribute("href"),
+        `/browser?bot=${one.id}`,
+        "a row opens the browser page for this bot, and no other",
+      )
+  })
+})
+
+test("a bot that has not browsed yet says so, and offers the browser", async () => {
+  const one = bot("fresh")
+  host(["browser", "browser_sessions"], [])
+  await mount(view(one), async () => {
+    await until(
+      async () => wordsOf(find('[data-profile-empty="browser"]')) === "The bot hasn't browsed yet.",
+      "the tab saying there is nothing to open",
+    )
+    assert.equal(
+      find("[data-profile-browser-open]")?.getAttribute("href"),
+      `/browser?bot=${one.id}`,
+      "and one door to the browser",
+    )
+  })
+})
+
+test("a host too old to list sessions still offers the browser", async () => {
+  const one = bot("older")
+  host(["browser"])
+  await mount(view(one), async () => {
+    await until(async () => Boolean(find("[data-profile-browser-open]")), "the door")
+    assert.equal(rows().length, 0, "no rows a host from before the list would answer empty")
+    assert.equal(
+      find("[data-profile-browser-open]")?.getAttribute("href"),
+      `/browser?bot=${one.id}`,
+      "and the door is the bot's own page",
+    )
+  })
+})
+
+test("a host that can't show a browser is named in the tab", async () => {
+  host(["chats", "context"])
+  await mount(view(bot("no-browser")), async () => {
+    await until(
+      async () => wordsOf(find('[data-slot="browser-empty"]')).includes("can't show a browser"),
+      "the pane saying so",
+    )
+    assert.match(
+      wordsOf(find('[data-slot="browser-empty"]')),
+      /no-browser\.test/,
+      "over the address it asked",
+    )
+    missing("[data-profile-browser-open]", "and no door to a browser there is none of")
+  })
+})

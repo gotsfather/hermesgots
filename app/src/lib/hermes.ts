@@ -496,6 +496,44 @@ export async function holdBrowser(
   return body.control === "human" ? "human" : "bot"
 }
 
+/** One browser session the bot's host remembers: the task it opened for, and the page it found. */
+export interface BrowserSession {
+  /** The task Hermes opened the browser for. */
+  id: string
+  /** When that happened, as the host wrote it: ISO 8601, UTC. */
+  at: string
+  url: string
+  title: string
+}
+
+function sessionOf(row: unknown): BrowserSession | null {
+  const data = (row ?? {}) as Record<string, unknown>
+  if (typeof data.id !== "string" || !data.id) return null
+  return {
+    id: data.id,
+    at: typeof data.at === "string" ? data.at : "",
+    url: typeof data.url === "string" ? data.url : "",
+    title: typeof data.title === "string" ? data.title : "",
+  }
+}
+
+/**
+ * The browser sessions the bot's host remembers, newest first (`browser/sessions`): one row each time
+ * Hermes asked the plugin for a browser, with the page it was on then.
+ */
+export async function getBrowserSessions(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<BrowserSession[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/sessions`, {
+    headers: headers(config),
+    signal,
+  })
+  const body = (await response.json()) as { sessions?: unknown }
+  const rows = Array.isArray(body.sessions) ? body.sessions : []
+  return rows.map(sessionOf).filter((one): one is BrowserSession => one !== null)
+}
+
 /**
  * Every skill the bot's profile holds — the ones it can run and the ones switched off or that no
  * longer load, each carrying `enabled`/`loadError` so a caller filters to what it needs — for the

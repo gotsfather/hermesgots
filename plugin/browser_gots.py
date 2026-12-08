@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Set
 
 from . import browser as browsers
+from . import browser_sessions
 from .profile_scope import profile_scope
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,16 @@ def make_provider(base: type) -> Any:
                 cdp_url = session.cdp_url()
             except browsers.BrowserError as exc:
                 raise ValueError(str(exc)) from exc
+            # What this turn asked for, and the page it found, is the session a reader opens the
+            # browser from later (`browser-sessions.json`, the profile's Browser tab). A list is
+            # never worth the turn it would fail.
+            try:
+                current = session.state()
+                browser_sessions.record(
+                    home, task_id, str(current.get("url") or ""), str(current.get("title") or "")
+                )
+            except Exception:
+                logger.warning("gots: couldn't record the browser session", exc_info=True)
             return {
                 "session_name": f"{NAME}-{Path(home).name}",
                 "bb_session_id": str(Path(home)),

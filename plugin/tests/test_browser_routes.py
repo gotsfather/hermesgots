@@ -19,7 +19,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from plugin import browser as browsers
-from plugin import browser_gots, browser_routes
+from plugin import browser_gots, browser_routes, browser_sessions
 
 from .test_browser_session import CHROMIUM, PAGE, wait_for
 
@@ -147,3 +147,39 @@ class RoutesTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_tool_that_cannot_drive_nothing_is_never_blocked(self) -> None:
         with mock.patch.object(browser_gots, "_home", lambda: Path(self.home.name)):
             self.assertIsNone(browser_gots.before_tool("read_file"))
+
+
+class SessionsRouteTest(unittest.IsolatedAsyncioTestCase):
+    """The list of sessions needs no browser: it is the record of the ones already opened."""
+
+    async def asyncSetUp(self) -> None:
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+        self.client = TestClient(TestServer(build_app(self.home)))
+        await self.client.start_server()
+
+    async def asyncTearDown(self) -> None:
+        await self.client.close()
+
+    async def test_the_sessions_need_the_key(self) -> None:
+        answer = await self.client.get("/api/plugins/gots/browser/sessions")
+        self.assertEqual(answer.status, 401)
+
+    async def test_the_newest_session_stands_first(self) -> None:
+        browser_sessions.record(self.home, "task-1", "https://example.com/", "Example", at=1_700_000_000)
+        browser_sessions.record(self.home, "task-2", "https://example.com/two", at=1_700_000_060)
+        answer = await self.client.get(
+            "/api/plugins/gots/browser/sessions", headers={"X-Key": KEY}
+        )
+        self.assertEqual(answer.status, 200)
+        found = await answer.json()
+        self.assertEqual(found["object"], "gots.browser.sessions")
+        self.assertEqual([row["id"] for row in found["sessions"]], ["task-2", "task-1"])
+        self.assertEqual(found["sessions"][0]["url"], "https://example.com/two")
+
+    async def test_a_host_that_has_opened_none_answers_an_empty_list(self) -> None:
+        answer = await self.client.get(
+            "/api/plugins/gots/browser/sessions", headers={"X-Key": KEY}
+        )
+        self.assertEqual(await answer.json(), {"object": "gots.browser.sessions", "sessions": []})

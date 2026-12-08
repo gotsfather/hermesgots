@@ -8,8 +8,9 @@ import { EmptyPane } from "@/components/empty-pane"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { botProfileTabPath } from "@/lib/bot-tabs"
 import { serverConfig } from "@/lib/connection"
-import { getActiveProfile } from "@/lib/db"
+import { db } from "@/lib/db"
 import { usePluginFeature, usePluginSettled } from "@/lib/features"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
@@ -46,10 +47,13 @@ const message = (error: unknown) =>
  * One bot's browser, on the phone: the page the bot is on, drawn from a frame, with a tap, a scroll,
  * text and a key going back to the same browser. Taking over holds it — the bot's own browser tools
  * are refused until it is handed back — so two drivers never fight over one page.
+ *
+ * The bot rides the address (`?bot=`), since a browser is one bot's and the only way in is that bot's
+ * Browser tab (ADR 0221): a page opened for the wrong bot would hold and drive somebody else's.
  */
-export function BrowserPage() {
+export function BrowserPage({ botId }: { botId: string }) {
   const { root } = useNav()
-  const profile = useLiveQuery(() => getActiveProfile(), [])
+  const profile = useLiveQuery(() => db.profiles.get(botId), [botId])
   const config = serverConfig(profile)
   const answer = usePluginFeature(config, "browser")
   const supported = answer === "yes"
@@ -136,7 +140,7 @@ export function BrowserPage() {
     [bot], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
-  const close = () => root("/chat")
+  const close = () => root(botProfileTabPath(botId, "browser"))
 
   /** Where the page's pixels actually are inside the box `object-contain` gives the picture. */
   const drawn = () => {

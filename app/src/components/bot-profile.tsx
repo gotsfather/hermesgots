@@ -1,6 +1,6 @@
 /**
  * A bot's profile: what the bot is, then the five things about it a reader comes here for — its
- * threads, the approvals it is waiting on, the browser it will work in, what it has coming up, and
+ * threads, the approvals it is waiting on, the browser it works in, what it has coming up, and
  * the files it is made of.
  *
  * The screen is a phone's, whatever the window: a face, its name and its state over one bar of five
@@ -44,6 +44,7 @@ import {
   EnabledSetting,
 } from "@/components/bot-settings"
 import { ProfileBrain } from "@/components/bot-profile/brain"
+import { BrowserTab } from "@/components/bot-profile/browser"
 import { FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
@@ -365,7 +366,7 @@ export function BotProfile({
 
 /**
  * One tab's body. Each is a screen's worth of its own: the approvals a bot waits on, the browser it
- * will work in, what it has coming up, and the files it is made of.
+ * works in, what it has coming up, and the files it is made of.
  */
 function TabBody({
   profile,
@@ -476,40 +477,6 @@ function ProfileTab({
         <CapabilityRows profile={profile} />
       </Group>
       <DeleteBot profile={profile} onDeleted={() => root("/settings")} />
-    </div>
-  )
-}
-
-/**
- * The browser the bot will work in, which is not built yet: a window drawn from the app's own
- * surfaces, holding the bot's face and the field it will be asked in, saying so in one sentence.
- * Its one control is the door, and the door says it is not built yet — a press that did nothing
- * would be worse than the word.
- */
-function BrowserTab({ profile }: { profile: Profile }) {
-  const labels = useBotLabels()
-  return (
-    <div data-profile-browser className="flex flex-1 flex-col items-center gap-5">
-      <div className="w-full rounded-3xl bg-muted/70 p-4">
-        <div className="overflow-hidden rounded-xl border bg-background">
-          <div className="flex items-center gap-1.5 border-b bg-muted/60 px-3 py-2.5">
-            <span aria-hidden className="size-2.5 rounded-full bg-muted-foreground/25" />
-            <span aria-hidden className="size-2.5 rounded-full bg-muted-foreground/35" />
-            <span aria-hidden className="size-2.5 rounded-full bg-muted-foreground/45" />
-          </div>
-          <div className="flex flex-col items-center gap-3 px-6 py-10">
-            <Bot
-              id={profile.botId}
-              label={labelOf(labels, profile)}
-              className="size-16 opacity-80"
-            />
-            <span aria-hidden className="h-8 w-full max-w-52 rounded-full bg-muted" />
-          </div>
-        </div>
-      </div>
-      <Button data-profile-browser-open onClick={() => tell.info("Coming soon.")}>
-        Open Browser
-      </Button>
     </div>
   )
 }

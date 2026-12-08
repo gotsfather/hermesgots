@@ -4564,7 +4564,7 @@ http
         version: PLUGIN_VERSION,
         features: [
           "cron_runs",
-          ...(BROWSER ? ["browser"] : []),
+          ...(BROWSER ? ["browser", "browser_sessions"] : []),
           "routine_edit",
           // The bot's own files, read and written from its profile (`profile-files`).
           "profile_files",
@@ -5321,6 +5321,26 @@ http
         })
       }
       if (route === "/open" && req.method === "POST") return json(res, 200, state(browserHolder))
+      // The sessions the bot's host remembers (`browser/sessions`): two, so a tab of rows and a row
+      // that opens the page can both be seen.
+      if (route === "/sessions" && req.method === "GET")
+        return json(res, 200, {
+          object: "gots.browser.sessions",
+          sessions: [
+            {
+              id: "task-2",
+              at: new Date(Date.now() - 6 * 60_000).toISOString(),
+              url: "https://example.com/",
+              title: "Example Domain",
+            },
+            {
+              id: "task-1",
+              at: new Date(Date.now() - 17 * 3_600_000).toISOString(),
+              url: "https://example.org/docs",
+              title: "Docs",
+            },
+          ],
+        })
       if (route === "/" && req.method === "GET") return json(res, 200, state(browserHolder))
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/cron/runs") {

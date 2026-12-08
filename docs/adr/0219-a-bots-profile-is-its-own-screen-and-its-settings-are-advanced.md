@@ -53,7 +53,10 @@ it — the profile is about the conversation, and leaving it to read about the b
 back. Below 1024px the same press is the address, and the profile is the screen. An address typed at
 1024px draws the profile in a lane of its own rather than stretched across the pane.
 
-**The browser tab is a drawing behind one door.** Nothing is built behind it yet, so it draws a window
-with the bot's face in it and offers a single *Open Browser* door; pressing it says *Coming soon.*
-A door that says so is a better answer than a word where the door will be, and it is the one press
-the tab can make.
+**The browser tab lists the sessions the bot's browser was opened for** (2026-12-08 amendment,
+[ADR 0221](0221-a-bots-browser-is-opened-from-its-profile.md)). It was drawn as a window with the
+bot's face and one *Open Browser* door that said *Coming soon* while nothing stood behind it. The
+browser is a page of its own — a frame, its controls and its holder need the whole screen — and the
+tab is its way in: the sessions the host opened a browser for, newest first, each row opening
+`/browser?bot=<this bot>`. The bot rides that address, since a browser is one bot's, and no row of the
+sidebar opens one any more.

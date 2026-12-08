@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useTheme } from "next-themes"
 import { useLiveQuery } from "dexie-react-hooks"
-import { Navigate, Route, Routes, useParams } from "react-router"
+import { Navigate, Route, Routes, useParams, useSearchParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
-import { botMainPath, botPath, routinesVisit } from "@/lib/bot-tabs"
+import { botMainPath, botPath, botProfileTabPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
 import { getActiveProfile, mainChatOf } from "@/lib/db"
@@ -219,6 +219,31 @@ function MovedCharm() {
 }
 
 /**
+ * The browser's address. A browser is one bot's, so the bot rides the address (`?bot=`) — the way in
+ * is that bot's Browser tab, which lists the sessions the browser was opened for (ADR 0221). An
+ * address naming no bot lands the active bot's tab, and the chat list where this device holds none.
+ */
+function BrowserRoute() {
+  const [params] = useSearchParams()
+  const botId = params.get("bot") ?? ""
+  if (botId)
+    return (
+      <Suspense fallback={null}>
+        <BrowserPage botId={botId} />
+      </Suspense>
+    )
+  return <MovedBrowser />
+}
+
+/** Where an old `/browser` link lands: the bot whose browser it would have opened. */
+function MovedBrowser() {
+  const profile = useLiveQuery(() => getActiveProfile(), [])
+  // The answer is still out on the first read, so nothing is drawn until it lands.
+  if (profile === undefined) return null
+  return <Navigate to={profile ? botProfileTabPath(profile.id, "browser") : "/chat"} replace />
+}
+
+/**
  * A bot's routines address. It is a doorway rather than a screen: routines are every bot's on one
  * screen now, so the address lands that screen in its own place with the bot it named open for the
  * visit. The bot rides navigation state, never the address, so a kept or reloaded link does not
@@ -271,7 +296,7 @@ export function AppRoutes() {
           }
         />
         <Route path="code" element={<CodePage />} />
-        <Route path="browser" element={<BrowserPage />} />
+        <Route path="browser" element={<BrowserRoute />} />
         <Route path="code/:profileId/:projectId" element={<MovedProject />} />
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/:profileId/:projectId" element={<ProjectPage />} />
