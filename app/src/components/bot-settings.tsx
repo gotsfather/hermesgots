@@ -5,8 +5,8 @@ import {
   BellIcon,
   BotIcon,
   CodeXmlIcon,
-  GlobeIcon,
   KeyRoundIcon,
+  MonitorIcon,
   NetworkIcon,
   PlusIcon,
   PlugZapIcon,
@@ -133,7 +133,7 @@ const PAGE_META: Record<BotTab, PageMeta> = {
   mcps: { icon: PlugZapIcon, feature: MCP_FEATURES.list },
   skills: { icon: WrenchIcon, feature: SKILL_FEATURES.list },
   // The bot's browser: a plugin from before Kimi WebBridge draws no row (webbridge.py).
-  "web-browser": { icon: GlobeIcon, feature: WEBBRIDGE_FEATURE },
+  "web-browser": { icon: MonitorIcon, feature: WEBBRIDGE_FEATURE },
   delegation: { icon: NetworkIcon, feature: DELEGATION_PAGE },
   // A bot's ntfy target is its host's: a plugin without the route draws no row.
   notifications: { icon: BellIcon, feature: NTFY_FEATURE },
@@ -363,7 +363,6 @@ export function CapabilityRows({
       {answers["web-browser"] !== "no" && (
         <BrowserCapabilityRow
           profile={profile}
-          icon={PAGE_META["web-browser"].icon}
           onOpen={onOpen ? () => onOpen("web-browser") : undefined}
         />
       )}

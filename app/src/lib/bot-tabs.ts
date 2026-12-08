@@ -157,6 +157,17 @@ export function openedByVisit(state: unknown): string | undefined {
   return typeof open === "string" ? open : undefined
 }
 
+/**
+ * The pages a bot's profile lists under *Capabilities* rather than `Advanced`: what the bot reaches
+ * for beyond its model. Each opens inside the profile and steps back onto it.
+ */
+export const CAPABILITY_PAGES: readonly BotTab[] = ["mcps", "skills", "web-browser"]
+
+/** Whether a page is one of the profile's capabilities. */
+export function isCapability(tab: BotTab | undefined): boolean {
+  return tab !== undefined && CAPABILITY_PAGES.includes(tab)
+}
+
 /** A page's address: every page carries its own segment, General's included. */
 export function botTabPath(botId: string, tab: BotTab): string {
   return `${botPath(botId)}/${tab}`

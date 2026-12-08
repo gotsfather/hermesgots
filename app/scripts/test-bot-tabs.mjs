@@ -60,3 +60,11 @@ test("no settings page stands at a profile tab's address", () => {
   for (const page of BOT_PAGES)
     assert.equal(profileTabOf(page.segment), undefined, `${page.segment} is a profile tab's segment`)
 })
+
+test("the capabilities are pages of their own, opened from the profile", async () => {
+  const { CAPABILITY_PAGES, isCapability } = await import("../src/lib/bot-tabs.ts")
+  const segments = BOT_PAGES.map((page) => page.segment)
+  for (const tab of CAPABILITY_PAGES) assert.ok(segments.includes(tab), `${tab} is a page`)
+  assert.equal(isCapability("web-browser"), true, "the browser is one")
+  assert.equal(isCapability("general"), false, "and General stays Advanced's")
+})

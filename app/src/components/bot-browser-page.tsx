@@ -1,5 +1,5 @@
 import { useState } from "react"
-import type { LucideIcon } from "lucide-react"
+import { GlobeIcon, MonitorIcon } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 
 import {
@@ -157,6 +157,7 @@ export function BrowserPage({
             id: one.id,
             label: one.label,
             detail: one.detail,
+            leading: <BrowserModeIcon mode={one.id} />,
             data: { "data-browser-option": one.id },
           }))}
           selected={value.mode}
@@ -203,18 +204,16 @@ export function BrowserPage({
  */
 export function BrowserCapabilityRow({
   profile,
-  icon: Icon,
   onOpen,
 }: {
   profile: Profile
-  icon: LucideIcon
   /** What the press does where the page opens in place: the profile's drawer. */
   onOpen?: () => void
 }) {
   const { value, supported } = useWebBridge(profile)
   const inside = (
     <>
-      <Icon className="size-5 shrink-0 text-muted-foreground" />
+      <BrowserModeIcon mode={value.mode} className="text-muted-foreground" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-base">Browser</span>
         <span
@@ -246,4 +245,20 @@ export function BrowserCapabilityRow({
       {inside}
     </Link>
   )
+}
+
+/**
+ * A browser's mark, the same wherever it is named: a screen for the built-in browser, a globe for
+ * the user's own Chrome, and both for the two side by side. The Browser tab's rows wear the same two.
+ */
+export function BrowserModeIcon({ mode, className }: { mode: WebBridgeMode; className?: string }) {
+  if (mode === "alongside")
+    return (
+      <span aria-hidden className={cn("flex shrink-0 items-center -space-x-0.5", className)}>
+        <MonitorIcon className="size-4" />
+        <GlobeIcon className="size-4" />
+      </span>
+    )
+  const Icon = mode === "webbridge" ? GlobeIcon : MonitorIcon
+  return <Icon aria-hidden className={cn("size-5 shrink-0", className)} />
 }
