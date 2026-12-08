@@ -12,7 +12,7 @@ import { useEffect, useState } from "react"
 
 import { BackButton } from "@/components/back-button"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { Markdown } from "@/components/chat/markdown"
+import { Note } from "@/components/chat/note"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HeaderMenu } from "@/components/header-menu"
 import { Refusal } from "@/components/banner"
@@ -157,7 +157,7 @@ export function ProfileFileScreen({
             onChange={(event) => setDraft(event.target.value)}
           />
         ) : held === undefined ? null : held.text.trim() ? (
-          <Markdown>{held.text}</Markdown>
+          <Note text={held.text} />
         ) : (
           <div className="flex flex-col items-start gap-3">
             <p className="text-sm text-muted-foreground">Nothing written here yet.</p>

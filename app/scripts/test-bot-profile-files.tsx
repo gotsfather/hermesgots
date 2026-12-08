@@ -100,6 +100,10 @@ test("a file's card opens the file on a screen of its own, drawn as the markdown
     await until(async () => Boolean(find("[data-profile-file-screen='soul']")), "the file's screen")
     assert.equal(barTitle(), "SOUL.md", "the file's name heads it")
     assert.ok(find("[data-slot='markdown']"), "and its words are drawn as markdown")
+    assert.ok(
+      find("[data-profile-file-screen='soul'] [data-slot='note']"),
+      "through the one note body the Previewer draws a note with",
+    )
     await until(
       async () => /You are Verity\./.test(text()) && !text().includes("**"),
       "the markdown read as text, not as asterisks",
