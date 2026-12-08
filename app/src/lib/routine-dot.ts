@@ -19,7 +19,7 @@
 
 import { useLiveQuery } from "dexie-react-hooks"
 
-import { isFailing, syncJobs } from "./cron.ts"
+import { isFailingNow, syncJobs } from "./cron.ts"
 import { listEnabledProfiles, type Profile } from "./db.ts"
 import { ROUTINE_DOT_MS } from "./freshness.ts"
 import type { CronJob } from "./hermes.ts"
@@ -131,12 +131,13 @@ export function withAnswers(
 export const routineDotSnapshot = (): DotRecord => record.get()
 
 /**
- * Record what one bot's read just answered: whether any of its jobs is failing now. The routines
- * reads door calls this after a successful read, and `at` is that answer's moment — what a screen
- * has just seen postpones that bot's own next ask as surely as the pass's own answer would.
+ * Record what one bot's read just answered: whether any of its jobs is failing now — a routine that
+ * is failing and not paused, since a paused routine's streak is history rather than news. The
+ * routines reads door calls this after a successful read, and `at` is that answer's moment — what a
+ * screen has just seen postpones that bot's own next ask as surely as the pass's own answer would.
  */
 export function noteRoutineState(botId: string, jobs: readonly CronJob[], at = Date.now()) {
-  write(withAnswers(record.get(), { [botId]: { failing: jobs.some(isFailing), at } }))
+  write(withAnswers(record.get(), { [botId]: { failing: jobs.some(isFailingNow), at } }))
 }
 
 /** How a pass reads one bot's jobs, and what it calls the hour: both a seam a test drives. */
@@ -174,7 +175,7 @@ export async function passRoutineDot(
     for (const bot of due) {
       try {
         const jobs = await read(bot)
-        answers[bot.id] = { failing: jobs.some(isFailing), at: now() }
+        answers[bot.id] = { failing: jobs.some(isFailingNow), at: now() }
       } catch {
         // No answer at all: this bot keeps the entry and the moment it had.
       }
