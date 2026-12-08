@@ -317,3 +317,34 @@ test(
     })
   }),
 )
+
+/**
+ * A kept address of a bot this device no longer holds has no door to draw: the settings menu is the
+ * screen that can say so, and a blank pane is not.
+ */
+test("an address of a bot this device does not hold lands the settings menu", async () => {
+  const bot = botProfile("gone", {
+    id: "bot-gone",
+    botId: "star",
+    name: "Iota",
+    hermesProfile: "iota",
+    createdAt: 9,
+  })
+  await device(bot)
+  globalThis.fetch = host(() => ({}))
+  await mount(
+    <MemoryRouter initialEntries={["/b/bot-not-here"]}>
+      <Path />
+      <Nav />
+      <AppRoutes />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => path() === "/settings", "the settings menu")
+      assert.equal(
+        missing("[data-slot='bot-door']"),
+        true,
+        "and no door drawn for a bot that is gone",
+      )
+    },
+  )
+})
