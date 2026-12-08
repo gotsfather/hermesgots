@@ -463,6 +463,36 @@ test(
 )
 
 /**
+ * A screen a reader starts something on stands its title at the list's step (ADR 0230). New chat,
+ * New room and New session are their list's item rather than a page one rung down, so the step their
+ * title is drawn at is the list's own, and the tag is what a DOM without layout can hold of it: the
+ * run itself is the browser sweep's to measure (ADR 0019).
+ */
+test(
+  "a screen a reader starts something on stands its title at the list's step",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    const started = [
+      { entry: "/new-chat", words: "New chat" },
+      { entry: { pathname: "/new-room", state: { bot: alpha.id } }, words: "New room" },
+      { entry: "/code/new", words: "New session" },
+    ]
+    for (const { entry, words } of started) {
+      await mount(app(entry), async () => {
+        const title = `${ITEM} [data-slot="header-title"]`
+        await until(async () => wordsOf(find(title)) === words, `the bar of ${words}`)
+        assert.equal(
+          find(title)?.tagName,
+          "H1",
+          `${words} stands its title at the list's step, the screen's own h1`,
+        )
+      })
+    }
+  }),
+)
+
+/**
  * Bot Chat v1's foot opens the same `/new-room` address, so its **Side Chat List** is the list that
  * keeps its lane there — the room was started from it, and a screen whose list is on screen offers no
  * way back to it.

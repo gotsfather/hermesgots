@@ -6,8 +6,8 @@
  * press leads to the bot's settings page rather than an Edit sheet (ADR 0182) — under either layout,
  * since that page is where a bot is configured and the Chat list's menu no longer lists bots. Every
  * other chat keeps the ring and its own title, with the `…` the caller offers after it. One answer for
- * the title, the actions, the line under the title and the head, so the two screens cannot drift
- * (ADR 0196).
+ * the title, the actions, the line under the title, the head and the door its picture is, so the two
+ * screens cannot drift (ADR 0196, ADR 0228).
  */
 import { useMemo, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
@@ -17,6 +17,7 @@ import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ContextRing } from "@/components/chat/usage-sheet"
 import { barLine, type BarLine, type ThreadLine } from "@/lib/bar-line"
 import { botPath } from "@/lib/bot-tabs"
+import { useBotLabel } from "@/lib/use-bot-labels"
 
 /**
  * Main's title block, as the press onto the page a bot is configured on (ADR 0182): the bot itself, not a
@@ -112,16 +113,23 @@ export function useChatBar({
   rest?: string
   /** What the rotating word is drawn from when the thread draws no line: the chat's own id. */
   seed: string
-  /** The picture the caller fills the bar's head with, where no list beside it draws one. */
+  /** The picture the caller fills the bar's head with: a bot's face, at every width a chat's or a
+   * session's bar stands one (ADR 0228). */
   head?: ReactNode
 }): {
   actions: ReactNode
   title: ReactNode
   onTitlePress: (() => void) | undefined
+  /** What the picture's door opens, for a reader who cannot see it. */
+  headLabel: string | undefined
+  /** The press the picture answers: the bot's profile, over the screen or at its address. */
+  onHeadPress: (() => void) | undefined
   line: (BarLine & { seed: string }) | undefined
   head: ReactNode
 } {
   const navigate = useNavigate()
+  // The bot whose bar this is, as this device names it: the picture's door says whose profile it is.
+  const named = useBotLabel(botId)
   // The one line under the title, from the one rule (ADR 0196): away, the thread's word, then rest.
   // The bar draws it; this answers the object and the seed its rotating word turns from.
   const decided = useMemo(
@@ -150,6 +158,10 @@ export function useChatBar({
   )
   return {
     actions,
+    headLabel: named ? `Open ${named}'s profile` : "Open the bot's profile",
+    // The picture is the bot's door, and it leads where its title leads: the profile over the screen
+    // where that screen draws one, else the bot's address (ADR 0228).
+    onHeadPress: botId ? (openProfile ?? (() => navigate(botPath(botId)))) : undefined,
     title: botChat ? (
       botId ? (
         <MainTitle botId={botId} name={title} onPress={openProfile} />
@@ -163,7 +175,7 @@ export function useChatBar({
     ),
     onTitlePress: botChat
       ? botId
-        ? openProfile ?? (() => navigate(botPath(botId)))
+        ? (openProfile ?? (() => navigate(botPath(botId))))
         : undefined
       : editable
         ? onEdit

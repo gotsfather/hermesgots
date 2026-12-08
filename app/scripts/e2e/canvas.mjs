@@ -16,7 +16,8 @@
 // A wide screen is the same canvas in two panes, and only boxes say where they are: no DOM without
 // layout can measure which pane a header spans.
 // The head is the last thing it reads, and only a browser can: how tight its line sits under its
-// title's words, against a code session's head drawn in the same browser; whether the drawer or the
+// title's words, against a code session's head drawn in the same browser, and that the title stands
+// at that head's floating step rather than a list's; whether the drawer or the
 // way back to the list leads it, for a canvas the browser opened as the app's own entry and one the
 // list opened; and the app's back press arming its exit at that entry, with the press after it
 // leaving.
@@ -644,6 +645,9 @@ await flow(
           under: round(line.getBoundingClientRect().top - words.getBoundingClientRect().bottom),
           words: round(words.getBoundingClientRect().height),
           box: round(title.getBoundingClientRect().height),
+          // The step the title is drawn at, which a canvas's page takes from the bar's floating form
+          // and not from the list the reader came in by (ADR 0230).
+          step: round(parseFloat(getComputedStyle(title).fontSize)),
         }
       })
     await settled(page)
@@ -699,6 +703,12 @@ await flow(
     assert.ok(
       Math.abs(canvasHead.words - sessionHead.words) <= 0.5,
       "the title's box is its words' height in both heads",
+    )
+    assert.equal(
+      canvasHead.step,
+      sessionHead.step,
+      `a canvas's page stands its title at the floating step, as a session's bar does ` +
+        `(${canvasHead.step}px against ${sessionHead.step}px)`,
     )
     await shot("head-gap")
     pass("the preview screen: the title and its line sit as tight as a code session's head")
