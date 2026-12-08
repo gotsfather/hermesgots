@@ -83,6 +83,40 @@ const seedMain = (page, profileId) =>
   }, profileId)
 
 /**
+ * One coding session of the bot's, in the project the mock's host names (ADR 0229): the profile's
+ * Threads tab draws it as Code's own row, so it stands beside the bot's chats and rooms.
+ */
+const seedSession = (page, profileId) =>
+  page.evaluate(async (id) => {
+    const { db } = await import("/src/lib/db.ts")
+    await db.conversations.put({
+      id: `session-${id}`,
+      profileId: id,
+      projectId: "p_1a2b3c4d",
+      title: "A coding session",
+      hermesSessionId: `gots-session-${id}`,
+      createdAt: 1,
+      updatedAt: 3,
+      changedAt: 3,
+      prs: [],
+    })
+  }, profileId)
+
+/** The session's row in the profile's Threads tab: its title, and the project it works in. */
+const assertSessionRow = async (page) => {
+  const rows = page.locator("[data-profile-threads] a")
+  await rows
+    .filter({ hasText: "A coding session" })
+    .first()
+    .waitFor({ timeout: 20_000 })
+  const words = await rows.filter({ hasText: "A coding session" }).first().innerText()
+  assert.ok(
+    words.includes("Gots"),
+    `the session's row says the project it works in (${words.replace(/\n/g, " · ")})`,
+  )
+}
+
+/**
  * Opens the bot's settings the way a phone's reader does: its address lands the Main, and the Main's
  * header is the press onto the page. It leaves the chat behind it in history, which is what the phone's
  * back presses are read against.
@@ -429,6 +463,7 @@ const wide = async ({ page, profileId, shot }) => {
 
   // Last, the profile itself: the screen a bot's address draws, wearing the banner its plugin earned
   // under its bar and over its face, with the deletion at the foot of its own column.
+  await seedSession(page, profileId)
   await page.goto(`${app}/settings/bots/${profileId}`)
   await settled(page)
   await page
@@ -440,6 +475,7 @@ const wide = async ({ page, profileId, shot }) => {
     !threads.some((one) => /^Main\b/.test(one)),
     `the profile's threads draw no Main row (${threads.join(" | ")})`,
   )
+  await assertSessionRow(page)
   await shot("threads")
 
   await openProfile(page, profileId)
@@ -567,6 +603,7 @@ const phone = async ({ page, profileId, shot }) => {
   await seedPlugin(page, profileId)
   await seedSibling(page)
   await seedMain(page, profileId)
+  await seedSession(page, profileId)
   await openSettingsFromChat(page, profileId)
   // The bot's Main is no row of a list (ADR 0182): the profile's own tab draws its side chats and
   // rooms, never its own conversation with its host. The tab draws nothing until its read answers,
@@ -580,6 +617,7 @@ const phone = async ({ page, profileId, shot }) => {
     !titles.some((one) => /^Main\b/.test(one)),
     `the profile's threads draw no Main row (${titles.join(" | ")})`,
   )
+  await assertSessionRow(page)
   await shot("bot")
   // The profile opens on what the bot is saying; its own tab is the fifth press, where its files,
   // its models, its capabilities and its deletion stand.

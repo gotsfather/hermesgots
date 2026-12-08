@@ -7,7 +7,9 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { BOTS } from "@/components/bots"
-import { db } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
+import type { HermesProject } from "@/lib/hermes"
+import { projectsCacheKey } from "@/lib/projects"
 import { SettingsPage } from "@/routes/settings"
 import {
   PHONE_AND_TABLET_IN_BOTH_MODES,
@@ -242,6 +244,112 @@ test(
     })
   }),
 )
+
+/** The project a coding session of the seeded bot belongs to, as this device's copy of it. */
+const threadProject: HermesProject = {
+  id: "p-1",
+  name: "Gots",
+  description: null,
+  createdAt: 1,
+  lastActiveAt: 2,
+  status: "ready",
+  archived: false,
+  folders: [
+    { path: "/hermes/projects/p-1", label: "hermesgots", git: true, repo: "gots/hermesgots", branch: null },
+  ],
+}
+
+/** One coding session of the bot, seeded the way Code's list reads one. */
+async function seedSession(botId: string, patch: Partial<Conversation> = {}) {
+  await db.conversations.put({
+    id: "session-1",
+    profileId: botId,
+    projectId: "p-1",
+    title: "Fix the login",
+    hermesSessionId: "session-1-hermes",
+    createdAt: 10,
+    updatedAt: 40,
+    changedAt: 40,
+    prs: [],
+    ...patch,
+  })
+}
+
+/** A host whose projects list is the copy this device kept, so a name stands with the host away. */
+function serveKeptProjects(bot: Profile) {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    if (url.pathname.endsWith("/plugins/gots/projects"))
+      return json({ error: { message: "The host is away." } }, 503)
+    return json({})
+  }) as unknown as typeof fetch
+  return db.hostCache.put({ key: projectsCacheKey(bot), value: [threadProject] })
+}
+
+test("the Threads tab lists the bot's coding sessions beside its chats", async () => {
+  const bot = botProfile("threads-session", { id: "bot-1", seenAt: Date.now() })
+  await seedChats([{ id: "chat-old", title: "An older chat", at: 20, messages: ["hello"] }], {
+    bots: [bot],
+  })
+  await seedSession(bot.id)
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 2,
+      "the chat and the session",
+    )
+    const rows = findAll("[data-profile-threads] a").map((one) => wordsOf(one))
+    assert.match(rows[0], /Fix the login/, "the newest work leads, and it is the session")
+    assert.match(rows[0], /Gots/, "the session's row says the project it works in")
+    assert.match(rows[1], /An older chat/, "then the chat, by its own clock")
+  })
+})
+
+test("a resolved session is no row of the Threads tab", async () => {
+  const bot = botProfile("threads-resolved", { id: "bot-1", seenAt: Date.now() })
+  await seedChats([{ id: "chat-old", title: "An older chat", at: 20, messages: ["hello"] }], {
+    bots: [bot],
+  })
+  await seedSession(bot.id, { resolvedAt: 50 })
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length > 0,
+      "the tab's rows",
+    )
+    assert.doesNotMatch(text(), /Fix the login/, "the resolved session is left out")
+    assert.match(text(), /An older chat/, "and the chat stands")
+  })
+})
+
+test("a bot with only a session does not say the tab is empty", async () => {
+  const bot = botProfile("threads-session-only", { id: "bot-1", seenAt: Date.now() })
+  await seedChats([], { bots: [bot] })
+  await seedSession(bot.id)
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 1,
+      "the session's row",
+    )
+    absent('[data-profile-empty="threads"]', "the tab is not empty")
+  })
+})
+
+test("a session's row opens the session", async () => {
+  const bot = botProfile("threads-session-press", { id: "bot-1", seenAt: Date.now() })
+  await seedChats([], { bots: [bot] })
+  await seedSession(bot.id)
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 1,
+      "the session's row",
+    )
+    await click(findAll("[data-profile-threads] a")[0] ?? null)
+    assert.equal(path(), "/c/session-1", "Code's own screen for that session")
+  })
+})
 
 /** The host a case found, to be put back when its case is done. */
 const realFetch = () => globalThis.fetch

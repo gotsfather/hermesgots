@@ -1,0 +1,32 @@
+# A bot's Threads tab lists the coding sessions it is running
+
+[ADR 0219](0219-a-bots-profile-is-its-own-screen-and-its-settings-are-advanced.md) gave a bot's profile
+five tabs and said the first draws "the bot's chats and rooms as every list draws them". That sentence
+was true of every chat list, and it left out the other half of what a bot does: the coding sessions it
+runs. A session is a bot's work as plainly as a chat is its words — it carries the bot's `profileId` —
+but it lives on Code's screen under its project, and
+[ADR 0153](0153-a-bot-s-list-is-the-way-into-every-conversation.md) kept it there ("a project session
+and a canvas still answer to Code's and their own panes"). So a reader asking a bot's profile what the
+bot was doing saw its conversations and nothing of its work, and had to leave for Code to find out.
+
+**The decision: a bot's Threads tab draws the coding sessions that bot is running beside its chats and
+rooms, each as Code's own row.**
+
+**One list, two kinds of row.** The tab still heads its rows by when they moved, newest first. A
+session's clock is its last activity — the one its Code row reads — so chats and sessions fall under
+one day's head by one rule, and a session is drawn by `SessionItem`, not by a second row invented for
+this tab: its state (a spinner working, a warning waiting, its pull request's arrow), its project's
+name and its unread dot read exactly as they do on Code. A press opens the session at `/c/<id>`, which
+is Code's own screen wherever it was opened from.
+
+**Only what Code's All pill keeps.** A resolved or discarded session is put away in Code and is no row
+of the tab, as an archived chat is no row of it; Code's list is where either stands. The tab's empty
+sentence now means what it says: it is drawn only when the bot has no chats, no rooms and no sessions.
+
+**The tab composes the two; `chat-rows` is not taught sessions.** That query is the one every list
+reads — the Chat list, the sidebar's bots and a bot's side chats — and a coding session is no chat of a
+bot's (`listsAsChat`). Teaching it sessions would put them in every list, and each would then have to
+leave them out again. The profile is the only screen that wants both, so the merge is its own, over
+the rules that already exist (`orderChatRows`, `threadGroups`, `lastActivityAt`); the sessions read
+takes the bot it is for (`useSessionRows(undefined, { bot })`), so opening a profile asks that bot's
+host for its projects and no other's.
