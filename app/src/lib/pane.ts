@@ -110,6 +110,8 @@ export function useCodePane(): FeaturePane | undefined {
  * The two screens it starts something on — New chat and New room — are its item as well, standing in
  * the item lane with no row selected: they are where a chat would be, so the list that opened them
  * is the one that stays beside them (Code's New session has always stood beside Code's list this way).
+ * A bot's doorway is the third (ADR 0222): the tile over this list opens a bot, and a bot with no Main
+ * to open is its door's, so the door stands beside the lane rather than over the whole screen.
  *
  * It answers nothing under Bot Chat v1: there the bot's own **Side Chat List** is the lane a chat of
  * its opens beside, and the app's one list is no screen of that layout.
@@ -118,6 +120,9 @@ export function useChatsPane(): FeaturePane | undefined {
   const split = useSplit()
   const layout = useChatLayout()
   const { pathname } = useLocation()
+  // The bot whose doorway this address is, where it is one: `/b/<bot>` alone, never one of the
+  // screens under it, which are the bot's own rather than this list's (ADR 0222).
+  const doorway = matchPath(botMainPath(":profileId"), pathname)?.params.profileId
   // Read only where this lane is the one that could claim it: under Bot Chat v1 this list is no
   // screen, so a chat opened there costs this device no read at all.
   const id = layout === "chats" ? matchPath("/c/:id", pathname)?.params.id : undefined
@@ -148,6 +153,12 @@ export function useChatsPane(): FeaturePane | undefined {
     // list. They select no row, since no chat exists yet.
     else if (matchPath(NEW_CHAT_PATH, pathname) || matchPath(NEW_ROOM_PATH, pathname))
       pane = { open: true }
+    // A bot's doorway is one of them (ADR 0222): the tile over this list opens the bot's chat, and a
+    // bot whose Main this device holds no longer passes through here — but one it holds none of does,
+    // and the press that brought the reader there is this list's. The door stands beside its lane
+    // rather than taking the whole screen down, and its item is the bot, so the chat it replaced fades
+    // out under it like any other item's.
+    else if (doorway) pane = { open: true, selected: `bot:${doorway}` }
     else if (id) {
       const answered = read?.id === id ? read : undefined
       const listed = Boolean(answered && (answered.listed || answered.room) && answered.enabled)

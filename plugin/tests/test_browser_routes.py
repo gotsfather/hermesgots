@@ -23,6 +23,16 @@ from plugin import browser_gots, browser_routes, browser_sessions
 
 from .test_browser_session import CHROMIUM, PAGE, wait_for
 
+
+def temp_home() -> TemporaryDirectory:
+    """A home the browser writes into.
+
+    Chromium may still be letting go of its profile when a test ends, and a directory it is still
+    touching a moment later must not fail a case that passed.
+    """
+    return TemporaryDirectory(ignore_cleanup_errors=True)
+
+
 KEY = "test-key"
 
 
@@ -52,7 +62,7 @@ def build_app(home: Path):
 @unittest.skipUnless(CHROMIUM, "no Chromium on this machine")
 class RoutesTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        self.home = TemporaryDirectory()
+        self.home = temp_home()
         self.patch = mock.patch.object(browsers, "chromium_executable", lambda *a, **k: CHROMIUM)
         self.patch.start()
         self.client = TestClient(TestServer(build_app(Path(self.home.name))))
@@ -153,7 +163,7 @@ class SessionsRouteTest(unittest.IsolatedAsyncioTestCase):
     """The list of sessions needs no browser: it is the record of the ones already opened."""
 
     async def asyncSetUp(self) -> None:
-        self.tmp = TemporaryDirectory()
+        self.tmp = temp_home()
         self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name)
         self.client = TestClient(TestServer(build_app(self.home)))

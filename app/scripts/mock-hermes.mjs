@@ -563,6 +563,13 @@ function cronJobs(profile = "default") {
     make(2, "Uptime check", null, 15, { streak: 2 }),
     make(3, "Morning digest", "0 8 * * *", 1440, { paused: true, history: 9 }),
     make(4, "Standup notes", "30 9 * * 1-5", 1440, { history: 12 }),
+    // A name that outruns one line at every width with six evenly spaced times in a day, a schedule
+    // too long to fit beside any name because its gaps differ, and a working day of evenly spaced
+    // hours that the words give as their window: the routines flow measures that a card clips its
+    // words and reads both shapes, and no other flow counts these.
+    make(5, "Rotate the deploy logs and file the weekly report", "0 1,5,9,13,17,21 * * *", 240),
+    make(6, "Audit sweep", "0 6,7,11,13,17,22 * * *", 1440),
+    make(7, "Daylight sweep", "0 7,9,11,13,15,17 * * *", 1440),
   ]
   cronByProfile.set(profile, jobs)
   return jobs
@@ -612,6 +619,11 @@ const PLUGIN = process.env.MOCK_NO_PLUGIN !== "1"
 // or a terminal in a sandbox the browser's port is not reachable from — so `browser` is missing from
 // the features and the screen draws the pane naming the host it asked.
 const BROWSER = process.env.MOCK_BROWSER !== "off"
+// Why a host without the browser said no: the plugin's own words ride in `browser_reason`, and the
+// pane quotes them under its sentence. MOCK_BROWSER_REASON replaces them for a flow that wants one.
+const BROWSER_REASON =
+  process.env.MOCK_BROWSER_REASON ||
+  'the terminal runs in a "docker" sandbox, and the browser\'s port is not reachable from there'
 // Research missions (mock-research.mjs); MOCK_RESEARCH=0 serves a plugin without them, and
 // MOCK_RESEARCH_WRITERS=off a host that doesn't let a mission be rewritten with another model.
 const RESEARCH = process.env.MOCK_RESEARCH !== "0"
@@ -4562,6 +4574,7 @@ http
       return json(res, 200, {
         name: "gots",
         version: PLUGIN_VERSION,
+        ...(BROWSER ? {} : { browser_reason: BROWSER_REASON }),
         features: [
           "cron_runs",
           ...(BROWSER ? ["browser", "browser_sessions"] : []),
@@ -6815,6 +6828,23 @@ http
         if (count > 0) waking[ROOT_RUN_IDS ? chatSessionOf(id) : id] = count
       }
       return json(res, 200, { object: "gots.runs", sessions, run_ids, waiting, waking, ended })
+    }
+    // Dev only: POST { remove: [ids] } takes chats out of the plugin's list, and { chats } puts the list
+    // back to what a flow says it is. The list is one the mock keeps between flows, so a flow that seeds
+    // a bot's **Main** leaves every later flow's device reading a second Main for its bot — a state the
+    // app has no rule for. A flow that writes one here takes it out again when it is done with it.
+    if (url.pathname === "/__mock/chats" && req.method === "POST") {
+      const { chats, remove = [] } = await readBody(req)
+      if (chats !== undefined && (typeof chats !== "object" || chats === null))
+        return json(res, 400, { error: { message: "chats must be an object" } })
+      const store = chatStore("")
+      if (chats) {
+        store.clear()
+        for (const [id, entry] of Object.entries(chats)) store.set(id, entry)
+      }
+      for (const id of remove) store.delete(id)
+      noteEvent("chats")
+      return json(res, 200, { object: "gots.chats", count: store.size })
     }
     // Dev only: POST { session, ms } makes runs/live answer without a session for that long — a host
     // whose answer misses a working run, which is the gap the app must never read as an end.

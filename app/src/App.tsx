@@ -139,7 +139,10 @@ function BotHome() {
  * app's own would not be the bot's chat, and a press that quietly made one would leave the reader
  * talking in a thread their bot never sees as its own.
  *
- * The answer is still out on the first read, so nothing is drawn until it lands.
+ * The door draws from the press rather than from its answer: the bot's own row is one read of this
+ * device, and from then on the door's chat-shaped screen stands where the chat would be, saying it is
+ * asking while the Main and the host are still to answer (ADR 0222). A pane that stood empty until
+ * both had answered was the screen the reader lost, not the one they pressed.
  */
 function BotMain() {
   const { profileId } = useParams()
@@ -197,15 +200,16 @@ function BotMainOrList({ profileId }: { profileId: string }) {
     setAttempt((count) => count + 1)
   }
 
-  // The answer is still out: nothing is drawn until it lands.
-  if (main === undefined) return null
   // A Main is the whole answer, and the chat it names does not wait on this door's reading of the bot.
   if (main) return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
   // The door draws the bot itself, so it waits for that row; one this device no longer holds has no
   // door at all, and the settings menu is the screen that can say so.
   if (bot === undefined) return null
   if (bot === null) return <Navigate to="/settings" replace />
-  return settled ? <BotDoor profile={bot} retry={retry} asking={asking} /> : null
+  // And it draws from the press, not from its answer: a pane that stood empty while the Main was read
+  // and the host asked would be the screen the reader lost rather than the one they pressed, so the
+  // door's own chat-shaped screen stands there meanwhile, saying it is asking (ADR 0222).
+  return <BotDoor profile={bot} retry={retry} asking={asking || !settled} />
 }
 
 /**
@@ -235,7 +239,7 @@ function MovedCharm() {
 
 /**
  * The browser's address. A browser is one bot's, so the bot rides the address (`?bot=`) — the way in
- * is that bot's Browser tab, which lists the sessions the browser was opened for (ADR 0221). An
+ * is that bot's Browser tab, which lists the sessions the browser was opened for (ADR 0226). An
  * address naming no bot lands the active bot's tab, and the chat list where this device holds none.
  */
 function BrowserRoute() {

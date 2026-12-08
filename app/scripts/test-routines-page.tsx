@@ -1273,29 +1273,58 @@ test("a bot's heading counts the jobs the pill leaves, plural and all", async ()
 })
 
 /**
- * A paused routine says Paused once: its badge carries the word, and the footer's right-hand slot —
- * where a routine that runs names its next run — stands empty, since "Paused" twice in one card is
- * noise. The left-hand slot still says when it last ran, which is a clock and not a state.
+ * A card wears no label for its state: whether a routine is healthy or failing is what the bars
+ * under it say. A paused routine is the exception the footer carries — the slot that otherwise
+ * names the next run says "Paused" instead, which is where a reader looks for what happens next.
  */
-test("a paused routine's card says Paused once, in its badge", async () => {
+/**
+ * The bars are what says a routine is failing, so a card whose runs could not be read has to say it
+ * in words: the host's own record of its last run stands where the last run's time would.
+ */
+test("a failing routine with no run history says its last run failed", async () => {
   await seed({ bots: [BOT_C] })
   await mount(oneScreen(), async () => {
     await until(async () => jobNames().length === 4, "the bot's jobs")
+    const card = find('[aria-label="Fog watch"]')
+    assert.ok(card, "the failing routine's card")
+    const words = (card?.textContent ?? "").replace(/\s+/g, " ").trim()
+    assert.match(
+      words,
+      /Last run failed/,
+      "the footer names the failure the bars cannot show",
+    )
+    assert.doesNotMatch(words, /No history yet/, "and does not call a failed routine new")
+  })
+})
+
+test("a card wears no state label, and a paused routine says Paused in its footer", async () => {
+  await seed({ bots: [BOT_C] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 4, "the bot's jobs")
+
+    const healthy = find('[aria-label="Tide watch"]')
+    assert.ok(healthy, "the healthy routine's card")
+    assert.doesNotMatch(
+      healthy?.textContent ?? "",
+      /Healthy|Failing|Paused|Running|No runs yet/,
+      "a healthy card says nothing about its state",
+    )
+
     const card = find('[aria-label="Wind watch"]')
     assert.ok(card, "the paused routine's card")
-    assert.equal(
-      (card?.textContent?.match(/Paused/g) ?? []).length,
-      1,
-      "the word stands once, in the card's badge",
+    const words = (card?.textContent ?? "").replace(/\s+/g, " ").trim()
+    assert.equal((words.match(/Paused/g) ?? []).length, 1, "the word stands once")
+    assert.doesNotMatch(
+      words,
+      /Healthy|Failing|Running|No runs yet/,
+      "and no state label stands beside the title",
     )
-    assert.ok(
-      !/Next |Due now|Last /.test(card?.textContent ?? ""),
-      "and the footer's right-hand slot names no run",
+    assert.match(
+      words,
+      /Every hour.*No history yetPaused$/,
+      "the footer's right-hand slot names the state, where a run would be named",
     )
-    assert.ok(
-      card?.textContent?.includes("Every hour"),
-      "and the card still names its schedule",
-    )
+    assert.ok(card?.textContent?.includes("Every hour"), "and the card still names its schedule")
   })
 })
 

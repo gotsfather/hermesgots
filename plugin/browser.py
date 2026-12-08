@@ -28,6 +28,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from . import browser_sessions
+
 logger = logging.getLogger(__name__)
 
 # The page is a phone's, always: the agent browses what the user will see, and a 1280px desktop
@@ -95,6 +97,46 @@ def chromium_executable() -> Optional[str]:
             if found.is_file():
                 return str(found)
     return None
+
+
+_install_lock = threading.Lock()
+# One ask per process: Hermes's own launcher keeps the same flag, and a host that cannot install
+# (no launcher, no network) would otherwise pay for the attempt on every read.
+_install_tried = False
+
+
+def install_chromium() -> Optional[str]:
+    """The Chromium to drive, having asked Hermes to install one where this host has none.
+
+    Hermes's launcher runs its package manager's ``ensure`` for the life of the process, so this
+    asks it at most once too. It blocks for as long as a download takes and must never be called
+    from a read: ``browser_gots.gate`` starts it on a thread and lets the next answer be the yes.
+    """
+    global _install_tried
+    found = chromium_executable()
+    if found:
+        return found
+    with _install_lock:
+        if _install_tried:
+            return chromium_executable()
+        _install_tried = True
+    try:
+        from tools.browser_launcher import chromium_ready
+    except Exception:  # health: no launcher here is a host that installs its own browser
+        logger.debug("gots: no Hermes launcher to install a Chromium with", exc_info=True)
+        return chromium_executable()
+    try:
+        installed = chromium_ready()
+    except Exception:
+        logger.warning("gots: couldn't install a Chromium", exc_info=True)
+        return chromium_executable()
+    if isinstance(installed, str) and os.path.isfile(installed):
+        logger.info("gots: installed the Chromium this host browses with")
+        return installed
+    found = chromium_executable()
+    if found:
+        logger.info("gots: installed the Chromium this host browses with")
+    return found
 
 
 def _devtools_endpoint(profile: Path, proc: subprocess.Popen) -> Tuple[int, str]:
@@ -179,12 +221,23 @@ def _tail(log: Path, chars: int = 2000) -> str:
 
 
 def _terminate(proc: subprocess.Popen) -> None:
-    if proc.poll() is None:
-        proc.terminate()
+    """Stop a browser, waiting for it to be gone however it goes.
+
+    The wait after the kill is the point: a killed process is still writing into its profile for a
+    moment, and a caller that moves on — a test removing its temp home, an emergency cleanup — would
+    race it. Chromium's own children exit with it, so the launch is what is waited for.
+    """
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
         try:
             proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        except subprocess.TimeoutExpired:  # health: a process that will not die is the OS's
+            logger.warning("gots: a killed Chromium did not exit")
 
 
 class Browser:
@@ -210,6 +263,9 @@ class Browser:
         self._title = ""
         self._targets: List[str] = []
         self._session_id: Optional[str] = None
+        self._task = ""
+        self._found = ""
+        self._recorded = ""
         self._control = BOT
         self._control_at = 0.0
         self._used = 0.0
@@ -242,12 +298,8 @@ class Browser:
             pass
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=3)
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+        if proc is not None:
+            _terminate(proc)
 
     def _live(self) -> bool:
         return self._proc is not None and self._proc.poll() is None and self._ws is not None
@@ -301,6 +353,28 @@ class Browser:
     def human_holds(self) -> bool:
         with self._lock:
             return self._control == HUMAN
+
+    def asked(self, task: str, page: str = "", title: str = "") -> None:
+        """Record the turn that asked for this browser, and the page it found.
+
+        The row is written first and the task named after it, so an address the pump reads in
+        between cannot settle a row the ask is about to replace. ``page`` is where the browser was
+        when the turn asked: a turn that navigates somewhere else settles the row with that page
+        instead (``_note``), and a turn that stays where it found the browser keeps this one.
+        """
+        browser_sessions.record(self.home, task, page, title)
+        with self._lock:
+            self._task, self._found, self._recorded = str(task), str(page), ""
+
+    def _note(self, url: str, title: str) -> None:
+        """Settle that row with the page the turn went to, when it is not the one it found."""
+        with self._lock:
+            task, found, recorded = self._task, self._found, self._recorded
+            if not task or recorded or url in ("", "about:blank") or url == found:
+                return
+            self._recorded = url
+        if not browser_sessions.record(self.home, task, url, title):
+            logger.debug("gots: couldn't record the page session %s landed on", task)
 
     # ── what the screen sends ──────────────────────────────────────────────────────────────────
 
@@ -394,12 +468,16 @@ class Browser:
                 title, _, url = value.partition("\n")
                 with self._lock:
                     self._title, self._url = title, url
+                self._note(url, title)
             return
         if method == "Target.targetCreated":
             info = params.get("targetInfo") or {}
             if info.get("type") == "page" and info.get("targetId"):
                 with self._lock:
                     self._targets.append(info["targetId"])
+                # A page the bot opened is where its work is, so the phone draws that one: Hermes's
+                # harness opens a tab of its own for a `new_tab` navigation, and a screen left on the
+                # page it started on would show nothing of what the bot is doing.
                 self._attach()
             return
         if method == "Target.targetDestroyed":
@@ -430,12 +508,15 @@ class Browser:
             return
 
     def _attach(self) -> None:
+        """Attach to the newest page target, letting go of the last one the phone was drawing."""
         with self._lock:
-            if self._session_id is not None or not self._targets:
+            if self._session_id == "attaching" or not self._targets:
                 return
             target = self._targets[-1]
-            self._session_id = "attaching"
+            previous, self._session_id = self._session_id, "attaching"
         try:
+            if previous:
+                self._send("Target.detachFromTarget", {"sessionId": previous})
             self._send("Target.attachToTarget", {"targetId": target, "flatten": True}, purpose="attach")
         except BrowserError:
             pass
