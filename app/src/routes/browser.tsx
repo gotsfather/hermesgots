@@ -61,7 +61,7 @@ const FRAME_MS = 400
 const OPEN_TIMEOUT_MS = 30_000
 /** How far in the reader can draw the page: four times its width, which is four times its text. */
 const ZOOM_MAX = 4
-/** How much one press of the menu's zoom takes: 25% of fit, which is two steps over a keyboard. */
+/** How far one press of the menu's zoom goes: half as far in again, so fit–4× is three presses. */
 const ZOOM_STEP = 0.5
 
 type Point = { x: number; y: number }
