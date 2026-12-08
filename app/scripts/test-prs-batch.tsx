@@ -11,6 +11,8 @@ import { db, type PullRequestRef } from "@/lib/db"
 import {
   PRS_READS_AT_ONCE,
   PRS_TICK_MAX,
+  refreshHeldPrs,
+  refreshLibraries,
   refreshPrs,
   refreshPrsOf,
   refreshWorkspaces,
@@ -324,6 +326,177 @@ test("a closed session's branch is left alone by the list, and read again by its
   )
 })
 
+test("a resolved session's live pull request is read on its own route, never the batch", async () => {
+  // Two sessions the user is done with: the first still holds a pull request this device has open —
+  // a merge landed after the session closed, so no read the list makes has seen it — and the second
+  // has nothing live left. Only the first can be wrong, and only it is asked.
+  const profile = botProfile("prs-held")
+  await seedChat({ id: "prs-held-a", projectId: "p-1", profile })
+  const first = await db.conversations.get("prs-held-a")
+  assert.ok(first)
+  await db.conversations.put({ ...first, id: "prs-held-b", hermesSessionId: "prs-held-b-hermes" })
+  for (const id of ["prs-held-a", "prs-held-b"])
+    await db.conversations.update(id, { worktree, prs: [pr(1)], resolvedAt: 2 })
+  await db.conversations.update("prs-held-b", { prs: [{ ...pr(1), state: "merged" }] })
+
+  const seen: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["prs", "prs_batch"] })
+    if (url.pathname.endsWith("/gots/prs")) {
+      seen.push("batch")
+      return json({ object: "gots.prs", prs: {}, unread: [] })
+    }
+    const one = /\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (one) {
+      seen.push(`one:${decodeURIComponent(one[1])}`)
+      return json({ object: "gots.prs", prs: [{ ...pr(9), state: "merged" }] })
+    }
+    return json({}, 404)
+  }) as unknown as typeof fetch
+
+  await refreshHeldPrs(["prs-held-a", "prs-held-b"])
+
+  assert.deepEqual(
+    seen,
+    ["one:prs-held-a-hermes"],
+    "the closed session with a live one on its own route, the batch and the settled row never asked",
+  )
+  assert.equal(
+    (await db.conversations.get("prs-held-a"))?.prs?.[0].state,
+    "merged",
+    "and what it read is written",
+  )
+})
+
+test("a held session's own route answering nothing never erases the pull request it holds", async () => {
+  // A deleted or discarded session's host no longer holds its record, so its own route answers
+  // `{prs: []}` where the batch would have named it unread. The device knows better than that.
+  const profile = botProfile("prs-held-empty")
+  await seedChat({ id: "prs-held-empty-a", projectId: "p-1", profile })
+  await db.conversations.update("prs-held-empty-a", {
+    worktree,
+    prs: [pr(5)],
+    resolvedAt: 2,
+  })
+
+  const seen: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["prs", "prs_batch"] })
+    const one = /\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (one) {
+      seen.push(`one:${decodeURIComponent(one[1])}`)
+      return json({ object: "gots.prs", prs: [] })
+    }
+    return json({}, 404)
+  }) as unknown as typeof fetch
+
+  await refreshHeldPrs(["prs-held-empty-a"])
+
+  assert.deepEqual(seen, ["one:prs-held-empty-a-hermes"], "the held row was asked on its own route")
+  assert.deepEqual(
+    (await db.conversations.get("prs-held-empty-a"))?.prs?.map((one) => one.number),
+    [5],
+    "and an empty answer leaves the pull request the device holds",
+  )
+})
+
+test("an empty answer for a session holding nothing writes nothing", async () => {
+  const profile = botProfile("prs-empty-row")
+  await seedChat({ id: "prs-empty-a", projectId: "p-1", profile })
+  await db.conversations.update("prs-empty-a", { worktree })
+
+  const seen: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["prs", "prs_batch"] })
+    const one = /\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (one) {
+      seen.push(`one:${decodeURIComponent(one[1])}`)
+      return json({ object: "gots.prs", prs: [] })
+    }
+    return json({}, 404)
+  }) as unknown as typeof fetch
+
+  await refreshPrs("prs-empty-a", { keepEmpty: true, force: true })
+
+  assert.deepEqual(seen, ["one:prs-empty-a-hermes"], "the row was asked")
+  assert.equal(
+    (await db.conversations.get("prs-empty-a"))?.prs,
+    undefined,
+    "and nothing was written over a row that held nothing",
+  )
+})
+
+test("a pull-request tab asks a tick's worth of held rows, the stalest first", async () => {
+  const profile = botProfile("prs-held-tick")
+  await seedChat({ id: "prs-t0", projectId: "p-1", profile })
+  const first = await db.conversations.get("prs-t0")
+  assert.ok(first)
+  const ids = Array.from({ length: 30 }, (_, n) => `prs-t${n}`)
+  for (const id of ids.slice(1))
+    await db.conversations.put({ ...first, id, hermesSessionId: `${id}-hermes` })
+  for (const id of ids) await db.conversations.update(id, { worktree, prs: [pr(1)], resolvedAt: 2 })
+
+  const seen: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["prs", "prs_batch"] })
+    const one = /\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (one) {
+      seen.push(decodeURIComponent(one[1]))
+      return json({ object: "gots.prs", prs: [pr(9)] })
+    }
+    return json({}, 404)
+  }) as unknown as typeof fetch
+
+  await refreshHeldPrs(ids)
+  assert.equal(seen.length, PRS_TICK_MAX, "one tick asks only its cap, not the whole tab")
+  seen.length = 0
+
+  await refreshHeldPrs(ids)
+  assert.deepEqual(
+    seen,
+    ids.slice(PRS_TICK_MAX).map((id) => `${id}-hermes`),
+    "and the next tick asks the rows the first one left",
+  )
+})
+
+test("a held read the host refuses is cooled, so the next tick asks nothing", async () => {
+  const profile = botProfile("prs-held-error")
+  await seedChat({ id: "prs-x0", projectId: "p-1", profile })
+  const first = await db.conversations.get("prs-x0")
+  assert.ok(first)
+  const ids = Array.from({ length: 20 }, (_, n) => `prs-x${n}`)
+  for (const id of ids.slice(1))
+    await db.conversations.put({ ...first, id, hermesSessionId: `${id}-hermes` })
+  for (const id of ids) await db.conversations.update(id, { worktree, prs: [pr(1)], resolvedAt: 2 })
+
+  let reads = 0
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["prs", "prs_batch"] })
+    const one = /\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (one) {
+      reads += 1
+      return json({ error: { message: "GitHub unreachable" } }, 502)
+    }
+    return json({}, 404)
+  }) as unknown as typeof fetch
+
+  await refreshHeldPrs(ids)
+  assert.equal(reads, 20, "the first tick asks every held row")
+
+  await refreshHeldPrs(ids)
+  assert.equal(reads, 20, "a host that answered 502 is left alone on the tick after")
+})
+
 test("each bot gets its own tick's worth of rows, not the call's", async () => {
   const one = botProfile("prs-pair-a", { id: "bot-pair-a" })
   const two = botProfile("prs-pair-b", { id: "bot-pair-b" })
@@ -453,6 +626,37 @@ test("worktree reads stop when the host answers none of them", async () => {
   }) as unknown as typeof fetch
 
   await refreshWorkspaces(ids)
+
+  assert.equal(
+    reads,
+    PRS_READS_AT_ONCE,
+    "one chunk, then the rest of the list waits for the next tick",
+  )
+})
+
+test("library reads stop when the host answers none of them", async () => {
+  const profile = botProfile("prs-libraries-down")
+  await seedChat({ id: "prs-l0", projectId: "p-1", profile })
+  const first = await db.conversations.get("prs-l0")
+  assert.ok(first)
+  const ids = Array.from({ length: 9 }, (_, n) => `prs-l${n}`)
+  for (const id of ids.slice(1))
+    await db.conversations.put({ ...first, id, hermesSessionId: `${id}-hermes` })
+  for (const id of ids) await db.conversations.update(id, { worktree })
+
+  let reads = 0
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    // A plugin that has the route, on a host that isn't answering: the missing-route cooldown is
+    // not what this case is about.
+    if (url.pathname.endsWith("/info"))
+      return json({ name: "gots", version: "0.99.2", features: ["sessions"] })
+    if (!/\/library$/.test(url.pathname)) return json({})
+    reads += 1
+    throw new TypeError("Failed to fetch")
+  }) as unknown as typeof fetch
+
+  await refreshLibraries(ids)
 
   assert.equal(
     reads,

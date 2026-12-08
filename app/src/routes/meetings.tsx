@@ -26,8 +26,8 @@ import {
 } from "lucide-react"
 
 import { Banner, Refusal } from "@/components/banner"
+import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { HeaderMenu } from "@/components/header-menu"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { ItemGroup, ItemRow, ItemSearch } from "@/components/item-list"
@@ -44,7 +44,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Field, FieldLabel } from "@/components/ui/field"
 import {
   Select,
@@ -62,6 +61,7 @@ import { usePluginFeatureOn } from "@/lib/features"
 import { canRecord } from "@/lib/dictation"
 import { draftKey, flushDrafts, saveDraft } from "@/lib/drafts"
 import { formatRelative } from "@/lib/format"
+import type { BarLine } from "@/lib/bar-line"
 import {
   forgetRecording,
   isRecording,
@@ -109,6 +109,8 @@ import { useAllProjects } from "@/lib/projects"
 import { useNav } from "@/lib/nav"
 import { useDismissPushes } from "@/lib/push"
 import { acknowledgeRead } from "@/lib/read-state"
+import { useReadPoint } from "@/lib/read-point"
+import { hasNews, type ReadPoint } from "@/lib/session-work"
 import { prefersReducedMotion } from "@/lib/media"
 import { failed } from "@/lib/refusal"
 import {
@@ -137,23 +139,23 @@ function Gate({ children }: { children: ReactNode }) {
 function Header({
   leading,
   title,
-  subtitle,
+  line,
   actions,
   className,
 }: {
   leading?: ReactNode
   title: ReactNode
-  subtitle?: ReactNode
+  /** The line under the title, as `barLine` decided it: this screen's is static words. */
+  line?: BarLine
   actions?: ReactNode
   className?: string
 }) {
   return (
     <ChatHeader
       pinned
-      showBot={false}
       leading={leading}
       title={title}
-      subtitle={subtitle}
+      line={line}
       actions={actions}
       className={className}
     />
@@ -297,6 +299,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
   const [query, setQuery] = useState("")
   const [project, setProject] = useState<string>()
   const now = useNow()
+  const readPoint = useReadPoint()
 
   // Each project once, in the order of its newest meeting.
   const projects = [
@@ -322,7 +325,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <ChatHeader pinned heading lab showBot={false} title="Meetings" />
+      <ChatHeader pinned heading lab title="Meetings" />
 
       <div
         className={cn(
@@ -383,6 +386,7 @@ function MeetingsList({ pane }: { pane?: PaneState }) {
                 <MeetingRow
                   meeting={meeting}
                   now={now}
+                  readPoint={readPoint}
                   showProject={!project}
                   selected={meeting.id === pane?.selected}
                   onOpen={() => open(`/meetings/${meeting.id}`)}
@@ -429,12 +433,15 @@ const SOURCE_LABELS = { upload: "Uploaded recording", transcript: "Transcript" }
 function MeetingRow({
   meeting,
   now,
+  readPoint,
   showProject,
   selected,
   onOpen,
 }: {
   meeting: Listed
   now: number
+  /** The item's read point: newer activity dots the row, and one read nowhere shows no dot. */
+  readPoint: ReadPoint
   showProject: boolean
   selected: boolean
   onOpen: () => void
@@ -446,6 +453,7 @@ function MeetingRow({
       icon={<AudioLinesIcon aria-hidden />}
       tone={failed ? "warning" : "success"}
       botId={meeting.bot.botId}
+      unread={hasNews(meeting.updatedAt, readPoint(meeting.id))}
       title={meeting.title}
       when={formatRelative(meeting.createdAt, now)}
       warn={failed}
@@ -1047,13 +1055,15 @@ function MeetingView() {
         <Header
           leading={beside ? null : <BackButton onClick={leave} label="Back to Meetings" />}
           title={meeting.title}
-          subtitle={[
-            meeting.projectName,
-            meeting.duration > 0 && length(meeting.duration),
-            formatRelative(meeting.createdAt, now),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          line={{
+            words: [
+              meeting.projectName,
+              meeting.duration > 0 && length(meeting.duration),
+              formatRelative(meeting.createdAt, now),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          }}
           actions={<MeetingMenu meeting={meeting} onRemoved={leave} />}
         />
         <div className={cn(PAGE_BODY, "flex flex-1 flex-col gap-6 pt-2 pb-8")}>
@@ -1103,30 +1113,37 @@ function MeetingMenu({ meeting, onRemoved }: { meeting: Meeting; onRemoved: () =
   const [confirming, setConfirming] = useState(false)
   return (
     <>
-      <HeaderMenu label="Meeting options" variant="ghost" className="size-11 shrink-0 rounded-full">
-        {meeting.notes && (
-          <DropdownMenuItem
-            className="min-h-11"
-            onClick={() =>
-              navigator.clipboard
-                .writeText(toMarkdown(meeting))
-                .then(() => tell.note("Notes copied"))
-                .catch(() => tell.error("Couldn't copy the notes."))
-            }
-          >
-            <ClipboardCopyIcon />
-            Copy notes
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          variant="destructive"
-          className="min-h-11"
-          onClick={() => setConfirming(true)}
-        >
-          <Trash2Icon />
-          Delete
-        </DropdownMenuItem>
-      </HeaderMenu>
+      <BarMenu
+        label="Meeting options"
+        // A meeting's trigger is its own round control over a bare page, and stays what it was: the
+        // bar's frosted disc is for a control standing on a bar (ADR 0196).
+        variant="ghost"
+        className="size-11 shrink-0 rounded-full"
+        above={
+          meeting.notes
+            ? [
+                {
+                  id: "copy-notes",
+                  label: "Copy notes",
+                  icon: ClipboardCopyIcon,
+                  onSelect: () =>
+                    navigator.clipboard
+                      .writeText(toMarkdown(meeting))
+                      .then(() => tell.note("Notes copied"))
+                      .catch(() => tell.error("Couldn't copy the notes.")),
+                },
+              ]
+            : []
+        }
+        danger={[
+          {
+            id: "delete",
+            label: "Delete",
+            icon: Trash2Icon,
+            onSelect: () => setConfirming(true),
+          },
+        ]}
+      />
       <ConfirmDestructive
         open={confirming}
         onOpenChange={setConfirming}
@@ -1703,7 +1720,9 @@ function TopicView({ meeting, notes, topic }: { meeting: Meeting; notes: Notes; 
         <Header
           leading={<BackButton onClick={leave} label={`Back to ${meeting.title}`} />}
           title={topic.title}
-          subtitle={`Topic ${index + 1} of ${notes.topics.length} · ${clock(topic.start)} to ${clock(topic.end)}`}
+          line={{
+            words: `Topic ${index + 1} of ${notes.topics.length} · ${clock(topic.start)} to ${clock(topic.end)}`,
+          }}
         />
         <div className={cn(PAGE_BODY, "flex flex-1 flex-col pb-8")}>
           <Tabs value={tab} onValueChange={(value) => setTab(value as string)}>

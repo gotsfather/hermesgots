@@ -31,11 +31,18 @@ from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home
 ARCHIVE_PATH = plugin.PREFIX + "/chats/{chat_id}/archived"
 
 
-def store(home: Path, rows: Iterable[Dict[str, Any]], *, archived: bool = True) -> Path:
+def store(
+    home: Path,
+    rows: Iterable[Dict[str, Any]],
+    *,
+    archived: bool = True,
+    provenance: bool = True,
+) -> Path:
     """A Hermes ``state.db`` holding these sessions.
 
     ``archived`` off builds a schema from before the column existed, which is the host the app has
-    to keep its own mark on.
+    to keep its own mark on; ``provenance`` off one from before the sweep's ``auto_archived``, which
+    keeps the one flag it has.
     """
     home.mkdir(parents=True, exist_ok=True)
     path = home / "state.db"
@@ -45,6 +52,8 @@ def store(home: Path, rows: Iterable[Dict[str, Any]], *, archived: bool = True) 
     )
     if archived:
         columns += ", archived INTEGER NOT NULL DEFAULT 0"
+    if provenance:
+        columns += ", auto_archived INTEGER NOT NULL DEFAULT 0"
     with closing(sqlite3.connect(path)) as conn:
         conn.execute(f"CREATE TABLE sessions ({columns})")
         for row in rows:
@@ -67,10 +76,13 @@ def chain(*ids: str) -> list[Dict[str, Any]]:
     ]
 
 
-def held(path: Path, session_id: str) -> Optional[int]:
-    """The archive flag on one stored row, or None when the store has no such row."""
+def held(path: Path, session_id: str, column: str = "archived") -> Optional[int]:
+    """One stored flag on one row, or None when the store has no such row."""
     with closing(sqlite3.connect(path)) as conn:
-        row = conn.execute("SELECT archived FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        try:
+            row = conn.execute(f"SELECT {column} FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        except sqlite3.OperationalError:
+            return None
     return None if row is None else row[0]
 
 
@@ -147,6 +159,44 @@ class SetArchived(TempHome):
         )
 
 
+class Provenance(TempHome):
+    """A deliberate archive here clears the idle sweep's stamp, as Hermes's own archive does.
+
+    Without it, a chat the sweep hid and the reader then archived here keeps `auto_archived`, so a
+    later resume of that session un-hides it in Hermes while Gots still reads it as archived — the
+    two surfaces disagree until the next list answer (ADR 0159, ADR 0204).
+    """
+
+    def stamp(self, path: Path, archived: int = 1) -> None:
+        with closing(sqlite3.connect(path)) as conn:
+            conn.execute("UPDATE sessions SET archived = ?, auto_archived = 1", (archived,))
+            conn.commit()
+
+    def test_archiving_here_clears_the_sweeps_stamp(self) -> None:
+        path = store(self.home, chain("gots-root", "gots-tip"))
+        self.stamp(path)
+        self.assertIsNone(sessions.set_archived(self.home, "gots-root", True))
+        self.assertEqual(
+            [held(path, name, "auto_archived") for name in ("gots-root", "gots-tip")],
+            [0, 0],
+            "a later resume cannot un-hide a chat the reader archived here",
+        )
+
+    def test_unarchiving_here_clears_it_too(self) -> None:
+        path = store(self.home, chain("gots-root"))
+        self.stamp(path)
+        self.assertIsNone(sessions.set_archived(self.home, "gots-root", False))
+        self.assertEqual(held(path, "gots-root", "auto_archived"), 0)
+
+    def test_a_store_from_before_the_column_still_archives(self) -> None:
+        path = store(self.home, chain("gots-root"), provenance=False)
+        self.assertIsNone(
+            sessions.set_archived(self.home, "gots-root", True),
+            "a schema without the provenance keeps the one flag it always had",
+        )
+        self.assertEqual(held(path, "gots-root"), 1)
+
+
 class CarryingArchive(unittest.TestCase):
     """The list answer, with Hermes's flag laid over the chats whose session it holds."""
 
@@ -188,6 +238,19 @@ class CarryingArchive(unittest.TestCase):
     def test_a_deletion_is_still_a_deletion(self) -> None:
         records = {"c1": {"at": 5, "deleted": True}}
         self.assertEqual(chats.carrying_archive(records, {"c1": True}), records)
+
+    def test_a_flag_it_lays_in_takes_the_next_clock(self) -> None:
+        records = {"c1": {"at": 5, "value": {"hermesSessionId": "s1"}}}
+        carried = chats.carrying_archive(records, {"s1": True})
+        self.assertGreater(
+            carried["c1"]["at"],
+            5,
+            "the app applies a remote record only when its clock is strictly newer (mergeDocs)",
+        )
+
+    def test_a_record_it_leaves_alone_keeps_its_clock(self) -> None:
+        records = {"c1": {"at": 5, "value": {"hermesSessionId": "s1"}}}
+        self.assertEqual(chats.carrying_archive(records, {"s1": False})["c1"]["at"], 5)
 
 
 class _Url:

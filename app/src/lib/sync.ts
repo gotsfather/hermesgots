@@ -20,6 +20,7 @@ import {
   getDoc,
   loadAccount,
   putDoc,
+  signedOut,
   signOut as identitySignOut,
   watchAccount,
   type Account,
@@ -40,6 +41,7 @@ import {
   promptTombstones,
   pruneMissionShares,
   saveSettings,
+  sessionMode,
   writeRoomRow,
   type Appearance,
   type Conversation,
@@ -204,12 +206,21 @@ export function useSyncState() {
   return useSyncExternalStore(stateSignal.subscribe, () => state)
 }
 
+/**
+ * One bot's chat-store answer, and nothing else of the sync state: a bar that draws presence asks
+ * for its bot's answer alone, so a pass that changed another bot's does not redraw it (ADR 0196).
+ * A screen with no bot to ask about — a session's bar — passes `undefined` and reads nothing.
+ */
+export function useChatStore(id: string | undefined): ChatStore | undefined {
+  return useSyncExternalStore(stateSignal.subscribe, () => (id ? state.chatStores[id] : undefined))
+}
+
 let remoteVault: { vault: Vault; etag?: string } | null = null
 /** The extractable data key, held in memory only right after an unlock, to add more passkeys. */
 let sessionKey: CryptoKey | undefined
 
 function userId() {
-  return state.account.status === "signed-in" ? state.account.user.id : undefined
+  return state.account.status === "signed-in" ? state.account.accountId : undefined
 }
 
 async function localKey() {
@@ -298,9 +309,9 @@ async function keep(dataKey: CryptoKey) {
 
 function passkeyUser() {
   if (state.account.status !== "signed-in") throw new Error("Sign in first.")
-  const { user } = state.account
+  const { user, accountId } = state.account
   const name = user.email ?? user.name ?? "Gots"
-  return { id: user.id, name, displayName: user.name ?? name }
+  return { id: accountId, name, displayName: user.name ?? name }
 }
 
 /** A first run held in memory until its recovery code has been copied. */
@@ -412,7 +423,7 @@ export async function signOut() {
   // launch opened go with the session they were read for.
   openedWindows.clear()
   setState({
-    account: { status: "signed-out" },
+    account: signedOut(),
     vault: "unknown",
     passkeys: false,
     error: undefined,
@@ -721,8 +732,14 @@ async function syncReadState(key: CryptoKey) {
  * fields that cross devices is spelled — sync's fingerprint reads it for the same reason.
  */
 export function syncedAppearance(settings: Settings): Doc<Appearance> {
-  const { appearanceAt, steerByDefault, breakReminders, navShortcuts, sidebarLayout, routineRuns } =
-    settings
+  const {
+    appearanceAt,
+    steerByDefault,
+    breakReminders,
+    navShortcuts,
+    showThoughts,
+    sidebarLayout,
+  } = settings
   return {
     appearance: {
       at: appearanceAt ?? 0,
@@ -730,8 +747,8 @@ export function syncedAppearance(settings: Settings): Doc<Appearance> {
         steerByDefault: steerByDefault ?? DEFAULT_SETTINGS.steerByDefault,
         breakReminders: breakReminders ?? DEFAULT_SETTINGS.breakReminders,
         navShortcuts: navShortcuts ?? DEFAULT_SETTINGS.navShortcuts,
+        showThoughts: showThoughts ?? DEFAULT_SETTINGS.showThoughts,
         sidebarLayout: sidebarLayout ?? DEFAULT_SIDEBAR_LAYOUT,
-        routineRuns: routineRuns ?? DEFAULT_SETTINGS.routineRuns,
       },
     },
   }
@@ -874,6 +891,10 @@ async function applyChats(profileId: string, pull: [string, Entry<SyncedValue>][
       // the pin, and the next merge would carry the loss back to the plugin as well.
       if (value.modelChoice === undefined) delete synced.modelChoice
       if (!carriesSavedDraft(value)) delete synced.draftText
+      // A mode written on another device is read the way this app reads one, so a word nothing
+      // knows lands as Accept edits rather than as a grant this device never asked for.
+      const mode = value.mode === undefined ? undefined : sessionMode(value.mode)
+      if (mode !== undefined) synced.mode = mode
       if (!existing || !sameChat(existing, synced, entry.at))
         await db.transaction("rw", db.conversations, db.tombstones, async () => {
           await db.conversations.put({
@@ -887,8 +908,7 @@ async function applyChats(profileId: string, pull: [string, Entry<SyncedValue>][
         })
       if (carriesSavedDraft(entry.value)) await adoptDraft(draftKey(id), entry.value.draftText)
       // A pick made on another device follows the session here, and out to the plugin.
-      if (entry.value.mode && entry.value.mode !== existing?.mode)
-        await adoptSessionMode(id, entry.value.mode)
+      if (mode && mode !== existing?.mode) await adoptSessionMode(id, mode)
     }
   }
 }
@@ -1360,7 +1380,7 @@ export async function startSync() {
   if (state.account.status !== "unavailable") {
     watchAccount((account) => {
       const before = userId()
-      const after = account.status === "signed-in" ? account.user.id : undefined
+      const after = account.status === "signed-in" ? account.accountId : undefined
       // Token refreshes re-announce the same user; only a change of user matters here.
       if (before !== after) void onAccount(account)
     })

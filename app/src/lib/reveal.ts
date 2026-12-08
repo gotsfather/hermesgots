@@ -6,7 +6,11 @@ import { prefersReducedMotion } from "@/lib/media"
 const FRAME_MS = 33
 /** Each frame reveals this share of what's waiting, so a big chunk types out in a second or two. */
 const CATCH_UP = 12
-
+/**
+ * The longest the typing takes, in frames — about a second and a half. Anything drawn after a reply's
+ * words waits for them (ADR 0203), so a long paragraph must not hold a card back for longer than this.
+ */
+const CAP_FRAMES = 45
 
 /** The end of the word that `index` falls in, so text never stops mid-word. */
 function wordEnd(text: string, index: number) {
@@ -15,9 +19,22 @@ function wordEnd(text: string, index: number) {
   return space < 0 ? text.length : index + space
 }
 
+/** What one frame of the typing gets through: a share of what's waiting, and never fewer than the
+ * whole text needs to finish within `CAP_FRAMES`. */
+function stepOf(text: string, length: number) {
+  return Math.max(
+    1,
+    Math.ceil((text.length - length) / CATCH_UP),
+    Math.ceil(text.length / CAP_FRAMES),
+  )
+}
+
 /**
  * Text as it grows, revealed a word at a time. Whatever's there on mount shows at once, so a chat
  * opened later never replays; replaced text (not a continuation) shows at once too.
+ *
+ * The text is never completed early: a reply draws the words it has and holds anything that comes
+ * after them until they are done (ADR 0203), so this paces every word of a reply exactly once.
  */
 export function useReveal(text: string) {
   const [length, setLength] = useState(text.length)
@@ -38,8 +55,7 @@ export function useReveal(text: string) {
       const current = shown.current
       if (now - last >= FRAME_MS) {
         last = now
-        const backlog = text.length - current.length
-        const next = wordEnd(text, current.length + Math.max(1, Math.ceil(backlog / CATCH_UP)))
+        const next = wordEnd(text, current.length + stepOf(text, current.length))
         current.length = next
         setLength(next)
       }

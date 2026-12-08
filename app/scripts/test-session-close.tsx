@@ -1,6 +1,7 @@
 /**
  * Delete and Discard end a session at the tap: the row moves while the host is still closing it, and
- * the close's report is told when it ends (ADR 0080).
+ * the close's report is told when it ends (ADR 0080). Both are its bar's `…` (ADR 0196, G7), and the
+ * question travels with the item.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -12,6 +13,7 @@ import {
   botProfile,
   click,
   find,
+  findAll,
   findText,
   json,
   mount,
@@ -20,6 +22,7 @@ import {
   seedSettings,
   settle,
   until,
+  wordsOf,
 } from "./component-kit.tsx"
 
 const bot = botProfile("session-close", { id: "bot-close", name: "Closer", apiKey: undefined })
@@ -95,9 +98,14 @@ test("a host that never answers leaves the discarded row where it was", async ()
   heldHost()
   await mount(screen, async () => {
     await until(async () => Boolean(find("[data-chat-settings-open]")), "the session's bar")
-    await click(find("[data-chat-settings-open]"))
-    await until(async () => Boolean(find("[data-session-discard]")), "the session's settings")
-    await click(find("[data-session-discard]"))
+    // The menu is the bar's, beside the ring: the session's sheet draws no action any more.
+    await click(find('button[aria-label="Session options"]'))
+    await until(async () => findAll('[role="menuitem"]').length > 0, "the session's menu")
+    await click(findAll('[role="menuitem"]').find((one) => wordsOf(one) === "Discard") ?? null)
+    await until(
+      async () => Boolean(findText('[role="alertdialog"]', "Discard this session?")),
+      "the ask",
+    )
     await click(findText('[role="alertdialog"] button', "Discard"))
     await until(
       async () => Boolean((await db.conversations.get(CHAT))?.discardedAt),

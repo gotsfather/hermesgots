@@ -15,6 +15,7 @@ import { db, type Profile, type Settings } from "@/lib/db"
 import { BUSY_WORDS } from "@/lib/busy-words"
 import { pointLine, pointText } from "@/lib/point-marker"
 import { RETRY_OPEN } from "@/lib/retry-message"
+import { syncChatsOf } from "@/lib/sync"
 
 import { fakeHost } from "./chat-next-host.ts"
 import { SALES, block, cardOf, codeOf, drawn, replyRow, warm } from "./openui-kit.tsx"
@@ -33,6 +34,7 @@ import {
   sendPress,
   seedChats,
   settle,
+  shutSheet,
   spyOpen,
   text,
   type,
@@ -95,6 +97,40 @@ test("a chat whose bot has no key stays on the current screen", async () => {
     )
     assert.ok(missing("[data-chat-next]"))
   })
+})
+
+test("the current screen names the host the chat-list pass could not reach", async () => {
+  // This screen opens where a bot cannot be called — here, one with a key but no address — and the
+  // chat-list pass still runs for it and gets no answer, which is the away state the bar has to say.
+  // Its own bot, so the answer it keeps is not another case's.
+  const unaddressed = {
+    ...bot,
+    id: "bot-no-host",
+    botId: "bot-no-host",
+    name: "A bot without a host",
+    baseUrl: "",
+  }
+  await seedChats([{ id: "c-off-away", title: "Sky colours", messages: ["held by the old screen"] }], {
+    bots: [unaddressed],
+  })
+  const answer = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new TypeError("Failed to fetch")
+  }) as typeof fetch
+  try {
+    await syncChatsOf([unaddressed.id])
+    await mount(chatScreen("c-off-away"), async () => {
+      await until(
+        () => Boolean(find('[data-pane="route"]')?.textContent?.includes("held by the old screen")),
+        "the current screen drew the chat",
+      )
+      await until(() => headerLine() === "Host unreachable", "the bar to name the host")
+      assert.equal(headerLine(), "Host unreachable", "that sentence and nothing else on the line")
+      assert.ok(find('[data-slot="header-line"] [data-away]'), "marked as the away line")
+    })
+  } finally {
+    globalThis.fetch = answer
+  }
 })
 
 test("a bot served at /p/<profile> reaches its plugin inside the plugin's own prefix", async () => {
@@ -193,7 +229,7 @@ test("a send the host refuses keeps the message in the thread, marked, and pins 
   await mount(chatScreen("c-refused"), async () => {
     await sendFromComposer("Will this go?")
     await until(
-      () => Boolean(find('[data-unsent] [aria-label="Not sent"]')),
+      () => Boolean(find('[data-unsent] [data-message-state="notSent"]')),
       "the message is kept in the thread, marked not sent",
     )
     assert.equal(
@@ -203,7 +239,7 @@ test("a send the host refuses keeps the message in the thread, marked, and pins 
     )
     assert.equal(composerField()?.value, "", "the words are not handed back to the field")
     assert.ok(
-      find('[data-unsent] button[aria-label="Cancel failed message"]'),
+      find('[data-unsent] button[aria-label="Remove message"]'),
       "it can be taken back",
     )
     assert.ok(
@@ -228,14 +264,18 @@ function hostDown() {
   }
 }
 
-test("a host that isn't answering is the header's word, and the composer stays", async () => {
+test("a host that can't be reached is the header's word, and the composer stays", async () => {
   await onChatNext("c-away")
   const up = hostDown()
   try {
     await mount(chatScreen("c-away"), async () => {
-      await until(() => headerLine() === "This host isn't answering", "the header to name the host")
+      await until(() => headerLine() === "Host unreachable", "the header to name the host")
       assert.ok(find('textarea[aria-label="Message"]'), "the composer is still drawn")
-      assert.ok(missing("[data-chat-next] [data-away]"), "and no notice in the thread")
+      // The bar's own line carries the away marker now, so the thread is asked by its own region.
+      assert.ok(
+        missing('[data-chat-next] [aria-label="Messages"] [data-away]'),
+        "and no notice in the thread",
+      )
       assert.ok(missing('[data-chat-next] [role="alert"]'), "nor a banner about the host")
 
       Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => false })
@@ -253,12 +293,12 @@ test("the away words go on their own once the host answers, with no reopen to fo
   const up = hostDown()
   try {
     await mount(chatScreen("c-back"), async () => {
-      await until(() => headerLine() === "This host isn't answering", "the header to name the host")
+      await until(() => headerLine() === "Host unreachable", "the header to name the host")
       up()
       // No nudge here: the page's own next read takes the words back. This harness has no stream
       // open, so `test-away.mjs` is what pins the five-minute branch behind one.
       await until(
-        () => headerLine() !== "This host isn't answering",
+        () => headerLine() !== "Host unreachable",
         "the header to stop naming a host that has answered",
       )
     })
@@ -295,7 +335,7 @@ async function whileAwayFollowing(
     try {
       // The run keeps streaming; a read the page makes anyway is the one that goes away.
       await act(async () => void document.dispatchEvent(new Event("visibilitychange")))
-      await until(() => headerLine() === "This host isn't answering", "the header to name the host")
+      await until(() => headerLine() === "Host unreachable", "the header to name the host")
       await run(host, up)
     } finally {
       up()
@@ -307,7 +347,7 @@ test("a run's own events take the away words back while the transcript read stil
   await whileAwayFollowing("c-run-events", async (host) => {
     host.latest.run!.say("Here.")
     await until(
-      () => headerLine() !== "This host isn't answering",
+      () => headerLine() !== "Host unreachable",
       "the run's own event to take the words back, with the transcript read still failing",
     )
   })
@@ -318,7 +358,7 @@ test("an away page still reads the transcript while it follows a run that says n
     // The host answers again and the run stays silent, so only a read can say the host is back.
     restore()
     await until(
-      () => headerLine() !== "This host isn't answering",
+      () => headerLine() !== "Host unreachable",
       "the page to read the transcript while it follows a silent run",
     )
   })
@@ -405,7 +445,7 @@ test("a queued message stands in the thread the moment it is sent, before the pl
       )
       assert.equal(host.queue.length, 0, "and the plugin does not hold it yet")
       assert.ok(
-        missing("[data-remove-queued]"),
+        missing("[data-remove-state]"),
         "with nothing the thread could act on where the plugin has no item",
       )
     } finally {
@@ -413,7 +453,7 @@ test("a queued message stands in the thread the moment it is sent, before the pl
     }
     await until(() => host.queue.length === 1, "the plugin takes it")
     await until(
-      () => Boolean(find("[data-remove-queued]")),
+      () => Boolean(find("[data-remove-state]")),
       "and the row is the plugin's own, offering Remove",
     )
     assert.equal(
@@ -465,8 +505,8 @@ test("Remove takes a queued message back off the plugin", async () => {
     await midReply(host, "Long job")
     await type(composerField(), "Never mind")
     await sendPress()
-    await until(() => Boolean(find("[data-remove-queued]")), "the queued message offers Remove")
-    await click(find("[data-remove-queued]"))
+    await until(() => Boolean(find("[data-remove-state]")), "the queued message offers Remove")
+    await click(find("[data-remove-state]"))
     await until(() => host.queue.length === 0, "the plugin no longer holds it")
     await until(() => find("[data-queued]") === null, "and it is gone from the thread")
   })
@@ -589,6 +629,10 @@ async function sessionOnChatNext(id: string) {
 
 const button = (label: string) =>
   findAll("button").find((one) => one.textContent?.trim() === label) ?? null
+
+/** A row of the bar's `…`, by the word it says. */
+const menuItem = (label: string) =>
+  findAll('[role="menuitem"]').find((one) => one.textContent?.trim() === label) ?? null
 
 test("a project session opens on chat-next and posts its workspace before the turn", async () => {
   const host = await sessionOnChatNext("c-code")
@@ -839,7 +883,7 @@ test("a reply's MEDIA tag draws as the file it names, read through the chat's ow
   })
 })
 
-test("a reply's thinking draws as the thought rows the app's thread draws everywhere", async () => {
+test("a reply's thinking draws in its row, as the app's thread draws it everywhere", async () => {
   const { host } = await onChatNext("c-think")
   host.seed([
     {
@@ -851,11 +895,13 @@ test("a reply's thinking draws as the thought rows the app's thread draws everyw
   ])
   await mount(chatScreen("c-think"), async () => {
     await until(() => replies().length > 0, "the turn is drawn")
-    // Stretches only a tool call separates are one row, as everywhere else the app draws a reply.
-    const rows = findAll('[data-chat-next] [data-slot="thinking-line"]')
+    // The reply's work is one row, and its thinking reads inside it, as everywhere else in the app.
+    const rows = findAll('[data-chat-next] [data-slot="tool-group"]')
     assert.equal(rows.length, 1)
-    await click(rows[0].querySelector("button"))
-    const body = find('[data-slot="thinking-body"]')?.textContent ?? ""
+    await click(rows[0])
+    const body = findAll('[data-slot="thought-item"]')
+      .map((one) => one.textContent ?? "")
+      .join(" ")
     assert.match(body, /I should look first\./)
     assert.match(body, /Now say so\./)
   })
@@ -1010,7 +1056,7 @@ test("the composer carries the chat's model pill, which names the model the chat
   })
 })
 
-test("the header press renames a chat and deletes it, from the chat's own settings", async () => {
+test("the header press renames a chat, and its `…` deletes it", async () => {
   await onChatNext("c-options")
   await db.sentFiles.put({ session: "gots-c-options", path: "/h/a.png", blob: new Blob(["x"]) })
   await mount(chatScreen("c-options"), async () => {
@@ -1027,7 +1073,11 @@ test("the header press renames a chat and deletes it, from the chat's own settin
     )
     assert.equal((await db.conversations.get("c-options"))?.titleEdited, true)
 
-    await click(button("Delete chat"))
+    // The delete is the bar's `…` now, not the sheet's (ADR 0196, G7): the sheet shuts, the menu opens.
+    await shutSheet(() => find("[role=dialog]"))
+    await click(find('button[aria-label="Chat options"]'))
+    await until(() => Boolean(menuItem("Delete")), "the menu's Delete")
+    await click(menuItem("Delete"))
     await click(button("Delete"))
     await settle()
     assert.equal(await db.conversations.get("c-options"), undefined, "the chat is deleted")
@@ -1163,16 +1213,41 @@ test("an interface a reply wrote draws as the app's own card, not as its code", 
   })
 })
 
-test("the header's line stays put while a reply works; the thread says what it is doing", async () => {
-  const host = await sessionOnChatNext("c-activity")
-  await mount(chatScreen("c-activity"), async () => {
-    const line = () => find('[data-slot="header-line"]')?.textContent ?? ""
+test("a chat's line is the host's, then the thread's word, then the bot's", async () => {
+  // A bot this device heard from a moment ago, so a quiet chat has a line to draw: presence answers
+  // it, and it is what the bar says when nothing is live (ADR 0196).
+  const { host } = await onChatNext("c-line", { seenAt: Date.now() })
+  await mount(chatScreen("c-line"), async () => {
+    await until(() => headerLine() === "Online", "the header to say the bot is online")
+    assert.equal(
+      find('[data-slot="header-line"] [data-slot="bar-line"]')?.getAttribute("role"),
+      "status",
+      "and the line is a live region of its own",
+    )
+
     await sendFromComposer("Look around")
     await until(() => host.asked.runs === 1, "the turn is running")
     host.latest.run!.say("Looking.")
-    await until(() => writing(text()), "the thread says the reply is being written")
-    await until(() => line().includes("repo"), "the header names the bot and its repos")
-    assert.ok(!writing(line()), "and never what the reply is doing")
+    await until(() => writing(headerLine()), "the header to say what the thread says")
+    assert.ok(!headerLine().includes("Online"), "and not the bot's presence over a live reply")
+    assert.match(headerLine(), /Writing/, "the state is what a reader is told, in the rotation's place")
+    // One word, not two: the bar's word is the reply's own foot's, drawn from the same seed.
+    const footWord = () => find('[data-slot="status-words"]')?.textContent ?? ""
+    await until(
+      () => Boolean(footWord()) && footWord() === find('[data-slot="bar-word"]')?.textContent,
+      "the bar to draw the word the reply's foot draws",
+    )
+
+    const up = hostDown()
+    try {
+      await act(async () => void document.dispatchEvent(new Event("visibilitychange")))
+      await until(
+        () => headerLine() === "Host unreachable",
+        "the header to name the host, and nothing else",
+      )
+    } finally {
+      up()
+    }
     host.latest.run!.finish("Looking.")
   })
 })

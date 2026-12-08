@@ -340,7 +340,7 @@ test("a host without the page lands on the bot's own page, which needs nothing n
   await seed("general-absent", { features: [] })
   await mount(page("/settings/bots/bot-1/general"), async () => {
     await until(async () => path() === "/settings/bots/bot-1", "the fallback")
-    assert.ok(find("[data-bot-card]"), "the bot's own page")
+    assert.ok(find("[data-bot-card]"), "the bot's own page, which every bot has")
   })
 })
 

@@ -42,10 +42,10 @@ hidden and the composer takes its place; it stays mounted out of sight, because 
 plugin stop a hold, and comes back on the asked page only then. A run can ask a second call after the
 first, and the plugin replaces its hold on that call's Send, so the page used to write the first call's
 account onto whichever call was unanswered: the first sheet drawn again after the bot's reply, and the
-second sheet's answers nowhere. Each hold now carries an id (`hold`, plugin 0.138.0), and the form keeps
+second sheet's answers nowhere. Each hold now carries an id (`hold`, plugin 0.141.0), and the form keeps
 that id and the clarify call it was handed for; an account under another hold, or onto another call,
 is not written.
 
 **Superseded:** the card's own drain of a form held on the device (ADR 0174's sends) where the host
 advertises `clarify_answers`. A screen whose host does not keep its old path; `MIN_PLUGIN_VERSION` is
-0.138.0, the first plugin that names its holds.
+0.141.0, the first plugin that names its holds.

@@ -266,7 +266,7 @@ export function fakeHost(
   /** A project session's record on the plugin: its mode, a plan waiting, and why it can't send. */
   const workspace = {
     posts: 0,
-    mode: "accept_edits",
+    mode: "auto",
     planPending: false,
     planFile: "plans/hermes-x.md",
     blocked: null as string | null,

@@ -210,7 +210,6 @@ function ProjectsList({ pane }: { pane?: FeaturePane }) {
       <ChatHeader
         pinned
         heading
-        showBot={false}
         title="Projects"
         // The pills stand pinned under the bar, as Code's list draws them: All, and the one pill that
         // reaches what the reader put away — with the search above them from the laptop width up,

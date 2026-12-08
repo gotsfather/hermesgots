@@ -1,11 +1,5 @@
 import { Fragment, Suspense, lazy, memo, useMemo, type ReactNode } from "react"
-import {
-  AlertCircleIcon,
-  ClockIcon,
-  RotateCcwIcon,
-  SendHorizontalIcon,
-  XIcon,
-} from "lucide-react"
+import { RotateCcwIcon, SendHorizontalIcon } from "lucide-react"
 
 import { ApprovalCard } from "@/components/chat/approval-card"
 import { attachmentUrl } from "@/lib/attachment-url"
@@ -17,12 +11,18 @@ import { AgentCards } from "@/components/chat/agent-card"
 import { MediaTag } from "@/components/chat/media-image"
 import { Compacted } from "@/components/chat/model-change"
 import { ClarifyCard, PlanApprovedCard, useThreadRefusal } from "@/components/chat/session-cards"
+import { VaultUnlockCard } from "@/components/chat/vault-unlock-card"
+import { asksForUnlock } from "@/lib/vault-unlock"
 import { LineRow } from "@/components/chat/status-line"
-import { ThinkingLine } from "@/components/chat/thinking-line"
 import { ToolGroup } from "@/components/chat/tool-group"
 import { ReminderRow } from "@/components/chat/reminder-row"
 import { useRemindersShown } from "@/components/chat/use-reminders-shown"
-import { Button } from "@/components/ui/button"
+import {
+  MessageState,
+  MessageStateActions,
+  MessageStateRemove,
+  MessageStateRetry,
+} from "@/components/chat/message-state"
 import { Message as MessageRow, MessageContent } from "@/components/ui/message"
 import { spawnedAgent } from "@/lib/spawn"
 import { openAttachment } from "@/lib/attachments"
@@ -32,8 +32,7 @@ import type { Attachment, Message, ProgressReminder, ToolEvent } from "@/lib/db"
 import { compactionOf } from "@/lib/compactions"
 import type { Compaction } from "@/lib/hermes"
 import type { FootLine } from "@/lib/thinking"
-import { describeActivity, formatCount, formatDuration, WAITING_FOR_APPROVAL } from "@/lib/format"
-import { NOT_SENT } from "@/lib/words"
+import { formatCount, formatDuration, replyActivity } from "@/lib/format"
 import { COLUMN, REPLY_EDGE, REPLY_INSET, REPLY_TEXT } from "@/lib/layout"
 import { drawnCell, mediaKind, type MediaCell } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
@@ -41,13 +40,8 @@ import { attachmentSources, mediaRead, useMediaSources } from "@/lib/media-sourc
 import { mediaStage } from "@/lib/media-stage"
 import { openuiParts } from "@/lib/openui-block.ts"
 import type { InterfaceDraw, ThreadBlock } from "@/lib/openui-thread.ts"
-import {
-  mergeThoughtRows,
-  placeThinking,
-  statusLineOf,
-  thinkingRows,
-  type RunPart,
-} from "@/lib/thinking"
+import { statusLineOf, thinkingRows, type RunPart } from "@/lib/thinking"
+import { useShowThoughts } from "@/lib/show-thoughts"
 import { cn } from "@/lib/utils"
 import { useReveal } from "@/lib/reveal"
 import { isPlanApproval } from "@/lib/workspace"
@@ -68,12 +62,13 @@ type Part =
   | { kind: "text"; at: number; text: string }
   | { kind: "media"; at: number; paths: string[] }
   | { kind: "openui"; at: number; block: RowBlock }
-  | { kind: "tools"; tools: ToolEvent[] }
+  /** A row of work: the calls it groups, and the thinking that fell among them (ADR 0202). */
+  | { kind: "tools"; tools: ToolEvent[]; runs: RunPart[] }
   /** A reminder's note, drawn as a row of its own: never part of the group beside it (ADR 0068). */
   | { kind: "reminder"; reminder: ProgressReminder }
   | { kind: "clarify"; tool: ToolEvent }
   | { kind: "agent"; tool: ToolEvent }
-  | ({ kind: "thinking" } & RunPart)
+  | { kind: "vault"; tool: ToolEvent }
 
 /** One stretch of a reply: the text between breaks, and the calls started inside it. */
 type Segment = { start: number; end: number; tools: ToolEvent[] }
@@ -120,49 +115,24 @@ function segmentOf(part: RunPart, segments: Segment[], tools: ToolEvent[]) {
 }
 
 /**
- * A segment's parts with its runs placed among them: the `Part` constructor for the one placing
- * rule, which is `placeThinking`'s in `thinking.ts` and stays there so both screens share it.
+ * A work row and the row after it are one unit, so the upper of the two drops the space the reply
+ * puts under it — see `PARTS` for why that is enough.
  */
-function withThinking(parts: Part[], runs: RunPart[]): Part[] {
-  return placeThinking(parts, runs, (run) => ({ kind: "thinking", ...run }))
+/**
+ * A work row's React key: the thing that opened it. A row that starts with thinking is keyed by
+ * that stretch, and one that starts with a call by the call — whichever lands second joins the row
+ * instead of remounting it, which is what would shut a sheet the reader had opened (ADR 0202).
+ */
+function rowKey(part: Extract<Part, { kind: "tools" }>) {
+  const [run] = part.runs
+  const [call] = part.tools
+  if (run && (!call || run.afterToolId !== call.toolCallId)) return run.key
+  return call?.toolCallId ?? run?.key ?? "work"
 }
 
-/**
- * A thought row and the tool row it accounts for are one unit of the work, so the upper of the two
- * drops the space the reply puts under it — see `PARTS` for why that is enough.
- */
 function huggingWork(part: Part, next: Part | undefined) {
-  const work = (one: Part | undefined) =>
-    one?.kind === "thinking" || one?.kind === "tools" || one?.kind === "reminder"
+  const work = (one: Part | undefined) => one?.kind === "tools" || one?.kind === "reminder"
   return work(part) && work(next) ? "mb-0" : undefined
-}
-
-/**
- * Joins the rows a segment placed with nothing between them: consecutive thought rows are drawn as
- * one, where the first of them was, keeping its key and taking the joined words and the label truth
- * from `mergeThoughtRows` — the one walk that says where a group ends, so nothing here counts rows
- * again. Anything else drawn at a place in the segment — a tool group, a card, text, media, an
- * interface block — is a part of its own, which is what keeps two rows apart, and each segment merges
- * alone, so the steer or approval that split the reply splits its rows too.
- */
-function mergeThinking(parts: Part[]): Part[] {
-  // The stretch is the drawn value itself, so a row nothing merged with is the object that was placed.
-  const rows = mergeThoughtRows(parts.map((part) => (part.kind === "thinking" ? part : null)))
-  // Nothing touched anything, which is most replies: drawn as placed, and nothing rebuilt per redraw.
-  if (rows.every((one) => one.from === one.to)) return parts
-  const merged: Part[] = []
-  let at = 0
-  for (const { row, from, to } of rows) {
-    const head = parts[from]
-    // A row is only ever drawn where a thought stretch was placed.
-    if (head.kind !== "thinking") continue
-    for (; at < from; at++) if (parts[at].kind !== "thinking") merged.push(parts[at])
-    // The first stretch's key, so the row survives the merge as the same tree node.
-    merged.push({ ...row, kind: "thinking", key: head.key })
-    at = to + 1
-  }
-  for (; at < parts.length; at++) if (parts[at].kind !== "thinking") merged.push(parts[at])
-  return merged
 }
 
 /**
@@ -170,6 +140,11 @@ function mergeThinking(parts: Part[]): Part[] {
  * call is a card of its own (its question and the answer) rather than a tool row, so is a
  * delegation (the agent it started), and the media a reply sends together — only whitespace between
  * their `MEDIA:<path>` tags — are one part, which draws as one Gallery.
+ *
+ * A group of calls carries the thinking that fell among them, so the row it draws opens on what it
+ * thought and what it ran, in the order both happened (ADR 0202). A thought never ends the group: the
+ * next call joins the same row whatever thinking fell between them, and the row's list is where a
+ * thought reads between the calls it came between (ADR 0205).
  */
 function toParts(
   content: string,
@@ -179,10 +154,29 @@ function toParts(
   runs: RunPart[],
   reminders: ProgressReminder[],
   callsBefore: number,
-): Part[] {
+  unlockCall?: ToolEvent,
+): { parts: Part[]; placed: Set<string> } {
   const end = start + content.length
   const parts: Part[] = []
   let cursor = start
+  // The runs by the call each one followed, and the ones that opened the reply, which the first row
+  // of the segment holds.
+  const byCall = new Map<string, RunPart[]>()
+  for (const run of runs) {
+    const id = run.afterToolId
+    if (!id) continue
+    const held = byCall.get(id)
+    if (held) held.push(run)
+    else byCall.set(id, [run])
+  }
+  const top = runs.filter((run) => !run.afterToolId)
+  // Every run this segment has given a home, so none is lost and none is drawn twice.
+  const given = new Set<string>()
+  const place = (held: RunPart[]) => {
+    for (const run of held) given.add(run.key)
+    return held
+  }
+  let opened = false
   const emit = (from: number, to: number) => {
     const text = content.slice(from - start, to - start)
     if (!text.trim()) return
@@ -236,16 +230,33 @@ function toParts(
       continue
     }
     const { tool } = entry
-    const last = parts.at(-1)
-    if (tool.tool === "clarify") parts.push({ kind: "clarify", tool })
-    // A card is drawn only where the call set a subagent to work; a control call is a tool row like
-    // any other, which the same classifier decides (ADR 0053).
-    else if (spawnedAgent(tool)) parts.push({ kind: "agent", tool })
-    else if (last?.kind === "tools") last.tools.push(tool)
-    else parts.push({ kind: "tools", tools: [tool] })
+    // A card draws in place of a call's row, so the thinking that call broke is drawn behind the
+    // card instead: a row of its own, where the card leaves the reader (ADR 0202).
+    const card: "clarify" | "agent" | undefined =
+      tool.tool === "clarify" ? "clarify" : spawnedAgent(tool) ? "agent" : undefined
+    if (card) parts.push({ kind: card, tool })
+    if (card) {
+      const after = byCall.get(tool.toolCallId)
+      if (after?.length) parts.push({ kind: "tools", tools: [], runs: place(after) })
+    } else {
+      const held = parts.at(-1)
+      // A row that holds only thinking never takes the next call; one that holds calls takes it
+      // however much thinking fell since its last.
+      const open = held?.kind === "tools" && held.tools.length > 0 ? held : undefined
+      const group = open ?? { kind: "tools", tools: [], runs: opened ? [] : place(top) }
+      if (!open) {
+        opened = true
+        parts.push(group)
+      }
+      group.tools.push(tool)
+      for (const run of byCall.get(tool.toolCallId) ?? []) group.runs.push(run)
+      place(group.runs)
+    }
+    // One card a reply, under its first call that asked, whichever segment that call is in.
+    if (tool === unlockCall) parts.push({ kind: "vault", tool })
   }
   if (cursor < end) pushText(end)
-  return mergeThinking(withThinking(parts, runs))
+  return { parts, placed: given }
 }
 
 function Stats({ message }: { message: Message }) {
@@ -366,103 +377,53 @@ function SteerBubble({
 }
 
 /**
- * The row under a message this device is still holding — one waiting in the queue, or a send that
- * failed: what it is, the control that sends it, and the X that drops it.
+ * Under a queued message: it goes on its own, or waits for a Send once the queue is paused. Taking it
+ * back is not a word here — it is the cross beside the bubble, in the row above.
  */
-function HeldActions({
-  message,
-  lead,
-  send,
-  dismiss,
-  onSend,
-  onDismiss,
-}: {
-  message: Message
-  /** What the row is, before the controls; a failed one is already marked beside its bubble. */
-  lead?: ReactNode
-  /** The control that sends it, when it waits for one. */
-  send?: { label: string; icon: ReactNode }
-  /** What the X does, for a screen reader. */
-  dismiss: string
-  onSend?: (message: Message) => void
-  onDismiss?: (message: Message) => void
-}) {
+function QueuedLabel({ message, paused }: { message: Message; paused: boolean }) {
   const refusal = useThreadRefusal()
   return (
-    <div className="-my-2 flex items-center gap-1 text-xs text-muted-foreground">
-      {lead}
-      {send && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="min-h-11 text-xs"
-          onClick={() => {
-            if (onSend) return onSend(message)
-            void refusal.write("send your message", () => sendQueued(message))
-          }}
-        >
-          {send.icon}
-          {send.label}
-        </Button>
-      )}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="size-11"
-        aria-label={dismiss}
-        onClick={() => {
-          if (onDismiss) return onDismiss(message)
-          void refusal.write("remove your message", () => removeQueued(message))
-        }}
-      >
-        <XIcon />
-      </Button>
-    </div>
+    <MessageState kind="queued" reason={message.statusText} className="pt-1">
+      {paused ? (
+        <MessageStateActions
+          send={{ label: "Send now", icon: <SendHorizontalIcon data-icon="inline-start" /> }}
+          onSend={() => void refusal.write("send your message", () => sendQueued(message))}
+        />
+      ) : null}
+    </MessageState>
   )
 }
 
-/** Under a queued message: it goes on its own, or waits for a Send once the queue is paused. */
-function QueuedActions({ message, paused }: { message: Message; paused: boolean }) {
-  return (
-    <HeldActions
-      message={message}
-      lead={
-        <>
-          <ClockIcon className="size-3.5" />
-          <span className="pr-1">
-            {message.statusText ?? (paused ? "Queued, paused" : "Queued")}
-          </span>
-        </>
-      }
-      send={
-        paused
-          ? { label: "Send now", icon: <SendHorizontalIcon data-icon="inline-start" /> }
-          : undefined
-      }
-      dismiss="Remove queued message"
-    />
-  )
-}
-
-/** Under a message whose send failed: send it again, or take it back. The bubble itself says it
- * didn't go — it stays dim with the mark beside it — so nothing here repeats why. Retry stays live
- * while a reply streams: it queues the message to go next, the way a send from the composer does,
- * rather than sitting there greyed out with nothing to say. */
+/**
+ * Under a message whose send failed: it didn't go, why, and the two things the reader can do with it.
+ * The bubble stays dim, and the reason is the screen's own account of the failure where it has one —
+ * the host's words where it refused the send, the app's where nothing answered — so the row says
+ * everything and nothing above the thread repeats it.
+ */
 function FailedActions({
   message,
   actions,
+  reason,
 }: {
   message: Message
   actions?: { retry: (id: string) => void; cancel: (id: string) => void }
+  reason?: string
 }) {
+  const refusal = useThreadRefusal()
   return (
-    <HeldActions
-      message={message}
-      send={{ label: "Retry", icon: <RotateCcwIcon data-icon="inline-start" /> }}
-      dismiss="Cancel failed message"
-      onSend={actions && ((one) => actions.retry(one.id))}
-      onDismiss={actions && ((one) => actions.cancel(one.id))}
-    />
+    <MessageState kind="notSent" reason={reason} className="pt-6">
+      <MessageStateActions
+        send={{ label: "Retry", icon: <RotateCcwIcon data-icon="inline-start" /> }}
+        onSend={() => {
+          if (actions) return actions.retry(message.id)
+          void refusal.write("send your message", () => sendQueued(message))
+        }}
+        onRemove={() => {
+          if (actions) return actions.cancel(message.id)
+          void refusal.write("remove your message", () => removeQueued(message))
+        }}
+      />
+    </MessageState>
   )
 }
 
@@ -495,6 +456,13 @@ interface MessageItemProps {
    * current screen's.
    */
   actions?: { retry: (id: string) => void; cancel: (id: string) => void }
+  /**
+   * Why a send this device kept did not go, where the screen knows and the message does not: the
+   * chat's own account of the failure, drawn on the row rather than above the thread.
+   */
+  reason?: string
+  /** How this reply is asked again, where the screen offers it: on the failure's own line. */
+  retry?: { onClick: () => void; disabled?: boolean }
 }
 
 /**
@@ -511,17 +479,23 @@ export const MessageItem = memo(function MessageItem({
   onShowSubagents,
   subagentsInline,
   line,
+  reason,
+  retry,
   compactions,
   replaced,
   actions,
 }: MessageItemProps) {
   const remindersShown = useRemindersShown(Boolean(message.reminders?.length))
-  // Replies type out a word at a time, however Hermes delivers them.
-  const content = useReveal(message.role === "assistant" ? message.content : "")
+  // Asked for at the top, not inside the branch that draws a user's message: a hook called under a
+  // condition changes the order of every hook below it between renders.
+  const refusal = useThreadRefusal()
   const spans = useMemo(
     () => rowBlocks(message.content, blocks, message.status === "streaming"),
     [message.content, blocks, message.status],
   )
+  // Replies type out a word at a time, however Hermes delivers them, and anything drawn after a
+  // reply's words waits for them (ADR 0203).
+  const content = useReveal(message.role === "assistant" ? message.content : "")
   const revealing = content.length < message.content.length && message.role === "assistant"
   // Folded into rows once per change: a streaming reply redraws many times a second as its text is
   // revealed, and none of that moves a run or opens one.
@@ -557,6 +531,11 @@ export const MessageItem = memo(function MessageItem({
       message.status,
     ],
   )
+  // Whether the working-out reads at all. Off — and while the settings row has not answered — it is
+  // hidden everywhere it would be: the sheet's list, and the row that would hold nothing but
+  // thinking, which is then not drawn at all, so the status line says the turn is thinking instead
+  // (ADR 0206).
+  const showThoughts = useShowThoughts() === true
   // The turn failed: a user message whose send never got there, or a reply that errored instead of
   // answering. The one kept in the thread waits to be sent again; the other says so plainly.
   const failed = message.status === "error"
@@ -580,35 +559,34 @@ export const MessageItem = memo(function MessageItem({
               dim={dim}
             />
           ) : null}
-          {(message.content || failed) && (
+          {(message.content || failed || queued) && (
             <div className="flex w-full min-w-0 items-center justify-end gap-1.5">
               {/* A message that didn't go keeps its place but not the strength a delivered one has:
                   it wears the dimmed green a queued message wears, the same cue for a message that
-                  isn't through yet, so the two read alike; a mark sits beside the bubble rather than
-                  under it, so nothing below a short message reads wider than the message. It says
-                  it didn't go and no more. */}
-              {failed && (
-                <AlertCircleIcon
-                  role="img"
-                  aria-label={NOT_SENT}
-                  className="size-4 shrink-0 text-destructive"
+                  isn't through yet, so the two read alike. The mark that says so is on the line under
+                  it, beside the reason, so nothing beside a short message reads wider than the
+                  message. */}
+              {queued ? (
+                <MessageStateRemove
+                  onClick={() =>
+                    void refusal.write("remove your message", () => removeQueued(message))
+                  }
                 />
-              )}
+              ) : null}
               {message.content && <UserBubble dim={dim}>{message.content}</UserBubble>}
             </div>
           )}
-          {queued && <QueuedActions message={message} paused={paused} />}
-          {failed && <FailedActions message={message} actions={actions} />}
+          {queued && <QueuedLabel message={message} paused={paused} />}
+          {failed && <FailedActions message={message} actions={actions} reason={reason} />}
         </MessageContent>
       </MessageRow>
     )
   }
 
   const error = (
-    <>
-      <AlertCircleIcon role="img" aria-label="Failed" className="mt-0.5 size-4 shrink-0" />
-      <span>{message.statusText ?? "Something went wrong."}</span>
-    </>
+    <MessageState kind="failed" reason={message.statusText ?? "Something went wrong."}>
+      {retry ? <MessageStateRetry onClick={retry.onClick} disabled={retry.disabled} /> : null}
+    </MessageState>
   )
   const streaming = message.status === "streaming"
   // While this device shows the question as a form, the call's own "waiting" card would repeat it.
@@ -622,6 +600,7 @@ export const MessageItem = memo(function MessageItem({
   const callIndex = new Map(allTools.map((tool, index) => [tool, index]))
   // The tool group right above already names the running call, so repeating it here is noise.
   const runningTool = tools.some((t) => t.status === "running")
+  const unlockCall = tools.find(asksForUnlock)
 
   // An answered approval and each steer split the reply so they sit where they happened: what
   // Hermes said and ran before, the card or the user's message, then what came after. A steer that
@@ -665,10 +644,16 @@ export const MessageItem = memo(function MessageItem({
     })
   }
   breaks.sort((a, b) => a.offset - b.offset || a.time - b.time)
+  // A break past the typing is not drawn yet: it takes its place when the words before it are done,
+  // as a call's row does, so nothing stands under text still moving.
+  const shownBreaks = breaks.filter((one) => one.offset <= content.length)
   const segments: Segment[] = []
   let start = 0
   let since: { time: number; toolsBefore?: number } = { time: -Infinity }
-  for (const b of [...breaks, { offset: content.length, time: Infinity, toolsBefore: undefined }]) {
+  for (const b of [
+    ...shownBreaks,
+    { offset: content.length, time: Infinity, toolsBefore: undefined },
+  ]) {
     const end = Math.min(Math.max(b.offset, start), content.length)
     segments.push({
       start,
@@ -690,7 +675,16 @@ export const MessageItem = memo(function MessageItem({
   }
 
   const thinkingBySegment = new Map<number, RunPart[]>()
+  // A run waits for a call this reply draws and has not drawn yet, so it cannot sit under the words
+  // still typing and move when the call takes its place. One anchored to a call the reply never draws
+  // — a question shown as a form, a call a compaction took — is placed by the rule's own fallback, at
+  // the top or after the last call it does draw, as it always was.
+  const drawnCalls = new Set(segments.flatMap((segment) => segment.tools.map((t) => t.toolCallId)))
+  const heldCalls = new Set(
+    tools.filter((tool) => !drawnCalls.has(tool.toolCallId)).map((tool) => tool.toolCallId),
+  )
   for (const part of thinking) {
+    if (part.afterToolId && heldCalls.has(part.afterToolId)) continue
     const at = segmentOf(part, segments, tools)
     const batch = thinkingBySegment.get(at)
     if (batch) batch.push(part)
@@ -698,35 +692,44 @@ export const MessageItem = memo(function MessageItem({
   }
   // Each segment's parts as it draws them, before anything is rendered: a merged row is one row
   // with one key, and a row holds its own state rather than the thread's.
-  // Each segment draws the reminders filed under its stretch of the reply; one past the revealed
-  // text waits at the end, as the words still being typed do.
+  // Each segment draws the reminders filed under its stretch of the reply; one filed past the
+  // typing waits at the end, as the words still being typed do.
   const storedReminders = remindersShown ? message.reminders : undefined
   let callsBefore = 0
   const drawn = segments.map((segment, i) => {
     const lastSegment = i === segments.length - 1
     const reminders = (storedReminders ?? []).filter((reminder) => {
       const at = reminder.contentOffset
-      return (at >= segment.start && at < segment.end) || (lastSegment && at >= segment.end)
+      return (at >= segment.start && at < segment.end) || (lastSegment && at === segment.end)
     })
-    const parts = toParts(
+    const runs = showThoughts ? (thinkingBySegment.get(i) ?? NO_RUNS) : NO_RUNS
+    const { parts, placed } = toParts(
       content.slice(segment.start, segment.end),
       segment.tools,
       segment.start,
       spans,
-      thinkingBySegment.get(i) ?? NO_RUNS,
+      runs,
       reminders,
       callsBefore,
+      unlockCall,
     )
+    // A stretch no row of the segment took has none to open: the ones that opened the reply, or a
+    // reply that only thought, draw as one work row at the top of the segment (ADR 0202).
+    const rest = runs.filter((run) => !placed.has(run.key))
+    if (rest.length) parts.unshift({ kind: "tools", tools: [], runs: rest })
     callsBefore += segment.tools.length
     return parts
   })
   // A reply's stats come only once it is done and fully revealed, so they never count up.
   const statsShown = showStats && !streaming && !revealing && Boolean(message.stats)
   // The three rows a working reply ends on stand thought, tools, status, in one order that the
-  // placing above and this footer below hold between them (ADR 0070). A thought row of this reply
-  // that says it is thinking owns that word, so the line stays out of it.
+  // placing above and this footer below hold between them (ADR 0070). A work row that holds only
+  // thinking says the word itself, so the line stays out of it.
   const rowSaysThinking = drawn.some((parts) =>
-    parts.some((part) => part.kind === "thinking" && part.thinking),
+    parts.some(
+      (part) =>
+        part.kind === "tools" && part.tools.length === 0 && part.runs.some((run) => run.thinking),
+    ),
   )
   // A subagent at work is the chat's news even while a tool card speaks for this reply. A count is
   // data rather than a word: `0 && <line/>` is the numeral 0, which React would draw, so the count
@@ -740,12 +743,7 @@ export const MessageItem = memo(function MessageItem({
     waiting,
     runningCall: runningTool,
     thinks: rowSaysThinking,
-    activity:
-      message.status === "streaming"
-        ? awaitingApproval
-          ? WAITING_FOR_APPROVAL
-          : describeActivity(message)
-        : undefined,
+    activity: replyActivity(message),
     count: subagentCount,
     countShown: shown,
   })
@@ -793,8 +791,8 @@ export const MessageItem = memo(function MessageItem({
       {drawn.map((parts, i) => {
         const last = i === drawn.length - 1
         return (
-          <Fragment key={breaks[i - 1]?.key ?? "start"}>
-            {i > 0 && breaks[i - 1].node}
+          <Fragment key={shownBreaks[i - 1]?.key ?? "start"}>
+            {i > 0 && shownBreaks[i - 1].node}
             {(parts.length > 0 || (last && footerShown)) && (
               <AssistantRow conversationId={message.conversationId} busy={busy} parts={parts}>
                 {last && footer}
@@ -872,11 +870,15 @@ function AssistantRow({
               )
             if (part.kind === "agent")
               return <AgentCards key={part.tool.toolCallId} tool={part.tool} />
+            if (part.kind === "vault") return <VaultUnlockCard key={part.tool.toolCallId} />
+            // Keyed by whatever opened it — the call it starts with, or the thinking that led into
+            // it — so a row a reader opened is not remounted, and its sheet not shut, the moment
+            // the other of the two lands (ADR 0202).
             if (part.kind === "tools")
               return (
-                <div key={part.tools[0].toolCallId} className={cn(edge, hug)}>
+                <div key={rowKey(part)} className={cn(edge, hug)}>
                   <div className="w-full max-w-xl">
-                    <ToolGroup tools={part.tools} />
+                    <ToolGroup tools={part.tools} runs={part.runs} />
                   </div>
                 </div>
               )
@@ -887,16 +889,6 @@ function AssistantRow({
                     <ReminderRow reminder={part.reminder} />
                   </div>
                 </div>
-              )
-            if (part.kind === "thinking")
-              return (
-                <ThinkingLine
-                  key={part.key}
-                  reasoning={part.text}
-                  thinking={part.thinking}
-                  spanMs={part.spanMs}
-                  className={cn(REPLY_INSET, hug)}
-                />
               )
             if (part.kind === "media")
               return (

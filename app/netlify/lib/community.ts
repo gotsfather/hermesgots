@@ -1,15 +1,17 @@
 /**
  * The community leaderboard: who spent the most tokens, and which models people run, by day.
  *
- * Only a GitHub username is ever kept about a person. A signed-in user joins with `POST join`, which
- * reads their GitHub account id from the avatar GitHub gave Netlify Identity and asks GitHub for the
- * username, so nobody types one in and nobody can claim another's. Their hosts (the Gots plugin)
- * then report counts: tokens by day, model and permission mode, never a prompt, a repo or a path.
+ * The only thing kept about a person is a name. A GitHub sign-in joins with `POST join`, which reads
+ * their GitHub account id from the avatar GitHub gave Netlify Identity and asks GitHub for the
+ * username, so nobody types one in and nobody can claim another's. A Google sign-in names nobody
+ * publicly, so the same route mints a handle for it (`gots-xxxxxx`, renamed later with `POST name`
+ * to anything no GitHub account holds). Their hosts (the Gots plugin) then report counts: tokens by
+ * day, model and permission mode, never a prompt, a repo or a path.
  *
  * Two stores keep it apart. The registry store holds what must stay private (which account joined,
- * and each host's own report); the community store holds the public aggregate, one record per
- * username, which `GET board` summarises. A username is the only key or value in either that names a
- * person, and leaving deletes the lot.
+ * from which provider, and each host's own report); the community store holds the public aggregate,
+ * one record per name, which `GET board` summarises. A name is the only key or value in either that
+ * names a person, and leaving deletes the lot.
  */
 
 import { modelKeys, type Catalog } from "./models-dev.ts"
@@ -44,11 +46,16 @@ export interface Member {
   days: Days
   /** Absent on a record from before providers were counted, and for a host on an older plugin. */
   providers?: ProviderDays
+  /**
+   * Which sign-in named this person: a GitHub login is a GitHub account's own, and a minted name is
+   * a Google account's. Absent on a record from before Gots had two providers.
+   */
+  via?: "github" | "google"
   updatedAt: number
 }
 
 export type Caller =
-  | { kind: "user"; userId: string; pictureUrl?: string }
+  | { kind: "user"; userId: string; pictureUrl?: string; provider?: string }
   | { kind: "host"; token: string }
   | null
 
@@ -66,6 +73,12 @@ export interface CommunityContext {
    * catalogue to hand, which is the same as unreadable.
    */
   catalog?: () => Promise<Catalog | null>
+  /**
+   * Whether GitHub has an account by this login — the board's names are GitHub logins, so a name
+   * minted for a Google account may not take one. Null where GitHub couldn't be asked. Absent in a
+   * caller with no GitHub to hand, which reads as nobody holding it.
+   */
+  githubHas?: (login: string) => Promise<boolean | null>
   now?: number
 }
 
@@ -75,6 +88,8 @@ export interface Row {
   total: number
   models: Record<string, number>
   others: number
+  /** Which sign-in named them, so the board knows whose picture it can show (`via` on `Member`). */
+  via?: "github" | "google"
 }
 
 export interface ModelRow {
@@ -105,7 +120,7 @@ export interface Board {
   >
 }
 
-export const BOARD_VERSION = 4
+export const BOARD_VERSION = 5
 
 /** Days kept per member, and the longest period the board shows. */
 export const KEEP_DAYS = 35
@@ -130,6 +145,18 @@ const MODEL = /^[a-z0-9][a-z0-9._:+-]{0,63}$/
 interface Account {
   login: string
   joinedAt: number
+  /** Which sign-in named them; absent on a record from when GitHub was the only provider. */
+  via?: "github" | "google"
+  /**
+   * The GitHub login this account's own GitHub sign-in proved, once one has reached it. Kept here so a
+   * name Gots chose can be changed to it, and back, without asking GitHub again (ADR 0208).
+   */
+  github?: string
+  /**
+   * Whether Gots has named this account at any point, which is what makes its name the person's to
+   * change. A GitHub login proved at sign-in is GitHub's, and an account never named by Gots keeps it.
+   */
+  minted?: boolean
 }
 
 interface Report {
@@ -389,10 +416,23 @@ export function buildBoard(members: Member[], now: number, catalog?: Catalog | n
   const periods = {} as Board["periods"]
   for (const period of Object.keys(PERIOD_DAYS) as PeriodId[]) {
     const since = dateOf(now, PERIOD_DAYS[period] - 1)
-    const people: { login: string; total: number; byModel: Map<string, number> }[] = []
-    const models = new Map<string, { tokens: number; users: Set<string>; modes: Record<Mode, number> }>()
+    const people: {
+      login: string
+      via?: Member["via"]
+      total: number
+      byModel: Map<string, number>
+    }[] = []
+    const models = new Map<
+      string,
+      { tokens: number; users: Set<string>; modes: Record<Mode, number> }
+    >()
     for (const member of members) {
-      const person = { login: member.login, total: 0, byModel: new Map<string, number>() }
+      const person = {
+        login: member.login,
+        via: member.via,
+        total: 0,
+        byModel: new Map<string, number>(),
+      }
       for (const [date, day] of Object.entries(member.days)) {
         if (date < since) continue
         for (const [spelled, modes] of Object.entries(day)) {
@@ -429,8 +469,8 @@ export function buildBoard(members: Member[], now: number, catalog?: Catalog | n
     const tokens = people
       .sort((a, b) => b.total - a.total || a.login.localeCompare(b.login))
       .slice(0, TOKENS_ROWS)
-      .map(({ login, total, byModel }) => {
-        const row: Row = { login, total, models: {}, others: 0 }
+      .map(({ login, via, total, byModel }) => {
+        const row: Row = { login, total, models: {}, others: 0, ...(via ? { via } : {}) }
         for (const [model, n] of byModel) {
           if (topModels.includes(model)) row.models[model] = n
           else row.others += n
@@ -498,12 +538,139 @@ const ownerKey = (login: string) => `community/owners/${login.toLowerCase()}`
 const reportKey = (userId: string, hostId: string) => `community/reports/${userId}/${hostId}`
 const memberKey = (login: string) => `users/${login.toLowerCase()}`
 
+/** What a name a Google account asked for came to: the name, or the words and the status of a no. */
+type Claim = { login: string } | { refusal: [string, number] }
+
+/**
+ * A name this board may show for a Google account: shaped like a login, neither a member's nor an
+ * owner's already, and — where the board can ask GitHub — no GitHub account's, since a GitHub login
+ * belongs to somebody and the board shows nothing that says who verified it.
+ */
+async function claimName(ctx: CommunityContext, asked: string): Promise<Claim> {
+  const login = asked.trim().toLowerCase()
+  if (!LOGIN.test(login)) return { refusal: ["That isn't a name the board can show.", 422] }
+  if ((await read(ctx.registry, ownerKey(login))) || (await read(ctx.store, memberKey(login)))) {
+    return { refusal: ["That name is taken.", 409] }
+  }
+  if (ctx.githubHas) {
+    let held: boolean | null
+    try {
+      held = await ctx.githubHas(login)
+    } catch {
+      return { refusal: ["GitHub didn't answer. Try again in a minute.", 502] }
+    }
+    if (held !== false) {
+      return held
+        ? { refusal: ["That name belongs to a GitHub account.", 409] }
+        : { refusal: ["GitHub didn't answer. Try again in a minute.", 502] }
+    }
+  }
+  return { login }
+}
+
+const NAME_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+/**
+ * Takes a name for this account, create-only, so two accounts reaching for the same one at the same
+ * moment can't both land: the loser is answered by `claimOwner` returning false, and the caller says
+ * the name is taken. True also where the name is already this account's.
+ */
+async function claimOwner(ctx: CommunityContext, login: string, userId: string): Promise<boolean> {
+  const written = await ctx.registry.setJSON(ownerKey(login), { userId }, { onlyIfNew: true })
+  if (written.modified) return true
+  const held = await read<{ userId: string }>(ctx.registry, ownerKey(login))
+  return held?.userId === userId
+}
+
+/**
+ * A name nobody here holds, for a Google account that asked for none: `gots-` and six characters, so
+ * joining stays one tap. GitHub is not asked about this shape — it is Gots's own, and a name that
+ * turns out to be a GitHub login can be changed in Settings.
+ */
+async function mintName(ctx: CommunityContext): Promise<string | null> {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    let login = "gots-"
+    for (const byte of crypto.getRandomValues(new Uint8Array(6))) login += NAME_CHARS[byte % 36]
+    const taken =
+      (await read(ctx.registry, ownerKey(login))) || (await read(ctx.store, memberKey(login)))
+    if (!taken) return login
+  }
+  return null
+}
+
+/**
+ * A name minted and claimed in one go. Another account can take a drawn name between the read that
+ * found it free and the write that claims it, and the account joining never asked for that name, so
+ * a name lost that way is drawn again rather than answered as though they had chosen it.
+ */
+async function mintFor(ctx: CommunityContext, userId: string): Promise<string | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const minted = await mintName(ctx)
+    if (!minted) return null
+    if (await claimOwner(ctx, minted, userId)) return minted
+  }
+  return null
+}
+
+/**
+ * The GitHub login this sign-in proves, written onto the account the first time one reaches it. Null
+ * where the sign-in isn't GitHub's, where Identity gave no GitHub avatar id, or where GitHub didn't
+ * answer: the switch simply isn't offered, and the name the board has keeps working.
+ */
+async function learned(
+  ctx: CommunityContext,
+  caller: Extract<Caller, { kind: "user" }>,
+  account: Account,
+): Promise<string | null> {
+  if (account.github) return account.github
+  if (caller.provider !== "github") return null
+  const id = AVATAR_ID.exec(caller.pictureUrl ?? "")?.[1]
+  if (!id) return null
+  let login: string | null
+  try {
+    login = await ctx.github(id)
+  } catch {
+    return null
+  }
+  if (!login || !LOGIN.test(login)) return null
+  await ctx.registry.setJSON(accountKey(caller.userId), {
+    ...account,
+    github: login,
+  } satisfies Account)
+  return login
+}
+
+/**
+ * Takes an account off the board: its public row, the private record, the name it held and every
+ * host's last report. The leave route asks for it, and the account resolver asks for it on behalf of
+ * an identity an address has settled away from, whose row nothing could reach again (ADR 0209).
+ */
+export async function leaveBoard(
+  stores: Pick<CommunityContext, "store" | "registry">,
+  userId: string,
+): Promise<void> {
+  const account = await read<Account>(stores.registry, accountKey(userId))
+  if (!account) return
+  // The name's keys go only while the name is still this account's: one claimed since is another's.
+  const owner = await read<{ userId: string }>(stores.registry, ownerKey(account.login))
+  const mine = !owner || owner.userId === userId
+  if (mine) await stores.store.delete(memberKey(account.login))
+  await stores.store.delete("board")
+  const prefix = `community/reports/${userId}/`
+  for (const { key } of (await stores.registry.list({ prefix })).blobs) {
+    await stores.registry.delete(key)
+  }
+  if (mine) await stores.registry.delete(ownerKey(account.login))
+  await stores.registry.delete(accountKey(userId))
+}
+
 async function recompute(
   ctx: CommunityContext,
   userId: string,
   login: string,
   now: number,
   catalog?: Catalog | null,
+  via?: Member["via"],
 ) {
   const reports: Days[] = []
   const providers: ProviderDays[] = []
@@ -528,6 +695,7 @@ async function recompute(
     login,
     days: mergeReports(reports, now),
     providers: mergeProviders(providers, now),
+    ...(via ? { via } : {}),
     updatedAt: now,
   }
   await ctx.store.setJSON(memberKey(login), member)
@@ -619,7 +787,7 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
         providers: cleanProviders(input.providers, now, catalog),
         at: now,
       } satisfies Report)
-      await recompute(ctx, userId, account.login, now, catalog)
+      await recompute(ctx, userId, account.login, now, catalog, account.via)
       return json({ ok: true, heldBack: cleaned.heldBack })
     }
 
@@ -630,18 +798,56 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
   const { userId } = caller
   const account = await read<Account>(ctx.registry, accountKey(userId))
 
-  const joined = async (login: string) => {
+  const joined = async (
+    login: string,
+    via?: Member["via"],
+    github?: string | null,
+    minted?: boolean,
+  ) => {
     const member = await read<Member>(ctx.store, memberKey(login))
-    return json({ joined: true, login, totals: standing(member, now, await catalogOf(ctx)) })
+    return json({
+      joined: true,
+      login,
+      via: via ?? member?.via ?? "github",
+      ...(github ? { github } : {}),
+      ...((minted ?? account?.minted) ? { minted: true } : {}),
+      totals: standing(member, now, await catalogOf(ctx)),
+    })
   }
 
   if (op === "GET me") {
     if (!account) return json({ joined: false })
-    return joined(account.login)
+    // A GitHub sign-in that reaches this account is the proof its login is theirs, so it is kept the
+    // first time one does: the name can then be changed to it, or from it (`learnGithub`).
+    const github = account.github ?? (await learned(ctx, caller, account))
+    return joined(account.login, account.via, github)
   }
 
   if (op === "POST join") {
-    if (account) return joined(account.login)
+    if (account) return joined(account.login, account.via, await learned(ctx, caller, account))
+    // A Google sign-in names nobody publicly, so the name is asked for or minted here.
+    if (caller.provider === "google") {
+      const input = await body(req)
+      const asked = typeof input?.login === "string" ? input.login : ""
+      let login: string | null
+      if (asked.trim()) {
+        const claim = await claimName(ctx, asked)
+        if ("refusal" in claim) return error(...claim.refusal)
+        login = claim.login
+        // One name, one account, as a GitHub login is one GitHub account's.
+        if (!(await claimOwner(ctx, login, userId))) return error("That name is taken.", 409)
+      } else {
+        login = await mintFor(ctx, userId)
+      }
+      if (!login) return error("Couldn't find a free name. Try again.", 503)
+      await ctx.registry.setJSON(accountKey(userId), {
+        login,
+        joinedAt: now,
+        via: "google",
+        minted: true,
+      } satisfies Account)
+      return joined(login, "google", null, true)
+    }
     const id = AVATAR_ID.exec(caller.pictureUrl ?? "")?.[1]
     if (!id) return error("Couldn't read your GitHub account from your sign-in.", 422)
     let login: string | null
@@ -652,26 +858,63 @@ export async function handleCommunity(req: Request, ctx: CommunityContext) {
     }
     if (!login || !LOGIN.test(login)) return error("Couldn't read your GitHub username.", 502)
     // One GitHub account, one place on the board, however many Netlify sign-ins it has.
-    const owner = await read<{ userId: string }>(ctx.registry, ownerKey(login))
-    if (owner && owner.userId !== userId) {
+    if (!(await claimOwner(ctx, login, userId))) {
       return error("This GitHub account is already on the leaderboard from another sign-in.", 409)
     }
-    await ctx.registry.setJSON(ownerKey(login), { userId })
-    await ctx.registry.setJSON(accountKey(userId), { login, joinedAt: now } satisfies Account)
-    return joined(login)
+    await ctx.registry.setJSON(accountKey(userId), {
+      login,
+      joinedAt: now,
+      via: "github",
+      github: login,
+    } satisfies Account)
+    return joined(login, "github", login)
+  }
+
+  // A name Gots chose is the person's to change, and the login their own GitHub sign-in proved is
+  // theirs to show or put away. An account GitHub named at sign-in keeps the login it signed in with.
+  if (op === "POST name") {
+    if (!account) return error("This account hasn't joined the leaderboard", 403)
+    const github = account.github ?? (await learned(ctx, caller, account))
+    const named = account.minted === true || (account.via ?? "github") === "google"
+    if (!named) return error("This account is shown by its GitHub username.", 409)
+    const input = await body(req)
+    const asked = typeof input?.login === "string" ? input.login : ""
+    if (asked.trim().toLowerCase() === account.login) return joined(account.login, account.via, github)
+    // The login GitHub proved is allowed although GitHub holds it: it is where this account proved it.
+    const own = Boolean(github) && asked.trim().toLowerCase() === github
+    let next: string
+    if (own) {
+      if (await read(ctx.store, memberKey(github!)))
+        return error("That name is taken.", 409)
+      next = github!
+    } else {
+      const claim = await claimName(ctx, asked)
+      if ("refusal" in claim) return error(...claim.refusal)
+      next = claim.login
+    }
+    // The new name is taken before the old one goes, so a rename never leaves the account nameless.
+    if (!(await claimOwner(ctx, next, userId))) return error("That name is taken.", 409)
+    const via: Member["via"] = own ? "github" : "google"
+    // The public record moves with the name and keeps its counts; the old name's keys go with it.
+    const member = await read<Member>(ctx.store, memberKey(account.login))
+    if (member) {
+      await ctx.store.setJSON(memberKey(next), { ...member, login: next, via })
+      await ctx.store.delete(memberKey(account.login))
+    }
+    await ctx.store.delete("board")
+    await ctx.registry.delete(ownerKey(account.login))
+    await ctx.registry.setJSON(accountKey(userId), {
+      login: next,
+      joinedAt: account.joinedAt,
+      via,
+      minted: true,
+      ...(github ? { github } : {}),
+    } satisfies Account)
+    return joined(next, via, github, true)
   }
 
   if (op === "POST leave") {
-    if (account) {
-      await ctx.store.delete(memberKey(account.login))
-      await ctx.store.delete("board")
-      const prefix = `community/reports/${userId}/`
-      for (const { key } of (await ctx.registry.list({ prefix })).blobs) {
-        await ctx.registry.delete(key)
-      }
-      await ctx.registry.delete(ownerKey(account.login))
-      await ctx.registry.delete(accountKey(userId))
-    }
+    await leaveBoard(ctx, userId)
     return json({ joined: false })
   }
 

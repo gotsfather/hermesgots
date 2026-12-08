@@ -61,10 +61,13 @@ jobs:
       - name: Deploy to the storybook alias
         # The root netlify.toml still applies to a deploy, and its catch-all redirect to /index.html
         # is harmless here: Storybook has an index.html of its own and every file it serves is real.
+        # --no-build: without it the CLI runs netlify.toml's `pnpm build` over app/dist before
+        # uploading the folder built above — a build that writes a folder this deploy never sends.
         if: github.event_name != 'pull_request'
         run: |
           npx --yes netlify-cli@27.12.0 deploy \
             --dir=app/storybook-static \
+            --no-build \
             --alias storybook \
             --message "storybook ${{ github.sha }} $(git log -1 --format='%s')"
         env:

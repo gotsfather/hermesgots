@@ -1,8 +1,9 @@
 /**
  * The news a feature's row reports: the items its screen draws, each with the moment it last moved,
  * and the one rule that says whether any of them is past its read point. It is what the sidebar's
- * four feature rows ask — Chat, Code, Research and Meetings wear the same mark — so a feature's list
- * can grow a row without every caller learning the comparison again.
+ * four news rows ask — Chat, Code, Research and Meetings wear the same mark — while the Routines
+ * row's mark is a state rather than news, so a feature's list can grow a row without every caller
+ * learning the comparison again.
  *
  * Pure but for the read-point rule it hands to (`session-work.ts`): `newsOf` answers over the records
  * the device already holds and reads no store of its own.

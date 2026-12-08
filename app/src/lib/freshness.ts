@@ -40,6 +40,8 @@ export const PROMPT_RETRY_MS = 600
 /** A write the host hasn't answered by now is given up on as well: a screen waiting on it (the bot
  * editor's fallback rows grey out with a save) has to come back, answer or not. */
 export const WRITE_TIMEOUT_MS = 15_000
+/** A password manager's CLI is given up to 30 s to unlock on the host, so its request waits past that. */
+export const VAULT_UNLOCK_MS = 45_000
 
 /**
  * How long a host is given to time its own hearing (ADR 0075). It decodes a three-second recording
@@ -131,6 +133,13 @@ export const LIBRARY_MS = 60_000
  * moves only when a delivery lands, and the chip it draws is worth one read a minute. */
 export const ROUTINES_MS = 60_000
 
+/**
+ * The Routines row's dot: how often the sidebar's slow pass asks every enabled bot for its jobs.
+ * A dot is a signal and not a control, so it moves at a pace a reader can act on rather than at the
+ * list's — and the screen's own reads, whenever they land, stand in for a pass (ADR 0201).
+ */
+export const ROUTINE_DOT_MS = 10 * 60_000
+
 /** A bot's MCP servers, while a server is connecting or the Server access sheet is open: a state that
  * moves on its own is watched; one the screen can't change is read once on open and left. */
 export const MCP_WORK_MS = 3_000
@@ -150,6 +159,9 @@ export const MCP_TOOLS_MS = 90_000
 /** AFK's sheet while it's open: turning the project on wakes a sweep on the host, so the task it
  * claims (or the reason GitHub refused it) lands after the switch's own answer. */
 export const AFK_MS = 5_000
+
+/** A browser session appears the moment a turn asks for one, which is while this tab is being read. */
+export const BROWSER_SESSIONS_MS = 15_000
 
 /** The Code and Routines lists. */
 export const LIST_MS = 60_000

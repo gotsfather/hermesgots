@@ -1,23 +1,26 @@
 import { SearchField } from "@/components/search-field"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react"
 import { CheckIcon, CircleAlertIcon, LockIcon, PlusIcon, XIcon } from "lucide-react"
 
-import { Bot } from "@/components/bot"
+import { BotCards } from "@/components/bot-cards"
 import { CopyBlock } from "@/components/copy-block"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { ScrollFrame } from "@/components/scroll-frame"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
-import { botsByLabel, labelOf } from "@/lib/bot-name"
 import type { Profile } from "@/lib/db"
 import {
   createProject,
@@ -25,12 +28,18 @@ import {
   listGitHubRepos,
   type GitHubRepo,
   type GitHubStatus,
+  type HermesConfig,
 } from "@/lib/hermes"
-import { useBotLabels } from "@/lib/use-bot-labels"
 import { cn } from "@/lib/utils"
 
 const REPO_RE = /^[\w-]+\/[\w.-]+$/
 const CONNECT_GITHUB = "gh auth login"
+
+/** The words the sheet keeps across a bot: its name and its description. */
+interface Draft {
+  name: string
+  description: string
+}
 
 /** Creates a Hermes Project on a bot's server, with the chosen GitHub repos cloned into it. */
 export function NewProjectPopup({
@@ -56,8 +65,6 @@ export function NewProjectPopup({
         </PopupHeader>
         {profile && (
           <ProjectForm
-            // A fresh form per bot: its GitHub account and repos are its own.
-            key={profile.id}
             profile={profile}
             profiles={profiles}
             onPickBot={setProfileId}
@@ -72,6 +79,11 @@ export function NewProjectPopup({
   )
 }
 
+/**
+ * The sheet's draft, and the bot it is being written for. The draft is this component's state, so it
+ * outlives a bot switch; everything that is a read of the bot lives in `BotFields`, keyed by the
+ * bot's id, so pressing another card rebuilds it before the paint rather than after it.
+ */
 function ProjectForm({
   profile,
   profiles,
@@ -83,25 +95,79 @@ function ProjectForm({
   onPickBot: (profileId: string) => void
   onCreated: (name: string) => void
 }) {
+  const [draft, setDraft] = useState<Draft>({ name: "", description: "" })
+  // The bot's connection alone, so a sync rewriting the bots table with a new object for the same
+  // bot neither empties the picks nor reads its repositories again.
+  const server = useMemo(
+    () => ({ baseUrl: profile.baseUrl, apiKey: profile.apiKey }),
+    [profile.baseUrl, profile.apiKey],
+  )
+
+  return (
+    <BotFields
+      key={profile.id}
+      server={server}
+      botName={profile.name}
+      currentId={profile.id}
+      profiles={profiles}
+      onPickBot={onPickBot}
+      draft={draft}
+      onDraft={setDraft}
+      onCreated={onCreated}
+    />
+  )
+}
+
+/**
+ * The bot's half of New project: its cards, its GitHub account and repositories, the search over
+ * them, the picks and Create. Every piece of state here is a read of the bot, so one key on its id
+ * empties all of it — including the picks, which name that bot's repositories — while the draft
+ * beside it, which is the sheet's own, stays.
+ */
+function BotFields({
+  server,
+  botName,
+  currentId,
+  profiles,
+  onPickBot,
+  draft,
+  onDraft,
+  onCreated,
+}: {
+  /** The bot's connection, memoised by its URL and key: the same bot as a new object reads nothing. */
+  server: HermesConfig
+  botName: string
+  currentId: string
+  profiles: Profile[]
+  onPickBot: (profileId: string) => void
+  draft: Draft
+  onDraft: Dispatch<SetStateAction<Draft>>
+  onCreated: (name: string) => void
+}) {
   const [github, setGitHub] = useState<GitHubStatus>()
   const [repos, setRepos] = useState<GitHubRepo[]>()
-  const [name, setName] = useState("")
-  const [description, setDescription] = useState("")
   const [picked, setPicked] = useState<string[]>([])
   const [query, setQuery] = useState("")
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const labels = useBotLabels()
-  const listed = useMemo(() => botsByLabel(profiles, labels), [profiles, labels])
+  // The card pressed while picks would be spent on the switch: the question holds it until the
+  // reader says Change bot. A press that costs nothing never sets it.
+  const [changingTo, setChangingTo] = useState<Profile>()
+
+  const pick = (bot: Profile) => {
+    if (bot.id === currentId) return
+    if (picked.length > 0) setChangingTo(bot)
+    else onPickBot(bot.id)
+  }
 
   useEffect(() => {
     let cancelled = false
-    getGitHubStatus(profile)
+    getGitHubStatus(server)
       .then(async (status) => {
         if (cancelled) return
         setGitHub(status)
         if (!status.connected) return
-        const list = await listGitHubRepos(profile)
+        const list = await listGitHubRepos(server)
         if (!cancelled) setRepos(list)
       })
       .catch((reason) => {
@@ -111,7 +177,7 @@ function ProjectForm({
     return () => {
       cancelled = true
     }
-  }, [profile])
+  }, [server])
 
   const toggle = (repo: string) => {
     setError(null)
@@ -128,19 +194,19 @@ function ProjectForm({
     setQuery("")
   }
 
-  const valid = name.trim() !== ""
+  const valid = draft.name.trim() !== ""
 
   const submit = async () => {
     if (!valid || creating) return
     setCreating(true)
     setError(null)
     try {
-      await createProject(profile, {
-        name: name.trim(),
-        description: description.trim() || undefined,
+      await createProject(server, {
+        name: draft.name.trim(),
+        description: draft.description.trim() || undefined,
         repos: picked,
       })
-      onCreated(name.trim())
+      onCreated(draft.name.trim())
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn't create the project.")
       setCreating(false)
@@ -151,34 +217,23 @@ function ProjectForm({
   const shown = (repos ?? []).filter((r) => !needle || r.fullName.toLowerCase().includes(needle))
 
   return (
+    // From lg the sheet is a side drawer with a definite height, so the form is a column that fills
+    // it: the fields keep their size, the repositories take what is left, and Create sits at the
+    // drawer's foot. `min-h-0` lets a short drawer give the height back to the pop-up's own Scroll
+    // rather than pushing Create off the sheet. Below lg none of it applies — a bottom sheet is its
+    // content's height — so every class here is `lg:`.
     <form
-      className="px-6"
+      className="px-6 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col"
       onSubmit={(event) => {
         event.preventDefault()
         void submit()
       }}
     >
-      <fieldset className="flex min-w-0 flex-col gap-5" disabled={creating}>
+      <fieldset className="flex min-w-0 flex-col gap-5 lg:min-h-0 lg:flex-1" disabled={creating}>
         {profiles.length > 1 && (
           <Field>
-            <FieldLabel htmlFor="project-bot">Bot</FieldLabel>
-            <Select
-              value={profile.id}
-              items={listed.map((p) => ({ value: p.id, label: labelOf(labels, p) }))}
-              onValueChange={(value) => value && onPickBot(value)}
-            >
-              <SelectTrigger id="project-bot" className="h-11 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {listed.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    <Bot id={p.botId} className="size-5" />
-                    {labelOf(labels, p)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <FieldLabel>Bot</FieldLabel>
+            <BotCards profiles={profiles} value={currentId} onPick={pick} />
           </Field>
         )}
 
@@ -188,8 +243,8 @@ function ProjectForm({
             id="project-name"
             className="h-11"
             autoComplete="off"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
+            value={draft.name}
+            onChange={(event) => onDraft((current) => ({ ...current, name: event.target.value }))}
           />
         </Field>
 
@@ -199,12 +254,16 @@ function ProjectForm({
             id="project-description"
             placeholder="Optional"
             rows={2}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
+            value={draft.description}
+            onChange={(event) =>
+              onDraft((current) => ({ ...current, description: event.target.value }))
+            }
           />
         </Field>
 
-        <Field>
+        {/* The repositories are the one field that grows: from lg it takes whatever the fields above
+            it and Create leave, and hands it to the list. */}
+        <Field className="lg:min-h-0 lg:flex-1">
           <FieldLabel htmlFor="project-repo">
             Repositories
             {picked.length > 0 && (
@@ -236,14 +295,14 @@ function ProjectForm({
               <Spinner className="size-4" /> Checking GitHub…
             </p>
           ) : github.connected ? (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2 lg:min-h-0 lg:flex-1">
               <SearchField
                 id="project-repo"
                 label={github.login ? `Search ${github.login}'s repositories` : "Search"}
                 value={query}
                 onChange={setQuery}
               />
-              <ul className="flex max-h-64 flex-col overflow-y-auto rounded-2xl border p-1">
+              <ScrollFrame className="max-h-64 lg:max-h-full lg:min-h-64">
                 {!repos ? (
                   <li className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground">
                     <Spinner className="size-4" /> Loading repositories…
@@ -288,7 +347,7 @@ function ProjectForm({
                     )
                   })
                 )}
-              </ul>
+              </ScrollFrame>
             </div>
           ) : (
             <div className="flex flex-col gap-3">
@@ -322,8 +381,8 @@ function ProjectForm({
               </div>
               <div className="flex flex-col gap-2 rounded-2xl bg-muted/60 p-3 text-sm">
                 <p>
-                  {github.error ?? `No GitHub account on ${profile.name}'s server.`} Sign in there
-                  to pick from your repositories and clone private ones:
+                  {github.error ?? `No GitHub account on ${botName}'s server.`} Sign in there to
+                  pick from your repositories and clone private ones:
                 </p>
                 <CopyBlock label="Copy sign-in command" text={CONNECT_GITHUB} />
               </div>
@@ -348,6 +407,35 @@ function ProjectForm({
           )}
         </Button>
       </fieldset>
+
+      {/* The press that spends the picks asks first. It is a confirmation, not a deletion, so the
+          button that goes ahead is the plain one; Cancel leaves the bot and every pick as they are,
+          and a press that has nothing to lose never reaches here. */}
+      <AlertDialog
+        open={Boolean(changingTo)}
+        onOpenChange={(open) => !open && setChangingTo(undefined)}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Change bot?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your picked repositories will be cleared.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const next = changingTo
+                setChangingTo(undefined)
+                if (next) onPickBot(next.id)
+              }}
+            >
+              Change bot
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   )
 }

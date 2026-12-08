@@ -14,18 +14,15 @@ import {
   FolderKanbanIcon,
   FrameIcon,
   MessagesSquareIcon,
+  RotateCcwClockIcon,
   TelescopeIcon,
 } from "lucide-react"
 
 import { CanvasMark } from "@/components/canvas-mark"
-import { UnreadDot, NEW_ACTIVITY } from "@/components/unread-dot"
+import { UnreadDot, UnreadNews, NEW_ACTIVITY, wearsDot, type SidebarNews } from "@/components/unread-dot"
 import { LabLabel } from "@/components/lab-badge"
-import type {
-  SidebarFeatureId,
-  SidebarLab,
-  SidebarLayoutRow,
-  SidebarPin,
-} from "@/lib/sidebar-layout"
+import { MODE_REVEAL } from "@/lib/motion"
+import type { SidebarFeatureId, SidebarLayoutRow, SidebarPin } from "@/lib/sidebar-layout"
 import { cn } from "@/lib/utils"
 
 /**
@@ -36,6 +33,7 @@ const FEATURE_ICONS: Record<SidebarFeatureId, typeof FolderKanbanIcon> = {
   projects: FolderKanbanIcon,
   chat: MessagesSquareIcon,
   code: CodeXmlIcon,
+  routines: RotateCcwClockIcon,
   canvas: FrameIcon,
   research: TelescopeIcon,
   meetings: AudioLinesIcon,
@@ -71,7 +69,8 @@ export function RowGutter({
       data-open={open ? "" : undefined}
       className={cn(
         "flex shrink-0 items-center justify-center self-stretch overflow-hidden",
-        "transition-[width,margin] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none",
+        "transition-[width,margin]",
+        MODE_REVEAL,
         // At zero the column is a hairline of nothing, and the gap beside it is paid back so the mark
         // does not stand 8px in on a row that is not being arranged.
         open ? "w-3" : "-mr-2 w-0",
@@ -109,37 +108,27 @@ function SidebarRowMark({
 }
 
 /**
- * A feature row's name: its label, with the pill a lab feature's name wears at rest — except in the
- * mode, whose row carries a narrow grip and the eye beside it: on a docked sidebar's 303px the pill
- * leaves the name no width at all, and a name is what a reader arranging the list reads. The word
- * stays in the row for a reader who hears the list, and the resting row still draws the pill.
+ * A feature row's name: its label, with the pill a lab feature's name wears. The pill stays in the
+ * mode too, beside the grip and the eye: the reader is arranging the same features the resting list
+ * draws, and the mark is part of the feature's name.
  */
-function SidebarRowName({
-  label,
-  lab,
-  mode,
-}: {
-  label: string
-  lab: SidebarLab | null
-  mode: boolean
-}) {
-  if (lab && !mode) return <LabLabel fill>{label}</LabLabel>
-  return (
-    <span className="min-w-0 flex-1 truncate">
-      {label}
-      {lab && mode && <span className="sr-only">Labs</span>}
-    </span>
-  )
+function SidebarRowName({ label, lab }: { label: string; lab: boolean }) {
+  if (lab) return <LabLabel fill>{label}</LabLabel>
+  return <span className="min-w-0 flex-1 truncate">{label}</span>
 }
 
-function SidebarRowEnd({ unread, placement }: { unread: boolean; placement: RowPlacement }) {
+function SidebarRowEnd({
+  unread,
+  placement,
+  words = NEW_ACTIVITY,
+}: {
+  unread: boolean
+  placement: RowPlacement
+  /** What the mark says in words: the generic news, or a state the row names itself. */
+  words?: string
+}) {
   if (!unread || placement === "rail") return null
-  return (
-    <>
-      <span className="sr-only">{NEW_ACTIVITY}</span>
-      <UnreadDot className="ml-auto" />
-    </>
-  )
+  return <UnreadNews words={words} className="ml-auto" />
 }
 
 /**
@@ -154,35 +143,33 @@ function SidebarRowEnd({ unread, placement }: { unread: boolean; placement: RowP
 export function SidebarRowBody<Pin extends SidebarPin>({
   row,
   collapsed = false,
-  mode = false,
-  unread = false,
+  news,
 }: {
   row: SidebarLayoutRow<Pin>
   /** The icon rail draws no name: the row's own `aria-label` says it to a reader who hears the list. */
   collapsed?: boolean
-  /** The edit mode's row, which holds one more control than the resting row and less room for a pill. */
-  mode?: boolean
   /**
-   * News this row has to report, worn as the same dot an unread chat's row does. Only the row a
+   * What this row has to report, worn as the same dot an unread chat's row does. Only the row a
    * caller has news for passes it, so a feature that has none draws nothing new.
    */
-  unread?: boolean
+  news?: SidebarNews
 }) {
   if (row.kind === "pin")
-    // A pin's `lab` is the switch its row is drawn under, never a badge: the pill marks the features
-    // a switch can take away, and a canvas's row is the canvas's own.
+    // A pin is a canvas, and a canvas's row is its own: it draws the canvas's mark and title, and
+    // no pill.
     return (
       <>
         <CanvasMark mark={row.pin.mark} />
-        {!collapsed && <span className="min-w-0 truncate">{row.label}</span>}
+        {!collapsed && <span className="min-w-0 flex-1 truncate">{row.label}</span>}
       </>
     )
   const placement: RowPlacement = collapsed ? "rail" : "end"
+  const unread = wearsDot(news)
   return (
     <>
       <SidebarRowMark id={row.id} placement={placement} unread={unread} />
-      {!collapsed && <SidebarRowName label={row.label} lab={row.lab} mode={mode} />}
-      <SidebarRowEnd unread={unread} placement={placement} />
+      {!collapsed && <SidebarRowName label={row.label} lab={row.lab} />}
+      <SidebarRowEnd unread={unread} placement={placement} words={news?.words} />
     </>
   )
 }

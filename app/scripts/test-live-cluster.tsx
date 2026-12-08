@@ -1,9 +1,9 @@
 /**
- * A working reply's live cluster: the three rows it ends on stand thought, tools, status in that
- * order, one loader turns in the reply, and the colours say what a reader can press (ADR 0070).
- * The order is the placing rule's (`placeThinking`) and the foot is `statusLineOf`'s, both asked by
- * the one row component every screen draws a reply with, so this file reads what a reader sees
- * rather than which screen drew it.
+ * A working reply's live cluster: its work row — the calls and the thinking among them — then the
+ * status line, one loader turns in the reply, and the colours say what a reader can press (ADR 0070,
+ * ADR 0202). The rows are `message-item.tsx`'s and the foot is `statusLineOf`'s, both asked by the one
+ * row component every screen draws a reply with, so this file reads what a reader sees rather than
+ * which screen drew it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -78,15 +78,13 @@ const reply = () => {
 const rowsOf = () => {
   const box = reply()
   return [
-    ...box.querySelectorAll(
-      "[data-slot=thinking-line], [data-slot=tool-group], [data-slot=status-line]",
-    ),
+    ...box.querySelectorAll("[data-slot=tool-group], [data-slot=status-line]"),
   ].map((row) => row.getAttribute("data-slot"))
 }
 
 const loaders = () => reply().querySelectorAll("[data-slot=spinner]").length
 
-const thinkingRow = () => reply().querySelector("[data-slot=thinking-line]")?.firstElementChild
+const workRow = () => reply().querySelector("[data-slot=tool-group]")
 const statusLine = () => reply().querySelector("[data-slot=status-line]")
 async function draw(messages: Message[], body: () => Promise<void>) {
   await seedChat({ id: "chat-1", messages, profile: bot })
@@ -112,13 +110,13 @@ test("a reply that thought and then called ends on nothing but thought, tools, s
       await stream(id)
       assert.deepEqual(
         rowsOf(),
-        ["thinking-line", "tool-group", "status-line"],
-        "the working-out reads over the call it led into, and the line stands under both",
+        ["tool-group", "status-line"],
+        "the reply draws one row of work, and its line stands under it",
       )
       assert.equal(
-        thinkingRow()?.getAttribute("aria-haspopup"),
+        workRow()?.getAttribute("aria-haspopup"),
         "dialog",
-        "the first slot is the thought row, which opens its working-out",
+        "the row opens the list the thinking reads in",
       )
     },
   )
@@ -143,8 +141,8 @@ test("a reply that thinks, calls, writes, thinks and calls again keeps the order
       await stream(id)
       assert.deepEqual(
         rowsOf(),
-        ["thinking-line", "tool-group", "thinking-line", "tool-group", "status-line"],
-        "each cluster keeps thought-then-tools, and one line stands under the reply's last words",
+        ["tool-group", "tool-group", "status-line"],
+        "the thought between the calls splits their row, and one line stands under the reply's last words",
       )
       assert.equal(
         reply().querySelectorAll("[data-slot=status-line]").length,
@@ -195,14 +193,14 @@ test("a reply thinking with subagents at work turns one loader, in the row's own
       subagentsInline
     />,
     async () => {
-      row = thinkingRow()
+      row = workRow()
       line = statusLine()
       turning = loaders()
       words = line?.querySelectorAll("[data-slot=status-words]").length ?? 0
       counted = Boolean(line?.querySelector("button"))
     },
   )
-  assert.ok(row, "the thought row is the one saying the turn is thinking")
+  assert.ok(row, "the row of thinking is the one saying the turn is thinking")
   assert.equal(words, 0, "so the line says no words of its own")
   assert.ok(counted, "holding only the count of subagents at work")
   assert.equal(turning, 0, "no sign turns in the reply at all: the rows pulse their own words")

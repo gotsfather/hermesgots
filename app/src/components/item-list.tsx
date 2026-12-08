@@ -1,18 +1,142 @@
 import type { ReactNode } from "react"
-import { ChevronUpIcon, PinIcon } from "lucide-react"
+import { BellOffIcon, ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
-import { NEW_ACTIVITY } from "@/components/unread-dot"
+import { UnreadNews } from "@/components/unread-dot"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import type { ListGroup } from "@/lib/item-groups"
 import type { RowTone } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 
 /**
- * A titled group of rows with its count; a `folded` group starts closed. `sticky` pins the heading
- * under the screen's own header while the group scrolls (Code's four): the header publishes its
- * height as `--list-header-h` on the list's scroll container, and the heading stops beneath it.
+ * The fold a section heading wears: the `<h2>` and the one trigger inside it — the press that opens
+ * and closes the section, its spoken name, and the chevron that says which way it is — so a heading
+ * over a list's rows (`GroupHeading`), a project's pull request groups and a library's folders all
+ * fold the same way. `children` is what the heading says, which each caller words for its own
+ * section: the fold scaffolding is the shared part, not the words.
+ *
+ * `sticky` pins the heading under the screen's own header while its section scrolls: the header
+ * publishes its height as `--list-header-h` on the list's scroll container, and the heading stops
+ * beneath it. `chevron` and the two class props are for a section whose heading is arranged as
+ * something else than small muted text — a library folder is a row with a mark and two lines.
+ */
+export function SectionHeading({
+  children,
+  fold,
+  sticky,
+  name,
+  headingClassName,
+  triggerClassName,
+  chevron: Chevron = ChevronUpIcon,
+  chevronClassName = "size-4 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none",
+}: {
+  children: ReactNode
+  /** Drawn as the trigger of the collapsible section around it, with the chevron a fold wears. */
+  fold?: boolean
+  sticky?: boolean
+  /** What the fold's trigger is called where a screen reader speaks it. */
+  name?: string
+  /** The `<h2>`'s own arrangement. */
+  headingClassName?: string
+  /** The trigger's own arrangement: the press, its spacing, and how its mark and words sit. */
+  triggerClassName?: string
+  chevron?: typeof ChevronUpIcon
+  chevronClassName?: string
+}) {
+  const stickyClass = sticky ? "sticky z-[5] bg-background top-[var(--list-header-h)]" : ""
+  if (!fold) return <h2 className={cn(headingClassName, stickyClass)}>{children}</h2>
+  return (
+    <h2 className={cn(headingClassName, stickyClass)}>
+      <CollapsibleTrigger aria-label={name} className={triggerClassName}>
+        {children}
+        <Chevron className={chevronClassName} />
+      </CollapsibleTrigger>
+    </h2>
+  )
+}
+
+/**
+ * A group's heading: its name, the count beside it, and the word for what the group's whole set is —
+ * drawn by `ItemGroup` over a list of rows, and by a screen whose group is not a list of rows at all
+ * (the one Routines screen's per-bot sections), so both wear the same heading.
+ *
+ * `count` is the count as its caller draws it — a number, or the words a caller writes ("2
+ * routines"): `null` draws no pill at all — a heading over a set nobody has answered for makes no
+ * claim about how many it holds.
+ *
+ * `fold` draws the heading as the trigger of the collapsible group around it, with the chevron a fold
+ * wears. `sticky` pins the heading under the screen's own header while the group scrolls (Code's
+ * four): the header publishes its height as `--list-header-h` on the list's scroll container, and the
+ * heading stops beneath it.
+ */
+export function GroupHeading({
+  label,
+  count = null,
+  fold,
+  sticky,
+  groupKey,
+  name,
+}: {
+  label: string
+  /** The count as its caller words it; `null` for no pill. */
+  count?: ReactNode
+  /** Drawn as the trigger of the collapsible group around it. */
+  fold?: boolean
+  sticky?: boolean
+  /** The group's kind, whose `waiting` count is drawn in the warning tone. */
+  groupKey?: ListGroup["key"]
+  /**
+   * What the fold's trigger is called where a screen reader speaks it. The visible heading is
+   * several spans with no space between them, so a caller with more than a label and a count names
+   * the trigger itself, with separators; left out, the trigger is spoken as its visible words.
+   */
+  name?: string
+}) {
+  const heading = (
+    <>
+      {label}
+      {count !== null && (
+        <span
+          className={cn(
+            "rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums",
+            groupKey === "waiting" ? TONES.warning : TONES.muted,
+          )}
+        >
+          {count}
+        </span>
+      )}
+    </>
+  )
+  if (!fold)
+    return (
+      <SectionHeading
+        sticky={sticky}
+        headingClassName="flex min-h-8 items-center gap-2 px-1 text-sm font-medium text-muted-foreground"
+      >
+        {heading}
+      </SectionHeading>
+    )
+  return (
+    <SectionHeading
+      fold
+      sticky={sticky}
+      name={name}
+      headingClassName="flex"
+      triggerClassName="group -mx-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      // The fold's chevron stands at the row's end, where a reader looks for it, rather than trailing
+      // the heading's last word: the whole row is the press, so the row's edge is where its control
+      // belongs, the way a list's own rows carry theirs.
+      chevronClassName="ml-auto size-4 shrink-0 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none"
+    >
+      {heading}
+    </SectionHeading>
+  )
+}
+
+/**
+ * A titled group of rows with its count; a `folded` group starts closed. The heading is `GroupHeading`
+ * and the rows are its `<ul>`, so a screen whose group is not rows can draw the heading alone.
  *
  * `listSlot` names the `<ul>` for a screen whose rows are read without the heading — a list that
  * draws its heading only where it divides something (the Side Chat List), so a reader of the DOM
@@ -23,6 +147,7 @@ export function ItemGroup({
   sticky,
   listClassName,
   listSlot,
+  footer,
   children,
 }: {
   group: ListGroup
@@ -31,39 +156,41 @@ export function ItemGroup({
   listClassName?: string
   /** The `data-slot` the `<ul>` wears, where a screen's rows are read apart from its heading. */
   listSlot?: string
+  /**
+   * What the group draws after its rows — a list's next-page control. It stands inside the fold, so
+   * a section put away puts its control away with it, and never inside the `<ul>`, so a reader of
+   * the rows counts rows.
+   */
+  footer?: ReactNode
   children: ReactNode
 }) {
   const heading = (
-    <>
-      {group.label}
-      <span
-        className={cn(
-          "rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums",
-          group.key === "waiting" ? TONES.warning : TONES.muted,
-        )}
-      >
-        {group.items.length}
-      </span>
-    </>
+    <GroupHeading
+      label={group.label}
+      groupKey={group.key}
+      count={group.items.length}
+      sticky={sticky}
+      fold={group.folded}
+    />
   )
-  const stickyClass = sticky ? "sticky z-[5] bg-background top-[var(--list-header-h)]" : ""
   const list = (
     <ul data-slot={listSlot} className={cn("flex flex-col", listClassName)}>
       {children}
     </ul>
   )
+  const body = footer ? (
+    <>
+      {list}
+      {footer}
+    </>
+  ) : (
+    list
+  )
   if (!group.folded)
     return (
       <section className="flex flex-col gap-1" aria-label={group.label}>
-        <h2
-          className={cn(
-            "flex min-h-8 items-center gap-2 px-1 text-sm font-medium text-muted-foreground",
-            stickyClass,
-          )}
-        >
-          {heading}
-        </h2>
-        {list}
+        {heading}
+        {body}
       </section>
     )
   return (
@@ -71,29 +198,15 @@ export function ItemGroup({
       defaultOpen={false}
       render={<section className="flex flex-col gap-1" aria-label={group.label} />}
     >
-      <h2 className={cn("flex", stickyClass)}>
-        <CollapsibleTrigger
-          className={cn(
-            "group -mx-1 flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-          )}
-        >
-          {heading}
-          <ChevronUpIcon className="size-4 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none" />
-        </CollapsibleTrigger>
-      </h2>
-      <CollapsibleContent>{list}</CollapsibleContent>
+      {heading}
+      <CollapsibleContent>{body}</CollapsibleContent>
     </Collapsible>
   )
 }
 
-export function pinnedLine(pinned: boolean, text: string | undefined) {
-  if (!pinned && !text) return undefined
-  return (
-    <>
-      {pinned && <PinIcon className="size-3.5 shrink-0" aria-label="Pinned" />}
-      {text && <span className="truncate">{text}</span>}
-    </>
-  )
+/** A row's status line, trimmed: the words a row says about itself, in the one place they are cut. */
+export function rowLine(text: string | undefined) {
+  return text ? <span className="truncate">{text}</span> : undefined
 }
 
 /** The icon's three tones, whichever list picks them. */
@@ -101,6 +214,67 @@ const TONES: Record<RowTone, string> = {
   warning: "bg-warning/15 text-warning",
   success: "bg-primary/10 text-primary",
   muted: "bg-muted text-muted-foreground",
+  merged: "bg-merged/15 text-merged",
+  destructive: "bg-destructive/15 text-destructive",
+}
+
+/**
+ * A row's leading mark: the 40px disc that says what the row is, and the bot whose row it is on that
+ * disc's corner.
+ *
+ * `className` is the row's business rather than the mark's: a screen row aligns its body from the
+ * top and nudges the disc onto the title's line, while a row that centres its body passes nothing.
+ */
+export type RowMarkProps = {
+  icon: ReactNode
+  /** A mark of its own in the icon's place, for a row that is more than one thing (a room's members). */
+  avatar?: ReactNode
+  /**
+   * The icon's colour, when the list picks it per row (Code: warning for what waits, success for
+   * done or healthy, muted for at rest).
+   */
+  tone?: RowTone
+  /**
+   * The bot whose face stands on the corner, whatever the disc is showing: the corner is what says
+   * whose a row is, so a list that draws rows of many bots hands it one, and a row with none — a
+   * room, whose mark is already its members — has no corner face.
+   */
+  botId?: string
+  /**
+   * The name the corner's face announces, where the row knows the bot it stands for: the bot's own
+   * name rather than its character's.
+   */
+  botName?: string
+  className?: string
+}
+
+export function RowMark({ icon, avatar, tone, botId, botName, className }: RowMarkProps) {
+  return (
+    /*
+      The mark's column is the icon disc's own height, and whatever stands in it is centred on that
+      column's axis. A row with a disc fills it; a row whose mark is the members' pictures — a room's
+      cluster — fills the same square, so every row's words start on one line (ADR 0216).
+    */
+    <span data-slot="row-mark" className={cn("flex h-10 shrink-0 items-center", className)}>
+      <span className="relative">
+        {avatar ?? (
+          <span
+            className={cn(
+              "flex size-10 items-center justify-center rounded-full [&_svg]:size-5",
+              tone ? TONES[tone] : TONES.success,
+            )}
+          >
+            {icon}
+          </span>
+        )}
+        {botId && (
+          <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-full bg-background ring-2 ring-background">
+            <Bot id={botId} label={botName} className="size-[85%]" />
+          </span>
+        )}
+      </span>
+    </span>
+  )
 }
 
 /**
@@ -114,9 +288,12 @@ export function ItemRow({
   avatar,
   tone,
   unread,
+  pinned,
+  muted,
   botId,
   botName,
   title,
+  label,
   badge,
   when,
   line,
@@ -126,29 +303,19 @@ export function ItemRow({
   disabled,
   onOpen,
   link,
-}: {
-  icon: ReactNode
-  /** A mark of its own in the icon's place, for a row that is more than one thing (a room's members). */
-  avatar?: ReactNode
-  /**
-   * The icon's colour, when the list picks it per row (Code: warning for what waits, success for
-   * done or healthy, muted for at rest).
-   */
-  tone?: RowTone
-  /** New activity since this device last rendered the thread: the blue dot on the icon's corner. */
+}: Omit<RowMarkProps, "className"> & {
+  /** New activity since this device last rendered the item: the app's dot at the row's end. */
   unread?: boolean
   /**
-   * The bot whose face stands on the corner, whatever the disc is showing: the corner is what says
-   * whose a row is, so a list that draws rows of many bots hands it one, and a row with none — a
-   * room, whose mark is already its members — has no corner face.
+   * The item is pinned: the pin stands at the row's end, under its time. The dot outranks it, since a
+   * row says the loudest thing it has there, and the pin waits until the news is read.
    */
-  botId?: string
-  /**
-   * The name the corner's face announces, where the row knows the bot it stands for: the bot's own
-   * name rather than its character's.
-   */
-  botName?: string
+  pinned?: boolean
+  /** The item's pushes are muted: the bell stands with the pin at the row's end, before it. */
+  muted?: boolean
   title: string
+  /** The button's own name where the words inside it do not say what pressing it does. */
+  label?: string
   /** A mark beside the title, for what the row is rather than what it's doing. */
   badge?: ReactNode
   when?: string
@@ -177,50 +344,18 @@ export function ItemRow({
   )
   const body = (
     <>
-      {/*
-        The mark's column is the icon disc's own height, and whatever stands in it is centred on that
-        column's axis. A row with a disc fills it; a row whose mark is smaller than a disc — a room's
-        cluster of faces — stands on the same centre line as every other row's icon rather than on the
-        column's top edge, which is where a mark of its own height would otherwise sit.
-      */}
-      <span data-slot="row-mark" className="mt-0.5 flex h-10 shrink-0 items-center">
-        <span className="relative">
-          {avatar ?? (
-            <span
-              className={cn(
-                "flex size-10 items-center justify-center rounded-full [&_svg]:size-5",
-                tone ? TONES[tone] : TONES.success,
-              )}
-            >
-              {icon}
-            </span>
-          )}
-          {botId && (
-            <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center overflow-hidden rounded-full bg-background ring-2 ring-background">
-              <Bot id={botId} label={botName} className="size-[85%]" />
-            </span>
-          )}
-          {unread && (
-            <>
-              <span className="sr-only">{NEW_ACTIVITY}</span>
-              <span
-                data-unread
-                aria-hidden
-                className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-background"
-              />
-            </>
-          )}
-        </span>
-      </span>
+      <RowMark
+        className="mt-0.5"
+        icon={icon}
+        avatar={avatar}
+        tone={tone}
+        botId={botId}
+        botName={botName}
+      />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
           {badge}
-          {when && (
-            <span data-slot="row-when" className="shrink-0 text-xs text-muted-foreground">
-              {when}
-            </span>
-          )}
         </span>
         {line && (
           <span
@@ -235,6 +370,47 @@ export function ItemRow({
         )}
         {children}
       </span>
+      {/* The row's end, in two parts: how long since it was last busy, and under it the one mark the
+          row has to stand there — the dot that says something landed since this device read it, or
+          the pin, which gives way to it. Each part takes the height of the line it stands beside, so
+          the mark is centred on the row's subtext however the two are worded. */}
+      {(when || unread || muted || pinned) && (
+        <span data-slot="row-end" className="grid shrink-0 justify-items-end">
+          {when && (
+            <span
+              data-slot="row-when"
+              className={cn(
+                "h-6 text-xs leading-6",
+                unread ? "text-info" : "text-muted-foreground",
+              )}
+            >
+              {when}
+            </span>
+          )}
+          {(unread || muted || pinned) && (
+            <span
+              data-slot="row-marks"
+              className="flex h-5 items-center justify-end gap-1.5 text-muted-foreground"
+            >
+              {unread && (
+                <span data-slot="row-unread" className="flex items-center">
+                  <UnreadNews />
+                </span>
+              )}
+              {muted && (
+                <span data-slot="row-muted" className="flex items-center">
+                  <BellOffIcon className="size-3.5" aria-label="Muted" />
+                </span>
+              )}
+              {pinned && !unread && (
+                <span data-slot="row-pinned" className="flex items-center">
+                  <PinIcon className="size-3.5" aria-label="Pinned" />
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+      )}
     </>
   )
   if (link)
@@ -254,6 +430,7 @@ export function ItemRow({
       type="button"
       onClick={onOpen}
       disabled={disabled}
+      aria-label={label}
       aria-current={selected || undefined}
       className={className}
     >

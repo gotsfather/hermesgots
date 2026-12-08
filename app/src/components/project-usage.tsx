@@ -2,14 +2,9 @@ import { useEffect, useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { ChevronDownIcon } from "lucide-react"
 
+import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { SortMenu } from "@/components/sort-menu"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
 import { db } from "@/lib/db"
 import { formatTokens } from "@/lib/format"
@@ -20,9 +15,20 @@ import {
   type ProjectUsage,
 } from "@/lib/hermes"
 import { estimateCost, type ModelUsage } from "@/lib/pricing"
+import { defaultSort, withDir, type Sort, type SortKey } from "@/lib/sort"
 import { cn } from "@/lib/utils"
 
 const SHOWN = 5
+// The sheet lists a project's recent work only, so a project with a year of sessions does not draw
+// a row and a bar for every one of them. The window is cut before the chosen sort: sorting by
+// Tokens must not pull back a session the window left out.
+const RECENT = 50
+
+/**
+ * The one heading both sections wear. They are the same rank of thing — a caption over a list of
+ * numbers — so a class written twice is a class that drifts the first time one of them is touched.
+ */
+const HEADING = "text-base text-muted-foreground"
 
 const KINDS = [
   { key: "inputTokens", label: "Input", dot: "bg-usage-input" },
@@ -31,8 +37,20 @@ const KINDS = [
   { key: "cacheReadTokens", label: "Cache read", dot: "bg-usage-cache-read" },
 ] as const
 
-const SORTS = { share: "Share", cost: "Cost", recent: "Recent" } as const
-type Sort = keyof typeof SORTS
+/** How the sheet's sessions rank themselves; each key reads largest first. */
+type UsageSort = "tokens" | "cost" | "recent"
+
+/**
+ * The keys the sessions rank by, each with the way it reads best (ADR 0091): most tokens first,
+ * dearest first, newest first. The order is the sheet's own and is not stored — ADR 0091 keeps a
+ * sheet's order out of the device's sorts, the model picker's precedent — so every open starts on
+ * Tokens descending, which is what the list read before it had a control.
+ */
+const USAGE_SORTS: readonly SortKey<UsageSort>[] = [
+  { key: "tokens", label: "Tokens", dir: "desc" },
+  { key: "cost", label: "Cost", dir: "desc" },
+  { key: "recent", label: "Recent", dir: "desc" },
+]
 
 const total = (usage: Omit<ModelUsage, "model">) =>
   usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
@@ -40,8 +58,47 @@ const total = (usage: Omit<ModelUsage, "model">) =>
 const usd = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" })
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 })
 
+/**
+ * A session's share of the project's tokens. A share above zero that rounds to nothing reads `<1%`
+ * rather than `0%`: a row with a token in it is not a row with none.
+ */
+function shareWords(tokens: number, of: number) {
+  if (!tokens || !of) return percent.format(0)
+  const share = tokens / of
+  return share < 0.005 ? "<1%" : percent.format(share)
+}
+
 function formatCost({ usd: value, partial }: { usd: number; partial: boolean }) {
   return `${usd.format(value)}${partial ? "+" : ""}`
+}
+
+/**
+ * A project's usage as the "…" menu opens it: a read, not a place, so it is a sheet rather than a
+ * tab. The pop-up mounts its body only while it is open, so a closed sheet holds no reading of
+ * another project's numbers and every open asks afresh. Gating the view on `open` here as well would
+ * take it off the sheet the moment the flag flips, and the sheet would slide away empty.
+ */
+export function ProjectUsagePopup({
+  open,
+  onOpenChange,
+  config,
+  project,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  config: HermesConfig
+  project: HermesProject
+}) {
+  return (
+    <Popup open={open} onOpenChange={onOpenChange}>
+      <PopupContent className="pb-0">
+        <PopupHeader>
+          <PopupTitle>Usage</PopupTitle>
+        </PopupHeader>
+        <ProjectUsageView config={config} project={project} />
+      </PopupContent>
+    </Popup>
+  )
 }
 
 /** A project's usage: totals, the split by kind of token and each session's share. */
@@ -91,8 +148,7 @@ function UsageDetails({ usage, projectId }: { usage: ProjectUsage; projectId: st
   return (
     <div className="flex flex-col gap-8 px-5 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-7">
       <section className="flex flex-col">
-        <h3 className="text-base text-muted-foreground">This project</h3>
-        <dl className="mb-6 grid grid-cols-2 gap-x-6 sm:gap-x-8">
+        <dl className="grid grid-cols-2 gap-x-6 sm:gap-x-8">
           {stats.map(([label, value]) => (
             <div key={label} className="flex items-baseline gap-2 border-b border-border py-3.5">
               <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -100,9 +156,12 @@ function UsageDetails({ usage, projectId }: { usage: ProjectUsage; projectId: st
             </div>
           ))}
         </dl>
+      </section>
+      <section className="flex flex-col">
+        <h3 className={HEADING}>Breakdown</h3>
         {tokens > 0 && (
           <div
-            className="flex h-1.5 overflow-hidden rounded-full"
+            className="my-3 flex h-1.5 overflow-hidden rounded-full"
             role="img"
             aria-label={KINDS.map(
               ({ key, label }) => `${label} ${percent.format(usage[key] / tokens)}`,
@@ -117,12 +176,9 @@ function UsageDetails({ usage, projectId }: { usage: ProjectUsage; projectId: st
             ))}
           </div>
         )}
-      </section>
-      <section className="flex flex-col">
-        <h3 className="border-b border-border pb-3 text-base text-muted-foreground">Breakdown</h3>
         <dl>
           {KINDS.map(({ key, label, dot }) => (
-            <div key={key} className="flex min-h-12 items-center gap-3 border-b border-border">
+            <div key={key} className="flex min-h-12 items-center gap-3">
               <span className={cn("size-2.5 shrink-0 rounded-full", dot)} aria-hidden />
               <dt className="flex-1">{label}</dt>
               <dd className="tabular-nums">{formatTokens(usage[key])}</dd>
@@ -130,23 +186,16 @@ function UsageDetails({ usage, projectId }: { usage: ProjectUsage; projectId: st
           ))}
         </dl>
       </section>
-      {usage.threads.length > 0 && (
-        <SessionList usage={usage} tokens={tokens} projectId={projectId} />
-      )}
+      {usage.threads.length > 0 && <SessionList usage={usage} projectId={projectId} />}
     </div>
   )
 }
 
-function SessionList({
-  usage,
-  tokens,
-  projectId,
-}: {
-  usage: ProjectUsage
-  tokens: number
-  projectId: string
-}) {
-  const [sort, setSort] = useState<Sort>("share")
+function SessionList({ usage, projectId }: { usage: ProjectUsage; projectId: string }) {
+  // The project's total, which is what a row's Share is a share of: read off the same usage the
+  // rows come from, so a caller cannot hand the table a total its own rows don't sum to.
+  const tokens = total(usage)
+  const [sort, setSort] = useState<Sort<UsageSort>>(() => defaultSort(USAGE_SORTS))
   const [expanded, setExpanded] = useState(false)
   // A session's name here is the one the user sees in the app, renames included.
   const names = useLiveQuery(
@@ -170,47 +219,33 @@ function SessionList({
         lastActive: thread.lastActive ?? 0,
       }
     })
-    const by = {
-      share: (a: (typeof listed)[0], b: (typeof listed)[0]) => b.tokens - a.tokens,
-      cost: (a: (typeof listed)[0], b: (typeof listed)[0]) => b.cost.usd - a.cost.usd,
-      recent: (a: (typeof listed)[0], b: (typeof listed)[0]) => b.lastActive - a.lastActive,
-    }[sort]
-    return listed.sort(by)
+    // The two sessions a fact cannot order are ordered by their id — the one tie-break both
+    // sorts take, so the window cut below and the list drawn after it agree on which of a pair
+    // comes first.
+    type Ranked = (typeof listed)[number]
+    const byId = (a: Ranked, b: Ranked) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    const recent = listed.sort((a, b) => b.lastActive - a.lastActive || byId(a, b)).slice(0, RECENT)
+    // A key's fact read smallest first, and turned round by the arrow — `withDir` negates it for
+    // `desc` — so the list ranks by one comparison and says its direction in one place.
+    const value = {
+      tokens: (row: Ranked) => row.tokens,
+      cost: (row: Ranked) => row.cost.usd,
+      recent: (row: Ranked) => row.lastActive,
+    }[sort.key]
+    return recent.sort((a, b) => withDir(value(a) - value(b), sort.dir) || byId(a, b))
   }, [usage.threads, names, sort])
-  const largest = Math.max(1, ...rows.map((row) => row.tokens))
+  // The meter reads off the rows the sheet lists, so a session the window dropped cannot draw
+  // every bar short. Recent draws each row's cost, so its bars read cost's share of the largest.
+  const metered = (row: (typeof rows)[number]) =>
+    sort.key === "recent" ? row.cost.usd : row.tokens
+  const largest = Math.max(0, ...rows.map(metered))
+  const dropped = usage.threads.length > RECENT
   const shown = expanded ? rows : rows.slice(0, SHOWN)
   return (
     <section className="flex flex-col">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-base text-muted-foreground">Sessions</h3>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                className="-mr-3 h-11 gap-1.5 rounded-full px-3 text-muted-foreground"
-                aria-label={`Sort by ${SORTS[sort]}`}
-              />
-            }
-          >
-            {SORTS[sort]}
-            <ChevronDownIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-40">
-            <DropdownMenuRadioGroup value={sort} onValueChange={(value) => setSort(value as Sort)}>
-              {(Object.keys(SORTS) as Sort[]).map((option) => (
-                <DropdownMenuRadioItem
-                  key={option}
-                  value={option}
-                  className="min-h-11"
-                  closeOnClick
-                >
-                  {SORTS[option]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <h3 className={HEADING}>Sessions</h3>
+        <SortMenu by="the sessions" options={USAGE_SORTS} value={sort} onSort={setSort} />
       </div>
       <table className="w-full table-fixed border-separate border-spacing-0">
         <thead>
@@ -218,13 +253,16 @@ function SessionList({
             <th className="font-normal">
               <span className="sr-only">Session</span>
             </th>
-            <th className="w-14 font-normal sm:w-24">
+            <th className="w-12 font-normal sm:w-24">
               <span className="sr-only">Share of the largest</span>
             </th>
             <th className="w-16 pb-1 text-right font-normal sm:w-20">
-              {sort === "cost" ? "Cost" : "Tokens"}
+              {sort.key === "cost" ? "Cost" : "Tokens"}
             </th>
-            <th className="w-12 pb-1 text-right font-normal">Share</th>
+            {sort.key === "recent" && (
+              <th className="w-16 pb-1 text-right font-normal sm:w-20">Cost</th>
+            )}
+            <th className="w-10 pb-1 text-right font-normal sm:w-12">Share</th>
           </tr>
         </thead>
         <tbody>
@@ -235,30 +273,40 @@ function SessionList({
                 <div className="h-1 overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full min-w-1 rounded-full bg-usage-input"
-                    style={{ width: `${(row.tokens / largest) * 100}%` }}
+                    style={{ width: `${largest ? (metered(row) / largest) * 100 : 0}%` }}
                   />
                 </div>
               </td>
-              <td className="text-right tabular-nums">
-                {sort === "cost" ? formatCost(row.cost) : formatTokens(row.tokens)}
+              <td className="truncate text-right tabular-nums">
+                {sort.key === "cost" ? formatCost(row.cost) : formatTokens(row.tokens)}
               </td>
+              {sort.key === "recent" && (
+                <td className="truncate text-right tabular-nums">{formatCost(row.cost)}</td>
+              )}
               <td className="text-right text-muted-foreground tabular-nums">
-                {percent.format(tokens ? row.tokens / tokens : 0)}
+                {shareWords(row.tokens, tokens)}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       {rows.length > SHOWN && (
-        <Button
-          variant="ghost"
-          className="mt-2 -ml-3 h-11 gap-1.5 self-start rounded-full px-3 text-muted-foreground"
-          onClick={() => setExpanded((open) => !open)}
-          aria-expanded={expanded}
-        >
-          {expanded ? "Show less" : `Show ${rows.length - SHOWN} more`}
-          <ChevronDownIcon className={cn("transition-transform", expanded && "rotate-180")} />
-        </Button>
+        <div className="mt-2 flex flex-col items-center">
+          {expanded && dropped && (
+            <p className="pb-1 text-center text-sm text-muted-foreground">
+              Only the {RECENT} most recent sessions are listed.
+            </p>
+          )}
+          <Button
+            variant="ghost"
+            className="h-11 gap-1.5 rounded-full px-3 text-muted-foreground"
+            onClick={() => setExpanded((open) => !open)}
+            aria-expanded={expanded}
+          >
+            {expanded ? "Show less" : "Show more"}
+            <ChevronDownIcon className={cn("transition-transform", expanded && "rotate-180")} />
+          </Button>
+        </div>
       )}
     </section>
   )

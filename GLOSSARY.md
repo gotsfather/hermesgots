@@ -8,6 +8,10 @@ Gots is a client for one Hermes Agent server: chat with your bots from a phone, 
 Who you are to Gots. Signed out means it has ended, and only a fresh sign-in brings it back.
 _Avoid_: login, account, user, "logged out"
 
+**Account**:
+The thing Gots keeps documents, bot links and a place on the board for: one per email a provider proved, however many providers the person signed in with (ADR 0207). It is not an **Account session** — a device signs in again to the same account as often as it likes, and a Google sign-in reaches an account first made with GitHub.
+_Avoid_: user, profile
+
 **Pick row**:
 One row of a list a pop-up offers — a model, a bot, a mode, a Prompt, a skill to run, a pull request, a setting's value. It is a control, not a list row: 44px at its shortest, one mark, a name, at most one muted line, and the one state its mode promises.
 _Avoid_: option row, list item, choice row
@@ -19,6 +23,10 @@ _Avoid_: picker list, options list
 **Cursor**:
 The row a list's keyboard is on, which is not the row that is chosen. The `/` menu has a cursor and no choice; a settings pick has a choice and no cursor.
 _Avoid_: selection, highlight, focus
+
+**Section**:
+One titled band of a list, drawn in a fixed order with its count and left out when it holds nothing: a session list's Pinned, Waiting for input, Ready, Running, Idle and, in a project's Sessions tab, Closed.
+_Avoid_: group, band, bucket, heading
 
 **Identity**:
 The sign-in service an account session lives in. The Android app talks to it directly; the browser goes through the library.
@@ -52,6 +60,10 @@ _Avoid_: biometric login, fingerprint login, WebAuthn credential
 The account session is intact but this device holds no vault key, so sync stays off until it is unlocked (the step Gots shows as "Unlock sync").
 _Avoid_: signed out, re-login, locked account
 
+**Setup**:
+The first run, one step at a time: sign in, turn on or unlock sync, save the recovery code, choose the leaderboard, then link a bot. Its last step writes `onboarded`, which is what stops the app asking again; a device that was set up before opens straight into its chats. A host with no Identity has no sign-in and no sync to do, so its setup is the seed bot linked by hand in Settings.
+_Avoid_: onboarding, wizard, first-run flow
+
 **Derived fact**:
 Something worked out about a bot's data rather than read straight from it — how many tasks are done, what a context is measured against, what usage cost, why a tool call failed.
 _Avoid_: calculated value, computed field, aggregate
@@ -79,6 +91,10 @@ _Avoid_: turn over, run complete, session idle
 **Last activity**:
 The most recent event a session has seen — a turn ending, its pull request moving, the session being resolved or discarded — worked out from those moments rather than stored as one.
 _Avoid_: updated at, updatedAt, last update
+
+**News**:
+Something in a chat, a coding session, a mission or a meeting the reader has not looked at since it arrived: the bot's words, a question or approval it asks (or a plan waiting for review), or its run's end — with words or without, finished or failed. It is what the app's dot wears, and what the sidebar's feature rows count. A run working over its calls and saying nothing is **not** news: there is nothing to read yet, so nothing is marked (`chat-news.ts`, ADR 0220).
+_Avoid_: activity, unread events, new content
 
 **Read mark**:
 When a device last had a chat, a coding session, a research mission or a meeting in front of it. It stays on that device and is never synced, and a status pulled from the account is never written into it; it is one of the two facts an item's read point is made of (`read-marks.ts`, ADR 0188). A mark is monotonic, and the oldest drop once the store is full.
@@ -121,11 +137,11 @@ A conversation's messages in the order they happened, as the screen draws them �
 _Avoid_: transcript, message log, feed, timeline
 
 **Away**:
-A host this device could not reach — a read got no answer, or none in time — so what the thread shows is what this device holds. It is said in two wordings, because the app can tell the two causes apart only by whether this device has a network at all: "You're offline" where it does not, and "This host isn't answering" where it does. The words last only as long as the host is away: the page reads at its fast pace while they are up, slower the longer the host stays away, and any answer from the host takes them back — a read that lands, an error it answers, a run's own events (ADR 0082).
-_Avoid_: offline (for the host), disconnected, down, unreachable
+A host this device could not reach — a read got no answer, or none in time — so what the thread shows is what this device holds. It is said in two wordings, because the app can tell the two causes apart only by whether this device has a network at all: "You're offline" where it does not, and "Host unreachable" where it does — and whichever it is, the sentence is the only thing the line says, on a chat, a session and a canvas alike. The words last only as long as the host is away: the page reads at its fast pace while they are up, slower the longer the host stays away, and any answer from the host takes them back — a read that lands, an error it answers, a run's own events (ADR 0082).
+_Avoid_: offline (for the host), disconnected, down
 
 **Thinking**:
-What a model worked out before it answered, kept with the reply and drawn as rows in the thread: one per run — a run being one contiguous stretch of thinking between tool calls — each drawn above the tool row whose call it follows and touching it — one block, on the reply's own left edge with its text — so a tool row never lands between two thought rows and a turn that ran something reads as its working-out over the work it led into. Rows with nothing between them but tool rows are one row, holding their stretches together; text, media, a card, a steer, an approval or another reply still keeps rows apart. A turn that has had no word of thinking yet draws no row of its own — the status line says the turn is thinking — and a stretch that follows a question or a delegated agent's card sits after that card. A row says what the turn is doing: the word "Thinking" pulsing in the row's own muted colour while the thinking still arrives — no sign ahead of it, the row starting on the reply's edge whether it runs or is finished (ADR 0092) — and never while a call runs (the tool row says that) or while the turn waits on the reader (the status line says that); its measured label once the thinking is written down. The colour is the row's while it works and after: a row says its state by its pulsing words, never by a loader or its grey. It is the one place a working turn says it is thinking, so the status line below never says it too and turns no loader of its own while the row is turning one. It opens in the same sheet a call's details open in, holding the whole working-out as the reply's own markdown; the sheet never closes itself, a live run opened in it lands on its newest words and keeps them in view until the reader scrolls away inside it, and a run already written opens at the top. While it thinks it says that one word, not the status line's rotating one (its name for assistive tech and its sheet's heading stay "Thinking…"); it reads "Thought for 12s" where this device measured every stretch it holds, the spans added, and "Thought it through" where it did not; the thinking is kept with the reply on every device, the span only on the device's own row that measured it. Every thread draws it the same way — a chat's, a delegated agent's sub-thread, a coding session's own thread.
+What a model worked out before it answered, kept with the reply in runs — a run being one contiguous stretch of thinking between tool calls, anchored to the call it followed. It reads inside the **work row** that holds that call, in the list the row opens, between the calls it fell between: each stretch led by a brain mark, its first line level with the mark, and read to a cap with the rest behind a tap on the thought itself (ADR 0217) — but in a row that grouped no call there is nothing for a long thought to bury, so the cap and its tap are gone and the thought reads whole (ADR 0227). The thread draws no thinking of its own, and a row that ran something never names it — its line says the calls alone, `Ran 6 commands, read 2 files` (ADR 0206). One row holds every back-to-back call of a reply, whatever thinking fell between them; text, media, a card, a steer, an approval or another reply still separates two runs of calls, because they separate the reply (ADR 0205). A row that holds only thinking — a reply that only thought, or a stretch behind a question or a delegated agent's card — has no call to name, so it says what it holds: the word "Thinking" pulsing in the row's muted colour while the words arrive, then "Thought for 12s" where this device measured every stretch it holds, the spans added, and "Thought it through" where it did not (ADR 0092). That row is the one place a working turn says it is thinking, so the **status line** below never says it too while the row is turning one. It is kept with the reply on every device; the span only on the device's own row that measured it. Appearance's **Show thoughts** switch, on by default, turns all of it off: hidden, a sheet lists its calls alone and a row that would hold only thinking is not drawn, the status line saying the turn is thinking instead (ADR 0206). Every thread draws it the same way — a chat's, a delegated agent's sub-thread, a coding session's own thread.
 _Avoid_: chain of thought, scratchpad, reasoning trace
 
 **Work row**:
@@ -135,9 +151,10 @@ mark at its start: a row at work pulses its own words in the muted colour it alr
 starts and stays on the reply's edge whatever it is doing, and the chevron that opens it stands one
 gap past its words rather than at the row's edge. A group whose calls failed keeps that muted row and
 says so on a line under its words, which are the destructive colour — the failure is never worn by the
-row itself (ADR 0092, ADR 0096). A thought row and the tool group its calls merged into are both work
-rows; a turn that has said nothing yet draws neither, and the status line — the one row that keeps a
-sign — says it instead.
+row itself (ADR 0092, ADR 0096). A work row holds calls, or only thinking — a reply that only
+thought, a stretch behind a card — and a row with calls names them alone, never the thinking in its
+list (ADR 0206). A turn that has said nothing yet draws neither, and the status line — the one row
+that keeps a sign — says it instead.
 _Avoid_: tool row (which is a work row holding calls), step, item, log line
 
 **Sort**:
@@ -155,7 +172,7 @@ A tool call a hook or the reader turned back before it ran, whose result is a no
 _Avoid_: blocked call (that is the host's word for one shape of it), failed call, denied call
 
 **Status line**:
-The one line under a reply that says what the turn is doing while it works — "Writing", "Running bash", the host's own words for it — a loader and those words together, both in the muted colour the thread's work rows wear. Its words are the only ones that rotate: where the turn is thinking and no thought row holds it, it says the rotating thinking word and turns the loader itself. The rotation is for the reader's eye alone: a screen reader is told the plain state — "Thinking", "Writing" — so the flavour never becomes a fresh announcement every four seconds. It says nothing while a thought row above says the turn is thinking, and nothing while a call runs save the count of subagents at work. When the turn waits on the reader ("Waiting for your answer") its wait words stand in that place, whole and muted with the loader turning beside them, and the count rides at their end. Once the turn is done and its subagents still run, that count is its only words. The count is the one thing in the line in the info colour, and a loader wears that colour only when it turns for the count alone — any other loader wears the colour of the words it turns for. A failed or stopped reply draws no status line at all; its error or "Stopped" stands in that place.
+The one line under a reply that says what the turn is doing while it works — "Writing", "Running bash", the host's own words for it — a loader and those words together, both in the muted colour the thread's work rows wear. Its words are also what the chat's bar says under its title, from the thread's own decision and drawn from the same seed, so the two never word one moment differently (ADR 0196). Its words are the only ones that rotate: where the turn is thinking and no work row that holds only thinking says it, it says the rotating thinking word and turns the loader itself. The rotation is for the reader's eye alone: a screen reader is told the plain state — "Thinking", "Writing" — so the flavour never becomes a fresh announcement every four seconds. It says nothing while a work row that holds only thinking says the turn is thinking, and nothing while a call runs save the count of subagents at work. When the turn waits on the reader ("Waiting for your answer") its wait words stand in that place, whole and muted with the loader turning beside them, and the count rides at their end. Once the turn is done and its subagents still run, that count is its only words. The count is the one thing in the line in the info colour, and a loader wears that colour only when it turns for the count alone — any other loader wears the colour of the words it turns for. A failed or stopped reply draws no status line at all; its error or "Stopped" stands in that place.
 _Avoid_: footer (that is where the line stands, not what it is), progress text, activity
 
 **Command**:
@@ -214,6 +231,10 @@ _Avoid_: alert, limit banner, usage warning
 One Hermes profile the user has linked to Gots: its own agent, skills and settings, reached at the host it runs on.
 _Avoid_: profile, agent, assistant
 
+**Bot card**:
+One bot drawn as a card — its picture over its name — in the strip a bot is picked from on New project. It is not a **Pick row**: a card leads with the bot's face, and its strip scrolls sideways until the screen has room to lay the cards out as a grid.
+_Avoid_: bot chip, bot tile, bot avatar
+
 **Character**:
 The face and voice a bot wears: its picture, how it moves, who it is and the five lines it says on an empty chat. One of nine, chosen in the bot's settings under Image. It has a picture per **mood** and changes between them in a poof (ADR 0155); an id a device kept for a retired character is the one that replaced it. Its full profile is in Storybook's Characters, not in the app.
 _Avoid_: avatar, skin, bot (which is the Hermes profile)
@@ -252,11 +273,13 @@ _Avoid_: thread, bot chat, "the bot's screen"
 The one permanent conversation a bot has, and what its address opens on. The bot's host keeps it as its
 own **Bot Chat**, and the plugin publishes that session as the bot's one record flagged Main, minting
 one through the bot's gateway where the host has none and following the host's again if it names
-another. It is never renamable, archivable or deletable, and under Bot Chat v1 it reads no context usage and
-its title is a press onto the bot's settings page. Every other chat of the bot's is a **Side chat**;
-the app draws "Main" over whatever title the host gave it. It is no row of **Chat**, the app's one list
-of every bot's chats and rooms (ADR 0182): a Main is reached at the bot's own address, and under the
-new UX it is drawn as a chat with Chat standing beside it.
+another. It is never renamable, archivable, deletable or muted as a chat; its bar is titled with the
+bot's name and its title is a press onto the bot's settings page under either layout (ADR 0213), and
+under Bot Chat v1 it also reads no context usage. Every other chat of the bot's is a **Side chat**;
+the app draws "Main" over whatever title the host gave it where a list needs a word for it. It is no
+row of **Chat**, the app's one list of every bot's chats and rooms (ADR 0182): a Main is reached from
+the strip of bots that stands over that list, each tile a door to the bot's own address, and under the
+new UX it is drawn as a chat with Chat standing beside it (ADR 0205).
 _Avoid_: bot chat, home chat, default chat, root conversation
 
 **Side chat**:
@@ -282,6 +305,10 @@ _Avoid_: draft chat, empty chat
 **Unstarted chat**:
 A chat's record nothing has been said in: its clock never moved past the one it was made at, and it holds no saved draft, no unsent text and no message. The first send mints one; a New chat press does not, since it opens a screen with no chat's address to fill (ADR 0186). It is no row of any list until it starts — not a bot's list's, not the sidebar's count — and it starts with the first word sent, or with the first draft or half-typed line kept in it. Nothing is deleted and no screen closes while it waits (ADR 0158).
 _Avoid_: empty chat, new chat, phantom chat
+
+**Draft session**:
+A project session nothing was sent in: its record's two clocks are level (`updatedAt` never past `createdAt`) and Hermes holds no message for it, with or without a saved draft in it. The repositories it picked are a proposal for a first turn that has not run, so the repository that leaves the project ends the session (`cleanup.end_project_drafts`, ADR 0214), where one that was sent in is only left read-only.
+_Avoid_: empty session, unsent session, draft chat
 
 **Steer**:
 A message the user sends into a run already under way, drawn where it reached the agent: the user's own bubble, splitting the reply's work at that point, bare. The words are the user's, so the bubble is theirs, and nothing marks it as having arrived mid-run: the place in the reply is what says so. Where this device is drawing the reply, it is drawn at the press rather than when the host takes it, and taken back out if the host never took it — a reply this page is not drawing shows it when the transcript's row lands; the queue draws a message that never reached the agent at all.
@@ -332,10 +359,10 @@ The model a chat's turns name: its own pick where the reader made one, and nothi
 _Avoid_: model choice, selected model, current model
 
 **Default model**:
-The model a bot's next turns run on, set in its Chat settings: the host's own main model where the plugin can write it, else a default the bot holds itself, synced with the bot. As the host's main model, it reaches a chat by that chat naming no model, so a change made here reaches every chat whose reader has not picked one, and a chat whose reader has picked one keeps it. Tapping Default on a chat writes that choice down as a marker with no model in it: the one way a cleared pick travels between devices, and the state that names no model, so the host's configured model and its fallback chain run.
+The model a bot's next turns run on, set on the bot's General page: the host's own main model where the plugin can write it, else a default the bot holds itself, synced with the bot. As the host's main model, it reaches a chat by that chat naming no model, so a change made here reaches every chat whose reader has not picked one, and a chat whose reader has picked one keeps it. Tapping Default on a chat writes that choice down as a marker with no model in it: the one way a cleared pick travels between devices, and the state that names no model, so the host's configured model and its fallback chain run.
 _Avoid_: bot model, base model, default pick
 **Pinned**:
-A session held above the Code list's status groups, in a band of its own: positional and personal, it changes nothing about the session — not its state, not the model it runs, not whether anything sweeps it — and it leaves the group its claim would put it in rather than being drawn twice. It outlives the session changing state, it is ordered by the list's own sort, and a search or a project chip drops the band with the other headers. A project carries the same word in the project list, where it means the same thing — a place above the list rather than a claim about the item — though that list orders its pins by when they were pinned and the Code list orders them by last activity. A chat carries the word on its own record, so a pin travels to every device and lifts that chat above the newer ones in its bot's list — and in the app's one list — where the pinned group reads the order the pins were made, and the five it holds is one book for the app rather than five per list; a room and a routine's run carry it too, a room's through a record of its own in the bot's chat store (ADR 0157).
+A session held above the Code list's status groups, in a band of its own: positional and personal, it changes nothing about the session — not its state, not the model it runs — and it leaves the group its claim would put it in rather than being drawn twice. It outlives the session changing state, it is ordered by the list's own sort, and a search or a project chip drops the band with the other headers. A project carries the same word in the project list, where it means the same thing — a place above the list rather than a claim about the item — though that list orders its pins by when they were pinned and the Code list orders them by last activity. A chat carries the word on its own record, so a pin travels to every device and lifts that chat above the newer ones in its bot's list — and in the app's one list — where the pinned group reads the order the pins were made, and the five it holds is one book for the app rather than five per list; a room and a routine's run carry it too, a room's through a record of its own in the bot's chat store (ADR 0157). A chat's and a run's pin is **Hermes's own** — the `sessions.pinned` flag the plugin writes through the chat's session and lays back over every list answer — so the session also stands at the top of `hermes sessions list` and Hermes's idle auto-archive (`sessions.auto_archive_days`) leaves it alone; a pin made on the Dashboard stands the row here, while one taken off there stays until the reader unpins it (ADR 0204).
 _Avoid_: favourite, star, bookmark, sticky
 
 **Marks**:
@@ -371,7 +398,7 @@ A row a compaction left behind: off the chat's live transcript, drawn only once 
 _Avoid_: old row, compacted message
 
 **Live cluster**:
-The three rows a working reply ends on, in one order at its foot: the thought row, the tool group's row, then the status line. The order governs those rows and nothing already drawn — a thought row that streamed earlier stays above the call it led into — and a reply that thinks and calls more than once draws the order per cluster with one status line under its last words. The thought row is absent until a word of thinking arrives, and the status line says the turn is thinking in that absence; where a call runs the tool group's row alone speaks, and the status line keeps only the **Subagent count**. One loader turns at a time, wearing the colour of the words it turns for.
+The rows a working reply ends on, in one order at its foot: its work row, then the status line. The order governs those rows and nothing already drawn — a stretch that streamed earlier reads inside the row that holds its call, wherever that row stands — and a reply that thinks and calls more than once draws one row with one status line under its last words. A reply that has run nothing yet holds only thinking, so its row says "Thinking" and the status line keeps only the **Subagent count**; where a call runs the row says that instead. One loader turns at a time, wearing the colour of the words it turns for.
 _Avoid_: work block, status stack, footer rows
 
 **Live window**:
@@ -487,7 +514,7 @@ The mark Gots leaves on a task it has claimed.
 _Avoid_: claimed, in-progress, assigned, taken
 
 **Bar**:
-A child screen's top bar: the leading control, the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow. Its leading control is the app's menu only on a bot's **Main**, which is where the app is; every screen opened off it — a **Side chat list**, and a chat, a room, a routine's run, the routines page and a new room's picker one rung further down — leads with its way back to the list that holds its row, which is the bot's Side chat list, and a project session with "Back to Code". Main is no rung of a list, so nothing leads back from it — in the new UX's layout. The flat chat list holds Main's row as one more chat, so there Main is drawn as that chat is, with the ring, the Edit sheet its title opens and the same way back the rest of its rows keep (ADR 0162). One slot, one of the two, never both. Every icon control on it is a borderless frosted disc (ADR 0189). Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187).
+A child screen's top bar: the leading control, the head (a bot's 40px picture, only where no list stands beside the screen), the title, the line under it, the actions and the slot a screen pins with it, drawn by one component in two forms — floating over a thread, pinned in a list's scroll flow, and read from the left on every screen. Its line is one rule's answer (ADR 0196): the away sentence alone, else the words the thread's own row is showing, else the bot's presence — and a session's repositories, which take no live word. Its leading control is the app's menu only on a bot's **Main**, which is where the app is; every screen opened off it — a **Side chat list**, and a chat, a room, a routine's run, the routines page and a new room's picker one rung further down — leads with its way back to the list that holds its row, which is the bot's Side chat list, and a project session with "Back to Code". Main is no rung of a list, so nothing leads back from it — in the new UX's layout. The flat chat list holds Main's row as one more chat, so there Main is drawn as that chat is, with the ring, the same way back the rest of its rows keep, and its title pressing onto the bot's settings rather than an Edit sheet (ADR 0162, ADR 0213). One slot, one of the two, never both. Every icon control on it is a borderless frosted disc (ADR 0189). Every feature screen — Projects, Chat, Code, Canvas, Research and Meetings — draws this one Bar, its title at the list's step (`heading`), and a lab feature's bar wears its **Labs** mark, which the Bar itself draws rather than the screen (ADR 0187) — a label naming a feature still being built and never a switch: no lab feature is gated by it, Canvas runs always, and GenUI's and Meetings' own switches stand in Developer Settings (ADR 0198).
 _Avoid_: topbar, navbar, toolbar, app bar, header
 
 **Foot**:
@@ -723,8 +750,11 @@ _Avoid_: app setting, local setting, device setting
 The app's one list of every bot's chats and rooms, at `/chat` and the screen the sidebar's **Chat** row
 opens: one flat band, the pins on top and the rest by when each chat last moved at all, each row
 wearing its bot's face, the routine runs among the rows behind a switch on its bar, and five pills —
-All, Unread, Archived, Chats and Rooms. It is the app's front door while it draws, so the sidebar has
-no Bots section then, and a bot's **Main** is no row of it: a Main is reached at the bot's own address.
+All, Unread, Archived, Chats and Rooms. Its bar trails a `…` whose one row, `Link a bot`, links a host
+(ADR 0213). Over the rows stands a strip of every enabled bot, each tile a
+door into that bot's **Main** (ADR 0205), and the chats under it wear the heading **Threads**. It is the
+app's front door while it draws, so the sidebar has no Bots section then, and a bot's **Main** is no row
+of it: a Main is reached at the bot's own address, which the strip's tile opens.
 A room appears once however many bots its roster seats, and the list's search finds a chat by its bot's
 name, which no row draws. At the split width the list keeps the lane and the item lane asks for a chat
 until one is picked.
@@ -758,9 +788,17 @@ _Avoid_: error state, read error, retryable failure
 The state a charm's firmware sits in between being published and being sent: the Device group reports it on the Firmware row, and the update screen draws what the charm needs — its charge, its link, keeping it close — before the one tap that begins the walk. Nothing has been fetched or written to the charm while an offer stands.
 _Avoid_: update prompt, pending update, available update, update banner
 
-**Bot page**:
-The screen Settings > Bot opens onto: what the bot is — its switches (Enabled where it is linked, Mute notifications), then _Plugin_ (the version its host runs), then _Bot Profile_ (name, image), then _Hermes_ (its server's address and key, drawn only where the bot is unlinked) — and every setting page behind it in one card under _Settings_. It is the page a withheld page lands on, and it asks its host nothing of its own: the version it reports rides the **Gate read** every page of that bot's settings already makes.
-_Avoid_: bot settings list, general old, bot overview
+**Bot profile**:
+A bot's own screen, at the bot's address: its picture, its name and its **Presence** line over one bar of five icon tabs — its threads, what it is waiting on the reader for, the browser it will work in, what it has coming up, and what it is made of. The fifth tab holds the bot's **Profile file**s, then its *Models* (the model it thinks with and the head of the chain it falls back on), its *Capabilities* (the servers it works with and the skills it can load), the switch that hides it, and _Delete bot_ at the foot. Muting it is a row of the profile's own menu, and its picture is the face over the bar, which changes the picture when pressed. From 1024px it opens as the app's side drawer over the bot's chat; below that it is a screen (ADR 0219).
+_Avoid_: bot page, bot settings list, bot settings screen
+
+**Advanced**:
+The screen a bot's profile menu opens, in two sections. *Gots* is what this app owns: the plugin the host runs, and — for a bot this device links to no host of its own — the address and key it dials, then *Coding* and *Notifications* in a card under them. *Hermes* is what the bot's own server serves: *General*, *LLM Providers*, *Speech-to-text* and *Delegation*. Each row stands at the segment it has always had, and a page the plugin withholds draws no row, so its address lands on the bot's own page.
+_Avoid_: advanced settings, server settings, Hermes settings list
+
+**Profile file**:
+One of the three files a bot is made of, read and written whole from its profile: `SOUL.md` at the profile's home, and `memories/USER.md` and `memories/MEMORY.md` beside it. The plugin's route takes the file's id and never a path, so those three are the whole of what the app can read or write; a file nobody wrote yet reads as empty and is written into being.
+_Avoid_: memory file, soul file, identity file
 
 **Delegation**:
 A setting page of the bot's Hermes itself, the Dashboard's Config > Delegation tab mirrored through the same body as General. It leads with the subagent model, then the host's own scalar keys in one card with no caption. The endpoint keys (`base_url`, `api_key`, `api_mode`) and `fallback_providers` are never drawn.
@@ -784,6 +822,42 @@ _Avoid_: key row, credential entry
 **Masked key**:
 A credential as Gots shows it: its first 4 and last 4 characters with the middle elided (`sk-o...c123`), or `***` for one shorter than twelve, which is Hermes's own masking rule. The mask is made on the bot's host and drawn as it arrives; the app never builds one, and a mask is never taken where a key is written.
 _Avoid_: redacted key, partial key, preview
+
+## Routines
+
+**Routine**:
+A job a bot's Hermes runs on a schedule and delivers as a chat of its own. It belongs to the bot whose
+Hermes holds it and is always read from that host; Gots never stores one. Its state is a word and a
+tone — Paused, Running, Failing, No runs yet, Healthy.
+_Avoid_: cron job, scheduled task, automation, trigger
+
+**Routines screen**:
+The app's one list of routines across every enabled bot, at `/routines` and the sidebar row under
+**Code**: one section per bot in label order, under a heading carrying the bot's name, the count the
+active pill leaves it, and whether any of its routines are failing or paused, with the four pills
+narrowing every bot at once and one Refresh asking every host again. A bot's own address,
+`/b/<bot>/routines`, lands it with that bot's section open for the visit.
+_Avoid_: routines page, routines list, cron dashboard, bot's routines
+
+**Routine section**:
+One bot's routines within the **Routines screen**, under that bot's heading. It draws that bot's own
+read state — loading, missing plugin, refusal, or none scheduled — and never the screen's.
+_Avoid_: group, block, bot panel
+
+**Fold record**:
+This device's memory of which bots' routine sections the reader has closed. A section the record does
+not name stands open, and the record never travels to the account.
+_Avoid_: collapse state, accordion state, fold setting
+
+**Failing record**:
+This device's note of which bots held a failing routine when their host was last read, and when that
+was. It is what the **Routine dot** is drawn from; a bot that answers nothing keeps what it last said.
+_Avoid_: routine news, dot state, failure cache
+
+**Routine dot**:
+The dot on the sidebar's **Routines** row, worn while any routine of any enabled bot is failing. It
+reports a state rather than news behind a read point, so opening the screen does not clear it.
+_Avoid_: unread count, badge, alert
 
 ## Diagnostics
 

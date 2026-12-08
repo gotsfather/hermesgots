@@ -15,7 +15,7 @@ const WORDS = {
   research_scope: "The scope is ready for your approval",
   research_done: "Your research is ready",
   research_failed: "The mission stopped with an error",
-  routine_message: "A bot has a message",
+  routine_message: "A routine ran",
   meeting_done: "Your meeting notes are ready",
   meeting_failed: "Meeting notes failed",
   room_input: "A room is waiting on you",
@@ -32,7 +32,7 @@ const LEGACY_BOTS = {
 
 const UNTITLED = {
   routine_failed: "A routine",
-  routine_message: "A bot",
+  routine_message: "A routine",
   clone_failed: "A project",
   research_brief: "A research mission",
   research_scope: "A research mission",
@@ -43,12 +43,36 @@ const UNTITLED = {
   room_input: "A room",
 }
 
-// What the push is about when it isn't a session.
+// What the push is about when it isn't a session, and the one of those whose screen the id names.
 const SCREENS = { routine_failed: "/routines", clone_failed: "/projects" }
+
+// The kinds that mean a chat has something to read or answer — the three a dot stands for
+// (`src/lib/tray-reads.ts`, ADR 0220). One of these that lands while the app is closed is kept here,
+// so the page can turn it into the chat's dot even if the host has restarted since.
+const NEWS = ["run_done", "run_failed", "approval", "question", "plan"]
+// Where the kept notices wait for the page: a cache of their own, one entry each.
+const ARRIVALS = "gots-arrivals"
+
+/** Keeps a news notice for the page: what it was about, and when this phone received it. */
+async function keepArrival(data) {
+  if (!NEWS.includes(data.kind)) return
+  const session = typeof data.session_id === "string" ? data.session_id : ""
+  if (!session) return
+  try {
+    const cache = await caches.open(ARRIVALS)
+    const key = `/gots-arrival/${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const row = { session, at: Date.now(), kind: data.kind }
+    await cache.put(key, new Response(JSON.stringify(row)))
+  } catch {
+    // No Cache Storage (a private window): the tray entry is the record, as it always was.
+  }
+}
 
 // Where a tap lands: a screen of its own, a room's row, or the screen the push's id names. The same
 // answer as `pushPath` in src/lib/push-kinds.ts, so the two move together.
 function screenFor(kind, sessionId) {
+  if (kind === "routine_message")
+    return sessionId ? `/routines/run/${encodeURIComponent(sessionId)}` : "/routines"
   if (SCREENS[kind]) return SCREENS[kind]
   if (kind === "room_input")
     return sessionId ? `/c/${encodeURIComponent(sessionId)}` : "/"
@@ -70,7 +94,9 @@ self.addEventListener("push", (event) => {
   // A clear is not news: it takes the entries about its subject out of the tray, and shows one
   // silent entry it closes at once — the dance a push landing with the app open already does, since
   // Safari revokes a subscription whose pushes never show anything.
-  event.waitUntil(data.kind === "clear" ? clear(data.session_id) : show(data))
+  event.waitUntil(
+    data.kind === "clear" ? clear(data.session_id) : Promise.all([keepArrival(data), show(data)]),
+  )
 })
 
 // The id a tray entry is about: the one its data carries, else the last segment of its tag.

@@ -33,8 +33,9 @@ import { connectionKey, reconnectLive } from "@/lib/live"
 import { onAppLink } from "@/lib/native"
 import { isNative } from "@/lib/platform"
 import { quietly } from "@/lib/report"
+import { noteArrivals } from "@/lib/chat-news"
 import { followHeldReads, takeTrayReads } from "@/lib/tray-marks"
-import { latestReads } from "@/lib/tray-reads"
+import { latestReads, newsArrivals } from "@/lib/tray-reads"
 import { keyMoves } from "@/lib/notice-keys"
 import { onReturn } from "@/lib/wake"
 import { callFunction, failure, functionUrl } from "@/lib/account"
@@ -339,9 +340,13 @@ function startWeb() {
     timer = window.setTimeout(() => void syncPush(), 1000)
   }
   liveQuery(() => db.profiles.toArray()).subscribe(soon)
+  // The worker kept every notice that landed while the app was in the background or closed, which is
+  // the phone's own record of a run's end; it is read at start and on every return (ADR 0220).
+  void drainArrivals(webArrivals)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return
     soon()
+    void drainArrivals(webArrivals)
   })
   // A tap on a push about something no screen opens — a routine, a project — opens the list, and the
   // worker puts the subject in the link so the account is told it is no news (ADR 0169). The
@@ -686,6 +691,7 @@ const TRAY_PLUGIN = "Tray"
 interface TrayPlugin {
   takeReads(): Promise<{ reads: unknown }>
   takeDismisses(): Promise<{ dismisses: unknown }>
+  takeArrivals(): Promise<{ arrivals: unknown }>
   noticeKey(): Promise<{ key: string }>
 }
 
@@ -695,6 +701,46 @@ const Tray = registerPlugin<TrayPlugin>(TRAY_PLUGIN)
 async function trayReads(): Promise<unknown> {
   if (!Capacitor.isPluginAvailable(TRAY_PLUGIN)) return []
   return (await Tray.takeReads()).reads
+}
+
+/**
+ * The notices the phone took while the page wasn't running (`NoticeArrivals`, `TrayPlugin`): each the
+ * chat it is about and the moment it landed, which is the dot's own record of a run's end.
+ */
+async function trayArrivals(): Promise<unknown> {
+  if (!Capacitor.isPluginAvailable(TRAY_PLUGIN)) return []
+  return (await Tray.takeArrivals()).arrivals
+}
+
+/** Where the service worker keeps the notices that landed while the page wasn't running. */
+const ARRIVALS_CACHE = "gots-arrivals"
+
+/** The notices the worker kept, each read and taken: `{session, at, kind}` a row. */
+async function webArrivals(): Promise<unknown> {
+  if (typeof caches === "undefined") return []
+  const cache = await caches.open(ARRIVALS_CACHE)
+  const rows: unknown[] = []
+  for (const key of await cache.keys()) {
+    const answer = await cache.match(key)
+    await cache.delete(key)
+    if (!answer) continue
+    try {
+      rows.push(await answer.json())
+    } catch {
+      // An entry nothing can read is not a notice: it goes with the rest.
+    }
+  }
+  return rows
+}
+
+/**
+ * Turns the notices this phone received with the app closed into their chats' news (`chat-news.ts`):
+ * the one source a host restart cannot take away, since the phone wrote it when the run ended.
+ */
+async function drainArrivals(take: () => Promise<unknown>) {
+  const rows = await take().catch(() => [])
+  const arrivals = newsArrivals(rows)
+  if (arrivals.length) await noteArrivals(arrivals).catch(quietly("Noting a notice's news"))
 }
 
 /** The swipes the tray queued while the page wasn't running, each naming the subject it dismissed. */
@@ -797,6 +843,9 @@ function startNative() {
   const drained = () => {
     void takeTrayReads(trayReads)
     void dismissTrayPresses()
+    // The notices the service took while the app was closed: the dot a run's end wears, kept on this
+    // phone and never asked of the host again (ADR 0220).
+    void drainArrivals(trayArrivals)
   }
   drained()
   onReturn(drained)

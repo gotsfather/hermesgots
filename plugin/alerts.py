@@ -43,6 +43,49 @@ _held: Dict[str, Optional[str]] = {}
 # run's news, however short it is — the short-run floor keeps a chat's own quick turn quiet, not the
 # wake that finishes the work. The mark goes as the end is judged, so one drop widens one turn.
 _resumed: Set[str] = set()
+# When each chat's run last really finished, by the session a chat began as: what ``runs/live``
+# answers so the app's unread dot can mean "the run ended" without guessing one. The app used to
+# read an end off a session leaving its run map, which a single missing answer imitates and which it
+# never sees at all when the app is closed; the run's real end is this, the moment nothing of it
+# still works. In memory like `_started`, and bounded: a day's ends, and no more.
+_ended: Dict[str, int] = {}
+ENDED_KEEP_MS = 24 * 3600 * 1000
+ENDED_MAX = 256
+
+
+def _note_end(session_id: str, home: Path, now: Optional[int] = None) -> None:
+    """Keeps the moment a run of this chat finished, under the session the chat began as.
+
+    Keyed like every other run map (`sessions.chat_root`): a chat compression moved on to a child
+    session is still the chat the device knows, and a subagent's own turn — a fork off the chat — is
+    filed under the chat rather than under a session no chat has. A walk that fails keeps the id it
+    was given, which is what `runs/live` does with an answer it can't resolve either.
+    """
+    at = int(time.time() * 1000) if now is None else now
+    try:
+        key = sessions.chat_root(home, session_id)
+    except Exception:
+        logger.debug("gots: couldn't key %s's end", session_id, exc_info=True)
+        key = session_id
+    with _lock:
+        _ended[key] = at
+        if len(_ended) > ENDED_MAX:
+            for gone in sorted(_ended, key=lambda one: _ended[one])[: len(_ended) - ENDED_MAX]:
+                _ended.pop(gone, None)
+
+
+def ended_runs(now: Optional[int] = None) -> Dict[str, int]:
+    """Each chat's last run end, for ``runs/live``: the moments a dot may be read from.
+
+    An end older than the window is let go as it is read: a chat the reader left days ago is
+    history, and dotting it would be a claim about a run nobody remembers.
+    """
+    at = int(time.time() * 1000) if now is None else now
+    with _lock:
+        for gone in [key for key, when in _ended.items() if at - when > ENDED_KEEP_MS]:
+            _ended.pop(gone, None)
+        return dict(_ended)
+
 
 
 def _text(value: Any) -> Optional[str]:
@@ -171,6 +214,7 @@ def tell_finished(path: Path, home: Path) -> int:
                 continue
             words = _held.pop(session_id)
         push.notify("run_done", session_id, path, body=words)
+        _note_end(session_id, home)
         told += 1
     return told
 
@@ -199,6 +243,12 @@ def turn_finished(**kwargs: Any) -> None:
             return
         # A turn's end is where an earlier held run can have finished: its subagents may be gone.
         tell_finished(path, home)
+        # The run's end, for the app's unread dot, whatever this turn is told as: a short turn and a
+        # plan waiting on review say nothing, but the run is over all the same. A run that still
+        # has subagents at work has not ended, and its end is noted when they are gone.
+        working = _working(home, session_id)
+        if not working:
+            _note_end(session_id, home)
         if stopped.failed:
             push.notify("run_failed", session_id, path, body=_failed_body(path, session_id))
         elif (
@@ -213,7 +263,7 @@ def turn_finished(**kwargs: Any) -> None:
             # on, and the run finishes only when they are gone. Their absence is what the news
             # waits for, so it goes then rather than now — with the words this turn ended on, kept
             # beside it, since nothing reads a reply back once the turn is over.
-            if _working(home, session_id):
+            if working:
                 _hold(session_id, words)
             else:
                 push.notify("run_done", session_id, path, body=words)

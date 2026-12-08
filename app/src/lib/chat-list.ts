@@ -40,9 +40,10 @@ import type { Conversation, Message, Profile } from "./db.ts"
 export const BOT_CHATS = 50
 
 /**
- * The word the app draws on Main: a bot's one permanent conversation is the host's Bot Chat, whose
- * title is Hermes's, so the UI says its own word over it. A record that stops being Main reads as its
- * own thread rather than a second row called Main.
+ * The word a list draws on Main: a bot's one permanent conversation is the host's Bot Chat, whose
+ * title is Hermes's, so a list says the app's own word over it. A record that stops being Main reads
+ * as its own thread rather than a second row called Main. A bar over the conversation names the bot
+ * instead, since its title presses onto the bot's settings.
  */
 export const MAIN_TITLE = "Main"
 
@@ -55,8 +56,6 @@ export interface ChatStanding {
   main?: boolean
   /** A room: nobody's chat, and a row of its own kind (ADR 0115). */
   room?: unknown
-  /** A routine's run, whose line and time are written onto the record by the delivery. */
-  routine?: boolean
   /** Archived by the reader: put away, with the Archived pill the one way back to it. */
   archived?: boolean
   createdAt: number
@@ -88,10 +87,9 @@ export function hasStarted(chat: Pick<ChatStanding, "createdAt" | "updatedAt">):
  * still in the queue, or a message a sync left behind a record that never moved, are `chat-rows.ts`'s
  * `listingChats`, which ORs its two device reads onto this answer.
  *
- * Three kinds are never judged by it. A bot's **Main** thread is permanent, and a bot that had not yet
- * said anything in it would otherwise open on a list with no way in. A **room** and a **run** are not
- * chats at all: a room's record is the Host's and arrives with its own clock, and a run's line and
- * time are the delivery's, its words living in the run's own session rather than here.
+ * Two kinds are never judged by it. A bot's **Main** thread is permanent, and a bot that had not yet
+ * said anything in it would otherwise open on a list with no way in. A **room** is not a chat at all:
+ * its record is the Host's and arrives with its own clock.
  *
  * A fourth exemption is the archive mark's own: archiving is an act the reader took, and the Archived
  * pill is the only way back to what it kept. A chat the New chat press minted and the reader
@@ -102,7 +100,7 @@ export function hasStarted(chat: Pick<ChatStanding, "createdAt" | "updatedAt">):
  * draft kept.
  */
 export function isListed(chat: ChatStanding): boolean {
-  if (chat.main || chat.room || chat.routine || chat.archived) return true
+  if (chat.main || chat.room || chat.archived) return true
   return hasStarted(chat) || chat.draftAt !== undefined
 }
 
@@ -127,11 +125,13 @@ export function mayArchive(chat: ChatStanding): boolean {
 export interface ChatMarks {
   pinnedAt?: number
   archived?: boolean
+  /** Its pushes are muted: the bell stands at the row's end, before the pin. */
+  muted?: boolean
 }
 
 export type ChatRecord = Pick<
   Conversation,
-  "id" | "title" | "pinned" | "updatedAt" | "routine" | "line" | "hermesSessionId" | "main"
+  "id" | "title" | "pinned" | "updatedAt" | "line" | "hermesSessionId" | "main"
 > &
   ChatMarks
 
@@ -167,6 +167,13 @@ export interface ChatListRow {
    * past the bound — whose tail no screen read — carries none and is ordered by `at`.
    */
   latest?: number
+  /**
+   * The record's own clock, on a chat the new screen draws: the moment the chat last held **news** —
+   * its bot's words, a question or an approval it asks, or its run's end (`chat-news.ts`, ADR 0220).
+   * The dot reads this and the read point; `at` is only what orders and ages the row, since a reply's
+   * own moment is when its turn began and a turn that has only run calls is nothing to read yet.
+   */
+  newsAt?: number
   pinned: boolean
   /**
    * A bot's Main: its one permanent conversation with its host, drawn at `MAIN_TITLE` rather than the
@@ -184,12 +191,8 @@ export interface ChatListRow {
    * record beside `pinned`, since a row is drawn from its record and from nothing else.
    */
   archived?: boolean
-  /**
-   * The run a routine's delivery is: its row wears the routine's icon rather than a chat's, and its
-   * line and time are the record's, since the run's words are in the run's own session and this chat
-   * holds no message at all.
-   */
-  routine?: boolean
+  /** Its pushes are muted, as the record says: the bell stands at the row's end, before the pin. */
+  muted?: boolean
   /**
    * The room this row is, wearing its members' pictures: nothing at all for a chat (ADR 0126). `names`
    * is what the pictures cannot say to a reader who cannot see them, since the row's line is now the
@@ -268,6 +271,7 @@ export function rowMarksOf(record: ChatMarks): ChatMarks {
   return {
     ...(record.pinnedAt !== undefined ? { pinnedAt: record.pinnedAt } : {}),
     ...(record.archived ? { archived: true } : {}),
+    ...(record.muted ? { muted: true } : {}),
   }
 }
 
@@ -294,16 +298,6 @@ export function chatRowOf(
   newest?: ChatTail,
   reply: ChatTail | undefined = newest,
 ): ChatListRow {
-  if (chat.routine)
-    return {
-      id: chat.id,
-      title: chat.title,
-      line: chat.line,
-      at: chat.updatedAt,
-      pinned: Boolean(chat.pinned),
-      ...rowMarksOf(chat),
-      routine: true,
-    }
   const reason = reply ? waitReasonOf(reply) : undefined
   return {
     id: chat.id,
@@ -326,20 +320,20 @@ export function chatRowOf(
  * What the side-chat rule reads of a row: a chat-list row, or the record-derived marks a badge is
  * counted from — the two clocks and the words are nobody's business of this rule's.
  */
-type SidedRow = Pick<ChatListRow, "main" | "routine" | "archived">
+type SidedRow = Pick<ChatListRow, "main" | "archived">
 
 /**
  * The rows a bot's screen lists as its side chats: one rule for the Side Chat List, its subtitle's
  * count and Main's badge, so no two of them can disagree about what a side chat is (ADR 0182).
  *
- * A side chat is a **chat** or a **room** that is neither Main nor a routine's run — the bot's Main is
- * the screen it is drawn from, and a run is the routines page's row, not a conversation of the bot's.
+ * A side chat is a **chat** or a **room** that is not Main — the bot's Main is the screen it is drawn
+ * from, never a row beside it.
  * The archive is deliberately not this rule's: `keptBy`/`KEEPS` decide that, so a row the reader put
  * away is still a side chat and stands under the Archived pill, which is the only pill that draws it.
  * What a screen shows of these is `shownSideChats` below.
  */
 export function sideChats<T extends SidedRow>(rows: readonly T[]): T[] {
-  return rows.filter((row) => !row.main && !row.routine)
+  return rows.filter((row) => !row.main)
 }
 
 /**
@@ -445,60 +439,33 @@ export function pinsOf(rows: readonly ChatListRow[]): ChatListRow[] {
   return rows.filter((row) => row.pinned && !row.archived)
 }
 
-/** The line a switch wears while it is offered: what turning it on does. */
-const PIN_SUBTITLE = "Stays at the top of its list, on every device."
-
-/** The line a switch wears while the app's pins have yet to be read, so nothing is counted. */
-const PIN_UNKNOWN_SUBTITLE = "The app's pins are still being read."
-
 /** The cap as the sentence names it — a line says "Five pins", not "5 pins". */
 const IN_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]
 
-/** The line a switch wears when the app holds its cap, saying what has to happen first. */
-const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most the app holds. Unpin one to make room.`
+/**
+ * The app's own sentence for a full book of pins, saying what has to happen first: the toast a press
+ * from a bar's `…` is answered with, since a bar holds no cap to read and learns of it only from the
+ * refused write (ADR 0196).
+ */
+export const PIN_FULL_SUBTITLE = `${IN_WORDS[PIN_LIMIT] ?? PIN_LIMIT} pins is the most the app holds. Unpin one to make room.`
 
-/** What the Edit sheet's Pin switch says: whether this row is pinned, whether it is drawn at all,
- * whether it may be turned, and the line under it. */
-export interface PinSwitch {
-  /**
-   * Whether the switch belongs on the row: an archived row is drawn by the Archived pill alone, out of
-   * the pinned group every list draws, so a pin on it would be a mark no list could show.
-   */
+/** What the mark on one row says without reading the app's book: whether a Pin is offered here,
+ * and whether it is on. The cap is the book's, not the row's — this is the half a bar can afford. */
+export interface PinMark {
+  /** Whether the mark belongs on the row: Main stands where it stands, and an archived row is drawn
+   * by the Archived pill alone, so neither is offered a pin no list could show. */
   offered: boolean
   checked: boolean
-  disabled: boolean
-  /** What the switch does while it may be turned, or what has to happen first while it may not. */
-  subtitle: string
 }
 
 /**
- * The Pin switch on one row, read against the app's one book of pins: a pinned row is always
- * turnable — unpinning is what makes room — and an unpinned one is shut once the book holds
- * `PIN_LIMIT` pins, whichever bot or list the press is made in, with the line under it saying so
- * rather than leaving a reader to guess why.
- *
- * `rows` is `undefined` until the book's own reads have answered, and a switch read against a count
- * nobody has made would offer a pin the app has no room for: it is shut, saying what it waits on.
- * The archive rule is this function's too, so every surface that draws a switch is told the same
- * thing about an archived row rather than testing the mark itself.
+ * The mark a Pin row can be offered on, read off the row alone — no book of pins, so a bar's `…` can
+ * ask it without mounting every room's row and its Host's log (ADR 0196).
  */
-export function pinSwitchOf(
-  row: Pick<ChatRecord, "pinned" | "archived" | "main">,
-  rows: readonly ChatListRow[] | undefined,
-): PinSwitch {
+export function pinMarkOf(row: Pick<ChatRecord, "pinned" | "archived" | "main">): PinMark {
   const checked = Boolean(row.pinned)
-  // A bot's Main stands where it stands (ADR 0182): it is the bot's one permanent conversation, so no sheet
-  // offers a pin it may not make. The archive rule is here for the same reason, beside it.
-  if (row.main) return { offered: false, checked, disabled: true, subtitle: PIN_SUBTITLE }
-  if (row.archived) return { offered: false, checked, disabled: true, subtitle: PIN_SUBTITLE }
-  if (!rows) return { offered: true, checked, disabled: true, subtitle: PIN_UNKNOWN_SUBTITLE }
-  const full = !checked && pinsOf(rows).length >= PIN_LIMIT
-  return {
-    offered: true,
-    checked,
-    disabled: full,
-    subtitle: full ? PIN_FULL_SUBTITLE : PIN_SUBTITLE,
-  }
+  if (row.main || row.archived) return { offered: false, checked }
+  return { offered: true, checked }
 }
 
 /**
@@ -507,7 +474,7 @@ export function pinSwitchOf(
  * straight after Unread because it is the one pill a reader reaches for after the rows that want
  * them: what they set aside is one press further on, and nowhere else.
  */
-export type ChatFilter = "all" | "unread" | "archived" | "chats" | "rooms" | "routines"
+export type ChatFilter = "all" | "unread" | "archived" | "chats" | "rooms"
 
 /**
  * The pills, each with the words it wears and the sentence it says when it keeps nothing. The sentence
@@ -522,7 +489,6 @@ export const CHAT_FILTERS: readonly { key: ChatFilter; label: string; empty: str
   { key: "archived", label: "Archived", empty: "No archived chats." },
   { key: "chats", label: "Chats", empty: "No chats." },
   { key: "rooms", label: "Rooms", empty: "No rooms." },
-  { key: "routines", label: "Routines", empty: "No routines." },
 ]
 
 /**
@@ -537,18 +503,17 @@ export function keptBy(pill: ChatFilter, row: Pick<ChatListRow, "archived">): bo
 
 /**
  * What each pill keeps, once the archive mark has answered for the row: Unread is the row's own dot
- * (`hasNews`, with the same read point), Chats is a row that is neither a room nor a routine's run,
- * and a room's and a run's are the row's own markers — so the three kinds partition the rows nobody
- * archived, and the pill, its dot and its sentence cannot disagree. `all` and `archived` select by
- * nothing else, which is what leaves the archive rule in `keptBy` alone.
+ * (`hasNews`, with the same read point), Chats is a row that is not a room, and a room's is the row's
+ * own marker — so the two kinds partition the rows nobody archived, and the pill, its dot and its
+ * sentence cannot disagree. `all` and `archived` select by nothing else, which is what leaves the
+ * archive rule in `keptBy` alone.
  */
 const KEEPS: Record<ChatFilter, (row: ChatListRow, readPoint: ReadPoint) => boolean> = {
   all: () => true,
-  unread: (row, readPoint) => hasNews(row.at, readPoint(row.id)),
+  unread: (row, readPoint) => hasNews(row.newsAt ?? row.at, readPoint(row.id)),
   archived: () => true,
-  chats: (row) => !row.room && !row.routine,
+  chats: (row) => !row.room,
   rooms: (row) => Boolean(row.room),
-  routines: (row) => Boolean(row.routine),
 }
 
 /** The rows one pill keeps, in the order they were handed over. A filter never re-orders the list. */
@@ -561,20 +526,34 @@ export function filterChatRows<T extends ChatListRow>(
 }
 
 /**
- * The rows a list draws with its runs switch as it stands: every row while a routine's run is shown,
- * and none of them while it is hidden (ADR 0182).
+ * The bots that stand over the list while a pill is pressed (ADR 0211). The strip over the rows is a
+ * map of the doors under them, so a pill narrows it as it narrows them: a bot is kept while the pill
+ * keeps something of its own.
  *
- * The switch is not a pill. A pill narrows what the list already holds and says its own sentence when
- * it keeps nothing; this takes the runs out of the list before either the pill or the search narrows
- * it, so a hidden run is nowhere at all — not a row of All, not a match of a search, not a row the
- * pill it would have kept is counted by. `keptBy`/`KEEPS` never ask it, and a Routines pill is no part
- * of this list's five.
+ * Something of its own is one of its rows, or its **Main** — no row of this list (ADR 0182), but the
+ * very news its tile's dot wears (ADR 0205), so a pill that hid a bot whose own tile says it has news
+ * would draw a lie. All is the one pill that keeps every bot: a reader pressing it is asking for who
+ * there is, and a bot with nothing to show yet is still a door.
+ *
+ * `rows` and `mains` are what the list's one query answered (`useBotRows`), narrowed here rather than
+ * there so the strip and the rows under it cannot be read by two rules. The bots keep the order they
+ * are handed in.
  */
-export function shownRuns<T extends Pick<ChatListRow, "routine">>(
-  rows: readonly T[],
-  runs: boolean,
-): readonly T[] {
-  return runs ? rows : rows.filter((row) => !row.routine)
+export function keptBots<B extends { id: string }>(
+  bots: readonly B[],
+  rows: readonly ChatWithBot[],
+  mains: readonly Conversation[],
+  filter: ChatFilter,
+  readPoint: ReadPoint,
+): B[] {
+  if (filter === "all") return [...bots]
+  const kept = new Set(filterChatRows(rows, filter, readPoint).map((row) => row.bot.id))
+  for (const main of mains) {
+    // A Main is judged by `keptBy` and `KEEPS` like any other row, off the record it is: archived it
+    // never is, and a room, a run and a chat it is none of.
+    if (filterChatRows([chatRowOf(main)], filter, readPoint).length) kept.add(main.profileId)
+  }
+  return bots.filter((bot) => kept.has(bot.id))
 }
 
 /** What a pill says when it keeps nothing, by its key. */

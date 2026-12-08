@@ -1,8 +1,8 @@
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useTheme } from "next-themes"
-import { Navigate, useParams, useSearchParams } from "react-router"
+import { Navigate, useParams } from "react-router"
 import {
   ActivityIcon,
   BugIcon,
@@ -16,7 +16,6 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   CodeXmlIcon,
-  FlaskConicalIcon,
   FolderXIcon,
   MessageCircleQuestionIcon,
   SlidersHorizontalIcon,
@@ -26,7 +25,6 @@ import {
   MessagesSquareIcon,
   MessageSquareTextIcon,
   PaletteIcon,
-  PlusIcon,
   RotateCcwClockIcon,
   SmartphoneIcon,
   TrophyIcon,
@@ -42,25 +40,35 @@ import { AccountSettings } from "@/components/account-settings"
 import { BackButton } from "@/components/back-button"
 import { CommunitySettings } from "@/components/community-settings"
 import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
-import { botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
+import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
 import { chatLayout } from "@/lib/chat-layout"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import type { BotSub } from "@/lib/bot-subs"
-import { botPageOf, botPath, botTabOf, botTabPath, type BotPage, type BotTab } from "@/lib/bot-tabs"
+import {
+  ADVANCED_SEGMENT,
+  botAdvancedPath,
+  botPageOf,
+  botPath,
+  botTabOf,
+  botTabPath,
+  botMainPath,
+  profileTabOf,
+  type BotPage,
+  type BotTab,
+  type ProfileTab,
+} from "@/lib/bot-tabs"
 import { botSubject, botSubOf, botSubPath } from "@/lib/bot-subs"
-import { Banner } from "@/components/banner"
 import { CharmDebugScreen } from "@/components/charm-debug"
 import { CharmUpdateScreen } from "@/components/charm-update"
 import { NetworkLogScreen } from "@/components/network-log"
 import { Gated } from "@/components/gated"
 import { DeveloperOnly } from "@/components/developer-only"
 import { Bot } from "@/components/bot"
-import { OnlineDot } from "@/components/bot-card"
-import { LinkSheet } from "@/components/link-bots"
+import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
-import { LabSettings } from "@/components/settings/lab"
+import { GenUISwitch, MeetingsSwitch } from "@/components/settings/lab-rows"
 import { ModelTimeoutRow } from "@/components/settings/model-timeout"
 import {
   ActionRow,
@@ -120,15 +128,13 @@ import {
 } from "@/lib/push"
 import type { NtfyState, PushTransportId, PushTransportInfo } from "@/lib/push-transport"
 import type { PushCategory, PushFeature } from "@/lib/push-kinds"
-import { presence, presenceLine, type PresenceAnswer } from "@/lib/presence"
 import { AppWords } from "@/lib/refusal"
 import { tell } from "@/lib/tell"
 import { themeLabel } from "@/lib/theme"
 import { forgetLocalKey, useSyncState } from "@/lib/sync"
-import { useNow } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { spoken } from "@/lib/words"
-import { APP_VERSION, pluginOutdated } from "@/lib/version"
+import { APP_VERSION } from "@/lib/version"
 
 /** What both the notification row and the screen it opens are called: one name, two places. */
 export const NOTIFICATIONS = "Notifications"
@@ -146,7 +152,6 @@ const SECTIONS: Record<string, { title: string; render: () => ReactNode }> = {
   community: { title: "Community", render: () => <CommunitySettings /> },
   notifications: { title: NOTIFICATIONS, render: () => <NotificationsSettings /> },
   data: { title: "Local data", render: () => <DataSettings /> },
-  lab: { title: "Labs", render: () => <LabSettings /> },
   developer: { title: "Developer", render: () => developerOnly(<DeveloperSettings />) },
   network: { title: "Network log", render: () => developerOnly(<NetworkLogScreen />) },
   "debug-charm": {
@@ -178,24 +183,52 @@ function CharmOnly({ children }: { children: ReactNode }) {
 const MenuContext = createContext<{ active?: string; replace: boolean }>({ replace: false })
 
 /**
- * Settings: a menu whose rows each open a section, with the bots listed on it. Up to tablet width
- * the menu and a section are separate screens; wider, they sit side by side, with the first section
- * open by default.
+ * Settings: a menu whose rows each open a section. Up to tablet width the menu and a section are
+ * separate screens; wider, they sit side by side, with the first section open by default.
+ *
+ * A bot's settings are no longer a row of it: a bot is entered from its **Main** chat's header, and
+ * its page still stands at `/settings/bots/<botId>` for the reader who typed or kept that address.
  */
 export function SettingsPage() {
   const { section, botId, tab, sub, leaf } = useParams()
   const large = useLarge()
-  const { up, back, root } = useNav()
+  const { up, back } = useNav()
   const { account } = useSyncState()
-  const profiles = useLiveQuery(listProfiles, [])
-  // The bots live on the menu itself now, so /settings/bots without a bot is the menu.
+  // A bot's page is the only screen here that needs the device's bots, so the read runs only where an
+  // address names one: the menu itself costs no profile query (ADR 0213).
+  const profiles = useLiveQuery(() => (botId ? listProfiles() : undefined), [botId])
+  const labels = useMemo(
+    () => (profiles === undefined ? undefined : botLabels(profiles)),
+    [profiles],
+  )
+  // A bare `/settings/bots` is the menu, as it was when the bots stood on it.
   const screen = section === "bots" && !botId ? undefined : section
   const separate = !large && Boolean(screen)
   const bot = botId ? profiles?.find((p) => p.id === botId) : undefined
-  // The bot's own screens are titled as the menu's row and the sidebar name it (ADR 0149).
-  const labels = useBotLabels()
+  // The bot's own screens are titled as the menu's row and the sidebar name it (ADR 0149), from the
+  // labels the bot's own read above answered.
   // One reading of the URL's third segment, so nothing downstream narrows it again with a cast.
   const botTab = botTabOf(tab)
+  // The bot's settings pages are `Advanced`'s, listed under a segment of their own — a segment that
+  // names no page, since the list is no page of the host's.
+  const advanced = tab === ADVANCED_SEGMENT
+  // The bot's profile: its own address is its first tab, so a bot with no third segment opens on its
+  // threads rather than on a list of its attributes.
+  // A bot's own page is its profile, so the page's own sub-screens — its files, and how it connects —
+  // are the profile's, drawn under its fifth tab. The `bot` segment itself is `Advanced`'s page for
+  // what the bot runs and how it connects; under it, only a detail (a file) is the profile's, since
+  // a file is read as the document it is rather than as a field of a page.
+  const ownSub = tab === "bot" && sub ? botSubOf("bot", sub) : undefined
+  const profileTab =
+    tab === "bot"
+      ? ownSub?.kind === "detail"
+        ? "profile"
+        : undefined
+      : tab
+        ? profileTabOf(tab)
+        : botId
+          ? "threads"
+          : undefined
   const page = botTab ? botPageOf(botTab) : undefined
   // A page's sub-screen: the row's edit or the list it drills into, named by the fourth segment —
   // and, where that segment names a list, the item behind it by the fifth.
@@ -212,27 +245,30 @@ export function SettingsPage() {
     // The menu itself is a screen a chat can open, and from `lg` so is a section; each steps back to
     // whatever opened it, and the drawer's own menu — the first entry — leaves the press to the app.
     if (!separate && !botScreen) return setBackGuard(back())
+    // A bot's profile is a step off its chat, so the system's back returns to that chat — the address
+    // a bot's own entry lands, which is what the profile was opened over.
     const parent = botSub
       ? botTabPath(botId!, botTab!)
-      : botId && botTab
-        ? botPath(botId)
-        : "/settings"
+      : profileTab && botId
+        ? botMainPath(botId)
+        : botId && botTab
+          ? botPath(botId)
+          : "/settings"
     return setBackGuard(() => {
       up(parent)
       return true
     })
-  }, [separate, botScreen, up, back, section, botId, botTab, botSub])
+  }, [separate, botScreen, up, back, section, botId, botTab, botSub, profileTab])
 
   if (section && section !== "bots" && !SECTIONS[section])
     return <Navigate to="/settings" replace />
   // The bot pages: a hand-typed segment naming one this screen doesn't have lands on the bot's own
   // list, and one asked for on anything but a bot lands on the section without it.
-  if (tab && !botTab) return <Navigate to={botId ? botPath(botId) : "/settings"} replace />
+  if (tab && !botTab && !advanced && !profileTab)
+    return <Navigate to={botId ? botPath(botId) : "/settings"} replace />
   if (tab && (section !== "bots" || !botId)) return <Navigate to="/settings" replace />
   // A segment that named a page before the list: the page that took its place, in its entry.
   if (botId && botTab && tab !== botTab) return <Navigate to={botTabPath(botId, botTab)} replace />
-  // The bot's own page is the entry itself: a bare `/bot` is the page it already is.
-  if (botId && botTab === "bot" && !botSub) return <Navigate to={botPath(botId)} replace />
   // A fourth segment that names nothing on this page is the page itself, in its own entry.
   if (sub && botTab && !botSub) return <Navigate to={botTabPath(botId!, botTab)} replace />
   // A fifth segment on a page that lists no items addresses the page itself.
@@ -245,17 +281,27 @@ export function SettingsPage() {
   if (!large) {
     if (botScreen) {
       if (!bot) return null
-      return page ? (
-        <BotPageScreen profile={bot} page={page} sub={botSub} />
-      ) : (
-        <BotListScreen
-          profile={bot}
-          label={labelOf(labels, bot)}
-          onDeleted={() => root("/settings")}
-        />
-      )
+      if (profileTab) return <BotProfileScreen profile={bot} tab={profileTab} sub={botSub} />
+      if (page) return <BotPageScreen profile={bot} page={page} sub={botSub} />
+      return <BotListScreen profile={bot} label={labelOf(labels, bot)} />
     }
-    return screen ? <SectionScreen section={screen} /> : <MenuScreen profiles={profiles} />
+    return screen ? <SectionScreen section={screen} /> : <MenuScreen />
+  }
+
+  // The profile is one column whatever the window, so on a laptop it stands in a lane of its own
+  // rather than stretched across the pane.
+  if (profileTab && botScreen) {
+    if (!bot) return null
+    return (
+      <div className="flex min-h-0 flex-1 justify-center">
+        <BotProfile
+          profile={bot}
+          tab={profileTab}
+          sub={botSub}
+          className="w-103 flex-none border-x"
+        />
+      </div>
+    )
   }
 
   // A bot's settings is two panes of its own: the list where the menu was, the page beside it.
@@ -268,7 +314,7 @@ export function SettingsPage() {
           className="w-90 flex-none border-r min-[1200px]:w-103"
           leading={<BackButton label="Back" onClick={() => up("/settings")} />}
         >
-          <BotSettingsList profile={bot} replace onDeleted={() => root("/settings")} />
+          <BotSettingsList profile={bot} replace />
         </Screen>
         <Screen
           key={botTab ?? "bot"}
@@ -297,7 +343,7 @@ export function SettingsPage() {
   return (
     <div className="flex min-h-0 flex-1">
       <MenuContext.Provider value={{ active: open, replace: true }}>
-        <MenuScreen className="w-90 flex-none border-r min-[1200px]:w-103" profiles={profiles} />
+        <MenuScreen className="w-90 flex-none border-r min-[1200px]:w-103" />
       </MenuContext.Provider>
       <Screen
         key={open}
@@ -311,15 +357,7 @@ export function SettingsPage() {
 }
 
 /** A bot's settings as pushed screens: the list, and a page over it. */
-function BotListScreen({
-  profile,
-  label,
-  onDeleted,
-}: {
-  profile: Profile
-  label: string
-  onDeleted: () => void
-}) {
+function BotListScreen({ profile, label }: { profile: Profile; label: string }) {
   const { up } = useNav()
   return (
     <Screen
@@ -327,15 +365,48 @@ function BotListScreen({
       subject={profile.id}
       leading={<BackButton label="Back" onClick={() => up("/settings")} />}
     >
-      <BotSettingsList profile={profile} onDeleted={onDeleted} />
+      <BotSettingsList profile={profile} />
     </Screen>
+  )
+}
+
+/** A bot's profile as a pushed screen: its close returns to the chat it was opened over. */
+function BotProfileScreen({
+  profile,
+  tab,
+  sub,
+}: {
+  profile: Profile
+  tab: ProfileTab
+  sub?: BotSub
+}) {
+  const { up } = useNav()
+  const leave = () => up(botMainPath(profile.id))
+  // A file holding changes asks before its back throws them away — the header's back and the
+  // system's own (Android's gesture) alike, since both leave the same screen.
+  const guard = useLeaveGuard(leave)
+  useEffect(
+    () =>
+      setBackGuard(() => {
+        guard.back()
+        return true
+      }),
+    [guard.back],
+  )
+  return (
+    <>
+      <BotProfile profile={profile} tab={tab} sub={sub} onClose={guard.back} />
+      {guard.dialog}
+    </>
   )
 }
 
 /** One page of a bot's settings, or one of its sub-screens, under the list that opened it. */
 function BotPageScreen({ profile, page, sub }: { profile: Profile; page: BotPage; sub?: BotSub }) {
   const { up } = useNav()
-  const back = sub ? botTabPath(profile.id, page.segment) : botPath(profile.id)
+  // A page's own step back is the list of pages it was opened from, which is `Advanced` now; a
+  // sub-screen's is its page.
+  const back = sub ? botTabPath(profile.id, page.segment) : botAdvancedPath(profile.id)
   // An edit holding changes asks before its back throws them away — the header's back and the
   // system's own (Android's gesture) alike, since both leave the same screen.
   const guard = useLeaveGuard(() => up(back))
@@ -373,24 +444,12 @@ function PaneBack({ bot, tab }: { bot: Profile; tab: BotTab }) {
   )
 }
 
-function MenuScreen({
-  className,
-  profiles,
-}: {
-  className?: string
-  profiles: Profile[] | undefined
-}) {
+function MenuScreen({ className }: { className?: string }) {
   const settings = useLiveQuery(
     async () => ({ ...DEFAULT_SETTINGS, ...(await db.settings.get("settings")) }),
     [],
   )
-  const { registryError } = useSyncState()
   const { theme } = useTheme()
-  const [params, setParams] = useSearchParams()
-  const labels = useBotLabels()
-  const linking = params.get("link") === "1"
-  const setLinking = (open: boolean) =>
-    setParams(open ? { link: "1" } : {}, { replace: true, state: { quiet: true } })
 
   return (
     <Screen
@@ -399,13 +458,6 @@ function MenuScreen({
       leading={<SidebarButton className="md:hidden" />}
     >
       <AccountRow />
-      {registryError && <Banner tone="error">Couldn't refresh bots. {registryError}</Banner>}
-      <Group>
-        {botsByLabel(profiles ?? [], labels).map((profile) => (
-          <BotRow key={profile.id} profile={profile} label={labelOf(labels, profile)} />
-        ))}
-        <LinkBotRow onLink={() => setLinking(true)} />
-      </Group>
       <Group>
         <Row to="appearance" icon={PaletteIcon} title="Appearance" subtitle={themeLabel(theme)} />
         <DictationRow />
@@ -414,57 +466,15 @@ function MenuScreen({
       </Group>
       <Group>
         <CommunityRow />
-        <FeedbackRow />
       </Group>
       <Group>
-        <Row to="lab" icon={FlaskConicalIcon} title="Labs" />
         <Row to="data" icon={DatabaseIcon} title="Local data" />
+        <FeedbackRow />
         {settings?.developer && <Row to="developer" icon={TerminalIcon} title="Developer" />}
       </Group>
       <VersionLabel developer={Boolean(settings?.developer)} />
-      <LinkSheet open={linking} onOpenChange={setLinking} />
     </Screen>
   )
-}
-
-/** A bot in the menu: its connectivity dot, then the bot itself. */
-function BotRow({ profile, label }: { profile: Profile; label: string }) {
-  const now = useNow()
-  // The chat-list pass's answer for this bot, when one has run: the dot is that and nothing else.
-  const { chatStores } = useSyncState()
-  const answer = chatStores[profile.id]
-  const online = presence(profile, now, answer)
-  return (
-    <Row
-      to={`bots/${profile.id}`}
-      leading={
-        <>
-          <span className="flex size-3 shrink-0 items-center justify-center">
-            <OnlineDot online={online} />
-          </span>
-          <Bot
-            id={profile.botId}
-            className={cn("size-8 shrink-0", profile.disabled && "opacity-40")}
-          />
-        </>
-      }
-      title={label}
-      subtitle={botStatus(profile, now, answer)}
-    />
-  )
-}
-
-/** A bot's row subtext: a warning first, else when this device last heard its host answer. */
-function botStatus(profile: Profile, now: number, answer?: PresenceAnswer): string | undefined {
-  // The dot's own rule, so a row never says Online beside no dot.
-  if (!profile.hostId || profile.disabled) return undefined
-  if (pluginOutdated(profile.pluginVersion)) return "Plugin out of date"
-  return presenceLine(profile, now, answer)
-}
-
-/** The row that opens the link sheet, at the end of the bots. */
-function LinkBotRow({ onLink }: { onLink: () => void }) {
-  return <ActionRow icon={PlusIcon} title="Link a bot" onClick={onLink} />
 }
 
 /**
@@ -807,6 +817,8 @@ export function DeveloperSettings() {
           checked={Boolean(settings?.composerModelPicker)}
           onCheckedChange={(checked) => saveSettings({ composerModelPicker: checked })}
         />
+        <GenUISwitch />
+        <MeetingsSwitch />
       </Group>
       <TestPushRow />
       <Group>

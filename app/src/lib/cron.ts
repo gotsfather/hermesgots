@@ -1,4 +1,6 @@
-import type { Conversation, Profile } from "@/lib/db"
+import { connectionKey } from "@/lib/connection"
+import type { Profile } from "@/lib/db"
+import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
   HermesError,
   controlCronJob,
@@ -71,48 +73,36 @@ export interface CronState {
   runs: Record<string, CronRun[]>
 }
 
-/** The id prefix a routine's row carries, as the plugin derives it: `routine-<job>-<session>`. */
-export const ROUTINE_ROW_PREFIX = "routine-"
-
 /**
- * How long after a run ends its delivery may still be published: a row written while the chat was in
- * a turn is queued and lands when the lease clears, so it can trail the run's own end a little.
+ * What a whole sync answered: the jobs, their runs, and how the ledger half went. `missing` is the
+ * plugin being absent (a 404, or a route Hermes's CORS middleware never reached), `failed` any other
+ * refusal — which the screen draws over the jobs it did get rather than throwing the jobs away.
  */
-const RUN_ROW_GRACE = 5 * 60_000
-
-/**
- * The row a run published, where this device holds it: a routine's row is keyed by the job and
- * the session the run wrote — a session Hermes's ledger never names — and stamped with the delivery's
- * own time, which is the run's end. So the row of a run is that job's routine row written while the
- * run was finishing: no other job's can be, and a job that runs twice makes two rows at two times.
- *
- * `undefined` for a run nothing delivered, or whose row this device doesn't hold — a silent run, a
- * delivery this bot never saw, a row the reader deleted — which is the page's to say rather than the
- * run's to open.
- */
-export function runRowOf(
-  rows: readonly Pick<Conversation, "id" | "createdAt">[],
-  jobId: string,
-  run: Pick<CronRun, "startedAt" | "finishedAt">,
-): string | undefined {
-  const prefix = `${ROUTINE_ROW_PREFIX}${jobId}-`
-  const end = run.finishedAt ?? run.startedAt
-  let found: { id: string; away: number } | undefined
-  for (const row of rows) {
-    if (!row.id.startsWith(prefix)) continue
-    if (row.createdAt < run.startedAt || row.createdAt > end + RUN_ROW_GRACE) continue
-    const away = Math.abs(row.createdAt - end)
-    if (!found || away < found.away) found = { id: row.id, away }
-  }
-  return found?.id
+export interface CronSync extends CronState {
+  ledger: "ok" | "missing" | "failed"
 }
 
-/** The Hermes server behind a bot doesn't have the Gots plugin. */
-export class PluginMissingError extends Error {
-  constructor() {
-    super("The Gots plugin isn't installed on this Hermes server.")
-    this.name = "PluginMissingError"
-  }
+/**
+ * The jobs read every caller shares: one in-flight promise per connection. The shell's slow pass and
+ * the screen's door ask the same `/api/jobs` at once on first open, and a doubled Refresh asks it
+ * twice; both join the read already out rather than sending a second request for one answer.
+ */
+const jobsInFlight = new Map<string, Promise<CronJob[]>>()
+
+/**
+ * A bot's jobs, with concurrent asks for one connection coalesced into the single request already
+ * out. The promise is dropped as it settles, so the next read asks the host again; two bots on one
+ * connection share it exactly as they share a stream and a cache.
+ */
+export function readJobs(profile: Profile): Promise<CronJob[]> {
+  const key = connectionKey(profile)
+  const held = jobsInFlight.get(key)
+  if (held) return held
+  const read = listCronJobs(profile, AbortSignal.timeout(READ_TIMEOUT_MS)).finally(() => {
+    jobsInFlight.delete(key)
+  })
+  jobsInFlight.set(key, read)
+  return read
 }
 
 /** A routine that isn't running now: its host holds it disabled, or its state says it is paused. */
@@ -124,6 +114,43 @@ export const isPaused = (job: CronJob) => !job.enabled || job.state === "paused"
  */
 export const isFailing = (job: CronJob) =>
   job.failureStreak > 0 || job.lastStatus === "error" || job.lastStatus === "delivery_failed"
+
+/** The four states a screen narrows routines by, in the order their pills stand. */
+export type RoutineFilter = "all" | "healthy" | "paused" | "failing"
+
+/**
+ * The pills over routines, each with the words it wears, the jobs it keeps and the sentence it says
+ * when it keeps none. The kept set and the sentence live here beside `isPaused` and `isFailing`, so a
+ * heading's count, a screen's cards and the words an empty pill says all read one rule rather than
+ * each keeping its own copy of it.
+ */
+export const ROUTINE_FILTERS: readonly {
+  key: RoutineFilter
+  label: string
+  empty: string
+  keeps: (job: CronJob) => boolean
+}[] = [
+  { key: "all", label: "All", empty: "No routines yet.", keeps: () => true },
+  {
+    key: "healthy",
+    label: "Healthy",
+    empty: "No healthy routines.",
+    keeps: (job) => job.enabled && !isFailing(job),
+  },
+  { key: "paused", label: "Paused", empty: "No paused routines.", keeps: isPaused },
+  { key: "failing", label: "Failing", empty: "No failing routines.", keeps: isFailing },
+]
+
+/** The jobs one pill keeps, in the order they were handed over. A pill never re-orders them. */
+export function filterRoutineJobs(jobs: readonly CronJob[], filter: RoutineFilter): CronJob[] {
+  const entry = ROUTINE_FILTERS.find((one) => one.key === filter) ?? ROUTINE_FILTERS[0]
+  return jobs.filter(entry.keeps)
+}
+
+/** What a pill says when it keeps nothing, by its key. */
+export function emptyRoutines(filter: RoutineFilter): string {
+  return (ROUTINE_FILTERS.find((entry) => entry.key === filter) ?? ROUTINE_FILTERS[0]).empty
+}
 
 /** The tone a routine's state is drawn in, one per state. */
 export type RoutineTone = "secondary" | "warning" | "destructive" | "outline" | "success"
@@ -215,28 +242,42 @@ export function deleteRoutine(profile: Profile, jobId: string): Promise<void> {
   return deleteCronJob(profile, jobId)
 }
 
-/** The profile's jobs and their recent runs. */
-export async function syncCron(profile: Profile): Promise<CronState> {
+/** The profile's jobs and their recent runs, with how the ledger half answered. */
+export async function syncCron(profile: Profile): Promise<CronSync> {
   const [jobsResult, ledgerResult] = await Promise.allSettled([
-    listCronJobs(profile),
-    listCronRuns(profile, HISTORY_LENGTH),
+    readJobs(profile),
+    listCronRuns(profile, HISTORY_LENGTH, AbortSignal.timeout(READ_TIMEOUT_MS)),
   ])
   if (jobsResult.status === "rejected") throw jobsResult.reason
+  const jobs = jobsResult.value
+  const runs: Record<string, CronRun[]> = {}
   if (ledgerResult.status === "rejected") {
     const error = ledgerResult.reason
     // Hermes's 404 for an unknown route skips its CORS middleware, so the browser blocks it and
     // fetch fails without a status. /api/jobs on the same server got through, so that's the plugin.
     const missing = error instanceof HermesError && (error.status === 404 || !error.status)
-    throw missing ? new PluginMissingError() : error
+    // A ledger that couldn't be read is not a reason to throw the jobs away: every job still draws,
+    // and the section says its run history is missing rather than its routines.
+    for (const job of jobs) runs[job.id] = []
+    return { jobs, runs, ledger: missing ? "missing" : "failed" }
   }
-  const jobs = jobsResult.value
   const ledger = ledgerResult.value
-  const runs: Record<string, CronRun[]> = {}
   for (const job of jobs) {
     runs[job.id] = (ledger[job.id] ?? [])
       .map(toRun)
       .filter((run): run is CronRun => run !== undefined)
       .sort((a, b) => a.startedAt - b.startedAt)
   }
-  return { jobs, runs }
+  return { jobs, runs, ledger: "ok" }
+}
+
+/**
+ * A bot's jobs alone, with no run ledger — the read the Routines row's slow pass asks (ADR 0201).
+ * Whether a routine is failing is answered by the job's own fields (`isFailing`), so the ledger is a
+ * second request per bot that a dot does not need. The host's refusal is thrown as it came, for the
+ * caller to draw through `refusalWords`; a pass that gets no answer writes nothing rather than guess.
+ * Concurrent asks for one connection share the request already out.
+ */
+export function syncJobs(profile: Profile): Promise<CronJob[]> {
+  return readJobs(profile)
 }

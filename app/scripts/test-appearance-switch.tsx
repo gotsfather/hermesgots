@@ -2,8 +2,7 @@
  * The switches under Appearance: each row with its title and its line, the state it ships in, the
  * write it makes, and the one difference between them — the three that follow the account through
  * `saveAppearance` move its clock, while Send on Enter stays on this device and moves nothing
- * (ADR 0078). Plus the retired Fold thinking switch staying gone from the section, and the Chat
- * list's own runs switch — a control outside this section — proved to ride the same record.
+ * (ADR 0078). Plus the retired Fold thinking switch staying gone from the section.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -34,6 +33,13 @@ interface Switch {
 }
 
 const SWITCHES: Switch[] = [
+  {
+    id: "show-thoughts",
+    title: "Show thoughts",
+    subtitle: "Read what the bot worked out, inside its work row",
+    field: "showThoughts",
+    shipped: true,
+  },
   {
     id: "steer-by-default",
     title: "Steer by default",
@@ -144,49 +150,42 @@ test("the retired Fold thinking switch draws no row", async () => {
 })
 
 /**
- * The Chat list's runs switch is not one of the rows above — it lives on the list's own bar, not in
- * this section — but it is the same kind of choice, and this is where the suite says so: the account
- * carries it rather than the device, so hiding a run hides it everywhere (G6).
- *
- * The contrast is Send on Enter, the one switch beside it that really is this device's: it is absent
- * from the record and unmoved by a record adopted here.
+ * An account switch, `steerByDefault`, is the kind of choice the record carries: written through the
+ * appearance clock and adopted by another device, while Send on Enter — the one switch beside it that
+ * really is this device's — is absent from the record and unmoved by a record adopted here.
  */
-test("the Chat list's runs switch rides the appearance record, not the device", async () => {
+test("an account switch rides the appearance record and this device's switch does not", async () => {
   await db.profiles.clear()
   await seedSettings({})
 
-  // It is one of the fields the account carries, and it ships shown.
   assert.ok(
-    (APPEARANCE_FIELDS as readonly string[]).includes("routineRuns"),
-    "the account's fields name the runs switch",
+    (APPEARANCE_FIELDS as readonly string[]).includes("steerByDefault"),
+    "the account's fields name the switch",
   )
-  assert.equal(DEFAULT_SETTINGS.routineRuns, true, "and it ships showing the runs")
+  assert.equal(DEFAULT_SETTINGS.steerByDefault, false, "and it ships off")
 
-  // A press writes this device's row through the appearance clock every account field shares.
-  await saveAppearance({ routineRuns: false })
+  await saveAppearance({ steerByDefault: true })
   const saved = await getSettings()
-  assert.equal(saved.routineRuns, false, "held in the settings row")
+  assert.equal(saved.steerByDefault, true, "held in the settings row")
   assert.ok((saved.appearanceAt ?? 0) > 0, "and the clock moved, so sync carries it")
 
   // The record sync sends names it: the one place a field that crosses devices is spelled.
   const record = syncedAppearance(saved).appearance
-  assert.equal(record.value.routineRuns, false, "the account's record carries the choice")
+  assert.equal(record.value.steerByDefault, true, "the account's record carries it")
   assert.equal(record.at, saved.appearanceAt, "at the clock the row holds")
 
-  // A second device adopts that record the way sync does, and hides the runs too — while the switch
-  // that is its own, Send on Enter, is left exactly as that device had it.
+  // A second device adopts that record the way sync does, and keeps its own switch as it had it.
   await seedSettings({ sendOnEnter: true })
   await adoptAppearance(record.value, record.at)
   const second = await getSettings()
-  assert.equal(second.routineRuns, false, "a device adopting the record hides the runs as well")
+  assert.equal(second.steerByDefault, true, "a device adopting the record takes the switch as well")
   assert.equal(second.appearanceAt, record.at, "clock and all")
   assert.equal(second.sendOnEnter, true, "and this device's own switch was never the record's")
 
-  // A record written before the field existed names the other members alone, and adopting it leaves
-  // the runs shown: a record without it reads as shown, with nothing migrated to say so.
+  // A record written before a field existed names the members it has, and adopting it takes those.
   await seedSettings({})
-  await adoptAppearance({ navShortcuts: true, steerByDefault: true }, 9)
+  await adoptAppearance({ navShortcuts: true, sidebarLayout: DEFAULT_SETTINGS.sidebarLayout }, 9)
   const older = await getSettings()
-  assert.equal(older.routineRuns, true, "a record without the field reads as shown")
-  assert.equal(older.navShortcuts, true, "with the members it does name taken as they are")
+  assert.equal(older.navShortcuts, true, "the members a record names are taken as they are")
+  assert.equal(older.steerByDefault, false, "and one it does not name keeps its own answer")
 })

@@ -1,12 +1,6 @@
 /**
- * A bot's settings as a multi-step screen (ADR 0055): two cards with no headings and no captions —
- * General alone, then every other page together — the rows in the order they are drawn and the copy
- * each carries, an icon a row and no chevron, the rows a host's features leave out and the addresses
- * that land on General instead, the segments that named pages before the list landing on the pages
- * that took their place, a fourth segment that names nothing landing on the page it was asked under,
- * the out-of-date banner leading the list, a row pushing its page on a phone and swapping the pane
- * beside the list on a laptop, the list ending on the button that deletes the bot, and each page still
- * holding what its tab held — values that open their edits.
+ * A bot's settings as a multi-step screen (ADR 0055): the rows it draws, the pages they open, and
+ * the addresses that land where.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -88,89 +82,43 @@ const iconsPerRow = () =>
 const back = () => find('button[aria-label="Back"]')
 const titles = () => findAll("h1").map((heading) => heading.textContent)
 
-test("the bot's page is what the bot is under Bot, then every setting in one card under Settings", async () => {
+test("Advanced is two sections: what the app owns, and what Hermes serves", async () => {
   await seed("list-order", ALL)
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+    assert.deepEqual(
+      findAll("[data-bot-settings-list] > p").map((one) => wordsOf(one)),
+      ["Gots", "Hermes"],
+      "two captions, one a section",
+    )
     assert.deepEqual(
       rows(),
-      [
-        "general",
-        "models",
-        "llm-providers",
-        "coding",
-        "speech-to-text",
-        "mcps",
-        "skills",
-        "delegation",
-      ],
-      "the settings in list order",
+      ["coding", "general", "llm-providers", "speech-to-text", "delegation"],
+      "the pages in their sections' order: Gots's, then Hermes's",
     )
     assert.deepEqual(
       cards(),
-      [
-        [
-          "general",
-          "models",
-          "llm-providers",
-          "coding",
-          "speech-to-text",
-          "mcps",
-          "skills",
-          "delegation",
-        ],
-      ],
-      "one card of every setting, under the bot's own rows",
+      [["coding"], ["general", "llm-providers", "speech-to-text", "delegation"]],
+      "a card per group: Gots's own pages, then Hermes's",
     )
     assert.deepEqual(
-      headings(),
-      [],
-      "and no headings: a caption names a card, and none is a heading",
+      findAll("[data-bot-settings-list] [data-setting]").map((one) =>
+        one.getAttribute("data-setting"),
+      ),
+      ["base-url", "server-key", "plugin"],
+      "and the bot's own address, key and plugin lead it, under Gots",
     )
     assert.deepEqual(
       findAll("[data-bot-page]").map((one) => one.textContent),
       [
-        "GeneralModel, limits, session timeouts and update settings",
-        "ModelsThe model this bot's chats run",
-        "LLM ProvidersThe API keys this bot's providers use",
         "CodingAway From Keyboard and this bot's pick budget",
+        "GeneralModel, limits, session timeouts and update settings",
+        "LLM ProvidersThe API keys this bot's providers use",
         "Speech-to-textVocabulary, cleanup model and speech model",
-        "MCPThe servers this bot works with",
-        "SkillsThe skills this bot can use",
         "DelegationSubagent model, limits and approvals",
       ],
       "every row is its name over the line saying what it holds",
     )
-    assert.deepEqual(
-      iconsPerRow(),
-      [1, 1, 1, 1, 1, 1, 1, 1],
-      "one icon a row, and no chevron beside it",
-    )
-    assert.deepEqual(
-      findAll("[data-bot-settings-list] > p").map((one) => wordsOf(one)),
-      ["Bot", "Settings"],
-      "two captions: the bot's own rows, then the settings behind them",
-    )
-    assert.deepEqual(
-      findAll("[data-bot-card] > p").map((one) => wordsOf(one)),
-      ["Bot Profile", "Hermes"],
-      "and the bot's card keeps the names its own cards had",
-    )
-    assert.match(
-      wordsOf(find("[data-bot-card]")),
-      /^Mute notifications/,
-      "the bot's switches lead its card",
-    )
-    assert.deepEqual(
-      titles(),
-      ["A bot"],
-      "the list screen is named by the bot's own name (ADR 0149)",
-    )
-    const control = findAll("button").find((one) => wordsOf(one) === "Delete bot")
-    assert.ok(
-      control?.closest("[data-bot-settings-list]"),
-      "the list carries one Delete bot, inside its own column",
-    )
-    assert.equal(control?.closest("header"), null, "and none in the screen's header")
+    assert.deepEqual(headings(), [], "and no headings: a caption names a card, and none is a heading")
   })
 })
 
@@ -193,24 +141,28 @@ for (const { feature, segment, name } of GATED) {
     await mount(settings(`/settings/bots/bot-1/${segment}`), async () => {
       assert.ok(missing(`[data-bot-page="${segment}"]`), `no ${name} row on the settings card`)
       assert.equal(path(), "/settings/bots/bot-1", "the bot's own address, in place")
-      assert.ok(find("[data-bot-card]"), "and the bot's page is what is drawn")
+      assert.ok(find("[data-bot-profile]"), "and its profile is what is drawn")
     })
   })
 }
 
-test("a host that hasn't answered yet keeps the address, and draws the bot's page meanwhile", async () => {
+test("a host that hasn't answered yet keeps the address, and draws the list meanwhile", async () => {
   await seed("gate-unknown", "away")
   await mount(settings("/settings/bots/bot-1/mcps"), async () => {
     assert.equal(path(), "/settings/bots/bot-1/mcps", "the address it was asked for stands")
-    assert.ok(find("[data-bot-card]"), "and the bot's own page is what is drawn")
+    assert.ok(find("[data-bot-card]"), "and the bot's own page is drawn until it answers")
   })
 })
 
-test("the segments that named pages before the list land on the pages that took their place", async () => {
+test("the segments that named pages before the list land where those pages are now", async () => {
   await seed("old-chat", ALL)
   await mount(settings("/settings/bots/bot-1/chat"), async () => {
-    assert.equal(path(), "/settings/bots/bot-1/models", "chat is Models")
-    assert.deepEqual(titles(), ["Models"], "and the screen is named for it")
+    assert.equal(
+      path(),
+      "/settings/bots/bot-1",
+      "chat's page is gone, so its address is the bot's own now",
+    )
+    assert.ok(find("[data-bot-profile]"), "and its profile is what is drawn")
   })
   await seed("old-dictation", ALL)
   await mount(settings("/settings/bots/bot-1/dictation"), async () => {
@@ -219,11 +171,26 @@ test("the segments that named pages before the list land on the pages that took 
   })
 })
 
+test("a bot's settings offers no Models page", async () => {
+  await seed("models-gone", ALL)
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+    assert.ok(missing('[data-bot-page="models"]'), "no Models row among the list's rows")
+  })
+})
+
+test("the address that named the Models page lands on the bot's list", async () => {
+  await seed("models-address", ALL)
+  await mount(settings("/settings/bots/bot-1/models"), async () => {
+    assert.equal(path(), "/settings/bots/bot-1", "the bot's own address, in the one asked for")
+    assert.ok(find("[data-bot-profile]"), "and its profile is what is drawn")
+  })
+})
+
 test("an address naming no page of this bot's lands on its list", async () => {
   await seed("unknown-segment", ALL)
   await mount(settings("/settings/bots/bot-1/nonsense"), async () => {
-    assert.equal(path(), "/settings/bots/bot-1", "the bot's own list")
-    assert.ok(find("[data-bot-settings-list]"), "and the list is what is drawn")
+    assert.equal(path(), "/settings/bots/bot-1", "the bot's own address")
+    assert.ok(find("[data-bot-profile]"), "and its profile is what is drawn")
   })
 })
 
@@ -244,53 +211,27 @@ test("a fourth segment under a page with no sub-screens lands on the page too", 
   })
 })
 
-test("an out-of-date plugin's banner leads the list, in the words the design settled", async () => {
+test("an out-of-date plugin's banner is the profile's, and never the list's", async () => {
   await seed("banner-outdated", ALL, { pluginVersion: "0.1.0" }, { version: "0.1.0" })
-  await mount(settings("/settings/bots/bot-1"), async () => {
-    const list = find("[data-bot-settings-list]")
-    assert.equal(
-      list?.firstElementChild?.textContent,
-      `This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`,
-      "the banner is the first thing on the list",
-    )
-    assert.equal(rows().length, 8, "and every row follows it")
-  })
-})
-
-test("a plugin that isn't out of date has no banner over the list", async () => {
-  await seed(
-    "banner-current",
-    ALL,
-    { pluginVersion: MIN_PLUGIN_VERSION },
-    { version: MIN_PLUGIN_VERSION },
-  )
-  await mount(settings("/settings/bots/bot-1"), async () => {
-    assert.doesNotMatch(text(), /out of date/, "nothing says the plugin is old")
-    assert.equal(rows().length, 8, "and the list is all there is")
-  })
-})
-
-test("a disabled bot has no banner, however old its plugin", async () => {
-  await seed("banner-disabled", ALL, { pluginVersion: "0.1.0", disabled: true })
-  await mount(settings("/settings/bots/bot-1"), async () => {
-    assert.doesNotMatch(text(), /out of date/, "a bot that is off is not told to update")
-    assert.equal(rows().length, 8, "and its pages are still listed")
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
+    assert.doesNotMatch(text(), /out of date/, "a reader listing pages is not told to update")
+    assert.equal(rows().length, 5, "and every page row stands")
   })
 })
 
 test("on a phone a row pushes its page, and the page's back returns to the list", async () => {
   await seed("push", ALL)
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/advanced"), async () => {
     assert.deepEqual(
       titles(),
       ["A bot"],
       "the list is a screen of its own, named by the bot's own name",
     )
-    await click(row("models"))
-    assert.equal(path(), "/settings/bots/bot-1/models", "the page has an address of its own")
-    assert.deepEqual(titles(), ["Models"], "named for the page it opened")
+    await click(row("coding"))
+    assert.equal(path(), "/settings/bots/bot-1/coding", "the page has an address of its own")
+    assert.deepEqual(titles(), ["Coding"], "named for the page it opened")
     await click(back())
-    assert.equal(path(), "/settings/bots/bot-1", "back returns to the list")
+    assert.equal(path(), "/settings/bots/bot-1/advanced", "back returns to the list")
     assert.deepEqual(titles(), ["A bot"], "which is the bot's own name")
   })
 })
@@ -299,20 +240,16 @@ test(
   "on a laptop the list takes the menu's pane, and a row swaps the page beside it",
   laptop(async () => {
     await seed("wide", ALL)
-    await mount(settings("/settings/bots/bot-1"), async () => {
+    await mount(settings("/settings/bots/bot-1/advanced"), async () => {
       assert.ok(find("[data-bot-settings-list]"), "the list is the pane the menu was in")
       absent('a[href="/settings/appearance"]')
       assert.deepEqual(titles(), ["A bot", "General"], "the bot's list beside General")
 
-      await click(row("models"))
-      assert.equal(path(), "/settings/bots/bot-1/models", "the address carries the segment")
+      await click(row("coding"))
+      assert.equal(path(), "/settings/bots/bot-1/coding", "the address carries the segment")
       assert.ok(find("[data-bot-settings-list]"), "the list stays where it was")
-      assert.deepEqual(titles(), ["A bot", "Models"], "and the pane beside it swapped")
-      assert.match(
-        text(),
-        /The model a chat runs when it has no pick of its own/,
-        "to the Models page",
-      )
+      assert.deepEqual(titles(), ["A bot", "Coding"], "and the pane beside it swapped")
+      assert.match(text(), /Pick budget/, "to the Coding page")
       assert.doesNotMatch(
         text(),
         /Fallback providers/,
@@ -323,42 +260,27 @@ test(
 )
 
 test("a page still holds what its page held, each setting over its value", async () => {
-  const CHAT = [...ALL, "delegation_model", "fallbacks"]
-  await seed("pages", ALL, { hostId: "host-1" })
-  await mount(settings("/settings/bots/bot-1"), async () => {
-    assert.deepEqual(titles(), ["A bot"], "the bot's own page, named by its own name")
-    for (const label of ["Enabled", "Image", "Plugin"])
-      assert.ok(text().includes(label), `it still has ${label}`)
-    assert.ok(
-      missing('[data-setting="name"]'),
-      "and no Name: the bot's name is its host's, with no field to write another (ADR 0149)",
-    )
-    absent('[data-setting="subagent-model"]', "and nothing of the Hermes side is forced on it")
-  })
-  await seed("pages-models", CHAT, { hostId: "host-1" })
-  await mount(settings("/settings/bots/bot-1/models"), async () => {
-    assert.deepEqual(titles(), ["Models"], "the Models page")
-    assert.ok(
-      text().includes("The model a chat runs when it has no pick of its own"),
-      "its model pick",
-    )
-    assert.ok(find('[data-setting="model"]'), "which is a value that opens its pick")
+  await seed("pages-coding", ALL, { hostId: "host-1" })
+  await mount(settings("/settings/bots/bot-1/coding"), async () => {
+    assert.deepEqual(titles(), ["Coding"], "the Coding page")
+    assert.ok(find("[data-bot-coding]"), "holding its own settings")
+    assert.ok(find("[data-pick-budget]"), "each over the value it holds")
   })
 })
 
-test("a page's own edit is a screen the list's page pushes, with the list under it", async () => {
+test("the bot's own edit is its page's own screen, at an address of its own", async () => {
   await seed("pages-edit", ALL)
   await mount(settings("/settings/bots/bot-1/bot/base-url"), async () => {
+    await until(async () => Boolean(find("#edit-api-url")), "the field")
     assert.deepEqual(
       titles(),
-      ["Edit API base URL"],
-      "the screen says what it does, not what the field says",
+      ["Edit API URL"],
+      "named for what the screen does, since the field holds the address",
     )
-    assert.ok(find("#edit-api-base-url"), "holding the bot's address in a field")
     assert.equal(path(), "/settings/bots/bot-1/bot/base-url", "at an address of its own")
-    await click(back())
-    assert.equal(path(), "/settings/bots/bot-1", "and Back returns to the page it came from")
-    assert.deepEqual(titles(), ["A bot"], "which is the bot's own name")
+    await click(findAll("button").find((one) => wordsOf(one) === "Cancel") ?? null)
+    await until(async () => path() === "/settings/bots/bot-1/bot", "the page to come back")
+    assert.ok(find("[data-bot-card]"), "the bot's own page, where the row that opened it stands")
   })
 
   // Every drill-in form says what it does, the host's own keys included.
@@ -369,35 +291,12 @@ test("a page's own edit is a screen the list's page pushes, with the list under 
   })
 })
 
-test("the menu's bots run by name, and a name two hosts share says which host", async () => {
-  await seedSettings()
-  await db.profiles.clear()
-  await db.profiles.bulkPut([
-    botProfile("hermes.zeta", { id: "bot-z", name: "Hermes" }),
-    botProfile("hermes.alpha", { id: "bot-a", name: "Hermes" }),
-    botProfile("studio.acme", { id: "bot-s", name: "Studio" }),
-  ])
-  await mount(settings("/settings"), async () => {
-    const bots = () => findAll('a[href^="/settings/bots/"]')
-    assert.deepEqual(
-      bots().map((one) => one.getAttribute("href")),
-      ["/settings/bots/bot-a", "/settings/bots/bot-z", "/settings/bots/bot-s"],
-      "A to Z by label, against the order the store hands them back in",
-    )
-    assert.deepEqual(
-      bots().map((one) => wordsOf(one)),
-      ["Hermes (alpha)", "Hermes (zeta)", "Studio"],
-      "the two bots of one name name their hosts, and the name nobody shares reads bare",
-    )
-  })
-})
-
 test("the address that named the Name edit is the bot's page now", async () => {
   await seed("name-edit-gone", ALL)
   await mount(settings("/settings/bots/bot-1/bot/name"), async () => {
-    assert.equal(path(), "/settings/bots/bot-1", "the bot's own page, in place")
+    assert.equal(path(), "/settings/bots/bot-1/bot", "the bot's own page, in place")
     assert.ok(missing("#edit-name"), "with no field for a name (ADR 0149)")
-    assert.ok(find("[data-bot-card]"), "and the card the row opened from")
+    assert.ok(find("[data-bot-card]"), "and the bot's own page where the card's page was")
   })
 })
 
@@ -427,14 +326,14 @@ test(
   "an edit drawn as a card is a pop-up: closing it asks nothing",
   laptop(async () => {
     await seed("wide-edit", ALL)
-    await mount(settings("/settings/bots/bot-1/bot/base-url"), async () => {
-      await until(async () => Boolean(find("#edit-api-base-url")), "the card's field")
-      await type(find("#edit-api-base-url"), "http://typed-and-abandoned.test/v1")
+    await mount(settings("/settings/bots/bot-1/general/timezone"), async () => {
+      await until(async () => Boolean(find("#edit-timezone")), "the card's field")
+      await type(find("#edit-timezone"), "typed-and-abandoned")
       // Clicking out of the card — Escape here — is the whole of saying no.
       await shutSheet(() => find('[role="dialog"]'))
       assert.equal(
         path(),
-        "/settings/bots/bot-1",
+        "/settings/bots/bot-1/general",
         "the card closes onto the page it was opened over",
       )
       assert.ok(

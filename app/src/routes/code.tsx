@@ -1,61 +1,35 @@
 import { useMemo, useState } from "react"
-import {
-  ArchiveXIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  CircleAlertIcon,
-  CodeXmlIcon,
-  GitPullRequestArrowIcon,
-  LockIcon,
-  PlusIcon,
-} from "lucide-react"
+import { CodeXmlIcon, PlusIcon } from "lucide-react"
 import { Navigate, useNavigate } from "react-router"
 
 import { ChatHeader } from "@/components/chat/chat-header"
-import { ItemRow, pinnedLine } from "@/components/item-list"
+import { Chip, ChipRow } from "@/components/chip"
+import { ItemGroup } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
+import { ListMore } from "@/components/list-more"
 import { SearchField } from "@/components/search-field"
-import { Badge } from "@/components/ui/badge"
+import { SessionItem } from "@/components/session-row"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
 import { CODE_PATH } from "@/lib/chat-layout"
-import { useCloseReports, useProjectSessions, useSessionFollowUps } from "@/lib/code"
+import {
+  useCloseReports,
+  useProjectSessions,
+  useSessionFollowUps,
+  useSessionRows,
+  type SessionRow,
+} from "@/lib/code"
+import { closedAs, emptyLine, keeps, type CodeFilter, type CodePill } from "@/lib/code-filter"
 import { connectionKey } from "@/lib/connection"
-import { saveChatFilter, type Conversation, type Profile } from "@/lib/db"
-import { useDraft } from "@/lib/drafts"
-import { formatWhen } from "@/lib/format"
-import type { HermesProject } from "@/lib/hermes"
+import { saveChatFilter } from "@/lib/db"
+import { filterByFuzzy } from "@/lib/fuzzy"
+import { CODE_SECTIONS, sessionSections } from "@/lib/item-groups"
+import { PAGE_BODY } from "@/lib/layout"
 import { useXLarge } from "@/lib/media"
-import { useChatFilter } from "@/lib/use-chat-filter"
-import { useAnyChange } from "@/lib/live"
 import { itemToOpen, useCodePane, type FeaturePane } from "@/lib/pane"
-import { usePoll } from "@/lib/poll"
-import { projectKey, rowsOf } from "@/lib/project-list"
-import { syncProjects, useProjectsCopy } from "@/lib/projects"
 import { quietly } from "@/lib/report"
 import { loadOlderChats, useSyncState } from "@/lib/sync"
 import { tell } from "@/lib/tell"
-import { Chip, ChipRow } from "@/components/chip"
-import {
-  reasonText,
-  useAllLiveRuns,
-  useLiveSubagents,
-  useLiveWaking,
-  useWaiting,
-  type WaitingReason,
-} from "@/lib/waiting"
-import {
-  hasNews,
-  lastActivityAt,
-  rowTone,
-  sessionGroup,
-  type SessionClaim,
-  type SessionState,
-} from "@/lib/session-work"
-import { useReadPoint } from "@/lib/read-point"
-import { closedAs, emptyLine, keeps, type CodeFilter, type CodePill } from "@/lib/code-filter"
-import { filterByFuzzy } from "@/lib/fuzzy"
-import { PAGE_BODY } from "@/lib/layout"
+import { useChatFilter } from "@/lib/use-chat-filter"
 import { cn } from "@/lib/utils"
 
 /**
@@ -107,47 +81,26 @@ export function CodePane({ pane }: { pane: FeaturePane }) {
   return <CodeList pane={pane} />
 }
 
-interface Row extends SessionClaim {
-  c: Conversation
-  project?: HermesProject
-  key: string
-}
-
 /** The pills before the projects', in the order the bar draws them. */
 const FILTERS: readonly { key: CodePill; label: string }[] = [
   { key: "all", label: "All" },
   { key: "afk", label: "AFK" },
   { key: "resolved", label: "Resolved" },
-  { key: "discarded", label: "Discarded" },
 ]
-
-/**
- * The Code list's one order: last activity, newest first, over every row (ADR 0190). Nothing chooses
- * it — the bar offers no sort control — so it is the rule itself rather than a value a device holds.
- */
-const byActivity = (a: Row, b: Row) => lastActivityAt(b.c) - lastActivityAt(a.c)
 
 function CodeList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
-  const listed = useProjectSessions()
-  const live = useAllLiveRuns()
-  const subagents = useLiveSubagents()
-  const wakes = useLiveWaking()
-  const waits = useWaiting()
-  const changes = useAnyChange("projects")
-  const readPoint = useReadPoint()
+  const { rows, sessions, profiles, projects, readPoint, now } = useSessionRows()
   const [query, setQuery] = useState("")
   // From the laptop width up the bar holds the search and the foot draws none, as a bot's chat list does.
   const wide = useXLarge()
-  // The pill this device keeps for this list, read against the four pills it draws, and the project
+  // The pill this device keeps for this list, read against the pills it draws, and the project
   // chip pressed beside it: a chip narrows the band for this visit alone and writes nothing, so the
   // next open is on the kept pill (G6).
   const pill = useChatFilter(CODE_PATH, FILTERS)
   const [chip, setChip] = useState<string>()
   const filter: CodeFilter = chip === undefined ? pill : { project: chip }
 
-  const sessions = listed?.sessions
-  const profiles = listed?.profiles
   useSessionFollowUps(sessions, pane?.selected)
   const synced = useSyncState()
   const holding = [...(profiles?.values() ?? [])].filter(
@@ -177,66 +130,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   // A close asked for on any device is told here when it ends, whether or not this screen asked.
   useCloseReports()
 
-  // Each server once, by the first bot on it, which keeps its projects as the Projects list does.
-  const servers = useMemo(() => {
-    const unique = new Map<string, Profile>()
-    for (const profile of profiles?.values() ?? [])
-      if (profile.apiKey && !unique.has(connectionKey(profile)))
-        unique.set(connectionKey(profile), profile)
-    return unique
-  }, [profiles])
-  // The servers, not the bots: their rows change far more often than which server they're on.
-  const serverList = useMemo(
-    () => [...servers.values()].map(({ baseUrl, apiKey }) => ({ baseUrl, apiKey })),
-    [servers],
-  )
-  const toRead = JSON.stringify(serverList)
-  // What this device kept, read before a host answers, so a cold open has its chips.
-  const lists = useProjectsCopy(serverList)
-  // Read as the screen opens, when a server says its projects changed, and as the page comes back to
-  // the foreground: a server that isn't streaming has no other way to say a project moved.
-  usePoll(
-    () => {
-      void syncProjects(JSON.parse(toRead))
-    },
-    false,
-    [toRead, changes],
-  )
-
-  // One composition of rows for this list's chips and the Projects list itself, so two bots over one
-  // connection cannot be named by one screen and not the other.
-  const projects = useMemo(() => {
-    const byKey = new Map<string, { profile: Profile; project: HermesProject }>()
-    for (const row of rowsOf([...(profiles?.values() ?? [])], lists))
-      if (row.project.status === "ready")
-        byKey.set(row.key, { profile: row.profile, project: row.project })
-    return byKey
-  }, [profiles, lists])
-
-  const serverWaits = (c: Conversation) => Boolean(waits[c.hermesSessionId])
-  const rows: Row[] = (sessions ?? []).flatMap((c) => {
-    const profile = profiles?.get(c.profileId)
-    if (!profile) return []
-    const key = projectKey(profile, c.projectId!)
-    return [
-      {
-        c,
-        key,
-        project: projects.get(key)?.project,
-        ...sessionGroup(
-          c,
-          live[c.hermesSessionId],
-          {
-            ...listed?.local[c.id],
-            waiting: listed?.local[c.id]?.waiting || serverWaits(c),
-          },
-          subagents[c.hermesSessionId],
-          wakes[c.hermesSessionId],
-        ),
-      },
-    ]
-  })
-
   // A chip for each project that has a session, or could start one.
   const chips = [...projects.entries()]
     .filter(
@@ -251,25 +144,44 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
   // was already looking at it, and the screen should open on it.
   const chipped = typeof filter === "object" ? filter.project : undefined
   const filtering = Boolean(query.trim() || filter !== "all")
-  // One flat band in one order, what the reader pinned first: a session's state is on its row, as a
-  // chat's is on the bot's list (ADR 0190).
-  const shown = useMemo(() => {
-    const kept = rows.filter((r) => keeps(filter, r))
-    const ordered = [...kept].sort(
-      (a, b) => Number(Boolean(b.c.pinned)) - Number(Boolean(a.c.pinned)) || byActivity(a, b),
-    )
-    return filterByFuzzy(ordered, query, (r) => [r.c.title, r.project?.name, r.c.worktree?.branch])
-  }, [rows, filter, query])
+  // The rows a pill keeps, in the list's one order: pinned first, then last activity, newest first
+  // (`useSessionRows`).
+  const shown = useMemo(
+    () =>
+      filterByFuzzy(
+        rows.filter((r) => keeps(filter, r)),
+        query,
+        (r) => [r.c.title, r.project?.name, r.c.worktree?.branch],
+      ),
+    [rows, filter, query],
+  )
+  // A pill of open sessions draws its rows in sections, in the order a session asks to be seen in
+  // (ADR 0202): what the reader pinned, then what needs them, then what runs, then what rests. A
+  // typed search is a narrowing rather than a pill, and the Resolved pill is one list of finished
+  // work rather than a claim to sort — both run flat, as filtering is the list with its headers
+  // removed.
+  const sections = useMemo(
+    () =>
+      query.trim() || filter === "resolved"
+        ? undefined
+        : sessionSections(
+            shown,
+            CODE_SECTIONS,
+            (row) => row.state,
+            (row) => Boolean(row.c.pinned),
+          ),
+    [shown, filter, query],
+  )
 
-  const draw = (row: Row) => (
+  const draw = (row: SessionRow) => (
     <li key={row.c.id}>
       <SessionItem
         row={row}
         botId={profiles?.get(row.c.profileId)?.botId}
         showProject={!inProject}
         pane={pane}
-        now={listed?.now ?? 0}
-        waiting={waits[row.c.hermesSessionId]}
+        now={now}
+        waiting={row.waiting}
         readPoint={readPoint(row.c.id)}
       />
     </li>
@@ -280,7 +192,6 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
       <ChatHeader
         pinned
         heading
-        showBot={false}
         title="Code"
         // The project chips are pinned with the bar in the pill slot, and the search stands with them
         // from the laptop width up, as a bot's chat list has it (ADR 0145).
@@ -359,11 +270,20 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
           </div>
         )}
 
-        {shown.length > 0 && (
-          <ul data-slot="session-rows" className="flex flex-col">
-            {shown.map(draw)}
-          </ul>
-        )}
+        {shown.length > 0 &&
+          (sections ? (
+            <div className="flex flex-col gap-4" data-slot="session-sections">
+              {sections.map((group) => (
+                <ItemGroup key={group.key} group={group} sticky listSlot="session-rows">
+                  {(group.items as SessionRow[]).map(draw)}
+                </ItemGroup>
+              ))}
+            </div>
+          ) : (
+            <ul data-slot="session-rows" className="flex flex-col">
+              {shown.map(draw)}
+            </ul>
+          ))}
 
         {/*
           The pill this screen ends a list with (`Show all`), in the ghost variant so it is words over
@@ -372,16 +292,9 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
           sessions.
         */}
         {held > 0 && (
-          <Button
-            variant="ghost"
-            data-slot="load-older"
-            disabled={loadingOlder}
-            onClick={() => void loadOlder()}
-            className="h-11 self-center rounded-full px-4 text-muted-foreground"
-          >
+          <ListMore slot="load-older" disabled={loadingOlder} onClick={() => void loadOlder()}>
             {loadingOlder ? "Loading older sessions…" : "Load older sessions"}
-            <ChevronDownIcon className="size-4" aria-hidden />
-          </Button>
+          </ListMore>
         )}
       </div>
 
@@ -395,90 +308,5 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         searchLabel="Search sessions"
       />
     </div>
-  )
-}
-
-const names = new Intl.ListFormat(undefined, { type: "conjunction" })
-
-function StateIcon({ state }: { state: SessionState }) {
-  if (state === "working") return <Spinner />
-  if (state === "waiting") return <CircleAlertIcon />
-  if (state === "resolved") return <CheckIcon />
-  if (state === "discarded") return <ArchiveXIcon />
-  return <CodeXmlIcon />
-}
-
-/** The repos a session works in that were removed from its project, which makes it read-only. */
-function removedRepos(c: Conversation, project: HermesProject | undefined) {
-  if (project?.status !== "ready") return []
-  // Named as the plugin names a session's repos: by GitHub origin, else by folder.
-  const current = new Set(
-    project.folders.filter((f) => f.git).map((f) => f.repo ?? f.path.split(/[\\/]/).at(-1)),
-  )
-  return (c.worktree?.repos ?? []).map((r) => r.name).filter((name) => !current.has(name))
-}
-
-/** One Code row's body, exported so a component test can draw it over a seeded device. */
-export function SessionItem({
-  row,
-  botId,
-  showProject,
-  pane,
-  now,
-  waiting,
-  readPoint,
-}: {
-  row: Row
-  botId?: string
-  /** Every project's sessions are listed, so each says which it belongs to. */
-  showProject: boolean
-  pane?: FeaturePane
-  now: number
-  /** Why the server says the session waits on the user, if it does. */
-  waiting?: WaitingReason
-  /**
-   * The item's read point: newer activity dots the row, and one read nowhere
-   * shows no dot.
-   */
-  readPoint?: number
-}) {
-  const { c: session, state, prTick, project } = row
-  const activity = lastActivityAt(session)
-  const removed = removedRepos(session, project)
-  const draft = useDraft(session.id)
-  // The line says why the row waits only while its claim is a wait: a run the host reports as
-  // working has moved past whatever a poll said before it started.
-  const wait = state === "waiting" && waiting ? reasonText(waiting) : undefined
-  const detail = removed.length
-    ? `${names.format(removed)} removed`
-    : (wait ?? session.worktree?.branch ?? draft)
-  const line = [showProject ? project?.name : undefined, detail].filter(Boolean).join(" · ")
-  return (
-    <ItemRow
-      icon={
-        removed.length && state !== "working" ? (
-          <LockIcon />
-        ) : prTick ? (
-          <GitPullRequestArrowIcon />
-        ) : (
-          <StateIcon state={state} />
-        )
-      }
-      tone={rowTone(session, row)}
-      unread={!closedAs(session) && hasNews(activity, readPoint)}
-      botId={botId}
-      title={session.title}
-      badge={
-        session.afk ? (
-          <Badge data-afk className="bg-primary/10 text-primary">
-            AFK
-          </Badge>
-        ) : undefined
-      }
-      when={formatWhen(activity, now)}
-      line={pinnedLine(Boolean(session.pinned), line)}
-      selected={session.id === pane?.selected}
-      link={{ to: `/c/${session.id}`, replace: Boolean(pane?.open), state: { code: true } }}
-    />
   )
 }

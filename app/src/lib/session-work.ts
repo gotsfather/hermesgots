@@ -25,11 +25,16 @@
  * `scripts/test-session-work.mjs` drives it as a rule.
  */
 
-import { prChecksWait, prIsLive } from "./pull-state.ts"
+import { prIsGreen, prIsLive, prWaitsOnReader } from "./pull-state.ts"
 import type { LiveRuns } from "./hermes.ts"
 import type { Conversation } from "@/lib/db"
 
-export type SessionState = "working" | "waiting" | "idle" | "resolved" | "discarded"
+/**
+ * Where a session stands, as every screen draws it. `ready` is a pull request's own claim — a
+ * session has finished and left an open pull request with nothing wrong — so the ladder below never
+ * answers it and `sessionGroup` does, where a pull request is put beside the session's facts.
+ */
+export type SessionState = "working" | "waiting" | "ready" | "idle" | "resolved" | "discarded"
 
 /** A thread's pill: a session's states, plus a reply that failed. */
 export type ThreadState = "working" | "waiting" | "failed" | "idle"
@@ -88,7 +93,7 @@ const working = (...counts: (number | undefined)[]) => counts.some((count) => (c
  * appear to stall exactly when it was about to carry on, which is why the host reports it beside
  * the subagents (`runs/live`'s `waking`) rather than the app guessing it from a clock.
  */
-export function sessionState(facts: SessionFacts): SessionState {
+export function sessionState(facts: SessionFacts): Exclude<SessionState, "ready"> {
   if (runInFlight(facts.live, facts.local)) return "working"
   if (facts.discardedAt) return "discarded"
   if (facts.resolvedAt) return "resolved"
@@ -144,17 +149,45 @@ export function runFinished(facts: Pick<SessionFacts, "live" | "local" | "subage
 }
 
 /**
- * The sessions whose run ended between one `runs/live` answer and the next: held in flight before,
- * gone now, with no subagent of theirs still at work and no wake turn still owed — the hold the
- * plugin keeps a finished run's news behind until its subagents are gone (`plugin/alerts.py`), read
- * over the two snapshots rather than at one moment. A turn that ended over subagents still working
- * has not ended, so it is none of these.
+ * The sessions whose run ended since this device last noted one: a moment later than the end held
+ * for it, or one no end is held for at all — a run that ended while the app was closed, which is
+ * exactly the news a reader coming back wants. Answers the sessions to note, and the ends to keep,
+ * bounded to the newest few so a device that runs for months does not grow a record per chat.
+ *
+ * A chat's dot reads its own clock, which only these moments, its own words and a wait on the
+ * reader may move; the host answers the ends, so no gap in its answers can stand in for one
+ * (`alerts.ended_runs` publishes them, ADR 0220).
  */
-export function endedSessions(before: LiveRuns, next: LiveRuns) {
-  return Object.keys(before.sessions).filter(
-    (sessionId) =>
-      !next.sessions[sessionId] && !next.subagents[sessionId] && !next.waking[sessionId],
-  )
+export function newEnds(
+  seen: Readonly<Record<string, number>>,
+  ends: Readonly<Record<string, number>>,
+  keep = 200,
+) {
+  const news: string[] = []
+  const kept: Record<string, number> = { ...seen }
+  for (const [session, at] of Object.entries(ends)) {
+    if (!(at > (seen[session] ?? 0))) continue
+    news.push(session)
+    kept[session] = at
+  }
+  const entries = Object.entries(kept)
+  if (entries.length > keep) {
+    entries.sort((a, b) => b[1] - a[1])
+    return { news, kept: Object.fromEntries(entries.slice(0, keep)) }
+  }
+  return { news, kept }
+}
+
+/**
+ * The sessions that started waiting on the reader between two answers of `runs/live` — a question,
+ * an approval, a plan. A wait that was already there is not news again: the reader was told when it
+ * first landed, and the row keeps saying why for as long as it waits.
+ *
+ * The first answer for a server notes nothing: without a moment before it, a device cannot tell a
+ * wait that just came from one it has carried since the last time the app was open.
+ */
+export function newWaits(before: LiveRuns, next: LiveRuns): string[] {
+  return Object.keys(next.waiting).filter((session) => !(session in before.waiting))
 }
 
 /** The slice of a session `sessionGroup` reads: its closure and wait marks, and its pull requests. */
@@ -163,20 +196,25 @@ type SessionPrs = Pick<Conversation, "resolvedAt" | "discardedAt" | "planPending
 /** A session's own moments and its pull requests: what last activity and the unread dot read. */
 export type SessionActivity = Pick<Conversation, "updatedAt" | "resolvedAt" | "discardedAt" | "prs">
 
-/** Where a Code row's session stands: the group's state, and whether a pull request's arrow claims it. */
+/** Where a Code row's session stands: the group's state, and whether its glyph is a PR's arrow. */
 export interface SessionClaim {
   state: SessionState
   prTick: boolean
 }
 
 /**
- * Where a Code row's session stands, with its pull requests claimed in: the highest claim wins, and
- * a session something runs for claims the row outright — Working first, before a closed mark and
- * before every wait, so neither a wait mark a run has moved past nor a live pull request's checks
- * running or failed (which wait on the watcher rather than the agent) move it to Waiting for You
- * while it works. Among sessions nothing runs for: closed first, then anything waiting on the user —
- * a question, an approval, a plan or a stall — then a live pull request's checks, then a live pull
- * request with nothing wrong still waiting for its review and merge, as it always has, then idle.
+ * Where a Code row's session stands, with its pull requests claimed in: the session's own claim
+ * first, then — for a session nothing of its own runs for and nothing asks the reader — what its
+ * live pull requests say. A run in flight, a closed mark and a question or an approval all outrank
+ * a pull request, so neither a wait mark a run has moved past nor a check that moved while the agent
+ * works changes where the row stands.
+ *
+ * What is left is read off the pull request alone. One the reader has to fix — open, its checks
+ * failed — is Waiting for input, since that is the reader's move. One open with nothing wrong is
+ * Ready: the session has finished and left its pull request for review and merge, which is neither
+ * running nor idle. Everything else about a live pull request — a draft, or checks still running —
+ * leaves the session Idle, its row keeping the pull request's arrow so that what it left behind is
+ * still read there.
  */
 export function sessionGroup(
   conversation: SessionPrs,
@@ -191,41 +229,49 @@ export function sessionGroup(
   // An answer to ask outranks every pull request: the alert glyph is the question, not the arrow.
   if (state === "waiting") return { state, prTick: false }
   const livePrs = (conversation.prs ?? []).filter(prIsLive)
-  if (livePrs.some(prChecksWait)) return { state: "waiting", prTick: true }
-  if (livePrs.length) return { state: "waiting", prTick: true }
-  return { state: "idle", prTick: false }
+  if (livePrs.some(prWaitsOnReader)) return { state: "waiting", prTick: true }
+  if (livePrs.some(prIsGreen)) return { state: "ready", prTick: true }
+  return { state: "idle", prTick: livePrs.length > 0 }
 }
 
-/** What the Code row's round icon wears: the colour that says what is needed. */
-export type RowTone = "warning" | "success" | "muted"
+/**
+ * What a row's round icon wears: the colour that says what is needed. A pull request's own row adds
+ * the two a state can end in — merged and closed — which a session's row never takes, since a
+ * finished pull request claims nothing there.
+ */
+export type RowTone = "warning" | "success" | "muted" | "merged" | "destructive"
 
 /**
  * The colour behind a Code row's glyph, top rule winning (ADR 0046): Discarded grey, Resolved
- * green, then any wait yellow — on the human (the claim waiting without the pull request's arrow)
- * or on a live pull request's checks running or failed, which wait on the watcher — then a draft
- * pull request grey, then an open pull request needing nothing green, then everything else at rest
- * grey. Finished pull requests are in none of it: green names an open pull request literally, and a
- * merged one's checks wait on nothing.
+ * green, then any wait on the reader — a question or an approval (the claim waiting without the
+ * pull request's arrow), or an open pull request whose checks failed — then an open pull request
+ * with nothing wrong green, which is the state Ready and a run beside one both wear, then
+ * everything else at rest grey: a draft, checks still running, and a finished pull request, whose
+ * checks wait on nothing.
  */
 export function rowTone(conversation: Pick<Conversation, "prs">, claim: SessionClaim): RowTone {
   if (claim.state === "discarded") return "muted"
   if (claim.state === "resolved") return "success"
   if (claim.state === "waiting" && !claim.prTick) return "warning"
   const live = (conversation.prs ?? []).filter(prIsLive)
-  if (live.some(prChecksWait)) return "warning"
-  if (live.some((pr) => pr.state === "draft")) return "muted"
-  if (live.some((pr) => pr.state === "open")) return "success"
+  if (live.some(prWaitsOnReader)) return "warning"
+  if (live.some(prIsGreen)) return "success"
   return "muted"
 }
 
 /**
- * A session's last activity: the newest of its turn's clock, its pull requests' updates and its
- * resolve or discard — derived from moments that already exist (ADR 0046), never stored, so no
- * field joins sync to carry it. The Code row's trailing time is this, and the unread dot measures
- * against it.
+ * A session's last activity: the newest of its turn's clock, its resolve or discard and — while it
+ * is open — its pull requests' updates, derived from moments that already exist (ADR 0046), never
+ * stored, so no field joins sync to carry it. The Code row's trailing time is this, and the unread
+ * dot measures against it.
+ *
+ * A closed session's pull requests do not count. A merge found after its session closed is read
+ * after the fact, on the project's own route (ADR 0198), so its stamp is a read's moment rather than
+ * news: counting it would lift a months-old row to the top of the Sessions list and mark it unread.
  */
 export function lastActivityAt(session: SessionActivity): number {
   const settled = Math.max(session.updatedAt, session.resolvedAt ?? 0, session.discardedAt ?? 0)
+  if (closedSession(session)) return settled
   return (session.prs ?? []).reduce((newest, pr) => Math.max(newest, pr.at), settled)
 }
 
@@ -275,4 +321,31 @@ export function threadState(thread: ThreadFacts): ThreadState {
   })
   if (state === "working" || state === "waiting") return state
   return thread.failed ? "failed" : "idle"
+}
+
+/** Things counted the way a row counts them: "1 output", "3 outputs". */
+const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`
+
+/**
+ * What a Code row's line says of the work a session left: the pull requests it opened and the files
+ * it filed, or — when it left neither — the branch it worked on. One pull request is named by its
+ * own number, since that is what a reader looks up; more than one is a count, because no single
+ * number would speak for the rest. A part that is zero is dropped rather than counted as nothing.
+ * Every pull request the session has counts, finished ones included: the line says what it left, not
+ * what still waits on the reader.
+ */
+export function workLine(
+  session: Pick<Conversation, "prs" | "library" | "worktree">,
+): string | undefined {
+  const prs = session.prs ?? []
+  const outputs = session.library?.count ?? 0
+  if (!prs.length && !outputs) return session.worktree?.branch
+  const pull = !prs.length
+    ? undefined
+    : prs.length === 1
+      ? `PR #${prs[0].number}`
+      : counted(prs.length, "PR")
+  return [pull, outputs ? counted(outputs, "output") : undefined]
+    .filter((part): part is string => Boolean(part))
+    .join(" · ")
 }

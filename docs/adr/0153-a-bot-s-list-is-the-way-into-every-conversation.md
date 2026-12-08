@@ -1,5 +1,15 @@
 # A bot's list is the way into every conversation
 
+**Superseded in part by [ADR 0215](0215-a-rooms-bar-trails-the-menu-a-chats-does.md)** (2026-12-07):
+a room's bar trails the `…` a chat's does — its pin, its archive and its disband — and its Edit sheet
+keeps only its name. What this record says about a bot's address being its list, its order, its panes,
+its rooms and the one press on the title stands.
+
+**Superseded in part by [ADR 0196](0196-a-conversations-bar-is-one-head-and-one-line.md)** (2026-12-03):
+a chat's bar trails a `…` again — Pin (or Unpin), Archive (or Unarchive) | Delete — and the Edit sheet
+keeps only the chat's name and its mute. What this record says about a bot's address being its list,
+its order, its panes, its rooms, and the one press on the title stands.
+
 **Superseded in part by [ADR 0154](0154-a-conversation-sits-one-step-off-its-bot-s-list.md)**
 (2026-11-14): a conversation picked from a bot's list now opens above it rather than as the app's only
 entry, so both ways back land the list, and a conversation's bar leads with that control.
@@ -51,7 +61,8 @@ the field it is shown in, its notifications as a switch in a card of their own, 
 project session keeps its `…`: resolve, discard and a session's delete are not a chat's settings, and
 a bot's own mute and delete stay on the bot's settings page, where a bot is what is being changed.
 The routines control stays in the list's bar: it is a screen a bot's list opens, not a conversation's
-control.
+control. *(Amended by ADR 0196: the `…` is back, holding the pin, the archive and the delete; the sheet
+keeps the chat's name and its mute. A project session's `…` still follows.)*
 
 The chat's context is the exception to a bar with no controls: the ring stands in a bot's chat at
 every width, because the sheet is where a reader goes to change something and the use is what they

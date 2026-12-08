@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, matchPath, NavLink, useLocation, type NavLinkProps } from "react-router"
 import {
   BellOffIcon,
+  CheckIcon,
   ListChecksIcon,
   MessageCircleQuestionMarkIcon,
   PanelLeftCloseIcon,
@@ -14,16 +15,17 @@ import {
 } from "lucide-react"
 
 import { Bot } from "@/components/bot"
+import { RowMark } from "@/components/item-list"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
-import { newsName } from "@/components/unread-dot"
+import { newsName, newsOf, spokenNews, wearsDot, type SidebarNews } from "@/components/unread-dot"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { botMainPath } from "@/lib/bot-tabs"
 import { stateLine } from "@/lib/bot-chrome"
 import { closeCanvas, useCanvasOpened } from "@/lib/canvas-open"
-import { updateCanvas, useCanvasEnabled, usePinnedCanvases, type Canvas } from "@/lib/canvases"
+import { updateCanvas, usePinnedCanvases, type Canvas } from "@/lib/canvases"
 import { chatOwner } from "@/lib/chat-owner"
 import { useChatsUnread } from "@/lib/chat-rows"
 import { useCharmEnabled, usePairedCharm } from "@/lib/charm"
@@ -32,8 +34,10 @@ import { useCodeUnread } from "@/lib/code"
 import { db } from "@/lib/db"
 import { formatRelative } from "@/lib/format"
 import { useMeetingsEnabled, useMeetingsUnread } from "@/lib/meetings"
+import { MODE_MS } from "@/lib/motion"
 import { plainPress, pressOpeningRoot, useNav } from "@/lib/nav"
 import { useResearchUnread } from "@/lib/research"
+import { ROUTINE_FAILING, useRoutineDot } from "@/lib/routine-dot"
 import {
   DEFAULT_SIDEBAR_LAYOUT,
   move,
@@ -41,7 +45,7 @@ import {
   sidebarPlacement,
   sidebarRows,
   withHidden,
-  type SidebarLab,
+  type SidebarSwitch,
   type SidebarLayoutRow,
   type SidebarPinRow,
 } from "@/lib/sidebar-layout"
@@ -51,9 +55,8 @@ import { BOT_SORTS, sortBots, useBotSort, useBotSummaries, useNow } from "@/lib/
 import { cn } from "@/lib/utils"
 import { reasonText, useWaitingSessions, type WaitingReason } from "@/lib/waiting"
 
-/** The column's own transition, in the mode: how long the sidebar waits before the resting
- * rows replace the mode's, so the two meet at the same geometry. */
-const COLUMN_MS = 300
+/** The rule a section draws above itself, shared so two sections cannot draw two hairlines. */
+const SECTION_RULE = "mx-1 my-3 data-horizontal:w-auto"
 
 const rowClass = ({ isActive }: { isActive: boolean }) =>
   cn(
@@ -106,13 +109,16 @@ function SidebarRow({
   row,
   collapsed,
   onNavigate,
-  unread = false,
+  news,
 }: {
   row: SidebarLayoutRow<Canvas>
   collapsed: boolean
   onNavigate?: () => void
-  /** News the row reports, worn on its mark: Chat, Code, Research and Meetings are the rows with any. */
-  unread?: boolean
+  /**
+   * What this row reports, worn on its mark. Chat, Code, Research and Meetings carry news; Routines
+   * carries a state (ADR 0201), which is the same dot spoken in its own words.
+   */
+  news?: SidebarNews
 }) {
   if (row.kind === "pin")
     return <CanvasRow row={row} collapsed={collapsed} onNavigate={onNavigate} />
@@ -122,11 +128,13 @@ function SidebarRow({
       end={row.end}
       onClick={onNavigate}
       // On the rail the label is the row's whole name, so a row's news rides it (`newsName`).
-      aria-label={collapsed ? (unread ? newsName(row.label) : row.label) : undefined}
+      aria-label={
+        collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
+      }
       data-sidebar-row={row.id}
       className={collapsed ? railClass : rowClass}
     >
-      <SidebarRowBody row={row} collapsed={collapsed} unread={unread} />
+      <SidebarRowBody row={row} collapsed={collapsed} news={news} />
     </RootLink>
   )
 }
@@ -223,7 +231,7 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
                   44px one: a 36px picture and two lines leave a 44px row no air, and draw the
                   picture against its top edge (ADR 0153, amended 2026-11-14). */}
               {/* A rail shows no line, so the news the dot carries rides the row's own name, as the
-                  four feature rows' does (`newsName`): a label overrides the words inside a link. */}
+                  feature rows' does (`newsName`): a label overrides the words inside a link. */}
               <RootLink
                 to={botMainPath(bot.id)}
                 onClick={onNavigate}
@@ -294,6 +302,9 @@ function Waiting({
 
   return (
     <>
+      {/* The rule above is the waiting section's own: with no row waiting, the list runs on into
+          whatever follows without a line to cross (a Decision). */}
+      <Separator className={SECTION_RULE} />
       <nav
         className="flex flex-col gap-0.5"
         aria-labelledby={collapsed ? undefined : "waiting-heading"}
@@ -323,16 +334,16 @@ function Waiting({
                     collapsed ? railClass(state) : cn(rowClass(state), "min-h-14 py-2")
                   }
                 >
-                  <Icon
-                    className={
-                      collapsed
-                        ? "size-5 shrink-0 text-warning"
-                        : "size-5 shrink-0 self-start text-warning"
-                    }
-                  />
+                  {/* The row wears the app's row mark, as Code's rows do, so the same session reads
+                      the same on both screens. */}
+                  {collapsed ? (
+                    <Icon className="size-5 shrink-0 text-warning" />
+                  ) : (
+                    <RowMark icon={<Icon />} tone="warning" />
+                  )}
                   {!collapsed && (
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate">{title}</span>
+                      <span className="block truncate font-medium">{title}</span>
                       <span className="flex gap-1 text-xs text-muted-foreground">
                         <span className="max-w-full shrink-0 truncate">{reasonText(reason)}</span>
                         {project && <span className="min-w-0 truncate">· {project}</span>}
@@ -345,7 +356,6 @@ function Waiting({
           })}
         </ul>
       </nav>
-      <Separator className="mx-1 my-3 data-horizontal:w-auto" />
     </>
   )
 }
@@ -393,7 +403,6 @@ export function ConversationList({
   onToggleCollapsed?: () => void
 }) {
   const meetings = useMeetingsEnabled()
-  const canvas = useCanvasEnabled()
   // The layout this device draws (`chat-layout.ts`, ADR 0182): `chats` is the app's own front door and
   // `v1` is today's UX frozen. The rows the layout gates (`open`) are drawn only once it answers, so a
   // device is never drawn under the other layout for a frame — no Chat row that is about to go, no
@@ -404,19 +413,22 @@ export function ConversationList({
   // for a bot whose host cannot take takes, which is a thing to say and not a row to leave out.
   const charmLinked = usePairedCharm() !== null
   const charmEnabled = useCharmEnabled() === true
-  const gates: Record<SidebarLab, boolean> = {
-    canvas: canvas === true,
+  const gates: Record<SidebarSwitch, boolean> = {
     meetings: meetings === true,
   }
-  // The gates decide what is drawn, never what the record says.
-  const open = (row: SidebarLayoutRow<Canvas>) =>
-    (row.layout === null || row.layout === appLayout) &&
-    (row.lab === null || gates[row.lab]) &&
-    (row.kind === "pin" || !row.charm || (charmEnabled && charmLinked))
-  // The pins are read only under Canvas's switch, so a build with Canvas off refreshes nothing.
-  const pinned = usePinnedCanvases(gates.canvas)
+  // Canvas has no switch left anywhere (ADR 0199), so a row naming no switch is always drawn.
+  const open = (row: SidebarLayoutRow<Canvas>) => {
+    const gate = row.switch === null || gates[row.switch]
+    return (
+      (row.layout === null || row.layout === appLayout) &&
+      gate &&
+      (row.kind === "pin" || !row.charm || (charmEnabled && charmLinked))
+    )
+  }
+  // The pins are read where the store has not loaded, and again when a canvas changes.
+  const pinned = usePinnedCanvases()
   // Every row this build knows, gate or no gate: the rule holds a switched-off row's id in the
-  // account's record, so turning the lab back on returns the row where the reader put it. The gate
+  // account's record, so turning the switch back on returns the row where the reader put it. The gate
   // decides what is drawn, never what the record says.
   const known = sidebarRows(pinned)
   const [layout, saveLayout] = useSidebarLayout()
@@ -427,19 +439,24 @@ export function ConversationList({
   const rows = resting.filter(open)
   const editRows = mode.filter(({ row }) => open(row))
   // The ids the mode draws, in the order it draws them: the list a press moves among, since a row a
-  // lab switch has taken away is no place on screen for the row to be moved past.
+  // switch has taken away is no place on screen for the row to be moved past.
   const shown = editRows.map(({ row }) => row.id)
 
   // The news each main feature's row wears. One badge per feature, read from every item its screen
   // leads to against the item's read point — so a chat, session, mission or meeting opened on any
   // device clears the dot on all of them — and asked where the sidebar is drawn rather than by the
-  // row, so four cheap reads stand in for one per row the list might draw. Meetings asks nothing at
-  // all while its switch is off: no row of this device's leads to a meeting then.
-  const news: Partial<Record<string, boolean>> = {
-    chat: useChatsUnread(),
-    code: useCodeUnread(),
-    research: useResearchUnread(),
-    meetings: useMeetingsUnread(gates.meetings),
+  // row, so one read per feature stands in for one per row the list might draw. Meetings asks nothing
+  // at all while its switch is off: no row of this device's leads to a meeting then.
+  // Routines is the fifth row, and the one whose dot is a state rather than news (ADR 0201): it is
+  // learnt from this device's failing record — the screen's own reads plus the slow jobs-only pass
+  // the app shell arms — opening the screen does not clear it, and its `words` are what it is spoken
+  // as on the rail, where another row says only "new activity".
+  const news: Partial<Record<string, SidebarNews>> = {
+    chat: newsOf(useChatsUnread()),
+    code: newsOf(useCodeUnread()),
+    research: newsOf(useResearchUnread()),
+    meetings: newsOf(useMeetingsUnread(gates.meetings)),
+    routines: useRoutineDot() ? { dot: true, words: ROUTINE_FAILING } : undefined,
   }
 
   // The mode is this component's own state and never a stored setting: a reload must not land a
@@ -449,7 +466,7 @@ export function ConversationList({
   /**
    * Whether the mode is on its way out. It stays mounted while its column closes, because at zero the
    * column is the resting row's spacing: the list that replaces it lands exactly where the motion
-   * left off, so leaving is not a jump. `COLUMN_MS` is the column's own transition.
+   * left off, so leaving is not a jump. `MODE_MS` is the column's own transition.
    */
   const [leaving, setLeaving] = useState(false)
   const closing = useRef<number | undefined>(undefined)
@@ -467,7 +484,7 @@ export function ConversationList({
       closing.current = undefined
       setLeaving(false)
       setEditing(false)
-    }, COLUMN_MS)
+    }, MODE_MS)
   }, [])
 
   return (
@@ -481,28 +498,23 @@ export function ConversationList({
         {!collapsed && (
           <span className="flex-1 pl-1 text-xl font-semibold tracking-tight">Gots</span>
         )}
-        {onToggleCollapsed && (
+        {onToggleCollapsed && !editing && (
           <Button
             variant="ghost"
             size="icon-lg"
             className={cn("size-11 rounded-full", collapsed && "text-muted-foreground")}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!collapsed}
-            // Collapsing leaves the mode before it collapses (a Decision): the rail has no switch to
-            // come back through, so the control that took the reader there keeps the focus.
-            onClick={() => {
-              // The sidebar is folding, so the mode has no list to linger over: it goes at once.
-              window.clearTimeout(closing.current)
-              closing.current = undefined
-              setLeaving(false)
-              setEditing(false)
-              onToggleCollapsed()
-            }}
+            // The control is not drawn while the rows are being arranged (below), so there is no
+            // mode to leave on the way to the rail: the press is the fold, and nothing else.
+            onClick={onToggleCollapsed}
           >
             {collapsed ? <PanelLeftOpenIcon className="size-5" /> : <PanelLeftCloseIcon />}
           </Button>
         )}
-        {/* The rail keeps no edit button, so a collapsed sidebar draws none at all. */}
+        {/* The rail keeps no edit button, so a collapsed sidebar draws none at all. The switch's
+            glyph is the mode's too: sliders while the list is a list, a check while it is being
+            arranged, so the press that leaves reads as the press that keeps the order. */}
         {!collapsed && (
           <Button
             ref={editButton}
@@ -513,7 +525,11 @@ export function ConversationList({
             aria-pressed={editing}
             onClick={() => (editing ? leaveEdit() : setEditing(true))}
           >
-            <SlidersHorizontalIcon className="size-5" />
+            {editing ? (
+              <CheckIcon className="size-5" />
+            ) : (
+              <SlidersHorizontalIcon className="size-5" />
+            )}
           </Button>
         )}
       </div>
@@ -557,16 +573,22 @@ export function ConversationList({
                 row={row}
                 collapsed={collapsed}
                 onNavigate={onNavigate}
-                unread={news[row.id]}
+                news={news[row.id]}
               />
             ))
           )}
         </nav>
-        <Separator className="mx-1 my-3 data-horizontal:w-auto" />
         <Waiting onNavigate={onNavigate} collapsed={collapsed} />
         {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
-            through Settings alone (ADR 0182), so the section is drawn under the frozen layout only. */}
-        {appLayout === "v1" && <Bots onNavigate={onNavigate} collapsed={collapsed} />}
+            through Settings alone (ADR 0182), so the section is drawn under the frozen layout only.
+            Bots' rule is drawn here, by the list that composes it: the frozen layout keeps the
+            break even when nothing waits, and a list with no section after it draws no rule. */}
+        {appLayout === "v1" && (
+          <>
+            <Separator className={SECTION_RULE} />
+            <Bots onNavigate={onNavigate} collapsed={collapsed} />
+          </>
+        )}
       </div>
 
       <div

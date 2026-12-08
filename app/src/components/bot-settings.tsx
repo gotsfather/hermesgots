@@ -6,11 +6,9 @@ import {
   BotIcon,
   CodeXmlIcon,
   KeyRoundIcon,
-  MessagesSquareIcon,
   NetworkIcon,
   PlusIcon,
   PlugZapIcon,
-  RotateCcwClockIcon,
   SlidersHorizontalIcon,
   WrenchIcon,
   XIcon,
@@ -19,8 +17,6 @@ import {
 import { Link, useNavigate } from "react-router"
 
 import { Banner, Retry } from "@/components/banner"
-import { Bot } from "@/components/bot"
-import { BOTS, botIdOf } from "@/components/bots"
 import { botsByLabel, labelOf } from "@/lib/bot-name"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { CodingTab } from "@/components/bot-coding-tab"
@@ -51,7 +47,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { AFK_PICKS_FEATURE } from "@/lib/afk-picks"
 import {
   botPath,
-  botRoutinesPath,
   botTabPath,
   SETTING_PAGES,
   type BotPage,
@@ -99,7 +94,6 @@ import { LLM_PROVIDERS } from "@/lib/llm-providers"
 import { MCP_FEATURES } from "@/lib/mcps"
 import { effective, explicitly, rowOn } from "@/lib/settings-values"
 import { botModel, fullModel, setDefaultModel, useModelInfo } from "@/lib/model-info"
-import { setBotMuted } from "@/lib/push"
 import { seedsFromCache, useReadAttempt } from "@/lib/read-attempt"
 import { presenceLine } from "@/lib/presence"
 import { removeHost, setBotEnabled } from "@/lib/registry"
@@ -108,8 +102,7 @@ import { AppWords } from "@/lib/refusal"
 import { useSyncState } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
 import { plural } from "@/lib/tools"
-import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
-import { pluginOutdated } from "@/lib/version"
+import { cn } from "@/lib/utils"
 
 /** What a page wears, and the plugin feature it needs where a host can withhold it. */
 type PageMeta = {
@@ -129,7 +122,6 @@ const PAGE_META: Record<BotTab, PageMeta> = {
   // General mirrors the bot's own Hermes, so it needs a plugin that can read the host's schema. A
   // host without it draws no General row, and a general address lands on the bot's own page.
   general: { icon: SlidersHorizontalIcon, feature: GENERAL_PAGE },
-  models: { icon: MessagesSquareIcon },
   // The host's API-key providers: a Hermes whose catalog can't be read withholds the page, so an
   // older plugin draws no row and the address lands on the bot's own page.
   "llm-providers": { icon: KeyRoundIcon, feature: LLM_PROVIDERS },
@@ -159,7 +151,7 @@ function gated(page: BotTab): boolean {
 const GENERAL_ANSWERS = { fallbacks: "fallbacks" } as const
 
 /** The registry's Enabled flag, with when this device's last pass heard the bot's host answer. */
-function EnabledSetting({ profile }: { profile: Profile }) {
+export function EnabledSetting({ profile }: { profile: Profile }) {
   const now = useNow()
   const [saving, setSaving] = useState(false)
   const refusal = useScreenRefusal()
@@ -184,19 +176,6 @@ function EnabledSetting({ profile }: { profile: Profile }) {
         })
         setSaving(false)
       }}
-    />
-  )
-}
-
-/** Mutes every push from the bot, on every device. */
-function MutedSetting({ profile }: { profile: Profile }) {
-  return (
-    <SwitchRow
-      id="muted"
-      title="Mute notifications"
-      subtitle="Every push from this bot, on every device"
-      checked={Boolean(profile.muted)}
-      onCheckedChange={(checked) => void setBotMuted(profile.id, checked)}
     />
   )
 }
@@ -255,18 +234,43 @@ function DeleteBotDialog({
   )
 }
 
-/** A page's row: its icon, its name over what it holds. No chevron — the row itself is the sign. */
+/**
+ * A page's row: its icon, its name over what it holds. No chevron — the row itself is the sign.
+ *
+ * `onOpen` makes the row a press rather than a link: a profile open as a drawer over a chat keeps its
+ * pages inside it, where moving the address would take the chat away with it.
+ */
 function PageRow({
   page,
   botId,
   replace,
+  onOpen,
 }: {
   page: BotPage
   botId: string
   /** Whether the row swaps the pane beside it rather than opening a screen of its own. */
   replace?: boolean
+  /** What the press does instead of leaving for the page's address, where the page opens in place. */
+  onOpen?: () => void
 }) {
   const Icon = PAGE_META[page.segment].icon
+  const inside = (
+    <>
+      <Icon className="size-5 shrink-0 text-muted-foreground" />
+      <RowText title={page.title} subtitle={page.subtitle ?? ""} />
+    </>
+  )
+  if (onOpen)
+    return (
+      <button
+        type="button"
+        data-bot-page={page.segment}
+        className={cn(linkRowClass, "w-full text-left")}
+        onClick={onOpen}
+      >
+        {inside}
+      </button>
+    )
   return (
     <Link
       to={botTabPath(botId, page.segment)}
@@ -274,79 +278,114 @@ function PageRow({
       data-bot-page={page.segment}
       className={linkRowClass}
     >
-      <Icon className="size-5 shrink-0 text-muted-foreground" />
-      <RowText title={page.title} subtitle={page.subtitle ?? ""} />
+      {inside}
     </Link>
   )
 }
 
 /**
- * A bot's routines: the one screen behind its page that is not a page of its settings. The bar that
- * used to open it — the control in the bot's list — belongs to Bot Chat v1 alone, so the page keeps
- * the door under both layouts, wearing the icon that control wore (ADR 0182).
- */
-function RoutinesRow({ botId }: { botId: string }) {
-  return (
-    <Link to={botRoutinesPath(botId)} data-bot-routines className={linkRowClass}>
-      <RotateCcwClockIcon className="size-5 shrink-0 text-muted-foreground" />
-      <RowText title="Routines" subtitle="The jobs this bot runs, and when they last ran" />
-    </Link>
-  )
-}
-
-/**
- * A bot's own page: the plugin banner when it is out of date, then what the bot is — its switches,
- * its profile and how it connects — under the caption *Bot*, and the settings behind it in one card
- * under *Settings* (ADR 0106). A page the plugin withholds draws no row. The page ends on *Delete bot*
- * at the foot of its column, asking first; an unlinked bot is left alone where this device holds no
- * other bot to fall back on.
+ * The pages of a bot's settings, listed under `Advanced`: one card of rows, each opening the page it
+ * names. What the bot itself is — its switches, its picture, how it connects — is its profile's, so
+ * this list holds no row of it, and nor does it carry the Delete bot the profile's foot holds.
+ * A page the plugin withholds draws no row.
  */
 export function BotSettingsList({
   profile,
   replace,
-  onDeleted,
 }: {
   profile: Profile
   /** Whether the row swaps the pane beside it rather than opening a screen of its own. */
   replace?: boolean
-  onDeleted?: () => void
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
-  const [confirming, setConfirming] = useState(false)
-  const linked = Boolean(profile.hostId)
-  // The rule is the device's own: an unlinked bot cannot be the last one, since removing it would
-  // leave nothing to fall back on. Counted here rather than handed in, so the page a withheld tab
-  // address falls back to carries the same answer as the page its own address opens.
-  const held = useLiveQuery(() => db.profiles.count(), [])
-  const canDelete = (held ?? 0) > 1
   const navigate = useNavigate()
   // A row the host says it hasn't got is not drawn; a row whose answer hasn't come back yet is, so
   // the card fills in rather than appearing a row at a time.
-  const rows = SETTING_PAGES.map((page) => {
-    const segment = page.segment
-    if (gated(segment) && answers[segment] === "no") return null
-    return <PageRow key={segment} page={page} botId={profile.id} replace={replace} />
-  })
+  const pages = (segments: BotTab[]) =>
+    SETTING_PAGES.filter((page) => segments.includes(page.segment)).map((page) => {
+      if (gated(page.segment) && answers[page.segment] === "no") return null
+      return <PageRow key={page.segment} page={page} botId={profile.id} replace={replace} />
+    })
 
   return (
     <div className="flex flex-col gap-4" data-bot-settings-list>
-      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
-        <Banner tone="warning">
-          {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
-        </Banner>
-      )}
-      <Caption>Bot</Caption>
-      <BotCard profile={profile} onOpen={(id) => navigate(botSubPath(profile.id, "bot", id))} />
-      <Caption>Settings</Caption>
+      {/* What this app owns: the bot's own address, key and plugin, and the two pages Gots keeps
+          for it — apart from the pages Hermes serves, since the two answer to different hosts. */}
+      <Caption>Gots</Caption>
       <Group>
-        {rows}
-        {/* A routine is not a setting, but its page is the bot's: the row sits at the foot of the
-            card the settings are in, since the bar that used to open it is Bot Chat v1's. */}
-        <RoutinesRow botId={profile.id} />
+        <BotRows
+          profile={profile}
+          onOpen={(id) => void navigate(botSubPath(profile.id, "bot", id))}
+        />
       </Group>
-      {/* The page's own last control, under its last card: the button MCP Details wears as *Remove
-          server*, in this page's words. */}
-      <DestructiveButton onClick={() => setConfirming(true)} disabled={!linked && !canDelete}>
+      <Group>{pages(["coding", "notifications"])}</Group>
+
+      <Caption>Hermes</Caption>
+      <Group>{pages(["general", "llm-providers", "speech-to-text", "delegation"])}</Group>
+    </div>
+  )
+}
+
+/**
+ * What the bot reaches for beyond its own model — the servers it works with and the skills it can
+ * load — drawn on its profile rather than under `Advanced`, since a reader looks for what a bot can
+ * do where the bot is. A row the host says it hasn't got is not drawn, as in the list.
+ */
+export function CapabilityRows({
+  profile,
+  onOpen,
+}: {
+  profile: Profile
+  /** What a page's row does where its pages open in place: the profile's drawer (ADR 0221). */
+  onOpen?: (page: BotTab) => void
+}) {
+  const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
+  return (
+    <>
+      {SETTING_PAGES.filter((page) => page.segment === "mcps" || page.segment === "skills").map(
+        (page) => {
+          if (gated(page.segment) && answers[page.segment] === "no") return null
+          return (
+            <PageRow
+              key={page.segment}
+              page={{ segment: page.segment, title: page.title }}
+              botId={profile.id}
+              onOpen={onOpen ? () => onOpen(page.segment) : undefined}
+            />
+          )
+        },
+      )}
+    </>
+  )
+}
+
+/**
+ * The bot's own deletion, at the foot of its profile: the button MCP's page wears as *Remove
+ * server*, in this page's words, and the confirmation it opens in the words its kind settled. An
+ * unlinked bot is left alone where this device holds no other bot to fall back on.
+ */
+export function DeleteBot({
+  profile,
+  onDeleted,
+}: {
+  profile: Profile
+  onDeleted?: () => void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const linked = Boolean(profile.hostId)
+  // The rule is the device's own: an unlinked bot cannot be the last one, since removing it would
+  // leave nothing to fall back on.
+  const held = useLiveQuery(() => db.profiles.count(), [])
+  const canDelete = (held ?? 0) > 1
+  return (
+    <>
+      {/* Full width and centred, as the app's other last-resort removals are: the foot of a page is
+          the page's own width, not a button's. */}
+      <DestructiveButton
+        className="w-full"
+        onClick={() => setConfirming(true)}
+        disabled={!linked && !canDelete}
+      >
         Delete bot
       </DestructiveButton>
       <DeleteBotDialog
@@ -355,7 +394,7 @@ export function BotSettingsList({
         onOpenChange={setConfirming}
         onDeleted={onDeleted}
       />
-    </div>
+    </>
   )
 }
 
@@ -371,6 +410,22 @@ type PageBody = {
   close: () => void
   /** Whether a pane sits beside this one, which is what decides a card over a screen. */
   large: boolean
+  /** Where a page's own rows open theirs, where the page is drawn inside the profile's drawer. */
+  onSub?: (name: string | undefined) => void
+}
+
+/**
+ * The bot's own page: what it runs and how it connects, listed under `Advanced` since its profile
+ * keeps only what a reader changes there — its face, its brain and its deletion.
+ */
+export function BotOwnPage({ profile }: { profile: Profile }) {
+  const navigate = useNavigate()
+  return (
+    <BotCard
+      profile={profile}
+      onOpen={(id) => void navigate(botSubPath(profile.id, "bot", id))}
+    />
+  )
 }
 
 /**
@@ -378,10 +433,8 @@ type PageBody = {
  * where there is a pane beside it.
  */
 function botPage({ profile, sub, close, large }: PageBody) {
-  // The page asked for is withheld, or its host hasn't answered: what is left to draw is the bot's
-  // own page. Where a pane sits beside this one, that page is already in it — drawing it again
-  // would put two cards, two Delete bot buttons and two feature reads on one screen.
-  if (!sub) return large ? null : <BotSettingsList profile={profile} />
+  // The page's own rows: what the bot runs and how it connects, each a screen of its own.
+  if (!sub) return <BotOwnPage profile={profile} />
   if (!large) return <BotEditScreen profile={profile} sub={sub} close={close} />
   // From 1024px the bot's page is the pane beside this one, so the pane holds its edit alone.
   return (
@@ -414,13 +467,14 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
         close={close}
       />
     ),
-  models: ({ profile }) => <ModelsPage profile={profile} />,
   "llm-providers": ({ profile, sub }) => <LlmProvidersTab profile={profile} sub={sub} />,
   coding: ({ profile }) => <CodingTab profile={profile} />,
   "speech-to-text": ({ profile, sub }) => <DictationTab profile={profile} sub={sub} />,
-  mcps: ({ profile, sub }) => <McpsTab profile={profile} sub={sub} />,
-  skills: ({ profile, sub }) => (
-    <SkillsTab key={`${profile.id}:skills`} profile={profile} sub={sub} />
+  mcps: ({ profile, sub, onSub }) => (
+    <McpsTab profile={profile} sub={sub} onSub={onSub} />
+  ),
+  skills: ({ profile, sub, onSub }) => (
+    <SkillsTab key={`${profile.id}:skills`} profile={profile} sub={sub} onSub={onSub} />
   ),
   delegation: ({ profile, sub, close }) => (
     <GeneralPage
@@ -445,10 +499,16 @@ export function BotSettingsPage({
   profile,
   tab = "general",
   sub,
+  onSub,
 }: {
   profile: Profile
   tab?: BotTab
   sub?: BotSub
+  /**
+   * Where a page's own rows open their screens, where the page is drawn inside the profile's drawer
+   * rather than as a screen of its own (ADR 0221) — MCP's servers and Skills' notes.
+   */
+  onSub?: (name: string | undefined) => void
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
   const gate = gated(tab) ? answers[tab] : undefined
@@ -472,27 +532,29 @@ export function BotSettingsPage({
   // A sub of the bot's own page closes back onto that page's address, not onto a segment of its own.
   const close = useCallback(
     () =>
-      navigate(shown === "bot" ? botPath(profile.id) : botTabPath(profile.id, shown), {
-        replace: true,
-      }),
+      navigate(botTabPath(profile.id, shown), { replace: true }),
     [navigate, profile.id, shown],
   )
 
-  return PAGE_BODIES[shown]({ profile, sub: own, close, large })
+  return PAGE_BODIES[shown]({ profile, sub: own, close, large, onSub })
 }
 
 /**
  * One of the bot's own edits, wherever it is drawn: the screen the route pushed, or the card over the
  * bot's page where a pane sits beside it.
  */
-function BotEditScreen({
+export function BotEditScreen({
   profile,
   sub,
   close,
+  surface,
 }: {
   profile: Profile
   sub: BotSub
   close: () => void
+  /** Where the form is drawn, where the caller knows better than the width: the profile's lane is a
+   * screen at every width, since the profile itself already stands in one. */
+  surface?: "screen" | "card"
 }) {
   const large = useLarge()
   const edit = botEdit(sub.id)
@@ -507,7 +569,7 @@ function BotEditScreen({
       kind={edit.kind}
       // A page's own edit is the screen the route pushes; where a pane sits beside it, the card is
       // the surface and its close is the cancel.
-      surface={large ? "card" : "screen"}
+      surface={surface ?? (large ? "card" : "screen")}
       onSave={async (value) => {
         await updateProfile(profile.id, edit.patch(value))
         close()
@@ -1003,14 +1065,17 @@ function FieldForm({
  * its pick — no card holds a field (ADR 0055) — but the plugin is a fact the page reports, so its
  * row opens nothing (ADR 0143).
  */
-function BotCard({ profile, onOpen }: { profile: Profile; onOpen: (id: string) => void }) {
+export function BotRows({
+  profile,
+  onOpen,
+}: {
+  profile: Profile
+  onOpen: (id: string) => void
+}) {
   const linked = Boolean(profile.hostId)
-  const [pick, setPick] = useState<string>()
-  const character = BOTS.find((bot) => bot.id === botIdOf(profile.botId))
   // The version the bot's host runs, off the `info` read the page already makes for its gates.
   const plugin = usePluginVersion(profile)
   const reported = plugin && (plugin.version ?? "No plugin")
-  const save = (patch: Partial<Omit<Profile, "id">>) => void updateProfile(profile.id, patch)
 
   // What this device keeps follows the Host's own answer, never the copy it cached from an earlier
   // open (ADR 0132), and only when the version moved: the banner and the Settings menu's tag read
@@ -1025,100 +1090,43 @@ function BotCard({ profile, onOpen }: { profile: Profile; onOpen: (id: string) =
   }, [profile.id, profile.pluginVersion, plugin])
 
   return (
-    <div className="flex flex-col gap-4" data-bot-card>
-      <Group>
-        {linked && <EnabledSetting profile={profile} />}
-        <MutedSetting profile={profile} />
-        <ValueRow title="Plugin" value={reported} muted={!plugin?.version} data-setting="plugin" />
-      </Group>
-
-      <Caption>Bot Profile</Caption>
-      <Group>
-        <ValueRow
-          title="Image"
-          value={character?.name ?? ""}
-          onClick={() => setPick("image")}
-          trailing={<Bot id={profile.botId} className="size-10" />}
-          data-setting="image"
-        />
-      </Group>
-
-      {/* A linked bot's server is not the reader's to see, so the card is the unlinked bot's only: the
-          subagent model lives on the Delegation page. */}
+    <>
+      {/* A linked bot's server is not the reader's to see, so those rows are the unlinked bot's only:
+          the subagent model lives on the Delegation page. */}
       {!linked && (
-        <>
-          <Caption>Hermes</Caption>
-          <Group>
-            <ValueRow
-              title="API base URL"
-              purpose="Where this bot's Hermes server is"
-              value={profile.baseUrl}
-              onClick={() => onOpen("base-url")}
-              data-setting="base-url"
-            />
-            <ValueRow
-              title="Server key"
-              purpose="The key this app sends to that server"
-              value={profile.apiKey ? "••••••••" : ""}
-              onClick={() => onOpen("server-key")}
-              data-setting="server-key"
-            />
-          </Group>
-        </>
-      )}
-
-      <PickSurface
-        open={pick === "image"}
-        onOpenChange={(open) => !open && setPick(undefined)}
-        title="Image"
-      >
-        <PickList
-          label="Image"
-          searchable={false}
-          selected={botIdOf(profile.botId)}
-          options={BOTS.map((bot) => ({
-            id: bot.id,
-            label: bot.name,
-            leading: <Bot id={bot.id} className="size-8 shrink-0" />,
-          }))}
-          onPick={(id) => {
-            save({ botId: id })
-            setPick(undefined)
-          }}
+        <ValueRow
+          title="API URL"
+          value={profile.baseUrl}
+          onClick={() => onOpen("base-url")}
+          data-setting="base-url"
         />
-      </PickSurface>
-    </div>
+      )}
+      {!linked && (
+        <ValueRow
+          title="API key"
+          value={profile.apiKey ? "••••••••" : ""}
+          onClick={() => onOpen("server-key")}
+          data-setting="server-key"
+        />
+      )}
+      <ValueRow title="Plugin version" value={reported} muted={!plugin?.version} data-setting="plugin" />
+    </>
   )
 }
 
-/** The Models page: the bot's Hermes models, each a value that opens its pick. */
-function ModelsPage({ profile }: { profile: Profile }) {
-  const [pick, setPick] = useState<string>()
-  const info = useModelInfo(profile)
-  const own = botModel(profile, info)
-
+/** The bot's own page, the rows of it drawn as a card of their own. */
+export function BotCard({
+  profile,
+  onOpen,
+}: {
+  profile: Profile
+  onOpen: (id: string) => void
+}) {
   return (
-    <div className="flex flex-col gap-4" data-bot-models>
-      <Caption>Hermes</Caption>
+    <div data-bot-card>
       <Group>
-        <ValueRow
-          title="Model"
-          purpose="The model a chat runs when it has no pick of its own"
-          value={profile.model}
-          onClick={() => setPick("model")}
-          data-setting="model"
-        />
+        <BotRows profile={profile} onOpen={onOpen} />
       </Group>
-
-      <ModelPick
-        open={pick === "model"}
-        title="Model"
-        profile={profile}
-        choice={own}
-        fallback={{ label: "Default model", model: own?.model }}
-        onPick={(next) => (next ? updateProfile(profile.id, { model: next.model }) : undefined)}
-        onClose={() => setPick(undefined)}
-      />
     </div>
   )
 }

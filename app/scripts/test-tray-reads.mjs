@@ -12,12 +12,14 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  ARRIVAL_MS,
   CLOCK_SLACK_MS,
   HOLD_KEEP,
   HOLD_MS,
   drainTrayReads,
   heldMark,
   holdsWith,
+  newsArrivals,
   latestReads,
 } from "../src/lib/tray-reads.ts"
 
@@ -146,4 +148,46 @@ test("a reply newer than the notice keeps its dot, and the hold lets go", () => 
     "release",
     "and a day ends it",
   )
+})
+
+test("a notice that landed while the app was closed is news, and only the kinds that mean it", () => {
+  const now = 10 * 24 * 60 * 60 * 1000
+  assert.deepEqual(
+    newsArrivals(
+      [
+        { session: "gots-a", at: now - 1_000, kind: "run_done" },
+        { session: "gots-a", at: now - 500, kind: "question" },
+        { session: "gots-b", at: now - 2_000, kind: "routine_message" },
+        { session: "gots-c", at: now - 3_000, kind: "clone_failed" },
+        { session: "gots-d", at: now - 4_000, kind: "approval" },
+      ],
+      now,
+    ),
+    [
+      { session: "gots-a", at: now - 500, kind: "question" },
+      { session: "gots-d", at: now - 4_000, kind: "approval" },
+    ],
+    "one arrival a chat, the latest, and never a kind no chat row dots for",
+  )
+})
+
+test("an arrival too old to be news, or shapeless, is dropped", () => {
+  const now = 10 * 24 * 60 * 60 * 1000
+  assert.deepEqual(
+    newsArrivals(
+      [
+        { session: "gots-old", at: now - ARRIVAL_MS - 1, kind: "run_done" },
+        { session: "gots-a", at: now - ARRIVAL_MS, kind: "run_done" },
+        { at: now, kind: "run_done" },
+        { session: "gots-b", kind: "run_done" },
+        { session: "gots/c", at: now, kind: "run_done" },
+        { session: "gots-d", at: now, kind: 7 },
+        "not a row",
+      ],
+      now,
+    ),
+    [{ session: "gots-a", at: now - ARRIVAL_MS, kind: "run_done" }],
+    "the edge of the window is news, and nothing beyond it",
+  )
+  assert.deepEqual(newsArrivals(undefined), [], "a queue nothing handed over")
 })

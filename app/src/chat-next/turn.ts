@@ -99,21 +99,25 @@ async function built(
     sent,
     ...(pick ? { model: pick.model } : {}),
     settled: (reached) => {
-      if (!reached) return
-      // The chat moved: its list row, the Code screen and sync go by this clock.
-      void updateConversation(chatId, {
-        updatedAt: Date.now(),
-        ...(first && !chat.titleEdited
-          ? { title: titleFrom(shown || attachments[0]?.name || "") }
-          : {}),
-        // The message that opened a thread, for Main's card, stamped when the reader sent it: a
-        // thread is read on the devices that did not type it, so the card cannot rely on this one
-        // holding the row (ADR 0090, ADR 0096).
-        ...openerFor(chat, { first, text: shown, at }),
-      }).catch(quietly("Marking a chat as sent in"))
-      void retireDraft(chatId).catch(quietly("Retiring a chat's draft"))
+      // Only the host's answer retires the saved draft: a send that never landed keeps the words for
+      // another device to find.
+      if (reached) void retireDraft(chatId).catch(quietly("Retiring a chat's draft"))
     },
   }
+  // The chat moves at the press, not when the host takes the turn: a message still on its way, or one
+  // the host never takes, is a chat the reader has sent in, and its list row goes by this clock
+  // (`listingChats`). Its title and the message that opened it are written with it, and only where
+  // this is the thread's first turn and the reader hasn't named it.
+  await updateConversation(chatId, {
+    updatedAt: Date.now(),
+    ...(first && !chat.titleEdited
+      ? { title: titleFrom(shown || attachments[0]?.name || "") }
+      : {}),
+    // The message that opened a thread, for Main's card, stamped when the reader sent it: a thread is
+    // read on the devices that did not type it, so the card cannot rely on this one holding the row
+    // (ADR 0090, ADR 0096).
+    ...openerFor(chat, { first, text: shown, at }),
+  }).catch(quietly("Marking a chat as sent in"))
   return { turn, config, session, sent }
 }
 

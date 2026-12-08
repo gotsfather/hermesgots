@@ -31,6 +31,7 @@ import { sendRoomMessage, uploadRoomAttachment } from "@/lib/hermes"
 import { reconcileHistory } from "@/lib/history"
 import { useNav } from "@/lib/nav"
 import { useRoomNeeds } from "@/lib/room"
+import { roomName } from "@/lib/rooms"
 import { clearShare, readWebShare, shareText, useIncomingShare } from "@/lib/share"
 import {
   recentTargets,
@@ -206,7 +207,7 @@ export function SharePage() {
             .filter((room) => room.seated.includes(profile.id))
             .map((room) => ({
               id: room.chat.id,
-              title: room.chat.title,
+              title: roomName(room.chat),
               updatedAt: room.chat.updatedAt,
               faces: room.faces,
             }))

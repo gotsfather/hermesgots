@@ -13,8 +13,8 @@ its words handed back to the field, and the error drawn as a banner at the top o
 
 **Away is the header's word, not the thread's.** The away words replace the chat header's subtitle
 while the host cannot be reached, and the subtitle returns with the host. Two wordings, split by
-whether this device has a network at all: "You're offline" where it does not, "This host isn't
-answering" where it does. The app cannot tell the two causes itself — a dead host and a dead device
+whether this device has a network at all: "You're offline" where it does not, "Host unreachable"
+where it does. The app cannot tell the two causes itself — a dead host and a dead device
 both arrive as a fetch that failed or timed out — and `navigator.onLine` is the only fact that
 separates them.
 

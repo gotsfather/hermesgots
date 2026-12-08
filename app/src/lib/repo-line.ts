@@ -1,8 +1,8 @@
 /**
- * The line under a coding session's title: the bot the session works as, then the first repository
- * it works in and a count of the others — `Gots · hermesgots +2 more` — and, while the session
- * streams, the tool it is running instead of either. The sheet the header opens lists every
- * repository.
+ * The line under a coding session's title: the first repository it works in and a count of the
+ * others — `hermesgots +2 more` — and nothing else. A session's line is its repositories (G4): the
+ * bot it works as is not one of its words, and what it is running is the thread's own row. The sheet
+ * the header opens lists every repository.
  *
  * The plugin names a session's repositories as `owner/repo`, so one owner across the lot is said
  * once rather than on every name; a list that mixes owners, or holds a bare name, keeps every name
@@ -34,22 +34,4 @@ export function repoLine(names: readonly string[]): string {
   const [first, ...rest] = repoNames(names)
   if (!first) return ""
   return rest.length ? `${first} +${rest.length} more` : first
-}
-
-/**
- * What the header says under the session's title: the tool it is running while it streams, else the
- * bot's name and then its first repository.
- */
-export function sessionSubtitle({
-  activity,
-  botName,
-  names,
-}: {
-  /** The tool the session is running now, while it streams. */
-  activity?: string
-  botName?: string
-  names: readonly string[]
-}): string {
-  if (activity) return activity
-  return [botName?.trim(), repoLine(names)].filter((part) => part).join(" · ")
 }

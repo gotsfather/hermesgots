@@ -4,7 +4,7 @@ import { heardOf } from "@/lib/dictation-log"
 import { namedLevel, type CleanupLevel } from "@/lib/speech"
 import { readHeardBy, type HeardBy, type SpeechPatch } from "@/lib/speech"
 import { pluginRoot, serverRoot } from "@/lib/host-url"
-import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, VAULT_UNLOCK_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import type {
   ApprovalChoice,
   Attachment,
@@ -21,7 +21,7 @@ import type {
   Todo,
   TodoProgress,
 } from "@/lib/db"
-import { MAX_TODO_DEPTH } from "@/lib/db"
+import { MAX_TODO_DEPTH, sessionMode } from "@/lib/db"
 import type { Doc } from "@/lib/merge"
 import { pickFields } from "@/lib/model-pick"
 import type { ModelUsage } from "@/lib/pricing"
@@ -34,6 +34,7 @@ import { promptEntry } from "@/lib/run-prompt"
 import type { CronSchedule } from "@/lib/schedule"
 import type { NtfyState } from "@/lib/push-transport"
 import { readStt, type SttValue } from "@/lib/stt-settings"
+import { vaultSources } from "@/lib/vault-unlock"
 import { readGeneral } from "@/lib/general-settings"
 import { readLlmProviders, type LlmEndpointBody } from "@/lib/llm-providers"
 import { readFirmwareImage, type FirmwareImageProgress } from "@/lib/firmware-image"
@@ -407,6 +408,130 @@ function skillsIn(body: unknown): Skill[] {
   return Array.isArray(data)
     ? data.filter((s): s is Skill => typeof s?.name === "string" && s.name.length > 0)
     : []
+}
+
+/** A bot's own browser, as the screen reads it: the page it is on, and the address of its next frame. */
+export type BrowserState = {
+  /** Whether a browser is running; false before the screen opens one, and after one stops. */
+  alive: boolean
+  url: string
+  title: string
+  /** The page's size, which a tap's position is measured against. */
+  viewport: { w: number; h: number }
+  /** Who is driving: the bot, or the reader who took over. */
+  control: "bot" | "human"
+  /** Where the screen draws the newest frame; signed, so an `<img>` can carry it. */
+  frame_url: string
+}
+
+/** One thing the reader does to the page. */
+export type BrowserAction =
+  | { type: "click"; x: number; y: number }
+  | { type: "scroll"; dy: number }
+  | { type: "text"; text: string }
+  | { type: "key"; key: string }
+  | { type: "back" }
+  | { type: "reload" }
+  | { type: "go"; url: string }
+
+/** The browser's answer as the screen takes it: `frame_url` and the page, whatever the host adds. */
+function browserOf(body: unknown): BrowserState {
+  const data = (body ?? {}) as Partial<BrowserState>
+  return {
+    alive: data.alive === true,
+    url: typeof data.url === "string" ? data.url : "",
+    title: typeof data.title === "string" ? data.title : "",
+    viewport: { w: Number(data.viewport?.w) || 390, h: Number(data.viewport?.h) || 844 },
+    control: data.control === "human" ? "human" : "bot",
+    frame_url: typeof data.frame_url === "string" ? data.frame_url : "",
+  }
+}
+
+/** Opens the bot's browser — the one its own browser calls use — and answers what it is on. */
+export async function openBrowser(config: HermesConfig, signal?: AbortSignal): Promise<BrowserState> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/open`, {
+    method: "POST",
+    headers: headers(config),
+    signal,
+  })
+  return browserOf(await response.json())
+}
+
+/** What the browser is on now, without starting one. */
+export async function readBrowser(config: HermesConfig, signal?: AbortSignal): Promise<BrowserState> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser`, {
+    headers: headers(config),
+    signal,
+  })
+  return browserOf(await response.json())
+}
+
+/** One input from the reader: a tap, a scroll, text, a key, or a step back or reload. */
+export async function sendBrowserInput(
+  config: HermesConfig,
+  action: BrowserAction,
+  signal?: AbortSignal,
+): Promise<void> {
+  await request(`${pluginRoot(config.baseUrl)}/browser/input`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ action }),
+    signal,
+  })
+}
+
+/** Takes the browser over, or gives it back, answering who holds it now. */
+export async function holdBrowser(
+  config: HermesConfig,
+  control: "bot" | "human",
+  signal?: AbortSignal,
+): Promise<"bot" | "human"> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/control`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ control }),
+    signal,
+  })
+  const body = (await response.json()) as { control?: string }
+  return body.control === "human" ? "human" : "bot"
+}
+
+/** One browser session the bot's host remembers: the task it opened for, and the page it found. */
+export interface BrowserSession {
+  /** The task Hermes opened the browser for. */
+  id: string
+  /** When that happened, as the host wrote it: ISO 8601, UTC. */
+  at: string
+  url: string
+  title: string
+}
+
+function sessionOf(row: unknown): BrowserSession | null {
+  const data = (row ?? {}) as Record<string, unknown>
+  if (typeof data.id !== "string" || !data.id) return null
+  return {
+    id: data.id,
+    at: typeof data.at === "string" ? data.at : "",
+    url: typeof data.url === "string" ? data.url : "",
+    title: typeof data.title === "string" ? data.title : "",
+  }
+}
+
+/**
+ * The browser sessions the bot's host remembers, newest first (`browser/sessions`): one row each time
+ * Hermes asked the plugin for a browser, with the page it was on then.
+ */
+export async function getBrowserSessions(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<BrowserSession[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/sessions`, {
+    headers: headers(config),
+    signal,
+  })
+  const body = (await response.json()) as { sessions?: unknown }
+  const rows = Array.isArray(body.sessions) ? body.sessions : []
+  return rows.map(sessionOf).filter((one): one is BrowserSession => one !== null)
 }
 
 /**
@@ -1513,6 +1638,29 @@ export async function setModelTimeout(config: HermesConfig, seconds: number, sig
   return timeoutSeconds(await response.json(), seconds)
 }
 
+/** The bot's password managers, as the Desktop's Settings list them (`plugin/vault.py`). */
+export async function getVaultSources(config: HermesConfig, signal?: AbortSignal) {
+  const response = await request(`${pluginRoot(config.baseUrl)}/vault`, {
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
+  })
+  return vaultSources(await response.json())
+}
+
+/**
+ * Unlocks one of the bot's password managers with the master password the user typed. It travels on
+ * this one request to the bot's own plugin, which hands it to the manager's CLI: it is never a
+ * message, and nothing here keeps it. A refusal carries its word (`vault_unlock_failed`, …).
+ */
+export async function unlockVault(config: HermesConfig, name: string, password: string) {
+  await request(`${pluginRoot(config.baseUrl)}/vault/unlock`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ name, password }),
+    signal: AbortSignal.timeout(VAULT_UNLOCK_MS),
+  })
+}
+
 export async function checkHealth(config: HermesConfig, signal?: AbortSignal) {
   const response = await request(`${serverRoot(config.baseUrl)}/health`, {
     headers: headers(config),
@@ -1678,10 +1826,17 @@ function toCronJob(raw: any): CronJob | null {
   }
 }
 
-/** Every cron job on the profile, paused ones included. */
-export async function listCronJobs(config: HermesConfig): Promise<CronJob[]> {
+/**
+ * Every cron job on the profile, paused ones included. `signal` is the deadline the caller holds the
+ * read to — a pass that must settle even when a host never answers hands its own in.
+ */
+export async function listCronJobs(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<CronJob[]> {
   const response = await request(`${serverRoot(config.baseUrl)}/api/jobs?include_disabled=true`, {
     headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   const body = await response.json()
   const jobs: unknown[] = Array.isArray(body?.jobs) ? body.jobs : []
@@ -1819,6 +1974,12 @@ export interface PluginInfo {
    * Host, whose picker filters nothing (ADR 0128).
    */
   rooms: { seatable: string[] | null }
+  /**
+   * Why this Host says it can't show a browser — no Chromium, or a terminal in a sandbox its port
+   * isn't reachable from (`info`'s `browser_reason`) — or null where it says nothing: a Host that
+   * can show one, or one from before it said.
+   */
+  browserReason: string | null
 }
 
 /**
@@ -1839,6 +2000,10 @@ async function pluginInfoBody(config: HermesConfig, signal?: AbortSignal): Promi
     version: typeof body?.version === "string" && body.version ? body.version : null,
     features: namedList(body?.features),
     rooms: { seatable: namedList(body?.rooms?.seatable) },
+    browserReason:
+      typeof body?.browser_reason === "string" && body.browser_reason
+        ? body.browser_reason
+        : null,
   }
 }
 
@@ -3451,9 +3616,11 @@ export function generateApiKey() {
 export async function listCronRuns(
   config: HermesConfig,
   perJob: number,
+  signal?: AbortSignal,
 ): Promise<Record<string, CronExecutionRun[]>> {
   const response = await request(`${pluginRoot(config.baseUrl)}/cron/runs?per_job=${perJob}`, {
     headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   const body = await response.json()
   const jobs: unknown = body?.jobs
@@ -3779,6 +3946,31 @@ export async function setSessionArchived(
   return { archived: body?.archived === true, host: body?.host === true }
 }
 
+/**
+ * A chat's pin on Hermes's own session flag, and whether the host's store took it.
+ *
+ * The flag is what spares the chat from Hermes's idle auto-archive sweep and stands it at the top of
+ * `hermes sessions list` too (ADR 0204), the way `sessions.archived` is the archive (ADR 0159). The
+ * app keeps its own clock for the pinned group; this is the flag the host reads.
+ */
+export async function setSessionPinned(
+  config: HermesConfig,
+  chatId: string,
+  pinned: boolean,
+): Promise<{ pinned: boolean; host: boolean }> {
+  const response = await request(
+    `${pluginRoot(config.baseUrl)}/chats/${encodeURIComponent(chatId)}/pinned`,
+    {
+      method: "POST",
+      headers: headers(config),
+      body: JSON.stringify({ pinned }),
+      signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+    },
+  )
+  const body = (await response.json()) as Record<string, unknown>
+  return { pinned: body?.pinned === true, host: body?.host === true }
+}
+
 /** A model one of a chat's calls ran on, as its host recorded it. */
 export interface ModelChange {
   /** When that call ran, on the host's own clock. */
@@ -4042,8 +4234,6 @@ export interface SessionWorkspace {
   blocked: string | null
 }
 
-const MODES = new Set<string>(["accept_edits", "auto", "plan"])
-
 function parseWorkspace(raw: unknown, sessionId: string): SessionWorkspace | null {
   const body = raw as {
     workspace?: Record<string, unknown>
@@ -4056,8 +4246,7 @@ function parseWorkspace(raw: unknown, sessionId: string): SessionWorkspace | nul
   // parent walk, or a stale copy. This session would show its pending plan and approve its file.
   if (typeof record.session_id === "string" && record.session_id && record.session_id !== sessionId)
     return null
-  const mode =
-    typeof record.mode === "string" && MODES.has(record.mode) ? record.mode : "accept_edits"
+  const mode = sessionMode(record.mode)
   const repos = Array.isArray(record.repos) ? record.repos : []
   return {
     projectId: String(record.project_id ?? ""),
@@ -4068,7 +4257,7 @@ function parseWorkspace(raw: unknown, sessionId: string): SessionWorkspace | nul
         name: r.name as string,
         branch: typeof r.branch === "string" ? r.branch : (record.branch as string),
       })),
-    mode: mode as SessionMode,
+    mode,
     planPending: Boolean(record.plan_pending),
     planFile: typeof record.plan_file === "string" && record.plan_file ? record.plan_file : null,
     instructions: typeof body?.instructions === "string" ? body.instructions : "",
@@ -5235,6 +5424,12 @@ export interface LiveRuns {
   subagents: Record<string, number>
   /** How many finished subagents each session's wake turn is still owed (0.83). */
   waking: Record<string, number>
+  /**
+   * When each chat's run last really ended, in ms (0.84): the moment the plugin judged the run over
+   * — its turn ended and nothing of it still works. The app's unread dot reads it, so an end that
+   * landed while the app was closed still counts, and a gap in this answer cannot stand in for one.
+   */
+  ended: Record<string, number>
 }
 
 /** The server's runs in flight and what waits on the user. Needs the Gots plugin. */
@@ -5287,7 +5482,11 @@ export async function getLiveRuns(config: HermesConfig, signal?: AbortSignal): P
   const waking: Record<string, number> = {}
   for (const [id, count] of Object.entries(object(body?.waking)))
     if (typeof count === "number" && count > 0) waking[id] = count
-  return { sessions, runIds, waiting, subagents, waking }
+  // An older plugin says nothing here, which reads as no ends — never as a run that never ended.
+  const ended: Record<string, number> = {}
+  for (const [id, at] of Object.entries(object(body?.ended)))
+    if (typeof at === "number" && at > 0) ended[id] = at
+  return { sessions, runIds, waiting, subagents, waking, ended }
 }
 
 /** Answers the agent's questions. Needs the Gots plugin, which serves the clarify tool on runs. */
@@ -5730,4 +5929,75 @@ export async function clearDictations(
     signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
   })
   return dictationTotals((await response.json())?.stats)
+}
+
+/** One of the files a bot is made of, as its profile reads and writes them. */
+export interface ProfileFile {
+  /** The id the app names it by: `soul`, `user` or `memory`. */
+  id: string
+  /** Where it stands under the bot's home, as the host spells it. */
+  path: string
+  text: string
+  /** When it last changed, or null where it has never been written. */
+  modified: number | null
+}
+
+/**
+ * The bot's own files: its soul, who it is for, and what it remembers. One read for all three —
+ * `profile-files` in the plugin — so a card and the editor it opens agree about what is on the host.
+ */
+export async function getProfileFiles(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<ProfileFile[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profile-files`, {
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  const files: unknown = body?.files
+  if (!Array.isArray(files)) return []
+  return files.filter(
+    (one): one is ProfileFile =>
+      typeof one?.id === "string" && typeof one?.text === "string" && typeof one?.path === "string",
+  )
+}
+
+/**
+ * Writes one of them whole, answering with all three as they now stand: a file the host refused is
+ * thrown with its reason, which is what the editor says above its bar.
+ */
+export async function writeProfileFile(
+  config: HermesConfig,
+  id: string,
+  text: string,
+): Promise<ProfileFile[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profile-files`, {
+    method: "POST",
+    headers: { ...headers(config), "Content-Type": "application/json" },
+    body: JSON.stringify({ id, text }),
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  const files: unknown = body?.files
+  return Array.isArray(files) ? (files as ProfileFile[]) : []
+}
+
+/**
+ * Removes one of the bot's files, answering with all three as they now stand: the editor is done
+ * with it, and the card that led there reads it as never written.
+ */
+export async function deleteProfileFile(
+  config: HermesConfig,
+  id: string,
+): Promise<ProfileFile[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profile-files/remove`, {
+    method: "POST",
+    headers: { ...headers(config), "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  const files: unknown = body?.files
+  return Array.isArray(files) ? (files as ProfileFile[]) : []
 }

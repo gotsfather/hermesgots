@@ -16,9 +16,10 @@ const invokedDirectly =
   Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href
 
 // Mocks by what they leave out; each runs on its own port so flows can mix them. A parallel lane
-// takes a set of its own, one port per mock below, so lanes never share mock state.
+// takes a set of its own, one port per mock below, so lanes never share mock state. Exported as
+// data, like `FLOWS`: the reads beside the CLI that report on an instance probe every one of them.
 const MOCK_BASE = Number(process.env.E2E_MOCK_BASE ?? 18642)
-const MOCKS = {
+export const MOCKS = {
   live: { port: MOCK_BASE, env: {} },
   polling: { port: MOCK_BASE + 1, env: { MOCK_NO_EVENTS: "1" } },
   legacy: { port: MOCK_BASE + 2, env: { MOCK_BLOCK_RUN_EVENTS: "1" } },
@@ -54,7 +55,7 @@ export const FLOWS = {
   chat: {
     script: "e2e/chat.mjs",
     about:
-      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a routine's run among them and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, and on a phone the list is the screen and a row opens one step above it",
+      "The app's one Chat list: every bot's chats and rooms as one flat band at /chat, the pins on top, each row wearing its bot's face, a record an older plugin published for a run left out and no bot's Main anywhere; at 1280px the list keeps the lane and the item lane asks for a chat until a row is opened beside it, New chat and New room keeping that lane and standing in the item lane with no way back to a list on screen, and on a phone the list is the screen and a row opens one step above it",
   },
   "chat-message": {
     script: "e2e/chat-message.mjs",
@@ -81,10 +82,15 @@ export const FLOWS = {
     about:
       "The Chat list's foot: its button opens New chat and New room as pills standing entirely above it, one line each and right-aligned to it, its face turning from a plus to a cross; and its search circle becomes a field the button's own height in the same row, the muted X in the button's slot closing it, with the bar's height unmoved by either — at 390 and 1024px",
   },
-  "routine-message": {
-    script: "e2e/routine-message.mjs",
+  "routine-run": {
+    script: "e2e/routine-run.mjs",
     about:
-      "A routine's delivery is a row of the bot's chat list, wearing the routine's icon and the delivery's first line, and opening it draws the run's own transcript read-only with no composer and the sentence saying why — at 390 and 1024px in both themes",
+      "A routine's run is nowhere among the chats: the host's ledger names it, the routines section draws its bar, the bar opens the run's summary inside its card — how it ended, when, how long — and the panel's own icon opens the run's transcript read-only with no composer and the sentence saying why, at 390 and 1024px in both themes",
+  },
+  "routines-list": {
+    script: "e2e/routines-list.mjs",
+    about:
+      "The routines screen's folds and its grid, as geometry: two folded bot headings stand 8px apart over the heading's unchanged 44px press target, a section left open keeps 12px of air under its last card before the same gap, and a bot's first row holds one routine at 390px and two from 1024px",
   },
   "chat-title": {
     script: "e2e/chat-title.mjs",
@@ -120,7 +126,7 @@ export const FLOWS = {
   "code-list": {
     script: "e2e/code-list.mjs",
     about:
-      "The Code list drawn as a bot's chat list is: one flat band with the pinned session first, the sort menu kept on the device as a key and an arrow that a second tap flips, the project chips in the bar's pill slot, one search from the foot or the bar, the foot's round +, and the unread dot at the icon's corner — absent until this device has read the row, then cleared by reading it again",
+      "The Code list drawn in sections: Pinned, Waiting for input, Ready, Running and Idle in that order, the empty ones left out, the project chips in the bar's pill slot, one search from the foot or the bar, the foot's round +, a red pull request's row yellow, a green one's green and one whose checks still run grey, and the unread dot at the row's end in the time's place — absent until this device has read the row, then cleared by reading it again",
   },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",
@@ -136,7 +142,7 @@ export const FLOWS = {
     script: "e2e/question-card.mjs",
     mock: "live-clarify",
     about:
-      'On the new chat screen a question is the composer\'s alone — one waiting line in the thread, no card of it there — and reads answered once given, never "No answer"; a question longer than the screen keeps its own Skip and Send on it, the card stopping at half the screen and scrolling the choices inside; and one call\'s five questions are one card — a page per question with arrows, the page showing the one the host asks, never the call\'s first again — every answer reaching the run with the chat left open',
+      "On the new chat screen a question is the composer's alone — one waiting line in the thread, no card of it there — and reads answered once given, never \"No answer\"; a question longer than the screen keeps its own Skip and Send on it, the card stopping at half the screen and scrolling the choices inside; and one call's five questions are one card — a page per question with arrows, the page showing the one the host asks, never the call's first again — every answer reaching the run with the chat left open",
   },
   "question-reload": {
     script: "e2e/question-reload.mjs",
@@ -224,7 +230,7 @@ export const FLOWS = {
   away: {
     script: "e2e/away.mjs",
     about:
-      "A chat on chat-next whose host can't be reached says so in its header — the host's words, or the device's once the browser is off the network — keeps its composer, draws nothing of it in the thread, answers a send in a breath, and keeps a message the host never took in the thread marked Not sent, with Retry and Cancel, across a reload",
+      "A chat on chat-next whose host can't be reached says so in its header — the host's words, or the device's once the browser is off the network — keeps its composer, draws nothing of it in the thread, answers a send in a breath, and keeps a message the host never took in the thread, in red with its reason and Retry and Remove, across a reload",
   },
   "chat-compaction-seam": {
     script: "e2e/chat-compaction-seam.mjs",
@@ -334,7 +340,7 @@ export const FLOWS = {
   "afk-stalled": {
     script: "e2e/afk-stalled.mjs",
     about:
-      "A stalled AFK session waits where the user finds it: the sidebar's Waiting for input and Code's Waiting for You, with the host's reason under it",
+      "A stalled AFK session waits where the user finds it: the sidebar's Waiting for input and Code's own Waiting for input section, with the host's reason under it",
   },
   "afk-prompt": {
     script: "e2e/afk-prompt.mjs",
@@ -394,7 +400,7 @@ export const FLOWS = {
   "bot-settings": {
     script: "e2e/bot-settings.mjs",
     about:
-      "A bot's settings as a list of pages: at 1024px the list takes the Settings menu's pane with General open beside it and the pane swapping to Models while the same list stays put at the same box, and on a 390px phone the list pushes over the menu with a back control and a page over the list, back landing on the list and then on the menu, at both widths, light and dark",
+      "A bot's settings as a list of pages: at 1024px the list takes the Settings menu's pane with General open beside it and the pane swapping to Coding while the same list stays put at the same box, and on a 390px phone the list pushes over the menu with a back control and a page over the list, back landing on the list and then on the menu, at both widths, light and dark; then at 1024px the profile as a drawer over the bot's own chat — one bar and one close over it, MCP opening inside it with the chat still the screen and back returning to the profile — and a bot whose host names no chat drawing its door with the sentence where the thread would be and no field, on a 390px phone too",
   },
   "fallbacks-silent-host": {
     script: "e2e/fallbacks-silent-host.mjs",
@@ -439,7 +445,7 @@ export const FLOWS = {
   screens: {
     script: "e2e/screens.mjs",
     about:
-      "Projects, a project, Code, a bot's routines opened from its list's control, a chat and a started session load at 390 and 1024px, light and dark, the session's header centred with its repositories and no bot picture",
+      "Projects, the New project sheet (a card per bot — a strip that scrolls to a phone's edge at 390 and a grid from 768px, with its repository list 16rem on a phone and the drawer's room from its search down to Create at 1024), a project's page (its header drawing no repository pills, its strip meeting the reading column's edges with each panel's rows standing its own gutter inside and Sessions first, alone at 1024 and beside its list with the sidebar a rail), the Edit sheet's repository picker scrolled to its end with its bar inside the frame's corners, Code, a bot's routines opened from its list's control, a chat and a started session, at 390 and 1024px, light and dark, the session's bar reading from the left with its bot's picture where it stands alone and none beside Code's list, its repositories under the title and its actions on the row's right edge",
   },
   "sidebar-collapse": {
     script: "e2e/sidebar-collapse.mjs",
@@ -463,7 +469,7 @@ export const FLOWS = {
   panes: {
     script: "e2e/panes.mjs",
     about:
-      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without",
+      "Projects, Code, Meetings and Research: the list beside the item with room for it, one pane without — and at the split width New session and New room standing in the item lane beside their list, with no way back to it",
   },
   meetings: {
     script: "e2e/meetings.mjs",
@@ -487,9 +493,10 @@ export const FLOWS = {
     about:
       "A chat or session not started, each seeded as its own record and opened at its own address, shows the big bot, a greeting once an hour and the bot's five lines in turn; a session's header holds no text, with its repository chip and the branch it starts from below",
   },
-  onboarding: {
-    script: "e2e/onboarding.mjs",
-    about: "The setup wizard's Join the leaderboard step: on by default, and Continue joins or not",
+  setup: {
+    script: "e2e/setup.mjs",
+    about:
+      "Setup's leaderboard and link steps wear the one frame: a headline, a card saying what the step publishes or promises with the sharing notes inside it, and the dots saying which step this is; the switch is on by default and Continue joins or not",
   },
   "recovery-code": {
     script: "e2e/recovery-code.mjs",
@@ -544,12 +551,17 @@ export const FLOWS = {
   "side-chat-line": {
     script: "e2e/side-chat-line.mjs",
     about:
-      'A chat started from the Side Chat List\'s own foot, a message sent into it and the bot\'s reply streamed into the thread: back on the list, the chat\'s row says the reply\'s own words as its line — the same line the thread\'s words give it — rather than "No messages yet"',
+      "A chat started from the Side Chat List's own foot, a message sent into it and the bot's reply streamed into the thread: back on the list, the chat's row says the reply's own words as its line — the same line the thread's words give it — rather than \"No messages yet\"",
   },
   "card-widths": {
     script: "e2e/card-widths.mjs",
     about:
       "A chat's reply text, subagent card and waiting Question start on its header's leading edge at 390, 1024, 1440 and 1920px and stop at the header's 672px box when the pane is wider, centred as the header is with the scrollbar balanced; and a bot's chat list rows start where its header does",
+  },
+  browser: {
+    script: "e2e/browser.mjs",
+    about:
+      "The bot's browser on a phone, reached from its profile: the Browser tab lists the sessions the host remembers, a row opens the browser page for that bot with its frame and its bar naming the page, and taking it over holds it — the chip saying who is driving — until it is handed back",
   },
   canvas: {
     script: "e2e/canvas.mjs",
@@ -586,6 +598,7 @@ Options:
   --height <px>        shot: the window's height (default 844 under 768px wide, else 900)
   --dark               shot: dark mode
   --out <file>         shot: the file to write (default: <shots>/shot-<path>-<width>.png)
+  --click <selector>   shot: press this before the capture, for a screen only a press opens
   --jobs <n>           Run the flows in <n> parallel lanes (2-${MAX_LANES}); each lane takes its own
                        mock ports (one set per lane) and they share the app
   --keep               Leave the servers running afterwards (the next run reuses them)`
@@ -610,6 +623,9 @@ const height = Number(option("--height") ?? (width < 768 ? 844 : 900))
 const out = option("--out")
 const jobs = Number(option("--jobs") ?? 1)
 const dark = flag("--dark")
+// A press to make before the shot is taken: a screen whose state is only there after one — a menu
+// open, a sheet up, an editor entered — is otherwise a screen nobody can capture.
+const click = option("--click")
 const polling = flag("--polling")
 const keep = flag("--keep")
 const headed = flag("--headed")
@@ -659,7 +675,8 @@ const serveApp = () => {
   // of them until the build script makes them (ADR 0147): run it before Vite, which fails a literal
   // `?raw` import it cannot resolve.
   const built = spawnSync("pnpm", ["build:canvas-libraries"], { cwd: appDir, stdio: "inherit" })
-  if (built.status !== 0) throw new Error("the canvas libraries didn't build; see app/src/lib/generated")
+  if (built.status !== 0)
+    throw new Error("the canvas libraries didn't build; see app/src/lib/generated")
   // Bound to 127.0.0.1 so the URL every probe and flow uses reaches it whatever `localhost` means
   // here (the e2e-testing skill's gotcha).
   return serve("app", APP_PORT, "pnpm", [
@@ -737,24 +754,36 @@ async function runFlow(name, mockName) {
   return result.status === 0 ? null : label
 }
 
-async function shot(path) {
+async function shot(path, press) {
   process.env.PLAYWRIGHT_MODULE = playwright()
   const { chromium } = await import(process.env.PLAYWRIGHT_MODULE)
   const app = await serveApp()
   const mock = await serveMock(polling ? "polling" : "live")
   process.env.MOCK_URL = mock
-  const { launch, setUpBot } = await import("./lib.mjs")
+  const { launch, settled, setUpBot, TEST_HOST } = await import("./lib.mjs")
   const browser = await launch(chromium, !headed)
   try {
     const page = await browser.newPage({
       viewport: { width, height },
       colorScheme: dark ? "dark" : "light",
     })
+    // The bot's named host answers as the mock does, so a screen a shot draws has the host it would
+    // have in a flow: its plugin's version, its files and its routines, not the empty states a dead
+    // host leaves.
+    await page.route(TEST_HOST, async (route) => {
+      const url = new URL(route.request().url())
+      await route.continue({ url: `${mock}${url.pathname}${url.search}` })
+    })
     await page.goto(app)
     const profileId = await setUpBot(page)
     await page.goto(`${app}${path.replaceAll("<bot>", profileId)}`)
     await page.waitForLoadState("networkidle").catch(() => {})
     await page.waitForTimeout(1000)
+    if (press) {
+      await page.click(press)
+      // The press is over when the screen has stopped moving, which is what a shot waits for anyway.
+      await settled(page)
+    }
     const slug = path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home"
     const file = resolve(out ?? join(shots, `shot-${slug}-${width}${dark ? "-dark" : ""}.png`))
     mkdirSync(dirname(file), { recursive: true })
@@ -868,7 +897,7 @@ if (invokedDirectly) {
       started.length = 0
     } else if (command === "shot") {
       if (!rest[0]?.startsWith("/")) throw new Error("shot needs a path in the app, like /code")
-      await shot(rest[0])
+      await shot(rest[0], click)
     } else {
       const swept = command === "all" ? Object.keys(FLOWS) : [command, ...rest]
       const unknown = swept.filter((name) => !FLOWS[name])

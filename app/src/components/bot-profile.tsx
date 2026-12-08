@@ -1,0 +1,764 @@
+/**
+ * A bot's profile: what the bot is, then the five things about it a reader comes here for — its
+ * threads, the approvals it is waiting on, the browser it works in, what it has coming up, and
+ * the files it is made of.
+ *
+ * The screen is a phone's, whatever the window: a face, its name and its state over one bar of five
+ * icons, and one body under them. From 1024px it is drawn in the width a list lane has rather than
+ * stretched across the pane — an identity is read in one column — and the chat opens it as a side
+ * drawer instead of a screen (ADR 0219).
+ */
+import {
+  BellOffIcon,
+  CircleAlertIcon,
+  CloudIcon,
+  FingerprintIcon,
+  HeartIcon,
+  HistoryIcon,
+  MonitorIcon,
+  PencilIcon,
+  Rows3Icon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  UserIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react"
+import { useState, type ReactNode } from "react"
+import { Link, useNavigate } from "react-router"
+
+import { BackButton } from "@/components/back-button"
+import { Banner } from "@/components/banner"
+import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { Bot } from "@/components/bot"
+import { BOTS, botIdOf } from "@/components/bots"
+import { PickSurface } from "@/components/pick-surface"
+import { RoutineCard } from "@/components/routine-card"
+import { Caption, Group, Screen } from "@/components/settings-chrome"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { PAGE_BODY } from "@/lib/layout"
+import {
+  BotEditScreen,
+  BotSettingsPage,
+  CapabilityRows,
+  DeleteBot,
+  EnabledSetting,
+} from "@/components/bot-settings"
+import { ProfileBrain } from "@/components/bot-profile/brain"
+import { BrowserTab } from "@/components/bot-profile/browser"
+import { FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
+import { BotChatRow } from "@/components/chat/bot-chat-row"
+import { botListActions } from "@/components/chat/bot-list-actions"
+import { ChatHeader } from "@/components/chat/chat-header"
+import { HeaderMenu } from "@/components/header-menu"
+import { GroupHeading, ItemRow } from "@/components/item-list"
+import { useBotLabels } from "@/lib/use-bot-labels"
+import { labelOf } from "@/lib/bot-name"
+import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
+import { useNav } from "@/lib/nav"
+import { holdsUnsavedChanges } from "@/lib/unsaved"
+import { usePluginFeatureOn } from "@/lib/features"
+import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
+import { pluginOutdated } from "@/lib/version"
+import { useProfileFilesRead } from "@/lib/profile-files"
+import { tell } from "@/lib/tell"
+import { updateProfile } from "@/lib/db"
+import { setBotMuted } from "@/lib/push"
+import { useBotRows } from "@/lib/chat-rows"
+import { connectionKey } from "@/lib/connection"
+import { chatList } from "@/lib/chat-list"
+import {
+  botAdvancedPath,
+  botPageOf,
+  botProfileTabPath,
+  type BotTab,
+  type ProfileTab,
+} from "@/lib/bot-tabs"
+import type { BotSub } from "@/lib/bot-subs"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import type { Profile } from "@/lib/db"
+import { presenceLine } from "@/lib/presence"
+import { usePoll } from "@/lib/poll"
+import { useReadPoint } from "@/lib/read-point"
+import { askRoutine, useRoutineReads } from "@/lib/routine-reads"
+import { routineGroups } from "@/lib/routine-groups"
+import { useSyncState } from "@/lib/sync"
+import { reasonText, useAllLiveRuns, useWaitingSessions } from "@/lib/waiting"
+import { useNow } from "@/lib/threads"
+import { threadGroups } from "@/lib/thread-groups"
+import { cn } from "@/lib/utils"
+
+/** One tab of the bar: the segment that opens it, what it is called, and the mark it wears. */
+type Tab = { segment: ProfileTab; title: string; icon: LucideIcon }
+
+/**
+ * The capability page the profile's drawer is showing, and the screen standing over it — one of MCP's
+ * servers or one of Skills' notes — since a page drawn over a chat cannot move the address its rows
+ * would otherwise be (ADR 0221).
+ */
+export type BotPageOpen = { tab: BotTab; sub?: string }
+
+/**
+ * The five, in the order a reader walks them. The first is the bot's threads and is the
+ * address a bot's profile is at, so a reader lands on what the bot is saying.
+ */
+const PROFILE_TAB_BAR: readonly Tab[] = [
+  { segment: "threads", title: "Threads", icon: Rows3Icon },
+  { segment: "approvals", title: "Approvals", icon: ShieldCheckIcon },
+  { segment: "browser", title: "Browser", icon: MonitorIcon },
+  { segment: "upcoming", title: "Upcoming", icon: HistoryIcon },
+  { segment: "profile", title: "Profile", icon: FingerprintIcon },
+]
+
+/**
+ * The one inset every tab's body stands on: the page's own 16px gutter on both sides, and 16px above,
+ * so no tab starts flush under the bar and no tab's rows run to the screen's edge. The rows inside a
+ * tab keep their own bleed (`ItemRow`'s) so their content lands on the same edge as the header's.
+ */
+const TAB_BODY = cn(PAGE_BODY, "pt-4")
+
+/**
+ * A bot's profile. `onClose` is the way back where the screen was pushed — nothing on a laptop,
+ * where the profile stands in a lane of its own.
+ *
+ * `page` is the capability page the profile's drawer is showing — its MCP servers or its skills —
+ * drawn in the drawer's body under the page's own bar, back onto the profile (ADR 0221). `onPage` is
+ * how that page is opened and closed; a profile that is a screen has no pages inside it, since a page
+ * there is an address of its own.
+ */
+export function BotProfile({
+  profile,
+  tab: asked,
+  sub,
+  page,
+  onTab,
+  onSub,
+  onPage,
+  onClose,
+  className,
+}: {
+  profile: Profile
+  tab?: ProfileTab
+  /** The sub-screen the address named, where it named one this tab holds. */
+  sub?: BotSub
+  /** The capability page standing over the profile, where its drawer holds one, and its own screen. */
+  page?: BotPageOpen
+  /**
+   * What a tab press does where the profile is a drawer: the chat is the screen, so the profile moves
+   * between its own tabs without leaving it. Left off on a screen, where every tab is an address.
+   */
+  onTab?: (tab: ProfileTab) => void
+  /** The drawer's own sub-screen, opened and closed without an address, for the same reason. */
+  onSub?: (id: string | undefined) => void
+  /** The drawer's own page: opened from a capability's row, closed back onto the profile. */
+  onPage?: (page: BotPageOpen | undefined) => void
+  onClose?: () => void
+  className?: string
+}) {
+  const labels = useBotLabels()
+  const label = labelOf(labels, profile)
+  const tab = asked ?? "threads"
+  const navigate = useNavigate()
+  const [picking, setPicking] = useState(false)
+  // A press that would throw away what an editor holds asks first, whether it moves the address or
+  // only the profile's own tab: the file is the bot's own words and nothing keeps a copy.
+  const [asking, setAsking] = useState<{ tab?: ProfileTab; sub?: string; to?: string } | null>(null)
+  const settle = (target: { tab?: ProfileTab; sub?: string; to?: string }) => {
+    setAsking(null)
+    if (target.to) return navigate(target.to)
+    if (target.tab !== undefined) {
+      // A drawer moves its own tab; a screen moves the address the tab is.
+      if (onTab) onTab(target.tab)
+      else
+        navigate(botProfileTabPath(profile.id, target.tab), {
+          replace: true,
+          state: { quiet: true },
+        })
+    }
+    if (target.sub !== undefined) {
+      if (onSub) onSub(target.sub || undefined)
+      else
+        navigate(botSubPath(profile.id, "bot", target.sub), {
+          replace: true,
+          state: { quiet: true },
+        })
+    }
+  }
+  /** A press on the profile's own controls: it acts, and asks first where an editor holds words. */
+  const press = (target: { tab?: ProfileTab; sub?: string; to?: string }) => {
+    if (holdsUnsavedChanges()) return setAsking(target)
+    settle(target)
+  }
+  /** A press a link already knows how to make: it only has to be stopped where words would be lost. */
+  const askFirst = (target: { tab?: ProfileTab; sub?: string }) => {
+    if (!holdsUnsavedChanges()) return false
+    setAsking(target)
+    return true
+  }
+  // A sub-screen's own close lands the tab it was opened from, in the sub-screen's place: the profile
+  // is the screen, and what was over it is closed rather than stepped back from.
+  const closeSub = () => {
+    if (onSub) return onSub(undefined)
+    navigate(botProfileTabPath(profile.id, tab), { replace: true, state: { quiet: true } })
+  }
+  const now = useNow()
+  const { chatStores } = useSyncState()
+  const state = presenceLine(profile, now, chatStores[profile.id]) ?? "Not seen yet"
+
+  // A file is a screen of its own, its own bar and all: reading a markdown file is reading a
+  // document, and the profile's face and tabs are not part of it.
+  if (sub && sub.id in FILE_TITLES)
+    return (
+      <ProfileFileScreen
+        profile={profile}
+        file={sub.id}
+        onClose={closeSub}
+        onDeleted={closeSub}
+      />
+    )
+
+  // A capability's page stands over the profile, in the drawer it was opened from: its own bar, its
+  // own body, and no address of its own, since moving the address would take the chat behind it away
+  // (ADR 0221).
+  if (page && onPage) {
+    const open = page.sub ? botSubOf(page.tab, page.sub) : undefined
+    // The page's own back steps out of that screen first, then out of the page: the same two rungs the
+    // settings screens walk, in the drawer instead of the pane (ADR 0221).
+    const back = () => onPage(open ? { tab: page.tab } : undefined)
+    return (
+      <div
+        data-bot-profile
+        data-bot-profile-page={page.tab}
+        className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)}
+      >
+        <Screen
+          title={open?.title ?? botPageOf(page.tab).title}
+          subject={botSubject(profile.id, page.tab, open?.id)}
+          leading={<BackButton label="Back" onClick={back} />}
+        >
+          <BotSettingsPage
+            profile={profile}
+            tab={page.tab}
+            sub={open}
+            onSub={(name) => onPage({ tab: page.tab, sub: name })}
+          />
+        </Screen>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      data-bot-profile
+      data-bot-profile-tab={tab}
+      className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)}
+    >
+      <ChatHeader
+        pinned
+        title=""
+        leading={
+          onClose ? (
+            <BackButton label="Close" icon={<XIcon />} onClick={onClose} />
+          ) : undefined
+        }
+        actions={
+          <HeaderMenu label="Bot settings">
+            <DropdownMenuItem
+              data-profile-mute
+              aria-pressed={Boolean(profile.muted)}
+              onClick={() => void setBotMuted(profile.id, !profile.muted)}
+            >
+              <BellOffIcon />
+              {profile.muted ? "Unmute notifications" : "Mute notifications"}
+            </DropdownMenuItem>
+            <DropdownMenuItem render={<Link to={botAdvancedPath(profile.id)} />}>
+              <SettingsIcon />
+              Advanced settings
+            </DropdownMenuItem>
+          </HeaderMenu>
+        }
+      />
+
+      <div className={cn(PAGE_BODY, "flex flex-col items-center gap-1 pb-5")}>
+        <button
+          type="button"
+          aria-label="Change image"
+          data-profile-image
+          className="relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setPicking(true)}
+        >
+          {/* The face keeps its size, with a ring of room around it so the circle reads as the
+              bot's own rather than as the page's edge. */}
+          <span className="flex size-28 items-center justify-center rounded-full bg-muted/60 p-2">
+            <Bot id={profile.botId} label={label} className="size-24 rounded-full" />
+          </span>
+          <span className="absolute right-1 bottom-1 flex size-6 items-center justify-center rounded-full bg-card text-foreground ring-1 ring-foreground/10">
+            <PencilIcon className="size-3" />
+          </span>
+        </button>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight" data-bot-profile-name>
+          {label}
+        </h1>
+        <p className="text-sm text-muted-foreground" data-bot-profile-state>
+          {state}
+        </p>
+      </div>
+
+      <div className={PAGE_BODY}>
+      <nav
+        aria-label={`${label}'s profile`}
+        className="flex items-center justify-between rounded-full bg-muted p-1.5"
+      >
+        {PROFILE_TAB_BAR.map((one) => {
+          const Icon = one.icon
+          const active = one.segment === tab
+          const look = cn(
+            "flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors",
+            active && "bg-background text-foreground shadow-sm",
+          )
+          // In a drawer the tab is a press on the profile itself; on a screen it is an address, so a
+          // reader can keep one, open it in a new tab, and land back on it.
+          return onTab ? (
+            <button
+              key={one.segment}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              aria-label={one.title}
+              data-profile-tab={one.segment}
+              className={look}
+              onClick={() => press({ tab: one.segment })}
+            >
+              <Icon className="size-5" />
+            </button>
+          ) : (
+            <Link
+              key={one.segment}
+              to={botProfileTabPath(profile.id, one.segment)}
+              replace
+              state={{ quiet: true }}
+              aria-current={active ? "page" : undefined}
+              aria-label={one.title}
+              data-profile-tab={one.segment}
+              className={look}
+              onClick={(event) => {
+                if (askFirst({ tab: one.segment })) event.preventDefault()
+              }}
+            >
+              <Icon className="size-5" />
+            </Link>
+          )
+        })}
+      </nav>
+      </div>
+
+      <div className="flex flex-1 flex-col pb-[max(2rem,env(safe-area-inset-bottom))]">
+        <PickSurface
+          open={picking}
+          onOpenChange={(open) => !open && setPicking(false)}
+          title="Image"
+        >
+          {/* The pictures as pictures: two to a row on a phone, more where the sheet becomes the
+              wider card, since picking a face is done by looking rather than by reading. */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {BOTS.map((bot) => {
+              const chosen = bot.id === botIdOf(profile.botId)
+              return (
+                <button
+                  key={bot.id}
+                  type="button"
+                  data-bot-image={bot.id}
+                  aria-pressed={chosen}
+                  className={cn(
+                    "flex flex-col items-center gap-2 rounded-2xl px-2 py-3 outline-none",
+                    "focus-visible:ring-2 focus-visible:ring-ring",
+                    chosen ? "bg-muted ring-1 ring-foreground/10" : "hover:bg-muted/60",
+                  )}
+                  onClick={() => {
+                    void updateProfile(profile.id, { botId: bot.id })
+                    setPicking(false)
+                  }}
+                >
+                  <Bot id={bot.id} className="size-16" />
+                  <span className="text-sm">{bot.name}</span>
+                </button>
+              )
+            })}
+          </div>
+        </PickSurface>
+        <ConfirmDestructive
+          open={asking !== null}
+          title="Discard changes?"
+          description="What you typed in this file isn't saved. Leaving it here leaves the file as it was."
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          onOpenChange={(open) => !open && setAsking(null)}
+          onConfirm={async () => {
+            if (asking) settle(asking)
+          }}
+        />
+        {sub ? (
+          <BotEditScreen profile={profile} sub={sub} close={closeSub} surface="screen" />
+        ) : (
+          <div className={cn(TAB_BODY, "flex min-h-0 flex-1 flex-col")}>
+            <TabBody
+              profile={profile}
+              tab={tab}
+              onSub={onSub}
+              onPage={onPage}
+              press={press}
+              askFirst={askFirst}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * One tab's body. Each is a screen's worth of its own: the approvals a bot waits on, the browser it
+ * works in, what it has coming up, and the files it is made of.
+ */
+function TabBody({
+  profile,
+  tab,
+  onSub,
+  onPage,
+  press,
+  askFirst,
+}: {
+  profile: Profile
+  tab: ProfileTab
+  /** What a sub-screen press does where the profile is a drawer: opens it in place. */
+  onSub?: (id: string | undefined) => void
+  /** What a capability's press does in the drawer: the page, in the profile's own place. */
+  onPage?: (page: BotPageOpen | undefined) => void
+  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
+}) {
+  if (tab === "threads") return <ThreadsTab profile={profile} />
+  if (tab === "approvals") return <ApprovalsTab profile={profile} />
+  if (tab === "upcoming") return <UpcomingTab profile={profile} />
+  if (tab === "browser") return <BrowserTab profile={profile} />
+  if (tab === "profile")
+    return (
+      <ProfileTab
+        profile={profile}
+        onSub={onSub}
+        onPage={onPage}
+        press={press}
+        askFirst={askFirst}
+      />
+    )
+  return null
+}
+
+/**
+ * What the bot is made of: its soul, who it is there for, and what it remembers — three tiles, each
+ * opening its file whole. The three stand whatever the host says, because a bot is made of its three
+ * files whether or not its host answers for them; a host that refused the read is what a press says
+ * in a toast, rather than a tile that vanished or a screen with nothing on it.
+ */
+function ProfileTab({
+  profile,
+  onSub,
+  onPage,
+  press,
+  askFirst,
+}: {
+  profile: Profile
+  onSub?: (id: string | undefined) => void
+  /** The drawer's own page: the capability rows open it in place rather than leaving the chat. */
+  onPage?: (page: BotPageOpen | undefined) => void
+  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
+}) {
+  const { files, failed } = useProfileFilesRead(profile)
+  const { root } = useNav()
+  return (
+    // The born of a settings page, so a caption and its card stand apart by the same gap here as
+    // they do on every other page of the app (ADR 0166).
+    <div data-profile-profile className="flex flex-col gap-4">
+      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
+        <Banner tone="warning">
+          {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
+        </Banner>
+      )}
+      <div data-profile-files className="grid grid-cols-2 gap-3">
+        {FILE_IDS.map((id, place) => {
+          const one = files?.find((file) => file.id === id)
+          const Icon = id === "soul" ? HeartIcon : id === "memory" ? CloudIcon : UserIcon
+          return (
+            <ProfileFileLink
+              key={id}
+              profile={profile}
+              file={id}
+              place={place}
+              refused={failed}
+              onSub={onSub}
+              press={press}
+              askFirst={askFirst}
+            >
+              <Card
+                size="sm"
+                className="h-full min-h-32 justify-between transition-colors hover:bg-muted/60"
+              >
+                <p className="px-4 text-xs font-semibold tracking-widest uppercase">
+                  {FILE_TITLES[id] ?? id}
+                </p>
+                <div className="flex items-end justify-between px-4 text-muted-foreground">
+                  <span className="text-xs">
+                    {failed
+                      ? "Couldn't read"
+                      : !files
+                        ? "Reading…"
+                        : one?.modified == null
+                          ? "Not written yet"
+                          : new Date(one.modified).toLocaleDateString()}
+                  </span>
+                  <Icon className="size-4" />
+                </div>
+              </Card>
+            </ProfileFileLink>
+          )
+        })}
+      </div>
+      {profile.hostId && (
+        <Group>
+          <EnabledSetting profile={profile} />
+        </Group>
+      )}
+      <ProfileBrain profile={profile} />
+      {/* What the bot reaches for: the servers it works with, and the skills it can load. */}
+      <Caption>Capabilities</Caption>
+      <Group>
+        <CapabilityRows
+          profile={profile}
+          // Only the drawer opens a page in place: on a screen the row is the page's address, and a
+          // press that could only do nothing is not a press.
+          onOpen={onPage ? (tab) => onPage({ tab }) : undefined}
+        />
+      </Group>
+      <DeleteBot profile={profile} onDeleted={() => root("/settings")} />
+    </div>
+  )
+}
+
+/**
+ * What the bot has coming up: its enabled routines, each drawn as the card the Routines screen draws,
+ * under the head of how often it runs — Daily, Weekly, Monthly and Custom — and A to Z inside each
+ * head. One read of its host when the tab opens and whenever the app comes back, which is the pace a
+ * routine's own screen keeps when it holds no run in flight.
+ */
+function UpcomingTab({ profile }: { profile: Profile }) {
+  const { of } = useRoutineReads()
+  const connection = connectionKey(profile)
+  const read = of(profile.id, connection)
+  usePoll(
+    () => {
+      void askRoutine(profile)
+    },
+    false,
+    [profile.id, connection],
+  )
+  // A routine's screen writes through the plugin's own route, so a host whose plugin doesn't
+  // advertise it offers no Edit on a card here, as it offers none on the routines screen.
+  const canEdit = usePluginFeatureOn(profile, "routine_edit")
+  const jobs = (read?.cron?.jobs ?? []).filter((job) => job.enabled)
+  const groups = routineGroups(jobs)
+
+  if (!jobs.length)
+    return (
+      <p
+        data-profile-empty="upcoming"
+        className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
+      >
+        This bot has no routines yet.
+      </p>
+    )
+
+  return (
+    <div data-profile-upcoming className="flex flex-col gap-3">
+      {groups.map((group) => (
+        <section key={group.key} className="flex flex-col gap-2" aria-label={group.label}>
+          <GroupHeading label={group.label} count={group.items.length} />
+          <div className="grid grid-cols-1 gap-3">
+            {group.items.map((job) => (
+              <RoutineCard
+                key={job.id}
+                profile={profile}
+                job={job}
+                runs={read?.cron?.runs[job.id] ?? []}
+                canEdit={canEdit}
+                now={read?.syncedAt ?? 0}
+                onChanged={() => void askRoutine(profile)}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * One file's tile, as a door: an address on a screen, and a press on the profile itself in a drawer,
+ * where moving the address would leave the chat the drawer is over. A host that refused the read
+ * still has a tile — the bot is made of its files whatever its host says — and its press says so in
+ * a toast rather than opening a screen with nothing on it.
+ */
+function ProfileFileLink({
+  profile,
+  file,
+  place,
+  refused,
+  onSub,
+  press,
+  askFirst,
+  children,
+}: {
+  profile: Profile
+  file: string
+  place: number
+  /** The host refused the read: the tile stands, and its press is a toast. */
+  refused: boolean
+  onSub?: (id: string | undefined) => void
+  press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
+  askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
+  children: ReactNode
+}) {
+  // A third card takes the row under the pair rather than standing alone against its left edge,
+  // which is a grid that reads as unfinished.
+  const look = cn("block", place === 2 && "col-span-2")
+  if (refused)
+    return (
+      <button
+        type="button"
+        data-profile-file-card={file}
+        className={cn(look, "text-left")}
+        onClick={() => tell.error("Couldn't read this bot's files from its host.")}
+      >
+        {children}
+      </button>
+    )
+  if (onSub)
+    return (
+      <button
+        type="button"
+        data-profile-file-card={file}
+        className={cn(look, "text-left")}
+        onClick={() => press({ sub: file })}
+      >
+        {children}
+      </button>
+    )
+  return (
+    <Link
+      to={botSubPath(profile.id, "bot", file)}
+      data-profile-file-card={file}
+      className={look}
+      onClick={(event) => {
+        if (!askFirst({ sub: file })) return
+        event.preventDefault()
+      }}
+    >
+      {children}
+    </Link>
+  )
+}
+
+/**
+ * What the bot is waiting on the reader for: every chat and project session of it that holds an
+ * approval or a question, said in the app's own words for the wait, and opening the chat it waits in.
+ */
+function ApprovalsTab({ profile }: { profile: Profile }) {
+  const waits = useWaitingSessions().filter((one) => one.bot === profile.id)
+  if (!waits.length)
+    return (
+      <p
+        data-profile-empty="approvals"
+        className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
+      >
+        No approvals or questions are waiting.
+      </p>
+    )
+  return (
+    <ul data-profile-approvals className="flex flex-col gap-0.5">
+      {waits.map((one) => (
+        <li key={one.sessionId}>
+          <ItemRow
+            icon={<CircleAlertIcon />}
+            tone="warning"
+            warn
+            title={one.title}
+            line={reasonText(one.reason)}
+            // The bot the chat belongs to travels with the press, as it does from the thread list:
+            // the shell names the bot before the chat's own read answers.
+            link={{ to: `/c/${one.sessionId}`, state: { bot: profile.id } }}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * What the bot is saying: its chats and rooms, newest first, grouped under the head of when they
+ * moved — Today, Yesterday, This Week, This Month, then the month's or year's name — and each row the
+ * list's own: the disc that says what the row is, the face on its corner, the dot this device's read
+ * point puts there, and the wait it is in the middle of. A thread the reader archived is no row here;
+ * the bot's chat list is where the Archived pill brings it back. Its **Main** is no row of it either:
+ * it is the bot's own conversation with its host, the screen a bot opens on, never a thread beside it
+ * (ADR 0182).
+ */
+function ThreadsTab({ profile }: { profile: Profile }) {
+  const answer = useBotRows([profile.id], "all", { dropMain: true })
+  const readPoint = useReadPoint()
+  const runs = useAllLiveRuns()
+  const navigate = useNavigate()
+  const now = useNow()
+  const labels = useBotLabels()
+  if (!answer) return null
+  const rows = chatList(answer.rows, "", "latest")
+  const groups = threadGroups(rows, now)
+  const actions = botListActions(profile.id, navigate)
+
+  // A tab with nothing left to draw — no threads at all, or every one of them archived — is the
+  // empty state, not a blank column: `groups` is where the archived rows have already been dropped.
+  if (!groups.length)
+    return (
+      <div
+        data-profile-empty="threads"
+        className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
+      >
+        <p className="text-sm text-muted-foreground">
+          {`No threads with ${labelOf(labels, profile)} yet.`}
+        </p>
+        <Button onClick={() => void actions.newChat(false)}>New thread</Button>
+      </div>
+    )
+
+  return (
+    <div data-profile-threads className="flex flex-col gap-1">
+      {groups.map((group) => (
+        <section key={group.label} className="flex flex-col gap-1" aria-label={group.label}>
+          <GroupHeading label={group.label} count={group.items.length} />
+          <ul className="flex flex-col gap-0.5">
+            {group.items.map((row) => (
+              <li key={row.id}>
+                <BotChatRow
+                  row={row}
+                  now={now}
+                  readPoint={readPoint(row.id)}
+                  live={row.session ? runs[row.session] : undefined}
+                  link={actions.press(row, false)}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}

@@ -9,14 +9,16 @@ Run: python3 -m unittest plugin.tests.test_workspace_repos -v
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from plugin import sessions
-from plugin.store import db_path
+from plugin.store import connect, db_path
 from plugin.tests._helpers import stub_projects_db
 
 
@@ -56,9 +58,9 @@ class WorkspaceReposTest(unittest.TestCase):
         self.made.append(root)
         return {"path": str(tree), "branch": f"hermes/{name}"}
 
-    def ensure(self, session_id: str, repos: list[str] | None = None) -> dict:
+    def ensure(self, session_id: str, repos: list[str] | None = None, mode: object = None) -> dict:
         return sessions.ensure(
-            self.db, self.home, session_id, "p1", None, None, repos=repos
+            self.db, self.home, session_id, "p1", None, mode, repos=repos
         )
 
     def repository_roots(self, session_id: str) -> list[str]:
@@ -149,6 +151,57 @@ class WorkspaceReposTest(unittest.TestCase):
         )
         self.assertIsNone(sessions.read(self.db, "gots-1"))
         self.assertEqual(self.made, [])
+
+    def test_a_session_started_with_no_mode_records_auto(self) -> None:
+        record = self.ensure("gots-1")
+        self.assertEqual(record["mode"], "auto")
+
+    def test_a_start_that_names_a_mode_keeps_it(self) -> None:
+        record = self.ensure("gots-1", mode="accept_edits")
+        self.assertEqual(record["mode"], "accept_edits")
+
+    def test_a_legacy_mode_is_stored_as_the_one_it_reads_as(self) -> None:
+        self.ensure("gots-1", mode="theseus")
+        with closing(connect(self.db)) as conn:
+            stored = conn.execute(
+                "SELECT mode FROM project_sessions WHERE session_id = ?", ("gots-1",)
+            ).fetchone()[0]
+        self.assertEqual(stored, "auto")
+
+    def test_a_row_older_builds_wrote_reads_as_auto(self) -> None:
+        self.ensure("gots-1", mode="auto")
+        with closing(connect(self.db)) as conn:
+            conn.execute(
+                "UPDATE project_sessions SET mode = 'theseus' WHERE session_id = ?", ("gots-1",)
+            )
+        self.assertEqual(sessions.read(self.db, "gots-1")["mode"], "auto")
+
+    def test_a_mode_the_plugin_cannot_read_is_kept_not_promoted(self) -> None:
+        self.ensure("gots-1", mode="plan")
+        with closing(connect(self.db)) as conn:
+            conn.execute("UPDATE project_sessions SET mode = '' WHERE session_id = ?", ("gots-1",))
+        # A later start in a session whose tree went missing rebuilds it and writes the mode back.
+        for tree in Path(self.made[0]).glob(".worktrees/*"):
+            shutil.rmtree(tree)
+        self.ensure("gots-1")
+        with closing(connect(self.db)) as conn:
+            stored = conn.execute(
+                "SELECT mode FROM project_sessions WHERE session_id = ?", ("gots-1",)
+            ).fetchone()[0]
+        self.assertEqual(stored, "", "the row keeps what it held; nothing turns it into Auto")
+
+    def test_a_fresh_table_starts_at_the_shared_default(self) -> None:
+        with closing(connect(self.db)) as conn:
+            ddl = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE name = 'project_sessions'"
+            ).fetchone()[0]
+        self.assertIn(f"DEFAULT '{sessions.DEFAULT_MODE}'", ddl)
+
+    def test_a_mode_that_is_not_a_word_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            self.ensure("gots-1", mode=["auto"])
+        with self.assertRaises(ValueError):
+            sessions.set_mode(self.db, "gots-1", {"m": "auto"})
 
 
 if __name__ == "__main__":

@@ -207,21 +207,21 @@ await flow(
     await page.getByText("Stale sr-run", { exact: true }).waitFor({ timeout: 20_000 })
     await page.waitForTimeout(SETTLE_MS)
 
-    // A run that ends elsewhere: Working to Idle, from the run's own end.
+    // A run that ends elsewhere: Running to Idle, from the run's own end.
     const run = await startRun(sessions["sr-run"], long("stale", 6))
     assert.ok(
-      await timeTo(() => inGroup("Working", "Stale sr-run"), 20_000),
+      await timeTo(() => inGroup("Running", "Stale sr-run"), 20_000),
       "the list shows the run as working",
     )
     await timeTo(async () => (await runStatus(run)) !== "running")
     note("a run ends", await timeTo(() => inGroup("Idle", "Stale sr-run")), streamedBound(20_000))
 
-    // A plan left pending: the row moves to Waiting for You when the run ends.
+    // A plan left pending: the row moves to Waiting for input when the run ends.
     const plan = await startRun(sessions["sr-plan"], "plan a dry run for log rotation")
     await timeTo(async () => (await runStatus(plan)) !== "running", 30_000)
     note(
       "a plan is left pending",
-      await timeTo(() => inGroup("Waiting for You", "Stale sr-plan")),
+      await timeTo(() => inGroup("Waiting for input", "Stale sr-plan")),
       streamedBound(20_000),
     )
 

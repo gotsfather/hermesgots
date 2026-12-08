@@ -2,44 +2,48 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArchiveIcon,
-  ArchiveRestoreIcon,
-  ChevronUpIcon,
+  ChartColumnIcon,
+  FolderKanbanIcon,
   MoonStarIcon,
   PencilIcon,
-  PinIcon,
-  PinOffIcon,
   RotateCcwIcon,
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react"
 import { useLocation, useParams } from "react-router"
 
-import { HOST_WORK_MS, SAFETY_MS } from "@/lib/freshness"
+import { HOST_WORK_MS, PR_MS, SAFETY_MS } from "@/lib/freshness"
 import { quietly } from "@/lib/report"
 import { AfkPopup, AFK_FEATURE } from "@/components/afk"
+import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { HeaderMenu } from "@/components/header-menu"
+import { ChatTitlePress } from "@/components/chat/chat-settings"
 import { PR_GROUPS } from "@/components/chat/pr-look"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { HeadMark } from "@/components/head-mark"
+import { ItemGroup, SectionHeading } from "@/components/item-list"
 import { PrRow } from "@/components/pr-row"
 import { LibraryTab } from "@/components/library"
+import { ListMore } from "@/components/list-more"
 import { ProjectSettings } from "@/components/project-settings"
-import { ProjectUsageView } from "@/components/project-usage"
-import { RepoChips } from "@/components/repos"
+import { ProjectUsagePopup } from "@/components/project-usage"
+import { SessionItem } from "@/components/session-row"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { stopMessage } from "@/lib/chat"
-import { useProjectSessions, useSessionFollowUps } from "@/lib/code"
+import { useSessionFollowUps, useSessionRows, type SessionRow } from "@/lib/code"
+import { PROJECT_SECTIONS, sessionSections } from "@/lib/item-groups"
 import { projectKey } from "@/lib/project-list"
+import { closedSession } from "@/lib/session-work"
 import {
   byNewestPr,
   db,
   deleteConversation,
   prKey,
   type Conversation,
+  type Profile,
   type PullRequestRef,
 } from "@/lib/db"
 import { usePluginFeatureOn } from "@/lib/features"
@@ -51,14 +55,23 @@ import { useNav } from "@/lib/nav"
 import { useProjectsPane, useRememberOpened } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
 import { deleteProject, retryProject, updateProject, type HermesProject } from "@/lib/hermes"
+import { OPEN_TAB, PROJECT_TABS, openedTab, type ProjectTabId } from "@/lib/project-tab"
 import { readProjects, useProjects, cloneLine, CLONE_FAILED, makingProject } from "@/lib/projects"
 import { tell } from "@/lib/tell"
-import { projectRepos } from "@/lib/workspace"
+import { closedWithLivePrs, projectRepos, refreshHeldPrs } from "@/lib/workspace"
 import { BackButton } from "@/components/back-button"
 
 /**
- * One Hermes Project: its goal and repos, then its library, pull requests and usage. Its sessions
- * are listed in Code. Beside the list of projects (see `useProjectsPane`) it is the item pane.
+ * How many of a project's closed sessions its panel draws before the reader asks for the next
+ * page: Closed is the one section a project grows without bound, and a project a year old holds
+ * more rows than a phone should draw at once.
+ */
+const CLOSED_PAGE = 50
+
+/**
+ * One Hermes Project: its goal and repos, then its tabs — its own sessions first, then its library
+ * and its pull requests. Usage is not a tab: it is a read, and the "…" menu opens it in a sheet.
+ * Beside the list of projects (see `useProjectsPane`) it is the item pane.
  */
 export function ProjectPage() {
   const { profileId = "", projectId = "" } = useParams()
@@ -80,11 +93,50 @@ export function ProjectPage() {
   // The list hands the project over, so it shows at once; it's read again here regardless.
   const project = fetched ?? (passed?.id === projectId ? passed : undefined)
   useRememberOpened("projects", project ? `${profileId}/${projectId}` : undefined)
+  // The screen below is keyed by the project it stands for: its tab and every sheet's open flag
+  // belong to that project, so a project opened after another starts on Sessions with nothing
+  // inherited from the one before.
+  return (
+    <ProjectView
+      key={projectId}
+      projectId={projectId}
+      profile={profile}
+      server={server}
+      project={project}
+      beside={beside}
+      onLeave={leave}
+    />
+  )
+}
+
+/**
+ * One project's screen — its bar, its strip, its panels and its sheets — rendered keyed by the
+ * project's id (see `ProjectPage`), so every piece of state below is that project's own.
+ */
+function ProjectView({
+  projectId,
+  profile,
+  server,
+  project,
+  beside,
+  onLeave,
+}: {
+  projectId: string
+  profile: Profile | undefined
+  server: { baseUrl: string; apiKey: string } | undefined
+  project: HermesProject | undefined
+  beside: boolean
+  onLeave: () => void
+}) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [afkOpen, setAfkOpen] = useState(false)
+  const [usageOpen, setUsageOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState("library")
+  // Every value the strip can hand back is narrowed by the one rule, so a tab this build no longer
+  // draws — `usage` was one — opens on Sessions rather than on a panel nothing names.
+  const [tab, setTab] = useState<ProjectTabId>(OPEN_TAB)
+  const [closedDrawn, setClosedDrawn] = useState(CLOSED_PAGE)
   const [reads, setReads] = useState(0)
   const reload = () => setReads((n) => n + 1)
   const streaming = useLive(profile)
@@ -104,9 +156,37 @@ export function ProjectPage() {
     onShow: false,
   })
 
-  const listed = useProjectSessions(server ? projectKey(server, projectId) : undefined)
-  const sessions = server ? listed?.sessions : undefined
+  // This project's sessions, composed where Code composes them: the same rows, the same read
+  // point and the same waiting words, so the panel and Code's list cannot disagree. A project
+  // this device cannot name — its bot is gone — reads no rows at all: `null` is the hook's "no
+  // key", where `undefined` would ask for every project on the device.
+  const sessionRows = useSessionRows(server ? projectKey(server, projectId) : null)
+  const sessions = sessionRows.sessions
   useSessionFollowUps(sessions)
+  // The tab draws its rows in sections — what the reader pinned, then the section each session's
+  // state names, then Closed for everything put away — so a project's own list reads as Code's does,
+  // with the fifth section this tab alone holds (ADR 0202). A resolved, discarded or archived session
+  // is Closed whatever its claim says: this tab is the only place those rows are drawn.
+  const sections = sessionSections(
+    sessionRows.rows,
+    PROJECT_SECTIONS,
+    (row) => row.state,
+    (row) => Boolean(row.c.pinned),
+    (row) => closedSession(row.c) || Boolean(row.c.archived),
+  )
+  // The Pull requests tab corrects what the list cannot see: a merge that lands after its session
+  // closed is never read by the batch, so while the tab is the one on screen the closed sessions
+  // still holding a live pull request are asked on their own route, on the app's pull-request
+  // freshness — once as the tab opens, and again on each tick while it stays open. Only those rows
+  // are named: every other one this project holds is a row the read refuses anyway, and a project
+  // with a year of sessions should not have its whole list read to find the handful.
+  const heldIds = (sessions ?? []).filter(closedWithLivePrs).map((c) => c.id)
+  usePoll(
+    () => void refreshHeldPrs(heldIds).catch(quietly("Reading sessions' pull requests")),
+    PR_MS,
+    [heldIds.join()],
+    { active: tab === "prs" },
+  )
   // Each session's title by its worktree's name, so a library file can say which filed it.
   const titles = useMemo(
     () =>
@@ -150,7 +230,7 @@ export function ProjectPage() {
         await deleteConversation(c.id)
       }
       setDeleting(false)
-      leave()
+      onLeave()
     } finally {
       setBusy(false)
     }
@@ -162,65 +242,69 @@ export function ProjectPage() {
 
   const ready = profile && project?.status === "ready"
 
+  // The bar's `…`, in the one order there is: Edit and AFK above, then Pin and Archive, then the
+  // ending under its own rule (G7). AFK is offered only where the plugin can read a project's tasks.
+  const menu = ready && (
+    <BarMenu
+      label="Project options"
+      above={[
+        { id: "usage", label: "Usage", icon: ChartColumnIcon, onSelect: () => setUsageOpen(true) },
+        { id: "edit", label: "Edit", icon: PencilIcon, onSelect: () => setSettingsOpen(true) },
+        ...(afk
+          ? [{ id: "afk", label: "AFK", icon: MoonStarIcon, onSelect: () => setAfkOpen(true) }]
+          : []),
+      ]}
+      marks={[
+        pinItem(
+          Boolean(project.pinnedAt),
+          () =>
+            void act(
+              () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
+              "Couldn't pin the project.",
+            ),
+        ),
+        archiveItem(
+          project.archived,
+          () =>
+            void act(
+              () => updateProject(profile, projectId, { archived: !project.archived }),
+              "Couldn't archive the project.",
+            ),
+        ),
+      ]}
+      danger={[
+        { id: "delete", label: "Delete", icon: Trash2Icon, onSelect: () => setDeleting(true) },
+      ]}
+    />
+  )
+
   return (
     <div className={cn(PAGE, "flex min-h-0 flex-1 flex-col")}>
+      {/* The whole block — the title and the line under it — is the way into Edit, the press a
+          chat's bar already answers; the back control and the "…" are its siblings, so neither
+          lands on it. A project still being made has no sheet to open, so it is given the name. */}
       <ChatHeader
         className="relative pb-2"
-        title={project?.name ?? ""}
-        subtitle={subtitle}
-        showBot={false}
-        leading={beside ? null : <BackButton label="Back to Projects" onClick={leave} />}
-        actions={
-          ready && (
-            <HeaderMenu label="Project options">
-              <DropdownMenuItem className="min-h-11" onClick={() => setSettingsOpen(true)}>
-                <PencilIcon />
-                Edit
-              </DropdownMenuItem>
-              {afk && (
-                <DropdownMenuItem className="min-h-11" onClick={() => setAfkOpen(true)}>
-                  <MoonStarIcon />
-                  AFK
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                className="min-h-11"
-                onClick={() =>
-                  void act(
-                    () => updateProject(profile, projectId, { pinned: !project.pinnedAt }),
-                    "Couldn't pin the project.",
-                  )
-                }
-              >
-                {project.pinnedAt ? <PinOffIcon /> : <PinIcon />}
-                {project.pinnedAt ? "Unpin" : "Pin"}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="min-h-11"
-                onClick={() =>
-                  void act(
-                    () => updateProject(profile, projectId, { archived: !project.archived }),
-                    "Couldn't archive the project.",
-                  )
-                }
-              >
-                {project.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-                {project.archived ? "Unarchive" : "Archive"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                className="min-h-11"
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2Icon />
-                Delete
-              </DropdownMenuItem>
-            </HeaderMenu>
+        title={
+          ready ? (
+            <ChatTitlePress title={project.name} open={settingsOpen} />
+          ) : (
+            (project?.name ?? "")
           )
         }
+        onTitlePress={ready ? () => setSettingsOpen(true) : undefined}
+        line={subtitle ? { words: subtitle } : undefined}
+        head={
+          beside ? undefined : (
+            <HeadMark name="project">
+              <FolderKanbanIcon className="size-5" />
+            </HeadMark>
+          )
+        }
+        leading={beside ? null : <BackButton label="Back to Projects" onClick={onLeave} />}
+        actions={menu}
       />
-      {project && (project.description || repos.length > 0 || project.archived) && (
+      {project && (project.description || project.archived) && (
         <div className="flex flex-col gap-3 px-4 pb-4">
           {project.archived && (
             <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -230,9 +314,12 @@ export function ProjectPage() {
           {project.description && (
             <p className="text-center text-sm text-muted-foreground">{project.description}</p>
           )}
-          <RepoChips repos={repos} />
         </div>
       )}
+      {/* The strip has no gutter of its own, so its hairline spans the reading column — the whole
+          screen on a phone, the column's own edge where a split view leaves margins around it — and
+          each panel draws the gutter its rows stand inside. Library's is the tree's own
+          (`px-3 sm:px-4`), which is the one it already drew. */}
       {project && project.status !== "ready" ? (
         <ProjectClone
           project={project}
@@ -241,12 +328,66 @@ export function ProjectPage() {
           onDelete={() => setDeleting(true)}
         />
       ) : (
-        <Tabs value={tab} onValueChange={setTab} className="flex-1 px-4">
+        <Tabs value={tab} onValueChange={(id) => setTab(openedTab(id))} className="flex-1">
           <TabsList>
-            <TabsTrigger value="library">Library</TabsTrigger>
-            <TabsTrigger value="prs">Pull requests</TabsTrigger>
-            <TabsTrigger value="usage">Usage</TabsTrigger>
+            {PROJECT_TABS.map((one) => (
+              <TabsTrigger key={one.id} value={one.id}>
+                {one.label}
+              </TabsTrigger>
+            ))}
           </TabsList>
+          <TabsContent value="sessions" className="overflow-y-auto px-4">
+            {/* The panel takes the Pull requests panel's own breathing room, so both start their
+                content on the same line under the strip. */}
+            <div className="py-6">
+              {sessions !== undefined &&
+                (sessionRows.rows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No sessions yet.</p>
+                ) : (
+                  // Code's own rows, drawn as Code draws them and in Code's sections: the project's
+                  // name is left off the line, since every row here is this project's, and each
+                  // row's link opens its own chat.
+                  <div className="flex flex-col gap-4" data-slot="session-sections">
+                    {sections.map((group) => {
+                      const held = group.items as SessionRow[]
+                      const drawn = group.key === "closed" ? held.slice(0, closedDrawn) : held
+                      const more = held.length - drawn.length
+                      return (
+                        <ItemGroup
+                          key={group.key}
+                          group={group}
+                          listSlot="session-rows"
+                          footer={
+                            more > 0 && (
+                              <div className="flex justify-center pt-1">
+                                <ListMore
+                                  slot="show-more"
+                                  onClick={() => setClosedDrawn((n) => n + CLOSED_PAGE)}
+                                >
+                                  Show more
+                                </ListMore>
+                              </div>
+                            )
+                          }
+                        >
+                          {drawn.map((row) => (
+                            <li key={row.c.id}>
+                              <SessionItem
+                                row={row}
+                                showProject={false}
+                                now={sessionRows.now}
+                                waiting={row.waiting}
+                                readPoint={sessionRows.readPoint(row.c.id)}
+                              />
+                            </li>
+                          ))}
+                        </ItemGroup>
+                      )
+                    })}
+                  </div>
+                ))}
+            </div>
+          </TabsContent>
           <TabsContent value="library" className="flex-1 overflow-y-auto">
             {server && (
               <LibraryTab
@@ -257,7 +398,7 @@ export function ProjectPage() {
               />
             )}
           </TabsContent>
-          <TabsContent value="prs" className="overflow-y-auto">
+          <TabsContent value="prs" className="overflow-y-auto px-4">
             <div className="py-6">
               {sessions && prs.length === 0 ? (
                 <p className="px-1 text-sm text-muted-foreground">No pull requests yet.</p>
@@ -274,7 +415,7 @@ export function ProjectPage() {
                         fold={group.fold}
                       >
                         {list.map((pr) => (
-                          <PrRow key={prKey(pr)} pr={pr} />
+                          <PrRow key={prKey(pr)} pr={pr} density="list" />
                         ))}
                       </Group>
                     )
@@ -282,11 +423,6 @@ export function ProjectPage() {
                 </div>
               )}
             </div>
-          </TabsContent>
-          <TabsContent value="usage" className="overflow-y-auto pt-4">
-            {server && project && tab === "usage" && (
-              <ProjectUsageView config={server} project={project} />
-            )}
           </TabsContent>
         </Tabs>
       )}
@@ -302,14 +438,15 @@ export function ProjectPage() {
       )}
 
       {ready && afk && server && (
-        // Keyed by project: the sheet holds that project's reading, so another project's must never
-        // stand in for it — not for a frame, and not as a write.
-        <AfkPopup
-          key={projectId}
-          open={afkOpen}
-          onOpenChange={setAfkOpen}
+        <AfkPopup open={afkOpen} onOpenChange={setAfkOpen} config={server} projectId={projectId} />
+      )}
+
+      {ready && server && (
+        <ProjectUsagePopup
+          open={usageOpen}
+          onOpenChange={setUsageOpen}
           config={server}
-          projectId={projectId}
+          project={project}
         />
       )}
 
@@ -394,7 +531,8 @@ const FOLD_OVER = 5
 
 /**
  * A titled list that folds away; a finished one (`fold`) longer than `FOLD_OVER` starts folded.
- * It's mounted once its first item is known, so that count decides.
+ * It's mounted once its first item is known, so that count decides. Its heading is the app's own
+ * (`SectionHeading`), worded as this screen has always worded it, `Open (3)`.
  */
 function Group({
   label,
@@ -409,12 +547,12 @@ function Group({
 }) {
   return (
     <Collapsible defaultOpen={!fold || count <= FOLD_OVER} render={<section aria-label={label} />}>
-      <h2>
-        <CollapsibleTrigger className="group -mx-1 flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-          {label} ({count})
-          <ChevronUpIcon className="size-4 rotate-180 transition-transform group-data-panel-open:rotate-0 motion-reduce:transition-none" />
-        </CollapsibleTrigger>
-      </h2>
+      <SectionHeading
+        fold
+        triggerClassName="group -mx-1 flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {label} ({count})
+      </SectionHeading>
       <CollapsibleContent>
         <ul>{children}</ul>
       </CollapsibleContent>

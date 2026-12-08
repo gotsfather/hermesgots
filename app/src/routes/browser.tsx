@@ -1,0 +1,342 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useLiveQuery } from "dexie-react-hooks"
+import { Globe } from "lucide-react"
+
+import { BackButton } from "@/components/back-button"
+import { ChatHeader } from "@/components/chat/chat-header"
+import { EmptyPane } from "@/components/empty-pane"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Spinner } from "@/components/ui/spinner"
+import { botProfileTabPath } from "@/lib/bot-tabs"
+import { pageAddress } from "@/lib/browser-address"
+import { serverConfig } from "@/lib/connection"
+import { db } from "@/lib/db"
+import { usePluginBrowserReason, usePluginFeature, usePluginSettled } from "@/lib/features"
+import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import {
+  holdBrowser,
+  openBrowser,
+  readBrowser,
+  sendBrowserInput,
+  type BrowserAction,
+  type BrowserState,
+} from "@/lib/hermes"
+import { PAGE_BODY } from "@/lib/layout"
+import { useNav } from "@/lib/nav"
+import { cn } from "@/lib/utils"
+
+/** How often the page's address and holder are read while the screen is open. */
+const POLL_MS = 1500
+/** How often the frame is asked for again: four a second reads live and costs a few KB. */
+const FRAME_MS = 250
+/** A launch is the slow part of opening the screen, so it waits longer than a read does. */
+const OPEN_TIMEOUT_MS = 30_000
+
+/**
+ * What the pane says when the host answered without the feature, and when it never answered at all.
+ * The second is not a refusal: a host that is away has said nothing about whether it can, and a
+ * host that can't says why in its own words, on a line under the sentence.
+ */
+const NO_BROWSER = "This bot's host can't show a browser."
+const NO_ANSWER = "This bot's host didn't answer whether it can show a browser."
+
+const message = (error: unknown) =>
+  error instanceof Error && error.message ? error.message : "The browser didn't answer."
+
+/**
+ * One bot's browser, on the phone: the page the bot is on, drawn from a frame, with an address, a
+ * tap, a scroll, text and a key going back to the same browser. The address is the reader's own way
+ * anywhere: without one the field that sends text types into the page, which on a page with nothing
+ * focused does nothing at all. Taking over holds the browser — the bot's own browser tools are
+ * refused until it is handed back — so two drivers never fight over one page.
+ *
+ * The bot rides the address (`?bot=`), since a browser is one bot's and the only way in is that bot's
+ * Browser tab (ADR 0226): a page opened for the wrong bot would hold and drive somebody else's.
+ */
+export function BrowserPage({ botId }: { botId: string }) {
+  const { root } = useNav()
+  const profile = useLiveQuery(() => db.profiles.get(botId), [botId])
+  const config = serverConfig(profile)
+  const answer = usePluginFeature(config, "browser")
+  /** The host's own words for why it can't, where it gave any (ADR 0225). */
+  const why = usePluginBrowserReason(config)
+  const supported = answer === "yes"
+  /** Whether the host's read has ended at all: until it has, nobody has said it can't browse. */
+  const settled = usePluginSettled(config)
+  /** The bot's server as the app calls it, so the pane can say which host was asked. */
+  const [page, setPage] = useState<BrowserState | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [opening, setOpening] = useState(true)
+  const [tick, setTick] = useState(0)
+  const [typed, setTyped] = useState("")
+  /** The address in the field: the page's own, until the reader starts typing another. */
+  const [where, setWhere] = useState("")
+  const editing = useRef(false)
+  const picture = useRef<HTMLImageElement>(null)
+  const press = useRef<{ y: number; moved: number } | null>(null)
+  const bot = profile?.id
+
+  useEffect(() => {
+    if (!bot || !supported) return
+    let live = true
+    const stop = new AbortController()
+    setOpening(true)
+    void openBrowser(config, AbortSignal.any([stop.signal, AbortSignal.timeout(OPEN_TIMEOUT_MS)]))
+      .then((next) => {
+        if (!live) return
+        setPage(next)
+        setError(null)
+      })
+      .catch((failed) => {
+        if (live) setError(message(failed))
+      })
+      .finally(() => {
+        if (live) setOpening(false)
+      })
+    return () => {
+      live = false
+      stop.abort()
+    }
+    // The bot's id is what a reopen depends on: `config` is made fresh off it every render.
+  }, [bot, supported]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The page's address and who holds it, while the screen is open and the app is in front.
+  useEffect(() => {
+    if (!bot || !supported) return
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return
+      void readBrowser(config, AbortSignal.timeout(READ_TIMEOUT_MS))
+        .then((next) => setPage(next))
+        .catch(() => undefined)
+    }, POLL_MS)
+    return () => clearInterval(timer)
+  }, [bot, supported]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The frame itself: the same address again with a new stamp, so the browser fetches a new one.
+  useEffect(() => {
+    if (!page?.alive) return
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") setTick((count) => count + 1)
+    }, FRAME_MS)
+    return () => clearInterval(timer)
+  }, [page?.alive])
+
+  // Where the page has got to, unless the reader is typing an address of their own: the bot's own
+  // navigation moves the field with it, and a half-typed address is never replaced under a thumb.
+  useEffect(() => {
+    if (!page?.url || editing.current) return
+    setWhere(page.url)
+  }, [page?.url])
+
+  const send = useCallback(
+    async (action: BrowserAction) => {
+      try {
+        await sendBrowserInput(config, action, AbortSignal.timeout(READ_TIMEOUT_MS))
+        setPage(await readBrowser(config, AbortSignal.timeout(READ_TIMEOUT_MS)))
+        setError(null)
+      } catch (failed) {
+        setError(message(failed))
+      }
+    },
+    [bot], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+
+  const give = useCallback(
+    async (control: "bot" | "human") => {
+      try {
+        const holder = await holdBrowser(config, control, AbortSignal.timeout(READ_TIMEOUT_MS))
+        setPage((current) => (current ? { ...current, control: holder } : current))
+      } catch (failed) {
+        setError(message(failed))
+      }
+    },
+    [bot], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+
+  const close = () => root(botProfileTabPath(botId, "browser"))
+
+  /** Where the page's pixels actually are inside the box `object-contain` gives the picture. */
+  const drawn = () => {
+    const image = picture.current
+    if (!image) return null
+    const rect = image.getBoundingClientRect()
+    const natural = { w: image.naturalWidth || rect.width, h: image.naturalHeight || rect.height }
+    const scale = Math.min(rect.width / natural.w, rect.height / natural.h)
+    const w = natural.w * scale
+    const h = natural.h * scale
+    return { left: rect.left + (rect.width - w) / 2, top: rect.top + (rect.height - h) / 2, w, h }
+  }
+
+  const onDown = (event: React.PointerEvent<HTMLImageElement>) => {
+    press.current = { y: event.clientY, moved: 0 }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
+
+  const onMove = (event: React.PointerEvent<HTMLImageElement>) => {
+    if (!press.current) return
+    press.current.moved = press.current.y - event.clientY
+  }
+
+  const onUp = (event: React.PointerEvent<HTMLImageElement>) => {
+    const started = press.current
+    press.current = null
+    if (!started) return
+    if (Math.abs(started.moved) > 8) {
+      void send({ type: "scroll", dy: Math.round(started.moved) })
+      return
+    }
+    const area = drawn()
+    if (!area) return
+    const x = (event.clientX - area.left) / area.w
+    const y = (event.clientY - area.top) / area.h
+    if (x < 0 || x > 1 || y < 0 || y > 1) return
+    void send({ type: "click", x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })
+  }
+
+  const took = page?.control === "human"
+  const frame = page?.frame_url ? `${page.frame_url}&f=${tick}` : ""
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <ChatHeader
+        pinned
+        title="Browser"
+        line={{ words: page?.title || page?.url || "" }}
+        leading={<BackButton label="Back" onClick={close} />}
+      />
+      {answer === "unknown" && !settled ? (
+        <div className="flex flex-1 items-center justify-center">
+          <Spinner />
+        </div>
+      ) : !supported ? (
+        <EmptyPane icon={Globe} slot="browser-empty">
+          {answer === "no" ? NO_BROWSER : NO_ANSWER}
+          {answer === "no" && why ? (
+            <span className="mt-1 block text-xs text-muted-foreground/80" data-browser-why>
+              {why}
+            </span>
+          ) : null}
+        </EmptyPane>
+      ) : opening && !page ? (
+        <div className="flex flex-1 items-center justify-center">
+          <Spinner />
+        </div>
+      ) : error && !page ? (
+        <p className={cn(PAGE_BODY, "py-4 text-sm text-muted-foreground")}>{error}</p>
+      ) : (
+        <>
+          {/*
+            The address, where a browser keeps one: the reader's own way anywhere. What it sends is
+            a page to open, so the text field above it stays what it is — typing into the page.
+          */}
+          <form
+            data-browser-address
+            className="flex items-center gap-2 border-b bg-background px-3 py-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const address = pageAddress(where)
+              if (!address) {
+                setError(
+                  "That isn't an address a browser opens. Try example.com or localhost:5173.",
+                )
+                return
+              }
+              setWhere(address)
+              setError(null)
+              void send({ type: "go", url: address })
+            }}
+          >
+            <Input
+              value={where}
+              onChange={(event) => setWhere(event.target.value)}
+              onFocus={() => {
+                editing.current = true
+              }}
+              onBlur={() => {
+                editing.current = false
+              }}
+              placeholder="example.com"
+              aria-label="Address"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="h-8 text-sm"
+            />
+            <Button type="submit" size="sm" disabled={!where.trim()}>
+              Go
+            </Button>
+          </form>
+          {error ? (
+            <p data-browser-error className="border-b px-3 py-2 text-xs text-muted-foreground">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex min-h-0 flex-1 items-center justify-center bg-muted p-2">
+            {frame ? (
+              <img
+                ref={picture}
+                src={frame}
+                alt=""
+                draggable={false}
+                onPointerDown={onDown}
+                onPointerMove={onMove}
+                onPointerUp={onUp}
+                onError={() => setTick((count) => count + 1)}
+                className="max-h-full max-w-full touch-none select-none object-contain"
+                style={{ aspectRatio: `${page?.viewport.w} / ${page?.viewport.h}` }}
+              />
+            ) : (
+              <Spinner />
+            )}
+          </div>
+          <div className="flex flex-col gap-2 border-t bg-background p-3">
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={() => void send({ type: "back" })}>
+                Back
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => void send({ type: "reload" })}>
+                Reload
+              </Button>
+              <span className="mx-auto text-xs text-muted-foreground">
+                {took ? "You have control" : "Bot is in control"}
+              </span>
+              <Button size="sm" onClick={() => void give(took ? "bot" : "human")}>
+                {took ? "Hand back" : "Take over"}
+              </Button>
+            </div>
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (!typed) return
+                void send({ type: "text", text: typed })
+                setTyped("")
+              }}
+            >
+              <Input
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+                placeholder="Type into the page"
+                aria-label="Type into the page"
+              />
+              <Button type="submit" size="sm" disabled={!typed}>
+                Send
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void send({ type: "key", key: "Enter" })}
+              >
+                Enter
+              </Button>
+            </form>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

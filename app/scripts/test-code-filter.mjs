@@ -9,21 +9,35 @@ const afk = row({ afk: true })
 const resolved = row({ resolvedAt: 5, afk: true })
 const discarded = row({ discardedAt: 5 })
 const both = row({ resolvedAt: 4, discardedAt: 5 })
+const archived = row({ archived: true })
+const archivedResolved = row({ archived: true, resolvedAt: 5 })
 
-test("a session put away shows under its own pill and under no other", () => {
+test("an open session shows under All, AFK and its project; a put-away one under none of them", () => {
   for (const filter of ["all", "afk", { project: "k1" }])
     for (const closed of [resolved, discarded, both])
       assert.equal(keeps(filter, closed), false, `${JSON.stringify(filter)} hides a closed session`)
-  assert.equal(keeps("resolved", resolved), true)
-  assert.equal(keeps("resolved", discarded), false)
-  assert.equal(keeps("discarded", discarded), true)
-  assert.equal(keeps("discarded", resolved), false)
 })
 
-test("a discard wins over a resolve, as the session's own state does", () => {
+test("the Resolved pill keeps resolved sessions alone: a discard wins, as the state does", () => {
   assert.equal(closedAs(both.c), "discarded")
-  assert.equal(keeps("discarded", both), true)
+  assert.equal(keeps("resolved", resolved), true)
+  assert.equal(keeps("resolved", discarded), false)
   assert.equal(keeps("resolved", both), false)
+})
+
+test("an archived session is kept by no pill at all — its project's tab is the only way to it", () => {
+  for (const filter of ["all", "afk", "resolved", { project: "k1" }]) {
+    assert.equal(
+      keeps(filter, archived),
+      false,
+      `${JSON.stringify(filter)} hides an archived session`,
+    )
+    assert.equal(
+      keeps(filter, archivedResolved),
+      false,
+      `${JSON.stringify(filter)} hides an archived resolved session`,
+    )
+  }
 })
 
 test("the open pills keep open sessions by their own fact", () => {
@@ -37,7 +51,6 @@ test("the open pills keep open sessions by their own fact", () => {
 test("an empty pill says which one", () => {
   assert.match(emptyLine("afk"), /AFK/)
   assert.match(emptyLine("resolved"), /resolved/)
-  assert.match(emptyLine("discarded"), /discarded/)
   assert.equal(emptyLine("all"), "No open sessions.")
   assert.equal(emptyLine({ project: "k1" }), "No sessions match.")
 })

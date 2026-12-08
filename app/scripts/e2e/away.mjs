@@ -1,8 +1,19 @@
-import { assert, flow, mock, openChatNext, pass } from "./lib.mjs"
+import { assert, botHost, flow, mock, openChatNext, pass } from "./lib.mjs"
 
 async function body({ page, seed, send, shot, until }) {
   await openChatNext({ page, seed }, { id: "e2e-away", title: "Away" })
-  const host = new URL(mock).origin
+  // The bar's line at rest is the bot's presence (ADR 0196), so this flow's bot is one this device
+  // heard from a moment ago: a quiet chat says something rather than leaving a hole where its line
+  // goes.
+  await page.evaluate(async () => {
+    const { db } = await import("/src/lib/db.ts")
+    const profile = (await db.profiles.toArray())[0]
+    await db.profiles.update(profile.id, { seenAt: Date.now() })
+  })
+  // The bot's host as the app calls it: a `.test` name that `flow` answers with the mock, so the
+  // block has to stand in front of that name rather than in front of the mock's own address — a
+  // route that rewrote the address has already been past its own handler by the time it lands.
+  const host = botHost
   const thread = page.locator('[aria-label="Messages"]')
   const header = () =>
     page.evaluate(
@@ -15,14 +26,14 @@ async function body({ page, seed, send, shot, until }) {
 
   await field().waitFor({ timeout: 20_000 })
   assert.equal(await field().isVisible(), true, "the composer is drawn")
-  assert.equal(await header(), null, "and the header carries no line of its own")
+  assert.equal(await header(), "Online", "and the bar's line, at rest, is the bot's presence")
 
   await page.route(`${host}/**`, (route) => route.abort("failed"))
   await nudge()
   await until(
-    async () => (await header()) === "This host isn't answering",
+    async () => (await header()) === "Host unreachable",
     20_000,
-    "the header to say the host isn't answering",
+    "the header to name an unreachable host",
   )
   assert.equal(
     await thread.getByText("Can't reach this host right now.").count(),
@@ -44,7 +55,7 @@ async function body({ page, seed, send, shot, until }) {
   await page.evaluate(() => window.dispatchEvent(new Event("online")))
   await nudge()
   await until(
-    async () => (await header()) === "This host isn't answering",
+    async () => (await header()) === "Host unreachable",
     20_000,
     "the header to name the host again",
   )
@@ -57,8 +68,10 @@ async function body({ page, seed, send, shot, until }) {
   // the away state with it.
   await page.route(`${host}/**`, (route) => {
     const request = route.request()
-    if (request.method() === "POST" && /\/v1\/runs$/.test(request.url()))
-      return route.continue()
+    if (request.method() === "POST" && /\/v1\/runs$/.test(request.url())) {
+      const url = new URL(request.url())
+      return route.continue({ url: `${mock}${url.pathname}${url.search}` })
+    }
     return route.abort("failed")
   })
   const started = Date.now()
@@ -73,10 +86,10 @@ async function body({ page, seed, send, shot, until }) {
     "the message is in the thread",
   )
   const row = unsent("hold the start of this one")
-  await row.getByRole("img", { name: "Not sent" }).waitFor({ timeout: 5_000 })
+  await row.locator("[data-message-state=notSent]").waitFor({ timeout: 5_000 })
   assert.equal(await row.getByRole("button", { name: "Retry" }).count(), 1, "with Retry")
   assert.equal(
-    await row.getByRole("button", { name: "Cancel failed message" }).count(),
+    await row.getByRole("button", { name: "Remove message" }).count(),
     1,
     "and Cancel",
   )
@@ -112,7 +125,7 @@ async function body({ page, seed, send, shot, until }) {
     20_000,
     "the turn to draw the message the retry sent",
   )
-  assert.equal(await page.getByRole("img", { name: "Not sent" }).count(), 0, "and nothing is marked")
+  assert.equal(await page.locator("[data-message-state=notSent]").count(), 0, "and nothing is marked")
   assert.equal(
     await thread.locator("[data-slot=message]").filter({ hasText: "hold the start of this one" }).count(),
     1,
@@ -128,14 +141,14 @@ async function body({ page, seed, send, shot, until }) {
   await page.route(`${host}/**`, (route) => route.abort("failed"))
   await nudge()
   await until(
-    async () => (await header()) === "This host isn't answering",
+    async () => (await header()) === "Host unreachable",
     20_000,
-    "the header to say the host is away again",
+    "the header to name the host away again",
   )
   await send("and this one is taken back")
   await unsent("and this one is taken back").waitFor({ timeout: 10_000 })
   await unsent("and this one is taken back")
-    .getByRole("button", { name: "Cancel failed message" })
+    .getByRole("button", { name: "Remove message" })
     .click()
   await until(
     async () => (await page.locator("[data-unsent]").count()) === 0,

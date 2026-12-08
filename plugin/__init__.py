@@ -33,6 +33,8 @@ from . import (
     approvals,
     attachments,
     builds,
+    browser_gots,
+    browser_routes,
     canvases,
     canvas_checks,
     canvas_transfer,
@@ -71,6 +73,7 @@ from . import (
     outbox,
     page_calls,
     pending,
+    profile_files,
     platform_gots,
     projects,
     progress,
@@ -96,6 +99,7 @@ from . import (
     tasks,
     todos,
     usage,
+    vault,
 )
 from .store import current_path, db_path, home_of
 
@@ -545,8 +549,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 await asyncio.to_thread(takes.resume, db_path(served))
         except Exception:
             logger.debug("gots: couldn't resume the takes", exc_info=True)
-        # And a routine delivery an older plugin queued is published as its run's row rather than
-        # lost at the upgrade; see platform_gots.py.
+        # And the routine delivery queue an older plugin left is dropped rather than published into a
+        # chat that no longer has a row; see platform_gots.drop_waiting.
         await platform_gots.resume(link.served_homes(adapter))
         # Every home this process serves is given the channel a bare `deliver: gots` resolves to.
         # `register` names the profile it was loaded into; a multiplexed host serves more than one,
@@ -685,12 +689,29 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # gate's Host RPC asks the gateway of the profile this request is for (see store_path); a
         # host that can't name one still answers this read, with the gate asking where it stands.
         rooms_features, seatable = await asyncio.to_thread(rooms.offered, rooms_home())
+        # A password manager unlocked from the app the way the Desktop's Settings unlock one
+        # (vault.py): advertised only where this Hermes has its vault backends.
+        vault_features = await asyncio.to_thread(_advertised, vault.FEATURES)
+        # The bot's own browser, drawn on the phone (browser.py, browser_gots.py): advertised only
+        # where this host has a Chromium and the terminal runs on the host the gateway does.
+        browser_features = await asyncio.to_thread(_advertised, browser_gots.FEATURES)
+        # Why this host can't show one, in its own words, so the app's pane says what to fix rather
+        # than "can't" alone (`browser_reason`; browser_gots.gate names the reason).
+        browser_reason = (
+            None if browser_features else await asyncio.to_thread(browser_gots.gate)
+        )
         return web.json_response(
             {
                 "name": "gots",
                 "version": VERSION,
+                "browser_reason": browser_reason,
                 "features": [
                     "cron_runs",
+                    *browser_features,
+                    # The browser sessions this bot has opened, newest first (`browser/sessions`,
+                    # browser_sessions.py): advertised apart from the browser, so a host from before
+                    # the list draws no tab of rows it would answer empty.
+                    *(["browser_sessions"] if browser_features else []),
                     # A routine's name, prompt, schedule, delivery and skills written back through
                     # this host's cron store (`routines.py`). Advertised apart from `cron_runs`: an
                     # app on an older plugin hides Edit rather than offering a control that can
@@ -712,6 +733,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # list (ADR 0159). Advertised apart from `room_marks`: a room keeps its own mark,
                     # and a plugin from before this row leaves the app its device-only archive.
                     "session_archive",
+                    # A chat's and a run's pin written into Hermes's own ``sessions.pinned`` flag
+                    # (`POST chats/{id}/pinned`), so a chat pinned here is spared Hermes's idle
+                    # auto-archive sweep and stands at the top of `hermes sessions list` too, and a
+                    # pin made on the Dashboard stands it in this list (ADR 0204). Advertised apart
+                    # from `session_archive`: a plugin from before this row leaves the app its
+                    # device-only pin, and the sweep knows nothing of it.
+                    "session_pin",
                     "context",
                     "todos",
                     "projects",
@@ -776,6 +804,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # A page's folder, signed beside its URL and served under `media/page/<token>/`,
                     # so the Previewer's page loads its own files (ADR 0135).
                     "media_page",
+                    # The bot's own files — its soul, and what it remembers — read and written from
+                    # its profile (`profile-files`, profile_files.py). A host from before it draws no
+                    # cards rather than an editor whose Save would 404.
+                    "profile_files",
                     "profile_routes",
                     "pr_tool",
                     "close",
@@ -802,6 +834,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # discarded from it — the TUI's `/discard`, which the app otherwise needs the
                     # terminal for.
                     *pending_features,
+                    *vault_features,
                     *answers_features,
                     "dictation",
                     # A bot's dictation log: the durable copy of the words a take landed, with the
@@ -1045,6 +1078,45 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except ValueError:
             return None
         return body if isinstance(body, dict) else None
+
+    async def get_profile_files(request: "web.Request") -> "web.Response":
+        """The bot's own: what it is, who it is for, and what it remembers."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        files = await asyncio.to_thread(profile_files.read, hermes_home())
+        return web.json_response({"object": "gots.profile-files", "files": files})
+
+    async def post_profile_file(request: "web.Request") -> "web.Response":
+        """Writes one of the bot's files whole, answering with all of them as they now stand."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        try:
+            await asyncio.to_thread(
+                profile_files.write, hermes_home(), body.get("id"), body.get("text")
+            )
+        except profile_files.Refused as why:
+            return _error(web, str(why), 400)
+        files = await asyncio.to_thread(profile_files.read, hermes_home())
+        return web.json_response({"object": "gots.profile-files", "files": files})
+
+    async def delete_profile_file(request: "web.Request") -> "web.Response":
+        """Removes one of the bot's files, answering with all of them as they now stand."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be a JSON object", 400)
+        try:
+            files = await asyncio.to_thread(profile_files.remove, hermes_home(), body.get("id"))
+        except profile_files.Refused as why:
+            return _error(web, str(why), 400)
+        return web.json_response({"object": "gots.profile-files", "files": files})
 
     async def session_db():
         """Hermes's own session store — the one that deletes a session — or None.
@@ -1348,6 +1420,53 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, "Couldn't save this bot's model timeout.", 503)
         return web.json_response(model_timeout.record(held))
 
+    def vault_route(work: Callable[[Dict[str, Any]], Any], answer: Callable[[Any], Dict[str, Any]], failed: str):
+        """One of the vault's routes: the key, this bot's profile, the work off the loop, and an
+        answer in words for every way it can end — a refusal with its code, and anything else as
+        ``failed`` (502), so a broken backend never reads as a wrong master password."""
+
+        async def handler(request: "web.Request") -> "web.Response":
+            denied = unauthorized(request)
+            if denied is not None:
+                return denied
+            body = await json_body(request) if request.method == "POST" else None
+            scope = profile_scope()
+
+            def run() -> Any:
+                with scope():
+                    return work(body or {})
+
+            try:
+                found = await asyncio.to_thread(run)
+            except vault.Refusal as refusal:
+                return _error(web, str(refusal), refusal.status, refusal.code)
+            except Exception:
+                logger.warning(f"gots: {failed[:-1].lower()}", exc_info=True)
+                return _error(web, failed, 502, "vault_failed")
+            finally:
+                # Nothing here keeps the body past the request. Python can't wipe a string, so this
+                # only drops the handler's own reference; the claim is "never stored", not "erased".
+                body = None
+            return web.json_response(answer(found))
+
+        return handler
+
+    get_vault = vault_route(
+        lambda _body: vault.sources(),
+        lambda rows: {"object": "gots.vault", "sources": rows},
+        "Couldn't read this bot's password managers.",
+    )
+    unlock_vault = vault_route(
+        lambda body: vault.unlock(body.get("name"), body.get("password")),
+        lambda unlocked: {"object": "gots.vault_unlock", **unlocked},
+        "Couldn't reach this bot's password manager.",
+    )
+    lock_vault = vault_route(
+        lambda body: vault.lock(body.get("name")),
+        lambda rows: {"object": "gots.vault_lock", "locked": True, "sources": rows},
+        "Couldn't lock this bot's password manager.",
+    )
+
     async def set_openui(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -1481,12 +1600,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         is Hermes's and not this store's (chats.carrying_archive, ADR 0159). A store that can't say —
         no ``state.db``, no ``archived`` column — answers no flags, and every row stands as it was.
 
+        Hermes's pin comes with it, from the same pass: a pin made on the Dashboard stands the row in
+        this list's pinned group, and a pin made here is already Hermes's (chats.carrying_pin, ADR
+        0204). It is laid in one way only, so a device's own pin is never taken off it.
+
         Main is laid over that, last and on top: exactly one record flagged ``main``, the profile's
         canonical Bot Chat (chats.carrying_main, G9), keyed by the bot and the session. It runs after
         the archive, since a Bot Chat archived on the Dashboard is a retired Main rather than an
         archived one.
 
-        The store is read in one pass (a session's flag and its title together, ``sessions.
+        The store is read in one pass (a session's flags and its title together, ``sessions.
         list_state``) beside the Host's rooms, which are a projection and not a read of this store:
         neither waits on the other, and neither waits on the answer.
         """
@@ -1499,8 +1622,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         state, rooms_projected = await asyncio.gather(
             asyncio.to_thread(sessions.list_state, home), projected_rooms()
         )
-        carried = chats.carrying_archive(
-            {**kept, **rooms.carrying_marks(rooms_projected, records)}, state.archived
+        carried = chats.carrying_pin(
+            chats.carrying_archive(
+                {**kept, **rooms.carrying_marks(rooms_projected, records)}, state.archived
+            ),
+            state.pinned,
         )
         return chats.carrying_main(carried, await main_session(records, state.bot_chat), bot_name())
 
@@ -1526,6 +1652,21 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except chats.InvalidChats as error:
             return _error(web, str(error), 400)
         return web.json_response({"object": "gots.chats", "chats": await merged_chats(records)})
+
+    async def is_main_session(session_id: str) -> bool:
+        """Whether this chat's session is the bot's Main — the resolvers the projection asks.
+
+        The record's own copy of a flag is projection-only until a device merges it back, so it is no
+        answer here: the host's Bot Chat, through the chat's lineage so a compaction of Main is Main,
+        else the Gots chat this bot's Main of its own is (G2). Read off the record, a flag's absence
+        let the archive route put the bot's canonical chat away with a 200 and retire Main.
+        """
+        home = profile_home()
+        main = await asyncio.to_thread(sessions.bot_chat, home)
+        if isinstance(main, dict) and main.get("id"):
+            resolved = await asyncio.to_thread(sessions.chat_session, home, session_id)
+            return resolved == main["id"]
+        return session_id == chats.own_main_id(store_path())
 
     async def archive_chat(request: "web.Request") -> "web.Response":
         """A chat set aside, or brought back: Hermes's own archive flag, and the chat's record.
@@ -1559,26 +1700,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         session_id = value.get("hermesSessionId") if isinstance(value, dict) else None
         home = profile_home()
         # Main is the bot's permanent conversation: not archivable, not deletable, and offered no mark
-        # by any surface (G2). The record's own copy of the flag is projection-only until a device
-        # merges it back, so it is no answer here: the route asks the resolvers the projection asks —
-        # the host's Bot Chat, through the chat's lineage so a compaction of Main is Main, else the
-        # Gots chat this bot's Main of its own is. Read off the record, the flag's absence archived the
-        # bot's canonical chat with a 200 and retired Main.
-        if isinstance(session_id, str) and session_id:
-            main = await asyncio.to_thread(sessions.bot_chat, home)
-            if isinstance(main, dict) and main.get("id"):
-                resolved = await asyncio.to_thread(sessions.chat_session, home, session_id)
-                is_main = resolved == main["id"]
-            else:
-                is_main = session_id == chats.own_main_id(store_path())
-            if is_main and archived:
+        # by any surface (G2), so the route asks the resolvers the projection asks (``is_main_session``).
+        if isinstance(session_id, str) and session_id and archived:
+            if await is_main_session(session_id):
                 return _error(web, "Main can't be archived.", 409)
         if not isinstance(session_id, str) or not session_id:
             # A room and a chat nothing has been said in have no session of their own: a room keeps
             # its own mark (ADR 0157), and there is nothing here for Hermes to archive.
             return _error(web, "No such chat.", 404)
         reason = await asyncio.to_thread(
-            sessions.set_archived, profile_home(), session_id, archived
+            sessions.set_archived, home, session_id, archived
         )
         # Always, whatever the host answered: the flag is every device's way to hear of it, and a
         # chat whose session has gone still reads as one the reader put away.
@@ -1586,6 +1717,48 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         logger.debug("gots: archive of %s: %s", chat_id, reason or "host")
         return web.json_response(
             {"object": "gots.chat.archived", "archived": archived, "host": reason is None}
+        )
+
+    async def pin_chat(request: "web.Request") -> "web.Response":
+        """A chat pinned, or unpinned: Hermes's own pin flag, which is what spares it from the sweep.
+
+        A pin is Hermes's, as an archive is (ADR 0159, ADR 0204): the flag in the profile's
+        ``state.db`` is what keeps the session at the top of `hermes sessions list` and — the reason
+        this route exists — what makes Hermes's idle auto-archive sweep leave it alone, since the
+        sweep knows nothing of Gots's own record. The chat's record is the app's own write: it carries
+        the clock the pinned group is ordered by, which Hermes's bare flag has no field for.
+
+        ``host`` says whether Hermes's own session took the flag. A store with no ``pinned`` column,
+        or no store at all, answers ``false`` and the app keeps its pin on the device, which is the
+        behaviour every device had before this route existed.
+
+        Main is refused (409) when pinning, as it is for the archive: it is the bot's one permanent
+        conversation and stands where it stands (G2). An **unpin** is always allowed, so a device that
+        pinned a chat before it became Main can still take the pin off.
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        if body is None:
+            return _error(web, "Body must be JSON", 400)
+        pinned = body.get("pinned")
+        if not isinstance(pinned, bool):
+            return _error(web, "pinned must be true or false", 400)
+        chat_id = request.match_info["chat_id"].strip()
+        record = await asyncio.to_thread(chats.one, store_path(), chat_id)
+        value = (record or {}).get("value")
+        session_id = value.get("hermesSessionId") if isinstance(value, dict) else None
+        if not isinstance(session_id, str) or not session_id:
+            # A room and a chat nothing has been said in have no session of their own: a room's pin is
+            # the reader's own mark (ADR 0157), and there is nothing here for Hermes to pin.
+            return _error(web, "No such chat.", 404)
+        if pinned and await is_main_session(session_id):
+            return _error(web, "Main can't be pinned.", 409)
+        reason = await asyncio.to_thread(sessions.set_pinned, profile_home(), session_id, pinned)
+        logger.debug("gots: pin of %s: %s", chat_id, reason or "host")
+        return web.json_response(
+            {"object": "gots.chat.pinned", "pinned": pinned, "host": reason is None}
         )
 
     async def create_room(request: "web.Request") -> "web.Response":
@@ -2386,8 +2559,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         body = await json_body(request)
         if body is None:
             return _error(web, "Body must be a JSON object", 400)
+        db = await session_db()
         try:
-            found = await asyncio.to_thread(repos.remove, hermes_home(), project_id, body.get("repo"))
+            found = await asyncio.to_thread(
+                repos.remove, hermes_home(), project_id, body.get("repo"), db
+            )
         except ImportError:
             return _error(web, "This Hermes version has no Projects.", 501)
         except ValueError as error:
@@ -2910,6 +3086,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "waiting": waiting,
                 "subagents": subagents,
                 "waking": wakes,
+                # When each chat's run last really finished: the dot the app's unread marker wears
+                # for a run's end, answered here so a gap in this route's answers can't fake one.
+                "ended": alerts.ended_runs(),
             }
         )
 
@@ -3192,10 +3371,26 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         await asyncio.to_thread(push.unsubscribe, store_path(), endpoint)
         return web.json_response({"object": "gots.push", "subscribed": False})
 
+    # The bot's own files, read and written from its profile (`profile-files`, profile_files.py):
+    # one route for both, since the write answers with every file as the read would.
+    app.router.add_get(f"{PREFIX}/profile-files", get_profile_files)
+    app.router.add_post(f"{PREFIX}/profile-files", post_profile_file)
+    app.router.add_post(f"{PREFIX}/profile-files/remove", delete_profile_file)
+    # The bot's browser, drawn on the phone (browser.py, browser_gots.py, browser_routes.py).
+    browser_routes.register(
+        app,
+        prefix=PREFIX,
+        web=web,
+        unauthorized=unauthorized,
+        home=profile_home,
+        profile=_request_profile,
+        refuse=lambda message, status: _error(web, message, status),
+    )
     app.router.add_get(f"{PREFIX}/info", info)
     app.router.add_get(f"{PREFIX}/chats", list_chats)
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
     app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/archived", archive_chat)
+    app.router.add_post(f"{PREFIX}/chats/{{chat_id}}/pinned", pin_chat)
     app.router.add_post(f"{PREFIX}/rooms", create_room)
     app.router.add_get(f"{PREFIX}/rooms/{{room_id}}", read_room)
     app.router.add_post(f"{PREFIX}/rooms/{{room_id}}", rename_room)
@@ -3235,6 +3430,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/openui", get_openui)
     app.router.add_get(f"{PREFIX}/reminders", get_reminders)
     app.router.add_get(f"{PREFIX}/model-timeout", get_model_timeout)
+    app.router.add_get(f"{PREFIX}/vault", get_vault)
+    app.router.add_post(f"{PREFIX}/vault/unlock", unlock_vault)
+    app.router.add_post(f"{PREFIX}/vault/lock", lock_vault)
     app.router.add_get(f"{PREFIX}/skills", list_skills)
     # The list's writes and one skill's read, in the `skills/{name}` space the list answers for. The
     # word `skills` itself is a static segment above, so it is registered first; no static sibling
@@ -5200,6 +5398,11 @@ def register(ctx) -> None:
         # A room member's turn, tool or approval, so a device with the room on screen hears it: the
         # Host runs the rounds with no client attached (rooms.py, ADR 0117).
         register_hook("on_room_member_activity", rooms.on_member_activity)
+    # The bot's browser: Hermes's browser calls drive the one the phone draws, and a human holding
+    # it keeps the bot's browser tools out of the page until they hand it back (browser_gots.py).
+    if browser_gots.register(ctx):
+        browser_gots.ensure_setting()
+    register_hook("pre_tool_call", browser_gots.before_tool)
     register_cli = getattr(ctx, "register_cli_command", None)
     if register_cli is not None:
         register_cli(
@@ -5224,6 +5427,8 @@ def register(ctx) -> None:
     # A reply is read in the app's markdown, and the host's plain-text default is wrong here
     # (replies.py, ADR 0122).
     replies.register_section(ctx)
+    # A locked password manager is unlocked from the app, never through the chat (vault.py).
+    vault.register_section(ctx)
     register_handler = getattr(ctx, "register_platform_handler", None)
     if register_handler is None:
         logger.warning("gots: this Hermes version can't add API server routes; update Hermes")

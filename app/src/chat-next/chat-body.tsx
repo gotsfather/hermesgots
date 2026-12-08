@@ -77,6 +77,9 @@ export interface ChatBodyProps {
   /** Said when the chat leaves or comes back to the screen; a container that never leaves one has
    * no use for it. */
   onAway?: (away: boolean) => void
+  /** The line the thread's own live row is showing, said when it changes; a container with no bar
+   * over the thread has no use for it. */
+  onLine?: ComponentProps<typeof ChatNextThread>["onLine"]
   limit: LimitValue
   /**
    * The session this chat's thread is drawn from: the chat's own, or — for a canvas with a build
@@ -121,6 +124,7 @@ export function ChatBody({
   summaries,
   blank,
   onAway,
+  onLine,
   limit,
   session,
   queueSends,
@@ -184,6 +188,7 @@ export function ChatBody({
               .then(() => afterSettled?.(reason, thread))
           }}
           onAway={onAway}
+          onLine={onLine}
           Composer={composer}
         />
       </Suspense>
@@ -401,10 +406,7 @@ function NextComposerBody({
         session={
           session
             ? {
-                mode:
-                  session.mode === "auto" && !tracked
-                    ? "accept_edits"
-                    : (session.mode ?? "accept_edits"),
+                mode: session.mode,
                 autoAvailable: tracked,
                 onMode: (mode) =>
                   setSessionMode(session.id, mode).catch((error) =>

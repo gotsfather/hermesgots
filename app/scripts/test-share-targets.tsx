@@ -303,7 +303,7 @@ test("the bot picker lists the bots by name and starts on the first, whatever wa
       assert.equal(
         findAll('[role="menuitem"]').filter((one) => wordsOf(one).includes("Link a bot")).length,
         0,
-        "the menu is the bots and nothing else: linking one is Settings' own row",
+        "the menu is the bots and nothing else: linking one is the Chat list's own",
       )
       await click(findText('[role="menuitemradio"], [role="menuitem"]', "Zeta"))
       await until(async () => row("Zeta's own chat") !== null, "the picked bot's rows")

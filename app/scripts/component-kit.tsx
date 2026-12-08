@@ -68,6 +68,89 @@ export function refuseFirst(times: number, message: string, status = 500) {
 }
 
 /**
+ * A bot's plugin as the two project sheets and a project's page read it: its feature list, the
+ * account's GitHub status and its repositories, the projects it lists, and the writes a project
+ * makes — created, a repo added or removed. Every request is recorded as it was sent (`method`,
+ * `path`, `body`), so a sheet's claim is read off what reached the host rather than off the control
+ * that pressed it. `host` filters to one bot's address, as the other fakes do.
+ */
+export function projectHost({
+  host = "",
+  login = "mock-user",
+  repos = [],
+  projects = [],
+  features = [],
+  usage = {},
+  running = {},
+  waiting = {},
+  prs = {},
+}: {
+  /** The bot whose address this answers; every host when it is left empty. */
+  host?: string
+  /** The account the sheet names in its search field. */
+  login?: string
+  /** The account's repositories, in the app's own shape. */
+  repos?: { fullName: string; description?: string | null; private?: boolean }[]
+  /** The projects the host lists at `/plugins/gots/projects`, in the plugin's own shape. */
+  projects?: unknown[]
+  /** What its `info` advertises, for a page that gates a row on a feature (AFK's). */
+  features?: string[]
+  /** What `GET projects/{id}/usage` answers, in the plugin's own shape; empty is a project that
+   * used nothing. */
+  usage?: unknown
+  /** What `runs/live` says runs in flight, by Hermes session id, in the plugin's own shape. */
+  running?: Record<string, unknown>
+  /** What `runs/live` says waits on the user, by Hermes session id, in the plugin's own shape. */
+  waiting?: Record<string, unknown>
+  /** What `GET sessions/{id}/prs` answers, by Hermes session id, in the plugin's own shape; a
+   * session it does not name is a session with no pull requests. */
+  prs?: Record<string, unknown[]>
+} = {}) {
+  const asked: Call[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null
+    const url = new URL(String(request ? request.url : input))
+    const method = ((init?.method ?? request?.method) ?? "GET").toUpperCase()
+    // Every ask is recorded before the host filter below, and with the host it was sent to: a host
+    // that answers one bot refuses nothing to another, so a filter placed above this line would
+    // make a stray read on the wrong bot invisible — and a count a case reads could pass on it.
+    asked.push({
+      host: url.host,
+      method,
+      path: url.pathname,
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+    })
+    if (host && !url.host.startsWith(host)) return json({})
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({ name: "gots", version: "1.0.0", features })
+    if (url.pathname.endsWith("/plugins/gots/github"))
+      return json({ connected: true, login })
+    if (url.pathname.endsWith("/plugins/gots/github/repos"))
+      return json({
+        repos: repos.map((repo) => ({
+          full_name: repo.fullName,
+          description: repo.description ?? null,
+          private: repo.private === true,
+        })),
+      })
+    if (url.pathname.endsWith("/plugins/gots/projects") && method === "GET")
+      return json({ object: "gots.projects", projects })
+    if (url.pathname.endsWith("/plugins/gots/runs/live"))
+      return json({ sessions: running, waiting })
+    if (url.pathname.endsWith("/usage")) return json(usage)
+    // A session's pull requests, as the project tab's own read asks for them: the plugin answers a
+    // closed session here, which is the whole point of the route.
+    const prsOf = /\/plugins\/gots\/sessions\/([^/]+)\/prs$/.exec(url.pathname)
+    if (prsOf) return json({ object: "gots.prs", prs: prs[decodeURIComponent(prsOf[1])] ?? [] })
+
+    // The sheet reads nothing a project write answers with, so any project shape will do.
+    if (url.pathname.includes("/plugins/gots/projects")) return json({ object: "gots.project" })
+    return json({ error: { message: `No route for ${method} ${url.pathname}` } }, 404)
+  }) as typeof fetch
+  return asked
+}
+
+/**
  * Transcript rows for a session, each taking the next id and a time that follows it: a row, a call
  * and its result, and the two together. `reset` starts the ids over for the next case.
  */
@@ -730,6 +813,14 @@ export const text = () => document.body.textContent ?? ""
 /** An element's words as a row reads them: its text, whitespace collapsed to single spaces. */
 export const wordsOf = (element: Element | null) =>
   (element?.textContent ?? "").replace(/\s+/g, " ").trim()
+/**
+ * Whether an element carries a class token exactly. Splitting on whitespace is the token boundary: a
+ * regex for `flex-1` is also satisfied by `lg:flex-1`, and one for `px-4` by `-mx-4`. A DOM without
+ * layout applies no stylesheet, so where a breakpoint's class is the rule, the class is what a case
+ * can read.
+ */
+export const carries = (node: Element | null | undefined, token: string) =>
+  (node?.getAttribute("class") ?? "").split(/\s+/).includes(token)
 export const find = (selector: string) => document.querySelector(selector)
 export const findAll = (selector: string) => [...document.querySelectorAll(selector)]
 export const requests = () =>
@@ -905,26 +996,33 @@ export function atDepth(steps: number) {
   }
 }
 
-/** A reply's thinking rows in the order drawn — the row itself, button or status row alike. */
-export const thinkingLines = () =>
-  findAll("[data-slot=thinking-line]")
-    .map((row) => row.firstElementChild)
-    .filter((row): row is Element => row !== null)
+/**
+ * A reply's work rows in the order drawn — the row that holds its calls and the thinking among them,
+ * and the row a reply that only thought draws instead.
+ */
+export const workRows = () => findAll("[data-slot=tool-group]")
 
-export function onlyThinkingLine() {
-  const found = thinkingLines()
-  assert.equal(found.length, 1, "one thinking line, once per reply")
+/** The one work row a reply that only thought draws. */
+export function onlyWorkRow() {
+  const found = workRows()
+  assert.equal(found.length, 1, "one work row, once per reply")
   return found[0]
 }
 
 export const lineLabel = (line: Element) => line.textContent?.trim() ?? ""
 
-/** Whether a live thinking row says its own word, never one of the status line's (ADR 0070). */
+/** Whether a live row says its own word, never one of the status line's (ADR 0070). */
 export const saysThinking = (text: string) => text === THINKING_WORD
 
 export const expanded = (line: Element) => line.getAttribute("aria-expanded")
 
-export type Call = { method: string; path: string; body: Record<string, unknown> | null }
+export type Call = {
+  method: string
+  path: string
+  body: Record<string, unknown> | null
+  /** The host the ask went to, where a fake records it: two bots on one fake are told apart by this. */
+  host?: string
+}
 
 export const DEFAULT_AFK_PROMPT =
   "# Work in checkpoints\n\nSmall slices of the issue, one at a time."

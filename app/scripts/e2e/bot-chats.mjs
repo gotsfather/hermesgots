@@ -1,4 +1,4 @@
-import { app, assert, flow, pass, rung, startRun } from "./lib.mjs"
+import { app, assert, flow, mockJson, pass, rung, startRun } from "./lib.mjs"
 
 const MAIN = "e2e-main"
 const CHATS = [
@@ -89,6 +89,13 @@ await flow(
       )
     }, [MAIN, ...CHATS.map((one) => one.id)])
 
+    // The bot's name, which is what its Main's bar reads: the record keeps Hermes's "Bot Chat", and
+    // the bar names the bot it belongs to (ADR 0213).
+    const botTitle = await page.evaluate(async (id) => {
+      const { db } = await import("/src/lib/db.ts")
+      return (await db.profiles.get(id))?.name ?? ""
+    }, profileId)
+
     // Home lands on the bot's Main, at the app's only entry, with nothing of the doorway left behind.
     // These are Bot Chat v1's screens: a bot's entry lands on its Main, and its other chats are a
     // screen away at its side-chat address (ADR 0182). The new UX draws one Chat list and no bots.
@@ -99,7 +106,7 @@ await flow(
 
     await page.goto(app)
     await page.waitForURL(`**${main}`, { timeout: 20_000 })
-    await until(async () => (await title()) === "Main", 20_000, "the bot's Main")
+    await until(async () => (await title()) === botTitle, 20_000, "the bot's Main")
     assert.equal(await rung(page), 0, "a bot opens on its Main at the app's only entry")
     assert.equal(
       await page.getByRole("button", { name: /^Back to / }).count(),
@@ -247,6 +254,30 @@ await flow(
     await shot("working")
     pass("a run in flight, reported by the host, is a spinner on the row")
 
+    // The host's answer can miss the working run for a moment. That is not the run's end: the row is
+    // bare, and the dot comes when the host says the run really ended (`runs/live`'s `ended`, ADR
+    // 0218) — a run working through its calls has nothing to read yet.
+    const dotted = () =>
+      page.evaluate(
+        (href) => Boolean(document.querySelector(`main ul a[href="${href}"] [data-unread]`)),
+        `/c/${CHATS[1].id}`,
+      )
+    // The reader has this chat read up to the moment before its run: the dot's own measure.
+    await page.evaluate(async (id) => {
+      const { acknowledgeRead } = await import("/src/lib/read-state.ts")
+      acknowledgeRead(id)
+    }, CHATS[1].id)
+    assert.equal(await dotted(), false, "a read chat wears no dot")
+    await mockJson("/__mock/run-gap", { session: busy, ms: 8_000 })
+    await page.waitForTimeout(1_000)
+    assert.equal(await dotted(), false, "an answer that misses the run is not its end")
+    await shot("gap")
+    pass("a host's gap leaves the row bare")
+    await until(dotted, 60_000, "the dot the run's end earns")
+    assert.ok(await dotted(), "the dot stands once the run has really ended")
+    await shot("ended")
+    pass("a run's own end is the dot")
+
     // A row opens its chat one step above the list, and its bar leads with that list.
     const picked = `/c/${CHATS[0].id}`
     await page.locator(`main ul a[href="${picked}"]`).click()
@@ -279,7 +310,7 @@ await flow(
     assert.equal(here(), list, "a reload keeps the list it was on")
     await page.getByRole("button", { name: "Back to Main" }).first().click()
     await page.waitForURL(`**${main}`, { timeout: 20_000 })
-    await until(async () => (await title()) === "Main", 20_000, "the bot's Main")
+    await until(async () => (await title()) === botTitle, 20_000, "the bot's Main")
     assert.equal(await rung(page), 0, "and the list's control lands Main in the list's own entry")
     pass("a reload keeps the reader where they were, and the list still leads Main")
 

@@ -38,6 +38,19 @@ type PluginAnswer = { info: PluginInfo; live: boolean }
 const answered = createStore<ReadonlyMap<string, PluginAnswer>>(new Map())
 
 /**
+ * The connections whose read has ended, the host having answered or answered nothing at all. A read
+ * that hasn't ended may still land with the feature, so a screen waits on it rather than saying the
+ * host can't — and a host that is away has said nothing, which is not the same as answering "no".
+ */
+const settled = createStore<ReadonlySet<string>>(new Set())
+
+const noteSettled = (key: string) => {
+  const held = settled.get()
+  if (held.has(key)) return
+  settled.set(new Set(held).add(key))
+}
+
+/**
  * The read each connection is on. A refresh bumps this, so a read that began before the refresh and
  * lands after it writes nothing: it answers the question the refresh replaced, and pinning it would
  * short-circuit every later read (ADR 0128).
@@ -63,9 +76,13 @@ async function readAnswer(config: HermesConfig, reread = false) {
       answered.set(new Map(answered.get()).set(key, { info: held, live: false }))
     })
   const info = await getPluginAnswer(config)
+  // A read that began before the refresh answers the question the refresh replaced, so it says
+  // nothing about this connection either way (ADR 0128).
+  if (generation !== generationOf(key)) return
+  // The read has ended, whatever it brought: a screen may stop waiting on it.
+  noteSettled(key)
   // No answer at all (the Host couldn't be read): nothing is remembered, so it is asked again.
   if (!info || !worthKeeping(info)) return
-  if (generation !== generationOf(key)) return
   answered.set(new Map(answered.get()).set(key, { info, live: true }))
   void keepHost(config, "info", info)
 }
@@ -99,16 +116,27 @@ function answer(known: PluginInfo | undefined, feature: string): PluginFeatureAn
  */
 function useConnectionAnswer(server: PluginServer): {
   held: PluginAnswer | undefined
+  ended: boolean
 } {
   const config = serverConfig(server)
   const { baseUrl, apiKey } = config
   const key = baseUrl && apiKey ? connectionKey(config) : ""
   const held = answered.use().get(key)
+  const ended = settled.use().has(key)
   usePoll(() => void readAnswer(config), false, [baseUrl, apiKey], {
     active: Boolean(key),
     onShow: false,
   })
-  return { held }
+  return { held, ended }
+}
+
+/**
+ * Whether this connection's read has ended: the host answered, or answered nothing at all. **false**
+ * is a read still owed, which may yet land with the feature — a screen waits on it rather than
+ * saying the host can't, and a host that is away has said nothing rather than "no".
+ */
+export function usePluginSettled(server: PluginServer): boolean {
+  return useConnectionAnswer(server).ended
 }
 
 /**
@@ -129,6 +157,15 @@ export function usePluginFeatureAnswers<K extends string>(
 /** One of those features, for a control that needs just the one. */
 export function usePluginFeature(server: PluginServer, feature: string): PluginFeatureAnswer {
   return usePluginFeatureAnswers(server, { [feature]: feature })[feature]
+}
+
+/**
+ * Why the Host says it can't show a browser, in its own words (`info`'s `browser_reason`), or null
+ * where it said nothing — a Host that can show one, or one from before it gave a reason. A pane
+ * prints it under its own sentence, so a reader with a host that can't is told what to fix.
+ */
+export function usePluginBrowserReason(server: PluginServer): string | null {
+  return useConnectionAnswer(server).held?.info.browserReason ?? null
 }
 
 /** That feature as a switch: true only for an answer that carries it, false while it's unknown. */

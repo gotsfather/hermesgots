@@ -9,11 +9,10 @@
  * session leaves every Hermes surface as well. A room's are the reader's rather than the Host's (ADR
  * 0121): its row's `changedAt` is the Host's clock and stays it, the marks are stamped in a field of
  * their own, and the pass that carries them is the bots' whose roster seats the room (ADR 0157). The
- * rules that read the marks — the cap and what its switch says — are `chat-list.ts`'s: this module
- * writes a mark, counts the app's book of pins before it writes one, and answers that book to the
- * switch that offers one.
+ * rule that reads the marks — the cap — is `chat-list.ts`'s: this module writes a mark, counts the
+ * app's book of pins before it writes one, and says whether the write made it.
  */
-import { useLiveQuery } from "dexie-react-hooks"
+import { useCallback, useEffect, useRef } from "react"
 
 import { chatRowOf, PIN_LIMIT, pinsOf, type ChatListRow } from "./chat-list"
 import { listingChats, readBotsChats, seatedRoomRows } from "./chat-rows"
@@ -26,9 +25,9 @@ import {
   type Profile,
   type Room,
 } from "./db"
-import { hasPluginFeature, hostAnswered, setSessionArchived } from "./hermes"
-import { noteFailure } from "./report"
-import { readRoomNeeds, useRoomNeeds, type RoomNeedsRow } from "./room"
+import { hasPluginFeature, hostAnswered, setSessionArchived, setSessionPinned } from "./hermes"
+import { noteFailure, quietly } from "./report"
+import { readRoomNeeds, type RoomNeedsRow } from "./room"
 import { seatingBots } from "./rooms"
 import { syncChatsOf } from "./sync"
 
@@ -66,6 +65,13 @@ export async function setPinned(id: string, on: boolean): Promise<boolean> {
     return true
   }
   await updateConversation(id, marks)
+  // A row this device no longer holds: nothing was written, so no pin stands.
+  if (!row) return false
+  if (await writeSessionPin(row, on)) {
+    // Refused: Main stands where it stands, so the pin written above comes back off the row.
+    await updateConversation(id, { pinned: row.pinned, pinnedAt: row.pinnedAt })
+    return false
+  }
   return true
 }
 
@@ -125,6 +131,45 @@ export async function setArchived(id: string, on: boolean): Promise<boolean> {
 }
 
 /**
+ * The Archive press a conversation's surfaces share: one latch while the write is out, one write,
+ * and the step back only once the mark stood — a row that was never put away is no way out of the
+ * conversation (ADR 0154). A chat's `…` and the Edit sheet that keeps a room's or a run's mark both
+ * draw it, so neither can write twice or step back on a refusal.
+ *
+ * `resetWhen` is the sheet's opening, which hands the latch back for the next visit; a menu that
+ * unmounts on its press names none.
+ */
+export function useArchivePress(onArchived?: () => void, resetWhen = false) {
+  const pressed = useRef(false)
+  useEffect(() => {
+    if (resetWhen) pressed.current = false
+  }, [resetWhen])
+  return useCallback(
+    (chat: Pick<Conversation, "id" | "archived">) => {
+      const on = !chat.archived
+      // One press is one write and one step back, even while the menu or sheet stays interactive.
+      if (on) {
+        if (pressed.current) return
+        pressed.current = true
+      }
+      // The mark is written at once and the host's flag asked for behind it (ADR 0159); the step
+      // back waits for the write's answer.
+      void setArchived(chat.id, on)
+        .catch(quietly("Archiving a chat"))
+        .then((stood) => {
+          if (!on) return
+          if (!stood) {
+            pressed.current = false
+            return
+          }
+          onArchived?.()
+        })
+    },
+    [onArchived],
+  )
+}
+
+/**
  * Hermes's archive flag for one chat's session, where the Host can be asked for it, answering whether
  * the Host **refused** it.
  *
@@ -149,6 +194,35 @@ async function writeSessionArchive(row: Conversation, on: boolean): Promise<bool
     // Away, or a Host from before the route: the mark on the row above is what this device reads, and
     // the failure is noted rather than swallowed, so a plugin that stops answering is still seen.
     noteFailure("Archiving the session on its host", error)
+    return false
+  }
+}
+
+/**
+ * Hermes's pin flag for one chat's session, where the Host can be asked for it, answering whether the
+ * Host **refused** it.
+ *
+ * A pin is Hermes's, as an archive is (ADR 0204): the flag is what spares the chat from Hermes's idle
+ * auto-archive sweep and stands it at the top of `hermes sessions list` too. The same two gates as
+ * the archive, held here and not by the switch: a bot this device can call at all (`hasServer`), and
+ * a plugin new enough to write the flag — `session_pin`. A failed ask is swallowed and noted, since
+ * the pin on the record above is already the reader's mark; a 409 is the one answer about the row,
+ * and the caller takes the pin back off. A failed **unpin** leaves Hermes's flag standing, so the next
+ * list answer lays the pin back: the host is the truth, as it is for the archive (ADR 0159).
+ */
+async function writeSessionPin(row: Conversation, on: boolean): Promise<boolean> {
+  const bot = await db.profiles.get(row.profileId)
+  if (!hasServer(bot)) return false
+  const config = serverConfig(bot)
+  try {
+    if (!(await hasPluginFeature(config, "session_pin"))) return false
+    await setSessionPinned(config, row.id, on)
+    return false
+  } catch (error) {
+    if (hostAnswered(error) && error.status === 409) return true
+    // A chat nothing has been said in has no session for the host to pin yet; that is not a failure.
+    if (hostAnswered(error) && error.status === 404) return false
+    noteFailure("Pinning the session on its host", error)
     return false
   }
 }
@@ -222,17 +296,4 @@ async function markRoom(
   const bots = new Map((await db.profiles.toArray()).map((bot) => [bot.id, bot]))
   const seated = seatingBots(room, row, bots).map((bot) => bot.id)
   if (seated.length) void syncChatsOf(seated)
-}
-
-/**
- * The app's book of pins — the chats, a routine's run among them, and the rooms the enabled bots'
- * rosters seat — which is what the cap is counted over: one book across every bot, whichever list a
- * row is drawn in (ADR 0182). `undefined` until every read has answered, and that answer is what a sheet
- * reads a switch by: a book read as empty would offer a sixth pin over one already holding five.
- */
-export function usePinsInApp(): ChatListRow[] | undefined {
-  const rooms = useRoomNeeds()
-  const held = useLiveQuery(readPinBook, [])
-  if (!held || !rooms) return undefined
-  return bookOf(held, rooms)
 }

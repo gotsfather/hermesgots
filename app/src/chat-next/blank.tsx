@@ -42,7 +42,7 @@ function BlankSurface({ bot, slot }: { bot: Profile; slot: HoldSlot }) {
       data-blank
       className="relative flex min-h-0 flex-1 flex-col"
     >
-      <ChatHeader title="" showBot={false} />
+      <ChatHeader title="" />
       <EmptyChatState botId={bot.botId} configured />
       <div data-slot="composer-slot" data-toast-above className={COMPOSER_SLOT}>
         <ChatComposer

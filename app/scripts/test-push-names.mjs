@@ -20,7 +20,7 @@ const NAMED = [
   ["code_run_done", "Run finished", 3, false],
   ["code_setup_failed", "Project setup failed", 3, true],
   ["routine_failed", "Routine failed", 3, true],
-  ["routine_message", "Messages from Bots", 3, true],
+  ["routine_message", "Routine ran", 3, true],
   ["research_input", "Brief or scope to review", 4, true],
   ["research_done", "Mission ready", 3, true],
   ["research_failed", "Mission failed", 3, true],
@@ -118,8 +118,8 @@ test("Android's list carries the feature, since it has no headings", () => {
   )
   assert.equal(
     channelName(byId("routine_message")),
-    "Messages from Bots",
-    "and a bot's message is named for whose it is",
+    "Routine ran",
+    "and a run that delivered is named for what happened",
   )
 })
 

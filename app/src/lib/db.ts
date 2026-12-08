@@ -51,17 +51,17 @@ export interface Settings {
   /** Alt+1 to Alt+9 start a new chat with the bot added in that place. Off by default. */
   navShortcuts?: boolean
   /**
+   * Whether a reply's thinking reads at all: inside the work row's sheet, where it fell. Shown by
+   * default, and it follows the account like the switches above — a reader who does not want the
+   * working-out hides it on every device (ADR 0206). Off, no thought is drawn anywhere in a thread,
+   * and a row that would hold only thinking is not drawn at all.
+   */
+  showThoughts?: boolean
+  /**
    * The sidebar's arrangement — the rows put away and the order they are drawn — which follows the
    * account like the switches above. The empty record is today's sidebar (`sidebar-layout.ts`).
    */
   sidebarLayout?: SidebarLayoutRecord
-  /**
-   * Whether a routine's run is a row of the app's one list (ADR 0182). Shown by default, and it follows the
-   * account like the switches above rather than staying on this device: every device draws the same
-   * list, so hiding the runs hides them everywhere — the three-dot on the Chat list's bar is its only
-   * control.
-   */
-  routineRuns?: boolean
   /**
    * Enter sends the message instead of starting a new line; off by default, and then Ctrl+Enter
    * sends. Local, and never in `APPEARANCE_FIELDS`: it describes this device's keyboard, so a phone
@@ -93,13 +93,9 @@ export interface Settings {
    */
   botChatV1?: boolean
   /**
-   * The master switch over every lab feature: on unless this device turns it off, and off means none
-   * of them runs — the page's own rows say which are on when it comes back.
+   * Meetings: add a recording or transcript and read the host's notes. Labs, local, and off by
+   * default until the reader turns it on in Developer Settings.
    */
-  labs?: boolean
-  /** Canvas: a page a bot builds and the app draws in a frame. Labs, local, on by default. */
-  canvas?: boolean
-  /** Meetings: add a recording or transcript and read the host's notes. Labs, local. */
   meetings?: boolean
   /**
    * Draws each progress reminder a thread would drop as a row of its own, opening the note the host
@@ -200,8 +196,8 @@ export const APPEARANCE_FIELDS = [
   "steerByDefault",
   "breakReminders",
   "navShortcuts",
+  "showThoughts",
   "sidebarLayout",
-  "routineRuns",
 ] as const
 
 /** Those fields as sync reads them, present rather than optional, so a read needs no fallback. */
@@ -217,8 +213,8 @@ export const APPEARANCE_NAMES = {
   steerByDefault: "steerByDefault",
   breakReminders: "breakReminders",
   navShortcuts: "navShortcuts",
+  showThoughts: "showThoughts",
   sidebarLayout: "sidebarLayout",
-  routineRuns: "routineRuns",
 } satisfies { [Field in keyof Appearance]: Field }
 
 /** A Hermes profile Gots can talk to. Its Gots plugin registers it (see `registry.ts`). */
@@ -350,9 +346,10 @@ export interface Conversation {
    */
   afk?: boolean
   /**
-   * A routine's run, as the plugin publishes it: one row per run, whose session is the run's own, so
-   * opening it opens that run's transcript rather than a chat. The marker is the host's, written
-   * once with the record; the user's own chats never carry it.
+   * A routine's run, as a plugin older than ADR 0210 published it: one record per run, whose session
+   * is the run's own. No list draws one any more — a run is the routines section's — so the marker
+   * is read for one thing: an old `/c/routine-…` address lands on the run's screen instead of
+   * opening a chat that never was one.
    */
   routine?: boolean
   /**
@@ -365,8 +362,8 @@ export interface Conversation {
   hidden?: boolean
   /**
    * The first line of what landed here, for a row whose line this device can't read from a message of
-   * its own: a routine's is written onto its record by the delivery, since the run's words are in the
-   * run's session and not in this chat. Synced with the record, like `afk`.
+   * its own: a plugin older than ADR 0210 wrote a routine run's onto its record, since the run's words
+   * are in the run's session and not in that record. Synced with the record, like `afk`.
    */
   line?: string
   /** When the user saved the session as a draft. Synced, so the plugin's cleanup spares it. */
@@ -549,15 +546,38 @@ export interface RoomEvent {
 }
 
 /** How much a project session may do without asking. */
-export type SessionMode = "accept_edits" | "auto" | "plan"
+export const MODES = ["accept_edits", "auto", "plan"] as const
+
+export type SessionMode = (typeof MODES)[number]
 
 /**
- * A session's mode as the app works with it. An unset mode is Accept edits, Hermes's own behaviour;
- * sessions made before 0.42 stored Theseus as a mode of its own, and those read as Auto.
+ * The mode a session runs in when its record names none: Auto, the mode that grants the agent its
+ * autonomy without a prompt. A screen shows Accept edits in Auto's place where the plugin cannot
+ * answer for it, and an unrecognised mode stays Accept edits; neither is this constant.
  */
-export function sessionMode(mode: SessionMode | "theseus" | undefined): SessionMode {
+export const DEFAULT_MODE: SessionMode = "auto"
+
+/**
+ * A session's mode as the app works with it, from whatever its record holds. An absent mode takes
+ * `DEFAULT_MODE`, Auto, which grants autonomy; a value the app does not recognise is Accept edits,
+ * since an unknown mode must never grant it; sessions made before 0.42 stored Theseus as a mode of
+ * its own, and those read as Auto. This is the raw-record reader: a record may hold what another
+ * plugin version wrote, so a mode the app cannot read is treated as no grant rather than trusted.
+ */
+export function sessionMode(mode: unknown): SessionMode {
   if (mode === "theseus") return "auto"
-  return mode === "auto" || mode === "plan" ? mode : "accept_edits"
+  if (mode === "auto" || mode === "plan") return mode
+  return mode == null ? DEFAULT_MODE : "accept_edits"
+}
+
+/**
+ * The mode a screen shows for a session: the record's mode read the way the app reads it, so a name
+ * older builds wrote shows as Auto and one nothing knows shows as Accept edits, and Auto shows as
+ * Accept edits where nothing answers for it. Screens pass what the record holds; this settles it.
+ */
+export function shownMode(mode: unknown, autoAvailable: boolean): SessionMode {
+  const settled = sessionMode(mode)
+  return settled === "auto" && !autoAvailable ? "accept_edits" : settled
 }
 
 export type PrState = "open" | "draft" | "merged" | "closed"
@@ -1094,11 +1114,9 @@ export const DEFAULT_SETTINGS: Settings & Appearance & Required<Pick<Settings, "
   steerByDefault: false,
   breakReminders: true,
   navShortcuts: false,
+  showThoughts: true,
   sidebarLayout: DEFAULT_SIDEBAR_LAYOUT,
-  routineRuns: true,
   sendOnEnter: false,
-  labs: true,
-  canvas: true,
 }
 
 export const DEFAULT_PROFILE = {
@@ -1148,7 +1166,7 @@ export interface SessionState {
    * The thinking the turns this device watched thought, by the id of the row that opened each: the
    * runs as they arrived, each with the span this device measured. A transcript carries no timings,
    * and a host may keep none of the words either, so this is what a thread reopened on this device
-   * draws its thought rows from (ADR 0038). Never synced, and only the newest turns are held: the
+   * draws its thinking from (ADR 0038). Never synced, and only the newest turns are held: the
    * record is written whole on every flush.
    */
   thinking?: Record<string, ReasoningRun[]>
@@ -1738,6 +1756,8 @@ db.version(22).stores({ prompts: "id" })
  * nothing, and leaving it behind would keep a switch this build has lost alive on every save.
  * `rambleBotId` is the bot Settings → Charm picked before the screen and the record took their true
  * names; v56 hands it to `takeBotId`, and the key goes so no later save carries it.
+ * `labs` and `canvas` are the Labs master switch and Canvas's own switch: the mark is a label now
+ * and Canvas runs always (ADR 0199), so a row that still says either says nothing.
  */
 const RETIRED_SETTINGS_KEYS = [
   "foldThinkingByDefault",
@@ -1747,6 +1767,8 @@ const RETIRED_SETTINGS_KEYS = [
   "chatThreads",
   "chatThreadsAt",
   "rambleBotId",
+  "labs",
+  "canvas",
 ] as const
 
 // v23: "Fold thinking by default" is retired — a reply's thinking opens in a sheet now, so nothing
@@ -2182,6 +2204,22 @@ db.version(59).stores({ missionShares: "id, missionId" })
 
 /** v60: the account's links read by when they lapse, so a list reads only the live ones. */
 db.version(60).stores({ missionShares: "id, missionId, expiresAt" })
+
+/**
+ * v61: the Labs master switch and Canvas's own switch are retired (ADR 0199) — the mark is a label
+ * and Canvas runs always, so `labs` and `canvas` decide nothing. A dead key outlives the page it
+ * belonged to, and a record another device pushes can still name it, so both leave the settings row
+ * rather than sitting there waiting to be read again. No store moves.
+ */
+db.version(61).upgrade((tx) =>
+  tx
+    .table("settings")
+    .filter((row: Record<string, unknown>) => "labs" in row || "canvas" in row)
+    .modify((row: Record<string, unknown>) => {
+      delete row.labs
+      delete row.canvas
+    }),
+)
 
 /** A lapsed link's row has nothing left to do, a taken-down one's included. */
 export const pruneMissionShares = (now = Date.now()) =>

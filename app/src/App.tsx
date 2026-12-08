@@ -1,17 +1,20 @@
-import { lazy, Suspense, useEffect } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useTheme } from "next-themes"
 import { useLiveQuery } from "dexie-react-hooks"
-import { Navigate, Route, Routes, useParams } from "react-router"
+import { Navigate, Route, Routes, useParams, useSearchParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
-import { botMainPath } from "@/lib/bot-tabs"
+import { botMainPath, botProfileTabPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
-import { getActiveProfile } from "@/lib/db"
+import { db, getActiveProfile } from "@/lib/db"
+import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
 import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
 import { useShareReceiver } from "@/lib/share"
+import { syncChatsOf, useChatStore } from "@/lib/sync"
 import { toHex } from "@/lib/theme"
+import { BotDoor } from "@/components/chat/bot-door"
 import { NewRoomScreen } from "@/components/room/new-room-screen"
 import { ChatPage } from "@/routes/chat"
 import { SetupGate } from "@/routes/setup"
@@ -29,6 +32,9 @@ const OpenSessionPage = lazy(() =>
   import("@/routes/open-session").then((m) => ({ default: m.OpenSessionPage })),
 )
 const CodePage = lazy(() => import("@/routes/code").then((m) => ({ default: m.CodePage })))
+const BrowserPage = lazy(() =>
+  import("@/routes/browser").then((m) => ({ default: m.BrowserPage })),
+)
 const ProjectsPage = lazy(() =>
   import("@/routes/projects").then((m) => ({ default: m.ProjectsPage })),
 )
@@ -41,7 +47,6 @@ const MeetingPage = lazy(() =>
   import("@/routes/meetings").then((m) => ({ default: m.MeetingPage })),
 )
 const TopicPage = lazy(() => import("@/routes/meetings").then((m) => ({ default: m.TopicPage })))
-const CanvasGate = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasGate })))
 const CanvasPage = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasPage })))
 const CanvasView = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasView })))
 const CanvasEdit = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasEdit })))
@@ -51,17 +56,22 @@ const ResearchPage = lazy(() =>
 const MissionPage = lazy(() =>
   import("@/routes/research").then((m) => ({ default: m.MissionPage })),
 )
-const RoutinesPage = lazy(() =>
-  import("@/routes/routines").then((m) => ({ default: m.RoutinesPage })),
-)
 const RoutinePage = lazy(() => import("@/routes/routine").then((m) => ({ default: m.RoutinePage })))
-/** The address the sidebar's row used to open: the active bot's routines, in its place. */
-const RoutinesHome = lazy(() =>
-  import("@/routes/routines").then((m) => ({ default: m.RoutinesHome })),
+/** One run of a routine, opened from its section or from the notification a delivery pushed. */
+const RoutineRunPage = lazy(() =>
+  import("@/routes/routine-run").then((m) => ({ default: m.RoutineRunPage })),
+)
+/** The app's one screen of routines: every enabled bot's, at `/routines`. */
+const RoutinesScreen = lazy(() =>
+  import("@/routes/routines").then((m) => ({ default: m.RoutinesScreen })),
 )
 const SharePage = lazy(() => import("@/routes/share").then((m) => ({ default: m.SharePage })))
 const SettingsPage = lazy(() =>
   import("@/routes/settings").then((m) => ({ default: m.SettingsPage })),
+)
+/** Settings > Community > Edit name: the screen a phone pushes to change its name on the board. */
+const CommunityNamePage = lazy(() =>
+  import("@/routes/community-name").then((m) => ({ default: m.CommunityNamePage })),
 )
 const ChatNextPage = lazy(() =>
   import("@/chat-next/page").then((m) => ({ default: m.ChatNextPage })),
@@ -115,24 +125,87 @@ function BotHome() {
  * address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the list's
  * lane while the row loads. The bot's Main is the same screen under either layout (ADR 0182).
  *
- * A bot whose Main this device does not hold — a host that publishes none yet — lands on the bot's
- * **Side Chat List** under Bot Chat v1, where a bot's own list is a screen, and on the app's one
- * **Chat** list under the new UX, which has no such screen and would otherwise draw a blank. The
- * answer is still out on the first read, so nothing is drawn until it lands. Nothing is ever made
- * here: the plugin is Main's only writer.
+ * A bot whose Main this device does not hold is asked for once: the app reads that bot's chat list
+ * from its plugin, which is the read that makes the plugin mint a Main (the plugin is Main's only
+ * writer, so nothing is ever made here), and opens the Main it answers. A host that answers with
+ * none leaves this door where it is and draws the bot's chat anyway — its bar, its face, its name,
+ * and the sentence saying why there is no chat over them, with *Try again* to ask the host once more
+ * (ADR 0221). The reader pressed a bot on their way into a conversation, so a conversation's shape is
+ * what they get, and its bar is what opens the bot's profile. A bot the last chat-list pass could not
+ * reach is not asked on the way in — it is away, not Mainless, and standing the door blank for the
+ * merge's own bound would only delay the same screen — but *Try again* asks it all the same.
+ *
+ * A door that finds no chat still opens none (ADR 0211). Nothing is ever made here: a chat of the
+ * app's own would not be the bot's chat, and a press that quietly made one would leave the reader
+ * talking in a thread their bot never sees as its own.
+ *
+ * The answer is still out on the first read, so nothing is drawn until it lands.
  */
 function BotMain() {
   const { profileId } = useParams()
   if (!profileId) return <Navigate to="/" replace />
-  return <BotMainOrList profileId={profileId} />
+  // Keyed by the bot: this doorway asks its host once per visit, and a changed id is a new visit —
+  // without the key, a second bot's door in the same mount would draw without ever asking its host.
+  return <BotMainOrList key={profileId} profileId={profileId} />
 }
 
 function BotMainOrList({ profileId }: { profileId: string }) {
-  const layout = useChatLayout()
   const main = useBotMain(profileId)
-  if (main === undefined || !layout) return null
-  if (!main) return layout === "v1" ? <SideChatsPage /> : <Navigate to={CHATS_PATH} replace />
-  return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
+  // The bot this door is of: `undefined` while its row is being read, `null` where this device holds
+  // none, which a deleted bot's kept address is.
+  const bot = useLiveQuery(async () => (await db.profiles.get(profileId)) ?? null, [profileId])
+  // What this device's last chat-list pass answered for the bot: the whole evidence behind whether it is
+  // worth asking on the way in.
+  const store = useChatStore(profileId)
+  // This ask, and whether it has answered. The ref is what keeps it to one per attempt: the pass
+  // writes the bot's store answer while it runs, so a guard on a piece of state would ask again.
+  const asked = useRef(false)
+  const [settled, setSettled] = useState(false)
+  // How many times the reader asked the host again from the door, and whether the ask that answer
+  // belongs to is still out. The first visit is not an attempt: it is the ask the entry itself makes.
+  const [attempt, setAttempt] = useState(0)
+  const [asking, setAsking] = useState(false)
+
+  useEffect(() => {
+    if (main !== null || asked.current) return
+    asked.current = true
+    // A bot the last pass found away is answered already, and the ask it would have made is the one
+    // that would have settled it. A reader who presses *Try again* asks it all the same: they are
+    // saying the host may be back.
+    if (store === "unreachable" && attempt === 0) {
+      setSettled(true)
+      return
+    }
+    setAsking(true)
+    void (async () => {
+      await syncChatsOf([profileId])
+      // The ask is what makes the plugin mint a Main, so what it left is the whole answer: a Main it
+      // answered lands on the render below, and anything else is the chat the door draws in place.
+      setSettled(true)
+      setAsking(false)
+    })()
+  }, [main, store, profileId, attempt])
+
+  /**
+   * *Try again*: the host is asked once more, and its answer is where this door lands. The door keeps
+   * standing while that ask is out — a retry that unmounted it would hand the reader a blank pane for
+   * as long as the host takes to answer — so the press is only said on its own card.
+   */
+  const retry = () => {
+    if (asking) return
+    asked.current = false
+    setAttempt((count) => count + 1)
+  }
+
+  // The answer is still out: nothing is drawn until it lands.
+  if (main === undefined) return null
+  // A Main is the whole answer, and the chat it names does not wait on this door's reading of the bot.
+  if (main) return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
+  // The door draws the bot itself, so it waits for that row; one this device no longer holds has no
+  // door at all, and the settings menu is the screen that can say so.
+  if (bot === undefined) return null
+  if (bot === null) return <Navigate to="/settings" replace />
+  return settled ? <BotDoor profile={bot} retry={retry} asking={asking} /> : null
 }
 
 /**
@@ -160,6 +233,42 @@ function MovedCharm() {
   return <Navigate to="/charm" replace />
 }
 
+/**
+ * The browser's address. A browser is one bot's, so the bot rides the address (`?bot=`) — the way in
+ * is that bot's Browser tab, which lists the sessions the browser was opened for (ADR 0226). An
+ * address naming no bot lands the active bot's tab, and the chat list where this device holds none.
+ */
+function BrowserRoute() {
+  const [params] = useSearchParams()
+  const botId = params.get("bot") ?? ""
+  if (botId)
+    return (
+      <Suspense fallback={null}>
+        <BrowserPage botId={botId} />
+      </Suspense>
+    )
+  return <MovedBrowser />
+}
+
+/** Where an old `/browser` link lands: the bot whose browser it would have opened. */
+function MovedBrowser() {
+  const profile = useLiveQuery(() => getActiveProfile(), [])
+  // The answer is still out on the first read, so nothing is drawn until it lands.
+  if (profile === undefined) return null
+  return <Navigate to={profile ? botProfileTabPath(profile.id, "browser") : "/chat"} replace />
+}
+
+/**
+ * A bot's routines address. It is a doorway rather than a screen: routines are every bot's on one
+ * screen now, so the address lands that screen in its own place with the bot it named open for the
+ * visit. The bot rides navigation state, never the address, so a kept or reloaded link does not
+ * encode a one-visit fold — and the screen writes nothing, so the reader's own fold stands.
+ */
+export function BotRoutinesRoute() {
+  const { profileId } = useParams()
+  return <Navigate to="/routines" replace state={profileId ? routinesVisit(profileId) : null} />
+}
+
 /** The app's screens behind the setup gate, which is what a test mounts to drive the real routing. */
 export function AppRoutes() {
   useShareReceiver()
@@ -176,7 +285,7 @@ export function AppRoutes() {
         {/* A bot's entry opens on its Main; its list has an address of its own. */}
         <Route path="b/:profileId" element={<BotMain />} />
         <Route path="b/:profileId/sidechats" element={<SideChatsRoute />} />
-        <Route path="b/:profileId/routines" element={<RoutinesPage />} />
+        <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
         {/* The app's one list of every enabled bot's chats and rooms. */}
         <Route path="chat" element={<ChatsPage />} />
         <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
@@ -202,6 +311,7 @@ export function AppRoutes() {
           }
         />
         <Route path="code" element={<CodePage />} />
+        <Route path="browser" element={<BrowserRoute />} />
         <Route path="code/:profileId/:projectId" element={<MovedProject />} />
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/:profileId/:projectId" element={<ProjectPage />} />
@@ -211,33 +321,15 @@ export function AppRoutes() {
         <Route path="day" element={<MovedCharm />} />
         <Route path="meetings/:id" element={<MeetingPage />} />
         <Route path="meetings/:id/topics/:topic" element={<TopicPage />} />
-        <Route path="routines" element={<RoutinesHome />} />
-        <Route
-          path="canvas"
-          element={
-            <CanvasGate>
-              <CanvasPage />
-            </CanvasGate>
-          }
-        />
-        <Route
-          path="canvas/:id"
-          element={
-            <CanvasGate>
-              <CanvasView />
-            </CanvasGate>
-          }
-        />
-        <Route
-          path="canvas/:id/edit"
-          element={
-            <CanvasGate>
-              <CanvasEdit />
-            </CanvasGate>
-          }
-        />
+        {/* The app's one screen of routines, every enabled bot's — where the sidebar's row lands. */}
+        <Route path="routines" element={<RoutinesScreen />} />
+        <Route path="routines/run/:runId" element={<RoutineRunPage />} />
+        <Route path="canvas" element={<CanvasPage />} />
+        <Route path="canvas/:id" element={<CanvasView />} />
+        <Route path="canvas/:id/edit" element={<CanvasEdit />} />
         <Route path="research" element={<ResearchPage />} />
         <Route path="research/:id" element={<MissionPage />} />
+        <Route path="settings/community/name" element={<CommunityNamePage />} />
         <Route path="settings/:section?/:botId?/:tab?/:sub?/:leaf?" element={<SettingsPage />} />
         <Route path="share" element={<SharePage />} />
         <Route path="demos/markdown" element={<MarkdownDemoPage />} />
@@ -268,7 +360,9 @@ export default function App() {
           path="*"
           element={
             <SetupGate>
-              <AppRoutes />
+              <ShowThoughtsProvider>
+                <AppRoutes />
+              </ShowThoughtsProvider>
             </SetupGate>
           }
         />

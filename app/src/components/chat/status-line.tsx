@@ -3,25 +3,11 @@ import type { ReactNode } from "react"
 import { useCodeFace } from "@/components/chat/code-face"
 import { SubagentCount } from "@/components/chat/subagent-count"
 import { WORK_ROW_CLASS, WorkSign } from "@/components/chat/work-row"
-import { THINKING_ACTIVITY, WRITING_ACTIVITY } from "@/lib/format"
-import type { BusyKind } from "@/lib/busy-words"
+import { kindOf, PLAIN_STATE, type BusyKind } from "@/lib/busy-words"
 import type { FootLine } from "@/lib/thinking"
 import { REPLY_EDGE } from "@/lib/layout"
 import { useBusyWord } from "@/lib/use-busy-word"
 import { cn } from "@/lib/utils"
-
-/** The activity lines that are dressed in a rotating word; any other line stands as written. */
-const KIND_OF = new Map<string, BusyKind>([
-  [THINKING_ACTIVITY, "thinking"],
-  [WRITING_ACTIVITY, "writing"],
-])
-
-/**
- * What a reader who can't see the rotation is told instead: the plain state, once per state. The
- * rotating word is flavour for the eye — announcing a fresh one every four seconds would turn a
- * personality into a stammer (ADR 0087).
- */
-const PLAIN_STATE: Record<BusyKind, string> = { thinking: "Thinking", writing: "Writing" }
 
 /**
  * What a reply is doing, in one line under it: the chat's own activity line, and the line a
@@ -47,8 +33,7 @@ export function StatusLine({
   className?: string
   children?: ReactNode
 }) {
-  const kind = text ? KIND_OF.get(text) : undefined
-  const word = useBusyWord(kind, seed) ?? text
+  const kind = kindOf(text)
   const face = useCodeFace()
   return (
     <div
@@ -56,20 +41,55 @@ export function StatusLine({
       aria-live="polite"
       data-slot="status-line"
     >
-      {word && <WorkSign />}
+      {text && <WorkSign />}
+      <DressedWords
+        text={text}
+        kind={kind}
+        seed={seed}
+        slot="status-words"
+        className="min-w-0 truncate"
+      />
+      {children}
+    </div>
+  )
+}
+
+/**
+ * One word, drawn twice (ADR 0087, ADR 0196): the rotating word the eye reads, and the plain state
+ * the screen reader is told instead. The reply's foot and the bar over the thread both render this,
+ * so the rotation, its `aria-hidden` and its `sr-only` plain state have one implementation.
+ */
+export function DressedWords({
+  text,
+  kind,
+  seed,
+  slot,
+  className,
+}: {
+  /** The line's words, where it has any: a line that says only a count draws none. */
+  text?: string
+  /** The work the words name, where they are one of the two the pool dresses. */
+  kind?: BusyKind
+  seed: string
+  /** The `data-slot` the drawn word carries, so a screen and a test can find its own. */
+  slot: string
+  className?: string
+}) {
+  const word = useBusyWord(kind, seed) ?? text
+  return (
+    <>
       {word && (
         <span
-          className="min-w-0 truncate"
+          className={className}
           // A rotating word is the line's flavour; the state is what a reader is told, below.
           aria-hidden={kind ? true : undefined}
-          data-slot="status-words"
+          data-slot={slot}
         >
           {word}
         </span>
       )}
       {kind && <span className="sr-only">{PLAIN_STATE[kind]}</span>}
-      {children}
-    </div>
+    </>
   )
 }
 

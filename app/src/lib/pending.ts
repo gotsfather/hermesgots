@@ -7,10 +7,11 @@
  * is acknowledged (the TUI's `/discard`). So a chat can sit holding a message that will never start,
  * which is what this card says out loud, with the one control that clears it.
  *
- * Import-free but for `equal.ts` and the one-line rule (`words.ts`), so `scripts/test-pending.mjs`
- * runs it as a pure rule.
+ * Import-free but for `equal.ts`, the one-line rule (`words.ts`) and the host-away sentence
+ * (`away.ts`), so `scripts/test-pending.mjs` runs it as a pure rule.
  */
 
+import { HOST_UNREACHABLE } from "./away.ts"
 import { oneLine } from "./words.ts"
 
 /** One input the host holds for a session: the words its sender typed. */
@@ -55,7 +56,7 @@ export const PAUSED_BODY =
   "A turn didn't finish when the server restarted, and nothing behind it runs until it's discarded."
 export const PAUSED_NOTE = "The lost message stays in the transcript."
 export const DISCARD_LABEL = "Discard lost turn"
-export const STALE_NOTE = "The host isn't answering, so it can't be cleared right now."
+export const STALE_NOTE = `${HOST_UNREACHABLE}, so the queue can't be cleared right now.`
 
 /**
  * What the card draws, or undefined while nothing is held: a queue still moving draws nothing,

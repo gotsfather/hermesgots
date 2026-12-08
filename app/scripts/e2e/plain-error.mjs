@@ -29,8 +29,8 @@ async function body({ page, seed, send, shot, until, lastReply, row }) {
   await failed.waitFor({ timeout: 10_000 })
   assert.equal(await failed.locator("[data-slot=message-avatar]").count(), 0, "no picture of the bot")
   assert.equal(await failed.locator("[data-slot=bubble]").count(), 0, "no bubble either")
-  const mark = failed.locator("[role=img][aria-label='Failed']")
-  assert.equal(await mark.count(), 1, "and a mark that says it went wrong")
+  const mark = failed.locator("[data-message-state='failed']")
+  assert.equal(await mark.count(), 1, "and a line that says it went wrong")
   await shot("error")
 
   // A provider that refused the turn — the account's usage is spent — is the same shape, and the

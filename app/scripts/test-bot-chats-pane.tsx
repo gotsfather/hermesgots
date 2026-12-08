@@ -139,6 +139,8 @@ const openRow = () => find(OPEN_ROW)
 const laneClass = () => find('[data-slot="list-lane"]')?.getAttribute("class") ?? ""
 const LANE = '[data-slot="list-lane"]'
 const CHAT_BESIDE = '[data-slot="item-lane"] [data-slot="chat-pane"]'
+/** Main's bar title in the item lane: the bot's name, which is what its own chat reads as. */
+const mainTitle = () => find(`${CHAT_BESIDE} [data-slot="header-title"]`)
 const BACK_TO_BOT = 'button[aria-label="Back to Mainly"]'
 /** Main's control in its bar: the Side Chat List, offered only where that list is not on screen. */
 const SIDE_CHATS_CONTROL = 'a[aria-label="Side chats"]'
@@ -279,8 +281,8 @@ test(
         findAll('[data-slot="header-actions"] a, [data-slot="header-actions"] button').map(
           (node) => node.getAttribute("aria-label")?.split(",")[0],
         ),
-        ["Context"],
-        "and the corner holds the chat's context alone",
+        ["Context", "Chat options"],
+        "and the corner holds the chat's context and the `…` that marks it",
       )
       assert.ok(
         find(`[data-slot="header-leading"] ${BACK_TO_BOT}`),
@@ -489,7 +491,8 @@ test(
     localStorage.clear()
     await seed()
     await mount(screen(`/b/${bot.id}/sidechats`), async () => {
-      await until(async () => titles().includes("Main"), "Main in the item lane")
+      await until(async () => Boolean(mainTitle()), "Main in the item lane")
+      assert.equal(mainTitle()?.textContent?.trim(), "Mainly", "named as the bot it is")
       assert.equal(
         findAll('[data-slot="item-lane"] [data-slot="header-row"] [role="img"]').length,
         0,
@@ -512,7 +515,7 @@ test(
     await seed()
     await mount(screen(`/b/${bot.id}/sidechats`), async () => {
       await until(async () => titles().includes("Mainly"), "the list in the lane")
-      await until(async () => titles().includes("Main"), "Main in the item lane")
+      await until(async () => Boolean(mainTitle()), "Main in the item lane")
       assert.equal(
         path(),
         `/b/${bot.id}/sidechats`,
@@ -522,8 +525,8 @@ test(
       assert.match(laneClass(), /\bw-103\b/, "at the 412px the app's lists keep")
       assert.deepEqual(
         [...titles()].sort(),
-        ["Main", "Mainly"],
-        "one list and one chat: the list in the lane, Main beside it",
+        ["Mainly", "Mainly"],
+        "one list and one chat, each named as the bot",
       )
       assert.equal(
         findAll('[data-slot="list-lane"] [data-slot="chat-pane"]').length,
@@ -533,7 +536,7 @@ test(
       assert.equal(missing(CHAT_BESIDE), false, "Main stands in the item lane")
       assert.equal(
         find(CHAT_BESIDE)?.querySelector('[data-slot="header-title"]')?.textContent?.trim(),
-        "Main",
+        "Mainly",
         "as the bot's own conversation",
       )
       assert.equal(
@@ -567,7 +570,7 @@ test(
     localStorage.clear()
     await seed()
     await mount(screen(`/b/${bot.id}/sidechats`), async () => {
-      await until(async () => titles().includes("Main"), "Main beside the list")
+      await until(async () => Boolean(mainTitle()), "Main beside the list")
       const spy = spyAnimate()
       try {
         await click(find(`[data-slot="list-lane"] ul a[href="/c/c-b"]`))
@@ -592,7 +595,10 @@ test(
 
       await click(find(MAIN_ROW))
       await until(async () => path() === `/c/${MAIN}`, "Main, from its row in the list")
-      await until(async () => titles().includes("Main"), "Main standing beside the list again")
+      await until(
+        async () => mainTitle()?.textContent?.trim() === "Mainly",
+        "Main standing beside the list again",
+      )
       assert.equal(
         find('[data-slot="main-row"] a[aria-current="page"]')?.getAttribute("href"),
         `/c/${MAIN}`,
@@ -620,7 +626,10 @@ test(
       )
     })
     await mount(screen(`/b/${bot.id}/sidechats`), async () => {
-      await until(async () => titles().includes("Main"), "Main in the item lane")
+      await until(
+        async () => mainTitle()?.textContent?.trim() === "Mainly",
+        "Main in the item lane",
+      )
       assert.equal(
         openRow()?.getAttribute("href"),
         `/c/${MAIN}`,

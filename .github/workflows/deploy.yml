@@ -93,10 +93,20 @@ jobs:
         # The alias is what makes this a branch deploy — served at its own URL, out of production's
         # way. `--prod` is what this deliberately does not pass: that is the call Netlify meters at 15
         # credits and refuses once a team is out of them.
+        # --no-build is what ships the artifact the gates built: without it the CLI runs
+        # netlify.toml's build command over app/dist first, and this job's environment has none of
+        # the addresses the build bakes in, so the site served bytes no gate saw.
         run: |
+          # --no-build has no fallback: an artifact that arrived empty would publish an empty site
+          # and the job would report success, so the file the app opens is checked first.
+          test -f app/dist/index.html || {
+            echo "::error::app/dist has no index.html, so the tested build never arrived"
+            exit 1
+          }
           npx --yes netlify-cli@27.12.0 deploy \
             --dir=app/dist \
             --functions=app/netlify/functions \
+            --no-build \
             --alias candidate \
             --message "${{ github.sha }} $(git log -1 --format='%s')"
         env:
@@ -234,10 +244,17 @@ jobs:
         # The one call that publishes here, and the one Netlify meters: a team out of credits is
         # refused on this call alone, as `JSONHTTPError: Forbidden` — the CLI prints the refusal's
         # `message`, while the credit reason itself is in the body's `error`, which it drops.
+        # --no-build for the reason the candidate deploy gives: these are the bytes the gates made.
         run: |
+          # The same check the candidate deploy makes, for the same reason: nothing here builds.
+          test -f app/dist/index.html || {
+            echo "::error::app/dist has no index.html, so the tested build never arrived"
+            exit 1
+          }
           npx --yes netlify-cli@27.12.0 deploy \
             --dir=app/dist \
             --functions=app/netlify/functions \
+            --no-build \
             --prod \
             --message "${{ github.sha }} $(git log -1 --format='%s')"
         env:

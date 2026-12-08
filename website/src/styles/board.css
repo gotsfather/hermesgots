@@ -22,16 +22,13 @@
   font-weight: 600;
 }
 
+/* The hero stacks: the eyebrow, the title, then the description under them as a paragraph. */
 .board-page .hero {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
   margin-top: 1.25rem;
 }
 
 .board-page h1 {
-  margin: 0 0 0.25rem;
+  margin: 0;
   font-size: clamp(1.75rem, 5vw, 2.25rem);
   font-weight: 600;
   line-height: 1.15;
@@ -39,7 +36,10 @@
 }
 
 .board-page .lede {
-  margin: 0;
+  margin: 0.75rem 0 0;
+  /* site.css's `.lede` grows to 1.25rem on a wide screen, which is display type for the landing
+   * hero: a board's description is body copy, so it keeps the size it has on a phone. */
+  font-size: 1.0625rem;
   color: var(--muted-foreground);
 }
 
@@ -110,23 +110,31 @@
   outline-offset: 2px;
 }
 
-/* A board sits on its own panel, with its heading and legend close to the list it names. */
+/* A board sits on its own panel: as much room above its heading as below its list. */
 .board {
-  margin-top: 1.25rem;
-  padding: 1rem 0.25rem 0.25rem;
+  margin-top: 1rem;
+  padding: 1.25rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: calc(var(--radius) * 1.4);
   background: var(--card);
 }
 
+/* The heading and the labels under it are the card's own, so they sit in its middle. */
 .board h2 {
   margin: 0;
-  padding-inline: 0.75rem;
+  text-align: center;
 }
 
-.board .legend {
+.board > .legend {
   margin: 0.5rem 0 1rem;
-  padding-inline: 0.75rem;
+  justify-content: center;
+}
+
+/* A board's list clears its heading by the page's own heading-to-body measure (`site.css`'s `.sub`
+ * uses the same 1.25rem). The two cards with a legend clear the labels above them instead: the
+ * providers board has no labels, so its heading takes no legend's worth of room. */
+.board h2 + .rows {
+  margin-top: 1.25rem;
 }
 
 .legend {
@@ -204,7 +212,6 @@
 }
 
 .board-page h2 {
-  margin: 2rem 0 0;
   font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -267,6 +274,15 @@ ol.rows {
   width: 2.75rem;
   height: 2.75rem;
   object-fit: contain;
+}
+
+/* A name Gots minted has no picture, so its first letter takes the disc a GitHub face would fill. */
+.avatar.letter {
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--muted-foreground) 22%, transparent);
+  font-weight: 600;
+  font-size: 1.125rem;
 }
 
 .who {

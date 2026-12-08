@@ -334,6 +334,11 @@ def wire(case: unittest.TestCase, adapter: Any) -> Any:
         case.addCleanup(setattr, module, "adapter", held)
     app = App()
     context = Context()
+    # Registering also offers to install a Chromium on a host that has none; a test that wires the
+    # routes must not start a download, and a case that needs the offer patches it itself.
+    install = patch.object(plugin.browser_gots, "_start_install", lambda: None)
+    install.start()
+    case.addCleanup(install.stop)
     plugin.register(context)
     context.platforms["api_server"](app, adapter)
     return app
@@ -393,11 +398,12 @@ class _FakeProjectsContext:
         return False
 
 
-def stub_projects_db(projects=None, get_project=None, list_projects=None):
+def stub_projects_db(projects=None, get_project=None, list_projects=None, remove_folder=None):
     """Stands in for hermes_cli.projects_db, which only exists on a Hermes host.
 
-    ``projects`` is what ``list_projects`` returns; ``get_project`` and ``list_projects``
-    override those calls. Returns a ``patch.dict`` for ``sys.modules``.
+    ``projects`` is what ``list_projects`` returns; ``get_project``, ``list_projects`` and
+    ``remove_folder`` override those calls — a caller that removes a folder passes its own recorder.
+    Returns a ``patch.dict`` for ``sys.modules``.
     """
     module = ModuleType("hermes_cli")
     projects_db = ModuleType("hermes_cli.projects_db")
@@ -407,6 +413,7 @@ def stub_projects_db(projects=None, get_project=None, list_projects=None):
     )
     if get_project is not None:
         projects_db.get_project = get_project
+    projects_db.remove_folder = remove_folder or (lambda conn, project_id, path: None)
     module.projects_db = projects_db
     return patch.dict(sys.modules, {"hermes_cli": module, "hermes_cli.projects_db": projects_db})
 
@@ -466,7 +473,9 @@ def temp_hermes_home(case: unittest.TestCase) -> Path:
     The temp directory and the patch are cleaned up with the case. Returns the home as a Path;
     the host hands the plugin a string, which is what the fake answers.
     """
-    tmp = tempfile.TemporaryDirectory()
+    # Best-effort removal: a thread the plugin started — the browser's sweep, a session record —
+    # can still be writing when the case ends, and a test's temp home is not worth failing over.
+    tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     case.addCleanup(tmp.cleanup)
     home = Path(tmp.name)
     constants = ModuleType("hermes_constants")

@@ -3,7 +3,7 @@
  * permanent conversation per bot, published by the plugin as the record carrying `main` — so Home and
  * the sidebar's row land a reader in a conversation rather than on a list to choose from. The list
  * keeps an address of its own (`/b/<bot>/sidechats`), which is what a chat of the bot's leads back to,
- * and a bot this device holds no Main for yet draws that list where its address stands.
+ * and a bot this device holds no Main for draws its chat without one where its address stands.
  *
  * Main is not a chat like the others, so its bar is not either (G3, G13): the context ring stands down
  * in favour of the one control that opens the Side Chat List, badged when a side chat is unread and
@@ -15,8 +15,9 @@
  * before the sidebar's holds that.
  *
  * The sidebar's rows are one table (`lib/sidebar-layout.ts`): the features, then the canvases the
- * reader pinned. The two cases before it hold which of them a lab switch draws and which wear the
- * pill; the last holds all of them at once, in their order — the one thing those never pinned.
+ * reader pinned. The cases before the last hold that Canvas is drawn whatever a record still holds,
+ * and which rows wear the pill; the last holds all of them at once, in their order — the one thing
+ * those never pinned.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -26,7 +27,7 @@ import { AppRoutes } from "@/App"
 import { SideChatsButton } from "@/components/chat/side-chats-button"
 import { ConversationList } from "@/components/conversation-list"
 import { backPathOf } from "@/lib/chat-layout"
-import { db } from "@/lib/db"
+import { db, type Settings } from "@/lib/db"
 import { acknowledgeRead } from "@/lib/read-state"
 import { DeveloperSettings } from "@/routes/settings"
 
@@ -88,7 +89,6 @@ async function seed(
   patch: {
     developer?: boolean
     meetings?: boolean
-    canvas?: boolean
     /** The layout the device draws: Bot Chat v1 unless a case is about the new UX. */
     layout?: "chats" | "v1"
   } = {},
@@ -170,23 +170,18 @@ test(
   }),
 )
 
-test("a bot with no Main yet draws its list where its address stands", async () => {
-  // A device that has never met a plugin publishing one: there is no chat to land on, and the list is
-  // what the reader gets rather than a blank screen.
+test("a bot with no Main yet draws its chat, without one, where its address stands", async () => {
+  // A device that has never met a plugin publishing one: there is no chat to land on, so the door
+  // draws the chat the reader pressed for anyway, saying why there is none (ADR 0221), rather than
+  // leaving their conversation for a settings page.
   await seed([sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/b/${bot.id}`), async () => {
-    await until(async () => rowIds().includes(`/c/${SIDE}`), "the bot's chats")
-    assert.equal(
-      path(),
-      `/b/${bot.id}`,
-      "the address the reader gave it: no Main to replace it with",
+    await until(
+      async () => Boolean(find("[data-slot='bot-door']")),
+      "the bot's chat, drawn where it has no Main",
     )
-    assert.ok(
-      findText('[data-slot="header-title"]', "Sidechats"),
-      "and the list's own bar, not nothing",
-    )
-    assert.ok(findText('[data-slot="header-line"]', "Mainly"), "naming the bot it is a list of")
+    assert.equal(path(), `/b/${bot.id}`, "at its own address")
     assert.equal(
       await db.conversations.filter((chat) => Boolean(chat.main)).count(),
       0,
@@ -367,19 +362,12 @@ test("a device that kept the flat flag lands on the new UX, and the page offers 
   )
 })
 
-test("the sidebar's Canvas row follows its Labs switch", async () => {
-  await seed([], { canvas: false })
-  globalThis.fetch = async () => json({})
-  await mount(
-    <MemoryRouter initialEntries={["/"]}>
-      <ConversationList />
-    </MemoryRouter>,
-    async () => {
-      await until(async () => Boolean(find('a[href="/research"]')), "the nav")
-      assert.equal(Boolean(find('a[href="/canvas"]')), false, "Canvas is off, so no row")
-    },
-  )
+test("the sidebar's Canvas row is drawn whatever a record still holds", async () => {
   await seed()
+  // A record from a build that still had the Canvas switch: the key stays and nothing reads it.
+  const stored = await db.settings.get("settings")
+  await db.settings.put({ ...stored!, canvas: false } as Settings)
+  globalThis.fetch = async () => json({})
   await mount(
     <MemoryRouter initialEntries={["/"]}>
       <ConversationList />
@@ -389,8 +377,34 @@ test("the sidebar's Canvas row follows its Labs switch", async () => {
       assert.equal(
         find('a[href="/canvas"]')?.textContent?.includes("Labs"),
         true,
-        "on by default, and wearing the pill",
+        "drawn, and wearing the pill a lab feature wears",
       )
+    },
+  )
+})
+
+test("the sidebar draws Canvas and Research with the pill whatever a record holds", async () => {
+  // ADR 0199: the master's off is gone and Canvas has no switch of its own, so neither key is read
+  // again. A device that stored both off still draws both lab rows, still wearing the pill.
+  await seed()
+  const stored = await db.settings.get("settings")
+  await db.settings.put({ ...stored!, labs: false, canvas: false } as Settings)
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList />
+    </MemoryRouter>,
+    async () => {
+      const row = (href: string) => find(`nav[aria-label="Main"] a[href="${href}"]`)
+      await until(async () => Boolean(row("/canvas")), "the Canvas row")
+      for (const href of ["/canvas", "/research"]) {
+        assert.ok(row(href), `${href} is drawn, the stored key deciding nothing`)
+        assert.equal(
+          row(href)?.textContent?.includes("Labs"),
+          true,
+          `${href} still wears the pill`,
+        )
+      }
     },
   )
 })
@@ -405,12 +419,13 @@ test("the sidebar marks the lab features with the pill, and its own screens with
     async () => {
       const row = (href: string) => find(`a[href="${href}"]`)
       await until(async () => Boolean(row("/meetings")), "the Meetings row")
-      for (const href of ["/canvas", "/meetings"]) {
+      for (const href of ["/canvas", "/meetings", "/research"]) {
         const mark = row(href)
         assert.ok(mark, `${href} is drawn`)
         assert.equal(mark.textContent?.includes("Labs"), true, `${href} wears the pill`)
       }
-      for (const href of ["/projects", "/code", "/research"]) {
+      for (const href of ["/projects", "/code", "/routines"]) {
+
         const own = row(href)
         assert.ok(own, `${href} is drawn`)
         assert.equal(own.textContent?.includes("Labs"), false, `${href} is no lab feature`)
@@ -436,24 +451,24 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("href")),
-        ["/projects", "/chat", "/code", "/canvas", "/research", "/meetings", "/canvas/p1"],
+        ["/chat", "/projects", "/code", "/routines", "/research", "/meetings", "/canvas", "/canvas/p1"],
         "today's rows, in today's order: the features, then the pin the reader keeps at their foot",
       )
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("data-sidebar-row")),
-        ["projects", "chat", "code", "canvas", "research", "meetings", "canvas:p1"],
+        ["chat", "projects", "code", "routines", "research", "meetings", "canvas", "canvas:p1"],
         "each row named by the id the record files it under, resting as it is in the mode",
       )
       assert.deepEqual(
         mainRows()
           .filter((row) => row.textContent?.includes("Labs"))
           .map((row) => row.getAttribute("href")),
-        ["/canvas", "/meetings"],
-        "the pill on the lab features, and on no other row",
+        ["/research", "/meetings", "/canvas"],
+        "the pill on the lab features, in the order the sidebar draws them, and on no other row",
       )
       assert.deepEqual(
         mainRows().map(rowName),
-        ["Projects", "Chat", "Code", "Canvas", "Research", "Meetings", "A pinned timetable"],
+        ["Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
         "and today's labels, the pin wearing the canvas's own title",
       )
       assert.ok(
@@ -472,7 +487,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("aria-label")),
-        ["Projects", "Chat", "Code", "Canvas", "Research", "Meetings", "A pinned timetable"],
+        ["Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
         "the rail's labels, in the same order",
       )
       assert.ok(
@@ -647,8 +662,8 @@ test("Main's title opens the bot's settings page, and no Edit sheet", async () =
     )
     assert.equal(
       (title()?.textContent ?? "").trim(),
-      "Main",
-      "over the app's own word for it, never the host's title",
+      bot.name,
+      "over the bot's own name, never the host's title",
     )
     assert.ok(missing("[data-chat-settings-open]"), "and no press that opens an Edit sheet")
     await click(title())

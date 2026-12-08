@@ -13,9 +13,9 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { useState } from "react"
 import { MemoryRouter, Route, Routes, useParams } from "react-router"
 
-import { BotSettingsList, BotSettingsPage } from "@/components/bot-settings"
+import { BotSettingsPage } from "@/components/bot-settings"
+import { BotProfile } from "@/components/bot-profile"
 import { Screen } from "@/components/settings-chrome"
-import { RoutinesPage } from "@/routes/routines"
 import { useReadAttempt } from "@/lib/read-attempt"
 import { botSubOf } from "@/lib/bot-subs"
 import { botTabOf } from "@/lib/bot-tabs"
@@ -27,7 +27,6 @@ import {
   click,
   find,
   findAll,
-  findText,
   json,
   labelled,
   laptop,
@@ -103,14 +102,12 @@ function LivePage() {
   const { tab, sub } = useParams()
   const profile = useLiveQuery(() => db.profiles.get("bot-1"), [])
   if (!profile) return null
-  // The bot's page is the entry itself; its edits are addressed under its own segment.
+  // The bot's page is its profile; its edits are addressed under its own segment.
   if (!tab)
     return (
-      <Screen title={profile.name}>
-        <div data-general-page>
-          <BotSettingsList key={profile.id} profile={profile} />
-        </div>
-      </Screen>
+      <div data-general-page>
+        <BotProfile key={profile.id} profile={profile} tab="profile" />
+      </div>
     )
   const shown = botTabOf(tab) ?? "bot"
   return (
@@ -132,8 +129,6 @@ const general = (entry = "/settings/bots/bot-1") => (
     <Path />
     <Routes>
       <Route path="/settings/bots/:botId/:tab?/:sub?" element={<LivePage />} />
-      {/* The page a bot's Routines row opens: a screen of the bot's own, outside Settings. */}
-      <Route path="/b/:profileId/routines" element={<RoutinesPage />} />
     </Routes>
   </MemoryRouter>
 )
@@ -210,20 +205,6 @@ function host({
           },
         ],
       })
-    // The routines page's own reads: the bot's jobs, and the runs they keep.
-    if (url.pathname.endsWith("/api/jobs"))
-      return json({
-        jobs: [
-          {
-            id: "job-morning",
-            name: "Morning watch",
-            schedule_display: "Every day at 7:00",
-            enabled: true,
-          },
-        ],
-      })
-    if (url.pathname.endsWith("/plugins/gots/cron/runs"))
-      return json({ object: "cron_runs", jobs: {} })
     return json({})
   }
   return { calls, fetch: fetch as unknown as typeof globalThis.fetch }
@@ -287,151 +268,104 @@ const modelOption = (name: string) =>
 async function openPick(id: string) {
   await click(row(id))
   await until(
-    async () => Boolean(find("[data-pick-list]")) || Boolean(find("[role=radiogroup]")),
+    async () =>
+      Boolean(find("[data-pick-list]")) ||
+      Boolean(find("[data-bot-image]")) ||
+      Boolean(find("[role=radiogroup]")),
     "the pick's sheet",
   )
 }
 
-test("General is the bot's own switches, then Bot Profile over its card, then its Hermes", async () => {
+test("the profile keeps the bot's switch and its brain, and nothing of its settings pages", async () => {
   await seed("general-old-groups", { hostId: "host-1" })
   await mount(general(), async () => {
-    assert.deepEqual(headings(), [], "no headings: the captions name the cards")
-
     assert.equal(
-      wordsOf(findAll("[data-general-page] > div > p")[0] ?? null),
-      "Bot",
-      "the bot's own rows lead, under the caption Bot",
+      (find("[data-bot-profile] h1") ?? find("[data-general-page] h1"))?.textContent,
+      "A bot",
+      "the profile's one heading is the bot's name",
     )
-    const switches = wordsOf(findAll("[data-bot-card] [data-settings-group]")[0] ?? null)
-    assert.match(switches, /Enabled/, "the bot's own switch sits on top, in a card of its own")
-    assert.match(switches, /Mute notifications/)
+    const switches = wordsOf(findAll("[data-profile-profile] [data-settings-group]")[0] ?? null)
+    assert.match(switches, /Enabled/, "the bot's own switch, for a bot this device links to")
+    // Muting is the bar's menu now, and the plugin, the image and the connection are the bot's own
+    // page under `Advanced` — the profile holds the switch, the brain and the way out.
+    for (const gone of ["Mute notifications", "Bot Profile", "Image", "Plugin", "API base URL"])
+      assert.doesNotMatch(switches, new RegExp(gone), `nothing of ${gone} on the profile`)
     assert.match(
-      switches,
-      /Plugin/,
-      "and the plugin its host runs, at the foot of the card under them",
+      wordsOf(find("[data-profile-profile]")) ,
+      /Model/,
+      "and the brain's model under the files",
     )
-    assert.doesNotMatch(switches, /Name|Image/, "and nothing of the profile block")
-
-    assert.equal(
-      caption("Bot Profile")?.textContent?.trim(),
-      "Bot Profile",
-      "the profile's caption",
-    )
-    assert.deepEqual(
-      rowsIn("Bot Profile"),
-      ["image"],
-      "how it looks — its name is its host's, and no row edits it",
-    )
-    assert.ok(
-      !caption("Hermes"),
-      "a linked bot's server is the host's, and the subagent model is on the Delegation page",
-    )
-    assert.ok(
-      !caption("Gots Specific Settings"),
-      "and no caption over the switches, which are the bot's own",
-    )
-
-    const order = ["Enabled", "Mute notifications", "Plugin", "Bot Profile", "Image"]
-    assert.ok(
-      order.every((one) => at(one) >= 0),
-      "every one of them is drawn",
-    )
-    assert.deepEqual(
-      [...order].sort((a, b) => at(a) - at(b)),
-      order,
-      "drawn in that order, top to bottom",
-    )
+    assert.match(wordsOf(find("[data-profile-profile]")), /Fallback model/)
   })
 })
 
-test("every setting is a title over the line saying what it is for, and the value it holds", async () => {
+test("the models rows hold what the bot thinks with, and nothing else", async () => {
   await seed("general-values", { botId: "pixel" })
   await mount(general(), async () => {
-    assert.ok(
-      missing('[data-setting="name"]'),
-      "no Name row: the name is the host's, so there is no field to write another",
-    )
-
-    assert.equal(rowText("image"), "ImagePixel", "Image is the character the bot wears")
-    assert.equal(accent("image"), "Pixel")
-
-    const mute =
-      findAll("[data-general-page] label").find((one) =>
-        wordsOf(one).includes("Mute notifications"),
-      ) ?? null
+    assert.equal(rowText("brain-model").startsWith("Model"), true, "the model row is named")
+    assert.doesNotMatch(rowText("brain-model"), /thinks with/, "with no line under it")
     assert.equal(
-      wordsOf(mute),
-      "Mute notificationsEvery push from this bot, on every device",
-      "Mute says what it mutes",
+      rowText("brain-fallback").startsWith("Fallback model"),
+      true,
+      "and the fallback's is named too",
     )
-    const enabled = findAll("[data-general-page] label").find((one) =>
-      wordsOf(one).includes("Enabled"),
-    )
-    assert.ok(!enabled, "an unlinked bot has no registry switch to draw")
-
-    await until(() => rowText("plugin") === "Plugin0.81.0", "the plugin's own answer")
-    assert.equal(accent("plugin"), "0.81.0", "Plugin holds the version the bot's host runs")
-    absent('[data-setting="subagent-model"]', "the subagent model is not on the bot's page")
+    assert.doesNotMatch(rowText("brain-fallback"), /when that model fails/, "with no line either")
+    assert.ok(missing('[data-setting="name"]'), "no Name row: the name is the host's")
     assert.ok(
-      rowText("server-key").startsWith("Server keyThe key this app sends to that server"),
-      "Server key says what the key is for",
+      missing('[data-setting="plugin"]'),
+      "and the plugin is the bot's own page, under Advanced",
     )
-    assert.ok(
-      rowText("base-url").startsWith("API base URLWhere this bot's Hermes server is"),
-      "and the address says what it is for too",
-    )
+    assert.ok(missing('[data-setting="image"]'), "the picture is the face above the files")
   })
 })
 
-test("a setting that holds nothing says Not set, muted, and no card holds a text box", async () => {
+
+test("a setting that holds nothing says Not set, muted, and nothing is typed into", async () => {
   await seed("general-empty", { apiKey: "" })
   await mount(general(), async () => {
-    assert.equal(
-      rowText("server-key"),
-      "Server keyThe key this app sends to that serverNot set",
-      "a bot with no key says so",
-    )
-    assert.equal(accent("server-key"), null, "and the words are not in the accent colour")
-    assert.equal(rowText("image"), "ImageNot set", "a bot wearing no character says so too")
+    assert.equal(rowText("brain-fallback"), "Fallback modelNot set", "a fallback nothing set says so")
+    assert.equal(accent("brain-fallback"), null, "and the words are not in the accent colour")
     absent('[data-general-page] input:not([type="checkbox"])', "no card holds a text box")
     absent("[data-general-page] textarea", "and nothing else on the page is typed into")
   })
 })
 
-test("an unlinked bot is asked for its Hermes's address and key, and a linked one is not", async () => {
+
+test("an unlinked bot is asked for its address and key on its own page, and a linked one is not", async () => {
   await seed("general-unlinked", {}, [])
-  await mount(general(), async () => {
+  await mount(general("/settings/bots/bot-1/bot"), async () => {
     assert.ok(row("base-url"), "an unlinked bot's own address")
     assert.ok(row("server-key"), "and its own key")
-    absent("#enabled", "with no registry flag to set")
-    absent(
-      '[data-setting="subagent-model"]',
-      "and a host advertising no subagent model leaves no row",
-    )
+    absent('[data-setting="subagent-model"]', "and no subagent model row on the bot's own page")
   })
 
   await seed("general-linked", { hostId: "host-1" }, [])
-  await mount(general(), async () => {
+  await mount(general("/settings/bots/bot-1/bot"), async () => {
     absent('[data-setting="base-url"]', "the host knows its address")
     absent('[data-setting="server-key"]', "and holds the key")
-    assert.ok(find("#enabled"), "while the bot can still be switched on and off")
     assert.ok(!caption("Hermes"), "a linked bot has no Hermes card at all")
-    assert.ok(caption("Bot Profile"), "and the rest of General is still there")
   })
 })
+
 
 test("the Hermes card is the unlinked bot's own address and key, and a linked bot has none", async () => {
   await seed("general-delegation", { hostId: "host-1" })
-  await mount(general(), async () => {
-    assert.ok(!caption("Hermes"), "a linked bot has no row for one, with or without the feature")
+  await mount(general("/settings/bots/bot-1/bot"), async () => {
+    assert.ok(!row("base-url"), "a linked bot has no address of its own to set")
+    assert.ok(!row("server-key"), "nor a key")
+    assert.ok(row("plugin"), "only the plugin it runs")
   })
 
   await seed("general-address", {}, [])
-  await mount(general(), async () => {
-    assert.ok(caption("Hermes"), "an unlinked bot's own address and key keep the caption")
-    assert.deepEqual(rowsIn("Hermes"), ["base-url", "server-key"])
+  await mount(general("/settings/bots/bot-1/bot"), async () => {
+    assert.deepEqual(
+      findAll("[data-bot-card] [data-setting]").map((one) => one.getAttribute("data-setting")),
+      ["base-url", "server-key", "plugin"],
+      "an unlinked bot's address, its key, then the plugin — in that order",
+    )
   })
 })
+
 
 test("a disabled bot still reads as hidden in Gots", async () => {
   await seed("general-disabled", { hostId: "host-1", disabled: true })
@@ -449,9 +383,9 @@ test("a disabled bot still reads as hidden in Gots", async () => {
 
 test("Cancel writes nothing at all, and returns to the page", async () => {
   await seed("general-name-cancel")
-  await mount(general(), async () => {
+  await mount(general("/settings/bots/bot-1/bot"), async () => {
     await click(row("base-url"))
-    await type(find("#edit-api-base-url"), "http://typed-and-abandoned.test/v1")
+    await type(find("#edit-api-url"), "http://typed-and-abandoned.test/v1")
     await click(button("Cancel"))
     assert.equal(
       (await db.profiles.get("bot-1"))?.baseUrl,
@@ -460,15 +394,16 @@ test("Cancel writes nothing at all, and returns to the page", async () => {
     )
     // Coming back is a step of its own, taken once the screen has settled: a bare read here loses
     // the race when the whole tier runs together.
-    await until(async () => path() === "/settings/bots/bot-1", "the page to come back")
-    assert.equal(path(), "/settings/bots/bot-1", "and the page is back")
+    await until(async () => path() === "/settings/bots/bot-1/bot", "the page to come back")
+    assert.equal(path(), "/settings/bots/bot-1/bot", "and the page is back")
   })
 })
 
-test("the Server key's edit masks the key, and Save waits for a change", async () => {
+
+test("the API key's edit masks the key, and Save waits for a change", async () => {
   await seed("general-key-edit")
   await mount(general("/settings/bots/bot-1/bot/server-key"), async () => {
-    const field = find("#edit-server-key") as HTMLInputElement | null
+    const field = find("#edit-api-key") as HTMLInputElement | null
     assert.ok(field, "the key's own field")
     assert.equal(field?.getAttribute("type"), "password", "the key is masked while it is typed")
     assert.ok(find('[aria-label="Show key"]'), "with the way to show it")
@@ -479,10 +414,10 @@ test("the Server key's edit masks the key, and Save waits for a change", async (
     )
 
     await click(find('[aria-label="Show key"]'))
-    assert.equal(find("#edit-server-key")?.getAttribute("type"), "text", "the toggle shows the key")
+    assert.equal(find("#edit-api-key")?.getAttribute("type"), "text", "the toggle shows the key")
     assert.ok(find('[aria-label="Hide key"]'), "and offers to hide it again")
 
-    await type(find("#edit-server-key"), "new-key")
+    await type(find("#edit-api-key"), "new-key")
     assert.equal(
       (button("Save") as HTMLButtonElement | null)?.disabled,
       false,
@@ -492,25 +427,28 @@ test("the Server key's edit masks the key, and Save waits for a change", async (
     assert.equal((await db.profiles.get("bot-1"))?.apiKey, "new-key", "and the write lands")
     // Save writes, then leaves: the way back is a tick after the write, and asserting the address
     // straight away read the old one under a loaded runner (this test failed that way on main).
-    await until(async () => path() === "/settings/bots/bot-1", "the page to come back")
-    assert.equal(path(), "/settings/bots/bot-1", "back on the page")
+    await until(async () => path() === "/settings/bots/bot-1/bot", "the page to come back")
+    assert.equal(path(), "/settings/bots/bot-1/bot", "back on the page")
   })
 })
 
-test("the Image row opens the bot characters as a sheet, and a pick is written", async () => {
+test("the profile's face opens the bot characters as pictures, and a pick is written", async () => {
   await seed("general-image-pick")
   await mount(general(), async () => {
-    await openPick("image")
-    assert.ok(sheet("Image"), "the sheet's radio list is named for the setting it fills")
-    assert.ok(choices("Image").length > 1, "with one row per character")
-    assert.ok(choice("Image", "Bubble"), "each by the name it is called")
+    await click(find("[data-profile-image]"))
+    const pictures = () => findAll("[data-bot-image]")
+    await until(async () => pictures().length > 1, "the characters, drawn as pictures")
+    assert.ok(
+      pictures().find((one) => wordsOf(one) === "Bubble"),
+      "each by the name it is called",
+    )
 
-    await click(choice("Image", "Bubble"))
+    await click(pictures().find((one) => wordsOf(one) === "Bubble") ?? null)
     assert.equal((await db.profiles.get("bot-1"))?.botId, "bubble", "the pick lands on the bot")
-    await until(async () => !sheet("Image"), "the sheet to close behind the pick")
-    assert.equal(accent("image"), "Bubble", "and the row shows the character it now wears")
+    await until(async () => pictures().length === 0, "the picker to close behind the pick")
   })
 })
+
 
 test("a host that refuses the Delegation page says so, and draws no Subagent row", async () => {
   await seed("general-no-delegation", { hostId: "host-1" }, [...FEATURES, "delegation_page"], {
@@ -697,18 +635,16 @@ test("the bot's own page names the plugin its host runs, and asks nothing else a
     FEATURES,
     { version: "0.81.0" },
   )
-  await mount(general(), async () => {
-    await until(() => rowText("plugin") === "Plugin0.81.0", "the plugin's answer")
+  await mount(general("/settings/bots/bot-1/bot"), async () => {
+    await until(() => rowText("plugin") === "Plugin version0.81.0", "the plugin's answer")
     assert.equal(accent("plugin"), "0.81.0", "the row holds the version the host runs")
 
     await until(
       async () => (await db.profiles.get("bot-1"))?.pluginVersion === "0.81.0",
       "the stored version to follow the host's answer",
     )
-    await until(
-      () => /out of date/.test(wordsOf(page())),
-      "the banner to follow the version it reads",
-    )
+    // The banner is the profile's, so this page only has to hold the version it read.
+    assert.equal(accent("plugin"), "0.81.0", "the version the host runs, on the row")
 
     // The claim is about what the page asks, not how many times a mount runs it: the app mounts its
     // effects twice in development, and the harness does not.
@@ -731,8 +667,8 @@ test("a host that answers without a plugin says No plugin, and nothing is writte
   await seed("plugin-absent", { hostId: "host-1", pluginVersion: "0.1.0" }, FEATURES, {
     version: null,
   })
-  await mount(general(), async () => {
-    await until(() => rowText("plugin") === "PluginNo plugin", "the host's answer")
+  await mount(general("/settings/bots/bot-1/bot"), async () => {
+    await until(() => rowText("plugin") === "Plugin versionNo plugin", "the host's answer")
     assert.equal(accent("plugin"), null, "an absence reads muted rather than as a value")
     // The host said it runs no plugin, so the version this device stored is gone: the banner that
     // read it cannot keep calling a bot out of date on an answer that says otherwise.
@@ -740,14 +676,18 @@ test("a host that answers without a plugin says No plugin, and nothing is writte
       async () => (await db.profiles.get("bot-1"))?.pluginVersion === undefined,
       "the stored version to go with the plugin it named",
     )
-    await until(() => !/out of date/.test(wordsOf(page())), "and its banner to go with it")
+    assert.doesNotMatch(wordsOf(page()), /out of date/, "and no banner on this page to say otherwise")
   })
 })
 
 test("a plugin answer still owed draws no value line at all", async () => {
   await seed("plugin-owed", { hostId: "host-1" }, FEATURES, { away: true })
-  await mount(general(), async () => {
-    assert.equal(rowText("plugin"), "Plugin", "the row names the plugin and holds nothing yet")
+  await mount(general("/settings/bots/bot-1/bot"), async () => {
+    assert.equal(
+      rowText("plugin"),
+      "Plugin version",
+      "the row names the plugin and holds nothing yet",
+    )
     assert.equal(
       row("plugin")?.querySelector(".text-primary") ?? null,
       null,
@@ -765,7 +705,10 @@ test("an address into a page this bot doesn't have draws no edit of it, and writ
       "/settings/bots/bot-1/speech-to-text/vocabulary",
       "the address it was asked for stands",
     )
-    assert.match(wordsOf(page()), /Bot Profile/, "the bot's own page is what is drawn")
+    assert.ok(
+      find("[data-bot-card]"),
+      "the bot's own page is drawn, since the one asked for isn't",
+    )
     absent("[data-vocabulary]", "and the page it names is not drawn")
     absent(
       '[data-general-page] input:not([type="checkbox"])',
@@ -785,42 +728,26 @@ test("an address into a page this bot doesn't have draws no edit of it, and writ
 })
 
 /**
- * A bot's routines were opened from the control in its list's bar, and that bar is Bot Chat v1's: under
- * the new UX the bot's page keeps their door, on the bot's own address rather than a page of Settings
- * (G13). One row in the list both layouts draw, so a reader on a phone and one beside a pane both find
- * it — and it opens the routines page itself, drawing that bot's jobs.
+ * A bot's settings page draws its settings and nothing else. Routines left it for the sidebar, where
+ * one screen stands at Code's foot for every bot (ADR 0198, taking back ADR 0182's row on this page):
+ * no door to them here, under either layout.
  */
-test("a bot's page offers its routines", async () => {
+test("a bot's page offers no routines row", async () => {
   await seed("routines-door", { hostId: "host-1" })
   await mount(general(), async () => {
-    const door = find("[data-bot-routines]")
-    assert.ok(door, "a Routines row on the bot's page")
+    absent("[data-bot-routines]", "no Routines row on the bot's page")
     assert.equal(
-      wordsOf(door),
-      "RoutinesThe jobs this bot runs, and when they last ran",
-      "its name over the line saying what it holds, as every row beside it is",
+      findAll("a").some((one) => wordsOf(one).startsWith("Routines")),
+      false,
+      "and no row wearing the name under another id",
     )
-    assert.equal(
-      door.getAttribute("href"),
-      "/b/bot-1/routines",
-      "and it opens the bot's routines, not a page of its settings",
-    )
-
-    await click(door)
-    await until(async () => path() === "/b/bot-1/routines", "the routines page")
-    assert.equal(find("header h1")?.textContent, "Routines", "the screen the row opened")
-    await until(() => Boolean(findText("h3", "Morning watch")), "the bot's own jobs")
-    assert.ok(findText("h3", "Morning watch"), "holding this bot's routines")
+    assert.equal(path(), "/settings/bots/bot-1", "the page it was asked for, drawn as it was")
   })
 
-  // The row is the settings list's, and both layouts draw that list: at split width it still stands.
+  // The page is the same list beside a pane, so the row is no more there either.
   await laptop(async () => {
     await mount(general(), async () => {
-      assert.equal(
-        find("[data-bot-routines]")?.getAttribute("href"),
-        "/b/bot-1/routines",
-        "the row is drawn beside the pane too",
-      )
+      absent("[data-bot-routines]", "the row is not drawn beside the pane")
     })
   })()
 })

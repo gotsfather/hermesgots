@@ -6,17 +6,12 @@
  * The row carries the bot it belongs to — `row.bot` — rather than being handed one, since a list may
  * draw rows of many bots.
  *
- * The row is drawn as Code's rows and a routine run's are: the disc carries what the row *is* — a
- * chat's bubble, Main's home glyph, a routine's clock — and the bot's face stands on the corner, so a
- * row never loses whose it is. What the row is *doing* takes the disc in the three states Code's rows
+ * The row is drawn as Code's rows are: the disc carries what the row *is* — a chat's bubble, Main's
+ * home glyph — and the bot's face stands on the corner, so a row never loses whose it is. What the row is *doing* takes the disc in the three states Code's rows
  * use: a run in flight — the host's answer, else a reply this device still watches arrive — is a
  * spinner, so a list of quiet rows shows the one that is working; and a row that waits on the reader
  * takes the alert icon in the warning tone, with the reason in place of the line. Yellow is spent on
  * the one thing that wants the reader, never on nothing happening.
- *
- * A routine's delivery is a row of this list too, and its clock takes the disc whether it waits or
- * not, because it is a run rather than a chat with the bot: its line and time are the record's, since
- * the run's words are in the run's own session.
  *
  * A room is one of these rows, drawn by the same rule: it is nobody's bot, so it wears its members'
  * pictures in the disc's place and says the last message received in it, and while its own log ends
@@ -30,9 +25,9 @@
  * it draws rows of many bots.
  */
 import type { ReactNode } from "react"
-import { CircleAlertIcon, MessageCircleIcon, RotateCcwClockIcon } from "lucide-react"
+import { CircleAlertIcon, MessageCircleIcon } from "lucide-react"
 
-import { ItemRow, pinnedLine } from "@/components/item-list"
+import { ItemRow, rowLine } from "@/components/item-list"
 import { RoomFaces } from "@/components/room/room-faces"
 import { Spinner } from "@/components/ui/spinner"
 import { chatAge, type BotListRow } from "@/lib/chat-list"
@@ -81,9 +76,7 @@ export function BotChatRow({
    * room has no disc to take — its members' cluster stands there whatever the room is doing — so its
    * wait is said in the warning line alone.
    */
-  const state = row.room ? undefined : row.routine ? (
-    <RotateCcwClockIcon />
-  ) : row.needs ? (
+  const state = row.room ? undefined : row.needs ? (
     <CircleAlertIcon />
   ) : working ? (
     <Spinner />
@@ -100,12 +93,14 @@ export function BotChatRow({
       botId={row.room ? undefined : row.bot.botId}
       botName={row.room ? undefined : row.botLabel}
       tone={row.room ? undefined : row.needs ? "warning" : "muted"}
-      unread={hasNews(row.at, readPoint)}
+      unread={hasNews(row.newsAt ?? row.at, readPoint)}
       selected={selected}
       title={row.title}
       badge={badge}
       when={chatAge(row.at, now)}
-      line={pinnedLine(row.pinned, row.needs ?? row.line)}
+      line={rowLine(row.needs ?? row.line)}
+      pinned={row.pinned}
+      muted={row.muted}
       warn={Boolean(row.needs)}
       link={link}
     />

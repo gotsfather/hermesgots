@@ -13,7 +13,8 @@ import { MemoryRouter } from "react-router"
 import { forgetRead, markRead } from "@/lib/read-marks"
 import type { Conversation } from "@/lib/db"
 import { db, updateConversation } from "@/lib/db"
-import { SessionItem } from "@/routes/code"
+import type { HermesProject } from "@/lib/hermes"
+import { SessionItem } from "@/components/session-row"
 import { sessionGroup, type LiveTurn, type LocalTurn } from "@/lib/session-work"
 import type { WaitingReason } from "@/lib/waiting"
 import { missing, mount, seedSettings } from "./component-kit.tsx"
@@ -39,6 +40,7 @@ async function drawRow(
     subagents,
     waiting,
     readPoint,
+    project,
     body,
   }: {
     live?: LiveTurn
@@ -47,6 +49,8 @@ async function drawRow(
     /** Why the server says the session waits on the user, if it does. */
     waiting?: WaitingReason
     readPoint?: number
+    /** The project the row names, as its line reads it. */
+    project?: HermesProject
     body: () => Promise<void>
   },
 ) {
@@ -57,7 +61,7 @@ async function drawRow(
   await mount(
     <MemoryRouter>
       <SessionItem
-        row={{ c, state: claim.state, prTick: claim.prTick, key: c.id }}
+        row={{ c, state: claim.state, prTick: claim.prTick, key: c.id, project }}
         showProject={false}
         now={1_000}
         waiting={waiting}
@@ -98,10 +102,12 @@ test("the round icon is yellow for a wait, green for done or healthy, grey at re
     tone: string
   }[] = [
     { id: "human", local: { waiting: true }, tone: "bg-warning/15" },
-    { id: "checks-run", patch: { prs: [pr("open", "pending")] }, tone: "bg-warning/15" },
+    { id: "checks-run", patch: { prs: [pr("open", "pending")] }, tone: "bg-muted" },
     { id: "checks-fail", patch: { prs: [pr("open", "failure")] }, tone: "bg-warning/15" },
     { id: "draft-question", patch: { prs: [pr("draft", "success")] }, local: { waiting: true }, tone: "bg-warning/15" },
     { id: "merge-waits", patch: { prs: [pr("open", "success")] }, tone: "bg-primary/10" },
+    { id: "no-checks", patch: { prs: [pr("open", null)] }, tone: "bg-primary/10" },
+    { id: "draft-fails", patch: { prs: [pr("draft", "failure")] }, tone: "bg-muted" },
     { id: "resolved", patch: { resolvedAt: 300, prs: [pr("open", "pending")] }, tone: "bg-primary/10" },
     { id: "discarded", patch: { discardedAt: 300, prs: [pr("open", "success")] }, tone: "bg-muted" },
     { id: "draft-rest", patch: { prs: [pr("draft", "success")] }, tone: "bg-muted" },
@@ -153,7 +159,9 @@ test("the glyph says why: alert, pull request arrow, spinner, code, check, archi
   }
 })
 
-test("the second line says why the row waits only while the row waits", async () => {
+test("the second line says the wait's reason the row carries", async () => {
+  // Which rows are handed a reason is the composer's rule (`useSessionRows`, held by
+  // `test-code-list.tsx`); the row says what it is given.
   const plan: WaitingReason = { kind: "plan" }
   await drawRow(conversation("wait-plan", { planPending: true }), {
     waiting: plan,
@@ -162,17 +170,6 @@ test("the second line says why the row waits only while the row waits", async ()
         document.body.textContent ?? "",
         /Plan ready for review/,
         "nothing runs, so the plan is what waits",
-      )
-    },
-  })
-  await drawRow(conversation("runs-plan", { planPending: true }), {
-    live: "running",
-    waiting: plan,
-    body: async () => {
-      assert.doesNotMatch(
-        document.body.textContent ?? "",
-        /Plan ready for review/,
-        "the run the host reports has moved past the plan a poll still carries",
       )
     },
   })
@@ -191,6 +188,9 @@ test("a dot needs a read mark to measure against, and a read mark clears it", as
     readPoint: Date.now(),
     body: async () => {
       assert.ok(missing("[data-unread]"), "read: the dot is gone")
+      const time = document.querySelector('[data-slot="row-when"]')
+      assert.ok(time, "and the time stands at the row's end")
+      assert.ok(time.classList.contains("text-muted-foreground"), "in the muted grey a time wears")
     },
   })
   await drawRow(conversation("older", { updatedAt: Date.now() }), {
@@ -198,8 +198,12 @@ test("a dot needs a read mark to measure against, and a read mark clears it", as
     body: async () => {
       const drawn = dot()
       assert.ok(drawn, "activity landed since the mark")
-      const circle = icon().circle
-      assert.equal(drawn.parentElement, circle.parentElement, "the dot sits on the icon's own wrapper")
+      const end = document.querySelector('[data-slot="row-unread"]')
+      assert.ok(end, "the dot stands in the row's end slot")
+      assert.ok(end.contains(drawn), "the dot is that slot's own")
+      const time = document.querySelector('[data-slot="row-when"]')
+      assert.ok(time, "and the time still says how long ago")
+      assert.ok(time.classList.contains("text-info"), "wearing the dot's own blue")
       assert.ok([...(drawn as HTMLElement).classList].includes("bg-info"), "the dot is the blue one")
       assert.match(document.body.textContent ?? "", /New activity/, "the dot is said in words too")
     },
@@ -216,24 +220,48 @@ test("a resolved or discarded session is never dotted, whatever landed since the
     })
 })
 
-test("the subtitle carries no pull request status", async () => {
+test("the line counts the pull requests and files the row's session left", async () => {
+  const line = () => document.querySelector('[data-slot="row-line"]')?.textContent ?? ""
+  const branch = { branch: "feature-branch", repos: [], instructions: "" }
+  // Nothing left behind: the branch, which is what the line has always said.
+  await drawRow(conversation("line-branch", { worktree: branch }), {
+    body: async () => assert.match(line(), /feature-branch/, "the branch is the line"),
+  })
+  // One pull request and its outputs: the number a reader looks up, then what was filed beside it.
   await drawRow(
-    conversation("pr-line", {
+    conversation("line-one", {
+      worktree: branch,
       prs: [pr("open", "success")],
-      worktree: { branch: "feature-branch", repos: [], instructions: "" },
+      library: { count: 3, at: 5 },
     }),
     {
       body: async () => {
-        const text = document.body.textContent ?? ""
-        assert.match(text, /feature-branch/, "the branch is the subtitle")
-        assert.doesNotMatch(text, /· (Open|Draft|Merged|Closed)\b/, "no pull request state word")
+        assert.equal(line(), "PR #7 · 3 outputs", "the number, then the count")
+        assert.doesNotMatch(line(), /feature-branch/, "and the branch steps aside")
+        assert.doesNotMatch(line(), /\b(Open|Draft|Merged|Closed)\b/, "with no state word")
       },
     },
   )
+  // More than one is a count, since no single number would speak for the rest.
+  await drawRow(
+    conversation("line-many", {
+      prs: [pr(), { ...pr(), number: 8 }],
+      library: { count: 5, at: 5 },
+    }),
+    {
+      body: async () => assert.equal(line(), "2 PRs · 5 outputs", "two pull requests, five outputs"),
+    },
+  )
+  // A wait on the reader is what the line says first: it is their move, and a count is not.
+  await drawRow(conversation("line-wait", { planPending: true, prs: [pr()] }), {
+    waiting: { kind: "plan" },
+    body: async () => assert.match(line(), /Plan ready for review/, "the wait outranks the count"),
+  })
 })
 
-test("a pinned row leads its line with the pin's mark, and an unpinned row carries none", async () => {
+test("a pinned row wears the pin at its end, under the time, and the dot outranks it", async () => {
   const pinMark = () => document.querySelector('svg[aria-label="Pinned"]')
+  const marks = () => document.querySelector('[data-slot="row-marks"]')
   await drawRow(
     conversation("pinned", {
       pinned: true,
@@ -243,16 +271,43 @@ test("a pinned row leads its line with the pin's mark, and an unpinned row carri
       body: async () => {
         const mark = pinMark()
         assert.ok(mark, "a pinned session's row says so")
-        assert.equal(mark.nextElementSibling?.tagName, "SPAN", "the mark comes before the text")
-        assert.match(mark.nextElementSibling?.textContent ?? "", /a-branch/, "which is the row's detail")
+        assert.ok(marks()?.contains(mark), "at the row's end")
+        assert.match(
+          document.querySelector('[data-slot="row-line"]')?.textContent ?? "",
+          /a-branch/,
+          "and never on the line, which says the row's detail",
+        )
       },
     },
   )
+  // News outranks the pin: the row says the loudest thing it has there.
+  await drawRow(conversation("pinned-news", { pinned: true, updatedAt: Date.now() }), {
+    readPoint: Date.now() - 60_000,
+    body: async () => {
+      assert.ok(document.querySelector('[data-slot="row-unread"]'), "the dot stands")
+      assert.equal(pinMark(), null, "and the pin waits until it is read")
+    },
+  })
   await drawRow(conversation("unpinned"), {
     body: async () => {
       assert.equal(pinMark(), null, "a session that is not pinned carries nothing")
     },
   })
+})
+
+test("a muted row wears the bell at its end, before the pin", async () => {
+  await drawRow(
+    conversation("muted-pinned", { pinned: true, muted: true, updatedAt: 200 }),
+    {
+      readPoint: Date.now(),
+      body: async () => {
+        const end = document.querySelector('[data-slot="row-marks"]')
+        assert.ok(end, "the row's marks")
+        const drawn = [...end.children].map((one) => one.getAttribute("data-slot"))
+        assert.deepEqual(drawn, ["row-muted", "row-pinned"], "the bell, then the pin")
+      },
+    },
+  )
 })
 
 test("a pin write moves the sync clock and leaves the row's time alone", async () => {
@@ -265,6 +320,47 @@ test("a pin write moves the sync clock and leaves the row's time alone", async (
   assert.equal(pinnedRow?.updatedAt, 200, "the row's own time does not move with it")
   await updateConversation("clocked", { pinned: undefined })
   assert.equal((await db.conversations.get("clocked"))?.pinned, undefined, "and unpinning clears it")
+})
+
+test("a folder labelled apart from its path is not a repo the session lost", async () => {
+  const project: HermesProject = {
+    id: "p_labelled",
+    name: "Maze",
+    description: null,
+    createdAt: 1,
+    status: "ready",
+    archived: false,
+    folders: [
+      {
+        path: "/hermes/projects/p_labelled/maze-worktree",
+        label: "maze",
+        git: true,
+        repo: null,
+        branch: null,
+      },
+    ],
+  }
+  await drawRow(
+    conversation("labelled-folder", {
+      worktree: {
+        branch: "a-branch",
+        repos: [{ name: "maze", branch: "a-branch" }],
+        instructions: "",
+      },
+    }),
+    {
+      project,
+      body: async () => {
+        const said = document.body.textContent ?? ""
+        assert.doesNotMatch(
+          said,
+          /maze removed/,
+          "the folder's label is the repo's name, so nothing was removed from the project",
+        )
+        assert.match(said, /a-branch/, "and the row reads the branch it works on")
+      },
+    },
+  )
 })
 
 test("a mark never moves back, and the oldest drop once the store is full", () => {

@@ -86,10 +86,9 @@
 // enough to scroll a phone's thread, then a patch block reusing that id (it changes the card and
 // table in place, and draws nothing where it sits), then a block naming a component the library
 // doesn't have — which draws as the code the model sent — and a closing line.
-// Say "routine message" for a turn that ends in a routine's delivery: the plugin publishes one chat
-// record per run — titled for the routine, its session the run's own, its line the delivery's first
-// words — so the bot's list grows a row wearing the routine's icon, and that row's screen reads the
-// run's transcript at GET /api/sessions/{id}/messages (G4).
+// Say "routine message" for a turn that ends in a routine's delivery: the host records one run for the
+// routine, whose id is the session the run wrote, so the routines section draws a bar for it and that
+// bar's screen reads the run's transcript at GET /api/sessions/{id}/messages (ADR 0210).
 // Say "draw the map" for a reply whose block is a map: one `Map` of four labelled places on the
 // north waterfront, each with its detail, and a summary — the receipt under it long enough to
 // scroll a phone's thread past the map, so a scroll gesture has somewhere to go.
@@ -186,10 +185,16 @@ import { basename, extname, join } from "node:path"
 
 import { handleMeetings } from "./mock-meetings.mjs"
 import { handleTake } from "./mock-takes.mjs"
+
 import { createCanvasStore, editCanvasSession, handleCanvas, seedCanvas } from "./mock-canvas.mjs"
 import { createRoomStore, handleRooms, roomRecords } from "./mock-rooms.mjs"
 import { handleResearch } from "./mock-research.mjs"
 import { durableUserRow } from "./host-row.mjs"
+
+// A still of a page, for the browser screen's frame: the screen draws what the host hands it, and a
+// capture of it should show a page rather than an empty box.
+const BROWSER_FRAME = readFileSync(new URL("./fixtures/browser-page.png", import.meta.url))
+let browserHolder = "bot"
 
 // Two real turns whose tool rows rendered in the wrong place (from session exports), replayed by
 // saying "tool placement plan" or "tool placement report".
@@ -612,6 +617,15 @@ function jobRecord(job) {
 }
 
 const PLUGIN = process.env.MOCK_NO_PLUGIN !== "1"
+// The bot's browser (browser_gots.py): MOCK_BROWSER=off is a host that can't offer it — no Chromium,
+// or a terminal in a sandbox the browser's port is not reachable from — so `browser` is missing from
+// the features and the screen draws the pane naming the host it asked.
+const BROWSER = process.env.MOCK_BROWSER !== "off"
+// Why a host without the browser said no: the plugin's own words ride in `browser_reason`, and the
+// pane quotes them under its sentence. MOCK_BROWSER_REASON replaces them for a flow that wants one.
+const BROWSER_REASON =
+  process.env.MOCK_BROWSER_REASON ||
+  'the terminal runs in a "docker" sandbox, and the browser\'s port is not reachable from there'
 // Research missions (mock-research.mjs); MOCK_RESEARCH=0 serves a plugin without them, and
 // MOCK_RESEARCH_WRITERS=off a host that doesn't let a mission be rewritten with another model.
 const RESEARCH = process.env.MOCK_RESEARCH !== "0"
@@ -1733,7 +1747,9 @@ const USAGE_REFUSAL = "You have used up this account's usage for now. It comes b
 /** A run as a row of Hermes's cron execution ledger. */
 function ledgerRow(job, run) {
   return {
-    id: `${job.id}-${run.start}`,
+    // A run's id is the session it wrote, which is what opens its transcript; a seeded run that names
+    // none is keyed by its job and its start, since nothing opens it (ADR 0210).
+    id: run.session ?? `${job.id}-${run.start}`,
     job_id: job.id,
     source: "schedule",
     status: !run.end ? "running" : run.ok ? "completed" : "failed",
@@ -1781,10 +1797,10 @@ function record(req, row) {
 }
 
 /**
- * A routine's answer, published the way the plugin's platform adapter publishes it: one chat record
- * per run — named for the job and the session the run wrote, so a repeat delivery of the same run is
- * the same row — carrying the routine's name, that session and the delivery's first line. The run's
- * own transcript is a session of its own, which is what its screen reads (G4).
+ * A routine's answer, as a delivery lands now: a run in the job's ledger, whose id is the session the
+ * run wrote, and the transcript that session holds (ADR 0210). Nothing is published into a chat —
+ * a routine's run is the routines section's — so this writes the run and its words, and the section's
+ * bar opens the run's own screen.
  */
 function recordRoutine(req, body) {
   const session = sessionOf(req, body)
@@ -1832,24 +1848,31 @@ function recordRoutine(req, body) {
     },
   ])
   const now = Date.now()
-  const id = `routine-job_mock-${runSession}`
-  // The same run delivered twice is the same row (the plugin derives the id), so nothing is replaced.
-  if (!chatStore().has(id))
-    chatStore().set(id, {
-      at: now,
-      value: {
-        title: "Morning watch",
-        titleEdited: true,
-        hermesSessionId: runSession,
-        createdAt: now,
-        updatedAt: now,
-        routine: true,
-        line: answer,
-      },
-    })
-  routineDeliveries.push(id)
-  // The list's change is a chat's, so every open device reads the row without a reload.
-  noteEvent("chats")
+  // The routine's own job, made by its first delivery: a run belongs to a job, and this is the one a
+  // flow's "routine message" turn stands for.
+  const jobs = cronJobs()
+  let job = jobs.find((one) => one.name === "Morning watch")
+  if (!job) {
+    job = {
+      id: "m0rningwatch",
+      name: "Morning watch",
+      schedule: null,
+      every: 1440,
+      paused: false,
+      runs: [],
+      prompt: "Watch the tide and say when it turns.",
+      deliver: "gots",
+      skills: [],
+    }
+    jobs.push(job)
+  }
+  // One run per turn, as the ledger names it: its id is the session it wrote, so a repeat delivery of
+  // the same run is the same run.
+  if (!job.runs.some((one) => one.session === runSession))
+    job.runs.push({ start: now - 12_000, end: now, ok: true, session: runSession })
+  routineDeliveries.push(runSession)
+  // A job's runs are routine news, so an open routines screen asks its hosts again.
+  noteEvent("cron")
 }
 
 /** The chats a bot's plugin holds here: the default profile's list is the server's own. */
@@ -1922,7 +1945,7 @@ const REASONING = [
   },
 ]
 // What a turn asked to think at length says: one long working-out in markdown, paragraph after
-// paragraph, far taller than the height an opened row is drawn to. One stretch with no call on it, so
+// paragraph, far taller than the cap a thought reads to (ADR 0217). One stretch with no call on it, so
 // it lands as a single run that nothing breaks.
 const REASONING_AT_LENGTH = {
   pieces: [
@@ -1938,6 +1961,35 @@ const REASONING_AT_LENGTH = {
     "None of this is mine to decide alone, so the answer names the folders and says what each one costs to lose. The deleting is theirs.",
   ],
 }
+// What a turn asked to think between calls says: the short stretch of "think out loud" before it, the
+// long working-out of "think at length" in the middle, and a short stretch after — a call on each side
+// of the long one, so the row's list reads call, thought, call and the thought between them is the one
+// a cap closes (ADR 0217). Each piece lands as an event of its own, as a run's reasoning does.
+const REASONING_BETWEEN_CALLS = [
+  {
+    pieces: [
+      "A call before the working-out, so the reader has something above the long stretch.",
+      "Then the whole of it, which is what the cap is for.",
+    ],
+    call: { tool: "terminal", emoji: "🖥️", label: "du -sh /var/log", result: "5.1G\t/var/log" },
+  },
+  {
+    pieces: REASONING_AT_LENGTH.pieces,
+    // The call after it, on the same row: the stretch it broke reads between the two.
+    call: {
+      tool: "terminal",
+      emoji: "🖥️",
+      label: "journalctl --disk-usage",
+      result: "Archived and active journals take up 2.0G",
+    },
+  },
+  {
+    pieces: [
+      "The call after the long stretch lands on the same row, and the answer follows it.",
+      "Nothing else under /var/log is worth a decision out of this pass.",
+    ],
+  },
+]
 // On top of the turn's own pause, so a client's working line is up before any reasoning lands.
 const REASONING_LEAD_MS = 2500
 // Between pieces, slow enough that each is seen to arrive as an event of its own, and long enough
@@ -2072,7 +2124,7 @@ async function lookAtTheDisk(req, out, call) {
         type: "function",
         function: {
           name: call.tool,
-          arguments: JSON.stringify({ command: call.label }),
+          arguments: JSON.stringify(call.args ?? { command: call.label }),
         },
       },
     ],
@@ -2109,6 +2161,7 @@ function failedTurn(req, said) {
  * reply, `status` a status line, `tool` a tool's progress, and `approve` asks and resolves to a choice.
  */
 async function playTurn(req, body, last, out) {
+  const fillsLogin = /\bfill my login\b/i.test(last)
   let pieces = 0
   let spoken = ""
   const say = async (text, pace = 25) => {
@@ -2171,17 +2224,19 @@ async function playTurn(req, body, last, out) {
   // Hermes streams reasoning in: a completion's `reasoning_content` delta and a run's
   // `reasoning.available` event. Three stretches of it, with a call run after each of the first two —
   // back to back, nothing said between them — so the thread draws all three stretches as one row
-  // above the one tool group those calls made. Asked to think at length it
-  // says far more of it in one stretch instead, which no row is drawn short enough to cap.
+  // above the one tool group those calls made. Asked to think at length it says far more of it in one
+  // stretch instead, and "think long between calls" puts that stretch between two calls, so the row's
+  // list reads call, thought, call and the thought is the one the cap closes (ADR 0217).
   const atLength = /\bthink at length\b/i.test(last)
-  if (atLength || /\bthink out loud\b/i.test(last)) {
+  const betweenCalls = /\bthink long between calls\b/i.test(last)
+  if (atLength || betweenCalls || /\bthink out loud\b/i.test(last)) {
     // After the turn's own pause, so the client's working line is up before any reasoning lands.
     await sleep(REASONING_LEAD_MS)
-    // One loop for both scenarios: they differ in what the stretches hold, not in how they go out.
+    // One loop for all three scenarios: they differ in what the stretches hold, not in how they go out.
     // The index runs across every piece of the turn, so the pace holds between them and a stretch's
     // own call fires the moment its last piece has landed.
     let index = 0
-    for (const stretch of atLength ? [REASONING_AT_LENGTH] : REASONING) {
+    for (const stretch of betweenCalls ? REASONING_BETWEEN_CALLS : atLength ? [REASONING_AT_LENGTH] : REASONING) {
       for (const piece of stretch.pieces) {
         if (out.closed()) break
         if (index) await sleep(REASONING_PACE_MS)
@@ -2598,6 +2653,8 @@ async function playTurn(req, body, last, out) {
   }
   await writeTodos(0)
 
+  // A turn that fills a login makes only its browser_vault call (below), none of the disk work.
+  if (!fillsLogin) {
   const toolCallId = `call_${randomUUID().slice(0, 8)}`
   out.tool({
     tool: "terminal",
@@ -2896,6 +2953,7 @@ async function playTurn(req, body, last, out) {
       "- `postgres/*.log` — 1.4 GB, the oldest from March\n" +
       "- `app/debug.log.*` — 0.7 GB, left over from the verbose-logging experiment\n\n",
   )
+  }
 
   const attached = [...last.matchAll(/^<attachment name="([^"]*)"/gm)].map((m) => m[1])
   if (attached.length) {
@@ -3184,6 +3242,20 @@ async function playTurn(req, body, last, out) {
     // stood while more words were still coming rather than after them.
     await diagramGate()
     await say(DIAGRAM_OUTRO, 40)
+  } else if (fillsLogin) {
+    await lookAtTheDisk(req, out, {
+      tool: "browser_vault",
+      emoji: "🔐",
+      label: "unlock",
+      args: { action: "unlock" },
+      result: JSON.stringify({
+        success: false,
+        error_type: "unlock_unavailable",
+        error:
+          "Bitwarden is locked and this session cannot prompt for the master password (headless/cron/API).",
+      }),
+    })
+    await say("Bitwarden is locked. Unlock it from the card above, then tell me and I'll sign you in.")
   } else if (/image|chart/i.test(last)) {
     await say(
       "Here's the chart:\n\n" +
@@ -3347,6 +3419,10 @@ function listOf(said) {
 }
 
 const runs = new Map()
+// Sessions `runs/live` answers without for a moment (`POST /__mock/run-gap`): a host whose map misses
+// a session while its run still works — the gap the app used to read as a run ending, and must not.
+const runGaps = new Map()
+
 // Sessions a finished subagent still owes a wake turn to — `waking` on runs/live, what the plugin
 // reports between a turn ending and its wake turn starting, so no screen reads the session at rest
 // in that window. The delay widens the window on demand (POST /__mock/wake): the real plugin's
@@ -3354,6 +3430,43 @@ const runs = new Map()
 const wakePending = new Map()
 let wakeDelayMs = Number(process.env.MOCK_WAKE_DELAY_MS ?? 0)
 const PLUGIN_VERSION = process.env.MOCK_PLUGIN_VERSION || "0.29.1"
+
+// The bot's own files, as the plugin's `profile-files` route serves them: the three ids, their words
+// and when they last changed. A write replaces one whole and answers with all three, as the host does.
+const FRESH_PROFILE_FILES = () => [
+  {
+    id: "soul",
+    path: "SOUL.md",
+    text: [
+      "# Soul",
+      "",
+      "You are **Verity**, this bot's own self. Be direct, and kind.",
+      "",
+      "## How you answer",
+      "",
+      "- Lead with the answer, then the reason.",
+      "- Ask before you spend someone's money.",
+      "- Prefer `short` over long, always.",
+      "",
+      "> A soul is a promise the bot keeps to itself.",
+      "",
+      "### What you never do",
+      "",
+      "1. Guess at a file you have not read.",
+      "2. Send a message the reader did not ask for.",
+      "",
+      "```ts",
+      "const tone = 'warm'",
+      "```",
+      "",
+      "Read [the glossary](./GLOSSARY.md) when a word is in doubt.",
+    ].join("\n"),
+    modified: Date.UTC(2026, 10, 16),
+  },
+  { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: Date.UTC(2026, 10, 18) },
+  { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
+]
+const PROFILE_FILES = FRESH_PROFILE_FILES()
 // The Hermes version the host reports on /health, which is how a screen knows the host is new
 // enough for it (the new chat screen needs 0.22.5). A host older than that answers with its own;
 // the mock models one host and says so.
@@ -3687,6 +3800,9 @@ const LEGACY_REMINDER_LEVELS = { frequent: "chatty" }
 const reminderLevels = new Map()
 // A bot's model-call timeout, as `model_timeout.py` holds it: whole seconds from 30 to 1800.
 const modelTimeouts = new Map()
+// The profiles whose mock Bitwarden holds a session (vault.py), and the one password it takes.
+const vaultUnlocked = new Set()
+const MASTER_PASSWORD = "correct horse"
 // What the host runs when a turn asks for no model: the one picked for this profile, else the model
 // its endpoint is configured with. The plugin's hook records a call either way, so a chat whose turns
 // were never picked for still has rows to read.
@@ -4460,10 +4576,17 @@ http
       return json(res, 200, {
         name: "gots",
         version: PLUGIN_VERSION,
+        ...(BROWSER ? {} : { browser_reason: BROWSER_REASON }),
         features: [
           "cron_runs",
+          ...(BROWSER ? ["browser", "browser_sessions"] : []),
           "routine_edit",
+          // The bot's own files, read and written from its profile (`profile-files`).
+          "profile_files",
           "chats",
+          // A chat's pin on Hermes's own session flag, written by `POST chats/{id}/pinned` (ADR
+          // 0204): the app asks for it only where this row is advertised.
+          "session_pin",
           "draft_text",
           "context",
           "todos",
@@ -4509,6 +4632,8 @@ http
           "pending",
           "progress_reminders",
           "model_timeout",
+          // A password manager unlocked from the app, as the Desktop's Settings unlock one (vault.py).
+          "vault_unlock",
           // The Dashboard's General tab, as a plugin that carries it advertises it (general.py).
           "general_page",
           // The bot's API-key providers, each key as the mask the host makes of it
@@ -5179,6 +5304,60 @@ http
       const since = url.searchParams.get("since")
       return streamEvents(req, res, pluginProfile ?? "", since === null ? undefined : Number(since))
     }
+    // The bot's browser (plugin/browser.py's routes): one page, one holder, and a frame to draw.
+    // The frame is a still of a page, so a capture of the screen has a page in it; an input is
+    // answered with who holds the browser and records nothing, since there is no real page.
+    if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/browser")) {
+      const route = url.pathname.slice("/api/plugins/gots/browser".length) || "/"
+      const state = (holder) => ({
+        object: "gots.browser",
+        alive: true,
+        url: "https://example.com/",
+        title: "Example Domain",
+        viewport: { w: 390, h: 844 },
+        control: holder,
+        frame_url: `${url.origin}/api/plugins/gots/browser/frame?token=mock`,
+      })
+      if (route === "/frame" && req.method === "GET") {
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" })
+        return res.end(BROWSER_FRAME)
+      }
+      if (route === "/control" && req.method === "POST") {
+        const body = await readBody(req)
+        browserHolder = body?.control === "human" ? "human" : "bot"
+        return json(res, 200, { object: "gots.browser.control", control: browserHolder })
+      }
+      if (route === "/input" && req.method === "POST") {
+        const body = await readBody(req)
+        return json(res, 200, {
+          object: "gots.browser.input",
+          type: body?.action?.type ?? null,
+          control: browserHolder,
+        })
+      }
+      if (route === "/open" && req.method === "POST") return json(res, 200, state(browserHolder))
+      // The sessions the bot's host remembers (`browser/sessions`): two, so a tab of rows and a row
+      // that opens the page can both be seen.
+      if (route === "/sessions" && req.method === "GET")
+        return json(res, 200, {
+          object: "gots.browser.sessions",
+          sessions: [
+            {
+              id: "task-2",
+              at: new Date(Date.now() - 6 * 60_000).toISOString(),
+              url: "https://example.com/",
+              title: "Example Domain",
+            },
+            {
+              id: "task-1",
+              at: new Date(Date.now() - 17 * 3_600_000).toISOString(),
+              url: "https://example.org/docs",
+              title: "Docs",
+            },
+          ],
+        })
+      if (route === "/" && req.method === "GET") return json(res, 200, state(browserHolder))
+    }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/cron/runs") {
       const perJob = Math.max(1, Math.min(Number(url.searchParams.get("per_job") ?? 24) || 24, 200))
       const jobs = Object.fromEntries(
@@ -5252,6 +5431,32 @@ http
         min: 30,
         max: 1800,
       })
+    }
+    if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/vault")) {
+      const key = pluginProfile ?? ""
+      const route = url.pathname.slice("/api/plugins/gots/vault".length)
+      const refuse = (message, code, status = 400) => json(res, status, { error: { message, code } })
+      const manager = (name, display_name, on) => ({ name, display_name, enabled: on, installed: on })
+      const rows = () => [
+        { ...manager("onepassword", "1Password", false), unlocked: false },
+        { ...manager("bitwarden", "Bitwarden", true), unlocked: vaultUnlocked.has(key) },
+      ]
+      if (req.method === "POST" && route === "/unlock") {
+        const { name, password } = await readBody(req)
+        if (name !== "bitwarden")
+          return refuse(`${name || "That"} is not a password manager turned on for this bot.`, "vault_not_enabled")
+        if (!password) return refuse("Type the master password to unlock it.", "vault_password_required")
+        if (password !== MASTER_PASSWORD)
+          return refuse("Bitwarden unlock failed: Invalid master password.", "vault_unlock_failed")
+        vaultUnlocked.add(key)
+        return json(res, 200, { object: "gots.vault_unlock", name, display_name: "Bitwarden", unlocked: true })
+      }
+      if (req.method === "POST" && route === "/lock") {
+        vaultUnlocked.delete(key)
+        return json(res, 200, { object: "gots.vault_lock", locked: true, sources: rows() })
+      }
+      if (req.method === "GET" && route === "") return json(res, 200, { object: "gots.vault", sources: rows() })
+      return refuse(`No route ${url.pathname}`, "not_found", 404)
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/general") {
       // The bot's own General page: the keys this mock's Hermes holds, the defaults behind them, and
@@ -5524,6 +5729,27 @@ http
         delegationsOf.delete(key)
         return json(res, 200, { object: "gots.delegation", delegation: null })
       }
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/profile-files") {
+      if (req.method === "POST") {
+        const body = await readBody(req)
+        const one = PROFILE_FILES.find((file) => file.id === body?.id)
+        if (!one || typeof body?.text !== "string")
+          return json(res, 400, { error: { message: "That is not one of the bot's files." } })
+        one.text = body.text
+        one.modified = Date.now()
+      }
+      return json(res, 200, { object: "gots.profile-files", files: PROFILE_FILES })
+    }
+    // The removal the profile's `…` offers: one file emptied, all three answered, as the plugin does.
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/profile-files/remove") {
+      const body = await readBody(req)
+      const one = PROFILE_FILES.find((file) => file.id === body?.id)
+      if (!one)
+        return json(res, 400, { error: { message: "That is not one of the bot's files." } })
+      one.text = ""
+      one.modified = null
+      return json(res, 200, { object: "gots.profile-files", files: PROFILE_FILES })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/openui") {
       if (req.method === "GET")
@@ -5941,6 +6167,13 @@ http
         object: "gots.chats",
         chats: { ...Object.fromEntries(chatList), ...(ROOMS ? roomRecords(ROOM_STORE) : {}) },
       })
+    }
+    const chatPinned = /^\/api\/plugins\/gots\/chats\/([^/]+)\/pinned$/.exec(url.pathname)
+    if (PLUGIN && !profile && req.method === "POST" && chatPinned) {
+      // A chat's pin on Hermes's own session flag (ADR 0204): the app keeps its own record, so this
+      // answers that the host's store took it and writes nothing else.
+      const { pinned } = await readBody(req)
+      return json(res, 200, { object: "gots.chat.pinned", pinned: pinned === true, host: true })
     }
     const sessionLabel = /^\/api\/plugins\/gots\/sessions\/([^/]+)\/label$/.exec(url.pathname)
     if (PLUGIN && !profile && req.method === "POST" && sessionLabel) {
@@ -6537,22 +6770,38 @@ http
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/runs/live") {
       const sessions = {}
       const run_ids = {}
+      // A session in a gap is answered as if nothing of it were known, which is what a host's
+      // answer missing a working run looks like to the app.
+      const gapped = (sessionId) => (runGaps.get(sessionId) ?? 0) > Date.now()
       for (const [runId, run] of runs.entries()) {
         if (!run.sessionId || !["running", "waiting_for_approval"].includes(run.status)) continue
         // Keyed by the run's own session unless the fix is on: the chat's lookups go by the id it
         // started with (stream.py `chat_session` walks compression for its session events), never
         // the live tip's.
         const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
+        if (gapped(sessionId)) continue
         if (sessions[sessionId] !== "waiting_for_approval") {
           sessions[sessionId] = run.status
           run_ids[sessionId] = runId
         }
+      }
+      // When each chat's run really ended: the newest ended run of a session nothing of still works
+      // (no run in flight, no wake turn owed) — the plugin's own judgement in `alerts.py`, which the
+      // app's unread dot reads. A session in a gap is left out too, as the run maps are.
+      const ended = {}
+      for (const run of runs.values()) {
+        if (!run.sessionId || !run.endedAt) continue
+        const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
+        if (gapped(sessionId) || sessions[sessionId]) continue
+        if ((wakePending.get(sessionId) ?? 0) > 0) continue
+        if (!(ended[sessionId] >= run.endedAt)) ended[sessionId] = run.endedAt
       }
       // Why each session waits: its run's questions or approval, else a plan to review.
       const waiting = {}
       for (const run of runs.values()) {
         if (!run.sessionId || run.status !== "waiting_for_approval") continue
         const sessionId = ROOT_RUN_IDS ? chatSessionOf(run.sessionId) : run.sessionId
+        if (gapped(sessionId)) continue
         if (run.clarify)
           waiting[sessionId] = { kind: "question", count: run.clarify.questions?.length || 1 }
         else
@@ -6580,7 +6829,16 @@ http
       for (const [id, count] of wakePending) {
         if (count > 0) waking[ROOT_RUN_IDS ? chatSessionOf(id) : id] = count
       }
-      return json(res, 200, { object: "gots.runs", sessions, run_ids, waiting, waking })
+      return json(res, 200, { object: "gots.runs", sessions, run_ids, waiting, waking, ended })
+    }
+    // Dev only: POST { session, ms } makes runs/live answer without a session for that long — a host
+    // whose answer misses a working run, which is the gap the app must never read as an end.
+    if (url.pathname === "/__mock/run-gap" && req.method === "POST") {
+      const { session: sessionId, ms = 0 } = await readBody(req)
+      if (!sessionId) return json(res, 400, { error: { message: "session is required" } })
+      const until = Date.now() + (Number(ms) || 0)
+      runGaps.set(sessionId, until)
+      return json(res, 200, { ok: true, session: sessionId, until })
     }
     // Dev only: POST { session_id } mints the reply link a finished run's tray entry would carry, so
     // the reply route can be tried by hand with curl.
@@ -6722,6 +6980,12 @@ http
       // A client on Hermes's own route waits on one prompt, which this ends the same way.
       for (const resolve of [...pendingPrompts.values()]) resolve({ timeout: true })
       return json(res, 200, { ok: true })
+    }
+    // Dev only: POST puts the bot's three files back, so a flow that edits or deletes one starts
+    // from the same three the next flow reads.
+    if (url.pathname === "/__mock/profile-files" && req.method === "POST") {
+      PROFILE_FILES.splice(0, PROFILE_FILES.length, ...FRESH_PROFILE_FILES())
+      return json(res, 200, { object: "gots.profile-files", files: PROFILE_FILES })
     }
     // Dev only: POST { fail } makes the plugin's read of a session's pull requests fail, like a
     // host that can't reach GitHub (also from the start, with MOCK_PRS_FAIL=1).
@@ -7044,7 +7308,7 @@ http
           record = workspaceRecord(project, {
             sessionId: id,
             slug,
-            mode: mode ?? "accept_edits",
+            mode: mode ?? "auto",
             repos: chosen.map((f) => f.path),
           })
           projectSessions.set(id, record)

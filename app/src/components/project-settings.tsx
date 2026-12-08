@@ -1,19 +1,14 @@
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { SearchField } from "@/components/search-field"
 import { useEffect, useState, type ReactNode } from "react"
-import {
-  CodeXmlIcon,
-  GitForkIcon,
-  LockIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  XIcon,
-} from "lucide-react"
+import { CodeXmlIcon, GitForkIcon, LockIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react"
 
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { ScrollFrame } from "@/components/scroll-frame"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import type { Profile } from "@/lib/db"
+import { joinWords } from "@/lib/format"
 import {
   addProjectRepo,
   getGitHubStatus,
@@ -25,16 +20,15 @@ import {
   type HermesProject,
   type HermesProjectFolder,
 } from "@/lib/hermes"
+import { quietly } from "@/lib/report"
+import { deleteProjectDrafts } from "@/lib/session-drafts"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 
 const REPO_RE = /^[\w-]+\/[\w.-]+$/
-const SUGGESTIONS = 2
 
 const ROW = "flex min-h-14 w-full items-center gap-4 bg-muted px-5 py-3 text-left"
 const ROW_BUTTON = cn(ROW, "transition-colors outline-none hover:bg-accent focus-visible:bg-accent")
-
-const names = new Intl.ListFormat(undefined, { type: "conjunction" })
 
 /** The repos the sheet lists: a project's GitHub repos, with any being added or removed. */
 function projectRepos(project: HermesProject) {
@@ -64,7 +58,7 @@ export function ProjectSettings({
 }) {
   return (
     <Popup open={open} onOpenChange={onOpenChange}>
-      <PopupContent className="max-h-[92dvh] pb-0 md:max-h-[85dvh] md:pb-0">
+      <PopupContent className="max-h-[92dvh] pb-0 md:pb-0 lg:max-h-none">
         <PopupHeader className="pb-2">
           <PopupTitle>Edit project</PopupTitle>
         </PopupHeader>
@@ -105,25 +99,29 @@ function SettingsForm({
   useEffect(() => {
     let cancelled = false
     getGitHubStatus(profile)
-      .then(async (status) => {
-        if (cancelled) return
-        setGitHub(status)
-        if (!status.connected) return
-        const list = await listGitHubRepos(profile)
-        if (!cancelled) setGhRepos(list)
-      })
+      .then((status) => !cancelled && setGitHub(status))
       .catch(() => !cancelled && setGitHub({ connected: false }))
     return () => {
       cancelled = true
     }
   }, [profile])
 
+  // Only the picker draws the host's repositories, so they are read when it opens rather than on
+  // every open of the sheet. A host that can't list them falls back to the `owner/name` field.
+  useEffect(() => {
+    if (!picking || !github?.connected || ghRepos) return
+    let cancelled = false
+    listGitHubRepos(profile)
+      .then((list) => !cancelled && setGhRepos(list))
+      .catch(() => !cancelled && setGitHub({ connected: false }))
+    return () => {
+      cancelled = true
+    }
+  }, [picking, github, ghRepos, profile])
+
   const repos = projectRepos(project)
   const listed = new Set([...repos.map((folder) => folder.repo), ...added])
   const shown = repos.filter((folder) => !removed.includes(folder.repo))
-  const suggestions = (ghRepos ?? [])
-    .filter((repo) => !listed.has(repo.fullName))
-    .slice(0, SUGGESTIONS)
   // Removing a cloned repo deletes it on the server; one still being added is just stopped.
   const dropping = repos
     .filter((folder) => removed.includes(folder.repo) && !folder.status)
@@ -151,6 +149,13 @@ function SettingsForm({
       if (name.trim() !== project.name || goal.trim() !== (project.description ?? ""))
         await updateProject(profile, project.id, { name: name.trim(), description: goal.trim() })
       for (const repo of removed) await removeProjectRepo(profile, project.id, repo)
+      // A removal leaves the project's drafts dead: their first send names a folder it has lost.
+      // Best effort: the host has already ended them, so a store that can't be read leaves the rows
+      // until the next sync rather than failing a removal that happened.
+      if (removed.length)
+        await deleteProjectDrafts(profile.id, project.id).catch(
+          quietly("Deleting the project's drafts"),
+        )
       for (const repo of added) await addProjectRepo(profile, project.id, repo)
       onChanged()
       onClose()
@@ -261,20 +266,6 @@ function SettingsForm({
               }}
             />
           )}
-          {!picking &&
-            suggestions.map((repo) => (
-              <button
-                key={repo.fullName}
-                type="button"
-                onClick={() => stage(repo.fullName)}
-                className="flex min-h-14 w-full items-center gap-4 rounded-3xl border border-dashed px-5 py-3 text-left text-muted-foreground outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label={`Add ${repo.fullName}`}
-              >
-                <GitForkIcon className="size-5 shrink-0" />
-                <span className="min-w-0 flex-1 truncate text-base">{repo.fullName}</span>
-                <PlusIcon className="size-5 shrink-0" />
-              </button>
-            ))}
         </Section>
       </fieldset>
 
@@ -295,8 +286,9 @@ function SettingsForm({
         title={`Remove ${dropping.length === 1 ? dropping[0] : `${dropping.length} repos`}?`}
         description={
           <>
-            The server deletes its copy of {names.format(dropping)}, with any work in it that isn't
-            pushed. Sessions that used it can still be read, but not continued.
+            The server deletes its copy of {joinWords(dropping)}, with any work in it that isn't
+            pushed. Sessions that used it can still be read, but not continued. A session nothing
+            was sent in is deleted.
           </>
         }
         confirmLabel="Remove"
@@ -466,7 +458,8 @@ function RepoPicker({
         label={github.login ? `Search ${github.login}'s repositories` : "Search"}
         autoFocus
       />
-      <ul className="flex max-h-60 flex-col overflow-y-auto rounded-3xl border p-1">
+      {/* The sheet's boxes are the rounder step, and its list a row's shorter. */}
+      <ScrollFrame className="max-h-60 rounded-3xl">
         {!repos ? (
           <li className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
             <Spinner className="size-4" /> Loading repositories…
@@ -497,7 +490,7 @@ function RepoPicker({
             </li>
           ))
         )}
-      </ul>
+      </ScrollFrame>
     </div>
   )
 }

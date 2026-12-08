@@ -145,7 +145,7 @@ class ReadTest(unittest.TestCase):
         keys = [row["key"] for row in payload["fields"]]
         self.assertIn("max_live_sessions", keys)
         self.assertIn("session.terminal_continue", keys)
-        # Another tab's key, and two the app edits on its Models page.
+        # Another tab's key, and two the app edits on General's own rows.
         self.assertNotIn("stt.enabled", keys)
         self.assertNotIn("terminal.backend", keys)
         self.assertNotIn("model", keys)

@@ -8,6 +8,7 @@ import {
   memberName,
   newestSeq,
   queuedMembers,
+  roomBlocks,
   workingLine,
   workingMembers,
 } from "../src/lib/room-log.ts"
@@ -60,7 +61,11 @@ test("a member that passed draws nothing at all", () => {
     ],
     members,
   )
-  assert.deepEqual(rows.map((row) => row.kind), ["user"], "silence is not a row")
+  assert.deepEqual(
+    rows.map((row) => row.kind),
+    ["user"],
+    "silence is not a row",
+  )
 })
 
 test("a round the host bounded says so, once, in the host's own reason", () => {
@@ -101,7 +106,10 @@ test("a reply the log names no label for takes the roster's name", () => {
 test("rows are drawn in the host's order, and the same page read twice draws one row", () => {
   const page = [reply(3, "m2", "third"), user(1, "first"), reply(2, "m1", "second")]
   const rows = foldRoom([...page, ...page], members)
-  assert.deepEqual(rows.map((row) => row.seq), [1, 2, 3])
+  assert.deepEqual(
+    rows.map((row) => row.seq),
+    [1, 2, 3],
+  )
 })
 
 test("a message with no words draws no bubble", () => {
@@ -118,9 +126,18 @@ test("who is working is the member the host has answering now, not the one queue
     { memberId: "m2", status: "running" },
     { memberId: "m1", status: "queued" },
   ]
-  assert.deepEqual(workingMembers(members, activity).map((one) => one.displayName), ["Coder"])
-  assert.deepEqual(queuedMembers(members, activity).map((one) => one.displayName), ["Hermes"])
-  assert.equal(workingLine(workingMembers(members, activity), queuedMembers(members, activity)), "Coder is working…")
+  assert.deepEqual(
+    workingMembers(members, activity).map((one) => one.displayName),
+    ["Coder"],
+  )
+  assert.deepEqual(
+    queuedMembers(members, activity).map((one) => one.displayName),
+    ["Hermes"],
+  )
+  assert.equal(
+    workingLine(workingMembers(members, activity), queuedMembers(members, activity)),
+    "Coder is working…",
+  )
 })
 
 test("a member the roster does not seat is drawn by nothing, and a room at rest says nothing", () => {
@@ -140,7 +157,10 @@ test("two members at work are named as two", () => {
 
 test("a room whose members are all queued says who is next instead", () => {
   const activity = [{ memberId: "m1", status: "queued" }]
-  assert.equal(workingLine(workingMembers(members, activity), queuedMembers(members, activity)), "Hermes is next…")
+  assert.equal(
+    workingLine(workingMembers(members, activity), queuedMembers(members, activity)),
+    "Hermes is next…",
+  )
 })
 
 test("a round bounded at its message cap says which cap ended it", () => {
@@ -155,14 +175,24 @@ test("a member whose turn was deferred draws the line that says it couldn't answ
   const rows = foldRoom(
     [
       { seq: 1, eventId: "e1", kind: "message.user", text: "anyone?" },
-      { seq: 2, eventId: "e2", kind: "turn.deferred", memberId: "m2", reason: "member_unavailable" },
+      {
+        seq: 2,
+        eventId: "e2",
+        kind: "turn.deferred",
+        memberId: "m2",
+        reason: "member_unavailable",
+      },
     ],
     members,
   )
-  assert.deepEqual(rows.map((row) => [row.kind, row.text]), [
-    ["user", "anyone?"],
-    ["notice", "A member couldn't answer."],
-  ], "silence would read as a pass, which is not what happened")
+  assert.deepEqual(
+    rows.map((row) => [row.kind, row.text]),
+    [
+      ["user", "anyone?"],
+      ["notice", "A member couldn't answer."],
+    ],
+    "silence would read as a pass, which is not what happened",
+  )
 })
 
 test("a bound with a reason the app doesn't know still says the room stopped", () => {
@@ -187,7 +217,10 @@ test("a member is named by its label: the seat's name, its handle, its profile, 
 
 test("a reply addressed to @user says the room needs the user", () => {
   const asking = askingMember(
-    [user(1, "who is free?"), reply(2, "m1", "I can, but @user has to pick the release.", "Hermes")],
+    [
+      user(1, "who is free?"),
+      reply(2, "m1", "I can, but @user has to pick the release.", "Hermes"),
+    ],
     members,
   )
   assert.deepEqual(asking, { memberId: "m1", name: "Hermes" })
@@ -213,7 +246,10 @@ test("the user answering ends it, and a later reply says the round moved on", ()
 })
 
 test("a handle that only begins with @user is somebody's name, not the user", () => {
-  assert.equal(askingMember([reply(1, "m1", "@usernames are fine here", "Hermes")], members), undefined)
+  assert.equal(
+    askingMember([reply(1, "m1", "@usernames are fine here", "Hermes")], members),
+    undefined,
+  )
 })
 
 test("a user's own words never ask for the user", () => {
@@ -227,19 +263,49 @@ test("a reply addressed to @user names the member even where the roster no longe
   })
 })
 
-const chart = { attachmentId: "at1", kind: "image", name: "chart.png", size: 2048, mime: "image/png" }
-const brief = { attachmentId: "at2", kind: "pdf", name: "brief.pdf", size: 4096, mime: "application/pdf" }
+const chart = {
+  attachmentId: "at1",
+  kind: "image",
+  name: "chart.png",
+  size: 2048,
+  mime: "image/png",
+}
+const brief = {
+  attachmentId: "at2",
+  kind: "pdf",
+  name: "brief.pdf",
+  size: 4096,
+  mime: "application/pdf",
+}
 
 test("a user's message and a member's reply keep the files they carry", () => {
   const rows = foldRoom(
     [
-      { seq: 1, eventId: "e1", kind: "message.user", text: "here it is", attachments: [chart, brief] },
+      {
+        seq: 1,
+        eventId: "e1",
+        kind: "message.user",
+        text: "here it is",
+        attachments: [chart, brief],
+      },
       reply(2, "m1", "read it", "Hermes"),
-      { seq: 3, eventId: "e3", kind: "message.member", text: "and mine", memberId: "m2", name: "Coder", attachments: [brief] },
+      {
+        seq: 3,
+        eventId: "e3",
+        kind: "message.member",
+        text: "and mine",
+        memberId: "m2",
+        name: "Coder",
+        attachments: [brief],
+      },
     ],
     members,
   )
-  assert.deepEqual(rows[0].attachments, [chart, brief], "the user's own files are drawn with their words")
+  assert.deepEqual(
+    rows[0].attachments,
+    [chart, brief],
+    "the user's own files are drawn with their words",
+  )
   assert.equal(rows[1].attachments, undefined, "a reply with no file carries no key")
   assert.deepEqual(rows[2].attachments, [brief], "a member's reply carries its file too")
 })
@@ -248,7 +314,15 @@ test("a message of files and no words is drawn", () => {
   const rows = foldRoom(
     [
       { seq: 1, eventId: "e1", kind: "message.user", text: "  ", attachments: [chart] },
-      { seq: 2, eventId: "e2", kind: "message.member", text: "", memberId: "m1", name: "Hermes", attachments: [brief] },
+      {
+        seq: 2,
+        eventId: "e2",
+        kind: "message.member",
+        text: "",
+        memberId: "m1",
+        name: "Hermes",
+        attachments: [brief],
+      },
     ],
     members,
   )
@@ -264,10 +338,20 @@ test("a message of files and no words is drawn", () => {
 
 test("a row with neither words nor files draws nothing", () => {
   assert.deepEqual(
-    foldRoom([
-      { seq: 1, eventId: "e1", kind: "message.user", text: "   " },
-      { seq: 2, eventId: "e2", kind: "message.member", text: "", memberId: "m1", attachments: [] },
-    ], members),
+    foldRoom(
+      [
+        { seq: 1, eventId: "e1", kind: "message.user", text: "   " },
+        {
+          seq: 2,
+          eventId: "e2",
+          kind: "message.member",
+          text: "",
+          memberId: "m1",
+          attachments: [],
+        },
+      ],
+      members,
+    ),
     [],
   )
 })
@@ -289,5 +373,33 @@ test("every folded row carries its event's id, which its files' addresses are si
       [3, "e3"],
     ],
     "a message, a reply and a notice each know the Host event they came from",
+  )
+})
+
+test("a run of notices reads as one block, and a notice between messages is its own", () => {
+  // A room stopped and a member's turn stopped are two lines of one thought: drawn as two items, a
+  // thread's gap would stand between them as if a message had gone by.
+  const rows = foldRoom(
+    [
+      user(1, "stop it"),
+      { seq: 2, eventId: "e2", kind: "room.stop_requested", at: 2 },
+      { seq: 3, eventId: "e3", kind: "turn.cancelled", memberId: "m1", at: 3 },
+      reply(4, "m2", "done", "Coder"),
+      { seq: 5, eventId: "e5", kind: "turn.failed", memberId: "m2", error: "rate limited", at: 5 },
+    ],
+    members,
+  )
+  const blocks = roomBlocks(rows)
+  assert.deepEqual(
+    blocks.map((block) =>
+      block.kind === "row" ? [block.row.kind] : block.rows.map(() => "notice"),
+    ),
+    [["user"], ["notice", "notice"], ["member"], ["notice"]],
+    "one block a message, one block the two notices that fell together, and one for a notice alone",
+  )
+  assert.deepEqual(
+    blocks[1].rows.map((row) => row.seq),
+    [2, 3],
+    "the block keeps the Host's order",
   )
 })

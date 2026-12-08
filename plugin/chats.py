@@ -105,6 +105,11 @@ def carrying_archive(
 
     A room's mark record is skipped: a room has no session of its own, and its archive is the
     reader's own mark (``carries_room_marks``, ADR 0157). A deletion is a deletion.
+
+    A record whose value the flag changes takes the next clock (``_ahead``): the app applies a remote
+    record only when its clock is strictly newer (``mergeDocs``), so a flag laid in without one would
+    never reach a device that already holds the chat — an archive made on the Dashboard, or the idle
+    sweep's, would be answered and never applied.
     """
     if not flags:
         return records
@@ -121,7 +126,57 @@ def carrying_archive(
             carried[chat_id] = record
             continue
         updated = _with_archive(value, flags[session_id])
-        carried[chat_id] = {**record, "value": updated} if updated != value else record
+        carried[chat_id] = (
+            {**record, "at": _ahead(record), "value": updated} if updated != value else record
+        )
+    return carried
+
+
+def _with_pin(value: Dict[str, Any], pinned: bool) -> Dict[str, Any]:
+    """One record's value with Hermes's pin laid in, if it is not there already.
+
+    Spelled the way the app spells it — set, or the key absent — and without a clock: Hermes's column
+    is a bare flag, and the app's order already reads a clockless pin as the earliest, then by the
+    row's own activity (``compareChatOrder``).
+    """
+    if not pinned or value.get("pinned"):
+        return value
+    return {**value, "pinned": True}
+
+
+def carrying_pin(records: Dict[str, Dict[str, Any]], flags: Dict[str, bool]) -> Dict[str, Dict[str, Any]]:
+    """Every record, with the pin Hermes holds for its session laid in — one way only.
+
+    A pin made on the Dashboard or the Desktop stands the row in Gots's pinned group, as an archive
+    made there puts the row away (ADR 0204). The lay is **add-only**: Hermes's column carries no
+    clock, and an app from before the pin route pins on its device alone, so a projection that
+    cleared a pin would strip a reader's own mark on every sync. A pin taken off in Hermes therefore
+    stays in Gots until the reader unpins it here.
+
+    A room's mark record is skipped, as it is for the archive (ADR 0157), and a record whose session
+    the store doesn't name keeps what it holds. A record the flag changes takes the next clock
+    (``_ahead``), for the archive's reason: the app applies a remote record only when its clock is
+    strictly newer, so a pin made on the Dashboard would otherwise never reach a device holding the
+    chat.
+    """
+    if not flags:
+        return records
+    carried: Dict[str, Dict[str, Any]] = {}
+    for chat_id, record in records.items():
+        value = (record or {}).get("value")
+        session_id = value.get("hermesSessionId") if isinstance(value, dict) else None
+        if (
+            not isinstance(value, dict)
+            or carries_room_marks(value)
+            or not isinstance(session_id, str)
+            or not flags.get(session_id)
+        ):
+            carried[chat_id] = record
+            continue
+        updated = _with_pin(value, True)
+        carried[chat_id] = (
+            {**record, "at": _ahead(record), "value": updated} if updated != value else record
+        )
     return carried
 
 

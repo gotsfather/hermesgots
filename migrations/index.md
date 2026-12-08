@@ -41,8 +41,8 @@ Cluster A is the template. Each one:
    half-filled one, since nothing in the app may fill it in.
 5. **The mock mirrors the new contract** (`app/scripts/mock-hermes.mjs`), or the e2e flows are asserting
    behaviour the real plugin no longer has.
-6. **Docs move with it**: `AGENTS.md` (the prose paragraph and the layout row), `plugin/README.md`'s route
-   line for the plugin's half, and the `fixes.md` entry deleted.
+6. **Docs move with it**: `AGENTS.md` (the prose paragraph), `docs/agents/app-layout.md` (the layout
+   row), `plugin/README.md`'s route line for the plugin's half, and the `fixes.md` entry deleted.
 
 Gates before every commit: `python3 -m unittest discover -s plugin/tests -t .` from the repo root (it stubs
 Hermes, so it runs anywhere), then `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` from `app/`, plus the

@@ -1,5 +1,8 @@
 # The Code list is arranged by status, and a dot marks what this device hasn't read
 
+**Superseded in its dot's place by [ADR 0203](./0203-the-unread-dot-takes-the-rows-end.md)**: the dot
+stands at the row's end, in the time's place, rather than at the icon's top-right.
+
 **Superseded in its dot sentence by [ADR 0056](./0056-a-code-rows-dot-needs-a-read-mark-before-it-can-show.md)**:
 a session never opened here no longer shows the dot — the dot needs a read mark first. What this
 record decides about the mark — that it is this device's own, never synced — stands. What the dot
@@ -8,6 +11,10 @@ status, which the device's mark is derived from, so a read on one device clears 
 
 **Superseded in its membership ordering by [ADR 0053](./0053-a-run-in-flight-is-the-code-lists-primary-claim.md)**:
 a run in flight claims the row before any wait on the human.
+
+**Amended in its last-activity sentence by [ADR 0198](./0198-a-projects-tab-reads-the-pull-requests-a-closed-session-holds.md)**:
+a closed session's pull-request stamps no longer count, since a merge found after the fact is a
+read's moment rather than news.
 
 The Code screen listed sessions in date buckets — *Waiting on you*, *Working*, then *Today* down to
 *Earlier*, with *Closed* at the foot — so recency decided the order and a session waiting on the

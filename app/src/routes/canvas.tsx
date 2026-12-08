@@ -16,7 +16,7 @@ import {
   ImportIcon,
   LayoutGridIcon,
   PencilIcon,
-  Undo2Icon,
+  Trash2Icon,
 } from "lucide-react"
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router"
 
@@ -32,15 +32,16 @@ import { CanvasGallery } from "@/components/canvas-gallery"
 import { importNote } from "@/lib/canvas-transfer"
 import { CanvasMark } from "@/components/canvas-mark"
 import { EmptyPane } from "@/components/empty-pane"
-import { Gated } from "@/components/gated"
 import { Refusal } from "@/components/banner"
 import { CanvasPointsProvider, type CanvasPoints } from "@/components/chat/canvas-points"
+import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { useChatSurface } from "@/components/chat/chat-actions"
 import { BotPicker } from "@/components/chat/bot-picker"
 import { Composer } from "@/components/chat/composer"
 import { PreviewerProvider } from "@/components/chat/previewer"
 import { UsageSheet } from "@/components/chat/usage-sheet"
+import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { ItemGroup } from "@/components/item-list"
 import { setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
@@ -48,9 +49,11 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { failed, type RefusalHold } from "@/lib/refusal"
 import { GalleryUpdateBanner } from "@/components/canvas-update"
+import { quietly } from "@/lib/report"
 import { useRefusal, useSaidRefusal } from "@/lib/use-refusal"
 import { useSectionBot } from "@/lib/use-section-bot"
 import { awayLine } from "@/lib/away"
+import { barLine } from "@/lib/bar-line"
 import { hostAnswered } from "@/lib/hermes"
 import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
 import { openCanvas } from "@/lib/canvas-open"
@@ -77,13 +80,11 @@ import {
   refreshCanvases,
   startCanvas,
   stopBuild,
-  undoCanvas,
   readCanvasVersion,
   restoreCanvas,
   updateCanvas,
   useCanvas,
   useCanvasBuilds,
-  useCanvasEnabled,
   useCanvasRecord,
   useCanvases,
   writeCanvasData,
@@ -189,17 +190,6 @@ function CanvasTile({ canvas, now }: { canvas: Canvas; now: number }) {
 }
 
 /**
- * Canvas is behind its Labs switch; with it off, its screens send you home and the nav draws no row.
- */
-export function CanvasGate({ children }: { children: ReactNode }) {
-  return (
-    <Gated open={useCanvasEnabled()} to="/">
-      {children}
-    </Gated>
-  )
-}
-
-/**
  * The create screen's own: a prompt and the files staged with it. The composer is the app's, in its
  * plain mode — a surface that is not a chat, which takes no `/` command and asks for words of its own
  * — so the ten-file cap, the dedupe, the refusal sentences, the tiles and their Remove are the ones
@@ -278,7 +268,6 @@ export function CanvasPage() {
       <ChatHeader
         pinned
         heading
-        showBot={false}
         title="Canvas"
         lab
         actions={
@@ -472,7 +461,7 @@ function ReadingMark() {
 function useAway(away: boolean) {
   const online = useOnline()
   const awayNow = away || !online
-  return { awayNow, words: awayLine(awayNow, online) }
+  return { awayNow, online, words: awayLine(awayNow, online) }
 }
 
 /**
@@ -564,7 +553,8 @@ function useCanvasManagement(id: string, hold: RefusalHold) {
 function CanvasHead({
   canvas,
   profile,
-  awayWords,
+  away,
+  online,
   reading,
   missing,
   optionsOpen,
@@ -573,8 +563,10 @@ function CanvasHead({
 }: {
   canvas: Canvas | undefined
   profile: Profile | undefined
-  /** What a host this device can't reach is said in, from `useAway`. */
-  awayWords: string | undefined
+  /** The host could not be reached: the line is that sentence, and nothing else (G5). */
+  away: boolean
+  /** The device has a network, which is what tells a dead host from a dead device. */
+  online: boolean
   /** Whether a read for this canvas is out, from `useCanvas` or `useCanvasRecord`. */
   reading: boolean
   /** Whether the canvas is one no bot holds, where there is nothing left to read. */
@@ -589,7 +581,28 @@ function CanvasHead({
   const leadsBack = depth() > 0
   // A mark for a read that is genuinely slow: a canvas that is gone has nothing to read, and a bot
   // that is away already says so in its own words.
-  const marked = reading && !missing && !awayWords
+  const marked = reading && !missing && !away
+  const said = profile || hasVersion(canvas) || marked
+  const line = barLine({
+    away,
+    online,
+    rest: said ? (
+      <>
+        {profile && <span className="truncate">{profile.name}</span>}
+        {/* The first version is what makes there be a page, so it is also what the line can name. */}
+        {hasVersion(canvas) ? (
+          <>
+            <span aria-hidden>·</span>
+            <span className="shrink-0">v{canvas?.version}</span>
+          </>
+        ) : null}
+        {/* A read over a page this device's copy already drew is no reason to say the canvas is
+            loading: it is a quiet mark in the line, shown only once the read has been out long
+            enough to mean it. */}
+        {marked ? <ReadingMark /> : null}
+      </>
+    ) : undefined,
+  })
   return (
     <ChatHeader
       className="relative pb-2"
@@ -617,31 +630,10 @@ function CanvasHead({
           "Canvas"
         )
       }
-      subtitle={
-        <>
-          {profile && <span className="truncate">{profile.name}</span>}
-          {/* The first version is what makes there be a page, so it is also what the line can name. */}
-          {hasVersion(canvas) ? (
-            <>
-              <span aria-hidden>·</span>
-              <span className="shrink-0">v{canvas?.version}</span>
-            </>
-          ) : null}
-          {/* A read over a page this device's copy already drew is no reason to say the canvas is
-              loading: it is a quiet mark in the line, shown only once the read has been out long
-              enough to mean it. */}
-          {marked ? <ReadingMark /> : null}
-          {awayWords ? (
-            <>
-              <span aria-hidden>·</span>
-              <span role="status" data-canvas-offline className="shrink-0">
-                {awayWords}
-              </span>
-            </>
-          ) : null}
-        </>
-      }
-      showBot={false}
+      // The canvas's line is asked of the bar's one rule (ADR 0196): away first, then the name,
+      // version and quiet read mark this screen says when nothing is live. A node, because words
+      // alone cannot carry the three parts; the rule's away arm is still the bar's, not a copy.
+      line={line}
       heading
       actions={actions}
     />
@@ -802,7 +794,7 @@ export function CanvasView() {
   useEffect(() => setBackGuard(back()), [back])
   const { canvas, profile, missing, elsewhere, loaded, away, reading } = useCanvas(id)
   useLeftElsewhere(id, canvas, elsewhere)
-  const { awayNow, words: awayWords } = useAway(away)
+  const { awayNow, online } = useAway(away)
   // Whether this bot's host keeps a vault, which is what its options sheet offers the backup switch
   // on: a host from before it writes no notes, and a switch that writes nothing is a promise broken.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
@@ -834,8 +826,6 @@ export function CanvasView() {
   // and whether that one redraw was already spent.
   const [escapedFor, setEscapedFor] = useState("")
   const [optionsOpen, setOptionsOpen] = useState(false)
-  // The page's own Undo: the header draws the control, and this screen is what asks the host.
-  const [undoing, setUndoing] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
   // The page's classes compiled, kept with the version they were compiled for: an answer that lands
   // after the screen has moved to another version is no CSS to draw with, and no CSS at all keeps
@@ -936,10 +926,11 @@ export function CanvasView() {
     return () => window.removeEventListener("message", hear)
   }, [id])
 
-  // The reader's answers about the canvas are the same three on either screen, so they are read from
-  // one place: the options sheet, the page's own consent, and the delete.
+  // The reader's answers about the canvas are the same two on either screen, so they are read from
+  // one place: the options sheet and the page's own consent. The delete is the chat head's, on the
+  // chat screen alone (G9).
   const refusal = useRefusal(id)
-  const { grant, update, remove } = useCanvasManagement(id, refusal)
+  const { grant, update } = useCanvasManagement(id, refusal)
   const consent = useCanvasConsent(grant)
   // The banner is the phone's: a wide screen draws the chat beside the page, so nothing needs
   // pointing here (ADR 0130) — and a canvas with no page has nothing to point at.
@@ -1075,15 +1066,6 @@ export function CanvasView() {
     return () => window.removeEventListener("message", hear)
   }, [id, points, foreign])
 
-  // Undo is the page's own: the header draws the control, and this screen asks the host to walk the
-  // record back one version (ADR 0113). The header never writes to a host itself.
-  const undoVersion = async () => {
-    if (!canvas || undoing) return
-    setUndoing(true)
-    await refusal.write("undo the canvas", () => undoCanvas(canvas.id))
-    setUndoing(false)
-  }
-
   // The preview's own Restore: the version on screen copied forward as the next one, and the screen
   // back on the current version, which is now that page (ADR 0177).
   const [restoring, setRestoring] = useState(false)
@@ -1118,7 +1100,8 @@ export function CanvasView() {
         <CanvasHead
           canvas={canvas}
           profile={profile}
-          awayWords={awayWords}
+          away={awayNow}
+          online={online}
           reading={reading}
           missing={missing}
           optionsOpen={optionsOpen}
@@ -1138,19 +1121,6 @@ export function CanvasView() {
                   onClick={() => navigate(`/canvas/${id}/edit`, { replace: true })}
                 >
                   <PencilIcon />
-                </Button>
-              ) : null}
-              {/* A host that isn't answering can't be asked to walk the record back. */}
-              {canvas?.canUndo && !awayNow && !preview ? (
-                <Button
-                  variant="outline"
-                  size="icon-lg"
-                  className={HEADER_BUTTON}
-                  aria-label="Undo"
-                  disabled={undoing}
-                  onClick={() => void undoVersion()}
-                >
-                  <Undo2Icon />
                 </Button>
               ) : null}
             </>
@@ -1207,7 +1177,6 @@ export function CanvasView() {
         exportable={exportable}
         onGrant={grant}
         onUpdate={update}
-        onDelete={remove}
       />
     </div>
   )
@@ -1229,7 +1198,8 @@ export function CanvasView() {
  * canvas has a page yet.
  *
  * A canvas with no version opens on this screen on a phone — it is the only screen it has — so this
- * one carries the preview's options menu too, or the canvas could never be archived or deleted.
+ * one carries the canvas's actions too, in its head's `…`: Pin, Archive and Delete, or the canvas
+ * could never be put away or deleted (ADR 0130, G9). The page's own head carries no menu.
  *
  * What this screen says in its body are the sentences about a canvas it cannot draw a chat for: a
  * canvas no bot holds is gone, a record that hasn't landed is being read, and a canvas with no version
@@ -1251,17 +1221,25 @@ export function CanvasEdit() {
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
   const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
   useLeftElsewhere(id, canvas, elsewhere)
-  const { awayNow, words: awayWords } = useAway(away)
+  const { awayNow, online } = useAway(away)
   // The same read the preview makes: a canvas's options are the same sheet on both screens.
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
   const exportable = usePluginFeatureOn(profile, "canvas_transfer")
   const markable = usePluginFeatureOn(profile, "canvas_mark")
   const large = useLarge()
   const [optionsOpen, setOptionsOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   // This screen draws no notice of its own, so the answers its options give are said in passing: the
   // preview beside it holds them over the page they are about.
   const refusal = useSaidRefusal()
   const { grant, update, remove } = useCanvasManagement(id, refusal)
+  /**
+   * A mark the chat's `…` writes — the pin or the archive — answered the way the sheet's switch
+   * answered it: the record the host returns is what redraws, and a refused write leaves the mark
+   * where the record holds it. The menu closes on the press, so nothing here holds a row busy.
+   */
+  const mark = (changes: CanvasChanges) =>
+    void update(changes).catch(quietly("Marking a canvas"))
   // The first version is what makes there be a page at all, so it is also what the corners follow.
   const versioned = hasVersion(canvas)
   /**
@@ -1308,7 +1286,8 @@ export function CanvasEdit() {
       <CanvasHead
         canvas={canvas}
         profile={profile}
-        awayWords={awayWords}
+        away={awayNow}
+        online={online}
         reading={reading}
         missing={missing}
         optionsOpen={optionsOpen}
@@ -1328,6 +1307,25 @@ export function CanvasEdit() {
               >
                 <FrameIcon />
               </Button>
+            ) : null}
+            {/* The canvas's actions, after the Preview corner (G7, G9): Pin, Archive — Delete. */}
+            {canvas ? (
+              <BarMenu
+                label="Canvas options"
+                // The two marks it can wear, then the act that ends it: the menu's one order (G7, G9).
+                marks={[
+                  pinItem(canvas.pinned, () => mark({ pinned: !canvas.pinned })),
+                  archiveItem(canvas.archived, () => mark({ archived: !canvas.archived })),
+                ]}
+                danger={[
+                  {
+                    id: "delete",
+                    label: "Delete",
+                    icon: Trash2Icon,
+                            onSelect: () => setDeleting(true),
+                  },
+                ]}
+              />
             ) : null}
           </>
         }
@@ -1349,7 +1347,15 @@ export function CanvasEdit() {
         exportable={exportable}
         onGrant={grant}
         onUpdate={update}
-        onDelete={remove}
+      />
+      <ConfirmDestructive
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={`Delete ${canvas?.title ?? "this canvas"}?`}
+        description="Its page, its data and its chat go with it. This can't be undone."
+        confirmLabel="Delete"
+        cancelLabel="Keep it"
+        onConfirm={remove}
       />
     </div>
   )

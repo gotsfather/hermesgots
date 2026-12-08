@@ -60,12 +60,39 @@ class GotsMessagingService : FirebaseMessagingService() {
             return
         }
         val notice = Notice.from(message.data, getString(R.string.app_name)) ?: return
+        // The notice is this phone's own record that a chat holds news, kept for the page: a run that
+        // ended while the app was closed still dots the row after a host restart, because nothing
+        // about this needs the host again (ADR 0220). Written before the tray is touched, so a phone
+        // that refuses to draw the entry — a channel gone, notifications barred — still keeps the
+        // news the page is owed.
+        queueArrival(message.data)
         channelFor(notice.channel, notice.category)
         NoticeDrawer.post(this, notice.tag, entry(notice, pictureOf(notice)))
         // The moment the notice reports, on the charm as well as in the tray. It is asked for after
         // the entry is drawn and can never throw into it: an alert for a wrist is a bonus beside the
         // notice, never a reason to lose one.
         charmAlert(notice)
+    }
+
+    /**
+     * Keeps the notice's session in the queue the page drains ([NoticeArrivals]): what it was about,
+     * when this phone got it, and the kind — which the queue itself refuses unless a chat row dots
+     * for it. A notice naming no session (a routine's, a project's) is nobody's chat and queues
+     * nothing.
+     */
+    private fun queueArrival(data: Map<String, String>) {
+        val session = data["session_id"] ?: return
+        val kind = data["kind"] ?: return
+        val prefs = getSharedPreferences(NoticeArrivals.PREFS, MODE_PRIVATE)
+        synchronized(NoticeArrivals) {
+            val stored = prefs.getString(NoticeArrivals.KEY, null)
+            prefs.edit()
+                .putString(
+                    NoticeArrivals.KEY,
+                    NoticeArrivals.append(stored, session, System.currentTimeMillis(), kind),
+                )
+                .apply()
+        }
     }
 
     /**
