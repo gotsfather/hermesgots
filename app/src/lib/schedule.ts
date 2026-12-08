@@ -104,6 +104,11 @@ export function describeCron(expr: string) {
     if (minute === "*") return "Every minute"
     const step = stepOf(minute)
     if (step) return step === 1 ? "Every minute" : `Every ${step} minutes`
+    // Minutes every so many apart, all the way round the hour: the interval says the same thing,
+    // and says it in two words rather than fifteen clocks.
+    const minutes = numbersIn(minute, 0, 59)
+    const minuteStep = minutes ? cycleStep(minutes, 60) : null
+    if (minuteStep) return minuteStep === 1 ? "Every minute" : `Every ${minuteStep} minutes`
   }
   const m = numberIn(minute, 0, 59)
   if (m === null) return null
@@ -116,6 +121,13 @@ export function describeCron(expr: string) {
 
   const hours = numbersIn(hour, 0, 23)
   if (!hours) return null
+  // Hours every so many apart, all the way round the day: "1,5,9,13,17,21" is every four hours,
+  // not six clocks in a row.
+  const hourInterval = everyDay ? cycleStep(hours, 24) : null
+  if (hourInterval) {
+    const every = hourInterval === 1 ? "Every hour" : `Every ${hourInterval} hours`
+    return m === 0 ? every : `${every} at :${pad(m)}`
+  }
   const at = `at ${list.format(hours.map((h) => clock.format(new Date(2000, 0, 1, h, m))))}`
 
   if (dom === "*" && month === "*") {
@@ -141,6 +153,21 @@ function describeDays(days: number[]) {
 }
 
 const isAny = (field: string) => field === "*" || field === "?"
+
+/**
+ * The step of a list of times that runs all the way round its cycle, or null: `1,5,9,13,17,21` of a
+ * day's 24 hours is every 4, and `0,15,30,45` of an hour's 60 minutes is every 15. A list that stops
+ * short — three times at 9, 13 and 17 — is no interval, since calling it one would claim runs the
+ * schedule never makes.
+ */
+function cycleStep(values: number[], cycle: number) {
+  if (values.length < 2) return null
+  const step = values[1] - values[0]
+  if (step < 1 || values.length * step !== cycle) return null
+  return values.every((value, index) => index === 0 || value - values[index - 1] === step)
+    ? step
+    : null
+}
 
 function stepOf(field: string) {
   const match = field.match(/^\*\/(\d+)$/)

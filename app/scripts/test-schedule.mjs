@@ -35,6 +35,33 @@ test("a stored expression says the common 5-field shape in words", () => {
   assert.equal(describeSchedule({ kind: "cron", expr: "0 9 * * 1-5" }), "Weekdays at 9:00 AM")
 })
 
+test("a day of evenly spaced times reads as its interval, not a list of clocks", () => {
+  // Six times a day, four hours apart, covers the day: the interval says it in two words.
+  assert.equal(describeSchedule({ kind: "cron", expr: "0 1,5,9,13,17,21 * * *" }), "Every 4 hours")
+  assert.equal(describeSchedule({ kind: "cron", expr: "0 0,6,12,18 * * *" }), "Every 6 hours")
+  // A minute every quarter hour covers the hour the same way.
+  assert.equal(describeSchedule({ kind: "cron", expr: "0,15,30,45 * * * *" }), "Every 15 minutes")
+  assert.equal(describeSchedule({ kind: "cron", expr: "0,30 * * * *" }), "Every 30 minutes")
+})
+
+test("a list of times that does not cover its cycle stays a list", () => {
+  // Three times at 9, 13 and 17 are four hours apart but stop at five in the afternoon: calling
+  // that "Every 4 hours" would claim runs the schedule does not make.
+  assert.equal(
+    describeSchedule({ kind: "cron", expr: "0 9,13,17 * * *" }),
+    "Every day at 9:00 AM, 1:00 PM, and 5:00 PM",
+  )
+  assert.equal(
+    describeSchedule({
+      kind: "cron",
+      expr: "0,10,20,30 * * * *",
+      display: "0,10,20,30 * * * *",
+    }),
+    "0,10,20,30 * * * *",
+    "and a quarter of the hour is not read as its interval either",
+  )
+})
+
 test("a stored one-shot says the day and the time it runs", () => {
   // The words are this device's own clock, so the instant is built in it: nine in the morning on
   // the 8th of December, this year, which is the shape `describeDate` prints without a year.
