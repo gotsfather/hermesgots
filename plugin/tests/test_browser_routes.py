@@ -52,7 +52,7 @@ def build_app(home: Path):
 @unittest.skipUnless(CHROMIUM, "no Chromium on this machine")
 class RoutesTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        self.home = TemporaryDirectory()
+        self.home = TemporaryDirectory(ignore_cleanup_errors=True)
         self.patch = mock.patch.object(browsers, "chromium_executable", lambda *a, **k: CHROMIUM)
         self.patch.start()
         self.client = TestClient(TestServer(build_app(Path(self.home.name))))

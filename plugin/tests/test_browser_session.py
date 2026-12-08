@@ -65,7 +65,7 @@ class BrowserTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.home = TemporaryDirectory()
+        cls.home = TemporaryDirectory(ignore_cleanup_errors=True)
         cls.patch = mock.patch.object(browsers, "chromium_executable", lambda *a, **k: CHROMIUM)
         cls.patch.start()
         cls.browser = browsers.Browser(Path(cls.home.name))

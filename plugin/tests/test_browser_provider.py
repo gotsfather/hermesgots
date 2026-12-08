@@ -69,7 +69,7 @@ def plant_config(backend="local", provider=None, saved=None):
 @unittest.skipUnless(CHROMIUM, "no Chromium on this machine")
 class ProviderTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.home = TemporaryDirectory()
+        self.home = TemporaryDirectory(ignore_cleanup_errors=True)
         self.patch = mock.patch.object(browsers, "chromium_executable", lambda *a, **k: CHROMIUM)
         self.patch.start()
         self.constant = mock.patch.object(

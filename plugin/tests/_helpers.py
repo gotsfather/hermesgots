@@ -473,7 +473,9 @@ def temp_hermes_home(case: unittest.TestCase) -> Path:
     The temp directory and the patch are cleaned up with the case. Returns the home as a Path;
     the host hands the plugin a string, which is what the fake answers.
     """
-    tmp = tempfile.TemporaryDirectory()
+    # Best-effort removal: a thread the plugin started — the browser's sweep, a session record —
+    # can still be writing when the case ends, and a test's temp home is not worth failing over.
+    tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     case.addCleanup(tmp.cleanup)
     home = Path(tmp.name)
     constants = ModuleType("hermes_constants")
