@@ -117,10 +117,11 @@ const openAdvancedFromProfile = async (page, profileId) => {
  * — and centred in the lane it stands in, so a drawer or a tablet shows the same five icons at the same
  * distance rather than spreading them across the pane.
  */
-const assertTabBarLane = async (page, lane, where) => {
-  const bar = await lane.locator("nav").first().boundingBox()
+const assertTabBarLane = async (lane, where) => {
+  assert.equal(await lane.locator("nav").count(), 1, `the profile draws one tab bar (${where})`)
+  const bar = await lane.locator("nav").boundingBox()
   const box = await lane.boundingBox()
-  assert.ok(bar && box, `the profile draws its tab bar (${where})`)
+  assert.ok(bar && box, `and the bar is drawn, in a lane that is (${where})`)
   assert.ok(
     Math.abs(bar.width - 412) <= 1,
     `the tab bar is a phone's 412px, not the lane's (${where}: ${Math.round(bar.width)})`,
@@ -501,14 +502,16 @@ const wide = async ({ page, profileId, shot }) => {
     .click()
   await drawer.waitFor({ timeout: 15_000 })
   await settled(page)
-  await assertTabBarLane(page, drawer, "a 1440px drawer")
+  await assertTabBarLane(drawer, "a 1440px drawer")
   await shot("drawer-wide")
   await page.getByRole("button", { name: "Close", exact: true }).click()
   await drawer.waitFor({ state: "detached", timeout: 15_000 })
   await page.setViewportSize({ width: 768, height: 1024 })
   await openProfile(page, profileId)
-  await assertTabBarLane(page, page.locator("[data-bot-profile]"), "a 768px screen")
+  await assertTabBarLane(page.locator("[data-bot-profile]"), "a 768px screen")
   await shot("tablet")
+  // Back to the width this flow is, before the door is read: the legs below say they are read at 1024px.
+  await page.setViewportSize(viewport)
 
   // A bot whose host names no chat at all: its door draws the chat it could not open, saying why
   // (ADR 0221), and its bar is the way onto the profile.
