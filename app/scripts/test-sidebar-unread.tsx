@@ -521,6 +521,11 @@ test("the Routines row wears the dot while a bot is failing, wears none once a r
       const row = rowOf("/routines")
       const dot = row?.querySelector("[data-unread]")
       assert.ok(dot, "the row wears the mark while a routine is failing")
+      assert.ok(
+        dot.classList.contains("bg-destructive"),
+        "in the destructive ink a failure wears, not the blue an unread chat wears",
+      )
+      assert.ok(!dot.classList.contains("bg-info"), "which is not the unread marker's colour")
       assert.equal(row?.lastElementChild, dot, "at the row's end, past its name")
       assert.ok(
         wordsOf(row).includes("A routine is failing"),
