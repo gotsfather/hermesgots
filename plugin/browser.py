@@ -264,6 +264,9 @@ class Browser:
         self._frame: Optional[bytes] = None
         self._frame_at = 0.0
         self._viewport: Tuple[int, int] = (WIDTH, HEIGHT)
+        # The field the last tap landed in, and the event that says the page has answered about it.
+        self._focus: Optional[Dict[str, Any]] = None
+        self._focus_wait: Optional[threading.Event] = None
         self._url = ""
         self._title = ""
         self._targets: List[str] = []
@@ -383,8 +386,12 @@ class Browser:
 
     # ── what the screen sends ──────────────────────────────────────────────────────────────────
 
-    def act(self, action: Any) -> None:
-        """Apply one action, and answer once the browser has it (not once the page has redrawn)."""
+    def act(self, action: Any) -> Dict[str, Any]:
+        """Apply one action, and answer once the browser has it (not once the page has redrawn).
+
+        A tap answers the field it landed in, ``None`` where it landed in nothing to type into: that
+        is what the phone opens its typing dialog from (ADR 0228).
+        """
         if not isinstance(action, dict) or action.get("type") not in _ACTIONS:
             raise BrowserError("An action names a type: click, scroll, text, key, go, back or reload.")
         done = threading.Event()
@@ -395,6 +402,19 @@ class Browser:
             self._used = time.time()
         if not done.wait(ACT_TIMEOUT_S):
             raise BrowserError("The browser did not take that in time.")
+        answer: Dict[str, Any] = {"type": action["type"]}
+        if action["type"] == "click":
+            answer["focus"] = self._field()
+        return answer
+
+    def _field(self) -> Optional[Dict[str, Any]]:
+        """The field the last tap focused, once the page has answered; nothing if it never does."""
+        with self._lock:
+            waiting = self._focus_wait
+        if waiting is not None:
+            waiting.wait(FOCUS_TIMEOUT_S)
+        with self._lock:
+            return self._focus
 
     # ── CDP ────────────────────────────────────────────────────────────────────────────────────
 
@@ -486,6 +506,15 @@ class Browser:
                     self._title, self._url = title, url
                 self._note(url, title)
             return
+        if purpose == "focus":
+            value = ((message.get("result") or {}).get("result") or {}).get("value")
+            field = _read_field(value)
+            with self._lock:
+                self._focus = field
+                waiting, self._focus_wait = self._focus_wait, None
+            if waiting is not None:
+                waiting.set()
+            return
         if method == "Target.targetCreated":
             info = params.get("targetInfo") or {}
             if info.get("type") == "page" and info.get("targetId"):
@@ -522,6 +551,27 @@ class Browser:
             if ack and self._session_id:
                 self._send("Page.screencastFrameAck", {"sessionId": ack}, session=self._session_id)
             return
+
+    def _watch_focus(self, session: str) -> None:
+        """Ask which field the tap landed in: the answer is what opens the phone's typing dialog.
+
+        The question goes out behind the tap rather than with it, since the page focuses a field on
+        the press it was given; the caller waits on the answer through `_field`.
+        """
+        waiting = threading.Event()
+        with self._lock:
+            self._focus, self._focus_wait = None, waiting
+        try:
+            self._send(
+                "Runtime.evaluate",
+                {"expression": FOCUS_JS, "returnByValue": True, "awaitPromise": True},
+                purpose="focus",
+                session=session,
+            )
+        except BrowserError:
+            with self._lock:
+                self._focus_wait = None
+            raise
 
     def _attach(self) -> None:
         """Attach to the newest page target, letting go of the last one the phone was drawing."""
@@ -574,6 +624,15 @@ class Browser:
         width, height = self._viewport
         if kind == "click":
             x, y = float(action["x"]) * width, float(action["y"]) * height
+            # A move before the press, as a thumb does: a page that has just replaced its document
+            # has no hovered element yet, and a press with nothing hovered is dropped rather than
+            # hit-tested, so the first tap after a navigation would land nowhere.
+            self._send(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseMoved", "x": x, "y": y, "button": "none", "buttons": 0,
+                 "pointerType": "mouse"},
+                session=session,
+            )
             for event, held in (("mousePressed", 1), ("mouseReleased", 0)):
                 self._send(
                     "Input.dispatchMouseEvent",
@@ -581,6 +640,7 @@ class Browser:
                      "clickCount": 1, "pointerType": "mouse"},
                     session=session,
                 )
+            self._watch_focus(session)
             return
         if kind == "scroll":
             self._send(
@@ -623,6 +683,54 @@ class Browser:
 
 _ACTIONS = frozenset({"click", "scroll", "text", "key", "go", "back", "reload"})
 _KEYS = {"Enter": 13, "Backspace": 8, "Tab": 9, "Escape": 27}
+
+# How long a tap waits for the page to say what it focused: the answer is a round trip behind the
+# tap itself, so it is short enough to feel like part of the tap and long enough for a busy page.
+FOCUS_TIMEOUT_S = 3.0
+
+# What the page focused, so the phone can open the one thing it can type into. A text field, a
+# textarea and something made editable count; a tap that focused a link, a button or the body counts
+# for nothing, and the phone keeps that tap the one thing it looks like. The name is the words a
+# reader would recognise the field by, as a form's own label order gives them.
+#
+# The answer is given a beat later than the tap it is about: CDP sends this behind the mouse events
+# on the same socket, but the renderer takes the tap in on its own input queue, so a page that has
+# just loaded answers `document.activeElement` from before the tap and the phone would open no
+# dialog. A settled timer is what puts the question after the tap.
+FOCUS_JS = """
+new Promise((done) => {
+  setTimeout(() => {
+    const el = document.activeElement;
+    if (!el) return done("");
+    const tag = String(el.tagName || "").toLowerCase();
+    const type = String(el.type || "").toLowerCase();
+    const editable = tag === "textarea" || el.isContentEditable === true;
+    const typing = editable || (tag === "input" && !["button", "checkbox", "color", "file",
+      "hidden", "image", "radio", "range", "reset", "submit"].includes(type));
+    if (!typing) return done("");
+    const name = el.getAttribute("aria-label") || el.getAttribute("placeholder") ||
+      el.getAttribute("name") || el.getAttribute("title") || el.id || "";
+    done(JSON.stringify({multiline: editable, label: String(name).slice(0, 60)}));
+  }, 40);
+})
+"""
+
+
+def _read_field(value: Any) -> Optional[Dict[str, Any]]:
+    """The field a tap focused, as the phone reads it; nothing where the page focused none."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        found = json.loads(value)
+    except ValueError:
+        return None
+    if not isinstance(found, dict):
+        return None
+    label = found.get("label")
+    return {
+        "label": label if isinstance(label, str) else "",
+        "multiline": found.get("multiline") is True,
+    }
 
 
 def _addressable(url: str) -> bool:

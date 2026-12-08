@@ -63,11 +63,13 @@ def wait_for(check, timeout=10.0):
 
 
 PAGE = (
-    "data:text/html,<body style='margin:0;background:%23336699'>"
-    "<button id=b style='position:fixed;inset:0;width:100%25;height:100%25'>tap</button>"
-    "<input id=i style='position:fixed;top:0;left:0;width:100%25;height:40px' autofocus>"
-    "<script>b.onclick=function(){document.title='hit'};"
-    "i.oninput=function(){document.title=i.value}</script></body>"
+    "data:text/html,<body onload=\"document.title='ready-' + Math.random()\" "
+    "style='margin:0;background:%23336699'>"
+    "<button id=b onclick=\"document.title='hit'\" "
+    "style='position:fixed;inset:0;width:100%25;height:100%25'>tap</button>"
+    "<input id=i aria-label=Email oninput='document.title=this.value' autofocus "
+    "style='position:fixed;top:0;left:0;width:100%25;height:40px'>"
+    "</body>"
 )
 
 
@@ -104,15 +106,24 @@ class BrowserTest(unittest.TestCase):
         self.assertIs(first, self.browser)
 
     def open_page(self, page: str = PAGE) -> None:
-        """Go to ``page`` and wait for its first painted frame, so a tap lands on the page meant."""
-        before = self.browser.state()["frame"]
+        """Go to ``page`` and wait until it has loaded, not merely painted.
+
+        The page names itself in its title as it loads, stamped so no earlier load of it can answer
+        for this one: the newest frame arrives a moment before the document is ready to take input,
+        and a tap sent between the two is dropped by the browser rather than by the page.
+        """
+        before = self.browser.state()["title"]
         self.browser.act({"type": "go", "url": page})
         self.assertTrue(
             wait_for(lambda: self.browser.state()["url"].startswith("data:text/html")),
             "the page never became the address",
         )
         self.assertTrue(
-            wait_for(lambda: self.browser.state()["frame"] > before), "the page never painted"
+            wait_for(
+                lambda: self.browser.state()["title"].startswith("ready-")
+                and self.browser.state()["title"] != before
+            ),
+            "the page never loaded",
         )
 
     def test_the_phone_gets_a_jpeg_of_the_page(self) -> None:
@@ -142,6 +153,18 @@ class BrowserTest(unittest.TestCase):
         self.browser.act({"type": "click", "x": 0.5, "y": 0.5})
         title = wait_for(lambda: self.browser.state()["title"] == "hit" and "hit")
         self.assertEqual(title, "hit", "the tap never reached the button")
+
+    def test_a_tap_answers_the_field_it_landed_in(self) -> None:
+        """What the phone opens its typing dialog from: the field a tap focused, and its name.
+
+        A page that focused nothing to type in — a link, a button, the page's own body — answers no
+        field, so a reader's tap on it stays the one thing it looks like.
+        """
+        self.open_page()
+        found = self.browser.act({"type": "click", "x": 0.5, "y": 0.02})
+        self.assertEqual(found["focus"], {"label": "Email", "multiline": False})
+        nothing = self.browser.act({"type": "click", "x": 0.5, "y": 0.5})
+        self.assertIsNone(nothing["focus"], "a button is nothing to type into")
 
     def test_a_page_a_session_lands_on_is_what_its_row_says(self) -> None:
         """The row the profile's Browser tab draws: the task, and the page the turn went to."""

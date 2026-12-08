@@ -97,14 +97,16 @@ def register(
         if found is None:
             return refuse("The browser is not running.", 409)
         try:
-            await asyncio.to_thread(found.act, action)
+            answer = await asyncio.to_thread(found.act, action)
         except browsers.BrowserError as exc:
             return refuse(str(exc), 400)
         return web.json_response(
             {
                 "object": "gots.browser.input",
-                "type": action.get("type") if isinstance(action, dict) else None,
+                "type": answer.get("type"),
                 "control": found.state()["control"],
+                # What the tap focused, for the dialog the phone opens on it (ADR 0228).
+                "focus": answer.get("focus"),
             }
         )
 

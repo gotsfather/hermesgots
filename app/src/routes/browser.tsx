@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { ArrowLeftIcon, BotIcon, Globe, HandIcon, RotateCwIcon } from "lucide-react"
+import { ArrowLeftIcon, BotIcon, Globe, HandIcon, KeyboardIcon, RotateCwIcon } from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { EmptyPane } from "@/components/empty-pane"
 import { HeaderMenu } from "@/components/header-menu"
+import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -16,6 +18,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
+import { Textarea } from "@/components/ui/textarea"
 import { botProfileTabPath } from "@/lib/bot-tabs"
 import { pageAddress } from "@/lib/browser-address"
 import { serverConfig } from "@/lib/connection"
@@ -28,6 +31,7 @@ import {
   readBrowser,
   sendBrowserInput,
   type BrowserAction,
+  type BrowserField,
   type BrowserState,
 } from "@/lib/hermes"
 import { PAGE_BODY } from "@/lib/layout"
@@ -81,7 +85,10 @@ export function BrowserPage({ botId }: { botId: string }) {
   const [error, setError] = useState<string | null>(null)
   const [opening, setOpening] = useState(true)
   const [tick, setTick] = useState(0)
-  const [typed, setTyped] = useState("")
+  /** The field a tap landed in, and the dialog it opened: the phone's one way to type into a page. */
+  const [field, setField] = useState<BrowserField | null>(null)
+  const [typing, setTyping] = useState(false)
+  const [text, setText] = useState("")
   /** The address in the field: the page's own, until the reader starts typing another. */
   const [where, setWhere] = useState("")
   const editing = useRef(false)
@@ -141,18 +148,46 @@ export function BrowserPage({ botId }: { botId: string }) {
     setWhere(page.url)
   }, [page?.url])
 
+  /** Opens the typing dialog, for the field a tap landed in or for the page at large. */
+  const typeIntoField = (found: BrowserField | null) => {
+    setField(found)
+    setText("")
+    setTyping(true)
+  }
+
+  const closeTyping = () => {
+    setTyping(false)
+    setField(null)
+    setText("")
+  }
+
   const send = useCallback(
     async (action: BrowserAction) => {
       try {
-        await sendBrowserInput(config, action, AbortSignal.timeout(READ_TIMEOUT_MS))
+        const answer = await sendBrowserInput(
+          config,
+          action,
+          AbortSignal.timeout(READ_TIMEOUT_MS),
+        )
         setPage(await readBrowser(config, AbortSignal.timeout(READ_TIMEOUT_MS)))
         setError(null)
+        // A tap that landed in something text goes into is the phone's own way to type: the page
+        // has focused the field, and what is missing is a keyboard this screen does not have.
+        if (action.type === "click" && answer.focus) typeIntoField(answer.focus)
       } catch (failed) {
         setError(message(failed))
       }
     },
     [bot], // eslint-disable-line react-hooks/exhaustive-deps
   )
+
+  /** Sends what was typed, and the Return a form's own field often waits for, in that order. */
+  const commitText = async (enter: boolean) => {
+    const words = text
+    closeTyping()
+    await send({ type: "text", text: words })
+    if (enter) await send({ type: "key", key: "Enter" })
+  }
 
   const give = useCallback(
     async (control: "bot" | "human") => {
@@ -296,6 +331,14 @@ export function BrowserPage({ botId }: { botId: string }) {
                 <ArrowLeftIcon />
                 Back a page
               </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11"
+                data-browser-menu="type"
+                onClick={() => typeIntoField(null)}
+              >
+                <KeyboardIcon />
+                Type into the page
+              </DropdownMenuItem>
             </HeaderMenu>
           ) : undefined
         }
@@ -377,37 +420,80 @@ export function BrowserPage({ botId }: { botId: string }) {
               </span>
             </Button>
           </div>
-          <div className="flex flex-col gap-2 border-t bg-background p-3">
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(event) => {
-                event.preventDefault()
-                if (!typed) return
-                void send({ type: "text", text: typed })
-                setTyped("")
-              }}
-            >
-              <Input
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                placeholder="Type into the page"
-                aria-label="Type into the page"
-              />
-              <Button type="submit" size="sm" disabled={!typed}>
-                Send
+        </>
+      )}
+      {/*
+        The keyboard a phone does not have. A tap that landed in a field opens this on that field's
+        name; the `…` menu opens it for the page at large, since a page can want text in a place this
+        screen cannot see (a canvas, a frame inside the page). Typing goes to whatever the page has
+        focused, which is the field the reader tapped.
+      */}
+      <Popup
+        open={typing}
+        onOpenChange={(open) => {
+          if (!open) closeTyping()
+        }}
+      >
+        <PopupContent>
+          <PopupHeader>
+            <PopupTitle>
+              {field?.label ? `Type into ${field.label}` : "Type into the page"}
+            </PopupTitle>
+          </PopupHeader>
+          <form
+            data-browser-typing
+            className="flex flex-col gap-3 px-4 pb-4 sm:px-6"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!text.trim()) return
+              void commitText(false)
+            }}
+          >
+            <Field>
+              <FieldLabel htmlFor="browser-text">Text</FieldLabel>
+              {field?.multiline ? (
+                <Textarea
+                  id="browser-text"
+                  autoFocus
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  placeholder="The words the page takes"
+                />
+              ) : (
+                <Input
+                  id="browser-text"
+                  className="h-11"
+                  autoFocus
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  placeholder="The words the page takes"
+                />
+              )}
+            </Field>
+            <div className="flex items-center justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={closeTyping}>
+                Cancel
               </Button>
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
-                onClick={() => void send({ type: "key", key: "Enter" })}
+                disabled={!text.trim()}
+                aria-label="Send the text and press Enter"
+                onClick={() => void commitText(true)}
               >
                 Enter
               </Button>
-            </form>
-          </div>
-        </>
-      )}
+              <Button type="submit" disabled={!text.trim()}>
+                Send
+              </Button>
+            </div>
+          </form>
+        </PopupContent>
+      </Popup>
     </div>
   )
 }
