@@ -8,7 +8,8 @@
 // pills, its strip runs to the reading column's edges with each panel's rows inset and Sessions
 // first; its Usage sheet's footer is centred under the table; and the session's bar reads from
 // the left — its bot's picture where it stands alone, none beside Code's list, the title over its
-// repositories and the actions on the row's right edge.
+// repositories and the actions on the row's right edge, with its usage ring standing on the bar's
+// own background rather than on its bottom edge.
 import {
   addBot,
   app,
@@ -25,10 +26,31 @@ import {
   settled,
 } from "./lib.mjs"
 
+/** The session's title, drawn as the flow seeded it. */
 const SESSION_TITLE =
   "Give a coding session's screen the left-aligned bar it reads, with every repository named"
 const BRANCH = "hermes/sunny-biscuit-03af"
 const PROJECT = "p_1a2b3c4d"
+
+/**
+ * How much of the bar's own background stands under its usage ring: the distance from the ring's
+ * lower arc to where the bar stops being solid. The bar fades out under its row so the thread can be
+ * read behind it, and a ring whose arc sits on that fade reads as touching the bar's bottom edge.
+ */
+const RING_CLEARANCE = 10
+
+const ringClearance = (header) =>
+  header.evaluate((node) => {
+    const ring = node.querySelector('[data-slot="header-actions"] button')
+    if (!ring) throw new Error("the bar draws no usage ring")
+    const box = node.getBoundingClientRect()
+    // The bar's background is a gradient, and its first stop is where it stops being solid.
+    const background = getComputedStyle(node).backgroundImage
+    const stop = /(\d+(?:\.\d+)?)%/.exec(background)?.[1]
+    if (stop === undefined) throw new Error(`the bar's background is no gradient: ${background}`)
+    const solid = box.top + (box.height * Number(stop)) / 100
+    return +(solid - ring.getBoundingClientRect().bottom).toFixed(1)
+  })
 
 /**
  * The New project sheet's card strip: the group's own box, whether and how it clips, its cards'
@@ -680,6 +702,13 @@ for (const width of [390, 1024]) {
           `the session's line fits at ${look} (${boxes.lineScroll}px of ${boxes.lineClient}px)`,
         )
         leftAligned(boxes, look)
+        // The ring stands on the bar's own background rather than on its edge: a little of the bar
+        // stays solid under the ring's lower arc.
+        const clearance = await ringClearance(header)
+        assert.ok(
+          clearance >= RING_CLEARANCE,
+          `the session's bar keeps ${RING_CLEARANCE}px under its usage ring at ${look} (${clearance}px)`,
+        )
         // The picture is drawn exactly where nothing stands beside the bar, and nowhere else. The
         // list beside a session is Code's, so whether it is on screen is read off the page rather
         // than guessed from a width: the shell's own lane is its tell.
@@ -702,6 +731,15 @@ for (const width of [390, 1024]) {
           "the reply to finish",
         )
         await shot("chat")
+        // A chat's bar is the session's, so the ring stands on the same background there.
+        const chatBar = page
+          .locator("header")
+          .filter({ has: page.locator('[data-slot="header-actions"] button') })
+        const chatClearance = await ringClearance(chatBar.first())
+        assert.ok(
+          chatClearance >= RING_CLEARANCE,
+          `a chat's bar keeps ${RING_CLEARANCE}px under its usage ring at ${look} (${chatClearance}px)`,
+        )
         // The width's own boundaries, inside this pass: at 768px the bar stands alone as it does on a
         // phone, and at 1280px Code's list stands beside the session — and the same left-aligned
         // gates and the same picture rule hold in each. The line is the same count at every width
@@ -734,7 +772,7 @@ for (const width of [390, 1024]) {
           }
         }
         pass(
-          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, the one Routines screen, a chat and a session's left-aligned bar hold at ${look}`,
+          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, the one Routines screen, a chat and a session's left-aligned bar, its usage ring standing on the bar's own background, hold at ${look}`,
         )
       },
       { viewport: { width, height: width < 768 ? 844 : 900 }, dark },
