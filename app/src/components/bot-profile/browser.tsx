@@ -2,7 +2,7 @@
  * The browser sessions, in the Browser tab of a bot's profile: one row each time Hermes asked this
  * bot's plugin for a browser, newest first, and every row opens the browser page for this bot.
  *
- * The browser itself is a page of its own (ADR 0221): a frame, the controls that drive it and the
+ * The browser itself is a page of its own (ADR 0223): a frame, the controls that drive it and the
  * holder that says who is driving need the whole screen, and a profile tab is a page of the profile.
  * What the tab holds is the way in — the sessions the browser was opened for — and the bot rides the
  * address (`/browser?bot=`), so the page a reader opens can never drive another bot's browser.

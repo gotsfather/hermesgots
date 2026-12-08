@@ -696,7 +696,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # where this host has a Chromium and the terminal runs on the host the gateway does.
         browser_features = await asyncio.to_thread(_advertised, browser_gots.FEATURES)
         # Why this host can't show one, in its own words, so the app's pane says what to fix rather
-        # than "can't" over the address alone (`browser_reason`; browser_gots.gate names the reason).
+        # than "can't" alone (`browser_reason`; browser_gots.gate names the reason).
         browser_reason = (
             None if browser_features else await asyncio.to_thread(browser_gots.reason)
         )

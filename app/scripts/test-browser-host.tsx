@@ -1,9 +1,10 @@
 /**
- * The browser screen's door when there is no page to draw: the pane says which host it asked.
+ * The browser screen's door when there is no page to draw: the sentence, and the host's own reason
+ * for not showing one on the line under it.
  *
- * A reader with more than one bot cannot act on "this bot's host", so the address the app calls is
- * under the sentence. And a host that is away has said nothing at all: it is not a host that answered
- * without the feature, and the screen says the one it heard rather than the one it didn't.
+ * A host that can't says why in its words (`info`'s `browser_reason`, ADR 0222), and a host that is
+ * away has said nothing at all: it is not a host that answered without the feature, and the screen
+ * says the one it heard rather than the one it didn't.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -14,7 +15,7 @@ import { BrowserPage } from "@/routes/browser"
 
 import { botProfile, find, json, missing, mount, seedSettings, until, wordsOf } from "./component-kit.tsx"
 
-/** The pane, as the reader reads it: the sentence and the address under it. */
+/** The pane, as the reader reads it: the sentence and the reason under it. */
 const pane = () => wordsOf(find('[data-slot="browser-empty"]'))
 
 /** One bot on a host of its own, and a device holding nothing else. */
@@ -82,7 +83,7 @@ test("a host that says why it can't is quoted in the pane", async () => {
 
 /**
  * A host that never answers is not a host that answered "no": the app cannot tell a dead host from a
- * dead device, so the pane says nobody answered and still names the address.
+ * dead device, so the pane says nobody answered rather than claiming the host can't.
  */
 test("a host that answered nothing is told apart from one that refused", async () => {
   const bot = botProfile("quiet", { id: "bot-quiet", botId: "bubble", createdAt: 2 })

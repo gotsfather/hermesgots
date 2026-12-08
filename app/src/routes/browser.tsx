@@ -49,7 +49,7 @@ const message = (error: unknown) =>
  * are refused until it is handed back — so two drivers never fight over one page.
  *
  * The bot rides the address (`?bot=`), since a browser is one bot's and the only way in is that bot's
- * Browser tab (ADR 0221): a page opened for the wrong bot would hold and drive somebody else's.
+ * Browser tab (ADR 0223): a page opened for the wrong bot would hold and drive somebody else's.
  */
 export function BrowserPage({ botId }: { botId: string }) {
   const { root } = useNav()

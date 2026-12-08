@@ -33,6 +33,7 @@ import type { RefusalHold } from "@/lib/refusal"
 import { useModelInfo } from "@/lib/model-info"
 import { useRefusal, useSaidRefusal } from "@/lib/use-refusal"
 import { holdsUnsavedChanges, useUnsavedChanges } from "@/lib/unsaved"
+import { usePopupSurface } from "@/lib/popup-form"
 import { cn } from "@/lib/utils"
 import { PAGE_BODY, COLUMN } from "@/lib/layout"
 
@@ -88,13 +89,20 @@ export function Screen({
   const [page, setPage] = useState<{ key: string; draw: () => ReactNode } | null>(null)
   const [named, setNamed] = useState<string>()
   const refusal = useRefusal(subject ?? title)
+  const popup = usePopupSurface()
   const publish = useCallback((key: string, draw: (() => ReactNode) | null) => {
     setPage(draw ? { key, draw } : null)
   }, [])
   const shown = action ?? page?.draw() ?? null
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)}>
-      <header className="sticky top-0 z-10 bg-background/80 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur">
+      <header
+        className={cn(
+          "sticky top-0 z-10 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur",
+          // A page drawn inside a pop-up is on the pop-up's surface, not a page's (ADR 0221).
+          popup ? "bg-popover/80" : "bg-background/80",
+        )}
+      >
         <div className={cn(COLUMN, "flex min-h-11 items-center gap-3")}>
           {leading}
           <h1 className="text-xl font-semibold tracking-tight">{named ?? title}</h1>

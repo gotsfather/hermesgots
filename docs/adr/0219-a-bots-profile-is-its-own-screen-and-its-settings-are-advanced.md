@@ -1,5 +1,9 @@
 # A bot's profile is its own screen, and its settings are Advanced
 
+**Amended by [ADR 0221](0221-a-bot-with-no-chat-opens-on-its-chat.md):** the drawer over the chat draws
+the profile's bar alone, and the profile's MCP and Skills pages stand inside that drawer rather than
+leaving for their `Advanced` addresses.
+
 [ADR 0106](0106-a-bots-page-is-what-the-bot-is-then-its-settings.md) made a bot's page the bot
 itself — its switches, its picture, how it connects — under the caption *Bot*, with every settings
 page listed under it in one card. Living with it showed what the page had become: a settings menu
@@ -54,7 +58,7 @@ back. Below 1024px the same press is the address, and the profile is the screen.
 1024px draws the profile in a lane of its own rather than stretched across the pane.
 
 **The browser tab lists the sessions the bot's browser was opened for** (2026-12-08 amendment,
-[ADR 0221](0221-a-bots-browser-is-opened-from-its-profile.md)). It was drawn as a window with the
+[ADR 0223](0223-a-bots-browser-is-opened-from-its-profile.md)). It was drawn as a window with the
 bot's face and one *Open Browser* door that said *Coming soon* while nothing stood behind it. The
 browser is a page of its own — a frame, its controls and its holder need the whole screen — and the
 tab is its way in: the sessions the host opened a browser for, newest first, each row opening
