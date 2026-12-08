@@ -307,7 +307,7 @@ test("a row that holds only a thought reads it whole in the list it opens", asyn
     assert.equal(
       box.style.maxHeight,
       "",
-      "no cap: the row holds nothing else the thought would bury (ADR 0221)",
+      "no cap: the row holds nothing else the thought would bury (ADR 0227)",
     )
     assert.doesNotMatch(box.className, /overflow-hidden/, "and nothing of it is clipped away")
     assert.equal(thought!.getAttribute("role"), null, "so the thought is no target at all")

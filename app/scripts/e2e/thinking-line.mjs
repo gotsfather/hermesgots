@@ -614,7 +614,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
   }
 
   // A row whose sheet holds nothing but the working-out reads it whole: no cap, no shadow, nothing to
-  // tap (ADR 0221). Its turn runs no call, so the sheet is the thought and nothing else.
+  // tap (ADR 0227). Its turn runs no call, so the sheet is the thought and nothing else.
   await shut()
   await page.setViewportSize({ width: 390, height: 844 })
   await newChat({ title: "a long working-out" })

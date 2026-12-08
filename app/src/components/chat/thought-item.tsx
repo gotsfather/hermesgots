@@ -20,7 +20,7 @@ import type { RunPart } from "@/lib/thinking"
  * reads it all, one tap puts it back.
  *
  * A row whose list holds no call has nothing the thought could bury, so its thought reads whole: no
- * cap, no shadow, no tap and nothing to expand (ADR 0221). `whole` is the row's own fact — it holds
+ * cap, no shadow, no tap and nothing to expand (ADR 0227). `whole` is the row's own fact — it holds
  * no call — handed down rather than measured here.
  *
  * The box is measured rather than assumed, because only the browser knows what a line of this thought
@@ -37,7 +37,7 @@ export const ThoughtItem = memo(function ThoughtItem({
   whole = false,
 }: {
   run: RunPart
-  /** The list holds no call, so the thought is all of it: nothing caps it (ADR 0221). */
+  /** The list holds no call, so the thought is all of it: nothing caps it (ADR 0227). */
   whole?: boolean
 }) {
   const [open, setOpen] = useState(false)
