@@ -115,6 +115,12 @@ export const isPaused = (job: CronJob) => !job.enabled || job.state === "paused"
 export const isFailing = (job: CronJob) =>
   job.failureStreak > 0 || job.lastStatus === "error" || job.lastStatus === "delivery_failed"
 
+/**
+ * A routine the sidebar's marker counts: one that is failing and still running. A paused routine
+ * keeps the streak it failed with, which is history rather than something the bot is doing now.
+ */
+export const isFailingNow = (job: CronJob) => !isPaused(job) && isFailing(job)
+
 /** The four states a screen narrows routines by, in the order their pills stand. */
 export type RoutineFilter = "all" | "healthy" | "paused" | "failing"
 
@@ -162,9 +168,9 @@ export interface RoutineState {
 }
 
 /**
- * A routine as its badge reads it: the one rule a screen draws a routine's state from, so the list's
- * card and the routine's own screen cannot say different things about the same job. `latest` is the
- * job's newest run, where this device has one.
+ * A routine as its badge reads it: the one rule a screen draws a routine's state from, so the
+ * routine's own screen and a card that ever grows a label again cannot word the same job
+ * differently. `latest` is the job's newest run, where this device has one.
  */
 export function routineState(job: CronJob, latest?: CronRun): RoutineState {
   if (isPaused(job)) return { word: "Paused", tone: "secondary" }

@@ -104,6 +104,11 @@ export function describeCron(expr: string) {
     if (minute === "*") return "Every minute"
     const step = stepOf(minute)
     if (step) return step === 1 ? "Every minute" : `Every ${step} minutes`
+    // Minutes every so many apart, all the way round the hour: the interval says the same thing,
+    // and says it in two words rather than fifteen clocks.
+    const minutes = numbersIn(minute, 0, 59)
+    const minuteStep = minutes ? cycleStep(minutes, 60) : null
+    if (minuteStep) return minuteStep === 1 ? "Every minute" : `Every ${minuteStep} minutes`
   }
   const m = numberIn(minute, 0, 59)
   if (m === null) return null
@@ -116,6 +121,20 @@ export function describeCron(expr: string) {
 
   const hours = numbersIn(hour, 0, 23)
   if (!hours) return null
+  // A day of times evenly spaced in whole hours reads as the interval rather than a row of clocks:
+  // "1,5,9,13,17,21" is every four hours round the day, and a working day of them is every two
+  // hours between its first time and its last.
+  const spread = everyDay ? daySpread(hours) : null
+  if (spread) {
+    const every = spread.step === 1 ? "Every hour" : `Every ${spread.step} hours`
+    if (spread.whole) return m === 0 ? every : `${every} at :${pad(m)}`
+    // The day's times do not reach round the clock, so the words name the window they keep: the
+    // interval alone would claim the runs the quiet hours do not make. Every time shares the minute,
+    // so the window's own clocks already say it.
+    const from = clock.format(new Date(2000, 0, 1, hours[0], m))
+    const to = clock.format(new Date(2000, 0, 1, hours[hours.length - 1], m))
+    return `${every} from ${from} to ${to}`
+  }
   const at = `at ${list.format(hours.map((h) => clock.format(new Date(2000, 0, 1, h, m))))}`
 
   if (dom === "*" && month === "*") {
@@ -141,6 +160,38 @@ function describeDays(days: number[]) {
 }
 
 const isAny = (field: string) => field === "*" || field === "?"
+
+/** The step of a list of times that are evenly spaced, or null: the gap every one of them keeps. */
+function evenStep(values: number[]) {
+  if (values.length < 2) return null
+  const step = values[1] - values[0]
+  if (step < 1) return null
+  return values.every((value, index) => index === 0 || value - values[index - 1] === step)
+    ? step
+    : null
+}
+
+/**
+ * The step of a list of times that runs all the way round its cycle, or null: `1,5,9,13,17,21` of a
+ * day's 24 hours is every 4, and `0,15,30,45` of an hour's 60 minutes is every 15. A minute list that
+ * stops short is no interval, since calling it one would claim runs the schedule never makes.
+ */
+function cycleStep(values: number[], cycle: number) {
+  const step = evenStep(values)
+  return step && values.length * step === cycle ? step : null
+}
+
+/**
+ * A day's times, as the interval they keep and whether it runs round the clock: `1,5,9,13,17,21` is
+ * every four hours all day, and `9,13,17` is every four hours from nine in the morning to five in the
+ * afternoon — three times or more, since two are a morning and an evening rather than a cadence.
+ */
+function daySpread(hours: number[]): { step: number; whole: boolean } | null {
+  const step = evenStep(hours)
+  if (!step) return null
+  if (hours.length * step === 24) return { step, whole: true }
+  return hours.length >= 3 ? { step, whole: false } : null
+}
 
 function stepOf(field: string) {
   const match = field.match(/^\*\/(\d+)$/)

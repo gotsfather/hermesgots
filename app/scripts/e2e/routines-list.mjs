@@ -8,6 +8,8 @@ import { app, addBot, assert, flow, pass, settled } from "./lib.mjs"
 const HEADING = "section[aria-label] h2 button"
 const SECTION = "section[aria-label]"
 const CARD = '[data-slot="card"]'
+/** The mock's one routine whose name and schedule outrun a card at every width. */
+const LONG_NAME = "Rotate the deploy logs and file the weekly report"
 
 /** The gap between one box's bottom and the next box's top, rounded to the pixel. */
 const gapBetween = (above, below) => Math.round(below.y - (above.y + above.height))
@@ -31,6 +33,44 @@ async function drive({ page, until, shot }) {
     `at ${width}px a bot's first row holds ${columns} of its routines`,
   )
   await shot("grid")
+
+  // A long name and a long schedule are one line each, cut with an ellipsis rather than wrapped: a
+  // card keeps the same height whatever a routine is called, and a reader never sees a title two
+  // lines tall shoving the bars down. A day of six evenly spaced times reads as its interval.
+  const longCard = page.locator(`[aria-label="${LONG_NAME}"]`).first()
+  await longCard.waitFor({ timeout: 20_000 })
+  for (const [what, holder, selector] of [
+    ["title", longCard, "h3"],
+    ["schedule", page.locator('[aria-label="Audit sweep"]').first(), "h3 + p"],
+  ]) {
+    const line = await holder.locator(selector).evaluate((el) => {
+      const style = getComputedStyle(el)
+      return {
+        lines: el.getBoundingClientRect().height / parseFloat(style.lineHeight),
+        clipped: el.scrollWidth > el.clientWidth,
+        ellipsis: style.textOverflow === "ellipsis",
+      }
+    })
+    assert.ok(
+      line.lines <= 1.05,
+      `the ${what} stands on one line (${line.lines.toFixed(2)} lines at ${width}px)`,
+    )
+    assert.ok(line.clipped, `the ${what} overruns its box, so the words are cut to fit`)
+    assert.ok(line.ellipsis, `and the ${what} is cut with an ellipsis`)
+  }
+  const words = await longCard.innerText()
+  assert.match(words, /Every 4 hours/, "six evenly spaced times in a day read as their interval")
+  assert.doesNotMatch(words, /AM|PM/, "and not as a row of clocks")
+
+  // A working day of evenly spaced hours reads as its interval too, and names the window it keeps,
+  // since an interval alone would claim the runs the quiet hours do not make.
+  const daylight = page.locator('[aria-label="Daylight sweep"]').first()
+  await daylight.waitFor({ timeout: 20_000 })
+  assert.match(
+    await daylight.innerText(),
+    /Every 2 hours from 7:00 AM to 5:00 PM/,
+    "an evenly spaced working day reads as its interval and the window it keeps",
+  )
 
   // Every bot folded, through its own heading, as a reader does it.
   const headings = page.locator(HEADING)

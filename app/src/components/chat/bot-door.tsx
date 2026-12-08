@@ -1,6 +1,10 @@
 /**
  * A bot's chat that could not be made, drawn as the chat it would have opened (ADR 0221).
  *
+ * It stands from the press — the bot's Main read, and the ask that follows it — so the item lane beside
+ * a list is never empty while the host is asked, and the sentence it has not earned yet waits for that
+ * answer (ADR 0222).
+ *
  * A bot's entry opens the chat its host keeps as the bot's **Main** (ADR 0211), and where the host
  * names none there is no chat to open. What a reader pressed was a face on their way into a
  * conversation, so leaving them on a settings page with a message that disappears undercuts the one
@@ -42,6 +46,12 @@ import { cn } from "@/lib/utils"
  * reader has one thing to learn from it.
  */
 export const NO_CHAT = "This bot's host couldn't make a chat."
+
+/**
+ * What it says before that answer is in (ADR 0222): the door stands from the press, so the sentence
+ * above would be one the screen has not earned yet.
+ */
+export const ASKING_CHAT = "Asking this bot's host for a chat."
 
 /**
  * The bot's chat, where it has none. `retry` asks its host again: the bot's own name opens the
@@ -94,7 +104,7 @@ export function BotDoor({
         <div className={COLUMN}>
           <NoticeCard
             icon={<CircleAlertIcon className="text-destructive" />}
-            title={<span data-bot-door-words>{NO_CHAT}</span>}
+            title={<span data-bot-door-words>{asking ? ASKING_CHAT : NO_CHAT}</span>}
             action={
               <Button
                 variant="outline"
