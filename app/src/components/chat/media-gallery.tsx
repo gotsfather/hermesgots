@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react"
-import { FileCodeIcon, PlayIcon, RotateCwIcon } from "lucide-react"
+import { FileCodeIcon, FileTextIcon, PlayIcon, RotateCwIcon } from "lucide-react"
 
 import { FileRow, MediaName } from "@/components/chat/attachments"
 import { usePreviewer } from "@/components/chat/previewer"
@@ -426,8 +426,33 @@ function PageRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
 }
 
 /**
+ * A note in the thread: a row like a page's, with a note's mark and its name, and a tap opens the
+ * Previewer on it, where its markdown is drawn. A note is never a cell: its words are the whole of
+ * what it is, and a reply of several notes would read as a wall of type in the thread.
+ */
+function NoteRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Open ${item.name}`}
+      aria-busy={item.state === "reading" || undefined}
+      title={item.state === "failed" ? item.note : undefined}
+      className="flex h-16 max-w-48 min-w-28 shrink-0 items-center gap-2 rounded-xl border bg-muted/50 px-3 text-left text-sm text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      {item.state === "failed" ? (
+        <RotateCwIcon className="size-5 shrink-0 text-muted-foreground" />
+      ) : (
+        <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />
+      )}
+      <MediaName name={item.name} size={item.size} />
+    </button>
+  )
+}
+
+/**
  * A thread's media drawn in one place, wherever it came from: a cell, a recording's row, a page's,
- * or a file's.
+ * a note's, or a file's.
  * The cells and rows a tap opens the Previewer on are one list, in the order they are drawn here, so
  * stepping inside the Previewer follows the message.
  */
@@ -472,9 +497,10 @@ export function MediaItems({
   const cells = items.filter((item) => item.cell === "gallery")
   const recordings = items.filter((item) => item.cell === "audio")
   const pages = items.filter((item) => item.cell === "page")
+  const notes = items.filter((item) => item.cell === "note")
   const files = items.filter((item) => item.cell === "file")
-  // The Previewer steps in the order things are drawn: cells, then recordings, then pages.
-  const playable = [...cells, ...recordings, ...pages]
+  // The Previewer steps in the order things are drawn: cells, then recordings, then pages, then notes.
+  const playable = [...cells, ...recordings, ...pages, ...notes]
   // What the Previewer draws changes as each URL comes in, so the list it was opened on is kept
   // current rather than frozen at the tap: the signature says when something in it moved.
   const signature = playable.map((one) => `${one.key}\u0000${one.state}\u0000${one.src}`).join("\n")
@@ -517,7 +543,7 @@ export function MediaItems({
       {recordings.map((item) => (
         <AudioRow key={item.key} item={item} onOpen={() => open(item)} />
       ))}
-      {pages.length > 0 && (
+      {pages.length + notes.length > 0 && (
         <div
           className={cn(
             "flex max-w-full flex-wrap gap-2",
@@ -526,6 +552,9 @@ export function MediaItems({
         >
           {pages.map((item) => (
             <PageRow key={item.key} item={item} onOpen={() => open(item)} />
+          ))}
+          {notes.map((item) => (
+            <NoteRow key={item.key} item={item} onOpen={() => open(item)} />
           ))}
         </div>
       )}

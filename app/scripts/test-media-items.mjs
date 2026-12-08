@@ -156,14 +156,15 @@ test("a folder's list is the files the Previewer draws, in the order the folder 
   const { items, index } = folderItems(files, 4)
   assert.deepEqual(
     items.map((item) => item.name),
-    ["chart.png", "clip.mp4"],
-    "the photo and the clip, and nothing the platform takes: not the note, the HEIC, the archive or the file with no suffix",
+    ["chart.png", "notes.md", "clip.mp4"],
+    "the photo, the note and the clip, and nothing the platform takes: not the HEIC, the archive or the file with no suffix",
   )
-  assert.equal(index, 1, "the clip's place among the files that are stepped through")
+  assert.equal(index, 2, "the clip's place among the files that are stepped through")
   assert.deepEqual(
     items.map((item) => [item.kind, item.state, item.src]),
     [
       ["image", "reading", undefined],
+      ["note", "reading", undefined],
       ["video", "reading", undefined],
     ],
     "each holds its place unsigned, drawn as its own kind until the host answers for it",
@@ -176,8 +177,8 @@ test("a folder's list is the files the Previewer draws, in the order the folder 
 })
 
 test("a file the folder's list leaves out has no place in it", () => {
-  const files = folder("chart.png", "notes.md", "clip.mp4")
-  assert.equal(folderItems(files, 1).index, -1, "the note is nowhere in the list")
+  const files = folder("chart.png", "photo.heic", "clip.mp4")
+  assert.equal(folderItems(files, 1).index, -1, "the HEIC is nowhere in the list")
   assert.equal(folderItems(files, 0).index, 0, "and the first photo is where the tree draws it")
-  assert.equal(folderItems(files, 2).index, 1, "with the note stepped over rather than counted")
+  assert.equal(folderItems(files, 2).index, 1, "with the HEIC stepped over rather than counted")
 })

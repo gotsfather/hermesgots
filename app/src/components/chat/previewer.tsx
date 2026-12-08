@@ -13,12 +13,14 @@ import {
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
+  DownloadIcon,
   ExternalLinkIcon,
   RotateCwIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react"
 
+import { Note } from "@/components/chat/note"
 import { FullscreenPopup, PopupTitle } from "@/components/popup"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -28,8 +30,11 @@ import { useImageReady } from "@/lib/image"
 import type { MediaKind } from "@/lib/media-kind"
 import type { MediaStage } from "@/lib/media-stage"
 import { ask } from "@/lib/net-watch"
+import { readNote, type NoteRead } from "@/lib/note-read"
 import { readPage, type PageRead } from "@/lib/page-read"
 import { previewerPage } from "@/lib/sandboxed-document"
+import { saveBlob } from "@/lib/save-file"
+import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 import {
   UNZOOMED,
@@ -43,7 +48,7 @@ import {
   type ZoomView,
 } from "@/lib/zoom"
 
-/** One piece of media the Previewer can draw: a photo, a clip, a recording or a page. */
+/** One piece of media the Previewer can draw: a photo, a clip, a recording, a page or a note. */
 export interface PreviewItem {
   /** Stable within the message: an attachment's id, or the place a tag was written at. */
   key: string
@@ -51,7 +56,7 @@ export interface PreviewItem {
   /** The file's own type, which is what the player is told it is. */
   type: string
   size?: number
-  kind: Extract<MediaKind, "image" | "video" | "audio" | "page">
+  kind: Extract<MediaKind, "image" | "video" | "audio" | "page" | "note">
   /** Where it is read from, once the host has answered; a staged file's own bytes before that. */
   src?: string
   /**
@@ -517,19 +522,77 @@ function Page({ item, onRetry }: { item: PreviewItem; onRetry?: (item: PreviewIt
   )
 }
 
+/** What the Previewer hands a note's pane: the words it read, and the tap that reads them again. */
+interface NoteDraw {
+  answer: NoteRead | null
+  again: () => void
+}
+
+/**
+ * A note's words, read while it is the file on screen and read again on Try again. A note is text
+ * fetched rather than an element pointed at a URL, so the read lives here rather than in the body
+ * that draws it: the bar's Download is drawn from the same answer.
+ */
+function useNoteText(item: PreviewItem | undefined): NoteDraw {
+  const src = item?.kind === "note" ? item.src : undefined
+  const [attempt, setAttempt] = useState(0)
+  const [read, setRead] = useState<{ src: string; attempt: number; answer: NoteRead } | null>(null)
+  useEffect(() => {
+    if (!src) return
+    const stop = new AbortController()
+    void readNote(src, { fetch: (url, init) => ask(url, init), signal: stop.signal }).then((answer) => {
+      if (!stop.signal.aborted) setRead({ src, attempt, answer })
+    })
+    return () => stop.abort()
+  }, [src, attempt])
+  // The words are the ones read for this file, at this attempt: a step onto another note starts
+  // again rather than drawing the one before it while its read is out.
+  const answer = read && read.src === src && read.attempt === attempt ? read.answer : null
+  return { answer, again: () => setAttempt((count) => count + 1) }
+}
+
+/** A note on screen: its markdown, scrolling in the reading column the thread draws prose in. */
+function NotePane({ item, draw }: { item: PreviewItem; draw: NoteDraw }) {
+  if (!draw.answer) return <Skeleton className="h-full w-full rounded-2xl" />
+  if (draw.answer.state === "failed")
+    return <Retry item={{ ...item, note: draw.answer.note }} onRetry={() => draw.again()} />
+  return (
+    <div data-slot="previewer-note" className="h-full w-full overflow-y-auto">
+      <Note text={draw.answer.text} />
+    </div>
+  )
+}
+
 /** What the Previewer draws for one file: a photo at its shape, a clip or a recording on a player. */
 function Shown({
   item,
+  note,
   onRetry,
   onElsewhere,
 }: {
   item: PreviewItem
+  /** A note's words, where this file is a note. */
+  note?: NoteDraw
   onRetry?: (item: PreviewItem) => void
   onElsewhere?: () => void
 }) {
   if (item.state === "failed" || (item.state === "ready" && !item.src))
     return <Retry item={item} onRetry={onRetry} onElsewhere={onElsewhere} />
   if (!item.src || item.state === "reading") return <Skeleton className="h-2/3 w-2/3 rounded-2xl" />
+  if (item.kind === "note")
+    return (
+      <NotePane
+        item={item}
+        draw={{
+          ...(note ?? { answer: null, again: () => {} }),
+          again: () => {
+            note?.again()
+            // A signed URL may have run out: the caller asks the host again, and a new one lands.
+            onRetry?.(item)
+          },
+        }}
+      />
+    )
   if (item.kind === "page") return <Page key={item.key} item={item} onRetry={onRetry} />
   if (item.kind === "image")
     return <Zoomed key={item.key} item={item} onRetry={onRetry} onElsewhere={onElsewhere} />
@@ -577,6 +640,7 @@ export function Previewer({
   const count = items.length
   const at = Math.min(Math.max(index, 0), count - 1)
   const item = items[at]
+  const note = useNoteText(item)
   // The step is taken from the last one asked for, not from the index this render was drawn at, so two
   // presses before React commits the first advance twice rather than once.
   const stepping = useRef(at)
@@ -594,6 +658,7 @@ export function Previewer({
     item.size ? formatBytes(item.size) : undefined,
     count > 1 && `${at + 1} of ${count}`,
   ]
+  const noteText = note.answer?.state === "ready" ? note.answer : null
 
   return (
     <FullscreenPopup open={open} onOpenChange={(next) => !next && close()}>
@@ -622,10 +687,37 @@ export function Previewer({
               {details.filter(Boolean).join(" · ")}
             </p>
           </div>
+          {/* A note is the one file the bar can hand over: every other kind is drawn from its own
+              URL, and the way to keep one is the platform's. */}
+          {noteText && (
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              className="size-11 shrink-0"
+              aria-label="Download"
+              onClick={() => {
+                saveBlob(
+                  new Blob([noteText.text], {
+                    type: item.type || "text/markdown;charset=utf-8",
+                  }),
+                  item.name,
+                )
+                tell.success(`Saved ${item.name}`)
+              }}
+            >
+              <DownloadIcon />
+            </Button>
+          )}
         </header>
-        <div className="[container-type:size] mx-4 flex min-h-0 flex-1 items-center justify-center sm:mx-6">
+        <div
+          className={cn(
+            "[container-type:size] mx-4 flex min-h-0 flex-1 sm:mx-6",
+            item.kind === "note" ? "items-stretch" : "items-center justify-center",
+          )}
+        >
           <Shown
             item={item}
+            note={note}
             onRetry={onRetry}
             onElsewhere={onElsewhere && (() => onElsewhere(item))}
           />
