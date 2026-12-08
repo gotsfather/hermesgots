@@ -300,6 +300,7 @@ await flow("chat", async ({ page, until, shot }) => {
   await face.click()
   const profile = page.getByRole("dialog").locator('[aria-label$="\'s profile"]')
   await profile.waitFor({ timeout: 20_000 })
+  await shot("split-profile")
   assert.equal(await profile.count(), 1, "the face opens the bot's profile over the chat")
   assert.equal(
     await page.locator(`${LANE}`).count(),
@@ -632,17 +633,18 @@ await flow("chat", async ({ page, until, shot }) => {
   // profile is the screen there (ADR 0219, ADR 0228).
   await page.locator('[data-slot="chat-pane"] [data-slot="header-head"]').click()
   await until(
-    async () => new URL(page.url()).pathname.startsWith("/b/"),
+    async () => new URL(page.url()).pathname.startsWith("/settings/bots/"),
     20_000,
     "the bot's profile at a phone's width",
   )
-  await page.locator('[aria-label$="\'s profile"]').waitFor({ timeout: 20_000 })
+  await page.locator('[aria-label$="s profile"]').waitFor({ timeout: 20_000 })
   await page.goBack()
   await until(
     async () => new URL(page.url()).pathname === `/c/${FIRST.id}`,
     20_000,
     "the chat back",
   )
+  await shot("phone-chat")
   await page.goBack()
   await until(async () => new URL(page.url()).pathname === "/chat", 20_000, "the list again")
 
