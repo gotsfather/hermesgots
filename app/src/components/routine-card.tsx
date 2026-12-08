@@ -4,9 +4,10 @@
  * Pause or Resume, and Delete behind the app's own confirmation. A press on a bar opens that run's
  * summary inside the card rather than the run itself.
  *
- * The card names no state of its own: whether a routine is healthy or failing is what its bars say,
- * and the one state a card speaks is a paused routine, in the footer's slot where a routine that runs
- * names its next run.
+ * The card names no state of its own: whether a routine is healthy or failing is what its bars say.
+ * Two states it speaks anyway, in the footer — a paused routine, where a routine that runs names its
+ * next run, and a failure with no bars to show it, where the last run's time would stand, since a
+ * routine whose run history could not be read must not read as a healthy one.
  *
  * Two screens draw this card and no third: the Routines screen, one per job under its bot's heading,
  * and a bot's profile, one per routine the bot will run. Both hand it the read its bars are drawn
@@ -39,8 +40,10 @@ import {
   HISTORY_LENGTH,
   controlJob,
   deleteRoutine,
+  isFailing,
   isPaused,
   refusalWords,
+  routineState,
   type CronRun,
 } from "@/lib/cron"
 import type { Profile } from "@/lib/db"
@@ -120,6 +123,7 @@ export function RoutineCard({
   const [picked, setPicked] = useState<string | null>(null)
   const latest = runs.at(-1)
   const paused = isPaused(job)
+  const state = routineState(job, latest)
   const nextRun = job.nextRunAt ? Date.parse(job.nextRunAt) : NaN
   const schedule = describeSchedule(job.schedule, job.nextRunAt)
   const slots: (CronRun | null)[] = [
@@ -282,12 +286,20 @@ export function RoutineCard({
       )}
 
       <div className="flex justify-between gap-2 text-xs text-muted-foreground">
-        <span>{runs[0] ? formatRelative(runs[0].startedAt, now) : "No history yet"}</span>
+        {/* The left slot is the last run's: its clock, or — where no bar could be drawn — the one
+            fact a reader would otherwise lose with the bars, that the run it holds failed. */}
+        <span>
+          {runs[0]
+            ? formatRelative(runs[0].startedAt, now)
+            : isFailing(job)
+              ? "Last run failed"
+              : "No history yet"}
+        </span>
         {/* A paused routine names its state in this slot, where a routine that runs names its next
             run: it has no next run to name, and "Paused" twice in one card is noise. */}
         <span>
           {paused
-            ? "Paused"
+            ? state.word
             : Number.isNaN(nextRun)
               ? latest
                 ? `Last ${formatRelative(latest.startedAt, now)}`

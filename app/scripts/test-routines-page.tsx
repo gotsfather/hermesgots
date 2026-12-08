@@ -1277,6 +1277,26 @@ test("a bot's heading counts the jobs the pill leaves, plural and all", async ()
  * under it say. A paused routine is the exception the footer carries — the slot that otherwise
  * names the next run says "Paused" instead, which is where a reader looks for what happens next.
  */
+/**
+ * The bars are what says a routine is failing, so a card whose runs could not be read has to say it
+ * in words: the host's own record of its last run stands where the last run's time would.
+ */
+test("a failing routine with no run history says its last run failed", async () => {
+  await seed({ bots: [BOT_C] })
+  await mount(oneScreen(), async () => {
+    await until(async () => jobNames().length === 4, "the bot's jobs")
+    const card = find('[aria-label="Fog watch"]')
+    assert.ok(card, "the failing routine's card")
+    const words = (card?.textContent ?? "").replace(/\s+/g, " ").trim()
+    assert.match(
+      words,
+      /Last run failed/,
+      "the footer names the failure the bars cannot show",
+    )
+    assert.doesNotMatch(words, /No history yet/, "and does not call a failed routine new")
+  })
+})
+
 test("a card wears no state label, and a paused routine says Paused in its footer", async () => {
   await seed({ bots: [BOT_C] })
   await mount(oneScreen(), async () => {
