@@ -4,17 +4,17 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, Route, Routes, useParams, useSearchParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
-import { botMainPath, botPath, botProfileTabPath, routinesVisit } from "@/lib/bot-tabs"
+import { botMainPath, botProfileTabPath, routinesVisit } from "@/lib/bot-tabs"
 import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
-import { getActiveProfile, mainChatOf } from "@/lib/db"
+import { db, getActiveProfile } from "@/lib/db"
 import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
 import { RETURN_PATH } from "@/lib/mcp-access"
 import { warmCatalog } from "@/lib/models"
 import { useShareReceiver } from "@/lib/share"
 import { syncChatsOf, useChatStore } from "@/lib/sync"
-import { tell } from "@/lib/tell"
 import { toHex } from "@/lib/theme"
+import { BotDoor } from "@/components/chat/bot-door"
 import { NewRoomScreen } from "@/components/room/new-room-screen"
 import { ChatPage } from "@/routes/chat"
 import { SetupGate } from "@/routes/setup"
@@ -120,77 +120,92 @@ function BotHome() {
 }
 
 /**
- * What a door says when it cannot open the bot's chat (ADR 0211): one sentence for every way that
- * happens — the host named no Main, the host could not be asked, or the bot is away — since the reader
- * has one thing to learn from it, which is that there is no chat to open and nothing was opened.
- */
-const NO_CHAT = "This bot's host couldn't make a chat."
-
-/**
  * A bot's entry. It is a doorway rather than a screen: it lands on the bot's **Main** chat, taking
  * that chat's address in this entry's place so that back from Main is the app rather than this
  * address again, and the entry is tagged with the bot it is a chat of, so the shell keeps the list's
  * lane while the row loads. The bot's Main is the same screen under either layout (ADR 0182).
  *
- * A bot whose Main this device does not hold is asked for once: the app reads that bot's chat list from
- * its plugin, which is the read that makes the plugin mint a Main (the plugin is Main's only writer, so
- * nothing is ever made here), and opens the Main it answers. A host that answers with none lands the
- * bot's **settings** — the page a bot is configured on, which the Settings menu no longer lists, and
- * the one place its address and key can be put right — under either layout; it asks in both, so the
- * page is reached from a mint that was tried rather than from a layout's guess. A bot the last
- * chat-list pass could not reach is not asked at all: it is away, not Mainless, and standing this door
- * blank for the merge's own bound is worse than the page it would land.
+ * A bot whose Main this device does not hold is asked for once: the app reads that bot's chat list
+ * from its plugin, which is the read that makes the plugin mint a Main (the plugin is Main's only
+ * writer, so nothing is ever made here), and opens the Main it answers. A host that answers with
+ * none leaves this door where it is and draws the bot's chat anyway — its bar, its face, its name,
+ * and the sentence saying why there is no chat over them, with *Try again* to ask the host once more
+ * (ADR 0221). The reader pressed a bot on their way into a conversation, so a conversation's shape is
+ * what they get, and its bar is what opens the bot's profile. A bot the last chat-list pass could not
+ * reach is not asked on the way in — it is away, not Mainless, and standing the door blank for the
+ * merge's own bound would only delay the same screen — but *Try again* asks it all the same.
  *
- * A door that finds no chat opens none (ADR 0211). The order is fixed: open the **Main** this device
- * holds; where it holds none, ask the host once, which is the read that makes the plugin mint one; and
- * where that answers no Main — or the host cannot be reached, or the ask itself failed — say so in one
- * generic sentence and land the bot's settings. Nothing is ever made here: a chat of the app's own
- * would not be the bot's chat, and a press that quietly made one would leave the reader talking in a
- * thread their bot never sees as its own.
+ * A door that finds no chat still opens none (ADR 0211). Nothing is ever made here: a chat of the
+ * app's own would not be the bot's chat, and a press that quietly made one would leave the reader
+ * talking in a thread their bot never sees as its own.
  *
  * The answer is still out on the first read, so nothing is drawn until it lands.
  */
 function BotMain() {
   const { profileId } = useParams()
   if (!profileId) return <Navigate to="/" replace />
-  return <BotMainOrList profileId={profileId} />
+  // Keyed by the bot: this doorway asks its host once per visit, and a changed id is a new visit —
+  // without the key, a second bot's door in the same mount would draw without ever asking its host.
+  return <BotMainOrList key={profileId} profileId={profileId} />
 }
 
 function BotMainOrList({ profileId }: { profileId: string }) {
   const main = useBotMain(profileId)
+  // The bot this door is of: `undefined` while its row is being read, `null` where this device holds
+  // none, which a deleted bot's kept address is.
+  const bot = useLiveQuery(async () => (await db.profiles.get(profileId)) ?? null, [profileId])
   // What this device's last chat-list pass answered for the bot: the whole evidence behind whether it is
-  // worth asking again.
+  // worth asking on the way in.
   const store = useChatStore(profileId)
-  // This visit's one ask, and whether it has answered. The ref is what makes it one: the pass writes
-  // the bot's store answer while it runs, so a guard on a piece of state would ask a second time.
+  // This ask, and whether it has answered. The ref is what keeps it to one per attempt: the pass
+  // writes the bot's store answer while it runs, so a guard on a piece of state would ask again.
   const asked = useRef(false)
   const [settled, setSettled] = useState(false)
+  // How many times the reader asked the host again from the door, and whether the ask that answer
+  // belongs to is still out. The first visit is not an attempt: it is the ask the entry itself makes.
+  const [attempt, setAttempt] = useState(0)
+  const [asking, setAsking] = useState(false)
 
   useEffect(() => {
     if (main !== null || asked.current) return
     asked.current = true
-    if (store === "unreachable") {
-      tell.error(NO_CHAT)
+    // A bot the last pass found away is answered already, and the ask it would have made is the one
+    // that would have settled it. A reader who presses *Try again* asks it all the same: they are
+    // saying the host may be back.
+    if (store === "unreachable" && attempt === 0) {
+      setSettled(true)
       return
     }
+    setAsking(true)
     void (async () => {
       await syncChatsOf([profileId])
       // The ask is what makes the plugin mint a Main, so what it left is the whole answer: a Main it
-      // answered lands on the render below, and anything else is a chat the door does not open.
-      if (!(await mainChatOf(profileId))) tell.error(NO_CHAT)
+      // answered lands on the render below, and anything else is the chat the door draws in place.
       setSettled(true)
+      setAsking(false)
     })()
-  }, [main, store, profileId])
+  }, [main, store, profileId, attempt])
 
-  if (main === undefined) return null
-  if (!main) {
-    // A bot the last pass found away is answered already: there is nothing to wait for, and the ask it
-    // skipped was the one that would have settled this.
-    return settled || store === "unreachable" ? (
-      <Navigate to={botPath(profileId)} replace />
-    ) : null
+  /**
+   * *Try again*: the host is asked once more, and its answer is where this door lands. The door keeps
+   * standing while that ask is out — a retry that unmounted it would hand the reader a blank pane for
+   * as long as the host takes to answer — so the press is only said on its own card.
+   */
+  const retry = () => {
+    if (asking) return
+    asked.current = false
+    setAttempt((count) => count + 1)
   }
-  return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
+
+  // The answer is still out: nothing is drawn until it lands.
+  if (main === undefined) return null
+  // A Main is the whole answer, and the chat it names does not wait on this door's reading of the bot.
+  if (main) return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
+  // The door draws the bot itself, so it waits for that row; one this device no longer holds has no
+  // door at all, and the settings menu is the screen that can say so.
+  if (bot === undefined) return null
+  if (bot === null) return <Navigate to="/settings" replace />
+  return settled ? <BotDoor profile={bot} retry={retry} asking={asking} /> : null
 }
 
 /**

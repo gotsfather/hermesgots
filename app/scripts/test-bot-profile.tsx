@@ -140,6 +140,39 @@ test("the Threads tab lists what the bot is saying, newest first, and a row open
   })
 })
 
+test("the Threads tab draws no Main: the bot's own conversation is no thread of it", async () => {
+  await seedChats(
+    [
+      { id: "chat-main", title: "Bot Chat", main: true, at: 60, messages: ["said in Main"] },
+      { id: "chat-side", title: "A side chat", at: 40, messages: ["and me"] },
+    ],
+    { bots: [botProfile("threads-main", { id: "bot-1", seenAt: Date.now() })] },
+  )
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length > 0,
+      "the tab's rows",
+    )
+    const titles = findAll("[data-profile-threads] a").map((one) => wordsOf(one))
+    assert.equal(titles.length, 1, "one row, and it is the side chat")
+    assert.match(titles[0], /A side chat/)
+    assert.doesNotMatch(text(), /said in Main/, "the Main is no thread of the tab")
+  })
+})
+
+test("a bot saying nothing but its Main says the tab is empty, not a Main row", async () => {
+  await seedChats([{ id: "chat-main", title: "Bot Chat", main: true, messages: ["hello"] }], {
+    bots: [botProfile("threads-main-only", { id: "bot-1", seenAt: Date.now() })],
+  })
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => Boolean(find('[data-profile-empty="threads"]')),
+      "the tab's own empty state",
+    )
+    assert.match(text(), /No threads with A bot yet\./)
+  })
+})
+
 test("the Threads tab heads each day's group, and an archived thread is no row of it", async () => {
   const today = Date.now() - 60_000
   const yesterday = today - 86_400_000

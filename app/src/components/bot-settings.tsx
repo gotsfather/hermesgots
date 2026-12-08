@@ -102,6 +102,7 @@ import { AppWords } from "@/lib/refusal"
 import { useSyncState } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
 import { plural } from "@/lib/tools"
+import { cn } from "@/lib/utils"
 
 /** What a page wears, and the plugin feature it needs where a host can withhold it. */
 type PageMeta = {
@@ -233,18 +234,43 @@ function DeleteBotDialog({
   )
 }
 
-/** A page's row: its icon, its name over what it holds. No chevron — the row itself is the sign. */
+/**
+ * A page's row: its icon, its name over what it holds. No chevron — the row itself is the sign.
+ *
+ * `onOpen` makes the row a press rather than a link: a profile open as a drawer over a chat keeps its
+ * pages inside it, where moving the address would take the chat away with it.
+ */
 function PageRow({
   page,
   botId,
   replace,
+  onOpen,
 }: {
   page: BotPage
   botId: string
   /** Whether the row swaps the pane beside it rather than opening a screen of its own. */
   replace?: boolean
+  /** What the press does instead of leaving for the page's address, where the page opens in place. */
+  onOpen?: () => void
 }) {
   const Icon = PAGE_META[page.segment].icon
+  const inside = (
+    <>
+      <Icon className="size-5 shrink-0 text-muted-foreground" />
+      <RowText title={page.title} subtitle={page.subtitle ?? ""} />
+    </>
+  )
+  if (onOpen)
+    return (
+      <button
+        type="button"
+        data-bot-page={page.segment}
+        className={cn(linkRowClass, "w-full text-left")}
+        onClick={onOpen}
+      >
+        {inside}
+      </button>
+    )
   return (
     <Link
       to={botTabPath(botId, page.segment)}
@@ -252,8 +278,7 @@ function PageRow({
       data-bot-page={page.segment}
       className={linkRowClass}
     >
-      <Icon className="size-5 shrink-0 text-muted-foreground" />
-      <RowText title={page.title} subtitle={page.subtitle ?? ""} />
+      {inside}
     </Link>
   )
 }
@@ -306,7 +331,14 @@ export function BotSettingsList({
  * load — drawn on its profile rather than under `Advanced`, since a reader looks for what a bot can
  * do where the bot is. A row the host says it hasn't got is not drawn, as in the list.
  */
-export function CapabilityRows({ profile }: { profile: Profile }) {
+export function CapabilityRows({
+  profile,
+  onOpen,
+}: {
+  profile: Profile
+  /** What a page's row does where its pages open in place: the profile's drawer (ADR 0221). */
+  onOpen?: (page: BotTab) => void
+}) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
   return (
     <>
@@ -318,6 +350,7 @@ export function CapabilityRows({ profile }: { profile: Profile }) {
               key={page.segment}
               page={{ segment: page.segment, title: page.title }}
               botId={profile.id}
+              onOpen={onOpen ? () => onOpen(page.segment) : undefined}
             />
           )
         },
@@ -377,6 +410,8 @@ type PageBody = {
   close: () => void
   /** Whether a pane sits beside this one, which is what decides a card over a screen. */
   large: boolean
+  /** Where a page's own rows open theirs, where the page is drawn inside the profile's drawer. */
+  onSub?: (name: string | undefined) => void
 }
 
 /**
@@ -435,9 +470,11 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
   "llm-providers": ({ profile, sub }) => <LlmProvidersTab profile={profile} sub={sub} />,
   coding: ({ profile }) => <CodingTab profile={profile} />,
   "speech-to-text": ({ profile, sub }) => <DictationTab profile={profile} sub={sub} />,
-  mcps: ({ profile, sub }) => <McpsTab profile={profile} sub={sub} />,
-  skills: ({ profile, sub }) => (
-    <SkillsTab key={`${profile.id}:skills`} profile={profile} sub={sub} />
+  mcps: ({ profile, sub, onSub }) => (
+    <McpsTab profile={profile} sub={sub} onSub={onSub} />
+  ),
+  skills: ({ profile, sub, onSub }) => (
+    <SkillsTab key={`${profile.id}:skills`} profile={profile} sub={sub} onSub={onSub} />
   ),
   delegation: ({ profile, sub, close }) => (
     <GeneralPage
@@ -462,10 +499,16 @@ export function BotSettingsPage({
   profile,
   tab = "general",
   sub,
+  onSub,
 }: {
   profile: Profile
   tab?: BotTab
   sub?: BotSub
+  /**
+   * Where a page's own rows open their screens, where the page is drawn inside the profile's drawer
+   * rather than as a screen of its own (ADR 0221) — MCP's servers and Skills' notes.
+   */
+  onSub?: (name: string | undefined) => void
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
   const gate = gated(tab) ? answers[tab] : undefined
@@ -493,7 +536,7 @@ export function BotSettingsPage({
     [navigate, profile.id, shown],
   )
 
-  return PAGE_BODIES[shown]({ profile, sub: own, close, large })
+  return PAGE_BODIES[shown]({ profile, sub: own, close, large, onSub })
 }
 
 /**

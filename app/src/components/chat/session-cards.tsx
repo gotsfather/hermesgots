@@ -203,8 +203,8 @@ function NoticeHead({
   action,
 }: {
   icon: ReactNode
-  title: string
-  body?: string
+  title: ReactNode
+  body?: ReactNode
   action?: ReactNode
 }) {
   return (
@@ -219,39 +219,56 @@ function NoticeHead({
   )
 }
 
-/** The tap target every notice in this slot uses, so one restyle reaches all of them. */
-/** In place of the composer when the session can't go on: a repo it worked in left the project. */
-export function BlockedCard({ reason }: { reason: string }) {
+/**
+ * The card a chat draws in its composer slot when it cannot go on — blocked, resolved, discarded, or a
+ * chat its host never made (ADR 0221): one mark, one line, and the one action there is where there is
+ * one. Every one of them floats in the composer's place, so a chat that cannot be sent into still
+ * reads as the chat it is.
+ */
+export function NoticeCard({
+  icon,
+  title,
+  body,
+  action,
+}: {
+  icon: ReactNode
+  title: ReactNode
+  body?: ReactNode
+  action?: ReactNode
+}) {
   return (
     <Card size="sm" className={CARD}>
       <CardContent>
-        <NoticeHead
-          icon={<LockIcon className="text-muted-foreground" />}
-          title="This session is read-only."
-          body={reason}
-        />
+        <NoticeHead icon={icon} title={title} body={body} action={action} />
       </CardContent>
     </Card>
+  )
+}
+
+/** In place of the composer when the session can't go on: a repo it worked in left the project. */
+export function BlockedCard({ reason }: { reason: string }) {
+  return (
+    <NoticeCard
+      icon={<LockIcon className="text-muted-foreground" />}
+      title="This session is read-only."
+      body={reason}
+    />
   )
 }
 
 /** In place of the composer while the session is resolved. */
 export function ResolvedCard({ onReopen }: { onReopen: () => void }) {
   return (
-    <Card size="sm" className={CARD}>
-      <CardContent>
-        <NoticeHead
-          icon={<CheckCircle2Icon className="text-success" />}
-          title="This session is resolved."
-          body="Reopen it to send more messages."
-          action={
-            <Button variant="outline" className="h-11 rounded-full px-4" onClick={onReopen}>
-              Reopen
-            </Button>
-          }
-        />
-      </CardContent>
-    </Card>
+    <NoticeCard
+      icon={<CheckCircle2Icon className="text-success" />}
+      title="This session is resolved."
+      body="Reopen it to send more messages."
+      action={
+        <Button variant="outline" className="h-11 rounded-full px-4" onClick={onReopen}>
+          Reopen
+        </Button>
+      }
+    />
   )
 }
 
@@ -314,14 +331,10 @@ export function QueuePausedCard({
 /** In place of the composer once the session is discarded. */
 export function DiscardedCard() {
   return (
-    <Card size="sm" className={CARD}>
-      <CardContent>
-        <NoticeHead
-          icon={<ArchiveXIcon className="text-muted-foreground" />}
-          title="This session is discarded."
-        />
-      </CardContent>
-    </Card>
+    <NoticeCard
+      icon={<ArchiveXIcon className="text-muted-foreground" />}
+      title="This session is discarded."
+    />
   )
 }
 

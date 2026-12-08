@@ -54,7 +54,16 @@ const SKILLS_SEARCH_FIELD_ID = "skills-search"
 /** The key a section's category is known by: the one a header is busy under, and its full group's. */
 const groupKey = (section: string, category: string | null) => `${section}:${category ?? ""}`
 
-export function SkillsTab({ profile, sub }: { profile: Profile; sub?: BotSub }) {
+export function SkillsTab({
+  profile,
+  sub,
+  onSub,
+}: {
+  profile: Profile
+  sub?: BotSub
+  /** Where a skill's note opens, where the page is drawn inside the profile's drawer (ADR 0221). */
+  onSub?: (name: string | undefined) => void
+}) {
   const answers = useSkillFeatureAnswers(profile)
   const answer = answers.list
   const state = useSkills(profile, answer === "yes")
@@ -123,7 +132,8 @@ export function SkillsTab({ profile, sub }: { profile: Profile; sub?: BotSub }) 
     try {
       await state.remove(name)
       // The skill's own note has nothing left to say, so the tab takes the screen back.
-      navigate(botTabPath(profile.id, "skills"), { replace: true })
+      if (onSub) onSub(undefined)
+      else navigate(botTabPath(profile.id, "skills"), { replace: true })
       setRemoving(null)
     } finally {
       setPending(false)
@@ -149,7 +159,8 @@ export function SkillsTab({ profile, sub }: { profile: Profile; sub?: BotSub }) 
   // A row's own tap is its note's address: the note is a detail the route draws, not a sheet.
   const open =
     answers.view === "yes"
-      ? (name: string) => navigate(botSubPath(profile.id, "skills", name))
+      ? (name: string) =>
+          onSub ? onSub(name) : navigate(botSubPath(profile.id, "skills", name))
       : undefined
 
   // A detail takes the page's place at either width: below 1024px the route pushed it, and from

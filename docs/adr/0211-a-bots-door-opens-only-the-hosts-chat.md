@@ -1,5 +1,9 @@
 # A bot's door answers the pills, stands plain, and opens only the host's chat
 
+**Amended by [ADR 0221](0221-a-bot-with-no-chat-opens-on-its-chat.md):** the third ending no longer lands
+the bot's settings. The door stays where it is and draws the bot's chat without one, saying why, with
+*Try again* to ask the host once more. Nothing is made here still.
+
 ADR 0205 stood a strip of every enabled bot over the Chat list, each tile a link to `/b/<bot>` where
 that bot's **Main** opens, wearing no ring, and it said a tile's dot is its Main's news. Living with it
 answered two things it could not, and showed a third it left unsaid:
