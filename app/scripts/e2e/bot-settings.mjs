@@ -465,6 +465,12 @@ const wide = async ({ page, profileId, shot }) => {
   )
   await page.goto(`${app}/b/${profileId}`)
   await page.locator("[data-slot='bot-door']").waitFor({ timeout: 15_000 })
+  // The door stands from the press and says it is asking until the host has answered (ADR 0222), so
+  // the sentence is waited for rather than read off the first frame.
+  await page
+    .locator("[data-bot-door-words]")
+    .filter({ hasText: "couldn't make a chat" })
+    .waitFor({ timeout: 15_000 })
   assert.equal(
     (await page.locator("[data-bot-door-words]").innerText()).trim(),
     "This bot's host couldn't make a chat.",
@@ -591,6 +597,11 @@ const phone = async ({ page, profileId, shot }) => {
   )
   await page.goto(`${app}/b/${profileId}`)
   await page.locator("[data-slot='bot-door']").waitFor({ timeout: 15_000 })
+  // As on the laptop: the door stands from the press, and the sentence waits for the answer (ADR 0222).
+  await page
+    .locator("[data-bot-door-words]")
+    .filter({ hasText: "couldn't make a chat" })
+    .waitFor({ timeout: 15_000 })
   assert.equal(
     (await page.locator("[data-bot-door-words]").innerText()).trim(),
     "This bot's host couldn't make a chat.",
