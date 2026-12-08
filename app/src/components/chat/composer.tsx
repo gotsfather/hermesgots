@@ -99,8 +99,8 @@ const STOP_SETTLED_MS = AGENT_WORK_MS
 
 /**
  * Whether the Previewer is what a tap on a staged attachment opens: a file it can draw — a photo, a
- * clip, a recording — whose bytes this device has, since a photo it can't decode is handed to the
- * platform like a document is.
+ * clip, a recording, a page or a note — whose bytes this device has, since a photo it can't decode is
+ * handed to the platform like an archive is.
  */
 const canPreview = (attachment: Attachment) =>
   drawnCell(attachment.type, attachment.name) !== "file" &&

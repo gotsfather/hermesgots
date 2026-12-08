@@ -6,7 +6,7 @@
  * This is `text-read.ts`'s read with a page's row: the cap the media route serves a download under,
  * and the noun a refusal names in the sentence the reader meets.
  */
-import { readText, type TextRead } from "./text-read.ts"
+import { readText, type Fetch, type TextRead } from "./text-read.ts"
 
 /**
  * The most a page may weigh: the media route's cap for a file it hands over rather than streams
@@ -19,8 +19,6 @@ export const PAGE_READ_TIMEOUT_MS = 15_000
 
 export type PageRead = { state: "ready"; html: string } | { state: "failed"; note: string }
 
-type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>
-
 /** The text of the page at `url`, or why it couldn't be read. */
 export async function readPage(
   url: string,
@@ -29,6 +27,7 @@ export async function readPage(
   const read: TextRead = await readText(url, {
     ...options,
     limit: options.limit ?? PAGE_MAX_BYTES,
+    timeoutMs: options.timeoutMs ?? PAGE_READ_TIMEOUT_MS,
     what: "page",
   })
   return read.state === "ready" ? { state: "ready", html: read.text } : read

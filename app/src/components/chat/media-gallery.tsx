@@ -401,11 +401,14 @@ function AudioRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
 }
 
 /**
- * A page in the thread: a row like a file's, with a page's mark and its name, and a tap opens the
- * Previewer on it, where it is drawn in its sandbox. A page is never a cell: there is nothing cheap
- * to paint of it, and a running page per message on screen would run every one of their scripts.
+ * A page or a note in the thread: a row like a file's, with its kind's mark and its name, and a tap
+ * opens the Previewer on it — where a page is drawn in its sandbox and a note as the markdown it is.
+ * Neither is a cell: there is nothing cheap to paint of a page, whose scripts would run for every
+ * message on screen, and a note's words are the whole of what it is. One row draws both, since the
+ * two differ in the mark they wear and nothing else.
  */
-function PageRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
+function MarkedRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
+  const Mark = item.cell === "note" ? FileTextIcon : FileCodeIcon
   return (
     <button
       type="button"
@@ -418,32 +421,7 @@ function PageRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
       {item.state === "failed" ? (
         <RotateCwIcon className="size-5 shrink-0 text-muted-foreground" />
       ) : (
-        <FileCodeIcon className="size-5 shrink-0 text-muted-foreground" />
-      )}
-      <MediaName name={item.name} size={item.size} />
-    </button>
-  )
-}
-
-/**
- * A note in the thread: a row like a page's, with a note's mark and its name, and a tap opens the
- * Previewer on it, where its markdown is drawn. A note is never a cell: its words are the whole of
- * what it is, and a reply of several notes would read as a wall of type in the thread.
- */
-function NoteRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={`Open ${item.name}`}
-      aria-busy={item.state === "reading" || undefined}
-      title={item.state === "failed" ? item.note : undefined}
-      className="flex h-16 max-w-48 min-w-28 shrink-0 items-center gap-2 rounded-xl border bg-muted/50 px-3 text-left text-sm text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      {item.state === "failed" ? (
-        <RotateCwIcon className="size-5 shrink-0 text-muted-foreground" />
-      ) : (
-        <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />
+        <Mark className="size-5 shrink-0 text-muted-foreground" />
       )}
       <MediaName name={item.name} size={item.size} />
     </button>
@@ -551,10 +529,10 @@ export function MediaItems({
           )}
         >
           {pages.map((item) => (
-            <PageRow key={item.key} item={item} onOpen={() => open(item)} />
+            <MarkedRow key={item.key} item={item} onOpen={() => open(item)} />
           ))}
           {notes.map((item) => (
-            <NoteRow key={item.key} item={item} onOpen={() => open(item)} />
+            <MarkedRow key={item.key} item={item} onOpen={() => open(item)} />
           ))}
         </div>
       )}

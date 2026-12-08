@@ -20,6 +20,8 @@ export type TextRead = { state: "ready"; text: string } | { state: "failed"; not
 
 type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>
 
+export type { Fetch }
+
 /** What a file is called in the sentence a refusal says, and what it is to the reader. */
 export type TextKind = "page" | "note"
 
