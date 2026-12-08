@@ -7,12 +7,13 @@
  * Three cases, and they are the whole of the rule:
  *
  * - a host that answers a list carrying a Main: the door lands on it;
- * - a host that answers with no Main: the door asks once, says so, and lands the bot's settings — the
- *   page the Settings menu no longer lists, and the one place its address and key can be put right;
- * - a host the last chat-list pass could not reach: the door asks nothing, says so and lands those
- *   settings at once, since a bot known to be away would otherwise stand blank for the merge's own bound.
+ * - a host that answers with no Main: the door asks once and draws the bot's chat anyway — its bar,
+ *   its face, its name, and the sentence saying why there is no chat where the thread's rows would be
+ *   (ADR 0220), with *Try again* to ask the host once more;
+ * - a host the last chat-list pass could not reach: the door asks nothing on the way in — it is away,
+ *   not Mainless — and draws the same screen.
  *
- * The page a Mainless door lands is the same under either layout, as Main is: ADR 0211's rule is the
+ * The screen a Mainless door draws is the same under either layout, as Main is: ADR 0211's rule is the
  * order — the Main this device holds, else the Main the host answers when asked, else nothing — and
  * one generic sentence for every way it ends, since a reader does not need the door's failures told
  * apart. A chat made by the app would not be the bot's chat, so none is made.
@@ -22,7 +23,8 @@ import test from "node:test"
 import { MemoryRouter } from "react-router"
 
 import { AppRoutes } from "@/App"
-import { botPath } from "@/lib/bot-tabs"
+import { NO_CHAT } from "@/components/chat/bot-door"
+import { botMainPath } from "@/lib/bot-tabs"
 import { db, type Profile } from "@/lib/db"
 import { syncChatsOf } from "@/lib/sync"
 
@@ -30,7 +32,10 @@ import {
   Nav,
   Path,
   botProfile,
+  click,
+  find,
   json,
+  laptop,
   mount,
   path,
   seedSettings,
@@ -38,9 +43,6 @@ import {
   until,
   withToasts,
 } from "./component-kit.tsx"
-
-/** The one sentence a door says when it opens nothing — the same for every way it can happen. */
-const NO_CHAT = "This bot's host couldn't make a chat."
 
 /** The record a Main is, as the plugin lays it over a list: one chat of the bot's, flagged `main`. */
 const mainRecord = (session: string) => ({
@@ -58,10 +60,11 @@ const mainRecord = (session: string) => ({
 let chats = 0
 
 /**
- * A host answering the one route the merge reads, with `list` as its chat list; `away` answers nothing
- * at all, the way a bot that is not there does.
+ * A host answering the one route the merge reads, with what `list` says its chat list is; `away`
+ * answers nothing at all, the way a bot that is not there does. The list is read on each ask, so a
+ * case can answer one way and then another.
  */
-const host = (list: Record<string, unknown>, away = false): typeof fetch =>
+const host = (list: () => Record<string, unknown>, away = false): typeof fetch =>
   (async (input: RequestInfo | URL) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith("/plugins/gots/chats")) chats += 1
@@ -69,7 +72,7 @@ const host = (list: Record<string, unknown>, away = false): typeof fetch =>
     if (url.pathname.endsWith("/plugins/gots/info"))
       return json({ name: "gots", features: ["chats", "draft_text", "room_marks"] })
     if (url.pathname.endsWith("/plugins/gots/chats"))
-      return json({ object: "gots.chats", chats: list })
+      return json({ object: "gots.chats", chats: list() })
     return json({})
   }) as typeof fetch
 
@@ -100,7 +103,7 @@ test("a bot's doorway opens the Main its host answers", async () => {
     createdAt: 1,
   })
   await device(bot)
-  globalThis.fetch = host({ "main-mint-1": mainRecord("session-1") })
+  globalThis.fetch = host(() => ({ "main-mint-1": mainRecord("session-1") }))
   await mount(doorway(bot), async () => {
     await until(async () => path() === "/c/main-mint-1", "the bot's Main")
     assert.equal(chats, 1, "the host asked for its list once")
@@ -109,7 +112,17 @@ test("a bot's doorway opens the Main its host answers", async () => {
   })
 })
 
-test("a bot whose host names no Main opens nothing, and lands its settings", async () => {
+/** The chat the door draws where there is none, and the one sentence it says there. */
+const doorUp = () => Boolean(find("[data-slot='bot-door']"))
+const words = () => find("[data-bot-door-words]")?.textContent?.trim() ?? ""
+
+/**
+ * A bot whose host names no Main opens on the bot's chat drawn without one (ADR 0220): the bar that
+ * names the bot over the sentence saying why, and no field, since there is nothing to send into. The
+ * reader pressed a bot on their way into a conversation, so a settings page is not where they land —
+ * and nothing is written, since a chat of the app's own would not be the bot's chat.
+ */
+test("a Mainless bot's door draws its chat, saying why there is none", async () => {
   const bot = botProfile("mainless", {
     id: "bot-none",
     botId: "bubble",
@@ -118,27 +131,34 @@ test("a bot whose host names no Main opens nothing, and lands its settings", asy
     createdAt: 2,
   })
   await device(bot)
-  globalThis.fetch = host({})
+  globalThis.fetch = host(() => ({}))
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(async () => path() === botPath(bot.id), "the bot's profile, since there is no chat")
+      await until(doorUp, "the bot's chat, drawn without one")
       assert.equal(chats, 1, "after asking its host once")
-      assert.deepEqual(said, [NO_CHAT], "and one sentence saying there is no chat")
+      assert.equal(path(), botMainPath(bot.id), "at the bot's own address, not a settings page")
+      assert.equal(
+        find("[data-slot='header-title']")?.textContent?.trim(),
+        "Beta",
+        "under a bar that names the bot",
+      )
+      assert.equal(words(), NO_CHAT, "saying why there is no chat")
+      assert.equal(
+        find("[data-slot='bot-door'] [role='textbox']"),
+        null,
+        "and with no field, since there is nothing to send into",
+      )
       assert.equal(
         await db.conversations.count(),
         0,
         "nothing made here: a chat of the app's is not the bot's chat",
       )
+      assert.deepEqual(said, [], "and the screen says it, rather than a toast that leaves")
     })
   })
 })
 
-/**
- * A door whose ask could not reach the host says so rather than landing the list in silence — the same
- * sentence the door says of a bot the last pass already knew was away, since it is the same fact,
- * learned the other way round.
- */
-test("a bot whose ask cannot reach its host says why it opened no chat", async () => {
+test("a bot whose ask cannot reach its host still draws the door", async () => {
   const bot = botProfile("broken", {
     id: "bot-broken",
     botId: "sunny",
@@ -147,17 +167,15 @@ test("a bot whose ask cannot reach its host says why it opened no chat", async (
     createdAt: 4,
   })
   await device(bot)
-  globalThis.fetch = host({}, true)
-  await withToasts(async (said) => {
-    await mount(doorway(bot), async () => {
-      await until(async () => path() === botPath(bot.id), "the profile it lands")
-      assert.equal(chats, 1, "and it did ask, once")
-      assert.deepEqual(said, [NO_CHAT], "and says there is no chat to open")
-    })
+  globalThis.fetch = host(() => ({}), true)
+  await mount(doorway(bot), async () => {
+    await until(doorUp, "the bot's chat, drawn without one")
+    assert.equal(chats, 1, "and it did ask, once")
+    assert.equal(words(), NO_CHAT, "and says there is no chat")
   })
 })
 
-test("a bot the last pass found away lands its settings without asking again", async () => {
+test("a bot the last pass found away draws the door without asking again", async () => {
   const bot = botProfile("away", {
     id: "bot-away",
     botId: "pixel",
@@ -166,27 +184,50 @@ test("a bot the last pass found away lands its settings without asking again", a
     createdAt: 3,
   })
   await device(bot)
-  globalThis.fetch = host({}, true)
+  globalThis.fetch = host(() => ({}), true)
   // The pass that finds it away is the one the app makes on its own, asked here directly so the door
   // is opened onto a device that already knows.
   await syncChatsOf([bot.id])
   await settle()
   chats = 0
-  await withToasts(async (said) => {
-    await mount(doorway(bot), async () => {
-      await until(async () => path() === botPath(bot.id), "the profile it lands")
-      assert.equal(chats, 0, "and no read of a host the device knows is away")
-      assert.deepEqual(said, [NO_CHAT], "and says there is no chat to open")
-    })
+  await mount(doorway(bot), async () => {
+    await until(doorUp, "the bot's chat, drawn without one")
+    assert.equal(chats, 0, "and no read of a host the device knows is away")
+    assert.equal(words(), NO_CHAT, "and says there is no chat")
   })
 })
 
 /**
- * Bot Chat v1 drew a Mainless bot's Side Chat List where the door would land it. The door answers with
- * the bot's settings there too: the page is where a bot is configured, and the layout a device draws
- * cannot decide where a reader whose bot has no chat ends up.
+ * *Try again* is the door's one action: it asks the host once more, and a Main it answers opens the
+ * chat the reader pressed for. Without it the screen would be the app's own dead end.
  */
-test("a Mainless bot's door lands its settings under Bot Chat v1 too", async () => {
+test("*Try again* asks the host again, and a Main it answers opens", async () => {
+  const bot = botProfile("retrying", {
+    id: "bot-retry",
+    botId: "nova",
+    name: "Zeta",
+    hermesProfile: "zeta",
+    createdAt: 6,
+  })
+  await device(bot)
+  // The host names no Main until the reader asks again, which is a host that mints one later.
+  let minted = false
+  globalThis.fetch = host(() => (minted ? { "main-retry-1": mainRecord("session-retry") } : {}))
+  await mount(doorway(bot), async () => {
+    await until(doorUp, "the door, with no chat to open")
+    minted = true
+    await click(find("[data-bot-door-retry]"))
+    await until(async () => path() === "/c/main-retry-1", "the Main the second ask answered")
+    assert.equal(chats, 2, "after asking its host a second time")
+  })
+})
+
+/**
+ * Bot Chat v1 drew a Mainless bot's Side Chat List where the door would land it. The door draws the
+ * same chat-shaped screen there: the layout a device draws cannot decide where a reader whose bot has
+ * no chat ends up.
+ */
+test("a Mainless bot's door draws the same under Bot Chat v1", async () => {
   const bot = botProfile("mainless-v1", {
     id: "bot-v1-none",
     botId: "wink",
@@ -196,12 +237,42 @@ test("a Mainless bot's door lands its settings under Bot Chat v1 too", async () 
   })
   await device(bot)
   await seedSettings({ activeProfileId: bot.id, botChatV1: true })
-  globalThis.fetch = host({})
-  await withToasts(async (said) => {
-    await mount(doorway(bot), async () => {
-      await until(async () => path() === botPath(bot.id), "the profile it lands")
-      assert.equal(chats, 1, "after asking its host once")
-      assert.deepEqual(said, [NO_CHAT], "and says there is no chat")
-    })
+  globalThis.fetch = host(() => ({}))
+  await mount(doorway(bot), async () => {
+    await until(doorUp, "the bot's chat, drawn without one")
+    assert.equal(chats, 1, "after asking its host once")
+    assert.equal(words(), NO_CHAT, "and says there is no chat")
   })
 })
+
+/**
+ * The bar is the door's way into the bot: from 1024px the name opens the profile as the drawer it
+ * opens over any of the bot's chats, so a reader who pressed a bot still reaches everything about it.
+ */
+test(
+  "the door's name opens the bot's profile",
+  laptop(async () => {
+    const bot = botProfile("door-profile", {
+      id: "bot-door-profile",
+      botId: "lovey",
+      name: "Eta",
+      hermesProfile: "eta",
+      createdAt: 7,
+    })
+    await device(bot)
+    globalThis.fetch = host(() => ({}))
+    await mount(doorway(bot), async () => {
+      await until(doorUp, "the door")
+      const press =
+        find("[data-slot='header-title']")?.querySelector("button, a") ??
+        find("[data-slot='header-title']")
+      await click(press)
+      await until(
+        async () => Boolean(find("[data-bot-profile]")),
+        "the bot's profile over the chat it could not open",
+      )
+      assert.equal(path(), botMainPath(bot.id), "with the same screen behind it")
+      assert.ok(find("[data-bot-profile]")?.closest("[role='dialog']"), "in the drawer a laptop gets")
+    })
+  }),
+)
