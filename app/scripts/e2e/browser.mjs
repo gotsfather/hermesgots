@@ -99,6 +99,32 @@ await flow(
     await shot("zoomed")
     pass("the modifier's wheel draws the page in, and the card has it to pan over")
 
+    // The point under the fingers stays under them: the page's own fraction there is unchanged.
+    const spot = await frame.evaluate(async (el) => {
+      const box = el.getBoundingClientRect()
+      const x = box.left + 40
+      const before = (el.scrollLeft + (x - box.left)) / Number(el.dataset.browserZoom)
+      return { x, before, zoom: Number(el.dataset.browserZoom) }
+    })
+    await page.mouse.move(spot.x, (await frame.boundingBox()).y + 40)
+    await page.keyboard.down("Control")
+    await page.mouse.wheel(0, -200)
+    await page.keyboard.up("Control")
+    await page.waitForFunction(
+      (was) => Number(document.querySelector("[data-browser-frame]").dataset.browserZoom) > was,
+      spot.zoom,
+      { timeout: 20_000 },
+    )
+    const after = await frame.evaluate((el, args) => {
+      const box = el.getBoundingClientRect()
+      return (el.scrollLeft + (args.x - box.left)) / Number(el.dataset.browserZoom)
+    }, spot)
+    assert.ok(
+      Math.abs(after - spot.before) < 2,
+      `the point under the wheel stays put (${spot.before.toFixed(1)} → ${after.toFixed(1)})`,
+    )
+    pass("the point under the wheel stays under it while the page is drawn in")
+
     // The level rides beside the FAB for a moment — one pill, the same height — and then goes.
     const chip = page.locator("[data-browser-zoom-chip]")
     assert.equal(await chip.count(), 1, "the level is beside the FAB")
@@ -113,9 +139,10 @@ await flow(
     await chip.waitFor({ state: "detached", timeout: 10_000 })
     pass("the level rides beside the FAB, at its size, and clears itself")
 
-    // Pressing it is the way back to the whole page.
+    // Pressing it is the way back to the whole page. The page is held at its four-times ceiling by
+    // now, so the level is raised again by drawing *out* of that ceiling, not into it.
     await page.keyboard.down("Control")
-    await page.mouse.wheel(0, -400)
+    await page.mouse.wheel(0, 400)
     await page.keyboard.up("Control")
     await page.locator("[data-browser-zoom-chip]").waitFor({ timeout: 20_000 })
     await page.locator("[data-browser-zoom-chip]").click()

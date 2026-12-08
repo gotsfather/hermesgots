@@ -385,8 +385,10 @@ export function BrowserPage({ botId }: { botId: string }) {
     started?.pointers.delete(event.pointerId)
     if (!started) return
     if (pinch.current) {
-      if (started.pointers.size < 2) pinch.current = null
-      press.current = started.pointers.size ? started : null
+      // A pinch is never a tap: the last finger to leave starts nothing, and the next press begins
+      // a gesture of its own. Left in place, that finger would read as a press that moved nothing.
+      pinch.current = null
+      press.current = null
       pan.current = null
       return
     }

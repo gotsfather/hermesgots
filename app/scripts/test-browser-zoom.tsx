@@ -40,17 +40,34 @@ const page = () => ({
   frame_url: "http://browser.test/api/plugins/gots/browser/frame?token=t",
 })
 
-/** A bot on a host of its own, answering the browser's routes. */
+/** A bot on a host of its own, answering the browser's routes and recording every input sent. */
 async function device(bot: Profile) {
   await seedSettings({ activeProfileId: bot.id })
   await db.profiles.clear()
   await db.profiles.put(bot)
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  const sent: unknown[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith("/plugins/gots/info"))
       return json({ name: "gots", features: ["browser"] })
+    if (url.pathname.endsWith("/browser/input")) {
+      sent.push((JSON.parse(String(init?.body ?? "{}")) as { action?: unknown }).action)
+      return json({ object: "gots.browser.input", type: null, control: "human", focus: null })
+    }
     return json(page())
   }) as typeof fetch
+  return sent
+}
+
+/** A pointer event the test can raise, with the fields the gesture code reads. */
+function pointer(kind: string, pointerId: number, clientX: number, clientY: number) {
+  const event = new Event(kind, { bubbles: true, cancelable: true }) as unknown as PointerEvent
+  Object.defineProperties(event, {
+    pointerId: { value: pointerId },
+    clientX: { value: clientX },
+    clientY: { value: clientY },
+  })
+  return event
 }
 
 const screen = (bot: Profile) => (
@@ -101,7 +118,7 @@ async function read() {
 
 test("the page is the card's width, and the wheel with the modifier draws it in", async () => {
   const bot = botProfile("browsed", { id: "bot-zoom", botId: "crumb", createdAt: 20 })
-  await device(bot)
+  const sent = await device(bot)
 
   await mount(screen(bot), async () => {
     await read()
@@ -140,6 +157,33 @@ test("the page is the card's width, and the wheel with the modifier draws it in"
     // Held at four times fit, whichever way the reader keeps scrolling.
     for (let step = 0; step < 12; step += 1) await wheelZoom(-300)
     assert.equal(level(), 4, "the page is drawn in no further than four times fit")
+
+    // A pinch is never a tap: the last finger to leave is not a press on the page.
+    const posted = sent.length
+    const image = picture() as HTMLImageElement
+    // A DOM without layout never measures the picture, and a point off the page posts
+    // nothing: give it the box it is drawn at, so a tap leaking out of a pinch would post.
+    Object.defineProperty(image, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({ left: 0, top: 0, width: 1280, height: 720, right: 1280, bottom: 720 }),
+    })
+    for (const [id, x] of [[1, 100], [2, 300]] as const) {
+      await act(async () => {
+        image.dispatchEvent(pointer("pointerdown", id, x, 120))
+      })
+    }
+    for (const [id, x] of [[1, 60], [2, 340]] as const) {
+      await act(async () => {
+        image.dispatchEvent(pointer("pointermove", id, x, 120))
+      })
+    }
+    for (const id of [1, 2]) {
+      await act(async () => {
+        image.dispatchEvent(pointer("pointerup", id, 340, 120))
+      })
+    }
+    await settle()
+    assert.equal(sent.length, posted, "a pinch that ends posts no tap")
 
     await click(chip())
     await until(async () => level() === 1, "the page fitted again")
