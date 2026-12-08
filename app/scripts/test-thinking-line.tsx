@@ -296,6 +296,48 @@ test("a tap opens the whole working-out in the row's list, which never closes it
   })
 })
 
+test("a row that holds only a thought reads it whole in the list it opens", async () => {
+  host()
+  const id = "whole-thought"
+  await screen(undefined, turn({ id, reasoningRuns: [run(LONG)], content: ANSWER }), async () => {
+    await click(onlyWorkRow())
+    const thought = find("[data-slot=thought-item]")
+    assert.ok(thought, "the list holds the thought")
+    const box = thought!.firstElementChild as HTMLElement
+    assert.equal(
+      box.style.maxHeight,
+      "",
+      "no cap: the row holds nothing else the thought would bury (ADR 0221)",
+    )
+    assert.doesNotMatch(box.className, /overflow-hidden/, "and nothing of it is clipped away")
+    assert.equal(thought!.getAttribute("role"), null, "so the thought is no target at all")
+    assert.equal(thought!.getAttribute("aria-expanded"), null, "and claims nothing hidden")
+    assert.equal(thought!.hasAttribute("tabindex"), false, "and is no stop of its own")
+    assert.ok(missing("[data-slot=thought-more]"), "and no shadow closes over the words")
+  })
+})
+
+test("a row that also ran calls keeps its thought capped", async () => {
+  host()
+  const id = "capped-thought"
+  await screen(
+    undefined,
+    turn({
+      id,
+      tools: [call("call-1")],
+      reasoningRuns: [run(LONG, { afterToolId: "call-1" })],
+    }),
+    async () => {
+      await click(onlyWorkRow())
+      const thought = find("[data-slot=thought-item]")
+      assert.ok(thought, "the list holds the thought beside the call")
+      const box = thought!.firstElementChild as HTMLElement
+      assert.ok(box.style.maxHeight, "the cap still applies, since the call sits under it")
+      assert.match(box.className, /overflow-hidden/, "and the words past it stay clipped (ADR 0217)")
+    },
+  )
+})
+
 test("the list reads the run as the reply's own markdown, with nothing over it", async () => {
   host()
   await screen(
