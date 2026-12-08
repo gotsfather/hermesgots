@@ -109,6 +109,11 @@ import { serverConfig } from "@/lib/connection"
 import { usePluginFeature, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
 import { BuildPlanCard } from "@/components/chat/session-cards"
 import { Chip, ChipRow } from "@/components/chip"
+import { ItemSearch } from "@/components/item-list"
+import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
+import { SearchField } from "@/components/search-field"
+import { filterByFuzzy } from "@/lib/fuzzy"
+import { useXLarge } from "@/lib/media"
 import {
   CANVAS_FILTERS,
   CANVAS_PATH,
@@ -275,7 +280,20 @@ export function CanvasPage() {
   // The pill this device keeps for this list, read against the pills it draws (ADR 0193).
   const pill = useChatFilter(CANVAS_PATH, CANVAS_FILTERS)
   const kept = canvases.filter((canvas) => keepsCanvas(pill, canvas))
-  const empty = kept.length === 0 ? emptyOf(pill) : null
+  // From the laptop width up the list has room for the field in its bar, and the screen draws none of
+  // its own above the rows then: one field at each width (ADR 0145). The foot's circle opens the same
+  // field, so while it stands the one above the rows is laid down and the two are never both there.
+  const wide = useXLarge()
+  const [search, setSearch] = useState("")
+  const [footSearch, setFootSearch] = useState(false)
+  const shown = filterByFuzzy(kept, search, (canvas) => [
+    canvas.title,
+    profiles?.get(canvas.profileId)?.name,
+  ])
+  // The pill narrows first and the words narrow what it kept, so a pill that holds nothing says its
+  // own sentence and a pill whose tiles the words miss says the search's.
+  const empty =
+    kept.length === 0 ? emptyOf(pill) : shown.length === 0 ? "No canvases match." : null
   const importable = usePluginFeatureOn(profile, "canvas_transfer")
   const browsable = usePluginFeatureOn(profile, "canvas_gallery")
   const [gallery, setGallery] = useState(false)
@@ -343,20 +361,31 @@ export function CanvasPage() {
         lab
         below={
           // The pills stand under the title at every width, pinned with it, so a long list is
-          // filtered without scrolling back up to reach them (ADR 0145, 0193).
-          <ChipRow label="Filter canvases">
-            {CANVAS_FILTERS.map(({ key, label }) => (
-              <Chip
-                key={key}
-                active={pill === key}
-                onClick={() =>
-                  void saveChatFilter(CANVAS_PATH, key).catch(quietly("Saving the filter"))
-                }
-              >
-                {label}
-              </Chip>
-            ))}
-          </ChipRow>
+          // filtered without scrolling back up to reach them (ADR 0145, 0193). From the laptop width
+          // up the field stands above them, in the slot a bot's chat list puts it in.
+          <div className="flex flex-col gap-2">
+            {wide && (
+              <SearchField
+                id={CHATS_SEARCH_FIELD_ID}
+                value={search}
+                onChange={setSearch}
+                label="Search canvases"
+              />
+            )}
+            <ChipRow label="Filter canvases">
+              {CANVAS_FILTERS.map(({ key, label }) => (
+                <Chip
+                  key={key}
+                  active={pill === key}
+                  onClick={() =>
+                    void saveChatFilter(CANVAS_PATH, key).catch(quietly("Saving the filter"))
+                  }
+                >
+                  {label}
+                </Chip>
+              ))}
+            </ChipRow>
+          </div>
         }
         actions={
           <>
@@ -457,9 +486,14 @@ export function CanvasPage() {
         </section>
 
         <section className="flex flex-col gap-4">
+          {/* Below the laptop width the field stands above the rows, under the hero: the bar has no
+              room for it there, and the foot's circle is the same field one press away. */}
+          {!wide && canvases.length > 0 && !footSearch && (
+            <ItemSearch value={search} onChange={setSearch} label="Search canvases" />
+          )}
           {/* A pill that keeps nothing says its own sentence, so a reader can tell a list that is
               empty from one their filter emptied. A record still on its way says so instead. */}
-          {kept.length === 0 && !blocked &&
+          {shown.length === 0 && !blocked &&
             (loaded ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>
             ) : (
@@ -467,9 +501,9 @@ export function CanvasPage() {
                 <Spinner className="size-4" /> {LOADING}
               </p>
             ))}
-          {kept.length > 0 && (
+          {shown.length > 0 && (
             <ul className={TILES} aria-label="Canvases">
-              {kept.map((canvas) => (
+              {shown.map((canvas) => (
                 <li key={canvas.id} className="min-w-0">
                   <CanvasTile
                     canvas={canvas}
@@ -483,6 +517,15 @@ export function CanvasPage() {
           )}
         </section>
       </div>
+
+      <ListFoot
+        searchable={!wide}
+        query={search}
+        onQueryChange={setSearch}
+        searchOpen={footSearch}
+        onSearchOpenChange={setFootSearch}
+        searchLabel="Search canvases"
+      />
     </div>
   )
 }

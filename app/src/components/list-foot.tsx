@@ -51,6 +51,8 @@ export function ListFoot({
   onNew,
   newLabel = "New",
   searchLabel = "Search chats",
+  searchOpen,
+  onSearchOpenChange,
 }: {
   canMakeRoom?: boolean
   /** Whether the search is this bar's to offer: from the laptop width up the bar's own field holds it. */
@@ -68,10 +70,23 @@ export function ListFoot({
   onNew?: () => void
   newLabel?: string
   searchLabel?: string
+  /**
+   * Whether the field is up, where the screen holds that itself: a list that also draws a field of
+   * its own above the rows has to lay that one down while this one stands, so the screen keeps the
+   * answer and the two can never be in the tree together (ADR 0145).
+   */
+  searchOpen?: boolean
+  /** The field opened or closed, for a screen that holds `searchOpen`. */
+  onSearchOpenChange?: (open: boolean) => void
 }) {
   // One value, three states: the foot shows the search, the picks, or neither — never two of them,
   // and no pair of booleans that could both be true (ADR 0141).
-  const [surface, setSurface] = useState<"closed" | "picks" | "search">("closed")
+  const [held, setHeld] = useState<"closed" | "picks" | "search">("closed")
+  const surface = searchOpen === undefined ? held : searchOpen ? "search" : held === "search" ? "closed" : held
+  const setSurface = (next: "closed" | "picks" | "search") => {
+    setHeld(next)
+    onSearchOpenChange?.(next === "search")
+  }
   // What the button can start. A list that starts nothing has no picks to offer, and draws no button
   // over a search that already has its own circle; where the bar holds the field there is nothing
   // left for the button to be at all.

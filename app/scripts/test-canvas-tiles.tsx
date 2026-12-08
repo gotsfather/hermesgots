@@ -11,7 +11,17 @@ import { MemoryRouter } from "react-router"
 import { db } from "@/lib/db"
 import { CanvasPage } from "@/routes/canvas"
 
-import { atWidth, botProfile, find, json, mount, seedSettings, until } from "./component-kit.tsx"
+import {
+  atWidth,
+  botProfile,
+  find,
+  json,
+  mount,
+  seedSettings,
+  text,
+  type,
+  until,
+} from "./component-kit.tsx"
 
 const PICTURE = "data:image/svg+xml;base64,PHN2Zy8+"
 
@@ -84,6 +94,8 @@ async function seed() {
 }
 
 const tile = (id: string) => find(`a[data-canvas-tile][href="/canvas/${id}"]`)
+const tiles = () => [...document.querySelectorAll("a[data-canvas-tile]")]
+const fields = () => [...document.querySelectorAll("input[type=search]")]
 const picture = (id: string) =>
   tile(id)?.querySelector("[data-canvas-tile-image]") as HTMLElement | null
 
@@ -157,6 +169,57 @@ test("a canvas is a tile, with its picture or its own mark", async () => {
         const grid = find('ul[aria-label="Canvases"]')!
         assert.match(grid.className, /xl:grid-cols-4\b/, "a desktop holds four columns across")
         assert.match(grid.className, /sm:grid-cols-3\b/, "a tablet holds three")
+      },
+    )
+  })
+})
+
+/**
+ * One field at each width, and one only: below the laptop's the list draws it under the hero (the
+ * foot's circle opens the same words), and from 1280 the bar holds it and the list draws none
+ * (ADR 0145). What the words narrow is a canvas's title or its bot's name.
+ */
+test("the list narrows from one field, wherever the width puts it", async () => {
+  serveCanvases()
+  await seed()
+
+  await atWidth(390, async () => {
+    await mount(
+      <MemoryRouter initialEntries={["/canvas"]}>
+        <CanvasPage />
+      </MemoryRouter>,
+      async () => {
+        await until(async () => tiles().length === 4, "the tiles to narrow")
+        assert.equal(fields().length, 1, "a phone draws the one field, under the hero")
+        assert.ok(find("[data-search-toggle]"), "and the foot's circle opens the same words")
+
+        await type(fields()[0]!, "pictured")
+        await until(async () => tiles().length === 1, "the tile the title keeps")
+        assert.equal(tiles()[0]!.getAttribute("href"), "/canvas/x1")
+
+        // The bot's name is the other half of a tile's haystack: every canvas here is its bot's.
+        await type(fields()[0]!, "a bot")
+        await until(async () => tiles().length === 4, "the tiles the bot's name keeps")
+
+        await type(fields()[0]!, "nothing like this")
+        await until(async () => tiles().length === 0, "no tile at all")
+        assert.match(text(), /No canvases match\./, "and the search says so in its own words")
+      },
+    )
+  })
+
+  await atWidth(1280, async () => {
+    await mount(
+      <MemoryRouter initialEntries={["/canvas"]}>
+        <CanvasPage />
+      </MemoryRouter>,
+      async () => {
+        await until(async () => tiles().length === 4, "the tiles at the laptop's width")
+        assert.equal(fields().length, 1, "the bar holds the one field")
+        assert.equal(find("#chats-search")?.getAttribute("aria-label"), "Search canvases")
+        assert.equal(find("[data-search-toggle]"), null, "the foot draws no second search")
+        await type(fields()[0]!, "marked")
+        await until(async () => tiles().length === 1, "the tile the words keep")
       },
     )
   })
