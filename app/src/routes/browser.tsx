@@ -382,7 +382,7 @@ export function BrowserPage({ botId }: { botId: string }) {
           <div className="relative flex min-h-0 flex-1">
             <div
               data-browser-frame
-              className="flex min-h-0 flex-1 items-center overflow-x-auto overflow-y-hidden bg-muted"
+              className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden bg-muted"
             >
               {frame ? (
                 <img
@@ -397,15 +397,22 @@ export function BrowserPage({ botId }: { botId: string }) {
                     press.current = null
                   }}
                   onError={() => setTick((count) => count + 1)}
-                  className="mx-auto block h-full w-auto max-w-none shrink-0 touch-pan-x select-none"
+                  className="block h-full w-auto max-w-none touch-pan-x select-none"
                   style={{ aspectRatio: `${page?.viewport.w} / ${page?.viewport.h}` }}
                 />
               ) : (
-                <Spinner className="mx-auto" />
+                <div className="flex h-full items-center justify-center">
+                  <Spinner />
+                </div>
               )}
             </div>
+            {/*
+              The toast that says which way the switch went rises above this button rather than over
+              it, or the reader could not press it again while the words were up.
+            */}
             <Button
               data-browser-mode={took ? "human" : "bot"}
+              data-toast-above
               aria-label={
                 took
                   ? "You have control — give the browser back to the bot"
