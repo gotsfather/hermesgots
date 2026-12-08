@@ -81,6 +81,7 @@ export function ChatHeader({
   actions,
   below,
   onTitlePress,
+  wide,
   className,
 }: {
   title: ReactNode
@@ -120,6 +121,13 @@ export function ChatHeader({
   below?: ReactNode
   /** The press the whole title block answers, for a title that is a control. */
   onTitlePress?: () => void
+  /**
+   * Whether the row spans the bar instead of the reading column. A bar whose ends are the browser's
+   * own — back at the left corner, its menu at the right, the address between them — is not a title
+   * over a column, and a reader's thumb looks for those corners wherever the screen is wide enough
+   * (ADR 0228).
+   */
+  wide?: boolean
   className?: string
 }) {
   // The bar takes the surface it stands on: a pop-up is its own ground, so a bar inside one is drawn
@@ -153,7 +161,10 @@ export function ChatHeader({
         className,
       )}
     >
-      <div data-slot="header-row" className={cn(COLUMN, "flex items-center gap-3")}>
+      <div
+        data-slot="header-row"
+        className={cn(wide ? "w-full" : COLUMN, "flex items-center gap-3")}
+      >
         {leading ? (
           <div data-slot="header-leading" className="pointer-events-auto shrink-0">
             {leading}
@@ -250,7 +261,7 @@ export function ChatHeader({
           {actions}
         </div>
       </div>
-      {pinned && below && <div className={cn(COLUMN, "pt-3")}>{below}</div>}
+      {pinned && below && <div className={cn(wide ? "w-full" : COLUMN, "pt-3")}>{below}</div>}
     </header>
   )
 }

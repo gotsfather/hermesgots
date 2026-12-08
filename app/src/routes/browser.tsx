@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { ArrowLeftIcon, BotIcon, Globe, HandIcon, KeyboardIcon, RotateCwIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  BotIcon,
+  Globe,
+  HandIcon,
+  KeyboardIcon,
+  MaximizeIcon,
+  RotateCwIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -49,6 +59,12 @@ const POLL_MS = 1500
 const FRAME_MS = 400
 /** A launch is the slow part of opening the screen, so it waits longer than a read does. */
 const OPEN_TIMEOUT_MS = 30_000
+/** How far in the reader can draw the page: four times its width, which is four times its text. */
+const ZOOM_MAX = 4
+/** How much one press of the menu's zoom takes: 25% of fit, which is two steps over a keyboard. */
+const ZOOM_STEP = 0.5
+
+type Point = { x: number; y: number }
 
 /**
  * What the pane says when the host answered without the feature, and when it never answered at all.
@@ -94,7 +110,19 @@ export function BrowserPage({ botId }: { botId: string }) {
   const [where, setWhere] = useState("")
   const editing = useRef(false)
   const picture = useRef<HTMLImageElement>(null)
-  const press = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null)
+  /** The card the page is drawn in: the box that pans and scrolls once the reader has zoomed in. */
+  const scroller = useRef<HTMLDivElement>(null)
+  const press = useRef<{ pointers: Map<number, Point>; dx: number; dy: number } | null>(null)
+  const pinch = useRef<{ gap: number; zoom: number } | null>(null)
+  const pan = useRef<{ left: number; top: number } | null>(null)
+  /**
+   * How far the page is drawn in, from its own width (1) to four times it. The frame is always the
+   * card's width, so a 1280px page on a phone is small enough to see whole and too small to read:
+   * zoom is what a reader does instead of squinting, and 1 is *fit*, not the page's own pixels.
+   */
+  const [zoom, setZoom] = useState(1)
+  /** The same number for the gesture handlers, which are not re-made on every frame of a pinch. */
+  const zoomNow = useRef(1)
   const bot = profile?.id
   /** Who holds the browser: the bot until the reader takes it over, and the page waits for them. */
   const took = page?.control === "human"
@@ -224,45 +252,140 @@ export function BrowserPage({ botId }: { botId: string }) {
 
   const close = () => root(botProfileTabPath(botId, "browser"))
 
-  /** Where the page's pixels actually are inside the box `object-contain` gives the picture. */
+  /** Where the page's pixels are inside the card, which is the picture's own box at any zoom. */
   const drawn = () => {
     const image = picture.current
     if (!image) return null
     const rect = image.getBoundingClientRect()
-    const natural = { w: image.naturalWidth || rect.width, h: image.naturalHeight || rect.height }
-    const scale = Math.min(rect.width / natural.w, rect.height / natural.h)
-    const w = natural.w * scale
-    const h = natural.h * scale
-    return { left: rect.left + (rect.width - w) / 2, top: rect.top + (rect.height - h) / 2, w, h }
+    return { left: rect.left, top: rect.top, w: rect.width, h: rect.height }
   }
 
   /**
-   * A press on the picture, as it moves: where it started, and how far it has gone on each axis. A
-   * sideways drag is the phone's own scroll over a 16:9 page, so only the vertical movement becomes a
-   * scroll the page is sent — and a press that moves neither way is a tap.
+   * Draws the page at `next` times fit, keeping whatever is under `focus` under it. Zoom is a change
+   * of the picture's width, so a point in the page sits at `zoom` times its offset from the card's
+   * left edge: the scroll that keeps it still is the same sum at the new zoom.
+   */
+  const zoomTo = useCallback((next: number, focus?: Point) => {
+    const from = zoomNow.current
+    const to = Math.min(ZOOM_MAX, Math.max(1, Math.round(next * 100) / 100))
+    if (to === from) return
+    const box = scroller.current
+    const rect = box?.getBoundingClientRect()
+    const at = focus ?? (rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null)
+    const held =
+      box && rect && at
+        ? {
+            x: (box.scrollLeft + (at.x - rect.left)) / from,
+            y: (box.scrollTop + (at.y - rect.top)) / from,
+          }
+        : null
+    zoomNow.current = to
+    setZoom(to)
+    if (!box || !rect || !at || !held) return
+    // The picture is laid out again after the render this sets, so the scroll lands with it.
+    requestAnimationFrame(() => {
+      box.scrollLeft = held.x * to - (at.x - rect.left)
+      box.scrollTop = held.y * to - (at.y - rect.top)
+    })
+  }, [])
+
+  /**
+   * The same zoom from a trackpad's pinch or a mouse's wheel, which the browser reports as a wheel
+   * with the modifier held. It has to be a native listener: React's own is passive, and a passive one
+   * cannot stop the app's whole page from zooming instead.
+   */
+  const onWheelZoom = useCallback(
+    (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return
+      event.preventDefault()
+      zoomTo(zoomNow.current * Math.exp(-event.deltaY / 300), {
+        x: event.clientX,
+        y: event.clientY,
+      })
+    },
+    [zoomTo],
+  )
+
+  /** The card is drawn only once the host has a page, so its listener goes on when it mounts. */
+  const attachScroller = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (scroller.current) scroller.current.removeEventListener("wheel", onWheelZoom)
+      scroller.current = node
+      node?.addEventListener("wheel", onWheelZoom, { passive: false })
+    },
+    [onWheelZoom],
+  )
+
+  /** The gap between two fingers, which is the pinch's own measure of how far in the page is. */
+  const gapOf = (two: Point[]) => Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y)
+
+  /**
+   * A press on the picture, as it moves. Two pointers pinch; one drags the view when the reader has
+   * zoomed in (there is no wider page to pan over any more), and a press that moves neither way is a
+   * tap on the page. A vertical drag at fit still scrolls the page itself, since the whole page is on
+   * screen and the drag is meant for its content.
    */
   const onDown = (event: React.PointerEvent<HTMLImageElement>) => {
-    press.current = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 }
+    const box = scroller.current
+    const pointers = press.current?.pointers ?? new Map<number, Point>()
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    press.current = { pointers, dx: 0, dy: 0 }
+    pan.current = box ? { left: box.scrollLeft, top: box.scrollTop } : null
+    if (pointers.size === 2) {
+      pinch.current = { gap: gapOf([...pointers.values()]), zoom: zoomNow.current }
+      press.current.dx = 0
+      press.current.dy = 0
+    }
     event.currentTarget.setPointerCapture?.(event.pointerId)
   }
 
   const onMove = (event: React.PointerEvent<HTMLImageElement>) => {
-    if (!press.current) return
-    press.current.dx = press.current.x - event.clientX
-    press.current.dy = press.current.y - event.clientY
+    const started = press.current
+    if (!started) return
+    started.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    const pair = [...started.pointers.values()]
+    if (pinch.current && pair.length >= 2) {
+      const gap = gapOf(pair)
+      if (pinch.current.gap > 0) {
+        zoomTo(pinch.current.zoom * (gap / pinch.current.gap), {
+          x: (pair[0].x + pair[1].x) / 2,
+          y: (pair[0].y + pair[1].y) / 2,
+        })
+      }
+      return
+    }
+    const first = started.pointers.get(event.pointerId)
+    if (!first) return
+    started.dx = first.x - event.clientX
+    started.dy = first.y - event.clientY
+    const box = scroller.current
+    if (box && pan.current && zoomNow.current > 1) {
+      // Dragged the way a map is, so the page follows the thumb rather than leaving the card.
+      box.scrollLeft = pan.current.left + started.dx
+      box.scrollTop = pan.current.top + started.dy
+    }
   }
 
   const onUp = (event: React.PointerEvent<HTMLImageElement>) => {
     const started = press.current
-    press.current = null
+    started?.pointers.delete(event.pointerId)
     if (!started) return
-    const { dx, dy } = started
-    if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
-      void pageInput({ type: "scroll", dy: Math.round(dy) })
+    if (pinch.current) {
+      if (started.pointers.size < 2) pinch.current = null
+      press.current = started.pointers.size ? started : null
+      pan.current = null
       return
     }
-    // A sideways drag panned the phone's view (or meant to): the page is not sent anything for it.
-    if (Math.abs(dx) > 8) return
+    press.current = null
+    pan.current = null
+    const { dx, dy } = started
+    // A drag was a pan of the view, or the page's own scroll: neither is a tap.
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+      if (zoomNow.current === 1 && Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+        void pageInput({ type: "scroll", dy: Math.round(dy) })
+      }
+      return
+    }
     const area = drawn()
     if (!area) return
     const x = (event.clientX - area.left) / area.w
@@ -276,6 +399,7 @@ export function BrowserPage({ botId }: { botId: string }) {
     <div className="flex h-full min-h-0 flex-col">
       <ChatHeader
         pinned
+        wide
         title={page?.title || "Browser"}
         leading={<BackButton label="Back" onClick={close} />}
         middle={
@@ -287,7 +411,7 @@ export function BrowserPage({ botId }: { botId: string }) {
             */
             <form
               data-browser-address
-              className="min-w-0 flex-1"
+              className="mx-auto w-full min-w-0 max-w-[672px] flex-1"
               onSubmit={(event) => {
                 event.preventDefault()
                 const address = pageAddress(where)
@@ -356,6 +480,30 @@ export function BrowserPage({ botId }: { botId: string }) {
                 <KeyboardIcon />
                 Type into the page
               </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11"
+                data-browser-menu="zoom-in"
+                onClick={() => zoomTo(zoomNow.current + ZOOM_STEP)}
+              >
+                <ZoomInIcon />
+                Zoom in
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11"
+                data-browser-menu="zoom-out"
+                onClick={() => zoomTo(zoomNow.current - ZOOM_STEP)}
+              >
+                <ZoomOutIcon />
+                Zoom out
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11"
+                data-browser-menu="zoom-fit"
+                onClick={() => zoomTo(1)}
+              >
+                <MaximizeIcon />
+                Fit the page
+              </DropdownMenuItem>
             </HeaderMenu>
           ) : undefined
         }
@@ -387,10 +535,11 @@ export function BrowserPage({ botId }: { botId: string }) {
             </p>
           ) : null}
           {/*
-            The page is 16:9 and a phone is not: the frame is drawn at the box's full height and as
-            wide as its own aspect makes it, so the reader scrolls the phone's view sideways over it
-            rather than shrinking a 1280px page into 390. A sideways drag pans that view natively; a
-            vertical one still scrolls the page itself.
+            The page is always the card's width, so it is all on screen at any size — a 1280px page on
+            a phone is a whole page and a small one, which is what zoom is for: pinch, or the
+            modifier's wheel, draws it in up to four times, and the card pans over it while it is in.
+            At fit a drag down still scrolls the page itself, since the whole page is on screen and
+            the drag is meant for its content.
 
             The FAB stands on the frame's foot, out of the page's way: it says who is driving and is
             the one press that hands the browser over, so the screen's accent is where the thumb
@@ -398,34 +547,37 @@ export function BrowserPage({ botId }: { botId: string }) {
           */}
           <div className="relative flex min-h-0 flex-1 p-2">
             <div
+              ref={attachScroller}
               data-browser-frame
-              className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden rounded-lg border border-border bg-muted shadow-sm"
+              data-browser-zoom={zoom}
+              className="flex min-h-0 flex-1 overflow-auto overscroll-contain rounded-lg border border-border bg-muted shadow-sm"
             >
               {frame ? (
-                // A page narrower than the box is centred in it; a wider one starts at the box's left
-                // edge, since centring an overflowing flex row strands its own start out of reach.
-                <div className="flex h-full w-max min-w-full items-center justify-center">
-                  <img
-                    ref={picture}
-                    src={frame}
-                    alt=""
-                    draggable={false}
-                    onPointerDown={onDown}
-                    onPointerMove={onMove}
-                    onPointerUp={onUp}
-                    onPointerCancel={() => {
-                      press.current = null
-                    }}
-                    onError={() => setTick((count) => count + 1)}
-                    className="block h-full w-auto max-w-none touch-pan-x select-none"
-                    style={{
-                      aspectRatio: `${page?.viewport.w} / ${page?.viewport.h}`,
-                      // The page's own height is its ceiling: a taller box centres it, a shorter one
-                      // caps the height and scrolls sideways.
-                      maxHeight: page?.viewport.h,
-                    }}
-                  />
-                </div>
+                <img
+                  ref={picture}
+                  src={frame}
+                  alt=""
+                  draggable={false}
+                  onPointerDown={onDown}
+                  onPointerMove={onMove}
+                  onPointerUp={onUp}
+                  onPointerCancel={() => {
+                    press.current = null
+                    pinch.current = null
+                    pan.current = null
+                  }}
+                  onError={() => setTick((count) => count + 1)}
+                  // `m-auto` is what centres a page with room to spare and still lets a drawn-in one
+                  // reach its own left edge, which a centred flex row cannot do.
+                  className="m-auto block max-w-none select-none"
+                  style={{
+                    width: `${zoom * 100}%`,
+                    aspectRatio: `${page?.viewport.w} / ${page?.viewport.h}`,
+                    // Never drawn past its own pixels: a page blown up to fill a wall is unreadable.
+                    maxWidth: zoom === 1 ? page?.viewport.w : undefined,
+                    touchAction: "none",
+                  }}
+                />
               ) : (
                 <div className="flex h-full items-center justify-center">
                   <Spinner />
@@ -436,6 +588,18 @@ export function BrowserPage({ botId }: { botId: string }) {
               The toast that says which way the switch went rises above this button rather than over
               it, or the reader could not press it again while the words were up.
             */}
+            {zoom > 1 ? (
+              <button
+                type="button"
+                data-browser-zoom-chip={Math.round(zoom * 100)}
+                data-toast-above
+                aria-label={`Drawn in at ${Math.round(zoom * 100)} percent — fit the page again`}
+                onClick={() => zoomTo(1)}
+                className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-10 h-11 rounded-full border border-border bg-background px-4 text-sm font-semibold tabular-nums shadow-lg"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+            ) : null}
             <ControlFab
               state={took ? "human" : "bot"}
               icon={took ? HandIcon : BotIcon}

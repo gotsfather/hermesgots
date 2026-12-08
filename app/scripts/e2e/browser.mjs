@@ -50,20 +50,68 @@ await flow(
     await shot("phone")
     pass("a session on the tab opens the browser page, its bar holding the address")
 
-    // The page is 16:9 and drawn past the phone's edge, which is what the sideways scroll is for.
+    // The page is the card's width at every size, so the whole page is on screen: 16:9, no scroll.
     const frame = page.locator("[data-browser-frame]")
-    const past = await frame.evaluate((el) => el.scrollWidth - el.clientWidth)
-    assert.ok(past > 200, `the page is drawn wider than the phone (${past}px past its edge)`)
-    const ratio = await page
-      .locator("[data-browser-frame] img")
-      .evaluate((img) => img.naturalWidth / img.naturalHeight)
-    assert.ok(Math.abs(ratio - 16 / 9) < 0.02, `the page is 16:9, not ${ratio}`)
-    await frame.evaluate((el) => {
-      // Half way along: the page's own form is there, which is what a reader scrolls to find.
-      el.scrollLeft = el.scrollWidth * 0.5
+    const fit = await frame.evaluate((el) => {
+      const img = el.querySelector("img")
+      const box = el.getBoundingClientRect()
+      const drawn = img.getBoundingClientRect()
+      return {
+        across: Math.round(drawn.width),
+        box: Math.round(box.width - 2),
+        past: el.scrollWidth - el.clientWidth,
+        ratio: drawn.width / drawn.height,
+      }
     })
-    await shot("scrolled")
-    pass("the page is a 16:9 window the phone scrolls sideways over")
+    assert.ok(
+      Math.abs(fit.across - fit.box) <= 2,
+      `the page is the card's width (${fit.across} across a ${fit.box} box)`,
+    )
+    assert.equal(fit.past, 0, "a page at fit has nothing to scroll")
+    assert.ok(Math.abs(fit.ratio - 16 / 9) < 0.02, `the page is 16:9, not ${fit.ratio}`)
+    await shot("phone")
+    pass("the page is the card's width, 16:9, with nothing off screen")
+
+    // The zoom gesture: the wheel with the modifier held draws the page in, and the chip says so.
+    await page.mouse.move(
+      (await frame.boundingBox()).x + 120,
+      (await frame.boundingBox()).y + 60,
+    )
+    await page.keyboard.down("Control")
+    await page.mouse.wheel(0, -400)
+    await page.keyboard.up("Control")
+    await page.waitForFunction(
+      () => Number(document.querySelector("[data-browser-frame]").dataset.browserZoom) > 1,
+      null,
+      { timeout: 20_000 },
+    )
+    const drawn = await frame.evaluate((el) => {
+      const img = el.querySelector("img")
+      return {
+        level: Number(el.dataset.browserZoom),
+        across: Math.round(img.getBoundingClientRect().width),
+        past: el.scrollWidth - el.clientWidth,
+      }
+    })
+    assert.ok(drawn.level > 1.5, `one wheel notch draws the page in (${drawn.level})`)
+    assert.ok(drawn.across > fit.across * 1.5, `and the page is drawn wider (${drawn.across}px)`)
+    assert.ok(drawn.past > 0, "so the card has the page to pan over")
+    await shot("zoomed")
+    pass("the modifier's wheel draws the page in, and the card has it to pan over")
+
+    // The chip on the frame's foot names the level, and pressing it fits the page again.
+    await page.locator("[data-browser-zoom-chip]").click()
+    await page.waitForFunction(
+      () => Number(document.querySelector("[data-browser-frame]").dataset.browserZoom) === 1,
+      null,
+      { timeout: 20_000 },
+    )
+    assert.equal(
+      await page.locator("[data-browser-zoom-chip]").count(),
+      0,
+      "the chip goes with the zoom",
+    )
+    pass("the chip says how far in the page is, and fits it again")
 
     // A tap while the bot drives is not the page's: it asks for a takeover and posts nothing.
     const picture = page.locator("[data-browser-frame] img")
@@ -161,6 +209,24 @@ await flow(
     )
     await shot("wide")
     pass("a display bigger than 720p shows the page at its own size, centred")
+
+    // A wide bar is still a browser's: back at the corner, the menu at the other, the address between.
+    const bar = await page.evaluate(() => {
+      const row = document.querySelector('[data-slot="header-row"]').getBoundingClientRect()
+      const back = document.querySelector('[data-slot="header-leading"]').getBoundingClientRect()
+      const menu = document.querySelector('[data-slot="header-actions"]').getBoundingClientRect()
+      const address = document.querySelector("[data-browser-address]").getBoundingClientRect()
+      return {
+        width: Math.round(row.width),
+        toBack: Math.round(back.left - row.left),
+        toMenu: Math.round(row.right - menu.right),
+        offCentre: Math.round((address.left + address.right) / 2 - (row.left + row.right) / 2),
+      }
+    })
+    assert.ok(bar.toBack <= 2, `back sits at the bar's left corner (${bar.toBack}px in)`)
+    assert.ok(bar.toMenu <= 2, `the menu sits at its right corner (${bar.toMenu}px in)`)
+    assert.equal(bar.offCentre, 0, "and the address holds the middle")
+    pass("a wide bar keeps back and menu at the corners, the address between them")
 
     // A tab closes from the profile's own list, and the row goes with it.
     await page.goto(`${app}/settings/bots/${profileId}/browser`)

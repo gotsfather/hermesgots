@@ -11,21 +11,21 @@ of them where a reader looks for them.
 
 **The decision: the screen is drawn as the browser it drives, in four parts.**
 
-**The page is a laptop's window.** The pump pins the viewport to **1280×720** — 16:9 and 720p, the
-smallest standard desktop window — through `Emulation.setDeviceMetricsOverride` rather than through
-`--window-size`, because a headless Chromium clamps its window to 500px wide and hands back 200px
-less height than it was asked for. The frame is then drawn at the page's **own** height at most — the
-box's height when the box is shorter, 720 otherwise — and as wide as its own aspect makes it, in a box
-that scrolls sideways and never vertically: a box shorter than the page caps its height and the reader
-pans across it instead of squinting at it, and a box with room for it shows the page at 1280×720,
-centred, as it would in a browser. It is never scaled up, since a page blown up to fill a wall is a
-page nobody can read. A sideways
-drag pans the phone's view (the picture is `touch-pan-x`, so the browser does it natively); a vertical
-drag still scrolls the page, and a press that moves neither way is the tap it looks like. The frame's
-cadence drops from four a second to 2.5 and its JPEG quality rises to 60: the page is 3.4× the pixels,
-and holding four would have tripled what a phone pays for the screen. The page is a **window** and not
-a wall: it sits in a rounded card inset from the bar and the screen's edges, with a border and a soft
-shadow, so a white page reads as a page rather than as the app's own surface.
+**The page is the card's width, and the reader zooms it.** The pump pins the viewport to **1280×720** —
+16:9 and 720p, the smallest standard desktop window — through `Emulation.setDeviceMetricsOverride`
+rather than through `--window-size`, because a headless Chromium clamps its window to 500px wide and
+hands back 200px less height than it was asked for. The frame is then drawn at **the card's width**,
+never past the page's own 1280, with its aspect locked: every size of screen shows the whole page, and
+a phone shows it small, which is what zoom is for. Zoom runs from fit (1) to four times fit, and the
+card pans over the page while it is drawn in — a pinch, the modifier's wheel, or the `…` menu's zoom
+rows; the point under the fingers stays under them, since the picture's width is the only thing the
+level changes. A percentage chip on the frame's foot says the level and presses back to fit, so the
+reader never has to find the menu to get out. At fit a straight drag down still scrolls the *page*
+itself: the whole page is on screen and the drag is meant for its content. The frame's cadence drops
+from four a second to 2.5 and its JPEG quality rises to 60: the page is 3.4× the pixels a phone's frame
+had, and holding four would have tripled what a phone pays for the screen. The page is a **window** and
+not a wall: it sits in a rounded card inset from the bar and the screen's edges, with a border and a
+soft shadow, so a white page reads as a page rather than as the app's own surface.
 
 **The bar is a browser's.** `ChatHeader` grew a `middle` slot for a bar whose middle is a control
 rather than a name, and the browser passes back | the address with its refresh inside it, at the
@@ -33,6 +33,11 @@ field's end | the `…` menu. The title the bar would draw is the page's, and it
 reader alone: a browser's bar carries an address, not a headline. [ADR 0222](0222-a-browser-screen-carries-an-address.md)'s
 address is the same field, moved up from its own row; the menu holds the **Back a page** that the
 foot's Back used to be, and **Type into the page**, which is the field the foot used to hold.
+
+**A wide bar is still a browser's.** The screen's bar spans the window instead of the reading column
+(`ChatHeader`'s `wide`): back sits at the left corner and the `…` menu at the right, wherever the
+window is wide enough to have corners, and the address keeps the reading column's 672px in the middle.
+A browser's own controls are looked for at the edges of the screen, not at the edges of a column.
 
 **The holder is a FAB.** The foot's status line and **Take over** button became one `ControlFab` on
 the frame's foot: a mark, a word — *Bot* or *You* — and the one press that hands the browser to the
