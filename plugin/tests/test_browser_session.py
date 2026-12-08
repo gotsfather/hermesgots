@@ -22,6 +22,15 @@ from plugin import browser as browsers
 from plugin import browser_sessions
 
 
+def temp_home() -> TemporaryDirectory:
+    """A home the browser writes into.
+
+    Chromium may still be letting go of its profile when a test ends, and a directory it is still
+    touching a moment later must not fail a case that passed.
+    """
+    return TemporaryDirectory(ignore_cleanup_errors=True)
+
+
 def chromium_on_this_machine():
     """A Chromium the test can start: the env's, a Playwright cache's, or the PATH's."""
     roots = [
@@ -68,7 +77,7 @@ class BrowserTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.home = TemporaryDirectory()
+        cls.home = temp_home()
         cls.patch = mock.patch.object(browsers, "chromium_executable", lambda *a, **k: CHROMIUM)
         cls.patch.start()
         cls.browser = browsers.Browser(Path(cls.home.name))
@@ -193,7 +202,7 @@ class FollowTest(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        self.home = TemporaryDirectory()
+        self.home = temp_home()
         self.browser = browsers.Browser(Path(self.home.name))
         self.socket = RecordingSocket()
         self.browser._ws = self.socket
