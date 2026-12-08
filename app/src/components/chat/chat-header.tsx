@@ -167,7 +167,11 @@ export function ChatHeader({
               popup ? "bg-popover/80" : "bg-background/80",
             )
           : cn(
-              "pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-75% to-transparent px-4 pt-[var(--list-header-pt)] pb-6",
+              // The bar keeps a little of its own background under its row, so the usage ring's
+              // lower arc stands on solid fill. The fill reaches 20px up from the bar's foot rather
+              // than a share of its height: the bar grows with a phone's notch, which rides in its
+              // top padding, and a share would drag the fade back onto the ring there.
+              "pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-[calc(100%_-_1.25rem)] to-transparent px-4 pt-[var(--list-header-pt)] pb-8",
               popup ? "from-popover" : "from-background",
             ),
         className,
