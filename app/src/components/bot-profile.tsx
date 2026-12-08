@@ -116,7 +116,7 @@ const TAB_BODY = cn(PAGE_BODY, "pt-4")
  * where the profile stands in a lane of its own.
  *
  * `page` is the capability page the profile's drawer is showing — its MCP servers or its skills —
- * drawn in the drawer's body under the page's own bar, back onto the profile (ADR 0220). `onPage` is
+ * drawn in the drawer's body under the page's own bar, back onto the profile (ADR 0221). `onPage` is
  * how that page is opened and closed; a profile that is a screen has no pages inside it, since a page
  * there is an address of its own.
  */
@@ -213,7 +213,7 @@ export function BotProfile({
 
   // A capability's page stands over the profile, in the drawer it was opened from: its own bar, its
   // own body, and no address of its own, since moving the address would take the chat behind it away
-  // (ADR 0220).
+  // (ADR 0221).
   if (page && onPage)
     return (
       <div

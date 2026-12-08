@@ -1,5 +1,5 @@
 /**
- * A bot's chat that could not be made, drawn as the chat it would have opened (ADR 0220).
+ * A bot's chat that could not be made, drawn as the chat it would have opened (ADR 0221).
  *
  * A bot's entry opens the chat its host keeps as the bot's **Main** (ADR 0211), and where the host
  * names none there is no chat to open. What a reader pressed was a face on their way into a

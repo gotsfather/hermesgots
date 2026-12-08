@@ -9,7 +9,7 @@
  * - a host that answers a list carrying a Main: the door lands on it;
  * - a host that answers with no Main: the door asks once and draws the bot's chat anyway — its bar,
  *   its face, its name, and the sentence saying why there is no chat where the thread's rows would be
- *   (ADR 0220), with *Try again* to ask the host once more;
+ *   (ADR 0221), with *Try again* to ask the host once more;
  * - a host the last chat-list pass could not reach: the door asks nothing on the way in — it is away,
  *   not Mainless — and draws the same screen.
  *
@@ -117,7 +117,7 @@ const doorUp = () => Boolean(find("[data-slot='bot-door']"))
 const words = () => find("[data-bot-door-words]")?.textContent?.trim() ?? ""
 
 /**
- * A bot whose host names no Main opens on the bot's chat drawn without one (ADR 0220): the bar that
+ * A bot whose host names no Main opens on the bot's chat drawn without one (ADR 0221): the bar that
  * names the bot over the sentence saying why, and no field, since there is nothing to send into. The
  * reader pressed a bot on their way into a conversation, so a settings page is not where they land —
  * and nothing is written, since a chat of the app's own would not be the bot's chat.

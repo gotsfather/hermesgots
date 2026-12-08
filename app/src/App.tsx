@@ -130,7 +130,7 @@ function BotHome() {
  * writer, so nothing is ever made here), and opens the Main it answers. A host that answers with
  * none leaves this door where it is and draws the bot's chat anyway — its bar, its face, its name,
  * and the sentence saying why there is no chat over them, with *Try again* to ask the host once more
- * (ADR 0220). The reader pressed a bot on their way into a conversation, so a conversation's shape is
+ * (ADR 0221). The reader pressed a bot on their way into a conversation, so a conversation's shape is
  * what they get, and its bar is what opens the bot's profile. A bot the last chat-list pass could not
  * reach is not asked on the way in — it is away, not Mainless, and standing the door blank for the
  * merge's own bound would only delay the same screen — but *Try again* asks it all the same.

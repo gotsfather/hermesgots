@@ -125,7 +125,7 @@ test(
         "and it is the side drawer a laptop gets, not a phone's sheet",
       )
 
-      // One bar over one chat (ADR 0220): the profile's own, not the pop-up's empty strip above it
+      // One bar over one chat (ADR 0221): the profile's own, not the pop-up's empty strip above it
       // with a second close of its own.
       const dialog = find("[role='dialog']")!
       const bars = findAll("[role='dialog'] header")
@@ -153,7 +153,7 @@ test(
       assert.equal(path(), "/c/main-session-drawer", "still the chat's address")
 
       // MCP is a page the profile reaches for, and it opens inside the drawer rather than leaving the
-      // chat for its settings address (ADR 0220): the page's own bar and body, over the same chat.
+      // chat for its settings address (ADR 0221): the page's own bar and body, over the same chat.
       await click(find('[data-profile-tab="profile"]'))
       await until(async () => Boolean(find('[data-bot-page="mcps"]')), "the capability's row")
       await click(find('[data-bot-page="mcps"]'))

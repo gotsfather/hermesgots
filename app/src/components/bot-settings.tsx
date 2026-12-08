@@ -336,7 +336,7 @@ export function CapabilityRows({
   onOpen,
 }: {
   profile: Profile
-  /** What a page's row does where its pages open in place: the profile's drawer (ADR 0220). */
+  /** What a page's row does where its pages open in place: the profile's drawer (ADR 0221). */
   onOpen?: (page: BotTab) => void
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)

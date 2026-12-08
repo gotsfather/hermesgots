@@ -1,5 +1,5 @@
 /**
- * A bot's profile, opened over one of its chats (ADR 0219, ADR 0220): the press on a chat's title from
+ * A bot's profile, opened over one of its chats (ADR 0219, ADR 0221): the press on a chat's title from
  * 1024px up, and the press on a chat that could not be made at every width. It is a drawer over the
  * chat rather than a screen, so what the profile holds — its tabs, its files, and the pages of what
  * the bot reaches for — moves inside it and the conversation stays behind.
@@ -33,7 +33,7 @@ export function BotProfileDrawer({
   const [tab, setTab] = useState<ProfileTab>("threads")
   const [file, setFile] = useState<string>()
   // The capability page the profile is showing, where a reader pressed one: the drawer keeps it, so
-  // the chat behind is still the screen and its address never moves (ADR 0220).
+  // the chat behind is still the screen and its address never moves (ADR 0221).
   const [page, setPage] = useState<BotTab>()
   return (
     <Popup
@@ -54,7 +54,7 @@ export function BotProfileDrawer({
       }}
     >
       <PopupContent size="md" className="flex h-full flex-col p-0">
-        {/* The bar over the drawer is the profile's own (ADR 0220): this header names the dialog
+        {/* The bar over the drawer is the profile's own (ADR 0221): this header names the dialog
             and draws nothing, so no empty strip and no second close stands over the chat. */}
         <PopupHeader bare>
           <PopupTitle className="sr-only">{label}</PopupTitle>
