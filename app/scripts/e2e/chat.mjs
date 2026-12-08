@@ -16,7 +16,17 @@
 // The last leg is the Bar's own claim (ADR 0187): every feature's list — Chat, Projects, Canvas,
 // Research and Meetings — stands its title at one step, and that step is Code's, measured against
 // Code's own bar; the three lab features' bars wear the Labs mark the Bar draws rather than the screen.
-import { app, assert, flow, itemTitle, mock, mockJson, pass, rung, writeTranscript } from "./lib.mjs"
+import {
+  app,
+  assert,
+  flow,
+  itemTitle,
+  mock,
+  mockJson,
+  pass,
+  rung,
+  writeTranscript,
+} from "./lib.mjs"
 
 const LANE = '[data-slot="list-lane"]'
 const ITEM = '[data-slot="item-lane"]'
@@ -228,6 +238,86 @@ await flow("chat", async ({ page, until, shot }) => {
   assert.equal(await page.locator(`${LANE}`).count(), 1, "and the list still beside it")
   await shot("split-open")
 
+  // The bar's picture is the bot's door at every width, and the words beside it keep the row's gap:
+  // its 8px of room stands inside the hover background and is pulled back off the block's own edge,
+  // so a bar with a press stands its words where one without stands them (ADR 0228). Layout, so it is
+  // measured here rather than in the DOM tier — and at every width the app has a step for.
+  const barMeasured = () =>
+    page.evaluate(() => {
+      const bar = document.querySelector('[data-slot="chat-pane"] header')
+      const face = bar?.querySelector('[data-slot="header-head"]')
+      const picture = face?.querySelector('[role="img"]')
+      const block = bar?.querySelector('[data-slot="header-middle"] > div')
+      const title = bar?.querySelector('[data-slot="header-title"]')
+      if (!bar || !face || !picture || !block || !title) return null
+      const rect = (one) => one.getBoundingClientRect()
+      return {
+        control: face.tagName,
+        width: rect(face).width,
+        height: rect(face).height,
+        // From the picture's own edge rather than the door's box: the thumb's 44px overhangs the
+        // picture by 2px on each side, and it is the picture the reader sees the words beside.
+        faceRight: rect(picture).right,
+        blockLeft: rect(block).left,
+        titleLeft: rect(title).left,
+        named: face.getAttribute("aria-label"),
+      }
+    })
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: width < 768 ? 844 : 900 })
+    // Measured through the poll rather than once: a resize lands a reflow after the press that moved
+    // the viewport, and a box read a frame early is the previous width's bars.
+    const bar = await until(
+      async () => {
+        const one = await barMeasured()
+        return one && Math.abs(one.titleLeft - one.faceRight - 12) <= 0.5 ? one : null
+      },
+      20_000,
+      `the bar measured at ${width}px`,
+    )
+    assert.equal(bar.control, "BUTTON", `the face is a door at ${width}px`)
+    assert.ok(
+      bar.width >= 44 && bar.height >= 44,
+      `and a target of 44px at ${width}px (${bar.width}×${bar.height})`,
+    )
+    assert.match(String(bar.named), /^Open /, `named for the profile it opens at ${width}px`)
+    assert.ok(
+      Math.abs(bar.titleLeft - bar.faceRight - 12) <= 0.5,
+      `the words keep the row's gap from the face at ${width}px (${(bar.titleLeft - bar.faceRight).toFixed(1)}px)`,
+    )
+    assert.ok(
+      Math.abs(bar.titleLeft - bar.blockLeft - 8) <= 0.5,
+      `with room inside the hover background at ${width}px (${(bar.titleLeft - bar.blockLeft).toFixed(1)}px)`,
+    )
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await until(
+    async () => (await page.locator(LANE).count()) === 1,
+    20_000,
+    "the list back beside the chat",
+  )
+
+  // The face is a door: from the laptop width it opens the bot's profile over the chat, the way the
+  // name beside it does, and closing it leaves the chat where it was (ADR 0228).
+  const face = page.locator('[data-slot="chat-pane"] [data-slot="header-head"]')
+  await face.click()
+  const profile = page.getByRole("dialog").locator('[aria-label$="\'s profile"]')
+  await profile.waitFor({ timeout: 20_000 })
+  await shot("split-profile")
+  assert.equal(await profile.count(), 1, "the face opens the bot's profile over the chat")
+  assert.equal(
+    await page.locator(`${LANE}`).count(),
+    1,
+    "with the list and the chat still behind it",
+  )
+  await page.keyboard.press("Escape")
+  await until(async () => (await profile.count()) === 0, 20_000, "the profile put away")
+  assert.equal(
+    new URL(page.url()).pathname,
+    `/c/${SECOND.id}`,
+    "and the chat never left its address for the bot's",
+  )
+
   // A bot pressed at the top of the list is a way into its chat, and at this width the press swaps the
   // chat beside the list the way a row does: the list keeps its lane and a chat stays drawn until the
   // next one lands — never the whole screen taken down and built again (ADR 0222). It is watched frame
@@ -283,7 +373,10 @@ await flow("chat", async ({ page, until, shot }) => {
       since ??= frame.t
       empty = Math.max(empty, frame.t - since)
     }
-    assert.ok(empty <= 150, `${why}: the item lane never stands empty for longer than a blink (${empty}ms)`)
+    assert.ok(
+      empty <= 150,
+      `${why}: the item lane never stands empty for longer than a blink (${empty}ms)`,
+    )
   }
 
   // A bot this device holds no Main for still opens its own door, and the door is that list's item:
@@ -375,8 +468,7 @@ await flow("chat", async ({ page, until, shot }) => {
   // The one bot action left outside Settings stands here, in the list's own `…` (ADR 0213).
   await page.locator(`${LANE} button[aria-label="Chat options"]`).click()
   await until(
-    async () =>
-      (await page.getByRole("menuitem", { name: "Link a bot" }).count()) === 1,
+    async () => (await page.getByRole("menuitem", { name: "Link a bot" }).count()) === 1,
     20_000,
     "the list's menu",
   )
@@ -540,6 +632,22 @@ await flow("chat", async ({ page, until, shot }) => {
   )
   await page.locator(`main a[href="/c/${FIRST.id}"]`).click()
   await until(async () => new URL(page.url()).pathname === `/c/${FIRST.id}`, 20_000, "the chat")
+  // Below the laptop width the face is the bot's own address rather than a drawer over the chat: the
+  // profile is the screen there (ADR 0219, ADR 0228).
+  await page.locator('[data-slot="chat-pane"] [data-slot="header-head"]').click()
+  await until(
+    async () => new URL(page.url()).pathname.startsWith("/settings/bots/"),
+    20_000,
+    "the bot's profile at a phone's width",
+  )
+  await page.locator('[aria-label$="s profile"]').waitFor({ timeout: 20_000 })
+  await page.goBack()
+  await until(
+    async () => new URL(page.url()).pathname === `/c/${FIRST.id}`,
+    20_000,
+    "the chat back",
+  )
+  await shot("phone-chat")
   await page.goBack()
   await until(async () => new URL(page.url()).pathname === "/chat", 20_000, "the list again")
 
