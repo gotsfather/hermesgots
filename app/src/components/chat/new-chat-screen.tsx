@@ -114,9 +114,10 @@ function NewChatSurface({
     >
       <ChatHeader
         title="New chat"
-        // The screen is its list's item rather than a page one rung down, so its title stands at the
-        // list's step (ADR 0230).
+        // The screen is its list's item rather than a page one rung down: its title is a screen's own
+        // heading, at the list's step (ADR 0230).
         heading
+        listStep
         leading={leading}
       />
       <EmptyChatState botId={bot.botId} configured={reachable} />

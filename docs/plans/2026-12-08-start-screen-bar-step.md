@@ -43,8 +43,9 @@ No flow crosses layers.
 - **The step rides `heading`, not a new prop.** Made by the agent, per KISS and YAGNI: ADR 0187
   already defines `heading` as "the list's step", and the size rule (`text-xl` under `heading`,
   `text-base` under `pinned`, `text-sm` floating) is what that ADR states — the code merely applied
-  the size to `pinned && heading`. The other boundary is a third prop (`startScreen`, or a `step` the
-  caller passes); it puts the step back in each screen's hands, which is the drift ADR 0187 closed.
+  the size to `pinned && heading`. **Amended in the build:** the review found `heading` is also the
+  tag and a canvas's page asks for the tag while standing one rung down (`canvas.tsx`'s `CanvasHead`),
+  so the step is its own prop, `listStep`, and the three start screens pass both.
 - **New room takes the same step, though the request named two screens.** Made by the agent: New
   room is the third screen a reader starts something on, it stands in the Chat list's lane one press
   from New chat, and it draws the same Bar. Leaving it a step down would be the same drift in the
@@ -54,9 +55,9 @@ No flow crosses layers.
 
 ## Risks
 
-- The size rule now reads `heading` first, so an unpinned caller that passes `heading` would change
-  size. Proved by grep: all nine `heading` callers also pass `pinned`, so no caller changes but the
-  three the plan adds.
+- The step is asked for by a prop, so a caller can ask for it where it does not belong. Held by two
+  measurements: the chat flow reads `/new-chat` and `/code/new` against Code's bar, and the canvas flow
+  reads a canvas's page against a code session's head.
 - A floating bar's title at `text-xl` has less room before its leading control and actions on a
   phone; it truncates as every title there does, and the e2e leg reads it at 390px.
 

@@ -11,38 +11,42 @@ The three screens a reader starts something on are no child of a list's page. Ne
 New session are their list's **item**: at the split width the list keeps its lane and the new screen
 stands in the item lane beside it, and on a phone the list's own foot opens them. So a reader stands on
 Code, presses New session, and the title under their thumb shrinks a step — the bar says the screen is
-one rung down from where it is, and it is not. The code had drifted from ADR 0187's own words in the
-same place: the class was `pinned && heading`, so `heading` alone bought the `<h1>` and no step.
+one rung down from where it is, and it is not.
 
-**The decision: `heading` is the list's step wherever it stands, and the three start screens pass it.**
+**The step and the tag are two bits, and one cannot carry the other.** The first attempt made
+`heading` mean the step wherever it stood, which looked like the smaller change: the class already read
+`pinned && heading`. A canvas's **page** is the counter-example, and it is the one ADR 0187 named — its
+head is a floating bar, its title is the screen's `<h1>`, and it is a page one rung down
+(`canvas.tsx`'s `CanvasHead`). Under that rule its title would have jumped from `text-sm` to `text-xl`
+with no test noticing, because the browser sweep measured the feature lists and the two start screens
+and never a page one rung down.
 
-**The Bar keeps its two props.** The step is the Bar's to decide and a caller only asks for it; the
-alternative — a third prop, or a step each screen passes — is what ADR 0187 closed when the six lists
-had drifted apart. A screen that is one rung down, a session's page and a conversation above all, keeps
-the floating step it has, since none of them passes `heading`.
-
-**What this does not change.** The pinned bar without `heading` stays `text-base`, so a bot's Main is
-drawn where it was. The floating step stays `text-sm`, so every conversation and every child page is
-untouched. The tag follows the step: a start screen's title becomes its `<h1>` as well as the list's
-size, which is what its screen already was — the one thing on the page.
+**The decision: `listStep` is the Bar's floating form at the list's step.** A screen asks for it by
+that name, and the Bar keeps deciding the size: `text-xl` under `pinned && heading` or under
+`listStep`, `text-base` under `pinned` alone, `text-sm` everywhere else. New chat, New room and New
+session pass `heading` and `listStep`; a canvas's page, a meeting's page and every conversation pass
+neither and keep the floating step they have.
 
 ## Considered options
 
-- **A `startScreen` prop, or a `step` the caller passes.** Rejected under KISS and YAGNI: the step would
-  go back into each screen's hands, which is the drift ADR 0187 exists to prevent, and no current
-  caller wants a step other than the two the Bar already draws.
-- **Pass `heading` on the two screens the request named, and leave New room small.** Rejected: New room
-  is the third of the family, it stands in the Chat list's lane one press from New chat, and a family
-  drawn at two steps is the same drift the other way.
-- **Draw a start screen's bar pinned, as a list's is.** Rejected: `pinned` is for a screen whose content
-  is a list that scrolls its own rows under a sticky bar, and a start screen has no such flow.
+- **`heading` is the step wherever it stands.** Rejected on the reviewer's finding: a canvas's page
+  would sit at the list's step, untested, which is the drift this record is for, in a screen the
+  request never named.
+- **A class each screen passes.** Rejected: the step would leave the Bar, which is what ADR 0187 closed.
+- **Passing `pinned` on the three start screens.** Rejected: `pinned` is a list's sticky form in its own
+  scroll flow, and a start screen has no such flow.
+- **Leaving New room a step down, as the request named only two screens.** Rejected: New room is the
+  third of the family, one press from New chat in the same lane, and a family drawn at two steps is the
+  same drift the other way.
 
 ## Consequences
 
 - `scripts/e2e/chat.mjs` measures `/new-chat` and `/code/new` against Code's bar in the same leg that
-  holds the six feature lists to it, so a start screen that slides back to the smaller step fails the
-  sweep (ADR 0019).
+  holds the six feature lists to it (ADR 0019), so a start screen that slides back to the smaller step
+  fails the sweep.
+- `scripts/e2e/canvas.mjs` measures a canvas's page against a code session's head, so the two steps
+  cannot merge again without a failure that names it.
 - `scripts/test-chats-pane.tsx` holds all three start screens — New room included, which no browser leg
   addresses — to the screen's own `<h1>`.
-- The Bar's `heading` doc and its story now say the two things `heading` buys: the screen's tag and the
-  list's step.
+- The Bar's story draws the floating start screen's form, and its `heading` and `listStep` doc lines say
+  which bit is which.

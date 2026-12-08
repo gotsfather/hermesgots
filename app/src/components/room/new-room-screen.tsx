@@ -189,9 +189,10 @@ export function NewRoomScreen({ slot }: { slot?: string }) {
     <div data-slot="chat-pane" data-pane={slot} className="relative flex min-h-0 flex-1 flex-col">
       <ChatHeader
         title="New room"
-        // The third screen a reader starts something on, standing in its list's lane: its title is at
-        // the list's step, as New chat's and New session's are (ADR 0230).
+        // The third screen a reader starts something on, standing in its list's lane: a heading at the
+        // list's step, as New chat's and New session's are (ADR 0230).
         heading
+        listStep
         line={{
           words: chosen.length
             ? chosen.map((bot) => labelOf(labels, bot)).join(", ")

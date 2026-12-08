@@ -50,12 +50,12 @@ export const Feature: Story = {
 }
 
 /**
- * A screen a reader starts something on, floating in its list's lane: `heading` buys the list's step
- * as well as the screen's `<h1>`, so the title does not shrink a size as the reader steps in
- * (ADR 0230).
+ * A screen a reader starts something on, floating in its list's lane: `heading` draws the screen's
+ * `<h1>` and `listStep` stands it at the list's step, so the title does not shrink a size as the
+ * reader steps in (ADR 0230).
  */
 export const StartScreen: Story = {
-  args: { heading: true, title: "New session", leading: back },
+  args: { heading: true, listStep: true, title: "New session", leading: back },
 }
 
 /** A lab feature's bar: the same bar, with the Labs mark the Bar itself draws beside the title. */
