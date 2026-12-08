@@ -33,6 +33,13 @@ export const useLarge = media("(min-width: 1024px)")
 /** Whether the screen is a laptop's or wider (Tailwind's `xl`), room for a session beside a list. */
 export const useXLarge = media("(min-width: 1280px)")
 
+/** Whether the screen is a large display's (Tailwind's `2xl`): room for three panes and a rail. */
+export const useXXLarge = media("(min-width: 1440px)")
+
+/** Whether the screen is 1600px or wider, which is no Tailwind step and the app's own: three panes
+ * and the sidebar standing open beside them. */
+export const useHuge = media("(min-width: 1600px)")
+
 /** Whether the main pointer can hover (a mouse or trackpad), so a hover can show more. */
 export const useHover = media("(hover: hover) and (pointer: fine)")
 

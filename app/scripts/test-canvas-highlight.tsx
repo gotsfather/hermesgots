@@ -20,6 +20,7 @@ import {
   botProfile,
   click,
   find,
+  labelled,
   findAll,
   json,
   mount,
@@ -237,7 +238,7 @@ test("a canvas the flow opened marks its row", async () => {
 
       // The edit screen is the same canvas (ADR 0130), so the mark goes with it.
       await click(find('[data-canvas-flip="edit"]'))
-      await until(async () => Boolean(find('[data-canvas-flip="preview"]')), "the edit screen")
+      await until(async () => Boolean(labelled("button", "The page")), "the edit screen")
       assert.deepEqual(says("p1"), { current: "page", filled: true }, "the canvas's own chat")
     })
   })
