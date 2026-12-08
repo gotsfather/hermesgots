@@ -20,7 +20,7 @@ import {
   PinIcon,
   Trash2Icon,
 } from "lucide-react"
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router"
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
 
 import { ChatBody } from "@/chat-next/chat-body"
 import { BackButton } from "@/components/back-button"
@@ -115,6 +115,7 @@ import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { filterByFuzzy } from "@/lib/fuzzy"
 import { prefersReducedMotion, useXLarge } from "@/lib/media"
+import { itemToOpen, useCanvasPane, useSplitWide, type FeaturePane } from "@/lib/pane"
 import {
   CANVAS_FILTERS,
   CANVAS_PATH,
@@ -161,11 +162,10 @@ const TILES = "grid grid-cols-2 gap-3 sm:grid-cols-3"
 const SKELETONS = 4
 
 /**
- * The lane a canvas reads in beside its page: the house's 412px list lane — the width the app already
- * asks its text to read in — and never more than half the row, so a screen too narrow to hold 412
- * beside 412 splits evenly instead of squeezing the page (or the chat's composer) to fit the lane.
+ * The chat beside the page at a display's width: the house's 412px lane, so the page keeps at least
+ * 400px of the item pane the two share (see `useSplitWide`).
  */
-const LANE = "flex min-h-0 flex-col lg:w-103 lg:max-w-[50%] lg:shrink-0 lg:border-r"
+const CHAT_SIDE = "flex min-h-0 w-103 shrink-0 flex-col border-l"
 
 /** `min-h-0` lets the column shrink, so the chat's body scrolls and the column does not. */
 const CHAT_LANE = "flex min-h-0 flex-1 flex-col"
@@ -282,22 +282,147 @@ function CanvasTileSkeleton() {
  * every other surface already has, rather than a second copy of them kept here (ADR 0131).
  */
 export function CanvasPage() {
+  const pane = useCanvasPane()
+  const asked = Boolean((useLocation().state as { ask?: boolean } | null)?.ask)
+  // Beside a list lane this address is the item the lane stands next to: the hero, or the canvas the
+  // reader opened last. On a phone it is the list, with the hero above it (ADR 0130).
+  if (!pane) return <CanvasList />
+  return <CanvasHome ask={asked} />
+}
+
+/** The list kept on screen beside what it opened (see `useCanvasPane`). */
+export function CanvasPane({ pane }: { pane: FeaturePane }) {
+  return <CanvasList pane={pane} />
+}
+
+/**
+ * The item lane's own screen at `/canvas`: the create hero, where that is what the reader pressed
+ * for, and otherwise the canvas they opened last. It stands in the lane rather than in the 412px the
+ * list has, because a prompt is a form and a form squeezed into a list's width is one nobody types
+ * in — the same rule Research's own item lane keeps.
+ */
+function CanvasHome({ ask }: { ask?: boolean }) {
+  const { canvases, loaded } = useCanvases()
+  if (!loaded) return null
+  if (!ask) {
+    const first = itemToOpen(
+      "canvas",
+      canvases.map((canvas) => canvas.id),
+    )
+    if (first) return <Navigate to={`/canvas/${first}`} replace />
+  }
+  return (
+    <div
+      data-canvas-create
+      className={cn(
+        PAGE_BODY,
+        "flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:pt-10",
+      )}
+    >
+      <CanvasCreate />
+    </div>
+  )
+}
+
+/**
+ * The screen's one form: a prompt, the bot that answers it and the files staged with it. The composer
+ * is the app's, in its plain mode — a surface that is not a chat, which takes no `/` command and asks
+ * for words of its own — so the ten-file cap, the dedupe, the refusal sentences, the tiles and their
+ * Remove are the ones every other surface already has, rather than a second copy of them kept here
+ * (ADR 0131).
+ *
+ * One component draws it wherever it stands: above the tiles on a phone, and alone in the item lane
+ * beside the list on a wider screen. It starts nothing itself beyond the canvas — the list's foot
+ * only puts the caret in `fieldRef`'s field.
+ */
+function CanvasCreate({ fieldRef }: { fieldRef?: RefObject<HTMLTextAreaElement | null> }) {
   const navigate = useNavigate()
-  const { canvases, loaded, unsupported } = useCanvases()
+  const { unsupported } = useCanvases()
   const { profile, pick } = useSectionBot("canvas")
   // The host's answer about its attachments route, which decides whether a staged file is saved on
   // the host or rides the first turn inline — the same answer the composer's `+` menu asks before it
   // offers. Asked before a bot is read, `undefined` is no connection rather than a hook out of order.
   const filesFeature = usePluginFeature(profile, "attachments")
+  const blocked = profile ? unsupported[profile.id] : undefined
+  const [starting, setStarting] = useState(false)
+
+  /**
+   * A start, as the composer sends one: the words it holds and the files it staged. It clears its
+   * own field with the send, and hands both back if this promise is refused — which is why a host
+   * that didn't answer is thrown on rather than swallowed, so nothing the reader typed or picked is
+   * lost before its own sentence has been said.
+   */
+  const create = async (text: string, attachments: Attachment[]) => {
+    if (!profile || !text.trim() || starting) return
+    setStarting(true)
+    try {
+      const started = await startCanvas(profile, text.trim(), {
+        choice: profile.modelChoice,
+        attachments,
+        uploads: filesFeature === "yes",
+      })
+      // The canvas's own address, not its chat's: the preview decides which screen a canvas opens on
+      // (a phone sends a canvas with no version to its chat from there), so only one screen owns that
+      // rule (ADR 0130). A start is the flow's open too (ADR 0151).
+      openCanvas(started.id)
+      navigate(`/canvas/${started.id}`)
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  return (
+    <>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-center text-2xl font-semibold tracking-tight md:text-3xl">
+          What should it be?
+        </h2>
+        {profile && (
+          <div>
+            <BotPicker profile={profile} onPick={(bot) => pick(bot.id)} />
+          </div>
+        )}
+        <Composer
+          plain
+          files
+          maxAttachments={MAX_ATTACHMENTS}
+          fieldLabel="What the canvas should be"
+          sendLabel="Make it"
+          placeholder="A tip calculator for a restaurant bill, in the app's own colours"
+          connection={serverConfig(profile)}
+          filesFeature={filesFeature}
+          imagesAvailable={profile?.imageInput !== false}
+          busy={false}
+          disabled={starting}
+          onSend={create}
+          onQueue={create}
+          onStop={() => false}
+          {...(fieldRef ? { fieldRef } : {})}
+        />
+        {blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
+      </section>
+    </>
+  )
+}
+
+/**
+ * Every canvas, as tiles: the pictures a reader picks from, narrowed by the bar's pills and one
+ * search field. On a phone the hero that makes one stands above them; beside a list lane it is the
+ * item lane's, so this draws the tiles alone.
+ */
+function CanvasList({ pane }: { pane?: FeaturePane }) {
+  const navigate = useNavigate()
+  const { canvases, loaded, unsupported } = useCanvases()
+  const { profile } = useSectionBot("canvas")
   const now = useNow()
   const readPoint = useReadPoint()
+  const [starting, setStarting] = useState(false)
   // Every bot's canvases are one list, so each tile names its own bot: the corner's face and the
   // name on its line are the record's, never the section picker's.
   const profiles = useLiveQuery(
     async () => new Map((await listEnabledProfiles()).map((bot) => [bot.id, bot])),
     [],
   )
-  const [starting, setStarting] = useState(false)
   // The pill this device keeps for this list, read against the pills it draws (ADR 0193).
   const pill = useChatFilter(CANVAS_PATH, CANVAS_FILTERS)
   const kept = canvases.filter((canvas) => keepsCanvas(pill, canvas))
@@ -325,7 +450,7 @@ export function CanvasPage() {
 
   // The hero is the screen's one form, so the foot's New starts nothing of its own: it puts the
   // reader in front of the prompt and the caret in it.
-  const hero = useRef<HTMLElement>(null)
+  const hero = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const startHere = () => {
     hero.current?.scrollIntoView({
@@ -357,32 +482,6 @@ export function CanvasPage() {
   const arrived = (id: string) => {
     openCanvas(id)
     navigate(`/canvas/${id}`)
-  }
-
-  /**
-   * A start, as the composer sends one: the words it holds and the files it staged. It clears its
-   * own field with the send, and hands both back if this promise is refused — which is why a host
-   * that didn't answer is thrown on rather than swallowed, so nothing the reader typed or picked is
-   * lost before its own sentence has been said.
-   */
-  const create = async (text: string, attachments: Attachment[]) => {
-    if (!profile || !text.trim() || starting) return
-    setStarting(true)
-    try {
-      const started = await startCanvas(profile, text.trim(), {
-        choice: profile.modelChoice,
-        attachments,
-        uploads: filesFeature === "yes",
-      })
-      // The canvas's own address, not its chat's: the preview decides which screen a canvas opens on
-      // (a phone sends a canvas with no version to its chat from there), so only one screen owns that
-      // rule, and the desktop no longer mounts the chat it will not draw beside the page (ADR 0130).
-      // A start is the flow's open too (ADR 0151).
-      openCanvas(started.id)
-      navigate(`/canvas/${started.id}`)
-    } finally {
-      setStarting(false)
-    }
   }
 
   return (
@@ -481,39 +580,14 @@ export function CanvasPage() {
           "flex flex-col gap-8 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:pt-10",
         )}
       >
-        <section ref={hero} className="flex flex-col gap-3">
-          <h2 className="text-center text-2xl font-semibold tracking-tight md:text-3xl">
-            What should it be?
-          </h2>
-          {profile && (
-            <div>
-              <BotPicker profile={profile} onPick={(bot) => pick(bot.id)} />
+        {!pane && (
+          <>
+            <div ref={hero}>
+              <CanvasCreate fieldRef={field} />
             </div>
-          )}
-          {/* A canvas is started, not messaged: the composer is the app's own, in its plain mode, with
-              this screen's words for the field and the press. `busy` is no session's — there is no
-              reply to stop here — so only a start already under way takes the field away, and the
-              composer's own `maxAttachments` is the chat's ten (ADR 0131). */}
-          <Composer
-            plain
-            files
-            maxAttachments={MAX_ATTACHMENTS}
-            fieldLabel="What the canvas should be"
-            sendLabel="Make it"
-            placeholder="A tip calculator for a restaurant bill, in the app's own colours"
-            connection={serverConfig(profile)}
-            filesFeature={filesFeature}
-            imagesAvailable={profile?.imageInput !== false}
-            busy={false}
-            disabled={starting}
-            onSend={create}
-            onQueue={create}
-            onStop={() => false}
-            fieldRef={field}
-          />
-          <Refusal hold={importHold} />
-          {blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
-        </section>
+            <Refusal hold={importHold} />
+          </>
+        )}
 
         <section className="flex flex-col gap-4">
           {/* Below the laptop width the field stands above the rows, under the hero: the bar has no
@@ -562,7 +636,7 @@ export function CanvasPage() {
         searchOpen={footSearch}
         onSearchOpenChange={setFootSearch}
         searchLabel="Search canvases"
-        onNew={startHere}
+        onNew={pane ? undefined : startHere}
         newLabel="New canvas"
       />
     </div>
@@ -981,7 +1055,7 @@ export function CanvasView() {
   const html = preview?.html ?? canvas?.html
   // A page from outside this bot is drawn under the tighter policy and opens links from a tap alone.
   const foreign = canvas?.foreign === true
-  const large = useLarge()
+  const wide = useSplitWide()
   // The address asks for a point to be picked on the page: the edit screen has no page of its own,
   // so it sends the reader here with `?point=1` and takes the chip back when they return.
   const [params] = useSearchParams()
@@ -1100,7 +1174,7 @@ export function CanvasView() {
   const consent = useCanvasConsent(grant)
   // The banner is the phone's: a wide screen draws the chat beside the page, so nothing needs
   // pointing here (ADR 0130) — and a canvas with no page has nothing to point at.
-  const banner = picking && versioned && !large && !missing
+  const banner = picking && versioned && !wide && !missing
   // The bridge is registered once per canvas, so the ask is read through a ref: a new ask must not
   // re-register the listener under a running page. The device's copy is read at call time from the
   // store, so a read landing never re-registers it either.
@@ -1157,7 +1231,7 @@ export function CanvasView() {
    */
   useEffect(() => {
     if (!picking) return
-    if (large) {
+    if (wide) {
       void navigate(`/canvas/${id}`, { replace: true })
       return
     }
@@ -1167,7 +1241,7 @@ export function CanvasView() {
       keepPoint(id, point)
       void navigate(`/canvas/${id}/edit`, { replace: true })
     })
-  }, [picking, large, versioned, id, navigate, points])
+  }, [picking, wide, versioned, id, navigate, points])
 
   // A page that leaves the document it was drawn from — `location` to an outside URL, or a reload —
   // is refused by the app's own `frame-src 'self'`, and the browser leaves its error page in the
@@ -1252,52 +1326,49 @@ export function CanvasView() {
   // edit one — a replacement, never a push, so back cannot land here and be sent there again
   // (ADR 0130). A wide screen keeps the lane, which is already where a canvas is built, and a
   // redirect there would chase its own address for ever.
-  if (canvas && !versioned && !large) return <Navigate to={`/canvas/${id}/edit`} replace />
+  if (canvas && !versioned && !wide) return <Navigate to={`/canvas/${id}/edit`} replace />
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      {/* One column from 1024px: the canvas's head at its top and the chat under it, with the page in
-          the pane beside it — and below that, one pane, the head over the page, as it always was. The
-          head is the lane's, so the page a reader scrolls is the screen's full height. A wide screen
-          draws the chat there, so there is nothing to flip to (ADR 0130), and a canvas no bot holds has
-          no chat to open: there is no Edit for either. */}
-      <div data-canvas-lane className={LANE}>
-        <Refusal hold={refusal} className={cn(COLUMN, "mb-2")} />
-        <CanvasHead
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* One head over the item pane, and the page under it: the list lane stands beside this one, so
+          a head inside it would be a second bar over the tiles. A display wide enough for three draws
+          the chat beside the page, whose words are this canvas's own, so there is nothing to flip to
+          there (ADR 0130); a canvas no bot holds has no chat to open, and no Edit either. */}
+      <div className={cn(COLUMN, "pt-2")}>
+        <Refusal hold={refusal} className="mb-2" />
+      </div>
+      <CanvasHead
           canvas={canvas}
           profile={profile}
           away={awayNow}
           online={online}
           reading={reading}
           missing={missing}
-          optionsOpen={optionsOpen}
-          onOpenOptions={() => setOptionsOpen(true)}
-          actions={
-            <>
-              {canvas && !missing && !large ? (
-                <Button
-                  variant="outline"
-                  size="icon-lg"
-                  className={HEADER_BUTTON}
-                  data-canvas-flip="edit"
-                  aria-label={FLIP.edit}
-                  // A replace, as the flip back to the page is: the two are one canvas's other half,
-                  // so a push would leave the page behind for the next back press to land on — the
-                  // same screen, drawn twice, and a head whose way back moves nothing (ADR 0130).
-                  onClick={() => navigate(`/canvas/${id}/edit`, { replace: true })}
-                >
-                  <PencilIcon />
-                </Button>
-              ) : null}
-            </>
-          }
-        />
-        {large && (
-          <CanvasChat canvas={canvas} bot={profile} points={points} className={CHAT_LANE} />
-        )}
-      </div>
+        optionsOpen={optionsOpen}
+        onOpenOptions={() => setOptionsOpen(true)}
+        actions={
+          <>
+            {canvas && !missing && !wide ? (
+              <Button
+                variant="outline"
+                size="icon-lg"
+                className={HEADER_BUTTON}
+                data-canvas-flip="edit"
+                aria-label={FLIP.edit}
+                // A replace, as the flip back to the page is: the two are one canvas's other half,
+                // so a push would leave the page behind for the next back press to land on — the
+                // same screen, drawn twice, and a head whose way back moves nothing (ADR 0130).
+                onClick={() => navigate(`/canvas/${id}/edit`, { replace: true })}
+              >
+                <PencilIcon />
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
-      <CanvasPagePane
+      <div className="flex min-h-0 flex-1">
+        <CanvasPagePane
         canvas={canvas}
         drawn={drawn}
         escaped={escaped}
@@ -1327,6 +1398,13 @@ export function CanvasView() {
         trustHold={refusal}
         gallery={{ updates: updatable, plugin: hostPlugin }}
       />
+
+        {wide && (
+          <aside data-canvas-chat className={CHAT_SIDE}>
+            <CanvasChat canvas={canvas} bot={profile} points={points} className={CHAT_LANE} />
+          </aside>
+        )}
+      </div>
 
       <CanvasConsentDialog
         canvasTitle={canvas?.title ?? "Canvas"}

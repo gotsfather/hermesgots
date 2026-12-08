@@ -24,6 +24,7 @@ import { prefersReducedMotion, useLarge, useWide } from "@/lib/media"
 import { depth } from "@/lib/nav"
 import {
   useBotChatsPane,
+  useCanvasPane,
   useChatsPane,
   useCodePane,
   useMeetingsPane,
@@ -77,6 +78,9 @@ const SideChatsPane = lazy(() =>
   import("@/routes/side-chats").then((m) => ({ default: m.SideChatsPane })),
 )
 const ChatsPane = lazy(() => import("@/routes/chats").then((m) => ({ default: m.ChatsPane })))
+const CanvasPane = lazy(() =>
+  import("@/routes/canvas").then((m) => ({ default: m.CanvasPane })),
+)
 
 function chatOf(screen: string) {
   const chat = matchPath("/c/:id", screen)?.params.id
@@ -221,6 +225,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const projects = useProjectsPane()
   const meetings = useMeetingsPane()
   const research = useResearchPane()
+  const canvas = useCanvasPane()
   const pane: ListPane | undefined = code
     ? {
         screen: "/code",
@@ -258,12 +263,21 @@ export function AppShell({ children }: { children?: ReactNode }) {
                 itemKey: meetings.selected,
                 node: <MeetingsPane pane={meetings} />,
               }
-            : research && {
-                screen: "/research",
-                open: research.open,
-                itemKey: research.selected,
-                node: <ResearchPane pane={research} />,
-              }
+            : research
+              ? {
+                  screen: "/research",
+                  open: research.open,
+                  itemKey: research.selected,
+                  node: <ResearchPane pane={research} />,
+                }
+              : canvas && {
+                  screen: "/canvas",
+                  open: canvas.open,
+                  // The page and the edit chat are two items of one lane, so switching between them
+                  // is a switch and not a step: the key names both.
+                  itemKey: canvas.selected ? `${canvas.selected}:${canvas.screen}` : undefined,
+                  node: <CanvasPane pane={canvas} />,
+                }
   usePageTransition(main, pane)
 
   return (

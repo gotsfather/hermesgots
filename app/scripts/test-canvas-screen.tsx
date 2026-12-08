@@ -1002,44 +1002,44 @@ test("a phone's canvas opens on Preview and Edit is an address with a way back",
     })
   }
   await atWidth(390, phone)()
-  await atWidth(1440, wide)()
+  await atWidth(1600, wide)()
 })
 
 test(
-  "a wide screen puts the header and the chat in the left lane, and the page beside them",
-  atWidth(1440, async () => {
-    // The structure a DOM without layout can see; the pixels are `pnpm e2e canvas`'s wide pass. The
-    // head and the chat share one column, that column is the page's previous sibling, and the frame
-    // is drawn beside it rather than inside it — which is the shape a header spanning both panes
-    // cannot have, whatever it measures.
+  "a wide screen draws one head over the page and the chat beside it",
+  atWidth(1600, async () => {
+    // The structure a DOM without layout can see; the pixels are `pnpm e2e canvas`'s wide pass. One
+    // head, above both: neither column carries a bar of its own, because the page and the chat are
+    // one item pane, and a reader looking for "this canvas" looks at one row (ADR 0130).
     serveCanvases({ version: 3, undos: 0 })
     await seedCanvasChat(CANVAS.id)
     await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
       await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to draw")
-      const lane = find("[data-canvas-lane]")
       const page = find("[data-canvas-page]")
-      assert.ok(lane, "the wide screen draws the chat's lane as a column of its own")
-      assert.ok(page, "and the page as the column beside it")
-      const head = find("header")
-      const field = composerField()
-      assert.ok(head && lane!.contains(head), "the canvas's head is drawn in the lane")
-      assert.ok(
-        field && lane!.contains(field),
-        "and the chat's field under it, in that same column",
-      )
-      assert.equal(lane!.nextElementSibling, page, "the lane is the page's previous sibling")
-      assert.ok(
-        !lane!.contains(find("iframe[data-canvas-frame]")),
-        "the frame is the page's, not the lane's",
-      )
+      const chat = find("[data-canvas-chat]")
+      assert.ok(page, "the page is a column of the item pane")
+      assert.ok(chat, "and the chat is the column beside it")
+      assert.ok(composerField(), "the chat draws its field")
+      const heads = findAll("header")
+      assert.equal(heads.length, 1, "one head, and only one")
+      const head = heads[0]!
       assert.ok(!page!.contains(head), "the page column carries no header of its own")
+      assert.ok(!chat!.contains(head), "and neither does the chat")
       assert.ok(
-        head!.compareDocumentPosition(field!) & Node.DOCUMENT_POSITION_FOLLOWING,
-        "the head is drawn before the chat's field",
+        head.compareDocumentPosition(page!) & Node.DOCUMENT_POSITION_FOLLOWING,
+        "the head is drawn before the page",
       )
       assert.ok(
-        lane!.compareDocumentPosition(page!) & Node.DOCUMENT_POSITION_FOLLOWING,
-        "and the lane before the page",
+        head.compareDocumentPosition(chat!) & Node.DOCUMENT_POSITION_FOLLOWING,
+        "and before the chat",
+      )
+      assert.ok(
+        page!.compareDocumentPosition(chat!) & Node.DOCUMENT_POSITION_FOLLOWING,
+        "the page stands before the chat, in the order list, page, chat",
+      )
+      assert.ok(
+        !chat!.contains(find("iframe[data-canvas-frame]")),
+        "the frame is the page's, not the chat's",
       )
     })
   }),
@@ -1281,7 +1281,7 @@ test("a canvas with no version opens on Edit and gains Preview when the first ve
   }
   try {
     await atWidth(390, phone)()
-    await atWidth(1440, wide)()
+    await atWidth(1600, wide)()
   } finally {
     // The canvas store outlives a test, and the rest of this file opens c1 on a versioned page:
     // leave the version the host really holds behind.
@@ -2155,7 +2155,7 @@ test(
     })
     // A wide screen has the chat beside the page, so the ask names no screen to go to: the address is
     // put back to the canvas's own, and an old link leaves no banner over the lane's page.
-    await atWidth(1440, async () => {
+    await atWidth(1600, async () => {
       await drawCanvas([`/canvas/${CANVAS.id}?point=1`], async () => {
         await until(
           () => nav() === `REPLACE:/canvas/${CANVAS.id}`,

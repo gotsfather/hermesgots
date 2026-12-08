@@ -16,6 +16,7 @@ import { connectionKey, noteChange } from "@/lib/live"
 import { CanvasView } from "@/routes/canvas"
 
 import {
+  atWidth,
   botProfile,
   click,
   composerField,
@@ -23,7 +24,6 @@ import {
   findAll,
   findText,
   json,
-  laptop,
   missing,
   mount,
   seedSettings,
@@ -33,6 +33,13 @@ import {
   until,
   wordsOf,
 } from "./component-kit.tsx"
+
+/**
+ * A display wide enough for the canvas's three panes. The list's 412px, the chat's 412px and at
+ * least 400px of page fit beside the sidebar only from 1440px collapsed and 1600px open, so these
+ * are the widths a reader sees the page and its chat at once (`useSplitWide`).
+ */
+const threePanes = (body: () => Promise<void>) => atWidth(1600, body)
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -249,7 +256,7 @@ async function sendInTheLane(words: string) {
 
 test(
   "a canvas with a build going queues its requests and draws the build's session",
-  laptop(async () => {
+  threePanes(async () => {
     const host: Host = {
       canvas: canvasAt(BUILD),
       items: [],
@@ -309,7 +316,7 @@ test(
 
 test(
   "the lane draws builds and opens a build's transcript from ready",
-  laptop(async () => {
+  threePanes(async () => {
     const host: Host = {
       canvas: canvasAt({ ...BUILD, phase: "building", activity: "Building the page" }),
       items: [],
@@ -429,7 +436,7 @@ test(
 
 test(
   "a canvas whose host has no builds keeps sending runs on its own session",
-  laptop(async () => {
+  threePanes(async () => {
     const host: Host = {
       canvas: canvasAt(),
       items: [],
@@ -459,7 +466,7 @@ test(
 
 test(
   "a waiting plan is drawn with Approve and Stop in the composer's place",
-  laptop(async () => {
+  threePanes(async () => {
     const host: Host = {
       canvas: canvasAt({ ...BUILD, plan: "The heading says Split the bill.", wait: true }),
       items: [],
@@ -505,7 +512,7 @@ test(
 
 test(
   "Stop ends the build and the lane draws the canvas's own session again",
-  laptop(async () => {
+  threePanes(async () => {
     const host: Host = {
       canvas: canvasAt({ ...BUILD, plan: "The heading says Split the bill.", wait: true }),
       items: [],
@@ -546,7 +553,7 @@ const OLD_PAGE = PAGE.replace("<h1>Tip</h1>", "<h1>Old tip</h1>")
 
 test(
   "a version's card previews it read-only and restores it, and a restore is the lane's own line",
-  laptop(async () => {
+  threePanes(async () => {
     const host: Host = {
       canvas: { ...canvasAt(), builds: true },
       items: [],
@@ -624,7 +631,7 @@ test(
 
 test(
   "a version the host no longer keeps says so, and the one drawn offers nothing",
-  laptop(async () => {
+  threePanes(async () => {
     const host: Host = {
       canvas: { ...canvasAt(), builds: true, version: 30, kept_from: 11 },
       items: [],

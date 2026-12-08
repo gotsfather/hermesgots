@@ -17,7 +17,6 @@ import {
   findAll,
   find,
   json,
-  laptop,
   missing,
   mount,
   seedSettings,
@@ -25,6 +24,13 @@ import {
   until,
   wordsOf,
 } from "./component-kit.tsx"
+
+/**
+ * A display wide enough for the canvas's three panes. The list's 412px, the chat's 412px and at
+ * least 400px of page fit beside the sidebar only from 1440px collapsed and 1600px open, so these
+ * are the widths a reader sees the page and its chat at once (`useSplitWide`).
+ */
+const threePanes = (body: () => Promise<void>) => atWidth(1600, body)
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -328,7 +334,7 @@ const sheetMessages = () =>
 
 test(
   "the lane draws a build as one row, under its request, with the version it published",
-  laptop(async () => {
+  threePanes(async () => {
     await drawLane(BUILDS, async () => {
       await laneDrew("b1")
       assert.deepEqual(
@@ -399,7 +405,7 @@ test(
 
 test(
   "a build at work is a row a step, the one at work saying what it is doing",
-  laptop(async () => {
+  threePanes(async () => {
     await drawLane([WORKING], async () => {
       await laneDrew("b3")
       const steps = findAll('[data-canvas-build="b3"] [data-build-step]')
@@ -425,7 +431,7 @@ test(
 
 test(
   "a build waiting on the reader draws no row for the wait, and nothing pulses",
-  laptop(async () => {
+  threePanes(async () => {
     await drawLane([WAITING], async () => {
       await laneDrew("b5")
       const steps = findAll('[data-canvas-build="b5"] [data-build-step]')
@@ -437,7 +443,7 @@ test(
 
 test(
   "a finished build's steps unfold outside its card, and fold again",
-  laptop(async () => {
+  threePanes(async () => {
     await drawLane([VISITED], async () => {
       await laneDrew("b4")
       const card = find('[data-canvas-build="b4"] [data-build-steps-toggle]')
@@ -468,7 +474,7 @@ test(
 
 test(
   "a step opens the whole run, at the mark where that step began",
-  laptop(async () => {
+  threePanes(async () => {
     await drawLane(
       [VISITED],
       async () => {
@@ -489,7 +495,7 @@ test(
 
 test(
   "Try again sends a failed build's requests again",
-  laptop(async () => {
+  threePanes(async () => {
     const queued: string[] = []
     const failed = { ...BUILDS[0], requests: ["make it blue", "and bigger"] }
     await drawLane([failed], async () => {
@@ -517,7 +523,7 @@ test(
 
 test(
   "a build the record predates draws its one row from the phase it is in",
-  laptop(async () => {
+  threePanes(async () => {
     await drawLane([UNRECORDED], async () => {
       await laneDrew("b3")
       const row = find('[data-canvas-build="b3"] [data-build-details]')
@@ -529,7 +535,7 @@ test(
 
 test(
   "pressing a build at work opens the run as far as it has got",
-  laptop(async () => {
+  threePanes(async () => {
     const turns = [
       { id: 1, role: "user", content: "make the heading say Split the bill", timestamp: RAN_AT },
       {
@@ -570,7 +576,7 @@ test(
 
 test(
   "pressing a finished build opens the run it published",
-  laptop(async () => {
+  threePanes(async () => {
     await openBuild([VISITED], VISITED_ROWS, "b4", async () => {
       assert.equal(
         wordsOf(find('[data-popup-form] [data-slot="sheet-title"]')),
@@ -601,7 +607,7 @@ test(
 
 test(
   "a build that has said nothing yet says so in its sheet",
-  laptop(async () => {
+  threePanes(async () => {
     await openBuild([WORKING], [], "b3", async () => {
       await until(() => Boolean(find("[data-build-silent]")), "the run's own empty state")
       assert.equal(
@@ -622,7 +628,7 @@ const TUNED_AT = 1_760_100_000
 
 test(
   "a build that changed phase inside one turn still shows the work it did",
-  laptop(async () => {
+  threePanes(async () => {
     const tweak = {
       id: "b9",
       session: "canvas-build-9",
@@ -712,7 +718,7 @@ const MARKED_ROWS = [
 
 test(
   "a build's sheet marks where each visit began, above the turn that followed it",
-  laptop(async () => {
+  threePanes(async () => {
     await openBuild([MARKED], MARKED_ROWS, "b11", async () => {
       await until(
         () => findAll("[data-popup-form] [data-build-mark]").length > 0,
@@ -753,7 +759,7 @@ test(
 
 test(
   "a build that published no version reads as an answer, not as a build to wait on",
-  laptop(async () => {
+  threePanes(async () => {
     const answered = {
       id: "b10",
       session: "canvas-build-10",
@@ -814,7 +820,7 @@ test(
 
 test(
   "a build's sheet follows the build to the version it publishes",
-  laptop(async () => {
+  threePanes(async () => {
     await drawLane([WORKING], async () => {
       await laneDrew("b3")
       await pressRun("b3")
@@ -860,7 +866,7 @@ test(
 
 test(
   "a check's report draws inline in the run, saying its verdict, never as the reader's message",
-  laptop(async () => {
+  threePanes(async () => {
     const report = [
       CHECK_OPENING,
       "",
@@ -951,7 +957,7 @@ test(
 
 test(
   "a build past its run draws its run at rest, with no busy line left turning",
-  laptop(async () => {
+  threePanes(async () => {
     // The host never marked the last reply finished (no finish reason), which a sheet would follow
     // as a turn still being written; the host names no run on the session, so the run is over.
     const rows = [
