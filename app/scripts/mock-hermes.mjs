@@ -619,6 +619,11 @@ const PLUGIN = process.env.MOCK_NO_PLUGIN !== "1"
 // or a terminal in a sandbox the browser's port is not reachable from — so `browser` is missing from
 // the features and the screen draws the pane naming the host it asked.
 const BROWSER = process.env.MOCK_BROWSER !== "off"
+// Why a host without the browser said no: the plugin's own words ride in `browser_reason`, and the
+// pane quotes them under its sentence. MOCK_BROWSER_REASON replaces them for a flow that wants one.
+const BROWSER_REASON =
+  process.env.MOCK_BROWSER_REASON ||
+  'the terminal runs in a "docker" sandbox, and the browser\'s port is not reachable from there'
 // Research missions (mock-research.mjs); MOCK_RESEARCH=0 serves a plugin without them, and
 // MOCK_RESEARCH_WRITERS=off a host that doesn't let a mission be rewritten with another model.
 const RESEARCH = process.env.MOCK_RESEARCH !== "0"
@@ -4569,6 +4574,7 @@ http
       return json(res, 200, {
         name: "gots",
         version: PLUGIN_VERSION,
+        ...(BROWSER ? {} : { browser_reason: BROWSER_REASON }),
         features: [
           "cron_runs",
           ...(BROWSER ? ["browser", "browser_sessions"] : []),

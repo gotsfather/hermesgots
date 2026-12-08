@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Set
 
 from . import browser as browsers
-from . import browser_sessions
 from .profile_scope import profile_scope
 
 logger = logging.getLogger(__name__)
@@ -54,15 +53,15 @@ def make_provider(base: type) -> Any:
             except browsers.BrowserError as exc:
                 raise ValueError(str(exc)) from exc
             # What this turn asked for, and the page it found, is the session a reader opens the
-            # browser from later (`browser-sessions.json`, the profile's Browser tab). A list is
-            # never worth the turn it would fail.
-            try:
-                current = session.state()
-                browser_sessions.record(
-                    home, task_id, str(current.get("url") or ""), str(current.get("title") or "")
-                )
-            except Exception:
-                logger.warning("gots: couldn't record the browser session", exc_info=True)
+            # browser from later (`browser-sessions.json`, the profile's Browser tab). The row is
+            # written with the page the browser is on, and settled with the page this task goes to
+            # instead (`Browser.asked`/`_note`); a list is never worth the turn it would fail.
+            current = session.state()
+            session.asked(
+                task_id,
+                str(current.get("url") or ""),
+                str(current.get("title") or ""),
+            )
             return {
                 "session_name": f"{NAME}-{Path(home).name}",
                 "bb_session_id": str(Path(home)),
@@ -95,6 +94,10 @@ def register(ctx: Any) -> bool:
     except ImportError:
         return False
     register_provider(make_provider(BrowserProvider))
+    # A host with no Chromium yet downloads one now, off the gateway's own thread, so the app's
+    # first read after it lands finds the browser. `gate` starts the same one where no provider was
+    # registered here at all, as on a bot served at `/p/<profile>`.
+    _start_install()
     return True
 
 
@@ -125,12 +128,41 @@ def before_tool(tool_name: str, **_kwargs: Any) -> Optional[Dict[str, Any]]:
     }
 
 
-def gate() -> Optional[str]:
-    """Why this host cannot offer the browser, or None when it can."""
-    if browsers.chromium_executable() is None:
-        return "no Chromium on this host"
+_installing = False
+_installing_lock = threading.Lock()
+
+
+def _start_install() -> Optional[threading.Thread]:
+    """Begin installing a Chromium for a host that could show one, off the thread that asks.
+
+    A download takes minutes and the app's ``info`` read is what must not wait on it, so the answer
+    that starts it still says no Chromium, and the first read after it lands is the yes. A host
+    whose terminal is a sandbox starts none: the browser's port is unreachable from there, and a
+    browser nobody can drive is a download the host did not need.
+    """
+    global _installing
     if _terminal_backend() != "local":
-        return "the terminal runs in a sandbox, which the browser's port is not reachable from"
+        return None
+    with _installing_lock:
+        if _installing:
+            return None
+        _installing = True
+    thread = threading.Thread(target=browsers.install_chromium, name="gots-chromium", daemon=True)
+    thread.start()
+    return thread
+
+
+def gate() -> Optional[str]:
+    """Why this host cannot offer the browser, in words a reader can act on, or None when it can."""
+    backend = _terminal_backend()
+    if backend != "local":
+        return (
+            f'the terminal runs in a "{backend}" sandbox, and the browser\'s port is not '
+            "reachable from there"
+        )
+    if browsers.chromium_executable() is None:
+        _start_install()
+        return "no Chromium on this host"
     return None
 
 

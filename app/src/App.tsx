@@ -235,7 +235,7 @@ function MovedCharm() {
 
 /**
  * The browser's address. A browser is one bot's, so the bot rides the address (`?bot=`) — the way in
- * is that bot's Browser tab, which lists the sessions the browser was opened for (ADR 0221). An
+ * is that bot's Browser tab, which lists the sessions the browser was opened for (ADR 0226). An
  * address naming no bot lands the active bot's tab, and the chat list where this device holds none.
  */
 function BrowserRoute() {
