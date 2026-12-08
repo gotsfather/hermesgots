@@ -264,9 +264,12 @@ class Browser:
         self._frame: Optional[bytes] = None
         self._frame_at = 0.0
         self._viewport: Tuple[int, int] = (WIDTH, HEIGHT)
-        # The field the last tap landed in, and the event that says the page has answered about it.
-        self._focus: Optional[Dict[str, Any]] = None
-        self._focus_wait: Optional[threading.Event] = None
+        # The field each tap landed in, by that tap's number (`_watch_focus`), and the event that says
+        # the page has answered it. Two taps can be in flight at once — the phone posts one per press —
+        # so answers are kept one a tap rather than in one slot the second tap would overwrite.
+        self._focus: Dict[int, Optional[Dict[str, Any]]] = {}
+        self._focus_wait: Optional[Tuple[int, threading.Event]] = None
+        self._focus_seq = 0
         self._url = ""
         self._title = ""
         self._targets: List[str] = []
@@ -412,26 +415,33 @@ class Browser:
         if not isinstance(action, dict) or action.get("type") not in _ACTIONS:
             raise BrowserError("An action names a type: click, scroll, text, key, go, back or reload.")
         done = threading.Event()
+        queued = {**action, "done": done}
         with self._lock:
             if not self._live():
                 raise BrowserError("The browser is not running.")
-            self._queue.append({**action, "done": done})
+            self._queue.append(queued)
             self._used = time.time()
         if not done.wait(ACT_TIMEOUT_S):
             raise BrowserError("The browser did not take that in time.")
         answer: Dict[str, Any] = {"type": action["type"]}
         if action["type"] == "click":
-            answer["focus"] = self._field()
+            # The tap's own number, written by the pump as it sent the question (`_apply`).
+            answer["focus"] = self._field(int(queued.get("focus_of") or 0))
         return answer
 
-    def _field(self) -> Optional[Dict[str, Any]]:
-        """The field the last tap focused, once the page has answered; nothing if it never does."""
+    def _field(self, tap: int) -> Optional[Dict[str, Any]]:
+        """The field one tap focused, once the page has answered about that tap and no other.
+
+        An answer is kept with the number of the tap it is about, and read once. A tap whose answer
+        never comes reads as nothing to type into, which is the safe way round: a dialog that should
+        have opened costs one more tap, and one that should not have opened would cover the page.
+        """
         with self._lock:
             waiting = self._focus_wait
-        if waiting is not None:
-            waiting.wait(FOCUS_TIMEOUT_S)
+        if waiting is not None and waiting[0] == tap:
+            waiting[1].wait(FOCUS_TIMEOUT_S)
         with self._lock:
-            return self._focus
+            return self._focus.pop(tap, None)
 
     # ── CDP ────────────────────────────────────────────────────────────────────────────────────
 
@@ -523,14 +533,21 @@ class Browser:
                     self._title, self._url = title, url
                 self._note(url, title)
             return
-        if purpose == "focus":
+        if purpose.startswith("focus"):
+            tap = int(purpose.partition(":")[2] or 0)
             value = ((message.get("result") or {}).get("result") or {}).get("value")
             field = _read_field(value)
             with self._lock:
-                self._focus = field
-                waiting, self._focus_wait = self._focus_wait, None
-            if waiting is not None:
-                waiting.set()
+                self._focus[tap] = field
+                # A tap whose answer nobody read yet is not worth keeping forever: the newest few are
+                # what can be in flight, and a page that answers a tap nobody asked about adds nothing.
+                for old in list(self._focus)[:-4]:
+                    del self._focus[old]
+                waiting = self._focus_wait
+                if waiting is not None and waiting[0] == tap:
+                    self._focus_wait = None
+            if waiting is not None and waiting[0] == tap:
+                waiting[1].set()
             return
         if method == "Target.targetCreated":
             info = params.get("targetInfo") or {}
@@ -573,26 +590,29 @@ class Browser:
                 self._send("Page.screencastFrameAck", {"sessionId": ack}, session=self._session_id)
             return
 
-    def _watch_focus(self, session: str) -> None:
-        """Ask which field the tap landed in: the answer is what opens the phone's typing dialog.
+    def _watch_focus(self, session: str) -> int:
+        """Ask which field the tap landed in, answering the number that tap is known by.
 
         The question goes out behind the tap rather than with it, since the page focuses a field on
-        the press it was given; the caller waits on the answer through `_field`.
+        the press it was given; the caller waits on that tap's own answer through `_field`.
         """
         waiting = threading.Event()
         with self._lock:
-            self._focus, self._focus_wait = None, waiting
+            self._focus_seq += 1
+            tap = self._focus_seq
+            self._focus_wait = (tap, waiting)
         try:
             self._send(
                 "Runtime.evaluate",
                 {"expression": FOCUS_JS, "returnByValue": True, "awaitPromise": True},
-                purpose="focus",
+                purpose=f"focus:{tap}",
                 session=session,
             )
         except BrowserError:
             with self._lock:
                 self._focus_wait = None
             raise
+        return tap
 
     def _attach(self) -> None:
         """Attach to the newest page target, letting go of the last one the phone was drawing."""
@@ -661,7 +681,8 @@ class Browser:
                      "clickCount": 1, "pointerType": "mouse"},
                     session=session,
                 )
-            self._watch_focus(session)
+            # The tap's own number, so its answer can never be read as another tap's (ADR 0228).
+            action["focus_of"] = self._watch_focus(session)
             return
         if kind == "scroll":
             self._send(

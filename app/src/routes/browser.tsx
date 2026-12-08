@@ -287,7 +287,7 @@ export function BrowserPage({ botId }: { botId: string }) {
                 void send({ type: "go", url: address })
               }}
             >
-              <InputGroup className="h-10 rounded-full bg-input/30">
+              <InputGroup className="h-12 rounded-full bg-input/30">
                 <InputGroupInput
                   value={where}
                   onChange={(event) => setWhere(event.target.value)}
@@ -304,12 +304,13 @@ export function BrowserPage({ botId }: { botId: string }) {
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="h-10 px-4 text-sm"
+                  className="h-12 px-4"
                 />
                 {/* The refresh a browser keeps at its bar's end, holding the page's address. */}
-                <InputGroupAddon align="inline-end" className="pr-1.5">
+                <InputGroupAddon align="inline-end" className="pr-1">
                   <InputGroupButton
-                    size="icon-xs"
+                    size="icon-sm"
+                    className="size-11 rounded-full"
                     aria-label="Reload"
                     data-browser-reload
                     onClick={() => void send({ type: "reload" })}

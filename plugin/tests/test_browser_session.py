@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import threading
 import time
 import unittest
 import urllib.request
@@ -191,6 +192,32 @@ class BrowserTest(unittest.TestCase):
         self.browser.act({"type": "text", "text": "hello"})
         title = wait_for(lambda: self.browser.state()["title"] == "hello" and "hello")
         self.assertEqual(title, "hello", "the text never reached the field")
+
+    def test_a_tap_takes_its_own_answer_and_no_other_taps(self) -> None:
+        """Two taps in flight: the first's answer can never open a dialog for the second.
+
+        A reader can tap a link and a field faster than two round trips, so an answer is kept with
+        the number of the tap it is about; a tap whose answer belongs to another reads as nothing to
+        type into, which is the safe way round (ADR 0228).
+        """
+        session = self.browser._session_id
+        self.assertTrue(session)
+        with self.browser._lock:
+            self.browser._focus_seq += 1
+            first = self.browser._focus_seq
+            self.browser._focus_wait = (first, threading.Event())
+            self.browser._pending[9_001] = f"focus:{first}"
+            self.browser._focus_seq += 1
+            second = self.browser._focus_seq
+            self.browser._focus_wait = (second, threading.Event())
+            self.browser._pending[9_002] = f"focus:{second}"
+        # The page answers the field's tap first and the link's after, in the other order.
+        self.browser._handle(
+            {"id": 9_002, "result": {"result": {"value": '{"label": "Email", "multiline": false}'}}}
+        )
+        self.browser._handle({"id": 9_001, "result": {"result": {"value": ""}}})
+        self.assertEqual(self.browser._field(first), None, "the tap that landed nowhere opens nothing")
+        self.assertEqual(self.browser._field(second)["label"], "Email")
 
     def test_control_is_taken_and_given_back(self) -> None:
         self.assertEqual(self.browser.control(browsers.HUMAN)["control"], browsers.HUMAN)
