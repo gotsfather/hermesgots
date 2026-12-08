@@ -278,6 +278,11 @@ await flow(
     await page.waitForSelector("[data-browser-session]", { timeout: 20_000 })
     const before = await page.locator("[data-browser-session]").count()
     const closed = await page.locator("[data-browser-row]").first().getAttribute("data-browser-row")
+    const close = await page.locator(`[data-browser-close="${closed}"]`).boundingBox()
+    assert.ok(
+      close.width >= 44 && close.height >= 44,
+      `the close is a thumb's width (${Math.round(close.width)}x${Math.round(close.height)})`,
+    )
     await page.locator(`[data-browser-close="${closed}"]`).click()
     await page.waitForFunction(
       (id) => !document.querySelector(`[data-browser-session="${id}"]`),

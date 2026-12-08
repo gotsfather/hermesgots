@@ -231,16 +231,16 @@ class BrowserTest(unittest.TestCase):
         the number of the tap it is about; a tap whose answer belongs to another reads as nothing to
         type into, which is the safe way round (ADR 0228).
         """
-        session = self.browser._session_id
-        self.assertTrue(session)
+        # The page is what the pump attaches to; a case that ran first has to open one itself.
+        self.open_page()
         with self.browser._lock:
             self.browser._focus_seq += 1
             first = self.browser._focus_seq
-            self.browser._focus_wait = (first, threading.Event())
+            self.browser._focus_waits[first] = threading.Event()
             self.browser._pending[9_001] = f"focus:{first}"
             self.browser._focus_seq += 1
             second = self.browser._focus_seq
-            self.browser._focus_wait = (second, threading.Event())
+            self.browser._focus_waits[second] = threading.Event()
             self.browser._pending[9_002] = f"focus:{second}"
         # The page answers the field's tap first and the link's after, in the other order.
         self.browser._handle(
@@ -248,6 +248,46 @@ class BrowserTest(unittest.TestCase):
         )
         self.browser._handle({"id": 9_001, "result": {"result": {"value": ""}}})
         self.assertEqual(self.browser._field(first), None, "the tap that landed nowhere opens nothing")
+        self.assertEqual(self.browser._field(second)["label"], "Email")
+
+    def test_a_tap_read_while_another_is_in_flight_waits_for_its_own(self) -> None:
+        """Two taps at once: each waits on its own answer, however long the other takes.
+
+        One slot for the tap in flight would let the second tap drop the first's wait, so the tap the
+        reader made first would read as nothing to type into before the page had answered it.
+        """
+        self.open_page()
+        asked: List[str] = []
+
+        def fake_send(method: str, params: Any = None, purpose: str = "", session: Any = None) -> Any:
+            asked.append(purpose)
+            return None
+
+        with mock.patch.object(self.browser, "_send", fake_send):
+            first = self.browser._watch_focus(self.browser._session_id or "")
+            second = self.browser._watch_focus(self.browser._session_id or "")
+        self.assertEqual(asked, [f"focus:{first}", f"focus:{second}"])
+        with self.browser._lock:
+            self.browser._pending[9_011] = f"focus:{first}"
+            self.browser._pending[9_012] = f"focus:{second}"
+
+        answered: List[Optional[Dict[str, Any]]] = []
+        reader = threading.Thread(target=lambda: answered.append(self.browser._field(first)))
+        reader.start()
+        # A tap still waiting for its own answer is a reader still blocked: the second tap's arrival
+        # must not have released it with nothing.
+        reader.join(0.2)
+        self.assertTrue(reader.is_alive(), "the first tap is still waiting for its own answer")
+        self.assertEqual(answered, [], "and did not read another tap's answer")
+
+        self.browser._handle(
+            {"id": 9_011, "result": {"result": {"value": '{"label": "Search", "multiline": false}'}}}
+        )
+        reader.join(5)
+        self.assertEqual(answered, [{"label": "Search", "multiline": False}])
+        self.browser._handle(
+            {"id": 9_012, "result": {"result": {"value": '{"label": "Email", "multiline": false}'}}}
+        )
         self.assertEqual(self.browser._field(second)["label"], "Email")
 
     def test_control_is_taken_and_given_back(self) -> None:

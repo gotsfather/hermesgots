@@ -114,7 +114,10 @@ export function BrowserPage({ botId }: { botId: string }) {
   const picture = useRef<HTMLImageElement>(null)
   /** The card the page is drawn in: the box that pans and scrolls once the reader has zoomed in. */
   const scroller = useRef<HTMLDivElement>(null)
-  const press = useRef<{ pointers: Map<number, Point>; dx: number; dy: number } | null>(null)
+  /** Where the gesture began, and how far it has gone: a press that moves neither way is a tap. */
+  const press = useRef<{ pointers: Map<number, Point>; start: Point; dx: number; dy: number } | null>(
+    null,
+  )
   const pinch = useRef<{ gap: number; zoom: number } | null>(null)
   const pan = useRef<{ left: number; top: number } | null>(null)
   /**
@@ -341,9 +344,16 @@ export function BrowserPage({ botId }: { botId: string }) {
    */
   const onDown = (event: React.PointerEvent<HTMLImageElement>) => {
     const box = scroller.current
-    const pointers = press.current?.pointers ?? new Map<number, Point>()
+    const holding = press.current
+    const pointers = holding?.pointers ?? new Map<number, Point>()
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
-    press.current = { pointers, dx: 0, dy: 0 }
+    press.current = {
+      pointers,
+      // The first finger sets where the gesture began; a second one joins it rather than moving it.
+      start: holding?.start ?? { x: event.clientX, y: event.clientY },
+      dx: holding?.dx ?? 0,
+      dy: holding?.dy ?? 0,
+    }
     pan.current = box ? { left: box.scrollLeft, top: box.scrollTop } : null
     if (pointers.size === 2) {
       pinch.current = { gap: gapOf([...pointers.values()]), zoom: zoomNow.current }
@@ -368,10 +378,8 @@ export function BrowserPage({ botId }: { botId: string }) {
       }
       return
     }
-    const first = started.pointers.get(event.pointerId)
-    if (!first) return
-    started.dx = first.x - event.clientX
-    started.dy = first.y - event.clientY
+    started.dx = started.start.x - event.clientX
+    started.dy = started.start.y - event.clientY
     const box = scroller.current
     if (box && pan.current && zoomNow.current > 1) {
       // Dragged the way a map is, so the page follows the thumb rather than leaving the card.

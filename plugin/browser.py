@@ -264,11 +264,12 @@ class Browser:
         self._frame: Optional[bytes] = None
         self._frame_at = 0.0
         self._viewport: Tuple[int, int] = (WIDTH, HEIGHT)
-        # The field each tap landed in, by that tap's number (`_watch_focus`), and the event that says
+        # The field each tap landed in, by that tap's number (`_watch_focus`), and the events that say
         # the page has answered it. Two taps can be in flight at once — the phone posts one per press —
         # so answers are kept one a tap rather than in one slot the second tap would overwrite.
         self._focus: Dict[int, Optional[Dict[str, Any]]] = {}
-        self._focus_wait: Optional[Tuple[int, threading.Event]] = None
+        # One event per tap in flight: two taps can be asked at once and each waits on its own.
+        self._focus_waits: Dict[int, threading.Event] = {}
         self._focus_seq = 0
         self._url = ""
         self._title = ""
@@ -449,9 +450,9 @@ class Browser:
         have opened costs one more tap, and one that should not have opened would cover the page.
         """
         with self._lock:
-            waiting = self._focus_wait
-        if waiting is not None and waiting[0] == tap:
-            waiting[1].wait(FOCUS_TIMEOUT_S)
+            waiting = self._focus_waits.get(tap)
+        if waiting is not None:
+            waiting.wait(FOCUS_TIMEOUT_S)
         with self._lock:
             return self._focus.pop(tap, None)
 
@@ -555,11 +556,9 @@ class Browser:
                 # what can be in flight, and a page that answers a tap nobody asked about adds nothing.
                 for old in list(self._focus)[:-4]:
                     del self._focus[old]
-                waiting = self._focus_wait
-                if waiting is not None and waiting[0] == tap:
-                    self._focus_wait = None
-            if waiting is not None and waiting[0] == tap:
-                waiting[1].set()
+                waiting = self._focus_waits.pop(tap, None)
+            if waiting is not None:
+                waiting.set()
             return
         if method == "Target.targetCreated":
             info = params.get("targetInfo") or {}
@@ -618,7 +617,7 @@ class Browser:
         with self._lock:
             self._focus_seq += 1
             tap = self._focus_seq
-            self._focus_wait = (tap, waiting)
+            self._focus_waits[tap] = waiting
         try:
             self._send(
                 "Runtime.evaluate",
@@ -628,7 +627,7 @@ class Browser:
             )
         except BrowserError:
             with self._lock:
-                self._focus_wait = None
+                self._focus_waits.pop(tap, None)
             raise
         return tap
 

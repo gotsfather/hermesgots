@@ -153,8 +153,9 @@ export function BrowserTab({ profile }: { profile: Profile }) {
                 {closes ? (
                   <Button
                     variant="ghost"
-                    size="icon-sm"
-                    className="shrink-0 rounded-full text-muted-foreground"
+                    size="icon-lg"
+                    // A thumb's width, as every control on this list is (AGENTS.md's 44px floor).
+                    className="size-11 shrink-0 rounded-full text-muted-foreground"
                     aria-label={`Close ${page}`}
                     data-browser-close={session.id}
                     disabled={closing === session.id}

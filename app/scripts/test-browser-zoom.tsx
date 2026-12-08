@@ -190,3 +190,51 @@ test("the page is the card's width, and the wheel with the modifier draws it in"
     assert.ok(missing("[data-browser-zoom-chip]"), "and the chip goes with the zoom")
   })
 })
+
+test("a drag scrolls the page at fit, and pans the card when the page is drawn in", async () => {
+  const bot = botProfile("browsed", { id: "bot-drag", botId: "crumb", createdAt: 21 })
+  const sent = await device(bot)
+
+  await mount(screen(bot), async () => {
+    await read()
+    await until(async () => Boolean(picture()), "the page's picture")
+    const image = picture() as HTMLImageElement
+    Object.defineProperty(image, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({ left: 0, top: 0, width: 1280, height: 720, right: 1280, bottom: 720 }),
+    })
+
+    // At fit the whole page is on screen, so a downward drag is meant for the page's own content.
+    const posted = sent.length
+    for (const [kind, y] of [["pointerdown", 100], ["pointermove", 150], ["pointerup", 150]] as const) {
+      await act(async () => {
+        image.dispatchEvent(pointer(kind, 7, 400, y))
+      })
+    }
+    await settle()
+    assert.deepEqual(
+      sent.slice(posted),
+      [{ type: "scroll", dy: -50 }],
+      "a drag down scrolls the page itself, and is never a tap",
+    )
+
+    // Drawn in, there is no page left to pan over: the drag moves the card instead.
+    await wheelZoom(-300)
+    await until(async () => level() > 1, "the page drawn in")
+    const box = frame() as HTMLElement
+    box.scrollLeft = 0
+    box.scrollTop = 0
+    for (const [kind, x, y] of [
+      ["pointerdown", 400, 300],
+      ["pointermove", 300, 260],
+      ["pointerup", 300, 260],
+    ] as const) {
+      await act(async () => {
+        image.dispatchEvent(pointer(kind, 8, x, y))
+      })
+    }
+    await settle()
+    assert.ok(box.scrollLeft > 0, `the card panned with the drag (${box.scrollLeft}px)`)
+    assert.equal(sent.length, posted + 1, "and the page was sent nothing for it")
+  })
+})
