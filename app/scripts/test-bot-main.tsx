@@ -20,7 +20,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter } from "react-router"
+import { Link, MemoryRouter } from "react-router"
 
 import { AppRoutes } from "@/App"
 import { NO_CHAT } from "@/components/chat/bot-door"
@@ -212,13 +212,26 @@ test("*Try again* asks the host again, and a Main it answers opens", async () =>
     createdAt: 6,
   })
   await device(bot)
-  // The host names no Main until the reader asks again, which is a host that mints one later.
+  // The host names no Main until the reader asks again, which is a host that mints one later — and
+  // it takes its time over that answer, so the door standing under the press is what is read.
   let minted = false
-  globalThis.fetch = host(() => (minted ? { "main-retry-1": mainRecord("session-retry") } : {}))
+  const prompt = host(() => (minted ? { "main-retry-1": mainRecord("session-retry") } : {}))
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input instanceof Request ? input.url : input).includes("/plugins/gots/chats"))
+      await new Promise((done) => setTimeout(done, 60))
+    return prompt(input, init)
+  }) as typeof fetch
   await mount(doorway(bot), async () => {
     await until(doorUp, "the door, with no chat to open")
     minted = true
     await click(find("[data-bot-door-retry]"))
+    // A retry that unmounted the door left a blank pane until the host answered (ADR 0221).
+    assert.equal(doorUp(), true, "the door stays standing while the host is asked again")
+    assert.equal(
+      find("[data-bot-door-retry]")?.textContent?.trim(),
+      "Trying…",
+      "and its button says so",
+    )
     await until(async () => path() === "/c/main-retry-1", "the Main the second ask answered")
     assert.equal(chats, 2, "after asking its host a second time")
   })
@@ -352,6 +365,51 @@ test("an address of a bot this device does not hold lands the settings menu", as
         true,
         "and no door drawn for a bot that is gone",
       )
+    },
+  )
+})
+
+/**
+ * A door belongs to one bot, and a changed id is a new visit: the one ask it makes must belong to the
+ * bot whose address it is, or a second bot's door in the same mount would draw without asking its
+ * host at all and never open the chat that host would have made (ADR 0221).
+ */
+test("a second bot's door asks its own host", async () => {
+  const first = botProfile("door-first", {
+    id: "bot-door-first",
+    botId: "gem",
+    name: "Kappa",
+    hermesProfile: "kappa",
+    createdAt: 10,
+  })
+  const second = botProfile("door-second", {
+    id: "bot-door-second",
+    botId: "bloom",
+    name: "Lambda",
+    hermesProfile: "lambda",
+    createdAt: 11,
+  })
+  await device(first)
+  await db.profiles.put(second)
+  globalThis.fetch = host(() => ({}))
+  await mount(
+    <MemoryRouter initialEntries={[`/b/${first.id}`]}>
+      <Path />
+      <Nav />
+      <Link to={`/b/${second.id}`} data-switch>
+        to the other bot
+      </Link>
+      <AppRoutes />
+    </MemoryRouter>,
+    async () => {
+      await until(doorUp, "the first bot's door")
+      assert.equal(chats, 1, "the bot its address names asked its host once")
+      await click(find("[data-switch]"))
+      await until(
+        async () => find("[data-slot='header-title']")?.textContent?.trim() === "Lambda",
+        "the second bot's door",
+      )
+      assert.equal(chats, 2, "and the bot the address changed to asked its own")
     },
   )
 })

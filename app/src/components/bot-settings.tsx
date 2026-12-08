@@ -410,6 +410,8 @@ type PageBody = {
   close: () => void
   /** Whether a pane sits beside this one, which is what decides a card over a screen. */
   large: boolean
+  /** Where a page's own rows open theirs, where the page is drawn inside the profile's drawer. */
+  onSub?: (name: string | undefined) => void
 }
 
 /**
@@ -468,9 +470,11 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
   "llm-providers": ({ profile, sub }) => <LlmProvidersTab profile={profile} sub={sub} />,
   coding: ({ profile }) => <CodingTab profile={profile} />,
   "speech-to-text": ({ profile, sub }) => <DictationTab profile={profile} sub={sub} />,
-  mcps: ({ profile, sub }) => <McpsTab profile={profile} sub={sub} />,
-  skills: ({ profile, sub }) => (
-    <SkillsTab key={`${profile.id}:skills`} profile={profile} sub={sub} />
+  mcps: ({ profile, sub, onSub }) => (
+    <McpsTab profile={profile} sub={sub} onSub={onSub} />
+  ),
+  skills: ({ profile, sub, onSub }) => (
+    <SkillsTab key={`${profile.id}:skills`} profile={profile} sub={sub} onSub={onSub} />
   ),
   delegation: ({ profile, sub, close }) => (
     <GeneralPage
@@ -495,10 +499,16 @@ export function BotSettingsPage({
   profile,
   tab = "general",
   sub,
+  onSub,
 }: {
   profile: Profile
   tab?: BotTab
   sub?: BotSub
+  /**
+   * Where a page's own rows open their screens, where the page is drawn inside the profile's drawer
+   * rather than as a screen of its own (ADR 0221) — MCP's servers and Skills' notes.
+   */
+  onSub?: (name: string | undefined) => void
 }) {
   const answers = usePluginFeatureAnswers(profile, PAGE_FEATURES)
   const gate = gated(tab) ? answers[tab] : undefined
@@ -526,7 +536,7 @@ export function BotSettingsPage({
     [navigate, profile.id, shown],
   )
 
-  return PAGE_BODIES[shown]({ profile, sub: own, close, large })
+  return PAGE_BODIES[shown]({ profile, sub: own, close, large, onSub })
 }
 
 /**

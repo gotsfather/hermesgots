@@ -48,6 +48,14 @@ const host = (session: string): typeof fetch =>
           "skills",
         ],
       })
+    if (url.pathname.endsWith("/plugins/gots/mcp"))
+      return json({
+        object: {
+          servers: [
+            { name: "github", state: "on", source: "config", health: { ok: true, tools: 78 } },
+          ],
+        },
+      })
     if (url.pathname.endsWith("/plugins/gots/chats"))
       return json({
         object: "gots.chats",
@@ -181,6 +189,27 @@ test(
         /bg-popover\/80/,
         "and the page's bar on the drawer's own surface too",
       )
+
+      // A server's own screen opens in the drawer too: the page is drawn over a chat, so no row of
+      // it may move the address that chat stands at (ADR 0221).
+      await click(find('[data-mcp="github"] button'))
+      await until(async () => Boolean(find("[data-mcp-detail]")), "the server's own screen")
+      assert.equal(path(), "/c/main-session-drawer", "with the chat's address")
+      assert.equal(
+        find("[data-bot-profile] h1")?.textContent?.trim(),
+        "github",
+        "titled with the server it is of",
+      )
+
+      // The first back leaves that screen for the page, the second the page for the profile.
+      const backToPage = () =>
+        findAll("button").find((one) => one.getAttribute("aria-label") === "Back")
+      await click(backToPage())
+      await until(
+        async () => Boolean(find("[data-mcp-tab]")) && !find("[data-mcp-detail]"),
+        "the MCP page, again",
+      )
+      assert.equal(path(), "/c/main-session-drawer", "the chat is still the address behind it")
 
       // Back returns to the profile, in the same drawer, where the reader left it.
       const back = findAll("button").find((one) => one.getAttribute("aria-label") === "Back")

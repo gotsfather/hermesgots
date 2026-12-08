@@ -47,7 +47,17 @@ export const NO_CHAT = "This bot's host couldn't make a chat."
  * The bot's chat, where it has none. `retry` asks its host again: the bot's own name opens the
  * profile, as it does over any chat of the bot's.
  */
-export function BotDoor({ profile, retry }: { profile: Profile; retry: () => void }) {
+export function BotDoor({
+  profile,
+  retry,
+  asking = false,
+}: {
+  profile: Profile
+  /** Asks the host once more whether it will make the chat now. */
+  retry: () => void
+  /** That ask is out: the card says so rather than taking a second press it cannot spend. */
+  asking?: boolean
+}) {
   const labels = useBotLabels()
   const label = labelOf(labels, profile)
   const lead = useChatLead({ bot: profile.id })
@@ -90,9 +100,10 @@ export function BotDoor({ profile, retry }: { profile: Profile; retry: () => voi
                 variant="outline"
                 className="h-11 shrink-0 rounded-full px-4"
                 data-bot-door-retry
+                disabled={asking}
                 onClick={retry}
               >
-                Try again
+                {asking ? "Trying…" : "Try again"}
               </Button>
             }
           />

@@ -97,7 +97,20 @@ const SET_PLACEHOLDER = "Set — type to replace"
  * it, the custom form where it can land a block at all — a Host may have one and not the other, and a
  * Host with neither gets no +.
  */
-export function McpsTab({ profile, sub }: { profile: Profile; sub?: BotSub }) {
+export function McpsTab({
+  profile,
+  sub,
+  onSub,
+}: {
+  profile: Profile
+  sub?: BotSub
+  /**
+   * Where a server's own screen opens, where the page is drawn somewhere a move of the address would
+   * take away — the profile's drawer, which keeps the chat behind it (ADR 0221). Nothing where the
+   * page is a screen of its own: there the row is its address.
+   */
+  onSub?: (name: string | undefined) => void
+}) {
   const answers = useMcpFeatureAnswers(profile)
   const navigate = useNavigate()
   // Which sheet is open. They exclude each other — the Catalogue replaces the Add choice, its removal
@@ -160,7 +173,10 @@ export function McpsTab({ profile, sub }: { profile: Profile; sub?: BotSub }) {
       setSheet(null)
       // Removed from its own page, the address names a server the Host no longer lists: the screen
       // goes back to the page it was opened from rather than reporting it gone.
-      if (detail) navigate(botTabPath(profile.id, "mcps"), { replace: true })
+      if (detail) {
+        if (onSub) onSub(undefined)
+        else navigate(botTabPath(profile.id, "mcps"), { replace: true })
+      }
     } finally {
       setBusy(false)
     }
@@ -200,7 +216,12 @@ export function McpsTab({ profile, sub }: { profile: Profile; sub?: BotSub }) {
         title="Your servers"
         section="config"
         servers={mine}
-        onOpen={openable ? (name) => navigate(botSubPath(profile.id, "mcps", name)) : undefined}
+        onOpen={
+          openable
+            ? (name) =>
+                onSub ? onSub(name) : navigate(botSubPath(profile.id, "mcps", name))
+            : undefined
+        }
         controls={{
           writable: answers.write === "yes" && !stale,
           access: answers.access === "yes",
@@ -213,7 +234,12 @@ export function McpsTab({ profile, sub }: { profile: Profile; sub?: BotSub }) {
         title="From plugins"
         section="plugin"
         servers={theirs}
-        onOpen={openable ? (name) => navigate(botSubPath(profile.id, "mcps", name)) : undefined}
+        onOpen={
+          openable
+            ? (name) =>
+                onSub ? onSub(name) : navigate(botSubPath(profile.id, "mcps", name))
+            : undefined
+        }
       />
 
       <AddServerSheet

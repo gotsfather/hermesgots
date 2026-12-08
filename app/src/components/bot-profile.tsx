@@ -54,7 +54,7 @@ import { HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow } from "@/components/item-list"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
-import { botSubPath, botSubject } from "@/lib/bot-subs"
+import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
 import { useNav } from "@/lib/nav"
 import { holdsUnsavedChanges } from "@/lib/unsaved"
 import { usePluginFeatureOn } from "@/lib/features"
@@ -91,6 +91,13 @@ import { cn } from "@/lib/utils"
 
 /** One tab of the bar: the segment that opens it, what it is called, and the mark it wears. */
 type Tab = { segment: ProfileTab; title: string; icon: LucideIcon }
+
+/**
+ * The capability page the profile's drawer is showing, and the screen standing over it — one of MCP's
+ * servers or one of Skills' notes — since a page drawn over a chat cannot move the address its rows
+ * would otherwise be (ADR 0221).
+ */
+export type BotPageOpen = { tab: BotTab; sub?: string }
 
 /**
  * The five, in the order a reader walks them. The first is the bot's threads and is the
@@ -135,8 +142,8 @@ export function BotProfile({
   tab?: ProfileTab
   /** The sub-screen the address named, where it named one this tab holds. */
   sub?: BotSub
-  /** The capability page standing over the profile, where its drawer holds one. */
-  page?: BotTab
+  /** The capability page standing over the profile, where its drawer holds one, and its own screen. */
+  page?: BotPageOpen
   /**
    * What a tab press does where the profile is a drawer: the chat is the screen, so the profile moves
    * between its own tabs without leaving it. Left off on a screen, where every tab is an address.
@@ -145,7 +152,7 @@ export function BotProfile({
   /** The drawer's own sub-screen, opened and closed without an address, for the same reason. */
   onSub?: (id: string | undefined) => void
   /** The drawer's own page: opened from a capability's row, closed back onto the profile. */
-  onPage?: (page: BotTab | undefined) => void
+  onPage?: (page: BotPageOpen | undefined) => void
   onClose?: () => void
   className?: string
 }) {
@@ -214,22 +221,32 @@ export function BotProfile({
   // A capability's page stands over the profile, in the drawer it was opened from: its own bar, its
   // own body, and no address of its own, since moving the address would take the chat behind it away
   // (ADR 0221).
-  if (page && onPage)
+  if (page && onPage) {
+    const open = page.sub ? botSubOf(page.tab, page.sub) : undefined
+    // The page's own back steps out of that screen first, then out of the page: the same two rungs the
+    // settings screens walk, in the drawer instead of the pane (ADR 0221).
+    const back = () => onPage(open ? { tab: page.tab } : undefined)
     return (
       <div
         data-bot-profile
-        data-bot-profile-page={page}
+        data-bot-profile-page={page.tab}
         className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)}
       >
         <Screen
-          title={botPageOf(page).title}
-          subject={botSubject(profile.id, page)}
-          leading={<BackButton label="Back" onClick={() => onPage(undefined)} />}
+          title={open?.title ?? botPageOf(page.tab).title}
+          subject={botSubject(profile.id, page.tab, open?.id)}
+          leading={<BackButton label="Back" onClick={back} />}
         >
-          <BotSettingsPage profile={profile} tab={page} />
+          <BotSettingsPage
+            profile={profile}
+            tab={page.tab}
+            sub={open}
+            onSub={(name) => onPage({ tab: page.tab, sub: name })}
+          />
         </Screen>
       </div>
     )
+  }
 
   return (
     <div
@@ -416,7 +433,7 @@ function TabBody({
   /** What a sub-screen press does where the profile is a drawer: opens it in place. */
   onSub?: (id: string | undefined) => void
   /** What a capability's press does in the drawer: the page, in the profile's own place. */
-  onPage?: (page: BotTab | undefined) => void
+  onPage?: (page: BotPageOpen | undefined) => void
   press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
 }) {
@@ -453,7 +470,7 @@ function ProfileTab({
   profile: Profile
   onSub?: (id: string | undefined) => void
   /** The drawer's own page: the capability rows open it in place rather than leaving the chat. */
-  onPage?: (page: BotTab | undefined) => void
+  onPage?: (page: BotPageOpen | undefined) => void
   press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
 }) {
@@ -516,7 +533,12 @@ function ProfileTab({
       {/* What the bot reaches for: the servers it works with, and the skills it can load. */}
       <Caption>Capabilities</Caption>
       <Group>
-        <CapabilityRows profile={profile} onOpen={onPage} />
+        <CapabilityRows
+          profile={profile}
+          // Only the drawer opens a page in place: on a screen the row is the page's address, and a
+          // press that could only do nothing is not a press.
+          onOpen={onPage ? (tab) => onPage({ tab }) : undefined}
+        />
       </Group>
       <DeleteBot profile={profile} onDeleted={() => root("/settings")} />
     </div>

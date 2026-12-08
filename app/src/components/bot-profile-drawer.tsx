@@ -11,11 +11,11 @@
  */
 import { useState } from "react"
 
-import { BotProfile } from "@/components/bot-profile"
+import { BotProfile, type BotPageOpen } from "@/components/bot-profile"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { labelOf } from "@/lib/bot-name"
 import { botSubOf } from "@/lib/bot-subs"
-import type { BotTab, ProfileTab } from "@/lib/bot-tabs"
+import type { ProfileTab } from "@/lib/bot-tabs"
 import type { Profile } from "@/lib/db"
 import { holdsUnsavedChanges } from "@/lib/unsaved"
 import { useBotLabels } from "@/lib/use-bot-labels"
@@ -32,9 +32,10 @@ export function BotProfileDrawer({
   const label = labelOf(useBotLabels(), profile)
   const [tab, setTab] = useState<ProfileTab>("threads")
   const [file, setFile] = useState<string>()
-  // The capability page the profile is showing, where a reader pressed one: the drawer keeps it, so
-  // the chat behind is still the screen and its address never moves (ADR 0221).
-  const [page, setPage] = useState<BotTab>()
+  // The capability page the profile is showing, where a reader pressed one, and the screen standing
+  // over it: the drawer keeps both, so the chat behind is still the screen and its address never
+  // moves (ADR 0221).
+  const [page, setPage] = useState<BotPageOpen>()
   return (
     <Popup
       open={open}

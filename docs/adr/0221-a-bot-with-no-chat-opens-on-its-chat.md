@@ -30,6 +30,10 @@ header, as it is over any of the bot's chats: the drawer from 1024px, the profil
 answer changes when a bot comes back or a plugin is installed, and the app's empty-state rule owes one
 action where the screen can make one. A bot the last chat-list pass found away is still not asked on the
 way in — a blank door for the merge's own bound would delay the same screen — but *Try again* asks it.
+The door stands while that ask is out, and its button says *Trying…*: a retry that emptied the pane
+would hand the reader a blank screen for as long as the host takes to answer, which is the fault this
+record is about. And the ask belongs to the bot whose address it is: a changed id remounts the door, so
+the second bot's visit asks its own host rather than inheriting the first's answer.
 
 **One bar, and it is the profile's.** The pop-up's header keeps its job — it names the dialog for a screen
 reader — and takes the form a pop-up needs when its content draws the app's own bar (`PopupHeader bare`):
@@ -45,8 +49,11 @@ same components are unchanged on a screen — a phone's profile, a chat, a setti
 **Its capability pages stand inside it.** The drawer keeps the page it is showing: pressing MCP or Skills
 draws the page's own bar — its name, a way back onto the profile, and the page's own control — over the
 same body `Advanced settings` draws for it (`BotSettingsPage`), with the chat still the screen and the
-address unmoved. The profile's rows are presses there and links everywhere else: a profile that is a
-screen has no pages inside it, since a page there is an address of its own, and a typed link keeps working.
+address unmoved. The page's own rows are presses there too: a server or a skill's note opens in the
+drawer, its back stepping out of that screen and then out of the page. A page whose rows ejected the
+chat would be the fault this record fixes, one rung down. The profile's rows are presses only in the
+drawer and links everywhere else: a profile that is a screen has no pages inside it, since a page there
+is an address of its own, and a typed link keeps working.
 
 ## What this costs, said plainly
 
@@ -57,6 +64,13 @@ screen has no pages inside it, since a page there is an address of its own, and 
   dismiss it whole.
 - The door's *Try again* is a second ask of a host that may be flatly away, so a reader can press it into
   the same sentence. It says nothing new, and nothing it says is wrong.
+- **Bot Chat v1's split width still draws its list, not the door.** Below 1024px, and on every width
+  under the app's own layout, a Mainless bot's address draws this screen. At 1280px and wider under
+  v1 the shell opens the Side Chat List and reserves the item lane for a **Main**, and a bot with none
+  opens no lane — so the list stands alone and the door is not drawn. That is v1's own pane rule
+  (`lib/pane.ts`: a Main-less address opens no item lane), and this record does not change it: v1 is
+  the legacy layout behind a Developer switch, and the door is one screen further than its split
+  allows. A reader there has the bot's list and the setting that turns v1 off.
 
 ## Alternatives considered
 

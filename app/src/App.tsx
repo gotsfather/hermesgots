@@ -144,7 +144,9 @@ function BotHome() {
 function BotMain() {
   const { profileId } = useParams()
   if (!profileId) return <Navigate to="/" replace />
-  return <BotMainOrList profileId={profileId} />
+  // Keyed by the bot: this doorway asks its host once per visit, and a changed id is a new visit —
+  // without the key, a second bot's door in the same mount would draw without ever asking its host.
+  return <BotMainOrList key={profileId} profileId={profileId} />
 }
 
 function BotMainOrList({ profileId }: { profileId: string }) {
@@ -159,9 +161,10 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   // writes the bot's store answer while it runs, so a guard on a piece of state would ask again.
   const asked = useRef(false)
   const [settled, setSettled] = useState(false)
-  // How many times the reader asked the host again from the door. The first visit is not an attempt:
-  // it is the ask the entry itself makes.
+  // How many times the reader asked the host again from the door, and whether the ask that answer
+  // belongs to is still out. The first visit is not an attempt: it is the ask the entry itself makes.
   const [attempt, setAttempt] = useState(0)
+  const [asking, setAsking] = useState(false)
 
   useEffect(() => {
     if (main !== null || asked.current) return
@@ -173,18 +176,24 @@ function BotMainOrList({ profileId }: { profileId: string }) {
       setSettled(true)
       return
     }
+    setAsking(true)
     void (async () => {
       await syncChatsOf([profileId])
       // The ask is what makes the plugin mint a Main, so what it left is the whole answer: a Main it
       // answered lands on the render below, and anything else is the chat the door draws in place.
       setSettled(true)
+      setAsking(false)
     })()
   }, [main, store, profileId, attempt])
 
-  /** *Try again*: the host is asked once more, and its answer is where this door lands. */
+  /**
+   * *Try again*: the host is asked once more, and its answer is where this door lands. The door keeps
+   * standing while that ask is out — a retry that unmounted it would hand the reader a blank pane for
+   * as long as the host takes to answer — so the press is only said on its own card.
+   */
   const retry = () => {
+    if (asking) return
     asked.current = false
-    setSettled(false)
     setAttempt((count) => count + 1)
   }
 
@@ -196,7 +205,7 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   // door at all, and the settings menu is the screen that can say so.
   if (bot === undefined) return null
   if (bot === null) return <Navigate to="/settings" replace />
-  return settled ? <BotDoor profile={bot} retry={retry} /> : null
+  return settled ? <BotDoor profile={bot} retry={retry} asking={asking} /> : null
 }
 
 /**
