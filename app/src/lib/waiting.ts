@@ -4,9 +4,9 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { READ_TIMEOUT_MS, RUNS_MS, SAFETY_MS } from "@/lib/freshness"
 import { quietly } from "@/lib/report"
 import { db } from "@/lib/db"
+import { noteRunNews } from "@/lib/chat-news"
 import { getLiveRuns, type LiveRunStatus, type LiveRuns, type WaitingReason } from "@/lib/hermes"
-import { chatOnScreen, connectionKey, isLive, onChanges } from "@/lib/live"
-import { closedSession, endedSessions } from "@/lib/session-work"
+import { connectionKey, isLive, onChanges } from "@/lib/live"
 import { markResume } from "@/lib/resume-trace"
 
 export type { WaitingReason }
@@ -88,9 +88,10 @@ export function readLiveRuns(
         const before = answers.get(key)
         answers.set(key, next)
         notify()
-        const ended = before ? endedSessions(before, next) : []
-        // Fire and forget: nothing about the answer waits on a chat's clock moving.
-        if (ended.length) void noteEndedRuns(key, ended).catch(quietly("Noting ended runs"))
+        // Fire and forget: nothing about the answer waits on a chat's clock moving. An end the host
+        // reports and a wait that has just landed are both news; a session simply leaving the run
+        // map is not — that is what a run working over its calls looks like from here.
+        void noteRunNews(before, next, key).catch(quietly("Noting a chat's news"))
       }
       return next ?? undefined
     })
@@ -104,7 +105,7 @@ export function readLiveRuns(
 /** The reads still out, by server, so a second ask joins the first. */
 const asking = new Map<string, Promise<LiveRuns | undefined>>()
 /** The order each server's reads were asked in, and the newest one applied, so a late answer from
- * an older read is left where it belongs: out of the shared answer, and out of the ended-run diff. */
+ * an older read is left where it belongs: out of the shared answer, and out of the news it makes. */
 const asked = new Map<string, number>()
 const applied = new Map<string, number>()
 
@@ -119,37 +120,6 @@ export async function readLiveRunOf(
 ): Promise<string | null | undefined> {
   const answer = await readLiveRuns(server, options)
   return answer ? (answer.runIds[sessionId] ?? null) : undefined
-}
-
-/**
- * Moves the clock of every conversation of the runs that ended on this server while the app was
- * open, which is the arrival a bot row's unread dot measures (`updatedAt` past this device's read
- * mark, ADR 0110): a chat's own reply is flushed by the thread that is open, and the plugin pushes
- * nothing to a device holding the events stream, so nothing else would say the run is over.
- *
- * The clock is written straight to the row, never through `updateConversation`: that stamps
- * `changedAt`, which would push this record into the chat-list merge at a clock this device just
- * invented — and a merge is newer-wins, so a record whose fields are stale would beat the host's
- * newer one and carry its loss to every device (a rename, a pin, a resolve, a deletion). This
- * device's own mark is the only reader of the moved clock, so the record stays here: a same-clock
- * merge does not pull it back, and a strictly newer one carries a real clock over it.
- */
-async function noteEndedRuns(key: string, ended: string[]) {
-  const bots = new Set(
-    (await db.profiles.toArray())
-      .filter((profile) => connectionKey(profile) === key)
-      .map((profile) => profile.id),
-  )
-  const chats = await db.conversations.where("hermesSessionId").anyOf(ended).toArray()
-  // Another bot's chat, a closed one and the chat on screen are all left alone: an open thread's
-  // own activity is what marks it. One transaction for the whole batch, so a host restart's dozens
-  // of ended runs are one write rather than one each.
-  await db.transaction("rw", db.conversations, async () => {
-    for (const chat of chats) {
-      if (!bots.has(chat.profileId) || closedSession(chat) || chatOnScreen(chat.id)) continue
-      await db.conversations.update(chat.id, { updatedAt: Date.now() })
-    }
-  })
 }
 
 async function poll(only: Server[] = servers) {

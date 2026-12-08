@@ -1314,6 +1314,50 @@ def is_chat(home: Path, session_id: str) -> bool:
     return _bot_chat_row(walked, columns) is not None
 
 
+def chat_root(home: Path, session_id: str) -> str:
+    """The session a chat began as: the nearest ancestor the app minted, else the id ``chat_session``
+    walks a compression chain to.
+
+    A subagent is a fork off the chat, and a fork keeps its own id (``chat_session``'s step stops at
+    it by design), so a turn ending in a subagent's own session would be filed under a session no
+    chat has. Everything the app reads a chat by — its record's ``hermesSessionId``, the run maps of
+    ``runs/live`` — is the id the chat started as, which is an ancestor's with one of ``ID_PREFIXES``
+    on it. Main has no prefix (Hermes made it), so a walk that finds none answers the oldest
+    ancestor it can see: for a fork off Main that is Main, and for a session with no ancestry it is
+    itself. One read, bounded, and read-only like `is_chat`'s.
+    """
+    root = chat_session(home, session_id)
+    conn = _open_state(home, timeout=LINEAGE_TIMEOUT_S)
+    if conn is None:
+        return root
+    try:
+        with closing(conn):
+            rows = conn.execute(
+                """WITH RECURSIVE lineage(id, depth) AS (
+                       SELECT id, 0 FROM sessions WHERE id = ?
+                       UNION ALL
+                       SELECT parent.id, lineage.depth + 1
+                         FROM lineage
+                         JOIN sessions child ON child.id = lineage.id
+                         JOIN sessions parent ON parent.id = child.parent_session_id
+                        WHERE lineage.depth < ?
+                   )
+                   SELECT id FROM lineage ORDER BY depth""",
+                (session_id, COMPRESSION_DEPTH),
+            ).fetchall()
+            lineage = [row["id"] for row in rows if isinstance(row["id"], str)]
+            for one in lineage:
+                if one.startswith(ID_PREFIXES):
+                    return one
+            # No prefixed ancestor: Main's family, where the oldest session the walk reaches is the
+            # id the chat began as — a fork off Main has no other name for itself.
+            if lineage:
+                return lineage[-1]
+    except sqlite3.Error:
+        logger.debug("gots: couldn't read a session's ancestry", exc_info=True)
+    return root
+
+
 def live_runs(
     adapter: Any,
     owned: Optional[Callable[[str], bool]],

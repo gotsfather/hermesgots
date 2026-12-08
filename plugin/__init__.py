@@ -3076,6 +3076,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "waiting": waiting,
                 "subagents": subagents,
                 "waking": wakes,
+                # When each chat's run last really finished: the dot the app's unread marker wears
+                # for a run's end, answered here so a gap in this route's answers can't fake one.
+                "ended": alerts.ended_runs(),
             }
         )
 

@@ -130,3 +130,43 @@ export function heldMark(
   const mark = Math.max(clocks.at ?? 0, updatedAt ?? 0)
   return mark > 0 ? { mark } : {}
 }
+
+/** One notice a phone received while the page wasn't running: what it was about, and when. */
+export interface Arrival {
+  /** The session the notice is about, as the plugin sent it: a chat's `hermesSessionId`. */
+  session: string
+  /** When this phone received it, on its own clock — the moment the dot is dated by. */
+  at: number
+  kind: string
+}
+
+/** How long an arrival is news for: a notice from days ago is history, not a dot. */
+export const ARRIVAL_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The kinds that mean a chat has something to read or answer — the same three the dot stands for
+ * (ADR 0220). A routine's message, a project's setup, a mission's stage and a room's turn are news
+ * of their own screens, which have no chat row to dot.
+ */
+const NEWS_KINDS = new Set(["run_done", "run_failed", "approval", "question", "plan"])
+
+/**
+ * The arrivals that are news, from the queue a phone kept while the app was closed — the Android
+ * service's, or the browser's service worker's. The notification is the device's own record of the
+ * moment, which is what makes a dot survive a host that has restarted since: nothing here asks the
+ * host anything. One arrival a session — the latest — since two notices about one chat are one dot.
+ */
+export function newsArrivals(rows: unknown, now = Date.now()): Arrival[] {
+  if (!Array.isArray(rows)) return []
+  const latest = new Map<string, Arrival>()
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue
+    const { session, at, kind } = row as Record<string, unknown>
+    if (typeof session !== "string" || !CHAT.test(session)) continue
+    if (!moment(at) || now - at > ARRIVAL_MS) continue
+    if (typeof kind !== "string" || !NEWS_KINDS.has(kind)) continue
+    const held = latest.get(session)
+    if (!held || at > held.at) latest.set(session, { session, at, kind })
+  }
+  return [...latest.values()]
+}

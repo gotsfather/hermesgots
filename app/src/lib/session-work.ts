@@ -149,17 +149,45 @@ export function runFinished(facts: Pick<SessionFacts, "live" | "local" | "subage
 }
 
 /**
- * The sessions whose run ended between one `runs/live` answer and the next: held in flight before,
- * gone now, with no subagent of theirs still at work and no wake turn still owed — the hold the
- * plugin keeps a finished run's news behind until its subagents are gone (`plugin/alerts.py`), read
- * over the two snapshots rather than at one moment. A turn that ended over subagents still working
- * has not ended, so it is none of these.
+ * The sessions whose run ended since this device last noted one: a moment later than the end held
+ * for it, or one no end is held for at all — a run that ended while the app was closed, which is
+ * exactly the news a reader coming back wants. Answers the sessions to note, and the ends to keep,
+ * bounded to the newest few so a device that runs for months does not grow a record per chat.
+ *
+ * A chat's dot reads its own clock, which only these moments, its own words and a wait on the
+ * reader may move; the host answers the ends, so no gap in its answers can stand in for one
+ * (`alerts.ended_runs` publishes them, ADR 0220).
  */
-export function endedSessions(before: LiveRuns, next: LiveRuns) {
-  return Object.keys(before.sessions).filter(
-    (sessionId) =>
-      !next.sessions[sessionId] && !next.subagents[sessionId] && !next.waking[sessionId],
-  )
+export function newEnds(
+  seen: Readonly<Record<string, number>>,
+  ends: Readonly<Record<string, number>>,
+  keep = 200,
+) {
+  const news: string[] = []
+  const kept: Record<string, number> = { ...seen }
+  for (const [session, at] of Object.entries(ends)) {
+    if (!(at > (seen[session] ?? 0))) continue
+    news.push(session)
+    kept[session] = at
+  }
+  const entries = Object.entries(kept)
+  if (entries.length > keep) {
+    entries.sort((a, b) => b[1] - a[1])
+    return { news, kept: Object.fromEntries(entries.slice(0, keep)) }
+  }
+  return { news, kept }
+}
+
+/**
+ * The sessions that started waiting on the reader between two answers of `runs/live` — a question,
+ * an approval, a plan. A wait that was already there is not news again: the reader was told when it
+ * first landed, and the row keeps saying why for as long as it waits.
+ *
+ * The first answer for a server notes nothing: without a moment before it, a device cannot tell a
+ * wait that just came from one it has carried since the last time the app was open.
+ */
+export function newWaits(before: LiveRuns, next: LiveRuns): string[] {
+  return Object.keys(next.waiting).filter((session) => !(session in before.waiting))
 }
 
 /** The slice of a session `sessionGroup` reads: its closure and wait marks, and its pull requests. */

@@ -92,6 +92,10 @@ _Avoid_: turn over, run complete, session idle
 The most recent event a session has seen — a turn ending, its pull request moving, the session being resolved or discarded — worked out from those moments rather than stored as one.
 _Avoid_: updated at, updatedAt, last update
 
+**News**:
+Something in a chat, a coding session, a mission or a meeting the reader has not looked at since it arrived: the bot's words, a question or approval it asks (or a plan waiting for review), or its run's end — with words or without, finished or failed. It is what the app's dot wears, and what the sidebar's feature rows count. A run working over its calls and saying nothing is **not** news: there is nothing to read yet, so nothing is marked (`chat-news.ts`, ADR 0220).
+_Avoid_: activity, unread events, new content
+
 **Read mark**:
 When a device last had a chat, a coding session, a research mission or a meeting in front of it. It stays on that device and is never synced, and a status pulled from the account is never written into it; it is one of the two facts an item's read point is made of (`read-marks.ts`, ADR 0188). A mark is monotonic, and the oldest drop once the store is full.
 _Avoid_: last seen, read receipt, unread count

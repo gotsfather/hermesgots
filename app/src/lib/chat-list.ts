@@ -167,6 +167,13 @@ export interface ChatListRow {
    * past the bound — whose tail no screen read — carries none and is ordered by `at`.
    */
   latest?: number
+  /**
+   * The record's own clock, on a chat the new screen draws: the moment the chat last held **news** —
+   * its bot's words, a question or an approval it asks, or its run's end (`chat-news.ts`, ADR 0220).
+   * The dot reads this and the read point; `at` is only what orders and ages the row, since a reply's
+   * own moment is when its turn began and a turn that has only run calls is nothing to read yet.
+   */
+  newsAt?: number
   pinned: boolean
   /**
    * A bot's Main: its one permanent conversation with its host, drawn at `MAIN_TITLE` rather than the
@@ -503,7 +510,7 @@ export function keptBy(pill: ChatFilter, row: Pick<ChatListRow, "archived">): bo
  */
 const KEEPS: Record<ChatFilter, (row: ChatListRow, readPoint: ReadPoint) => boolean> = {
   all: () => true,
-  unread: (row, readPoint) => hasNews(row.at, readPoint(row.id)),
+  unread: (row, readPoint) => hasNews(row.newsAt ?? row.at, readPoint(row.id)),
   archived: () => true,
   chats: (row) => !row.room,
   rooms: (row) => Boolean(row.room),
