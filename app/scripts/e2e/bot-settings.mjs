@@ -112,6 +112,54 @@ const openAdvancedFromProfile = async (page, profileId) => {
 }
 
 /**
+ * The bar of the profile's tabs is a phone's, whatever window it stands in (ADR 0219): never wider than
+ * the 412px the app draws a phone's screen at — Material 3's width, and the width its list lanes keep —
+ * and never wider than the lane's own column, whose 16px gutters it keeps like the cards under it.
+ * Between those two it is centred, so a drawer or a tablet shows the five icons at the same distance
+ * rather than spreading them across the pane. `capped` is the state the 412 is what sets: the bar is
+ * narrower than its lane's column, so the number reads exactly.
+ */
+const assertTabBarLane = async (lane, where, { capped = false } = {}) => {
+  const bar = lane.locator("nav")
+  // The screen reads its bot from the device, so the bar lands a beat after the address does.
+  await bar.first().waitFor({ timeout: 15_000 })
+  assert.equal(await bar.count(), 1, `the profile draws one tab bar (${where})`)
+  const drawn = await bar.boundingBox()
+  const box = await lane.boundingBox()
+  assert.ok(drawn && box, `and the bar is drawn, in a lane that is (${where})`)
+  assert.ok(
+    drawn.width <= 413,
+    `the tab bar never passes a phone's 412px (${where}: ${Math.round(drawn.width)})`,
+  )
+  if (capped)
+    assert.ok(
+      Math.abs(drawn.width - 412) <= 1,
+      `and the 412px is what sets its width there, not the lane (${where}: ${Math.round(drawn.width)})`,
+    )
+  assert.ok(
+    Math.abs(drawn.x + drawn.width / 2 - (box.x + box.width / 2)) <= 1,
+    `and it is centred in the lane it stands in (${where}: ${Math.round(drawn.x + drawn.width / 2)} against the lane's ${Math.round(box.x + box.width / 2)})`,
+  )
+}
+
+/**
+ * The `…` a bar trails where that bar sits in the flow rather than floating over what it scrolls: the
+ * glyph alone on the bar's own ground, as `BackButton` draws itself there (ADR 0189). A fill of its
+ * own is a disc that belongs to a floating bar, and in a popup it is a shade off the surface it
+ * stands on.
+ */
+const assertBarMenuBare = async (page, label) => {
+  const fill = await page
+    .locator(`button[aria-label="${label}"]`)
+    .evaluate((one) => getComputedStyle(one).backgroundColor)
+  assert.equal(
+    fill,
+    "rgba(0, 0, 0, 0)",
+    `the profile's … draws no fill of its own, so the bar shows through (${fill})`,
+  )
+}
+
+/**
  * The banner's icon on its text: the alert centres the icon in the rows the text takes rather than
  * lining it up with the first line, and that is a fact only a browser with layout can measure
  * (ADR 0019). The banner's words take two lines at both widths the flow runs, so the centres are
@@ -380,7 +428,7 @@ const wide = async ({ page, profileId, shot }) => {
   await shot("back-to-section")
 
   // Last, the profile itself: the screen a bot's address draws, wearing the banner its plugin earned
-  // over its cards, with the deletion at the foot of its own column.
+  // under its bar and over its face, with the deletion at the foot of its own column.
   await page.goto(`${app}/settings/bots/${profileId}`)
   await settled(page)
   await page
@@ -403,7 +451,7 @@ const wide = async ({ page, profileId, shot }) => {
     1,
     "the profile wears the out-of-date plugin's banner, in its own words",
   )
-  await assertBannerCentred(profile, banner)
+  await assertBannerCentred(page.locator("[data-bot-profile]"), banner)
   await assertDeleteAtFoot(page, profile)
   await shot("profile")
 
@@ -425,6 +473,9 @@ const wide = async ({ page, profileId, shot }) => {
     1,
     "and one close control over the chat",
   )
+  await assertBarMenuBare(page, "Bot settings")
+  // The drawer this flow opens: a 412px lane, so its own gutters set the bar and the 412 does not bind.
+  await assertTabBarLane(drawer, "a 1024px drawer")
   await shot("drawer")
 
   await drawer.locator('[data-profile-tab="profile"]').click()
@@ -453,6 +504,27 @@ const wide = async ({ page, profileId, shot }) => {
   await drawer.waitFor({ state: "detached", timeout: 15_000 })
   assert.ok(new URL(page.url()).pathname.startsWith("/c/"), "and its close lands the chat")
 
+  // The bar a phone is drawn at, on the displays wider than it: 412px centred in the drawer a laptop
+  // opens, and in the screen a tablet pushes (ADR 0219).
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await settled(page)
+  await page
+    .locator('[data-slot="header-title"] button, [data-slot="header-title"] a')
+    .first()
+    .click()
+  await drawer.waitFor({ timeout: 15_000 })
+  await settled(page)
+  await assertTabBarLane(drawer, "a 1440px drawer", { capped: true })
+  await shot("drawer-wide")
+  await page.getByRole("button", { name: "Close", exact: true }).click()
+  await drawer.waitFor({ state: "detached", timeout: 15_000 })
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await openProfile(page, profileId)
+  await assertTabBarLane(page.locator("[data-bot-profile]"), "a 768px screen", { capped: true })
+  await shot("tablet")
+  // Back to the width this flow is, before the door is read: the legs below say they are read at 1024px.
+  await page.setViewportSize(viewport)
+
   // A bot whose host names no chat at all: its door draws the chat it could not open, saying why
   // (ADR 0221), and its bar is the way onto the profile.
   // Every chat of the bot's, whichever id the host named its Main by, so the door has none to open.
@@ -465,6 +537,12 @@ const wide = async ({ page, profileId, shot }) => {
   )
   await page.goto(`${app}/b/${profileId}`)
   await page.locator("[data-slot='bot-door']").waitFor({ timeout: 15_000 })
+  // The door stands from the press and says it is asking until the host has answered (ADR 0222), so
+  // the sentence is waited for rather than read off the first frame.
+  await page
+    .locator("[data-bot-door-words]")
+    .filter({ hasText: "couldn't make a chat" })
+    .waitFor({ timeout: 15_000 })
   assert.equal(
     (await page.locator("[data-bot-door-words]").innerText()).trim(),
     "This bot's host couldn't make a chat.",
@@ -515,6 +593,7 @@ const phone = async ({ page, profileId, shot }) => {
     "the bot's address is its profile, not the list of pages",
   )
   await assertDeleteAtFoot(page, profile)
+  await assertBarMenuBare(page, "Bot settings")
   await shot("profile")
 
   await openAdvancedFromProfile(page, profileId)
@@ -591,6 +670,11 @@ const phone = async ({ page, profileId, shot }) => {
   )
   await page.goto(`${app}/b/${profileId}`)
   await page.locator("[data-slot='bot-door']").waitFor({ timeout: 15_000 })
+  // As on the laptop: the door stands from the press, and the sentence waits for the answer (ADR 0222).
+  await page
+    .locator("[data-bot-door-words]")
+    .filter({ hasText: "couldn't make a chat" })
+    .waitFor({ timeout: 15_000 })
   assert.equal(
     (await page.locator("[data-bot-door-words]").innerText()).trim(),
     "This bot's host couldn't make a chat.",
@@ -613,5 +697,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face with its icon centred on its text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
 )

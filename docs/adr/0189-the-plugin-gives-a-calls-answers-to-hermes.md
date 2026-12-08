@@ -35,6 +35,17 @@ restart ends the run, so a row that outlived the process would answer nothing. T
 handed the form over (`TakenForm.handed`), which is what makes a chat opened again ask the plugin rather
 than send anything itself.
 
+**Amended 2026-12-03: the card leaves at Send, and a hold has a name.** A card that stayed up while
+the plugin gave the answers was redrawn on each prompt Hermes opened, so a reader saw it page through
+answers already given, or stay until the chat was opened again. Once the form is handed, the card is
+hidden and the composer takes its place; it stays mounted out of sight, because it is what hears the
+plugin stop a hold, and comes back on the asked page only then. A run can ask a second call after the
+first, and the plugin replaces its hold on that call's Send, so the page used to write the first call's
+account onto whichever call was unanswered: the first sheet drawn again after the bot's reply, and the
+second sheet's answers nowhere. Each hold now carries an id (`hold`, plugin 0.141.0), and the form keeps
+that id and the clarify call it was handed for; an account under another hold, or onto another call,
+is not written.
+
 **Superseded:** the card's own drain of a form held on the device (ADR 0174's sends) where the host
 advertises `clarify_answers`. A screen whose host does not keep its old path; `MIN_PLUGIN_VERSION` is
-0.135.0, the first plugin with the feature.
+0.141.0, the first plugin that names its holds.

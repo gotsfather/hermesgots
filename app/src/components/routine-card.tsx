@@ -1,8 +1,13 @@
 /**
- * One routine, drawn as a card: its name and the state it is in, the schedule it keeps, one bar per
- * run it has left (oldest on the left), and the menu of what may be done to it — Edit where the host
- * can write one, Run now, Pause or Resume, and Delete behind the app's own confirmation. A press on a
- * bar opens that run's summary inside the card rather than the run itself.
+ * One routine, drawn as a card: its name, the schedule it keeps, one bar per run it has left (oldest
+ * on the left), and the menu of what may be done to it — Edit where the host can write one, Run now,
+ * Pause or Resume, and Delete behind the app's own confirmation. A press on a bar opens that run's
+ * summary inside the card rather than the run itself.
+ *
+ * The card names no state of its own: whether a routine is healthy or failing is what its bars say.
+ * Two states it speaks anyway, in the footer — a paused routine, where a routine that runs names its
+ * next run, and a failure with no bars to show it, where the last run's time would stand, since a
+ * routine whose run history could not be read must not read as a healthy one.
  *
  * Two screens draw this card and no third: the Routines screen, one per job under its bot's heading,
  * and a bot's profile, one per routine the bot will run. Both hand it the read its bars are drawn
@@ -22,7 +27,6 @@ import {
 
 import { botRoutinePath } from "@/lib/bot-tabs"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { RoutineBadge } from "@/components/routine-badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import {
@@ -36,8 +40,10 @@ import {
   HISTORY_LENGTH,
   controlJob,
   deleteRoutine,
+  isFailing,
   isPaused,
   refusalWords,
+  routineState,
   type CronRun,
 } from "@/lib/cron"
 import type { Profile } from "@/lib/db"
@@ -117,6 +123,7 @@ export function RoutineCard({
   const [picked, setPicked] = useState<string | null>(null)
   const latest = runs.at(-1)
   const paused = isPaused(job)
+  const state = routineState(job, latest)
   const nextRun = job.nextRunAt ? Date.parse(job.nextRunAt) : NaN
   const schedule = describeSchedule(job.schedule, job.nextRunAt)
   const slots: (CronRun | null)[] = [
@@ -161,11 +168,8 @@ export function RoutineCard({
     <Card className="gap-2 rounded-3xl px-4 py-3" aria-label={job.title}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate font-medium">{job.title}</h3>
-            <RoutineBadge job={job} latest={latest} />
-          </div>
-          {schedule && <p className="text-xs text-muted-foreground">{schedule}</p>}
+          <h3 className="truncate font-medium">{job.title}</h3>
+          {schedule && <p className="truncate text-xs text-muted-foreground">{schedule}</p>}
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -282,21 +286,28 @@ export function RoutineCard({
       )}
 
       <div className="flex justify-between gap-2 text-xs text-muted-foreground">
-        <span>{runs[0] ? formatRelative(runs[0].startedAt, now) : "No history yet"}</span>
-        {/* A paused routine names its state in the badge above and nowhere else: the slot that
-            otherwise names the next run stands empty, since the same word twice in one card is
-            noise, and a paused routine has no next run to name. */}
-        {!paused && (
-          <span>
-            {Number.isNaN(nextRun)
+        {/* The left slot is the last run's: its clock, or — where no bar could be drawn — the one
+            fact a reader would otherwise lose with the bars, that the run it holds failed. */}
+        <span>
+          {runs[0]
+            ? formatRelative(runs[0].startedAt, now)
+            : isFailing(job)
+              ? "Last run failed"
+              : "No history yet"}
+        </span>
+        {/* A paused routine names its state in this slot, where a routine that runs names its next
+            run: it has no next run to name, and "Paused" twice in one card is noise. */}
+        <span>
+          {paused
+            ? state.word
+            : Number.isNaN(nextRun)
               ? latest
                 ? `Last ${formatRelative(latest.startedAt, now)}`
                 : ""
               : nextRun <= now
                 ? "Due now"
                 : `Next ${formatRelative(nextRun, now)}`}
-          </span>
-        )}
+        </span>
       </div>
 
       {/* The dialog owns the write, so a host that refuses keeps the reader's words where the reader

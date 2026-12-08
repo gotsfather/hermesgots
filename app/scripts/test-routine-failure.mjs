@@ -53,10 +53,10 @@ const job = (id, failing = false) => ({
 })
 
 /** A job as the app holds it, for the reads a test hands the record directly. */
-const held = (id, failing = false) => ({
+const held = (id, failing = false, enabled = true) => ({
   id,
   name: id,
-  enabled: true,
+  enabled,
   failureStreak: failing ? 2 : 0,
   lastStatus: failing ? "error" : "ok",
 })
@@ -179,6 +179,36 @@ test("an unanswered bot keeps the entry and the moment it had: silence is not re
     failingIn(routineDotSnapshot(), [BOT_A.id]),
     true,
     "so the dot still wears its failure",
+  )
+})
+
+test("a paused routine's failure counts for nothing: the marker is for a routine failing now", async () => {
+  const at = later()
+  // Paused after it failed, a routine keeps its streak: that streak is history, and the marker is
+  // about what the bot is doing now.
+  noteRoutineState(BOT_A.id, [held("job-a", true, false)], at)
+  assert.equal(
+    entryOf(BOT_A.id).failing,
+    false,
+    "a routine paused with a failure streak behind it draws no marker",
+  )
+
+  noteRoutineState(BOT_A.id, [held("job-a", true), held("job-b", false, false)], at + 1)
+  assert.equal(
+    entryOf(BOT_A.id).failing,
+    true,
+    "while a failing routine that still runs wears it, whatever is paused beside it",
+  )
+
+  // The pass's own read answers the same way as a screen's read.
+  await passRoutineDot([BOT_B], {
+    read: async () => [held("job-c", true, false)],
+    now: () => at + ROUTINE_DOT_MS,
+  })
+  assert.deepEqual(
+    entryOf(BOT_B.id),
+    { failing: false, at: at + ROUTINE_DOT_MS },
+    "a pass that finds only a paused failure writes no marker either",
   )
 })
 
