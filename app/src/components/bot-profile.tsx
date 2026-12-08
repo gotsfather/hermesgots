@@ -66,7 +66,11 @@ import { updateProfile } from "@/lib/db"
 import { setBotMuted } from "@/lib/push"
 import { useBotRows } from "@/lib/chat-rows"
 import { connectionKey } from "@/lib/connection"
-import { chatList } from "@/lib/chat-list"
+import { useSessionRows, type SessionRow } from "@/lib/code"
+import { keeps } from "@/lib/code-filter"
+import { compareChatOrder, type BotListRow } from "@/lib/chat-list"
+import { lastActivityAt } from "@/lib/session-work"
+import { SessionItem } from "@/components/session-row"
 import {
   botAdvancedPath,
   botPageOf,
@@ -714,24 +718,73 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
 }
 
 /**
- * What the bot is saying: its chats and rooms, newest first, grouped under the head of when they
- * moved — Today, Yesterday, This Week, This Month, then the month's or year's name — and each row the
- * list's own: the disc that says what the row is, the face on its corner, the dot this device's read
- * point puts there, and the wait it is in the middle of. A thread the reader archived is no row here;
- * the bot's chat list is where the Archived pill brings it back. Its **Main** is no row of it either:
- * it is the bot's own conversation with its host, the screen a bot opens on, never a thread beside it
- * (ADR 0182).
+ * A row of the tab: what it is — a chat or room, or a coding session — and the standing the tab
+ * orders and groups it by. A session's clock is `lastActivityAt`, the one its Code row reads, so
+ * the two kinds fall under one day's head by one rule.
+ */
+type ThreadRow = {
+  id: string
+  at: number
+  latest?: number
+  pinned: boolean
+  pinnedAt?: number
+  archived?: boolean
+} & (
+  | { kind: "chat"; row: BotListRow }
+  | { kind: "session"; row: SessionRow }
+)
+
+/**
+ * What the bot is saying and doing: its chats and rooms, and the coding sessions it is running,
+ * newest first, grouped under the head of when they moved — Today, Yesterday, This Week, This Month,
+ * then the month's or year's name — and each row the list's own: a chat's as every list draws it,
+ * and a session's as Code draws it, so its state, its project and its dot read the same on both
+ * screens. No row wears the bot's face on its corner: every row here is that one bot's, and its face
+ * is the screen's own above them. A thread the reader archived is no row here; the bot's chat list is
+ * where the Archived pill brings it back, and Code's own list is where a resolved or discarded session
+ * stands. Its **Main** is no row of it either: it is the bot's own conversation with its host, the
+ * screen a bot opens on, never a thread beside it (ADR 0182, ADR 0229).
  */
 function ThreadsTab({ profile }: { profile: Profile }) {
   const answer = useBotRows([profile.id], "all", { dropMain: true })
+  const sessions = useSessionRows(undefined, { bot: profile.id })
   const readPoint = useReadPoint()
   const runs = useAllLiveRuns()
   const navigate = useNavigate()
   const now = useNow()
   const labels = useBotLabels()
-  if (!answer) return null
-  const rows = chatList(answer.rows, "", "latest")
-  const groups = threadGroups(rows, now)
+  if (!answer || !sessions) return null
+  const chats: ThreadRow[] = answer.rows.map((row) => ({
+    kind: "chat",
+    row,
+    id: row.id,
+    at: row.at,
+    latest: row.latest,
+    pinned: row.pinned,
+    pinnedAt: row.pinnedAt,
+    archived: row.archived,
+  }))
+  // Only the sessions Code's All pill keeps: a resolved or discarded one is put away, and Code's
+  // own list is where it stands (ADR 0202).
+  const running: ThreadRow[] = sessions.rows
+    .filter((row) => keeps("all", row))
+    .map((row) => {
+      const at = lastActivityAt(row.c)
+      return {
+        kind: "session",
+        row,
+        id: row.c.id,
+        at,
+        latest: at,
+        pinned: Boolean(row.c.pinned),
+        // A pin's own clock is what the pinned band is ordered by, whichever kind of row it marks;
+        // a pin written before the app kept one reads as the earliest, as every row's does.
+        pinnedAt: row.c.pinnedAt,
+        archived: row.c.archived,
+      }
+    })
+  const threads = [...chats, ...running].sort((a, b) => compareChatOrder(a, b, "latest"))
+  const groups = threadGroups(threads, now)
   const actions = botListActions(profile.id, navigate)
 
   // A tab with nothing left to draw — no threads at all, or every one of them archived — is the
@@ -755,15 +808,26 @@ function ThreadsTab({ profile }: { profile: Profile }) {
         <section key={group.label} className="flex flex-col gap-1" aria-label={group.label}>
           <GroupHeading label={group.label} count={group.items.length} />
           <ul className="flex flex-col gap-0.5">
-            {group.items.map((row) => (
-              <li key={row.id}>
-                <BotChatRow
-                  row={row}
-                  now={now}
-                  readPoint={readPoint(row.id)}
-                  live={row.session ? runs[row.session] : undefined}
-                  link={actions.press(row, false)}
-                />
+            {group.items.map((item) => (
+              <li key={item.id}>
+                {item.kind === "chat" ? (
+                  <BotChatRow
+                    row={item.row}
+                    now={now}
+                    readPoint={readPoint(item.id)}
+                    live={item.row.session ? runs[item.row.session] : undefined}
+                    face={false}
+                    link={actions.press(item.row, false)}
+                  />
+                ) : (
+                  <SessionItem
+                    row={item.row}
+                    showProject
+                    now={now}
+                    waiting={item.row.waiting}
+                    readPoint={readPoint(item.id)}
+                  />
+                )}
               </li>
             ))}
           </ul>

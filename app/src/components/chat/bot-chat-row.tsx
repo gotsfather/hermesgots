@@ -7,7 +7,10 @@
  * draw rows of many bots.
  *
  * The row is drawn as Code's rows are: the disc carries what the row *is* — a chat's bubble, Main's
- * home glyph — and the bot's face stands on the corner, so a row never loses whose it is. What the row is *doing* takes the disc in the three states Code's rows
+ * home glyph — and, in a list of many bots, the bot's face stands on the corner, so a row never loses
+ * whose it is. A bot's profile draws rows that are all one bot's and leaves that corner bare: the
+ * screen's own face is over them, and a face on every row would say the same thing again.
+ * What the row is *doing* takes the disc in the three states Code's rows
  * use: a run in flight — the host's answer, else a reply this device still watches arrive — is a
  * spinner, so a list of quiet rows shows the one that is working; and a row that waits on the reader
  * takes the alert icon in the warning tone, with the reason in place of the line. Yellow is spent on
@@ -50,6 +53,7 @@ export function BotChatRow({
   live,
   icon,
   badge,
+  face = true,
   link,
 }: {
   row: BotListRow
@@ -67,6 +71,12 @@ export function BotChatRow({
   icon?: ReactNode
   /** A mark beside the title, for what the row is rather than what it's doing (`ItemRow`'s badge). */
   badge?: ReactNode
+  /**
+   * Whether the bot's face stands on the row's corner. A list of many bots' rows wears it, since that
+   * corner is what says whose a row is; a bot's profile, whose rows are all the one bot's and whose
+   * face is over them, passes `false`.
+   */
+  face?: boolean
   /** Where the press goes, made by the list that draws the row. */
   link: ChatRowPress
 }) {
@@ -89,9 +99,10 @@ export function BotChatRow({
           <RoomFaces shown={row.room.shown} more={row.room.more} label={row.room.names} />
         ) : undefined
       }
-      // A room has no one bot to stand on the corner, so its corner stays bare.
-      botId={row.room ? undefined : row.bot.botId}
-      botName={row.room ? undefined : row.botLabel}
+      // A room has no one bot to stand on the corner, so its corner stays bare — and so does every
+      // row of a list that is all one bot's (`face`).
+      botId={row.room || !face ? undefined : row.bot.botId}
+      botName={row.room || !face ? undefined : row.botLabel}
       tone={row.room ? undefined : row.needs ? "warning" : "muted"}
       unread={hasNews(row.newsAt ?? row.at, readPoint)}
       selected={selected}

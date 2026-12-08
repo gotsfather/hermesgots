@@ -1,5 +1,8 @@
 # A bot's profile is its own screen, and its settings are Advanced
 
+**Amended by [ADR 0229](0229-a-bots-threads-tab-lists-its-coding-sessions.md):** the first tab draws
+the bot's coding sessions beside its chats and rooms.
+
 **Amended by [ADR 0221](0221-a-bot-with-no-chat-opens-on-its-chat.md):** the drawer over the chat draws
 the profile's bar alone, and the profile's MCP and Skills pages stand inside that drawer rather than
 leaving for their `Advanced` addresses.
