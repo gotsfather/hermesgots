@@ -112,7 +112,13 @@ function NewChatSurface({
       data-new-chat
       className="relative flex min-h-0 flex-1 flex-col"
     >
-      <ChatHeader title="New chat" leading={leading} />
+      <ChatHeader
+        title="New chat"
+        // The screen is its list's item rather than a page one rung down, so its title stands at the
+        // list's step (ADR 0230).
+        heading
+        leading={leading}
+      />
       <EmptyChatState botId={bot.botId} configured={reachable} />
       <div data-slot="composer-slot" data-toast-above className={COMPOSER_SLOT}>
         <div className={cn(COLUMN, "pb-2")}>

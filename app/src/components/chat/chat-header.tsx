@@ -36,8 +36,10 @@ export function SidebarButton({ className }: { className?: string }) {
  * The picture is one 40px box, and only a screen with no list beside it draws one: a list already
  * draws the bot's face, so `head` is the caller's to pass where the bar stands alone, and a caller
  * with a list beside it passes nothing.
- * `heading` draws the title as the screen's `<h1>` rather than a conversation's span, for a screen
- * whose whole page is one thing — a canvas — while every other caller keeps the span.
+ * `heading` draws the title as the screen's `<h1>` rather than a conversation's span, and stands it at
+ * the list's step, for a screen whose whole page is one thing — a feature's list, or the screen a
+ * reader starts something on beside one (ADR 0187, ADR 0230) — while every other caller keeps the
+ * span at the floating step.
  * `lab` is a lab feature's bar: the Bar itself draws the Labs badge beside the title, so no screen
  * hand-wraps its heading. A screen that is no lab feature passes nothing.
  * `pinned` is the same bar in its other form — see ADR 0140. A screen whose content is a list scrolls
@@ -103,9 +105,12 @@ export function ChatHeader({
     <BellOffIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />
   )
   const titleNode = lab ? <LabLabel>{title}</LabLabel> : title
+  // The step is the Bar's to decide, and `heading` is what asks for the list's (ADR 0230): a screen
+  // drawn as its list's item — a feature's list, and the screen a reader starts something on beside
+  // it — stands its title there, pinned or floating. A conversation keeps the floating step.
   const titleClass = cn(
     "min-w-0",
-    pinned && heading
+    heading
       ? "text-xl font-semibold tracking-tight"
       : pinned
         ? "truncate text-base font-semibold tracking-tight"

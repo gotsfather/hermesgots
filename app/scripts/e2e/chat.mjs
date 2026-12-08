@@ -16,6 +16,8 @@
 // The last leg is the Bar's own claim (ADR 0187): every feature's list — Chat, Projects, Canvas,
 // Research and Meetings — stands its title at one step, and that step is Code's, measured against
 // Code's own bar; the three lab features' bars wear the Labs mark the Bar draws rather than the screen.
+// The screens a reader starts something on — New chat and New session — are measured against it too
+// (ADR 0230).
 import { app, assert, flow, itemTitle, mock, mockJson, pass, rung, writeTranscript } from "./lib.mjs"
 
 const LANE = '[data-slot="list-lane"]'
@@ -577,6 +579,17 @@ await flow("chat", async ({ page, until, shot }) => {
       /Labs/.test(bar.words),
       lab,
       `${path}'s bar ${lab ? "wears" : "wears no"} the Labs mark`,
+    )
+  }
+  // The screens a reader starts something on stand at that step too: New chat and New session are
+  // their list's item rather than a page one rung down, so the bar a reader lands on says what the
+  // list behind it says (ADR 0230).
+  for (const path of ["/new-chat", "/code/new"]) {
+    const bar = await barOf(path)
+    assert.equal(
+      bar.step,
+      code.step,
+      `${path}'s bar stands at Code's step (${bar.step}px against ${code.step}px)`,
     )
   }
 
