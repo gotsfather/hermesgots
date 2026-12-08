@@ -68,7 +68,7 @@ import { useBotRows } from "@/lib/chat-rows"
 import { connectionKey } from "@/lib/connection"
 import { useSessionRows, type SessionRow } from "@/lib/code"
 import { keeps } from "@/lib/code-filter"
-import { chatList, compareChatOrder, type BotListRow } from "@/lib/chat-list"
+import { compareChatOrder, type BotListRow } from "@/lib/chat-list"
 import { lastActivityAt } from "@/lib/session-work"
 import { SessionItem } from "@/components/session-row"
 import {
@@ -754,7 +754,7 @@ function ThreadsTab({ profile }: { profile: Profile }) {
   const now = useNow()
   const labels = useBotLabels()
   if (!answer || !sessions) return null
-  const chats: ThreadRow[] = chatList(answer.rows, "", "latest").map((row) => ({
+  const chats: ThreadRow[] = answer.rows.map((row) => ({
     kind: "chat",
     row,
     id: row.id,
@@ -777,6 +777,9 @@ function ThreadsTab({ profile }: { profile: Profile }) {
         at,
         latest: at,
         pinned: Boolean(row.c.pinned),
+        // A pin's own clock is what the pinned band is ordered by, whichever kind of row it marks;
+        // a pin written before the app kept one reads as the earliest, as every row's does.
+        pinnedAt: row.c.pinnedAt,
         archived: row.c.archived,
       }
     })

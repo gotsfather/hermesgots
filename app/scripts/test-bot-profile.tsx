@@ -275,7 +275,7 @@ async function seedSession(botId: string, patch: Partial<Conversation> = {}) {
   })
 }
 
-/** A host whose projects list is the copy this device kept, so a name stands with the host away. */
+/** A host that refuses its projects, so the copy this device kept is what names them. */
 function serveKeptProjects(bot: Profile) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
@@ -368,6 +368,37 @@ test("the profile's rows wear no bot's face: the screen over them is the one bot
       0,
       "no row wears the bot's face on its corner",
     )
+  })
+})
+
+test("a pinned session holds its pin's place among the tab's pins", async () => {
+  const bot = botProfile("threads-pins", { id: "bot-1", seenAt: Date.now() })
+  const at = Date.now() - 60_000
+  await seedChats(
+    [
+      { id: "chat-earlier", title: "Pinned first", at, messages: ["hello"] },
+      { id: "chat-later", title: "Pinned last", at, messages: ["hello"] },
+    ],
+    { bots: [bot] },
+  )
+  await seedSession(bot.id, {
+    createdAt: at - 1_000,
+    updatedAt: at,
+    pinned: true,
+    pinnedAt: at + 20,
+  })
+  await db.conversations.update("chat-earlier", { pinned: true, pinnedAt: at + 10 })
+  await db.conversations.update("chat-later", { pinned: true, pinnedAt: at + 30 })
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 3,
+      "the two chats and the session",
+    )
+    const titles = findAll("[data-profile-threads] a").map((one) => wordsOf(one))
+    assert.match(titles[0], /Pinned first/, "the earliest pin is on top")
+    assert.match(titles[1], /Fix the login/, "the session keeps the place its pin was made in")
+    assert.match(titles[2], /Pinned last/, "and the last pin is at the bottom")
   })
 })
 

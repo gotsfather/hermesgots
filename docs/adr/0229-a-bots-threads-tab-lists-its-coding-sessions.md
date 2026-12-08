@@ -33,6 +33,6 @@ sessions' alike. A row that opens from here still opens the same screen it opens
 reads — the Chat list, the sidebar's bots and a bot's side chats — and a coding session is no chat of a
 bot's (`listsAsChat`). Teaching it sessions would put them in every list, and each would then have to
 leave them out again. The profile is the only screen that wants both, so the merge is its own, over
-the rules that already exist (`orderChatRows`, `threadGroups`, `lastActivityAt`); the sessions read
+the rules that already exist (`compareChatOrder`, `threadGroups`, `lastActivityAt`); the sessions read
 takes the bot it is for (`useSessionRows(undefined, { bot })`), so opening a profile asks that bot's
 host for its projects and no other's.
