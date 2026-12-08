@@ -33,6 +33,8 @@ from . import (
     approvals,
     attachments,
     builds,
+    browser_gots,
+    browser_routes,
     canvases,
     canvas_checks,
     canvas_transfer,
@@ -690,12 +692,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # A password manager unlocked from the app the way the Desktop's Settings unlock one
         # (vault.py): advertised only where this Hermes has its vault backends.
         vault_features = await asyncio.to_thread(_advertised, vault.FEATURES)
+        # The bot's own browser, drawn on the phone (browser.py, browser_gots.py): advertised only
+        # where this host has a Chromium and the terminal runs on the host the gateway does.
+        browser_features = await asyncio.to_thread(_advertised, browser_gots.FEATURES)
         return web.json_response(
             {
                 "name": "gots",
                 "version": VERSION,
                 "features": [
                     "cron_runs",
+                    *browser_features,
                     # A routine's name, prompt, schedule, delivery and skills written back through
                     # this host's cron store (`routines.py`). Advertised apart from `cron_runs`: an
                     # app on an older plugin hides Edit rather than offering a control that can
@@ -3357,6 +3363,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/profile-files", get_profile_files)
     app.router.add_post(f"{PREFIX}/profile-files", post_profile_file)
     app.router.add_post(f"{PREFIX}/profile-files/remove", delete_profile_file)
+    # The bot's browser, drawn on the phone (browser.py, browser_gots.py, browser_routes.py).
+    browser_routes.register(
+        app,
+        prefix=PREFIX,
+        web=web,
+        unauthorized=unauthorized,
+        home=profile_home,
+        profile=_request_profile,
+        refuse=lambda message, status: _error(web, message, status),
+    )
     app.router.add_get(f"{PREFIX}/info", info)
     app.router.add_get(f"{PREFIX}/chats", list_chats)
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
@@ -5369,6 +5385,11 @@ def register(ctx) -> None:
         # A room member's turn, tool or approval, so a device with the room on screen hears it: the
         # Host runs the rounds with no client attached (rooms.py, ADR 0117).
         register_hook("on_room_member_activity", rooms.on_member_activity)
+    # The bot's browser: Hermes's browser calls drive the one the phone draws, and a human holding
+    # it keeps the bot's browser tools out of the page until they hand it back (browser_gots.py).
+    if browser_gots.register(ctx):
+        browser_gots.ensure_setting()
+    register_hook("pre_tool_call", browser_gots.before_tool)
     register_cli = getattr(ctx, "register_cli_command", None)
     if register_cli is not None:
         register_cli(

@@ -21,4 +21,4 @@
  * It is a file of its own so `app/src/lib/version.ts` can keep `__APP_VERSION__` (a build-time define)
  * to itself, and a plain Node script can import the floor without a bundler: the release gate reads it.
  */
-export const MIN_PLUGIN_VERSION = "0.135.0"
+export const MIN_PLUGIN_VERSION = "0.140.0"
