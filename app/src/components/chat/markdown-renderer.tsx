@@ -24,8 +24,9 @@ function InlineCode({ children, tone }: { children: ReactNode; tone: Tone }) {
 }
 
 /**
- * A link inside the message — a footnote's number or its way back — scrolls to its target, looked
- * for in the message alone: an id is never read from the rest of the app.
+ * Scrolls a link into the message — a footnote's number or its way back — to its target, looked for
+ * in the message alone. Nothing happens, and the browser follows the link, where no such id is
+ * there; a fragment that cannot be decoded (`#100%`) is read as written.
  */
 function jump(event: MouseEvent<HTMLAnchorElement>, href: string) {
   let id = href.slice(1)
@@ -144,7 +145,7 @@ export default function MarkdownRenderer({
   tone: Tone
   /** What this message's footnote ids start with, so two messages never share one. */
   prefix: string
-  /** What reads raw HTML, for a block that holds some: its own chunk, since the parser is large. */
+  /** What reads raw HTML, for a block that names a tag: `markdown-renderer-html.tsx` supplies it. */
   rehype?: ComponentProps<typeof ReactMarkdown>["rehypePlugins"]
 }) {
   return (

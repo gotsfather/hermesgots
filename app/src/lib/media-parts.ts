@@ -70,11 +70,11 @@ function group(parts: MediaPart[]): MediaPart[] {
 }
 
 /**
- * Text either side of a fence is one part again once the tags are out: a part is a markdown
- * document of its own, so a footnote or a link defined after a fence only reaches the line that uses
- * it if the two stand in the same one.
+ * Text either side of a fenced block is one part again once the tags are out, so a footnote or link
+ * defined after a fence reaches the line that uses it. A `MEDIA:` tag still ends one part and starts
+ * another: a definition below a tag does not reach a mark above it.
  */
-function joined(text: string, parts: MediaPart[]): MediaPart[] {
+function mergeTextEitherSideOfFences(text: string, parts: MediaPart[]): MediaPart[] {
   const whole: MediaPart[] = []
   for (const part of parts) {
     const last = whole.at(-1)
@@ -122,5 +122,5 @@ export function mediaImages(text: string): MediaPart[] {
   }
   if (fence) parts.push({ kind: "text", at: fencedFrom, text: text.slice(fencedFrom) })
   else scan(text.slice(plainFrom), plainFrom, parts)
-  return joined(text, group(parts))
+  return mergeTextEitherSideOfFences(text, group(parts))
 }

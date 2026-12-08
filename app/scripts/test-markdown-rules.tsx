@@ -126,3 +126,27 @@ test("a link into the message that cannot be decoded does not throw", async () =
     link.click()
   })
 })
+
+test("a details fold keeps its paragraphs inside", async () => {
+  await mountMarkdown(
+    <Markdown>
+      {"<details>\n<summary>More</summary>\n\nInside one.\n\nInside two.\n\n</details>"}
+    </Markdown>,
+    () => {
+      const root = find("[data-slot=markdown]")
+      assert.equal(root?.querySelectorAll("details p").length, 2, "both paragraphs are in the fold")
+    },
+  )
+})
+
+test("an autolink is not routed through the HTML parser", async () => {
+  const { holdsHtml } = await import("../src/lib/markdown-html")
+  assert.equal(holdsHtml("See <https://example.com> now"), false)
+  assert.equal(holdsHtml("a <kbd>K</kbd> key"), true)
+})
+
+test("the splitter keeps a details fold whole", async () => {
+  const { markdownBlocks } = await import("../src/lib/markdown-blocks")
+  const text = "<details>\n<summary>More</summary>\n\nOne.\n\nTwo.\n\n</details>"
+  assert.deepEqual(markdownBlocks(text), [text])
+})

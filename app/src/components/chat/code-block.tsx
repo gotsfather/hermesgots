@@ -111,9 +111,10 @@ function enqueue(job: () => void) {
   }
 }
 
-/** The fence's source as highlighted HTML once its words have stopped changing, else nothing yet. */
-function useHighlighted(code: string, language: string | undefined, on: boolean) {
-  const wanted = on && language && code.length <= HIGHLIGHT_MAX ? keyOf(language, code) : undefined
+/** The source as highlighted HTML once its words stop changing; nothing until then. */
+function useHighlighted(code: string, language: string | undefined, colour: boolean) {
+  const wanted =
+    colour && language && code.length <= HIGHLIGHT_MAX ? keyOf(language, code) : undefined
   const [done, setDone] = useState<{ key: string; html: string }>()
   useEffect(() => {
     if (!wanted || !language || coloured.get(wanted)) return

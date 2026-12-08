@@ -218,7 +218,7 @@ function Picture({
         />
       )}
       {face === "failed" && (
-        <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-xs text-current/70">
+        <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-xs text-muted-foreground">
           <RotateCwIcon className="size-5" />
           <span>Couldn't load</span>
         </span>

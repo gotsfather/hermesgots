@@ -6,12 +6,11 @@ import MarkdownRenderer from "@/components/chat/markdown-renderer"
 import { KEPT_TAGS } from "@/lib/markdown-html"
 
 /**
- * What raw HTML in a message may draw: GitHub's sanitize schema over the tags in `KEPT_TAGS`, and
- * a `data:` source for an image so an agent's inline one survives. Scripts, styles, frames and
- * event handlers never reach the page. Ids are the one attribute made per message: the footnotes'
- * carry the message's prefix (`remark-rehype` writes it), so an id is kept only where it starts
- * with that prefix, and an `id` or `name` a message wrote itself is dropped — it could collide with
- * another message's, or with the app's own.
+ * GitHub's sanitize schema, with two deltas: the tags are `KEPT_TAGS`, and ids are kept only where
+ * they start with the message's prefix. `clobberPrefix` is off because `remark-rehype` already
+ * prefixes the ids *it generates* (a footnote's); an `id` a message writes itself starts with
+ * nothing, so it is dropped, with `name`, rather than collide with another message's or the app's.
+ * An image's `data:` source is also allowed, for an agent's inline one.
  */
 function schemaFor(prefix: string) {
   const everywhere = (defaultSchema.attributes?.["*"] ?? []).filter(
@@ -32,10 +31,7 @@ function schemaFor(prefix: string) {
   } as typeof defaultSchema
 }
 
-/**
- * The renderer for a block that holds raw HTML, in a chunk of its own: the HTML parser is more than
- * the rest of the renderer together, and most replies never carry a tag.
- */
+/** The renderer for a block `holdsHtml` routes here: `markdown.tsx` says why it is a chunk of its own. */
 export default function MarkdownRendererHtml(
   props: Omit<ComponentProps<typeof MarkdownRenderer>, "rehype">,
 ) {
