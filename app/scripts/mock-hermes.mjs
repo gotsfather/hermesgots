@@ -608,6 +608,10 @@ function jobRecord(job) {
 }
 
 const PLUGIN = process.env.MOCK_NO_PLUGIN !== "1"
+// The bot's browser (browser_gots.py): MOCK_BROWSER=off is a host that can't offer it — no Chromium,
+// or a terminal in a sandbox the browser's port is not reachable from — so `browser` is missing from
+// the features and the screen draws the pane naming the host it asked.
+const BROWSER = process.env.MOCK_BROWSER !== "off"
 // Research missions (mock-research.mjs); MOCK_RESEARCH=0 serves a plugin without them, and
 // MOCK_RESEARCH_WRITERS=off a host that doesn't let a mission be rewritten with another model.
 const RESEARCH = process.env.MOCK_RESEARCH !== "0"
@@ -4560,7 +4564,7 @@ http
         version: PLUGIN_VERSION,
         features: [
           "cron_runs",
-          "browser",
+          ...(BROWSER ? ["browser"] : []),
           "routine_edit",
           // The bot's own files, read and written from its profile (`profile-files`).
           "profile_files",
