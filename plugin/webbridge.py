@@ -240,3 +240,76 @@ def _refresh(url: str) -> None:
 def record(held: Dict[str, Any], answer: Dict[str, Any]) -> Dict[str, Any]:
     """The route pair's answer: the setting, the default address, and how the daemon is."""
     return {"object": OBJECT, **held, "default_url": DEFAULT_URL, "status": answer}
+
+
+COMMAND_TIMEOUT_S = 120.0
+# A reply is cut here: a page's text or a tree is read by a model, and a reply the size of a whole
+# page's markup would crowd out the turn it was asked for.
+REPLY_MAX = 4 * 1024 * 1024
+
+
+class CommandFailed(RuntimeError):
+    """A command that didn't do what was asked, with the code the caller acts on.
+
+    The daemon's own codes (``extension_not_connected`` and the rest) come through as it sent them;
+    the ones a caller can only tell from here are ``unreachable``, ``daemon_down`` and
+    ``not_webbridge``, the same words ``probe`` answers.
+    """
+
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def command(
+    url: str,
+    action: str,
+    args: Optional[Dict[str, Any]] = None,
+    session: str = "",
+    timeout: float = COMMAND_TIMEOUT_S,
+) -> Any:
+    """Sends one action to the daemon at ``url`` in the tab group ``session``, and answers its data.
+
+    Raises ``CommandFailed`` with a code for every way it can fail, so no caller reads a message.
+    """
+    payload = json.dumps({"action": action, "args": args or {}, "session": session}).encode()
+    request = urllib.request.Request(
+        f"{url}/command",
+        data=payload,
+        method="POST",
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 -- checked
+            body = response.read(REPLY_MAX + 1)
+    except urllib.error.HTTPError as error:
+        if error.code in (502, 503, 504):
+            raise CommandFailed(_DOWN, DAEMON_DOWN) from None
+        body = error.read(REPLY_MAX + 1)
+    except TimeoutError:
+        raise CommandFailed(
+            f"WebBridge didn't answer {action} in {int(timeout)} seconds.", "timeout"
+        ) from None
+    except (urllib.error.URLError, OSError, ValueError):
+        raise CommandFailed(_UNREACHABLE, UNREACHABLE) from None
+    if not body.strip():
+        raise CommandFailed(_DOWN, DAEMON_DOWN)
+    if len(body) > REPLY_MAX:
+        raise CommandFailed("WebBridge's reply was too large to read.", "too_large")
+    try:
+        said = json.loads(body)
+    except ValueError:
+        raise CommandFailed(_NOT_WEBBRIDGE, NOT_WEBBRIDGE) from None
+    if not isinstance(said, dict) or "ok" not in said:
+        raise CommandFailed(_NOT_WEBBRIDGE, NOT_WEBBRIDGE)
+    if said.get("ok") is not True:
+        error = said.get("error") if isinstance(said.get("error"), dict) else {}
+        code = error.get("code") if isinstance(error.get("code"), str) else "unknown"
+        message = error.get("message") if isinstance(error.get("message"), str) else ""
+        raise CommandFailed(message or f"WebBridge refused {action}.", code)
+    return said.get("data")
+
+
+_DOWN = "WebBridge's daemon isn't answering on the user's computer. Ask them to start it."
+_UNREACHABLE = "WebBridge can't be reached: the user's computer, or the way to it, is down."
+_NOT_WEBBRIDGE = "Something other than WebBridge answered at this bot's WebBridge address."

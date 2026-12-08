@@ -101,6 +101,7 @@ from . import (
     usage,
     vault,
     webbridge,
+    webbridge_tools,
 )
 from .store import current_path, db_path, home_of
 
@@ -517,6 +518,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     ship.wire(adapter)
     # The agent files its generated files in the project's library; see library.py.
     library.wire(adapter)
+    # The user's own Chrome through Kimi WebBridge, as the bot's mode allows; see webbridge_tools.py.
+    webbridge_tools.wire(adapter)
     # Research missions' researchers record their claims; see research.py.
     research.wire(adapter)
     # A canvas's session writes and reads its own page, and no other session does; see canvases.py.
@@ -5432,6 +5435,8 @@ def register(ctx) -> None:
     if browser_gots.register(ctx):
         browser_gots.ensure_setting()
     register_hook("pre_tool_call", browser_gots.before_tool)
+    # A browser tool the bot's WebBridge mode switched off is refused on every surface.
+    register_hook("pre_tool_call", webbridge_tools.before_tool)
     register_cli = getattr(ctx, "register_cli_command", None)
     if register_cli is not None:
         register_cli(
@@ -5442,6 +5447,7 @@ def register(ctx) -> None:
         )
     ship.register(ctx)
     library.register(ctx)
+    webbridge_tools.register(ctx)
     research.register(ctx)
     canvases.register(ctx)
     meetings.register(ctx)

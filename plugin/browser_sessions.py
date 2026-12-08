@@ -35,7 +35,7 @@ def path(home: Path) -> Path:
 
 
 def recent(home: Path, limit: int = 20) -> List[Dict[str, Any]]:
-    """The sessions this bot opened, newest first: ``{id, at, url, title}`` a row."""
+    """The sessions this bot opened, newest first: ``{id, at, url, title, browser?}`` a row."""
     try:
         rows = json.loads(path(home).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -46,15 +46,26 @@ def recent(home: Path, limit: int = 20) -> List[Dict[str, Any]]:
 
 
 def record(
-    home: Path, session: str, url: str = "", title: str = "", at: Optional[float] = None
+    home: Path,
+    session: str,
+    url: str = "",
+    title: str = "",
+    at: Optional[float] = None,
+    browser: str = "",
 ) -> bool:
-    """Name the session Hermes just opened, with the page the browser is on. Never raises."""
+    """Name the session Hermes just opened, with the page the browser is on. Never raises.
+
+    ``browser`` names a browser other than the bot's own (``webbridge``), so the tab can tell a row
+    whose page is in the user's Chrome from one it can open on the phone; the bot's own leaves it out.
+    """
     row = {
         "id": str(session),
         "at": iso(at if at is not None else time.time()),
         "url": str(url or ""),
         "title": str(title or ""),
     }
+    if browser:
+        row["browser"] = str(browser)
     try:
         with _lock:
             # One row a session: a turn that asks again — a retry, a resumed run — moves its row up.
