@@ -5503,7 +5503,8 @@ http
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/webbridge") {
       const key = pluginProfile ?? ""
-      const held = { ...webbridgeOf(key) }
+      const before = webbridgeOf(key)
+      const held = { ...before }
       if (req.method === "POST") {
         const body = await readBody(req)
         const refuse = (message, code) => json(res, 400, { error: { message, code } })
@@ -5536,17 +5537,24 @@ http
         if ("scripts" in body) held.scripts = body.scripts
         webbridges.set(key, held)
       }
+      // As the plugin: the daemon is asked only while WebBridge is in use, and after a write only
+      // where the address or the mode moved (`webbridge.asks`).
+      const asks =
+        held.mode !== "builtin" &&
+        (req.method !== "POST" || before.url !== held.url || before.mode !== held.mode)
       const state = process.env.MOCK_WEBBRIDGE_STATE || "ready"
       return json(res, 200, {
         object: "gots.webbridge",
         ...held,
         default_url: WEBBRIDGE_DEFAULT,
-        status: {
-          state,
-          version: state === "ready" || state === "no_extension" ? "v2.0.21" : null,
-          update: false,
-          checked_at: Math.floor(Date.now() / 1000),
-        },
+        status: asks
+          ? {
+              state,
+              version: state === "ready" || state === "no_extension" ? "v2.0.21" : null,
+              update: false,
+              checked_at: Math.floor(Date.now() / 1000),
+            }
+          : null,
       })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/model-timeout") {

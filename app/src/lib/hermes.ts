@@ -1675,8 +1675,12 @@ const WEBBRIDGE_STATES: readonly WebBridgeState[] = [
  * browser alone, which is what the plugin itself falls back on: a bot is never shown as holding the
  * user's browser on an answer nobody can read.
  */
-export function webBridgeRecord(body: unknown): WebBridgeRecord {
+export function webBridgeRecord(body: unknown, last?: WebBridgeRecord["status"]): WebBridgeRecord {
   const held = (body ?? {}) as Record<string, unknown>
+  // The host asks its daemon only when the answer is about it; a `null` status means "nothing was
+  // asked", so the last answer stands rather than reading as unchecked.
+  if (held.status == null && last)
+    return { ...webBridgeRecord({ ...held, status: {} }), status: last }
   const status = (held.status ?? {}) as Record<string, unknown>
   const defaultUrl = typeof held.default_url === "string" ? held.default_url : WEBBRIDGE_DEFAULT_URL
   return {
@@ -1692,7 +1696,7 @@ export function webBridgeRecord(body: unknown): WebBridgeRecord {
   }
 }
 
-/** Reads the bot's WebBridge setting; the host asks its daemon as it answers. */
+/** Reads the bot's WebBridge setting; the host asks its daemon as it answers while it is in use. */
 export async function getWebBridge(config: HermesConfig, signal?: AbortSignal) {
   const response = await request(`${pluginRoot(config.baseUrl)}/webbridge`, {
     headers: headers(config),
@@ -1709,6 +1713,7 @@ export async function setWebBridge(
   config: HermesConfig,
   change: Partial<Pick<WebBridgeRecord, "mode" | "url" | "scripts">>,
   signal?: AbortSignal,
+  last?: WebBridgeRecord["status"],
 ) {
   const response = await request(`${pluginRoot(config.baseUrl)}/webbridge`, {
     method: "POST",
@@ -1716,7 +1721,7 @@ export async function setWebBridge(
     body: JSON.stringify(change),
     signal,
   })
-  return webBridgeRecord(await response.json())
+  return webBridgeRecord(await response.json(), last)
 }
 
 /** The bot's password managers, as the Desktop's Settings list them (`plugin/vault.py`). */

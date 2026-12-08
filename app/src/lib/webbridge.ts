@@ -21,7 +21,12 @@ export const WEBBRIDGE: HostRoute<WebBridgeRecord> = {
   label: "the bot's browser",
   read: (server, signal) => getWebBridge(server, signal),
   write: (server, record, signal) =>
-    setWebBridge(server, { mode: record.mode, url: record.url, scripts: record.scripts }, signal),
+    setWebBridge(
+      server,
+      { mode: record.mode, url: record.url, scripts: record.scripts },
+      signal,
+      record.status,
+    ),
 }
 
 export const WEBBRIDGE_INITIAL: WebBridgeRecord = {

@@ -37,3 +37,11 @@ test("an empty address is the default, and an unknown state is unknown", () => {
   assert.equal(record.status.state, "unknown")
   assert.equal(record.scripts, false, "page scripts are off unless the host says on")
 })
+
+test("a status the host didn't ask for keeps the last one, and with none it is unknown", () => {
+  const last = { state: "ready", version: "v2.0.21", update: false }
+  const kept = webBridgeRecord({ mode: "webbridge", scripts: true, status: null }, last)
+  assert.deepEqual(kept.status, last)
+  assert.equal(kept.scripts, true, "and the rest reads as sent")
+  assert.equal(webBridgeRecord({ mode: "builtin", status: null }).status.state, "unknown")
+})
