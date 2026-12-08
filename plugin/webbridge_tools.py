@@ -1,6 +1,7 @@
 """The ``webbridge_*`` tools: the user's own signed-in Chrome, driven through Kimi WebBridge.
 
-Each tool is one daemon action (``webbridge.command``), so the model works the way WebBridge's own
+Each tool is one daemon action (``webbridge.command``) — a screenshot of one element is two, its box
+then the capture — so the model works the way WebBridge's own
 skill teaches: open a page, read it or take its snapshot, act on an ``@e`` ref, read again. Which of
 a bot's browsers the model may use is its WebBridge mode (``webbridge.MODES``), and the mode is
 enforced twice: an agent the API server builds is given only the tools the mode allows
@@ -15,10 +16,13 @@ What the tools leave out, and why:
   tools take the bytes through ``cdp`` instead and write them under the bot's own plugin data.
 - **Page scripts unless the owner allows them.** ``webbridge_eval``, ``webbridge_cdp`` and
   ``webbridge_network`` run code in, or read the traffic of, pages the user is signed in to; they
-  answer ``scripts_off`` until the bot's setting turns them on.
+  answer ``scripts_off`` until the bot's setting turns them on. So does a screenshot of one element,
+  whose box is read by a script of the plugin's own: off means no script runs in the page at all.
 
 The tab group is the task: every call of one Hermes task carries the same ``session``, so the user
-sees one group per task, which closes only when they ask (``webbridge_session_close``).
+sees one group per task, which closes only when they ask (``webbridge_session_close``). A task's
+captures are kept in a folder of the same name, deleted when the group closes, and any folder left
+for ``CAPTURE_KEEP_S`` is swept when the next capture is written.
 """
 
 from __future__ import annotations
@@ -27,21 +31,25 @@ import base64
 import json
 import logging
 import re
+import shutil
 import time
+import uuid
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, NamedTuple, Optional
 
 from . import webbridge
+from .browser_gots import BROWSER_TOOLS as BUILTIN_TOOLS
 
 logger = logging.getLogger(__name__)
 
 PREFIX = "webbridge_"
-# The built-in browser's own tools, switched off by the WebBridge-only mode.
-BUILTIN_TOOLS = frozenset({"browser_exec", "browser_cdp", "browser_dialog", "browser_vault"})
 SCRIPT_TOOLS = frozenset({"webbridge_eval", "webbridge_cdp", "webbridge_network"})
 # Captures this large are refused rather than kept: a page that renders a 40 MB PNG is not one a
-# model needs whole.
+# model needs whole. A capture's reply is read up to its base64 size (``webbridge.command``'s limit).
 CAPTURE_MAX = 25 * 1024 * 1024
+_CAPTURE_REPLY = CAPTURE_MAX * 4 // 3 + 64 * 1024
+# A task whose group was never closed leaves its folder; it is swept this long after its last capture.
+CAPTURE_KEEP_S = 7 * 24 * 3600
 
 _REAL = (
     "This is the user's own Chrome, signed in as them: act only on what the task asks, and never "
@@ -165,13 +173,18 @@ SCHEMAS: Dict[str, Dict[str, Any]] = {
 TOOLS = frozenset(SCHEMAS)
 
 
-def allowed(mode: str) -> Tuple[frozenset, frozenset]:
+class SwitchedOff(NamedTuple):
+    builtin: frozenset
+    webbridge: frozenset
+
+
+def switched_off(mode: str) -> SwitchedOff:
     """The tools a mode switches off: the built-in browser's, and WebBridge's."""
     if mode == webbridge.ONLY:
-        return BUILTIN_TOOLS, frozenset()
+        return SwitchedOff(BUILTIN_TOOLS, frozenset())
     if mode == webbridge.ALONGSIDE:
-        return frozenset(), frozenset()
-    return frozenset(), TOOLS
+        return SwitchedOff(frozenset(), frozenset())
+    return SwitchedOff(frozenset(), TOOLS)
 
 
 def _setting() -> Dict[str, Any]:
@@ -196,13 +209,38 @@ def _refused(message: str, code: str) -> str:
     return json.dumps({"error": message, "code": code})
 
 
-def _capture_path(kind: str, ext: str) -> Path:
-    folder = _home() / "plugin-data" / "gots" / "webbridge"
+def _captures() -> Path:
+    return _home() / "plugin-data" / "gots" / "webbridge"
+
+
+def _capture_path(group: str, kind: str, ext: str) -> Path:
+    root = _captures()
+    _sweep(root, keep=group)
+    folder = root / group
     folder.mkdir(parents=True, exist_ok=True)
-    return folder / f"{kind}-{int(time.time() * 1000)}.{ext}"
+    return folder / f"{kind}-{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}.{ext}"
 
 
-def _write_capture(data: Any, kind: str, ext: str, magic: bytes) -> str:
+def _sweep(root: Path, keep: str) -> None:
+    """Deletes the folders of tasks whose last capture is older than ``CAPTURE_KEEP_S``."""
+    cutoff = time.time() - CAPTURE_KEEP_S
+    try:
+        folders = [one for one in root.iterdir() if one.is_dir() and one.name != keep]
+    except OSError:
+        return
+    for folder in folders:
+        try:
+            if folder.stat().st_mtime < cutoff:
+                shutil.rmtree(folder, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def _forget_captures(group: str) -> None:
+    shutil.rmtree(_captures() / group, ignore_errors=True)
+
+
+def _write_capture(data: Any, group: str, kind: str, ext: str, magic: bytes) -> str:
     raw = data.get("data") if isinstance(data, dict) else None
     if not isinstance(raw, str) or len(raw) > CAPTURE_MAX * 4 // 3 + 4:
         raise webbridge.CommandFailed("WebBridge sent no capture this host could keep.", "bad_capture")
@@ -212,7 +250,7 @@ def _write_capture(data: Any, kind: str, ext: str, magic: bytes) -> str:
         raise webbridge.CommandFailed("WebBridge sent no capture this host could keep.", "bad_capture") from None
     if not blob.startswith(magic):
         raise webbridge.CommandFailed("WebBridge sent no capture this host could keep.", "bad_capture")
-    where = _capture_path(kind, ext)
+    where = _capture_path(group, kind, ext)
     where.write_bytes(blob)
     return str(where)
 
@@ -235,8 +273,9 @@ def _clip(url: str, group: str, selector: str) -> Dict[str, Any]:
     return {**{k: float(box[k]) for k in ("x", "y", "width", "height")}, "scale": 1}
 
 
-def _act(name: str, url: str, group: str, args: Dict[str, Any]) -> Any:
+def _act(name: str, held: Dict[str, Any], group: str, args: Dict[str, Any]) -> Any:
     """One tool's work against the daemon."""
+    url = held["url"]
     text = lambda key: args.get(key) if isinstance(args.get(key), str) else None  # noqa: E731
     if name == "webbridge_navigate":
         sent = {"url": text("url"), "newTab": args.get("new_tab") is True}
@@ -250,7 +289,9 @@ def _act(name: str, url: str, group: str, args: Dict[str, Any]) -> Any:
     if name == "webbridge_tab_close":
         return webbridge.command(url, "close_tab", {}, group)
     if name == "webbridge_session_close":
-        return webbridge.command(url, "close_session", {}, group)
+        answer = webbridge.command(url, "close_session", {}, group)
+        _forget_captures(group)
+        return answer
     if name == "webbridge_page_read":
         return webbridge.command(url, "read_page", {"frame": text("frame")} if text("frame") else {}, group)
     if name == "webbridge_snapshot":
@@ -267,14 +308,20 @@ def _act(name: str, url: str, group: str, args: Dict[str, Any]) -> Any:
     if name == "webbridge_screenshot":
         params: Dict[str, Any] = {"format": "jpeg", "quality": 80}
         if text("selector"):
+            if not held["scripts"]:
+                raise webbridge.CommandFailed(SCRIPTS_OFF_CLIP, "scripts_off")
             params["clip"] = _clip(url, group, text("selector") or "")
-        shot = webbridge.command(url, "cdp", {"method": "Page.captureScreenshot", "params": params}, group)
-        return {"path": _write_capture(shot, "screenshot", "jpg", b"\xff\xd8")}
+        shot = webbridge.command(
+            url, "cdp", {"method": "Page.captureScreenshot", "params": params}, group,
+            limit=_CAPTURE_REPLY,
+        )
+        return {"path": _write_capture(shot, group, "screenshot", "jpg", b"\xff\xd8")}
     if name == "webbridge_pdf_save":
         pdf = webbridge.command(
-            url, "cdp", {"method": "Page.printToPDF", "params": {"printBackground": True}}, group
+            url, "cdp", {"method": "Page.printToPDF", "params": {"printBackground": True}}, group,
+            limit=_CAPTURE_REPLY,
         )
-        return {"path": _write_capture(pdf, "page", "pdf", b"%PDF-")}
+        return {"path": _write_capture(pdf, group, "page", "pdf", b"%PDF-")}
     if name == "webbridge_eval":
         return webbridge.command(url, "evaluate", {"code": text("code") or ""}, group)
     if name == "webbridge_cdp":
@@ -292,13 +339,15 @@ def _act(name: str, url: str, group: str, args: Dict[str, Any]) -> Any:
 
 def _note(name: str, task_id: Optional[str], answer: Any) -> None:
     """The Browser tab's row for a task that opened a page in the user's Chrome. Never raises."""
-    if name != "webbridge_navigate" or not isinstance(answer, dict):
+    if name != "webbridge_navigate" or not isinstance(answer, dict) or not task_id:
         return
     try:
         from . import browser_sessions
 
+        # Its own key, so a task that used both browsers keeps a row for each, and the built-in
+        # browser's pump never settles this one. Each navigate in the task settles it again.
         browser_sessions.record(
-            _home(), str(task_id or ""), str(answer.get("url") or ""), "", browser="webbridge"
+            _home(), f"webbridge:{task_id}", str(answer.get("url") or ""), "", browser="webbridge"
         )
     except Exception:
         logger.debug("gots: couldn't record a WebBridge session", exc_info=True)
@@ -310,12 +359,12 @@ def handler(name: str) -> Callable[..., str]:
     def handle(args: Any, task_id: Optional[str] = None, session_id: Optional[str] = None, **_: Any) -> str:
         args = args if isinstance(args, dict) else {}
         held = _setting()
-        if name in allowed(held["mode"])[1]:
+        if name in switched_off(held["mode"]).webbridge:
             return _refused(OFF, "webbridge_off")
         if name in SCRIPT_TOOLS and not held["scripts"]:
             return _refused(SCRIPTS_OFF, "scripts_off")
         try:
-            answer = _act(name, held["url"], _group(task_id, session_id), args)
+            answer = _act(name, held, _group(task_id, session_id), args)
         except webbridge.CommandFailed as failed:
             return _refused(str(failed), failed.code)
         except OSError:
@@ -333,6 +382,10 @@ SCRIPTS_OFF = (
     "webbridge_click and webbridge_fill, or ask the user to turn page scripts on in the bot's "
     "browser setting."
 )
+SCRIPTS_OFF_CLIP = (
+    "Capturing one element runs a script in the page, and page scripts are switched off for this "
+    "bot's WebBridge. Take the whole page with webbridge_screenshot and no selector."
+)
 BUILTIN_OFF = (
     "This bot browses only in the user's Chrome through WebBridge: the built-in browser tools are "
     "switched off. Use the webbridge_* tools instead."
@@ -344,14 +397,14 @@ def before_tool(tool_name: str, **_kwargs: Any) -> Optional[Dict[str, Any]]:
     if tool_name not in TOOLS and tool_name not in BUILTIN_TOOLS:
         return None
     try:
-        builtin_off, webbridge_off = allowed(_setting()["mode"])
+        off = switched_off(_setting()["mode"])
     except Exception:
         logger.debug("gots: couldn't read the WebBridge mode", exc_info=True)
-        builtin_off, webbridge_off = frozenset(), TOOLS
-    if tool_name in builtin_off:
-        return {"action": "block", "message": BUILTIN_OFF}
-    if tool_name in webbridge_off:
-        return {"action": "block", "message": OFF}
+        off = SwitchedOff(frozenset(), TOOLS)
+    if tool_name in off.builtin:
+        return {"action": "block", "message": BUILTIN_OFF, "code": "browser_off"}
+    if tool_name in off.webbridge:
+        return {"action": "block", "message": OFF, "code": "webbridge_off"}
     return None
 
 
@@ -361,8 +414,8 @@ def trim_agent(agent: Any) -> None:
     names = getattr(agent, "valid_tool_names", None)
     if not isinstance(tools, list) or not isinstance(names, set):
         return
-    builtin_off, webbridge_off = allowed(_setting()["mode"])
-    off = builtin_off | webbridge_off
+    switched = switched_off(_setting()["mode"])
+    off = switched.builtin | switched.webbridge
     if not off:
         return
 
@@ -391,16 +444,15 @@ def register(ctx: Any) -> bool:
 
 
 def wire(adapter: Any) -> bool:
-    """Gives every agent the API server builds the WebBridge tools its bot's mode allows, and takes
-    away the built-in browser's where the mode is WebBridge alone."""
+    """Gives every agent the API server builds the WebBridge tools, then takes away what its bot's
+    mode switched off, reading the mode once per build (``trim_agent``)."""
     from . import tools_common
 
     original = getattr(adapter, "_create_agent", None)
     if not callable(original):
         return False
     wired = all(
-        tools_common.wire_tool(adapter, name, schema, name, when=lambda _session: _allows_webbridge())
-        for name, schema in SCHEMAS.items()
+        tools_common.wire_tool(adapter, name, schema, name) for name, schema in SCHEMAS.items()
     )
     inner = adapter._create_agent
 
@@ -415,9 +467,3 @@ def wire(adapter: Any) -> bool:
     adapter._create_agent = create_agent
     return wired
 
-
-def _allows_webbridge() -> bool:
-    try:
-        return not allowed(_setting()["mode"])[1]
-    except Exception:
-        return False
