@@ -121,7 +121,10 @@ export function ChatHeader({
               popup ? "bg-popover/80" : "bg-background/80",
             )
           : cn(
-              "pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-75% to-transparent px-4 pt-[var(--list-header-pt)] pb-6",
+              // The bar keeps a little of its own background under its row: 8px more than the row's
+              // own bottom padding, so the usage ring's lower arc stands on solid fill rather than
+              // on the edge where the gradient starts to fade.
+              "pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-75% to-transparent px-4 pt-[var(--list-header-pt)] pb-8",
               popup ? "from-popover" : "from-background",
             ),
         className,
