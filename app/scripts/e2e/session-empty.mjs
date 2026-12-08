@@ -74,15 +74,12 @@ await flow(
       0,
       "no title before it starts",
     )
-    // The picture is drawn exactly where nothing stands beside the bar (G2): whether a list is on
-    // screen is read off the shell's own lane rather than guessed from a width.
-    const beside = (await page.locator('[data-slot="list-lane"]').count()) > 0
+    // The bar draws the bot's face at every width, and its picture is the door onto the bot's
+    // profile (ADR 0228) — here at a phone's, where nothing stands beside the bar at all.
     assert.equal(
       await page.locator('[data-slot="chat-pane"] header [role="img"]').count(),
-      beside ? 0 : 1,
-      beside
-        ? "no bot in the session's own header while a list stands beside it"
-        : "the session's own header draws its bot where nothing stands beside it",
+      1,
+      "the session's own header draws its bot",
     )
     const repos = page.locator('[aria-label="Repositories"]')
     assert.equal(await repos.count(), 1, "the session names its repositories as one list")
@@ -134,8 +131,8 @@ await flow(
         `${pill.name} stands on the bot picture's centre line (${pill.middle.toFixed(1)} against ${centred.picture.toFixed(1)})`,
       )
     // The header names no chat: no title of its own in it. The bot's picture beside the title is the
-    // bar's own head, drawn wherever no list stands beside it (G2); the usage ring in its corner says
-    // how much of the hour's allowance is left, which is not this chat's name.
+    // bar's own head, drawn at every width (ADR 0228); the usage ring in its corner says how much of
+    // the hour's allowance is left, which is not this chat's name.
     const head = page.locator('[data-slot="chat-pane"] header')
     assert.equal(
       (await head.locator('[data-slot="header-title"]').allInnerTexts()).join("").trim(),
@@ -144,8 +141,8 @@ await flow(
     )
     assert.equal(
       await head.locator("[role=img]").count(),
-      beside ? 0 : 1,
-      beside ? "and no bot stands in it beside a list" : "and the bar's own head is its only picture",
+      1,
+      "and the bar's own head is its only picture",
     )
     await shot("session")
     pass("a session not started shows the bot, a greeting and its first line")
@@ -174,6 +171,61 @@ await flow(
       assert.deepEqual(await newChat(), [bot.lines[index]], `line ${index + 1}`)
     }
     pass("the five lines rotate")
+
+    // From the laptop width the session leans on no list, and its bar — the code header — stands the
+    // same bot's face as the chat's, a door onto its profile, with its words exactly the row's gap
+    // from that picture and 8px inside the block whose hover background they sit in (ADR 0228). A
+    // session that has moved carries the title and its repositories, so both lines are measured.
+    await seed([
+      {
+        id: "e2e-empty-laptop",
+        title: "Add a shared header",
+        projectId: "p_1a2b3c4d",
+        createdAt: 1,
+        updatedAt: 2,
+        worktree: {
+          branch: "main",
+          instructions: "",
+          repos: [{ name: "mock-user/gots", branch: "main", base: true }],
+        },
+      },
+    ])
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${app}/c/e2e-empty-laptop`)
+    await page
+      .locator('[data-slot="chat-pane"] [data-slot="header-title"]')
+      .waitFor({ timeout: 15_000 })
+    const codeBar = await page.evaluate(() => {
+      const bar = document.querySelector('[data-slot="chat-pane"] header')
+      const face = bar?.querySelector('[data-slot="header-head"]')
+      const block = bar?.querySelector('[data-slot="header-middle"] > div')
+      const title = bar?.querySelector('[data-slot="header-title"]')
+      if (!bar || !face || !block || !title) return null
+      const rect = (one) => one.getBoundingClientRect()
+      return {
+        control: face.tagName,
+        width: rect(face).width,
+        height: rect(face).height,
+        faceRight: rect(face).right,
+        blockLeft: rect(block).left,
+        titleLeft: rect(title).left,
+      }
+    })
+    assert.ok(codeBar, "the code header's bar is measured")
+    assert.equal(codeBar.control, "BUTTON", "the session's face is a door from the laptop width")
+    assert.ok(
+      codeBar.width >= 44 && codeBar.height >= 44,
+      `and a target of 44px (${codeBar.width}×${codeBar.height})`,
+    )
+    assert.ok(
+      Math.abs(codeBar.titleLeft - codeBar.faceRight - 12) <= 0.5,
+      `the title keeps the row's gap from the face (${(codeBar.titleLeft - codeBar.faceRight).toFixed(1)}px)`,
+    )
+    assert.ok(
+      Math.abs(codeBar.titleLeft - codeBar.blockLeft - 8) <= 0.5,
+      `with room inside the hover background (${(codeBar.titleLeft - codeBar.blockLeft).toFixed(1)}px)`,
+    )
+    await shot("session-laptop")
   },
   { viewport: { width: 390, height: 844 } },
 )

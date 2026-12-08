@@ -9,6 +9,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
 
 import { Bot } from "@/components/bot"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -235,4 +236,57 @@ test("a bar that is no lab feature draws no badge", async () => {
     assert.ok(title, "the bar draws its title")
     assert.ok(!/Labs/.test(title.textContent ?? ""), "a plain feature's bar carries no Labs mark")
   })
+})
+
+test("a head given a door is the bar's own press: named once, one tab stop", async () => {
+  let pressed = 0
+  await mount(
+    <ChatHeader
+      title="Trip to Lisbon"
+      line={{ words: "Online" }}
+      head={<Bot id="bubble" />}
+      headLabel="Open Nova's profile"
+      onHeadPress={() => {
+        pressed += 1
+      }}
+      actions={options}
+    />,
+    async () => {
+      const door = find('[data-slot="header-head"]')
+      assert.ok(door, "the bar draws its head")
+      assert.equal(door.tagName, "BUTTON", "a head that answers a press is a control")
+      assert.equal(door.getAttribute("type"), "button", "and a button rather than a form's submit")
+      assert.equal(
+        door.getAttribute("aria-label"),
+        "Open Nova's profile",
+        "named for the door it is, in the caller's words",
+      )
+      const picture = door.querySelector('[role="img"]')
+      assert.ok(picture, "the picture still stands inside it")
+      assert.ok(
+        picture?.closest('[aria-hidden="true"]'),
+        "and is not announced a second time, under the character's name",
+      )
+      await act(async () => (door as HTMLElement).click())
+      assert.equal(pressed, 1, "the press answers the door")
+    },
+  )
+})
+
+test("a head with nowhere to go is no control, and announces its picture", async () => {
+  await mount(
+    <ChatHeader title="Trip to Lisbon" head={<Bot id="bubble" />} actions={options} />,
+    async () => {
+      const head = find('[data-slot="header-head"]')
+      assert.ok(head, "the bar still draws its head")
+      assert.notEqual(head?.tagName, "BUTTON", "a head no caller presses is no control")
+      const picture = head?.querySelector('[role="img"]')
+      assert.ok(picture, "its picture is drawn")
+      assert.equal(
+        picture?.closest('[aria-hidden="true"]'),
+        null,
+        "and read out, since no control speaks for it",
+      )
+    },
+  )
 })
