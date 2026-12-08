@@ -11,11 +11,13 @@ import {
 } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
+  CircleAlertIcon,
   CrosshairIcon,
   FrameIcon,
   ImportIcon,
   LayoutGridIcon,
   PencilIcon,
+  PinIcon,
   Trash2Icon,
 } from "lucide-react"
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router"
@@ -29,6 +31,7 @@ import {
   useCanvasConsent,
 } from "@/components/canvas-consent"
 import { CanvasGallery } from "@/components/canvas-gallery"
+import { Bot } from "@/components/bot"
 import { importNote } from "@/lib/canvas-transfer"
 import { CanvasMark } from "@/components/canvas-mark"
 import { EmptyPane } from "@/components/empty-pane"
@@ -95,7 +98,7 @@ import {
   type Canvas,
   type CanvasChanges,
 } from "@/lib/canvases"
-import { db, type Attachment, type Profile } from "@/lib/db"
+import { db, listEnabledProfiles, type Attachment, type Profile } from "@/lib/db"
 import { MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import { serverConfig } from "@/lib/connection"
 import { usePluginFeature, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
@@ -160,15 +163,28 @@ const openedBy = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
  */
 function CanvasTile({
   canvas,
+  bot,
   now,
   unread = false,
 }: {
   canvas: Canvas
+  /** The bot whose plugin holds it, which the corner of its picture wears. */
+  bot?: Profile
   now: number
   /** Newer than the point this device has read it to: the tile wears the app's dot. */
   unread?: boolean
 }) {
-  const line = canvas.version > 0 ? `Version ${canvas.version}` : BUILDING_ACTIVITY
+  // A build the host is running is what the tile says, whatever version sits under it: the page a
+  // reader would open is the one being written. A build whose plan waits for an approval is the one
+  // state a reader has to answer, so it is the tile's warning.
+  const building = Boolean(canvas.build)
+  const waiting = Boolean(canvas.build?.wait)
+  const age = canvas.at ? formatRelative(canvas.at, now) : ""
+  const line = building
+    ? "Building…"
+    : canvas.version > 0
+      ? [bot?.name, `v${canvas.version}`, age].filter(Boolean).join(" · ")
+      : BUILDING_ACTIVITY
   return (
     <Link
       to={`/canvas/${canvas.id}`}
@@ -190,15 +206,30 @@ function CanvasTile({
             <CanvasMark mark={canvas.mark} large />
           </span>
         )}
+        {/* Whose canvas this is, on the picture's corner as a list row wears it on its disc's. */}
+        {bot && (
+          <span
+            data-canvas-tile-bot
+            className="absolute bottom-1.5 left-1.5 flex size-6 items-center justify-center overflow-hidden rounded-full bg-background ring-2 ring-background"
+          >
+            <Bot id={bot.botId} label={bot.name} className="size-[85%]" />
+          </span>
+        )}
         {/* The same dot every list row wears, on the corner a reader glances at: this canvas moved
             since this device last had it on screen. */}
         {unread && <UnreadDot className="absolute top-2 right-2 ring-2 ring-background" />}
       </div>
       <div className="min-w-0 px-0.5">
-        <p className="truncate text-sm font-medium">{canvas.title}</p>
-        <p className="truncate text-xs text-muted-foreground">
-          {line}
-          {canvas.at ? ` · ${formatRelative(canvas.at, now)}` : ""}
+        <p className="line-clamp-2 text-sm font-medium">{canvas.title}</p>
+        <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          <span className="truncate">{line}</span>
+          {building && <Spinner className="size-3 shrink-0" />}
+          {canvas.pinned && (
+            <PinIcon className="size-3.5 shrink-0" aria-label="Pinned" role="img" />
+          )}
+          {waiting && (
+            <CircleAlertIcon className="size-3.5 shrink-0 text-warning" aria-label="Waiting for you" role="img" />
+          )}
         </p>
       </div>
     </Link>
@@ -221,6 +252,12 @@ export function CanvasPage() {
   const filesFeature = usePluginFeature(profile, "attachments")
   const now = useNow()
   const readPoint = useReadPoint()
+  // Every bot's canvases are one list, so each tile names its own bot: the corner's face and the
+  // name on its line are the record's, never the section picker's.
+  const profiles = useLiveQuery(
+    async () => new Map((await listEnabledProfiles()).map((bot) => [bot.id, bot])),
+    [],
+  )
   const [starting, setStarting] = useState(false)
   const importable = usePluginFeatureOn(profile, "canvas_transfer")
   const browsable = usePluginFeatureOn(profile, "canvas_gallery")
@@ -405,6 +442,7 @@ export function CanvasPage() {
                 <li key={canvas.id} className="min-w-0">
                   <CanvasTile
                     canvas={canvas}
+                    bot={profiles?.get(canvas.profileId)}
                     now={now}
                     unread={hasNews(canvas.at, readPoint(canvas.id))}
                   />
@@ -421,6 +459,7 @@ export function CanvasPage() {
                 <li key={canvas.id} className="min-w-0">
                   <CanvasTile
                     canvas={canvas}
+                    bot={profiles?.get(canvas.profileId)}
                     now={now}
                     unread={hasNews(canvas.at, readPoint(canvas.id))}
                   />

@@ -1401,7 +1401,9 @@ export function useCanvasStore() {
   return useMemo(() => {
     const canvases = Object.values(state.lists)
       .flat()
-      .sort((a, b) => b.at - a.at)
+      // What a reader pinned stands first, whatever its clock: a pin is the reader saying this one
+      // matters more than what moved last. Inside each group the newest change leads.
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.at - a.at)
     return {
       canvases,
       /** What `/canvas` draws among the rest. */

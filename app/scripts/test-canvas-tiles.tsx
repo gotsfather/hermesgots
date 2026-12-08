@@ -112,27 +112,28 @@ test("a canvas is a tile, with its picture or its own mark", async () => {
       // The picture the bot wrote rides the tile as the image itself, and nothing is fetched.
       const pictured = picture("x1")!
       assert.equal(pictured.dataset.canvasTileImage, "picture")
-      assert.equal(pictured.querySelector("img")?.getAttribute("src"), PICTURE)
+      assert.equal(pictured.querySelector(":scope > img")?.getAttribute("src"), PICTURE)
       assert.equal(pictured.querySelector("iframe"), null, "a tile never draws the page itself")
 
       // A canvas that never named one keeps its own mark, so the tile is still a tile.
       const plain = picture("x2")!
       assert.equal(plain.dataset.canvasTileImage, "mark")
-      assert.equal(plain.querySelector("img"), null)
+      assert.equal(plain.querySelector(":scope > img"), null, "no picture, only the mark")
       assert.ok(plain.querySelector("svg"), "the mark is drawn")
 
       // A mark the reader chose is what the tile draws where the record holds no picture (#1074):
       // the icon's own name, in the tile's size, rather than the app's frame.
       const marked = picture("x3")!
       assert.equal(marked.dataset.canvasTileImage, "mark", "a mark, since there is no picture")
-      assert.equal(marked.querySelector("img"), null, "and nothing is drawn as an image")
+      assert.equal(marked.querySelector(":scope > img"), null, "and nothing is drawn as an image")
       const icon = marked.querySelector("svg")
       assert.ok(icon, "the mark takes the picture's place")
       assert.match(icon!.getAttribute("class") ?? "", /\blucide-heart\b/, "the heart it was given")
       assert.match(icon!.getAttribute("class") ?? "", /\bsize-7\b/, "in the tile's own size")
 
-      // The line under the name says where the canvas stands.
-      assert.match(tile("x1")!.textContent ?? "", /Version 3/)
+      // The line under the name says whose it is, where it stands and how long since it moved.
+      assert.match(tile("x1")!.textContent ?? "", /A bot · v3/)
+      assert.match(tile("x1")!.textContent ?? "", /A bot · v3 · /, "the bot, the version, the age")
 
       // A canvas with no page yet says so in the same words the preview's empty page uses; its mark
       // still stands in for the picture it hasn't got.
