@@ -51,6 +51,11 @@ export const BOT_PAGES = [
     subtitle: "The skills this bot can use",
   },
   {
+    segment: "web-browser",
+    title: "Browser",
+    subtitle: "The built-in browser, or your own Chrome through Kimi WebBridge",
+  },
+  {
     segment: "delegation",
     title: "Delegation",
     subtitle: "Subagent model, limits and approvals",

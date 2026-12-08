@@ -99,6 +99,33 @@ export function BrowserTab({ profile }: { profile: Profile }) {
           {sessions.map((session) => {
             const when = session.at ? Date.parse(session.at) : Number.NaN
             const page = session.title || session.url || "Untitled page"
+            const line = (
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-sm font-medium">{page}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {session.browser === "webbridge" ? "In your Chrome · " : ""}
+                  {Number.isNaN(when) ? session.url : formatWhen(when, now)}
+                  {session.url && session.url !== page ? ` · ${session.url}` : ""}
+                </span>
+              </span>
+            )
+            // A page opened in the user's own Chrome is theirs already: the row opens that page
+            // rather than the bot's own browser, which never held it (ADR 0230).
+            if (session.browser === "webbridge")
+              return (
+                <a
+                  key={session.id}
+                  href={session.url || undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  data-browser-session={session.id}
+                  data-browser-session-kind="webbridge"
+                  className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left transition-colors hover:bg-muted/60"
+                >
+                  <Globe aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  {line}
+                </a>
+              )
             return (
               <Link
                 key={session.id}
@@ -107,13 +134,7 @@ export function BrowserTab({ profile }: { profile: Profile }) {
                 className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left transition-colors hover:bg-muted/60"
               >
                 <MonitorIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm font-medium">{page}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {Number.isNaN(when) ? session.url : formatWhen(when, now)}
-                    {session.url ? ` · ${session.url}` : ""}
-                  </span>
-                </span>
+                {line}
               </Link>
             )
           })}

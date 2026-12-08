@@ -5,6 +5,7 @@ import {
   BellIcon,
   BotIcon,
   CodeXmlIcon,
+  GlobeIcon,
   KeyRoundIcon,
   NetworkIcon,
   PlusIcon,
@@ -25,6 +26,8 @@ import { DictationTab } from "@/components/bot-dictation-tab"
 import { McpsTab } from "@/components/mcps-tab"
 import { SkillsTab } from "@/components/skills-tab"
 import { NTFY_FEATURE, NtfyTab } from "@/components/bot-ntfy-tab"
+import { BrowserCapabilityRow, BrowserPage } from "@/components/bot-browser-page"
+import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import {
   Caption,
@@ -129,6 +132,8 @@ const PAGE_META: Record<BotTab, PageMeta> = {
   "speech-to-text": { icon: AudioLinesIcon, feature: DICTATION },
   mcps: { icon: PlugZapIcon, feature: MCP_FEATURES.list },
   skills: { icon: WrenchIcon, feature: SKILL_FEATURES.list },
+  // The bot's browser: a plugin from before Kimi WebBridge draws no row (webbridge.py).
+  "web-browser": { icon: GlobeIcon, feature: WEBBRIDGE_FEATURE },
   delegation: { icon: NetworkIcon, feature: DELEGATION_PAGE },
   // A bot's ntfy target is its host's: a plugin without the route draws no row.
   notifications: { icon: BellIcon, feature: NTFY_FEATURE },
@@ -355,6 +360,13 @@ export function CapabilityRows({
           )
         },
       )}
+      {answers["web-browser"] !== "no" && (
+        <BrowserCapabilityRow
+          profile={profile}
+          icon={PAGE_META["web-browser"].icon}
+          onOpen={onOpen ? () => onOpen("web-browser") : undefined}
+        />
+      )}
     </>
   )
 }
@@ -483,6 +495,15 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
       tab="delegation"
       sub={sub}
       close={close}
+    />
+  ),
+  "web-browser": ({ profile, sub, close, large }) => (
+    <BrowserPage
+      key={`${profile.id}:browser`}
+      profile={profile}
+      sub={sub}
+      close={close}
+      large={large}
     />
   ),
   notifications: ({ profile, sub, close, large }) => (
