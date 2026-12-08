@@ -302,7 +302,8 @@ function CallItem({
 /**
  * The row's whole timeline, as its sheet draws it (ADR 0202): the calls it groups and the thinking
  * that fell between them, in the order they happened, on one rail — every thought led by its brain
- * mark, every call by what it did.
+ * mark, every call by what it did. A row that grouped no call has nothing under the thought, so its
+ * thoughts read whole rather than to the cap (ADR 0227).
  */
 function WorkList({
   items,
@@ -330,7 +331,7 @@ function WorkList({
                 <StepRail last={last} first>
                   <BrainIcon className="size-5 text-muted-foreground" aria-hidden />
                 </StepRail>
-                <ThoughtItem run={item.run} />
+                <ThoughtItem run={item.run} whole={tools.length === 0} />
               </li>
             )
           const tool = tools[item.index]

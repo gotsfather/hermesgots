@@ -1,5 +1,8 @@
 # A thought reads to a cap and opens on a tap
 
+**Amended by [ADR 0227](0227-a-thought-a-sheet-holds-alone-reads-whole.md): a sheet that holds no call
+draws its thought whole — no cap, no shadow, no tap.** Nothing else here changes.
+
 **Amends [ADR 0202](0202-a-replys-thinking-reads-in-its-work-row.md)** where it settled that a
 thought reads whole, and nothing sits behind a control.
 
