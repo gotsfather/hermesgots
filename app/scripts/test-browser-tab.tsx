@@ -94,6 +94,11 @@ test("a host too old to list sessions still offers the browser", async () => {
       `/browser?bot=${one.id}`,
       "and the door is the bot's own page",
     )
+    // A host from before the list says so, rather than claiming the bot has not browsed.
+    await until(
+      () => wordsOf(find('[data-profile-empty="browser"]')),
+      "This bot's host doesn't list its browser sessions.",
+    )
   })
 })
 

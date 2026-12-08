@@ -29,6 +29,7 @@ import { useNow } from "@/lib/threads"
  */
 const NO_BROWSER = "This bot's host can't show a browser."
 const NO_ANSWER = "This bot's host didn't answer whether it can show a browser."
+const NO_LIST = "This bot's host doesn't list its browser sessions."
 
 export function BrowserTab({ profile }: { profile: Profile }) {
   const config = serverConfig(profile)
@@ -121,14 +122,17 @@ export function BrowserTab({ profile }: { profile: Profile }) {
           })}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground" data-profile-empty="browser">
-          {failure ?? "The bot hasn't browsed yet."}
-        </p>
-      )}
-      {sessions?.length ? null : (
-        <Button nativeButton={false} render={<Link to={open} />} data-profile-browser-open>
-          Open the browser
-        </Button>
+        // Nothing to list yet: the tab says why, and the door stands under it — the one thing a
+        // reader with no sessions can still do.
+        <div className="flex min-h-56 flex-col items-center justify-center gap-3 rounded-2xl border bg-card px-6 py-8 text-center">
+          <MonitorIcon aria-hidden className="size-10 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground" data-profile-empty="browser">
+            {failure ?? (lists === "no" ? NO_LIST : "The bot hasn't browsed yet.")}
+          </p>
+          <Button nativeButton={false} render={<Link to={open} />} data-profile-browser-open>
+            Open the browser
+          </Button>
+        </div>
       )}
       {failure && sessions?.length ? (
         <p className="text-xs text-muted-foreground">{failure}</p>
