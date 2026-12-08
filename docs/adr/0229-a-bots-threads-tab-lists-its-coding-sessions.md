@@ -23,6 +23,12 @@ is Code's own screen wherever it was opened from.
 of the tab, as an archived chat is no row of it; Code's list is where either stands. The tab's empty
 sentence now means what it says: it is drawn only when the bot has no chats, no rooms and no sessions.
 
+**No row wears the bot's face.** A row's corner carries the bot it belongs to because a list may draw
+rows of many bots ([ADR 0182](0182-one-chat-list-for-every-bot.md), [ADR 0192](0192-a-chat-row-gives-the-disc-to-its-icon.md)).
+Nothing on this tab is another bot's, and the profile's own face stands over every row — so a face on
+each would be the same face repeated, and the corner is left bare on the chats' rows and the
+sessions' alike. A row that opens from here still opens the same screen it opens from Code.
+
 **The tab composes the two; `chat-rows` is not taught sessions.** That query is the one every list
 reads — the Chat list, the sidebar's bots and a bot's side chats — and a coding session is no chat of a
 bot's (`listsAsChat`). Teaching it sessions would put them in every list, and each would then have to

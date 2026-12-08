@@ -351,6 +351,26 @@ test("a session's row opens the session", async () => {
   })
 })
 
+test("the profile's rows wear no bot's face: the screen over them is the one bot's", async () => {
+  const bot = botProfile("threads-no-face", { id: "bot-1", seenAt: Date.now() })
+  await seedChats([{ id: "chat-old", title: "An older chat", at: 20, messages: ["hello"] }], {
+    bots: [bot],
+  })
+  await seedSession(bot.id)
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 2,
+      "the chat and the session",
+    )
+    assert.equal(
+      findAll('[data-profile-threads] [data-slot="row-mark"] [role="img"]').length,
+      0,
+      "no row wears the bot's face on its corner",
+    )
+  })
+})
+
 /** The host a case found, to be put back when its case is done. */
 const realFetch = () => globalThis.fetch
 
