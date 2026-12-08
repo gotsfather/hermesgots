@@ -188,13 +188,15 @@ function BotMainOrList({ profileId }: { profileId: string }) {
     setAttempt((count) => count + 1)
   }
 
-  if (main === undefined || bot === undefined) return null
-  // A bot this device no longer holds has no door: the settings menu is the screen that can say so.
+  // The answer is still out: nothing is drawn until it lands.
+  if (main === undefined) return null
+  // A Main is the whole answer, and the chat it names does not wait on this door's reading of the bot.
+  if (main) return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
+  // The door draws the bot itself, so it waits for that row; one this device no longer holds has no
+  // door at all, and the settings menu is the screen that can say so.
+  if (bot === undefined) return null
   if (bot === null) return <Navigate to="/settings" replace />
-  if (!main) {
-    return settled ? <BotDoor profile={bot} retry={retry} /> : null
-  }
-  return <Navigate to={`/c/${main}`} replace state={{ bot: profileId }} />
+  return settled ? <BotDoor profile={bot} retry={retry} /> : null
 }
 
 /**
