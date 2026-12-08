@@ -7,10 +7,10 @@
 // picker scrolling inside a frame whose corners cut its bar; a project's header draws no repository
 // pills, its strip runs to the reading column's edges with each panel's rows inset and Sessions
 // first; its Usage sheet's footer is centred under the table; and the session's bar reads from
-// the left — its bot's picture where it stands alone, none beside Code's list, the title over its
-// repositories and the actions on the row's right edge, with its usage ring standing on the bar's
-// own background rather than on its bottom edge — at the browser's top padding and under a phone's
-// notch alike, the bar growing taller with the notch.
+// the left — its bot's picture at every width, the title over its repositories and the actions on
+// the row's right edge, with its usage ring standing on the bar's own background rather than on its
+// bottom edge — at the browser's top padding and under a phone's notch alike, the bar growing taller
+// with the notch.
 import {
   addBot,
   app,
@@ -741,16 +741,13 @@ for (const width of [390, 1024]) {
           notched >= RING_CLEARANCE,
           `the session's bar keeps ${RING_CLEARANCE}px under its usage ring at ${look} under a phone's notch (${notched}px)`,
         )
-        // The picture is drawn exactly where nothing stands beside the bar, and nowhere else. The
-        // list beside a session is Code's, so whether it is on screen is read off the page rather
-        // than guessed from a width: the shell's own lane is its tell.
-        const beside = (await page.locator('[data-slot="list-lane"]').count()) > 0
+        // The picture is drawn at every width on a session's bar, a list beside it included: it is
+        // the bar's one tell of which bot the thread is (ADR 0228, which amends 0196's rule that the
+        // head was drawn only where no list stood beside the pane).
         assert.equal(
           await header.locator('[role="img"]').count(),
-          beside ? 0 : 1,
-          beside
-            ? `the session's bar draws no picture beside Code's list at ${look}`
-            : `the session's bar draws its bot's picture where no list stands beside it at ${look}`,
+          1,
+          `the session's bar draws its bot's picture at ${look}`,
         )
 
         await page.goto(`${app}/new-chat`)
@@ -797,19 +794,20 @@ for (const width of [390, 1024]) {
               `the session's line names its repositories at ${at}px (${look})`,
             )
             const beside = (await page.locator('[data-slot="list-lane"]').count()) > 0
+            // The picture is the bar's at every width the flow drives, the list beside it or not.
             assert.equal(
               await laptop.locator('[role="img"]').count(),
-              beside ? 0 : 1,
-              beside
-                ? `the session's bar draws no picture beside Code's list at ${at}px (${look})`
-                : `the session's bar draws its bot's picture where no list stands beside it at ${at}px (${look})`,
+              1,
+              `the session's bar draws its bot's picture at ${at}px (${look}), ${
+                beside ? "with Code's list beside it" : "standing alone"
+              }`,
             )
             const boxes = await readHeader(laptop.locator('[data-slot="header-row"]'))
             leftAligned(boxes, `${at}px in ${look}`)
           }
         }
         pass(
-          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, the one Routines screen, a chat and a session's left-aligned bar, its usage ring standing on the bar's own background, under a phone's notch too, hold at ${look}`,
+          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, the one Routines screen, a chat and a session's left-aligned bar, its picture drawn at every width and its usage ring standing on the bar's own background, under a phone's notch too, hold at ${look}`,
         )
       },
       { viewport: { width, height: width < 768 ? 844 : 900 }, dark },
