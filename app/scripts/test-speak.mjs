@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { refusedSentence, blockWords } from "../src/lib/speak.ts"
+import { blockWords, REFUSED, refusalOf } from "../src/lib/speak.ts"
 
 test("a block's words go as they stand, less the space around them", () => {
   assert.equal(blockWords("\n  **One.** A list:\n\n- a\n- b\n"), "**One.** A list:\n\n- a\n- b")
@@ -12,19 +12,22 @@ test("a block with no words asks for nothing", () => {
   assert.equal(blockWords(""), "")
 })
 
-test("a refusal is said in the host's own words", () => {
+test("a refusal is said in the app's own words, by the word the host sent", () => {
   assert.equal(
-    refusedSentence({ status: 503, message: "This host has no voice to answer with." }),
-    "This host has no voice to answer with.",
+    REFUSED[refusalOf({ status: 503, code: "no_voice" })],
+    "This bot's host has no voice set up yet.",
+    "a host with nothing to speak with is the one a reader must be told to set up",
   )
   assert.equal(
-    refusedSentence({ status: 413, message: "That is more words than one press speaks." }),
-    "That is more words than one press speaks.",
+    REFUSED[refusalOf({ status: 413, code: "too_much" })],
+    "This block is longer than one press reads aloud.",
   )
 })
 
-test("a press that never reached the host says so in ours", () => {
-  assert.equal(refusedSentence(new TypeError("Failed to fetch")), "Couldn't reach this bot's host.")
-  assert.equal(refusedSentence({ status: 500, message: "  " }), "Couldn't reach this bot's host.")
-  assert.equal(refusedSentence(undefined), "Couldn't reach this bot's host.")
+test("a failure the app can't name is the host's, and one that never landed is away", () => {
+  assert.equal(refusalOf({ status: 500, code: "something_else" }), "host")
+  assert.equal(refusalOf({ status: 500 }), "host")
+  assert.equal(refusalOf(new TypeError("Failed to fetch")), "away")
+  assert.equal(refusalOf(undefined), "away")
+  assert.equal(REFUSED.away, "Couldn't reach this bot's host.")
 })
