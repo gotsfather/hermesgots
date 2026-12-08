@@ -53,9 +53,14 @@ export function SidebarButton({ className }: { className?: string }) {
  * reader and a keyboard press. The block is also what the thumb is given, so it is 44px tall whatever
  * its two lines come to, with the free space above and below them rather than between.
  * `className` can pin it in the page's flow instead.
+ * `middle` is the row's middle drawn by the caller, for a screen whose bar is not a name but a
+ * control — the browser's address, with its refresh inside it (ADR 0228). The caller still passes
+ * `title`, which the bar keeps for a screen reader alone, so the screen is still called something;
+ * `line` is the title's own and is not drawn beside a control, so such a caller passes none.
  */
 export function ChatHeader({
   title,
+  middle,
   line,
   head,
   muted,
@@ -69,6 +74,12 @@ export function ChatHeader({
   className,
 }: {
   title: ReactNode
+  /**
+   * The row's middle as the caller draws it, in place of the title block: a bar whose middle is a
+   * control rather than a name (the browser's address). The title is still moved to where only a
+   * screen reader reads it.
+   */
+  middle?: ReactNode
   /**
    * The picture at the row's start, as a slot the caller fills: a bot's face, a project's glyph. The
    * bar gives it the one 40px box and knows nothing about what it is (ADR 0196). No `head` is a bar
@@ -143,50 +154,65 @@ export function ChatHeader({
             {head}
           </span>
         ) : null}
-        <div
-          data-slot="header-middle"
-          className="pointer-events-auto flex min-w-0 flex-1 items-center gap-1.5"
-        >
+        {middle ? (
+          <>
+            {/* The name a screen reader hears, since the row itself is a control. */}
+            <h1 data-slot="header-title" className="sr-only">
+              {titleNode}
+            </h1>
+            <div
+              data-slot="header-middle"
+              className="pointer-events-auto flex min-w-0 flex-1 items-center"
+            >
+              {middle}
+            </div>
+          </>
+        ) : (
           <div
-            className={cn(
-              "flex min-w-0 flex-1 flex-col",
-              // The block is the press, so it is the thumb's: 44px whatever its two lines come to,
-              // with the free space above and below them rather than between, so the line sits as
-              // tight under the title as in a head that draws no control at all. The ring lives here,
-              // not on the caller's button, so the block can outline a focus the button owns: one
-              // tab stop, one ring.
-              onTitlePress &&
-                "min-h-11 cursor-pointer justify-center rounded-lg hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset",
-            )}
-            onClick={onTitlePress}
+            data-slot="header-middle"
+            className="pointer-events-auto flex min-w-0 flex-1 items-center gap-1.5"
           >
-            {titleNode &&
-              (pinned || heading ? (
-                <h1 data-slot="header-title" className={titleClass}>
-                  {titleNode}
-                </h1>
-              ) : (
-                <span data-slot="header-title" className={titleClass}>
-                  {titleNode}
+            <div
+              className={cn(
+                "flex min-w-0 flex-1 flex-col",
+                // The block is the press, so it is the thumb's: 44px whatever its two lines come to,
+                // with the free space above and below them rather than between, so the line sits as
+                // tight under the title as in a head that draws no control at all. The ring lives here,
+                // not on the caller's button, so the block can outline a focus the button owns: one
+                // tab stop, one ring.
+                onTitlePress &&
+                  "min-h-11 cursor-pointer justify-center rounded-lg hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset",
+              )}
+              onClick={onTitlePress}
+            >
+              {titleNode &&
+                (pinned || heading ? (
+                  <h1 data-slot="header-title" className={titleClass}>
+                    {titleNode}
+                  </h1>
+                ) : (
+                  <span data-slot="header-title" className={titleClass}>
+                    {titleNode}
+                  </span>
+                ))}
+              {line && (
+                <span
+                  data-slot="header-line"
+                  className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted-foreground"
+                >
+                  <BarLineNode
+                    words={line.words}
+                    kind={line.kind}
+                    node={line.node}
+                    away={line.away}
+                    seed={line.seed ?? ""}
+                  />
                 </span>
-              ))}
-            {line && (
-              <span
-                data-slot="header-line"
-                className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted-foreground"
-              >
-                <BarLineNode
-                  words={line.words}
-                  kind={line.kind}
-                  node={line.node}
-                  away={line.away}
-                  seed={line.seed ?? ""}
-                />
-              </span>
-            )}
+              )}
+            </div>
+            {mark}
           </div>
-          {mark}
-        </div>
+        )}
         <div
           data-slot="header-actions"
           className="pointer-events-auto flex shrink-0 items-center gap-2"

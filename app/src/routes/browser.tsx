@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { Globe } from "lucide-react"
+import { ArrowLeftIcon, Globe, RotateCwIcon } from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { EmptyPane } from "@/components/empty-pane"
+import { HeaderMenu } from "@/components/header-menu"
 import { Button } from "@/components/ui/button"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { botProfileTabPath } from "@/lib/bot-tabs"
 import { pageAddress } from "@/lib/browser-address"
@@ -213,9 +221,80 @@ export function BrowserPage({ botId }: { botId: string }) {
     <div className="flex h-full min-h-0 flex-col">
       <ChatHeader
         pinned
-        title="Browser"
-        line={{ words: page?.title || page?.url || "" }}
+        title={page?.title || "Browser"}
         leading={<BackButton label="Back" onClick={close} />}
+        middle={
+          supported ? (
+            /*
+              The bar is a browser's: back, then the address with its refresh inside it, then the
+              menu. What the address sends is a page to open, so it is the reader's way anywhere —
+              typing into the page itself is the `…` menu's, and a tap on a field's.
+            */
+            <form
+              data-browser-address
+              className="min-w-0 flex-1"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const address = pageAddress(where)
+                if (!address) {
+                  setError(
+                    "That isn't an address a browser opens. Try example.com or localhost:5173.",
+                  )
+                  return
+                }
+                setWhere(address)
+                setError(null)
+                void send({ type: "go", url: address })
+              }}
+            >
+              <InputGroup className="h-10 rounded-full bg-input/30">
+                <InputGroupInput
+                  value={where}
+                  onChange={(event) => setWhere(event.target.value)}
+                  onFocus={() => {
+                    editing.current = true
+                  }}
+                  onBlur={() => {
+                    editing.current = false
+                  }}
+                  placeholder="example.com"
+                  aria-label="Address"
+                  inputMode="url"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="h-10 px-4 text-sm"
+                />
+                {/* The refresh a browser keeps at its bar's end, holding the page's address. */}
+                <InputGroupAddon align="inline-end" className="pr-1.5">
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label="Reload"
+                    data-browser-reload
+                    onClick={() => void send({ type: "reload" })}
+                  >
+                    <RotateCwIcon />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+            </form>
+          ) : undefined
+        }
+        actions={
+          supported ? (
+            <HeaderMenu label="Browser options">
+              <DropdownMenuItem
+                className="min-h-11"
+                data-browser-menu="back"
+                onClick={() => void send({ type: "back" })}
+              >
+                <ArrowLeftIcon />
+                Back a page
+              </DropdownMenuItem>
+            </HeaderMenu>
+          ) : undefined
+        }
       />
       {answer === "unknown" && !settled ? (
         <div className="flex flex-1 items-center justify-center">
@@ -238,49 +317,6 @@ export function BrowserPage({ botId }: { botId: string }) {
         <p className={cn(PAGE_BODY, "py-4 text-sm text-muted-foreground")}>{error}</p>
       ) : (
         <>
-          {/*
-            The address, where a browser keeps one: the reader's own way anywhere. What it sends is
-            a page to open, so the text field above it stays what it is — typing into the page.
-          */}
-          <form
-            data-browser-address
-            className="flex items-center gap-2 border-b bg-background px-3 py-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              const address = pageAddress(where)
-              if (!address) {
-                setError(
-                  "That isn't an address a browser opens. Try example.com or localhost:5173.",
-                )
-                return
-              }
-              setWhere(address)
-              setError(null)
-              void send({ type: "go", url: address })
-            }}
-          >
-            <Input
-              value={where}
-              onChange={(event) => setWhere(event.target.value)}
-              onFocus={() => {
-                editing.current = true
-              }}
-              onBlur={() => {
-                editing.current = false
-              }}
-              placeholder="example.com"
-              aria-label="Address"
-              inputMode="url"
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              className="h-8 text-sm"
-            />
-            <Button type="submit" size="sm" disabled={!where.trim()}>
-              Go
-            </Button>
-          </form>
           {error ? (
             <p data-browser-error className="border-b px-3 py-2 text-xs text-muted-foreground">
               {error}
@@ -318,12 +354,6 @@ export function BrowserPage({ botId }: { botId: string }) {
           </div>
           <div className="flex flex-col gap-2 border-t bg-background p-3">
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={() => void send({ type: "back" })}>
-                Back
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => void send({ type: "reload" })}>
-                Reload
-              </Button>
               <span className="mx-auto text-xs text-muted-foreground">
                 {took ? "You have control" : "Bot is in control"}
               </span>
