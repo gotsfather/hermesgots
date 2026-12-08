@@ -402,21 +402,30 @@ export function BrowserPage({ botId }: { botId: string }) {
               className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden rounded-lg border border-border bg-muted shadow-sm"
             >
               {frame ? (
-                <img
-                  ref={picture}
-                  src={frame}
-                  alt=""
-                  draggable={false}
-                  onPointerDown={onDown}
-                  onPointerMove={onMove}
-                  onPointerUp={onUp}
-                  onPointerCancel={() => {
-                    press.current = null
-                  }}
-                  onError={() => setTick((count) => count + 1)}
-                  className="block h-full w-auto max-w-none touch-pan-x select-none"
-                  style={{ aspectRatio: `${page?.viewport.w} / ${page?.viewport.h}` }}
-                />
+                // A page narrower than the box is centred in it; a wider one starts at the box's left
+                // edge, since centring an overflowing flex row strands its own start out of reach.
+                <div className="flex h-full w-max min-w-full items-center justify-center">
+                  <img
+                    ref={picture}
+                    src={frame}
+                    alt=""
+                    draggable={false}
+                    onPointerDown={onDown}
+                    onPointerMove={onMove}
+                    onPointerUp={onUp}
+                    onPointerCancel={() => {
+                      press.current = null
+                    }}
+                    onError={() => setTick((count) => count + 1)}
+                    className="block h-full w-auto max-w-none touch-pan-x select-none"
+                    style={{
+                      aspectRatio: `${page?.viewport.w} / ${page?.viewport.h}`,
+                      // The page's own height is its ceiling: a taller box centres it, a shorter one
+                      // caps the height and scrolls sideways.
+                      maxHeight: page?.viewport.h,
+                    }}
+                  />
+                </div>
               ) : (
                 <div className="flex h-full items-center justify-center">
                   <Spinner />

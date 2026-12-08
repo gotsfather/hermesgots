@@ -127,6 +127,41 @@ await flow(
     assert.equal(await fab.getAttribute("data-control-fab"), "bot", "the FAB handed it back")
     pass("the FAB hands the browser back")
 
+    // On a display with room for it the page is its own 720p size, centred: no upscaling, no scroll.
+    // A laptop at 1920 leaves the app's column wider than the page; 1440 does not, with a sidebar.
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector("[data-browser-frame] img")
+        if (!img) return false
+        const box = img.getBoundingClientRect()
+        return Math.round(box.height) === 720
+      },
+      null,
+      { timeout: 20_000 },
+    )
+    const wide = await page.locator("[data-browser-frame]").evaluate((el) => {
+      const img = el.querySelector("img")
+      const picture = img.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      return {
+        height: Math.round(picture.height),
+        width: Math.round(picture.width),
+        past: el.scrollWidth - el.clientWidth,
+        left: Math.round(picture.left - box.left),
+        right: Math.round(box.right - picture.right),
+      }
+    })
+    assert.equal(wide.height, 720, `the page is 720 tall, not ${wide.height}`)
+    assert.equal(wide.width, 1280, `and 1280 wide, not ${wide.width}`)
+    assert.equal(wide.past, 0, "a display with room for the page does not scroll it")
+    assert.ok(
+      Math.abs(wide.left - wide.right) <= 1,
+      `the page is centred (${wide.left}px left, ${wide.right}px right)`,
+    )
+    await shot("wide")
+    pass("a display bigger than 720p shows the page at its own size, centred")
+
     // A tab closes from the profile's own list, and the row goes with it.
     await page.goto(`${app}/settings/bots/${profileId}/browser`)
     await page.waitForSelector("[data-browser-session]", { timeout: 20_000 })

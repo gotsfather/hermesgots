@@ -14,9 +14,12 @@ of them where a reader looks for them.
 **The page is a laptop's window.** The pump pins the viewport to **1280×720** — 16:9 and 720p, the
 smallest standard desktop window — through `Emulation.setDeviceMetricsOverride` rather than through
 `--window-size`, because a headless Chromium clamps its window to 500px wide and hands back 200px
-less height than it was asked for. The frame is then drawn at the *box's* full height and as wide as
-its own aspect makes it, in a box that scrolls sideways: on a phone the reader pans across the page
-instead of squinting at it, and on a laptop the whole page fits as it would in a browser. A sideways
+less height than it was asked for. The frame is then drawn at the page's **own** height at most — the
+box's height when the box is shorter, 720 otherwise — and as wide as its own aspect makes it, in a box
+that scrolls sideways and never vertically: a box shorter than the page caps its height and the reader
+pans across it instead of squinting at it, and a box with room for it shows the page at 1280×720,
+centred, as it would in a browser. It is never scaled up, since a page blown up to fill a wall is a
+page nobody can read. A sideways
 drag pans the phone's view (the picture is `touch-pan-x`, so the browser does it natively); a vertical
 drag still scrolls the page, and a press that moves neither way is the tap it looks like. The frame's
 cadence drops from four a second to 2.5 and its JPEG quality rises to 60: the page is 3.4× the pixels,
