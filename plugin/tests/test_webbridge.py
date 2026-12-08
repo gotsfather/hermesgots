@@ -101,40 +101,40 @@ class SettingTest(unittest.TestCase):
     def test_off_at_the_default_address_until_set(self) -> None:
         self.assertEqual(
             webbridge.settings(self.path),
-            {"on": False, "url": webbridge.DEFAULT_URL, "scripts": False},
+            {"mode": "builtin", "url": webbridge.DEFAULT_URL, "scripts": False},
         )
 
     def test_a_write_is_read_back_and_null_puts_the_default_back(self) -> None:
-        held = webbridge.save(self.path, {"on": True, "url": "https://b.example.ts.net/"})
-        self.assertEqual(held, {"on": True, "url": "https://b.example.ts.net", "scripts": False})
-        held = webbridge.save(self.path, {"scripts": True, "url": None})
-        self.assertEqual(held, {"on": True, "url": webbridge.DEFAULT_URL, "scripts": True})
+        held = webbridge.save(self.path, {"mode": "alongside", "url": "https://b.example.ts.net/"})
+        self.assertEqual(held, {"mode": "alongside", "url": "https://b.example.ts.net", "scripts": False})
+        held = webbridge.save(self.path, {"mode": "webbridge", "scripts": True, "url": None})
+        self.assertEqual(held, {"mode": "webbridge", "url": webbridge.DEFAULT_URL, "scripts": True})
 
     def test_a_refused_field_writes_nothing_from_the_same_request(self) -> None:
         webbridge.save(self.path, {"url": "https://b.example.ts.net"})
         with self.assertRaises(webbridge.AddressRefused):
-            webbridge.save(self.path, {"on": True, "url": "http://192.168.1.2"})
-        for body in ({"on": "yes"}, {"scripts": 1}, None, []):
+            webbridge.save(self.path, {"mode": "webbridge", "url": "http://192.168.1.2"})
+        for body in ({"mode": "on"}, {"mode": True}, {"scripts": 1}, None, []):
             with self.assertRaises(webbridge.AddressRefused, msg=repr(body)) as refused:
                 webbridge.save(self.path, body)
             self.assertEqual(refused.exception.code, "bad_request", repr(body))
         self.assertEqual(
             webbridge.settings(self.path),
-            {"on": False, "url": "https://b.example.ts.net", "scripts": False},
+            {"mode": "builtin", "url": "https://b.example.ts.net", "scripts": False},
         )
 
     def test_a_row_that_isnt_the_shape_or_a_store_that_cant_be_read_is_off(self) -> None:
         from plugin.store import put_setting
 
-        for held in ("on", ["on"], {"on": "true", "url": "http://10.0.0.1", "scripts": 1}):
+        for held in ("on", ["on"], {"mode": "all", "url": "http://10.0.0.1", "scripts": 1}):
             put_setting(self.path, webbridge.SETTING, held)
             self.assertEqual(
                 webbridge.settings(self.path),
-                {"on": False, "url": webbridge.DEFAULT_URL, "scripts": False},
+                {"mode": "builtin", "url": webbridge.DEFAULT_URL, "scripts": False},
                 repr(held),
             )
         with mock.patch("plugin.store.get_setting", side_effect=OSError("locked")):
-            self.assertFalse(webbridge.settings(self.path)["on"])
+            self.assertEqual(webbridge.settings(self.path)["mode"], "builtin")
 
 
 class ProbeTest(unittest.TestCase):
@@ -222,10 +222,10 @@ class RouteTest(unittest.TestCase):
     def test_it_answers_the_setting_with_how_the_daemon_is(self) -> None:
         first = self.call("GET")["payload"]
         self.assertEqual(first["object"], "gots.webbridge")
-        self.assertFalse(first["on"])
+        self.assertEqual(first["mode"], "builtin")
         self.assertEqual(first["default_url"], webbridge.DEFAULT_URL)
-        answered = self.call("POST", {"on": True, "url": self.daemon.url})["payload"]
-        self.assertTrue(answered["on"])
+        answered = self.call("POST", {"mode": "alongside", "url": self.daemon.url})["payload"]
+        self.assertEqual(answered["mode"], "alongside")
         self.assertEqual(answered["url"], self.daemon.url)
         self.assertEqual(answered["status"]["state"], "no_extension")
         self.assertEqual(self.call("GET")["payload"]["url"], self.daemon.url)

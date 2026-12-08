@@ -10,6 +10,10 @@ loopback where Hermes runs beside the browser, or an ``https`` address a tunnel 
 front of it (Tailscale, for one). Plain ``http`` is refused anywhere but loopback, since it would
 carry the browser's pages and every command in the clear.
 
+A bot browses in one of three modes (``mode``): the built-in browser alone, as before; WebBridge
+alongside it, so the bot keeps headless browsing for plain pages and uses the user's Chrome where a
+task needs their logins; or WebBridge alone, with the built-in browser's tools switched off.
+
 This module holds the setting and asks the daemon how it is. ``info`` reads only the last answer and
 starts the next on a thread, so a computer that is asleep never slows the read every screen waits on.
 """
@@ -48,6 +52,11 @@ DAEMON_DOWN = "daemon_down"
 UNREACHABLE = "unreachable"
 NOT_WEBBRIDGE = "not_webbridge"
 UNKNOWN = "unknown"
+
+BUILTIN = "builtin"
+ALONGSIDE = "alongside"
+ONLY = "webbridge"
+MODES = (BUILTIN, ALONGSIDE, ONLY)
 
 _LOOPBACK_NAMES = frozenset({"localhost"})
 
@@ -103,10 +112,11 @@ def address(raw: Any) -> str:
 
 
 def settings(path: Path) -> Dict[str, Any]:
-    """The bot's WebBridge setting: whether it is on, the address, whether page scripts may run.
+    """The bot's WebBridge setting: its mode, the address, whether page scripts may run.
 
-    A store that can't be read, or a row that isn't this shape, reads as off at the default address:
-    a bot must never be handed the user's browser because its setting was unreadable.
+    A store that can't be read, or a row that isn't this shape, reads as the built-in browser alone at
+    the default address: a bot must never be handed the user's browser because its setting was
+    unreadable.
     """
     held: Any = None
     try:
@@ -122,25 +132,25 @@ def settings(path: Path) -> Dict[str, Any]:
     except AddressRefused:
         url = DEFAULT_URL
     return {
-        "on": held.get("on") is True,
+        "mode": held["mode"] if held.get("mode") in MODES else BUILTIN,
         "url": url,
         "scripts": held.get("scripts") is True,
     }
 
 
 def save(path: Path, body: Any) -> Dict[str, Any]:
-    """Writes any of ``on``, ``url`` and ``scripts`` and answers the whole setting.
+    """Writes any of ``mode``, ``url`` and ``scripts`` and answers the whole setting.
 
-    Every field is checked before anything is written, so a refused address leaves a switch flipped
-    in the same request unwritten too. ``url`` null puts the default back.
+    Every field is checked before anything is written, so a refused address leaves a mode picked in
+    the same request unwritten too. ``url`` null puts the default back.
     """
     if not isinstance(body, dict):
         raise AddressRefused("Send the setting as an object.", "bad_request")
     held = settings(path)
-    if "on" in body:
-        if not isinstance(body["on"], bool):
-            raise AddressRefused("on must be true or false.", "bad_request")
-        held["on"] = body["on"]
+    if "mode" in body:
+        if body["mode"] not in MODES:
+            raise AddressRefused(f"mode must be one of {', '.join(MODES)}.", "bad_request")
+        held["mode"] = body["mode"]
     if "scripts" in body:
         if not isinstance(body["scripts"], bool):
             raise AddressRefused("scripts must be true or false.", "bad_request")
