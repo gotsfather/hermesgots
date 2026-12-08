@@ -162,6 +162,7 @@ export const AFK_MS = 5_000
 
 /** A browser session appears the moment a turn asks for one, which is while this tab is being read. */
 export const BROWSER_SESSIONS_MS = 15_000
+
 /** The Code and Routines lists. */
 export const LIST_MS = 60_000
 /** Whether the host can dictate. */

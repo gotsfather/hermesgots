@@ -19,6 +19,7 @@ from typing import Any, Dict, List
 from unittest import mock
 
 from plugin import browser as browsers
+from plugin import browser_sessions
 
 
 def chromium_on_this_machine():
@@ -123,6 +124,25 @@ class BrowserTest(unittest.TestCase):
         title = wait_for(lambda: self.browser.state()["title"] == "hit" and "hit")
         self.assertEqual(title, "hit", "the tap never reached the button")
 
+    def test_a_page_a_session_lands_on_is_what_its_row_says(self) -> None:
+        """The row the profile's Browser tab draws: the task, and the page the turn went to."""
+        landed = PAGE.replace("%23336699", "%23993366")
+        found = self.browser.state()
+        self.browser.asked("task-landed", str(found.get("url") or ""), str(found.get("title") or ""))
+        self.open_page(landed)
+        row = wait_for(
+            lambda: next(
+                (
+                    one
+                    for one in browser_sessions.recent(Path(self.home.name))
+                    if one.get("id") == "task-landed" and "%23993366" in one.get("url", "")
+                ),
+                None,
+            )
+        )
+        self.assertIsNotNone(row, "the page the turn went to never settled its row")
+        self.assertTrue(row["url"].startswith("data:text/html"), row)
+
     def test_typed_text_reaches_a_field(self) -> None:
         self.open_page()
         self.browser.act({"type": "click", "x": 0.5, "y": 0.02})
@@ -163,11 +183,13 @@ class RecordingSocket:
 
 
 class FollowTest(unittest.TestCase):
-    """Which page the phone draws, decided off a socket no browser answers (``Browser._handle``).
+    """Which page the phone draws, and which page a session's row says, off a socket no browser
+    answers (``Browser._handle``).
 
     Hermes's browser harness opens a tab of its own on the browser it shares with the plugin, so the
     page the phone was left on is not the page the bot works in: the pump follows the newest page, and
-    lets the last one go before it attaches, so one screencast feeds the screen at a time.
+    lets the last one go before it attaches, so one screencast feeds the screen at a time. The row the
+    profile's Browser tab draws is the task's, and it takes the first page that task lands on.
     """
 
     def setUp(self) -> None:
@@ -236,3 +258,36 @@ class FollowTest(unittest.TestCase):
         self.answered("S2")
         self.browser._handle({"method": "Target.targetDestroyed", "params": {"targetId": "two"}})
         self.assertEqual(self.sent("Target.attachToTarget")[-1]["params"]["targetId"], "one")
+
+    def test_a_session_row_takes_the_page_the_turn_goes_to(self) -> None:
+        with mock.patch.object(browser_sessions, "record", return_value=True) as record:
+            self.browser.asked("task-7", "https://found.example/", "Found")
+            # the pump reads the page the turn found: that is already its row, and the page a turn
+            # before this one left behind must never be this turn's label
+            self.browser._note("https://found.example/", "Found")
+            self.browser._note("https://next.example/", "Next")
+            self.browser._note("https://later.example/", "Later")
+        self.assertEqual(
+            record.call_args_list,
+            [
+                mock.call(self.browser.home, "task-7", "https://found.example/", "Found"),
+                mock.call(self.browser.home, "task-7", "https://next.example/", "Next"),
+            ],
+            "the ask is the row, the first page the turn goes to settles it, and nothing after",
+        )
+
+    def test_a_page_that_is_no_page_settles_no_row(self) -> None:
+        with mock.patch.object(browser_sessions, "record", return_value=True) as record:
+            self.browser.asked("task-8")
+            self.browser._note("about:blank", "")
+        self.assertEqual(
+            record.call_args_list,
+            [mock.call(self.browser.home, "task-8", "", "")],
+            "a blank page is not a page the turn went to",
+        )
+
+    def test_a_browser_nothing_asked_for_records_no_row(self) -> None:
+        with mock.patch.object(browser_sessions, "record") as record:
+            self.browser._note("https://example.com/", "Example")
+            self.browser._note("about:blank", "")
+        record.assert_not_called()
