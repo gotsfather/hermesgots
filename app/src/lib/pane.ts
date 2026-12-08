@@ -15,7 +15,7 @@ import {
 import { useBotMain } from "@/lib/chat-rows"
 import { db } from "@/lib/db"
 import { listsAsChat } from "@/lib/lists-as-chat"
-import { useLarge, useXLarge } from "@/lib/media"
+import { useHuge, useLarge, useXLarge, useXXLarge } from "@/lib/media"
 import { useSidebarCollapsed } from "@/lib/sidebar"
 
 /**
@@ -28,6 +28,19 @@ export function useSplit() {
   const large = useLarge()
   const xlarge = useXLarge()
   return collapsed ? large : xlarge
+}
+
+/**
+ * Whether three panes fit beside the sidebar, where a feature draws two of them itself: the app's
+ * 412px list, a 412px chat and at least 400px of page are 1224px, and the sidebar stands beside
+ * them — 80px as a rail and 320px open from `lg` — so 1440px with the rail and 1600px with it open.
+ * The same pair `useSplit` reads, a step further out.
+ */
+export function useSplitWide() {
+  const [collapsed] = useSidebarCollapsed()
+  const xxlarge = useXXLarge()
+  const huge = useHuge()
+  return collapsed ? xxlarge : huge
 }
 
 export interface FeaturePane {
