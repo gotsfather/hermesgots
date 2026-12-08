@@ -887,6 +887,9 @@ export function ChatNextThread({
     asking && heldForm && heldForm.key === call && heldForm.run === asking.run
       ? heldForm.taken
       : undefined
+  // The reader's answers are the plugin's to give: the card has nothing more to ask of them, so the
+  // composer takes its place, and the card comes back only where the plugin lets the answers go.
+  const answersHeld = Boolean(takenForm?.handed)
   const rows = useLiveQuery(
     () => readRows(database, session ?? "", "live"),
     [database, session],
@@ -1950,7 +1953,8 @@ export function ChatNextThread({
       if (account?.given.length && !signal.aborted) {
         const seen = givenSeen.current?.run === run ? givenSeen.current.count : 0
         givenSeen.current = { run, count: Math.max(seen, account.given.length) }
-        dispatch({ type: "handed-given", run, given: account.given })
+        if (account.hold)
+          dispatch({ type: "handed-given", hold: account.hold, given: account.given })
       }
       return account
     },
@@ -2120,8 +2124,10 @@ export function ChatNextThread({
         }}
         {...(pluginHoldsAnswers
           ? {
-              handOver: (answers: HeldAnswer[]) =>
-                holdAnswers({ server, key }, asking.run, answers),
+              handOver: async (answers: HeldAnswer[]) => {
+                const hold = await holdAnswers({ server, key }, asking.run, answers)
+                if (call) dispatch({ type: "clarify-hold", run: asking.run, key: call, hold })
+              },
               readHanded: (signal: AbortSignal) => readGiven(asking.run, signal),
             }
           : {})}
@@ -2224,9 +2230,20 @@ export function ChatNextThread({
             : undefined
         }
         onOpenCard={open}
-        waiting={waitingCard}
+        waiting={answersHeld ? undefined : waitingCard}
         inFlight={inFlight}
-        composer={composer}
+        composer={
+          answersHeld ? (
+            <>
+              {/* The card keeps its place in the tree, out of sight: it is what hears the plugin let
+                  the answers go, and comes back on the asked page saying why. */}
+              <div hidden>{waitingCard}</div>
+              {composer}
+            </>
+          ) : (
+            composer
+          )
+        }
         stats={held?.stats}
         thinking={held?.thinking}
         send={sendTurn}

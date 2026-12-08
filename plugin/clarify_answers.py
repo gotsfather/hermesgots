@@ -26,6 +26,7 @@ import asyncio
 import logging
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -84,11 +85,15 @@ class Hold:
     task: Optional["asyncio.Task[None]"] = None
     # One HTTP session for every answer the hold gives, closed when its watcher ends.
     client: Any = None
+    # The hold's own name: a run that asks a second call is handed a second hold, and the app writes
+    # an account onto the call only under the name it was handed.
+    id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     def view(self) -> Dict[str, Any]:
         out: Dict[str, Any] = {
             "object": "gots.clarify_answers",
             "run_id": self.run_id,
+            "hold": self.id,
             "state": self.state,
             "sent": self.sent,
             "total": len(self.answers),

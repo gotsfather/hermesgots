@@ -377,9 +377,23 @@ test("the answers the plugin gave are the call's result, each once, as they go i
       choices: ["yes", "no"],
     } as RunEvent,
   ])
-  const one = reduce(state, {
+  const handed = reduce(
+    reduce(state, {
+      type: "clarify-form",
+      key: "call:Tea?",
+      taken: { form: {}, answeredPrompt: "q0", handed: true },
+    }),
+    { type: "clarify-hold", run: "r", key: "call:Tea?", hold: "h1" },
+  )
+  assert.equal(handed.clarifyForm?.call, "c1", "the form names the call it was handed for")
+  assert.equal(
+    reduce(handed, { type: "handed-given", hold: "h0", given: [{ question: "Tea?", answer: "yes" }] }),
+    handed,
+    "an account under another hold is not this form's",
+  )
+  const one = reduce(handed, {
     type: "handed-given",
-    run: "r",
+    hold: "h1",
     given: [{ question: "Tea?", answer: "yes" }],
   })
   assert.deepEqual(answers(one), ["yes"], "the first answer is on the call")
@@ -395,7 +409,7 @@ test("the answers the plugin gave are the call's result, each once, as they go i
     }),
     {
       type: "handed-given",
-      run: "r",
+      hold: "h1",
       given: [
         { question: "Tea?", answer: "yes" },
         { question: "Sugar?", answer: "" },
@@ -410,13 +424,53 @@ test("the answers the plugin gave are the call's result, each once, as they go i
   )
   const again = reduce(done, {
     type: "handed-given",
-    run: "r",
+    hold: "h1",
     given: [
       { question: "Tea?", answer: "yes" },
       { question: "Sugar?", answer: "" },
     ],
   })
   assert.equal(again, done, "a read that says nothing new changes nothing")
+})
+
+test("a second call in the run never takes the first call's answers", () => {
+  // Hermes asks a second clarify call in the same run once the first is settled. The first call's
+  // answers belong to its own hold and its own call: written onto the second, they drew the first
+  // sheet again after the bot's reply and left the second sheet's answers nowhere.
+  const asked = play([
+    { event: "tool.started", tool: "clarify", tool_call_id: "c1" } as RunEvent,
+    {
+      event: "clarify.request",
+      run_id: "r",
+      prompt_id: "p1",
+      execution_generation: 1,
+      question: "Tea?",
+      choices: ["yes", "no"],
+    } as RunEvent,
+  ])
+  const handed = reduce(
+    reduce(asked, {
+      type: "clarify-form",
+      key: "call:Tea?",
+      taken: { form: {}, answeredPrompt: "q0", handed: true },
+    }),
+    { type: "clarify-hold", run: "r", key: "call:Tea?", hold: "h1" },
+  )
+  const second = [
+    { event: "tool.completed", tool: "clarify", tool_call_id: "c1", preview: "" },
+    { event: "tool.started", tool: "clarify", tool_call_id: "c2" },
+  ].reduce<ThreadState>(
+    (state, event) => reduce(state, { type: "run", event: event as RunEvent }),
+    handed,
+  )
+  const late = reduce(second, {
+    type: "handed-given",
+    hold: "h1",
+    given: [{ question: "Tea?", answer: "yes" }],
+  })
+  const [first, next] = calls(late)
+  assert.equal(JSON.parse(first.result ?? "{}").responses?.[0]?.user_response, "yes")
+  assert.equal(next.result, undefined, "the second call is untouched by the first call's account")
 })
 
 test("an answer this page wrote outlives the run being joined again", () => {
