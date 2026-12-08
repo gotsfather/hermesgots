@@ -32,12 +32,12 @@ export const HEADER_ICON_BUTTON = cn(
 )
 
 /**
- * A bar's `…` where the bar sits in the flow rather than floating over what it scrolls: the glyph
- * alone on the bar's own ground, as `BackButton` draws itself there (ADR 0189). `HEADER_BUTTON`'s
- * frosted disc belongs to the floating bar, and on a popup's surface it is a shade off the ground it
- * stands on.
+ * A bar's `…` drawn without a ground of its own, as `BackButton` draws itself where its bar sits in the
+ * flow (ADR 0189): the glyph alone on whatever the bar stands on. `HEADER_BUTTON`'s frosted disc is the
+ * floating bar's ground, and over a pop-up's `bg-popover` its `bg-background/80` is a shade darker than
+ * the bar it stands on.
  */
-export const HEADER_MENU_IN_FLOW = cn(HEADER_BUTTON, "bg-transparent backdrop-blur-none")
+export const HEADER_MENU_BARE = cn(HEADER_BUTTON, "bg-transparent backdrop-blur-none")
 
 export function HeaderMenu({
   label,
