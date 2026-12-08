@@ -1,0 +1,74 @@
+# A bot's browser is drawn as a browser
+
+The browser screen drove a page nobody could read. Its pump pinned the page to a phone's
+390×844, so every site served its narrow layout to the *bot* — the agent browsed what a phone
+would have browsed — and the screen then shrank that phone onto a phone, in a frame small enough
+that a line of body text was a smudge. Around it the screen was laid out as a remote control: a
+title bar saying *Browser*, an address row of its own beneath it, and a foot holding **Back**,
+**Reload**, a line saying who was driving, a **Take over** button, and a field labelled *Type into
+the page* with Send and Enter beside it. Five controls for the four things a browser does, and none
+of them where a reader looks for them.
+
+**The decision: the screen is drawn as the browser it drives, in four parts.**
+
+**The page is a laptop's window.** The pump pins the viewport to **1280×720** — 16:9 and 720p, the
+smallest standard desktop window — through `Emulation.setDeviceMetricsOverride` rather than through
+`--window-size`, because a headless Chromium clamps its window to 500px wide and hands back 200px
+less height than it was asked for. The frame is then drawn at the *box's* full height and as wide as
+its own aspect makes it, in a box that scrolls sideways: on a phone the reader pans across the page
+instead of squinting at it, and on a laptop the whole page fits as it would in a browser. A sideways
+drag pans the phone's view (the picture is `touch-pan-x`, so the browser does it natively); a vertical
+drag still scrolls the page, and a press that moves neither way is the tap it looks like. The frame's
+cadence drops from four a second to 2.5 and its JPEG quality rises to 60: the page is 3.4× the pixels,
+and holding four would have tripled what a phone pays for the screen.
+
+**The bar is a browser's.** `ChatHeader` grew a `middle` slot for a bar whose middle is a control
+rather than a name, and the browser passes back | the address with its refresh inside it, at the
+field's end | the `…` menu. The title the bar would draw is the page's, and it is kept for a screen
+reader alone: a browser's bar carries an address, not a headline. [ADR 0222](0222-a-browser-screen-carries-an-address.md)'s
+address is the same field, moved up from its own row; the menu holds the **Back a page** that the
+foot's Back used to be, and **Type into the page**, which is the field the foot used to hold.
+
+**The holder is a FAB.** The foot's status line and **Take over** button became one `ControlFab` on
+the frame's foot: a mark, a word — *Bot* or *You* — and the one press that hands the browser to the
+other side. The screen's one accent is therefore where the thumb already is, and the frame keeps the
+whole screen above it. A toast says which way the switch went, since the button that says it is under
+the thumb that pressed it; the FAB carries `data-toast-above`, so the words rise over it rather than
+over the button.
+
+**A tap is answered with the field it landed in.** A phone drawing a picture has no keyboard to give
+a page, so the pump asks the page what `document.activeElement` is after the tap has been taken —
+`Runtime.evaluate` sent on the same CDP socket runs *before* the renderer has drained its input
+queue, so the question is put behind a settling timer — and answers `{label, multiline}` or nothing.
+The screen opens a dialog named after the field, sends what was typed as the text the page's own
+field receives, and can send the Return a form waits for. A tap that landed in a link or a button
+opens nothing: a dialog after every tap would stand between the reader and the page.
+
+## Considered options
+
+- **Keep the phone's viewport and scale it up.** Rejected: the bot would keep browsing a phone's
+  layout while the reader looked at a desktop's, and the two are not the same page.
+- **Fit the page to the phone's width.** Rejected: fitting 1280px into 390 is the shrinking this
+  change exists to undo, and the reader could neither read nor tap what it drew.
+- **Keep an address row under the bar.** Rejected: a browser puts its address in its bar, and the
+  row cost the frame a strip of the screen on the device that has least of it.
+- **Open the typing dialog on every tap.** Rejected: most taps are links and buttons, and a dialog
+  over every one would make the page unusable; the menu keeps a way in for a page whose text the
+  screen cannot see.
+- **Send the focus question in the tap's own command batch.** Rejected by measurement: on a page
+  just loaded, the answer was the document *before* the tap in one run of six.
+
+## Consequences
+
+- The agent now browses the desktop layout of a site, which is what was asked for and is a change to
+  what its own browser tools see.
+- The frame costs roughly twice the bytes a second that a phone's page did.
+- `ControlFab` (`components/control-fab.tsx`) is the app's one control that stands over a page, and
+  the component-ux table carries it; a second screen that needs one uses it rather than drawing one.
+- The foot's field and its Send and Enter buttons retire. What replaces them is the dialog and the
+  menu's **Type into the page**.
+- The mock's page is a 1280×720 still with a form in its lower half, so `browser.mjs` can prove the
+  bar, the sideways scroll, the dialog and the FAB against the one host CI runs.
+- The plugin's tests' page names itself in its title as it loads: a tap sent between the first frame
+  and the document being ready is dropped by the browser, so those cases wait for the name rather
+  than for the frame.
