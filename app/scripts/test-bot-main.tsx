@@ -23,7 +23,7 @@ import test from "node:test"
 import { Link, MemoryRouter } from "react-router"
 
 import { AppRoutes } from "@/App"
-import { NO_CHAT } from "@/components/chat/bot-door"
+import { ASKING_CHAT, NO_CHAT } from "@/components/chat/bot-door"
 import { botMainPath, botPath } from "@/lib/bot-tabs"
 import { db, type Profile } from "@/lib/db"
 import { syncChatsOf } from "@/lib/sync"
@@ -117,6 +117,8 @@ test("a bot's doorway opens the Main its host answers", async () => {
 /** The chat the door draws where there is none, and the one sentence it says there. */
 const doorUp = () => Boolean(find("[data-slot='bot-door']"))
 const words = () => find("[data-bot-door-words]")?.textContent?.trim() ?? ""
+/** The door once its host has answered: its words are the sentence that answer earned. */
+const answered = async () => words() === NO_CHAT
 
 /**
  * A bot whose host names no Main opens on the bot's chat drawn without one (ADR 0221): the bar that
@@ -136,7 +138,7 @@ test("a Mainless bot's door draws its chat, saying why there is none", async () 
   globalThis.fetch = host(() => ({}))
   await withToasts(async (said) => {
     await mount(doorway(bot), async () => {
-      await until(doorUp, "the bot's chat, drawn without one")
+      await until(answered, "the bot's chat, drawn without one")
       assert.equal(chats, 1, "after asking its host once")
       assert.equal(path(), botMainPath(bot.id), "at the bot's own address, not a settings page")
       assert.equal(
@@ -160,6 +162,39 @@ test("a Mainless bot's door draws its chat, saying why there is none", async () 
   })
 })
 
+/**
+ * The door stands from the press, before its host has answered (ADR 0222): a reader who pressed a bot
+ * is not handed an empty pane while that ask is out, and the sentence the answer earns is not said
+ * before the answer is in.
+ */
+test("a bot's door stands while its host is asked, saying so", async () => {
+  const bot = botProfile("asked", {
+    id: "bot-asked",
+    botId: "wink",
+    name: "Eta",
+    hermesProfile: "eta",
+    createdAt: 7,
+  })
+  await device(bot)
+  // A host that takes its time over the one read the door makes, so the door is read mid-ask.
+  const prompt = host(() => ({}))
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input instanceof Request ? input.url : input).includes("/plugins/gots/chats"))
+      await new Promise((done) => setTimeout(done, 120))
+    return prompt(input, init)
+  }) as typeof fetch
+  await mount(doorway(bot), async () => {
+    await until(doorUp, "the door, before its host answers")
+    assert.equal(words(), ASKING_CHAT, "saying its host is being asked")
+    assert.equal(
+      missing("[data-slot='bot-door'] [role='textbox']"),
+      true,
+      "and drawing no field, since there is nothing to send into yet",
+    )
+    await until(answered, "the sentence the host's answer earns")
+  })
+})
+
 test("a bot whose ask cannot reach its host still draws the door", async () => {
   const bot = botProfile("broken", {
     id: "bot-broken",
@@ -171,7 +206,7 @@ test("a bot whose ask cannot reach its host still draws the door", async () => {
   await device(bot)
   globalThis.fetch = host(() => ({}), true)
   await mount(doorway(bot), async () => {
-    await until(doorUp, "the bot's chat, drawn without one")
+    await until(answered, "the bot's chat, drawn without one")
     assert.equal(chats, 1, "and it did ask, once")
     assert.equal(words(), NO_CHAT, "and says there is no chat")
   })
@@ -193,7 +228,7 @@ test("a bot the last pass found away draws the door without asking again", async
   await settle()
   chats = 0
   await mount(doorway(bot), async () => {
-    await until(doorUp, "the bot's chat, drawn without one")
+    await until(answered, "the bot's chat, drawn without one")
     assert.equal(chats, 0, "and no read of a host the device knows is away")
     assert.equal(words(), NO_CHAT, "and says there is no chat")
   })
@@ -222,7 +257,7 @@ test("*Try again* asks the host again, and a Main it answers opens", async () =>
     return prompt(input, init)
   }) as typeof fetch
   await mount(doorway(bot), async () => {
-    await until(doorUp, "the door, with no chat to open")
+    await until(answered, "the door, with no chat to open")
     minted = true
     await click(find("[data-bot-door-retry]"))
     // A retry that unmounted the door left a blank pane until the host answered (ADR 0221).
@@ -254,7 +289,7 @@ test("a Mainless bot's door draws the same under Bot Chat v1", async () => {
   await seedSettings({ activeProfileId: bot.id, botChatV1: true })
   globalThis.fetch = host(() => ({}))
   await mount(doorway(bot), async () => {
-    await until(doorUp, "the bot's chat, drawn without one")
+    await until(answered, "the bot's chat, drawn without one")
     assert.equal(chats, 1, "after asking its host once")
     assert.equal(words(), NO_CHAT, "and says there is no chat")
   })
