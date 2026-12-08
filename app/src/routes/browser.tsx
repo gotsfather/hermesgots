@@ -396,10 +396,10 @@ export function BrowserPage({ botId }: { botId: string }) {
             the one press that hands the browser over, so the screen's accent is where the thumb
             already is rather than in a row of controls the page has to make room for.
           */}
-          <div className="relative flex min-h-0 flex-1">
+          <div className="relative flex min-h-0 flex-1 p-2">
             <div
               data-browser-frame
-              className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden bg-muted"
+              className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden rounded-lg border border-border bg-muted shadow-sm"
             >
               {frame ? (
                 <img

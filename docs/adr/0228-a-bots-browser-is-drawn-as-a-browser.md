@@ -20,7 +20,9 @@ instead of squinting at it, and on a laptop the whole page fits as it would in a
 drag pans the phone's view (the picture is `touch-pan-x`, so the browser does it natively); a vertical
 drag still scrolls the page, and a press that moves neither way is the tap it looks like. The frame's
 cadence drops from four a second to 2.5 and its JPEG quality rises to 60: the page is 3.4× the pixels,
-and holding four would have tripled what a phone pays for the screen.
+and holding four would have tripled what a phone pays for the screen. The page is a **window** and not
+a wall: it sits in a rounded card inset from the bar and the screen's edges, with a border and a soft
+shadow, so a white page reads as a page rather than as the app's own surface.
 
 **The bar is a browser's.** `ChatHeader` grew a `middle` slot for a bar whose middle is a control
 rather than a name, and the browser passes back | the address with its refresh inside it, at the
