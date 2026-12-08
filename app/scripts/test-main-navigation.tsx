@@ -449,12 +449,12 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("href")),
-        ["/chat", "/projects", "/code", "/routines", "/research", "/meetings", "/canvas", "/canvas/p1"],
+        ["/chat", "/projects", "/code", "/routines", "/browser", "/research", "/meetings", "/canvas", "/canvas/p1"],
         "today's rows, in today's order: the features, then the pin the reader keeps at their foot",
       )
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("data-sidebar-row")),
-        ["chat", "projects", "code", "routines", "research", "meetings", "canvas", "canvas:p1"],
+        ["chat", "projects", "code", "routines", "browser", "research", "meetings", "canvas", "canvas:p1"],
         "each row named by the id the record files it under, resting as it is in the mode",
       )
       assert.deepEqual(
@@ -466,7 +466,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       )
       assert.deepEqual(
         mainRows().map(rowName),
-        ["Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
+        ["Chat", "Projects", "Code", "Routines", "Browser", "Research", "Meetings", "Canvas", "A pinned timetable"],
         "and today's labels, the pin wearing the canvas's own title",
       )
       assert.ok(
@@ -485,7 +485,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("aria-label")),
-        ["Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
+        ["Chat", "Projects", "Code", "Routines", "Browser", "Research", "Meetings", "Canvas", "A pinned timetable"],
         "the rail's labels, in the same order",
       )
       assert.ok(

@@ -86,12 +86,12 @@ test("a linked bot's Delete bot asks first, then unlinks its host and lands on t
     { id: "bot-1", name: "A bot", hostId: "host-1" },
     { id: "bot-2", name: "Second bot", hostId: "host-1" },
   ])
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
     const control = removeBot()
     assert.ok(control, "the page's foot carries a button reading Delete bot")
     assert.ok(
-      control!.closest("[data-bot-settings-list]"),
-      "inside the column its captions and cards stand in",
+      control!.closest("[data-bot-profile]"),
+      "at the foot of the bot's own profile",
     )
     assert.equal(control!.closest("header"), null, "and not in the screen's header")
     assert.equal((control as HTMLButtonElement).disabled, false, "a linked bot can always go")
@@ -110,7 +110,7 @@ test("a linked bot's Delete bot asks first, then unlinks its host and lands on t
 
     await click(inDialog("Cancel"))
     await shut()
-    assert.equal(path(), "/settings/bots/bot-1", "Cancel leaves the bot where it was")
+    assert.equal(path(), "/settings/bots/bot-1/profile", "Cancel leaves the bot where it was")
     assert.ok(await db.profiles.get("bot-1"), "and the bot stands")
 
     await click(removeBot())
@@ -142,7 +142,7 @@ test("an unlinked bot's Delete bot asks with the copy that says its chats go too
     { id: "bot-1", name: "A bot" },
     { id: "bot-2", name: "Second bot" },
   ])
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
     const control = removeBot()
     assert.ok(control, "the page's foot carries a button reading Delete bot")
     assert.equal(
@@ -176,7 +176,7 @@ test("the bot's page ends on Delete bot, and its header carries no control at al
     { id: "bot-1", name: "A bot", hostId: "host-1" },
     { id: "bot-2", name: "Second bot", hostId: "host-2" },
   ])
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
     assert.deepEqual(
       findAll("h1").map((heading) => heading.textContent),
       ["A bot"],
@@ -185,14 +185,13 @@ test("the bot's page ends on Delete bot, and its header carries no control at al
     const control = removeBot()
     assert.ok(control, "with Delete bot at its foot")
     assert.ok(
-      control!.closest("[data-bot-settings-list]"),
-      "inside the column its captions and cards stand in",
+      control!.closest("[data-bot-profile]"),
+      "at the foot of the bot's own profile",
     )
     assert.equal(
-      findAll("[data-bot-settings-list] button").filter((one) => nameOf(one) === "Delete bot")
-        .length,
+      findAll("[data-bot-profile] button").filter((one) => nameOf(one) === "Delete bot").length,
       1,
-      "one Delete bot in the column, and the header holds none",
+      "one Delete bot in the profile's column, and the header holds none",
     )
     assert.deepEqual(headerRemovals(), [], "and nothing in the screen's header removes a bot")
     assert.deepEqual(
@@ -202,19 +201,22 @@ test("the bot's page ends on Delete bot, and its header carries no control at al
     )
     absentText("button", "Remove")
     assert.ok(missing('[data-slot="alert-dialog-trigger"]'), "and nothing there asks first")
-    for (const label of ["Enabled", "Mute notifications", "Bot Profile", "Plugin"])
+    // What the profile keeps: the switch that hides the bot, and its brain. Muting is the bar's
+    // menu, and the plugin and the connection are `Advanced`'s page for the bot itself.
+    for (const label of ["Enabled", "Model", "Fallback model"])
       assert.ok(text().includes(label), `it still has ${label}`)
+
   })
 })
 
 test("an unlinked bot this device would be left without has the button, and it is off", async () => {
   await seed("delete-alone", [{ id: "bot-1", name: "A bot" }])
-  await mount(settings("/settings/bots/bot-1"), async () => {
+  await mount(settings("/settings/bots/bot-1/profile"), async () => {
     const control = removeBot()
     assert.ok(control, "the page still ends on Delete bot")
     assert.ok(
-      control!.closest("[data-bot-settings-list]"),
-      "in the column its captions and cards stand in",
+      control!.closest("[data-bot-profile]"),
+      "at the foot of the bot's own profile",
     )
     assert.equal(
       (control as HTMLButtonElement).disabled,

@@ -32,6 +32,9 @@ const OpenSessionPage = lazy(() =>
   import("@/routes/open-session").then((m) => ({ default: m.OpenSessionPage })),
 )
 const CodePage = lazy(() => import("@/routes/code").then((m) => ({ default: m.CodePage })))
+const BrowserPage = lazy(() =>
+  import("@/routes/browser").then((m) => ({ default: m.BrowserPage })),
+)
 const ProjectsPage = lazy(() =>
   import("@/routes/projects").then((m) => ({ default: m.ProjectsPage })),
 )
@@ -268,6 +271,7 @@ export function AppRoutes() {
           }
         />
         <Route path="code" element={<CodePage />} />
+        <Route path="browser" element={<BrowserPage />} />
         <Route path="code/:profileId/:projectId" element={<MovedProject />} />
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/:profileId/:projectId" element={<ProjectPage />} />

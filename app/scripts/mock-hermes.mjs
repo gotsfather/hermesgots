@@ -185,10 +185,16 @@ import { basename, extname, join } from "node:path"
 
 import { handleMeetings } from "./mock-meetings.mjs"
 import { handleTake } from "./mock-takes.mjs"
+
 import { createCanvasStore, editCanvasSession, handleCanvas, seedCanvas } from "./mock-canvas.mjs"
 import { createRoomStore, handleRooms, roomRecords } from "./mock-rooms.mjs"
 import { handleResearch } from "./mock-research.mjs"
 import { durableUserRow } from "./host-row.mjs"
+
+// A still of a page, for the browser screen's frame: the screen draws what the host hands it, and a
+// capture of it should show a page rather than an empty box.
+const BROWSER_FRAME = readFileSync(new URL("./fixtures/browser-page.png", import.meta.url))
+let browserHolder = "bot"
 
 // Two real turns whose tool rows rendered in the wrong place (from session exports), replayed by
 // saying "tool placement plan" or "tool placement report".
@@ -3406,6 +3412,43 @@ const runGaps = new Map()
 const wakePending = new Map()
 let wakeDelayMs = Number(process.env.MOCK_WAKE_DELAY_MS ?? 0)
 const PLUGIN_VERSION = process.env.MOCK_PLUGIN_VERSION || "0.29.1"
+
+// The bot's own files, as the plugin's `profile-files` route serves them: the three ids, their words
+// and when they last changed. A write replaces one whole and answers with all three, as the host does.
+const FRESH_PROFILE_FILES = () => [
+  {
+    id: "soul",
+    path: "SOUL.md",
+    text: [
+      "# Soul",
+      "",
+      "You are **Verity**, this bot's own self. Be direct, and kind.",
+      "",
+      "## How you answer",
+      "",
+      "- Lead with the answer, then the reason.",
+      "- Ask before you spend someone's money.",
+      "- Prefer `short` over long, always.",
+      "",
+      "> A soul is a promise the bot keeps to itself.",
+      "",
+      "### What you never do",
+      "",
+      "1. Guess at a file you have not read.",
+      "2. Send a message the reader did not ask for.",
+      "",
+      "```ts",
+      "const tone = 'warm'",
+      "```",
+      "",
+      "Read [the glossary](./GLOSSARY.md) when a word is in doubt.",
+    ].join("\n"),
+    modified: Date.UTC(2026, 10, 16),
+  },
+  { id: "user", path: "memories/USER.md", text: "The reader is Jack.", modified: Date.UTC(2026, 10, 18) },
+  { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
+]
+const PROFILE_FILES = FRESH_PROFILE_FILES()
 // The Hermes version the host reports on /health, which is how a screen knows the host is new
 // enough for it (the new chat screen needs 0.22.5). A host older than that answers with its own;
 // the mock models one host and says so.
@@ -4517,7 +4560,10 @@ http
         version: PLUGIN_VERSION,
         features: [
           "cron_runs",
+          "browser",
           "routine_edit",
+          // The bot's own files, read and written from its profile (`profile-files`).
+          "profile_files",
           "chats",
           // A chat's pin on Hermes's own session flag, written by `POST chats/{id}/pinned` (ADR
           // 0204): the app asks for it only where this row is advertised.
@@ -5239,6 +5285,40 @@ http
       const since = url.searchParams.get("since")
       return streamEvents(req, res, pluginProfile ?? "", since === null ? undefined : Number(since))
     }
+    // The bot's browser (plugin/browser.py's routes): one page, one holder, and a frame to draw.
+    // The frame is a still of a page, so a capture of the screen has a page in it; an input is
+    // answered with who holds the browser and records nothing, since there is no real page.
+    if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/browser")) {
+      const route = url.pathname.slice("/api/plugins/gots/browser".length) || "/"
+      const state = (holder) => ({
+        object: "gots.browser",
+        alive: true,
+        url: "https://example.com/",
+        title: "Example Domain",
+        viewport: { w: 390, h: 844 },
+        control: holder,
+        frame_url: `${url.origin}/api/plugins/gots/browser/frame?token=mock`,
+      })
+      if (route === "/frame" && req.method === "GET") {
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" })
+        return res.end(BROWSER_FRAME)
+      }
+      if (route === "/control" && req.method === "POST") {
+        const body = await readBody(req)
+        browserHolder = body?.control === "human" ? "human" : "bot"
+        return json(res, 200, { object: "gots.browser.control", control: browserHolder })
+      }
+      if (route === "/input" && req.method === "POST") {
+        const body = await readBody(req)
+        return json(res, 200, {
+          object: "gots.browser.input",
+          type: body?.action?.type ?? null,
+          control: browserHolder,
+        })
+      }
+      if (route === "/open" && req.method === "POST") return json(res, 200, state(browserHolder))
+      if (route === "/" && req.method === "GET") return json(res, 200, state(browserHolder))
+    }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/cron/runs") {
       const perJob = Math.max(1, Math.min(Number(url.searchParams.get("per_job") ?? 24) || 24, 200))
       const jobs = Object.fromEntries(
@@ -5610,6 +5690,27 @@ http
         delegationsOf.delete(key)
         return json(res, 200, { object: "gots.delegation", delegation: null })
       }
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/profile-files") {
+      if (req.method === "POST") {
+        const body = await readBody(req)
+        const one = PROFILE_FILES.find((file) => file.id === body?.id)
+        if (!one || typeof body?.text !== "string")
+          return json(res, 400, { error: { message: "That is not one of the bot's files." } })
+        one.text = body.text
+        one.modified = Date.now()
+      }
+      return json(res, 200, { object: "gots.profile-files", files: PROFILE_FILES })
+    }
+    // The removal the profile's `…` offers: one file emptied, all three answered, as the plugin does.
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/profile-files/remove") {
+      const body = await readBody(req)
+      const one = PROFILE_FILES.find((file) => file.id === body?.id)
+      if (!one)
+        return json(res, 400, { error: { message: "That is not one of the bot's files." } })
+      one.text = ""
+      one.modified = null
+      return json(res, 200, { object: "gots.profile-files", files: PROFILE_FILES })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/openui") {
       if (req.method === "GET")
@@ -6840,6 +6941,12 @@ http
       // A client on Hermes's own route waits on one prompt, which this ends the same way.
       for (const resolve of [...pendingPrompts.values()]) resolve({ timeout: true })
       return json(res, 200, { ok: true })
+    }
+    // Dev only: POST puts the bot's three files back, so a flow that edits or deletes one starts
+    // from the same three the next flow reads.
+    if (url.pathname === "/__mock/profile-files" && req.method === "POST") {
+      PROFILE_FILES.splice(0, PROFILE_FILES.length, ...FRESH_PROFILE_FILES())
+      return json(res, 200, { object: "gots.profile-files", files: PROFILE_FILES })
     }
     // Dev only: POST { fail } makes the plugin's read of a session's pull requests fail, like a
     // host that can't reach GitHub (also from the start, with MOCK_PRS_FAIL=1).

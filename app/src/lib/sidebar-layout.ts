@@ -98,6 +98,18 @@ export const SIDEBAR_FEATURES = [
     charm: false,
     end: true,
   },
+  // Browser sits at Routines' foot: the bot's own page, watched and taken over from the phone, and
+  // the app's own address rather than a bot's, so it asks nothing of a lab switch.
+  {
+    id: "browser",
+    label: "Browser",
+    address: "/browser",
+    lab: false,
+    switch: null,
+    layout: null,
+    charm: false,
+    end: true,
+  },
   {
     id: "research",
     label: "Research",

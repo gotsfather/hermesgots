@@ -44,7 +44,19 @@ import { botLabels, botsByLabel, byBotLabel, labelOf } from "@/lib/bot-name"
 import { chatLayout } from "@/lib/chat-layout"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import type { BotSub } from "@/lib/bot-subs"
-import { botPageOf, botPath, botTabOf, botTabPath, type BotPage, type BotTab } from "@/lib/bot-tabs"
+import {
+  ADVANCED_SEGMENT,
+  botAdvancedPath,
+  botPageOf,
+  botPath,
+  botTabOf,
+  botTabPath,
+  botMainPath,
+  profileTabOf,
+  type BotPage,
+  type BotTab,
+  type ProfileTab,
+} from "@/lib/bot-tabs"
 import { botSubject, botSubOf, botSubPath } from "@/lib/bot-subs"
 import { CharmDebugScreen } from "@/components/charm-debug"
 import { CharmUpdateScreen } from "@/components/charm-update"
@@ -52,6 +64,7 @@ import { NetworkLogScreen } from "@/components/network-log"
 import { Gated } from "@/components/gated"
 import { DeveloperOnly } from "@/components/developer-only"
 import { Bot } from "@/components/bot"
+import { BotProfile } from "@/components/bot-profile"
 import { AppearanceSettings } from "@/components/settings/appearance"
 import { CharmSettings } from "@/components/settings/charm"
 import { DictationSettings } from "@/components/settings/dictation"
@@ -179,7 +192,7 @@ const MenuContext = createContext<{ active?: string; replace: boolean }>({ repla
 export function SettingsPage() {
   const { section, botId, tab, sub, leaf } = useParams()
   const large = useLarge()
-  const { up, back, root } = useNav()
+  const { up, back } = useNav()
   const { account } = useSyncState()
   // A bot's page is the only screen here that needs the device's bots, so the read runs only where an
   // address names one: the menu itself costs no profile query (ADR 0213).
@@ -196,6 +209,26 @@ export function SettingsPage() {
   // labels the bot's own read above answered.
   // One reading of the URL's third segment, so nothing downstream narrows it again with a cast.
   const botTab = botTabOf(tab)
+  // The bot's settings pages are `Advanced`'s, listed under a segment of their own — a segment that
+  // names no page, since the list is no page of the host's.
+  const advanced = tab === ADVANCED_SEGMENT
+  // The bot's profile: its own address is its first tab, so a bot with no third segment opens on its
+  // threads rather than on a list of its attributes.
+  // A bot's own page is its profile, so the page's own sub-screens — its files, and how it connects —
+  // are the profile's, drawn under its fifth tab. The `bot` segment itself is `Advanced`'s page for
+  // what the bot runs and how it connects; under it, only a detail (a file) is the profile's, since
+  // a file is read as the document it is rather than as a field of a page.
+  const ownSub = tab === "bot" && sub ? botSubOf("bot", sub) : undefined
+  const profileTab =
+    tab === "bot"
+      ? ownSub?.kind === "detail"
+        ? "profile"
+        : undefined
+      : tab
+        ? profileTabOf(tab)
+        : botId
+          ? "threads"
+          : undefined
   const page = botTab ? botPageOf(botTab) : undefined
   // A page's sub-screen: the row's edit or the list it drills into, named by the fourth segment —
   // and, where that segment names a list, the item behind it by the fifth.
@@ -212,27 +245,30 @@ export function SettingsPage() {
     // The menu itself is a screen a chat can open, and from `lg` so is a section; each steps back to
     // whatever opened it, and the drawer's own menu — the first entry — leaves the press to the app.
     if (!separate && !botScreen) return setBackGuard(back())
+    // A bot's profile is a step off its chat, so the system's back returns to that chat — the address
+    // a bot's own entry lands, which is what the profile was opened over.
     const parent = botSub
       ? botTabPath(botId!, botTab!)
-      : botId && botTab
-        ? botPath(botId)
-        : "/settings"
+      : profileTab && botId
+        ? botMainPath(botId)
+        : botId && botTab
+          ? botPath(botId)
+          : "/settings"
     return setBackGuard(() => {
       up(parent)
       return true
     })
-  }, [separate, botScreen, up, back, section, botId, botTab, botSub])
+  }, [separate, botScreen, up, back, section, botId, botTab, botSub, profileTab])
 
   if (section && section !== "bots" && !SECTIONS[section])
     return <Navigate to="/settings" replace />
   // The bot pages: a hand-typed segment naming one this screen doesn't have lands on the bot's own
   // list, and one asked for on anything but a bot lands on the section without it.
-  if (tab && !botTab) return <Navigate to={botId ? botPath(botId) : "/settings"} replace />
+  if (tab && !botTab && !advanced && !profileTab)
+    return <Navigate to={botId ? botPath(botId) : "/settings"} replace />
   if (tab && (section !== "bots" || !botId)) return <Navigate to="/settings" replace />
   // A segment that named a page before the list: the page that took its place, in its entry.
   if (botId && botTab && tab !== botTab) return <Navigate to={botTabPath(botId, botTab)} replace />
-  // The bot's own page is the entry itself: a bare `/bot` is the page it already is.
-  if (botId && botTab === "bot" && !botSub) return <Navigate to={botPath(botId)} replace />
   // A fourth segment that names nothing on this page is the page itself, in its own entry.
   if (sub && botTab && !botSub) return <Navigate to={botTabPath(botId!, botTab)} replace />
   // A fifth segment on a page that lists no items addresses the page itself.
@@ -245,17 +281,27 @@ export function SettingsPage() {
   if (!large) {
     if (botScreen) {
       if (!bot) return null
-      return page ? (
-        <BotPageScreen profile={bot} page={page} sub={botSub} />
-      ) : (
-        <BotListScreen
-          profile={bot}
-          label={labelOf(labels, bot)}
-          onDeleted={() => root("/settings")}
-        />
-      )
+      if (profileTab) return <BotProfileScreen profile={bot} tab={profileTab} sub={botSub} />
+      if (page) return <BotPageScreen profile={bot} page={page} sub={botSub} />
+      return <BotListScreen profile={bot} label={labelOf(labels, bot)} />
     }
     return screen ? <SectionScreen section={screen} /> : <MenuScreen />
+  }
+
+  // The profile is one column whatever the window, so on a laptop it stands in a lane of its own
+  // rather than stretched across the pane.
+  if (profileTab && botScreen) {
+    if (!bot) return null
+    return (
+      <div className="flex min-h-0 flex-1 justify-center">
+        <BotProfile
+          profile={bot}
+          tab={profileTab}
+          sub={botSub}
+          className="w-103 flex-none border-x"
+        />
+      </div>
+    )
   }
 
   // A bot's settings is two panes of its own: the list where the menu was, the page beside it.
@@ -268,7 +314,7 @@ export function SettingsPage() {
           className="w-90 flex-none border-r min-[1200px]:w-103"
           leading={<BackButton label="Back" onClick={() => up("/settings")} />}
         >
-          <BotSettingsList profile={bot} replace onDeleted={() => root("/settings")} />
+          <BotSettingsList profile={bot} replace />
         </Screen>
         <Screen
           key={botTab ?? "bot"}
@@ -311,15 +357,7 @@ export function SettingsPage() {
 }
 
 /** A bot's settings as pushed screens: the list, and a page over it. */
-function BotListScreen({
-  profile,
-  label,
-  onDeleted,
-}: {
-  profile: Profile
-  label: string
-  onDeleted: () => void
-}) {
+function BotListScreen({ profile, label }: { profile: Profile; label: string }) {
   const { up } = useNav()
   return (
     <Screen
@@ -327,15 +365,48 @@ function BotListScreen({
       subject={profile.id}
       leading={<BackButton label="Back" onClick={() => up("/settings")} />}
     >
-      <BotSettingsList profile={profile} onDeleted={onDeleted} />
+      <BotSettingsList profile={profile} />
     </Screen>
+  )
+}
+
+/** A bot's profile as a pushed screen: its close returns to the chat it was opened over. */
+function BotProfileScreen({
+  profile,
+  tab,
+  sub,
+}: {
+  profile: Profile
+  tab: ProfileTab
+  sub?: BotSub
+}) {
+  const { up } = useNav()
+  const leave = () => up(botMainPath(profile.id))
+  // A file holding changes asks before its back throws them away — the header's back and the
+  // system's own (Android's gesture) alike, since both leave the same screen.
+  const guard = useLeaveGuard(leave)
+  useEffect(
+    () =>
+      setBackGuard(() => {
+        guard.back()
+        return true
+      }),
+    [guard.back],
+  )
+  return (
+    <>
+      <BotProfile profile={profile} tab={tab} sub={sub} onClose={guard.back} />
+      {guard.dialog}
+    </>
   )
 }
 
 /** One page of a bot's settings, or one of its sub-screens, under the list that opened it. */
 function BotPageScreen({ profile, page, sub }: { profile: Profile; page: BotPage; sub?: BotSub }) {
   const { up } = useNav()
-  const back = sub ? botTabPath(profile.id, page.segment) : botPath(profile.id)
+  // A page's own step back is the list of pages it was opened from, which is `Advanced` now; a
+  // sub-screen's is its page.
+  const back = sub ? botTabPath(profile.id, page.segment) : botAdvancedPath(profile.id)
   // An edit holding changes asks before its back throws them away — the header's back and the
   // system's own (Android's gesture) alike, since both leave the same screen.
   const guard = useLeaveGuard(() => up(back))

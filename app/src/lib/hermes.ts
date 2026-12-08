@@ -410,6 +410,92 @@ function skillsIn(body: unknown): Skill[] {
     : []
 }
 
+/** A bot's own browser, as the screen reads it: the page it is on, and the address of its next frame. */
+export type BrowserState = {
+  /** Whether a browser is running; false before the screen opens one, and after one stops. */
+  alive: boolean
+  url: string
+  title: string
+  /** The page's size, which a tap's position is measured against. */
+  viewport: { w: number; h: number }
+  /** Who is driving: the bot, or the reader who took over. */
+  control: "bot" | "human"
+  /** Where the screen draws the newest frame; signed, so an `<img>` can carry it. */
+  frame_url: string
+}
+
+/** One thing the reader does to the page. */
+export type BrowserAction =
+  | { type: "click"; x: number; y: number }
+  | { type: "scroll"; dy: number }
+  | { type: "text"; text: string }
+  | { type: "key"; key: string }
+  | { type: "back" }
+  | { type: "reload" }
+  | { type: "go"; url: string }
+
+/** The browser's answer as the screen takes it: `frame_url` and the page, whatever the host adds. */
+function browserOf(body: unknown): BrowserState {
+  const data = (body ?? {}) as Partial<BrowserState>
+  return {
+    alive: data.alive === true,
+    url: typeof data.url === "string" ? data.url : "",
+    title: typeof data.title === "string" ? data.title : "",
+    viewport: { w: Number(data.viewport?.w) || 390, h: Number(data.viewport?.h) || 844 },
+    control: data.control === "human" ? "human" : "bot",
+    frame_url: typeof data.frame_url === "string" ? data.frame_url : "",
+  }
+}
+
+/** Opens the bot's browser — the one its own browser calls use — and answers what it is on. */
+export async function openBrowser(config: HermesConfig, signal?: AbortSignal): Promise<BrowserState> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/open`, {
+    method: "POST",
+    headers: headers(config),
+    signal,
+  })
+  return browserOf(await response.json())
+}
+
+/** What the browser is on now, without starting one. */
+export async function readBrowser(config: HermesConfig, signal?: AbortSignal): Promise<BrowserState> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser`, {
+    headers: headers(config),
+    signal,
+  })
+  return browserOf(await response.json())
+}
+
+/** One input from the reader: a tap, a scroll, text, a key, or a step back or reload. */
+export async function sendBrowserInput(
+  config: HermesConfig,
+  action: BrowserAction,
+  signal?: AbortSignal,
+): Promise<void> {
+  await request(`${pluginRoot(config.baseUrl)}/browser/input`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ action }),
+    signal,
+  })
+}
+
+/** Takes the browser over, or gives it back, answering who holds it now. */
+export async function holdBrowser(
+  config: HermesConfig,
+  control: "bot" | "human",
+  signal?: AbortSignal,
+): Promise<"bot" | "human"> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/control`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ control }),
+    signal,
+  })
+  const body = (await response.json()) as { control?: string }
+  return body.control === "human" ? "human" : "bot"
+}
+
 /**
  * Every skill the bot's profile holds — the ones it can run and the ones switched off or that no
  * longer load, each carrying `enabled`/`loadError` so a caller filters to what it needs — for the
@@ -5795,4 +5881,75 @@ export async function clearDictations(
     signal: signal ?? AbortSignal.timeout(WRITE_TIMEOUT_MS),
   })
   return dictationTotals((await response.json())?.stats)
+}
+
+/** One of the files a bot is made of, as its profile reads and writes them. */
+export interface ProfileFile {
+  /** The id the app names it by: `soul`, `user` or `memory`. */
+  id: string
+  /** Where it stands under the bot's home, as the host spells it. */
+  path: string
+  text: string
+  /** When it last changed, or null where it has never been written. */
+  modified: number | null
+}
+
+/**
+ * The bot's own files: its soul, who it is for, and what it remembers. One read for all three —
+ * `profile-files` in the plugin — so a card and the editor it opens agree about what is on the host.
+ */
+export async function getProfileFiles(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<ProfileFile[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profile-files`, {
+    headers: headers(config),
+    signal: signal ?? AbortSignal.timeout(READ_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  const files: unknown = body?.files
+  if (!Array.isArray(files)) return []
+  return files.filter(
+    (one): one is ProfileFile =>
+      typeof one?.id === "string" && typeof one?.text === "string" && typeof one?.path === "string",
+  )
+}
+
+/**
+ * Writes one of them whole, answering with all three as they now stand: a file the host refused is
+ * thrown with its reason, which is what the editor says above its bar.
+ */
+export async function writeProfileFile(
+  config: HermesConfig,
+  id: string,
+  text: string,
+): Promise<ProfileFile[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profile-files`, {
+    method: "POST",
+    headers: { ...headers(config), "Content-Type": "application/json" },
+    body: JSON.stringify({ id, text }),
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  const files: unknown = body?.files
+  return Array.isArray(files) ? (files as ProfileFile[]) : []
+}
+
+/**
+ * Removes one of the bot's files, answering with all three as they now stand: the editor is done
+ * with it, and the card that led there reads it as never written.
+ */
+export async function deleteProfileFile(
+  config: HermesConfig,
+  id: string,
+): Promise<ProfileFile[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/profile-files/remove`, {
+    method: "POST",
+    headers: { ...headers(config), "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  })
+  const body = await response.json()
+  const files: unknown = body?.files
+  return Array.isArray(files) ? (files as ProfileFile[]) : []
 }

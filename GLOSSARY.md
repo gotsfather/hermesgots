@@ -788,9 +788,17 @@ _Avoid_: error state, read error, retryable failure
 The state a charm's firmware sits in between being published and being sent: the Device group reports it on the Firmware row, and the update screen draws what the charm needs — its charge, its link, keeping it close — before the one tap that begins the walk. Nothing has been fetched or written to the charm while an offer stands.
 _Avoid_: update prompt, pending update, available update, update banner
 
-**Bot page**:
-The screen Settings > Bot opens onto: what the bot is — its switches (Enabled where it is linked, Mute notifications), then _Plugin_ (the version its host runs), then _Bot Profile_ (name, image), then _Hermes_ (its server's address and key, drawn only where the bot is unlinked) — and every setting page behind it in one card under _Settings_. It is the page a withheld page lands on, and it asks its host nothing of its own: the version it reports rides the **Gate read** every page of that bot's settings already makes.
-_Avoid_: bot settings list, general old, bot overview
+**Bot profile**:
+A bot's own screen, at the bot's address: its picture, its name and its **Presence** line over one bar of five icon tabs — its threads, what it is waiting on the reader for, the browser it will work in, what it has coming up, and what it is made of. The fifth tab holds the bot's **Profile file**s, then its *Models* (the model it thinks with and the head of the chain it falls back on), its *Capabilities* (the servers it works with and the skills it can load), the switch that hides it, and _Delete bot_ at the foot. Muting it is a row of the profile's own menu, and its picture is the face over the bar, which changes the picture when pressed. From 1024px it opens as the app's side drawer over the bot's chat; below that it is a screen (ADR 0219).
+_Avoid_: bot page, bot settings list, bot settings screen
+
+**Advanced**:
+The screen a bot's profile menu opens, in two sections. *Gots* is what this app owns: the plugin the host runs, and — for a bot this device links to no host of its own — the address and key it dials, then *Coding* and *Notifications* in a card under them. *Hermes* is what the bot's own server serves: *General*, *LLM Providers*, *Speech-to-text* and *Delegation*. Each row stands at the segment it has always had, and a page the plugin withholds draws no row, so its address lands on the bot's own page.
+_Avoid_: advanced settings, server settings, Hermes settings list
+
+**Profile file**:
+One of the three files a bot is made of, read and written whole from its profile: `SOUL.md` at the profile's home, and `memories/USER.md` and `memories/MEMORY.md` beside it. The plugin's route takes the file's id and never a path, so those three are the whole of what the app can read or write; a file nobody wrote yet reads as empty and is written into being.
+_Avoid_: memory file, soul file, identity file
 
 **Delegation**:
 A setting page of the bot's Hermes itself, the Dashboard's Config > Delegation tab mirrored through the same body as General. It leads with the subagent model, then the host's own scalar keys in one card with no caption. The endpoint keys (`base_url`, `api_key`, `api_mode`) and `fallback_providers` are never drawn.

@@ -16,6 +16,8 @@ export { reasonText } from "@/lib/wait-text"
 /** A session of any kind — a project's, a chat's, a canvas's — that waits for the user. */
 export interface WaitingSession {
   sessionId: string
+  /** The bot the wait is of: a session belongs to one of them, and one screen draws one bot's. */
+  bot: string
   title: string
   reason: WaitingReason
   project?: string
@@ -296,9 +298,9 @@ export function useWaitingSessions(): WaitingSession[] {
   // The query can lag a poll, so a session no longer waiting is skipped.
   return [...(sessions ?? [])]
     .sort((a, b) => b.updatedAt - a.updatedAt)
-    .flatMap(({ id, title, hermesSessionId }) => {
+    .flatMap(({ id, title, hermesSessionId, profileId }) => {
       if (!waiting[hermesSessionId]) return []
       const { project, ...reason } = waiting[hermesSessionId]
-      return [{ sessionId: id, title, reason, project }]
+      return [{ sessionId: id, bot: profileId, title, reason, project }]
     })
 }

@@ -79,7 +79,12 @@ const MISSION = {
   },
 }
 
-const EXPIRES = Date.UTC(2026, 11, 9)
+/**
+ * When the share site says a link expires: a span from now rather than a date on the calendar, so
+ * the sheet's own words ("Expires in N days") stay what the case asserts whenever it runs — a fixed
+ * date turns the sentence into "Expires within a day" on the day before it, and the case with it.
+ */
+const EXPIRES = Date.now() + 8 * 86_400_000
 
 /**
  * The bot's plugin and the app site's share store, side by side, recording what each was sent. The

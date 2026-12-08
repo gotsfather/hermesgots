@@ -475,7 +475,7 @@ test("an older plugin draws no LLM Providers row", async () => {
     assert.ok(missing('[data-bot-page="llm-providers"]'), "no LLM Providers row in the list")
     assert.ok(!page(), "and no page behind it")
     assert.equal(path(), "/settings/bots/bot-1", "the address lands on the bot's own page")
-    assert.ok(find("[data-bot-card]"), "which is what is drawn")
+    assert.ok(find("[data-bot-profile]"), "which is what is drawn")
   })
 })
 

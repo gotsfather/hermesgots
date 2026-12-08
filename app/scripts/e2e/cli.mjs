@@ -558,6 +558,11 @@ export const FLOWS = {
     about:
       "A chat's reply text, subagent card and waiting Question start on its header's leading edge at 390, 1024, 1440 and 1920px and stop at the header's 672px box when the pane is wider, centred as the header is with the scrollbar balanced; and a bot's chat list rows start where its header does",
   },
+  browser: {
+    script: "e2e/browser.mjs",
+    about:
+      "The bot's browser on a phone: the screen draws the page its host serves as a frame, its bar naming the page, and taking the browser over holds it — the chip saying who is driving — until it is handed back",
+  },
   canvas: {
     script: "e2e/canvas.mjs",
     about:
@@ -593,6 +598,7 @@ Options:
   --height <px>        shot: the window's height (default 844 under 768px wide, else 900)
   --dark               shot: dark mode
   --out <file>         shot: the file to write (default: <shots>/shot-<path>-<width>.png)
+  --click <selector>   shot: press this before the capture, for a screen only a press opens
   --jobs <n>           Run the flows in <n> parallel lanes (2-${MAX_LANES}); each lane takes its own
                        mock ports (one set per lane) and they share the app
   --keep               Leave the servers running afterwards (the next run reuses them)`
@@ -617,6 +623,9 @@ const height = Number(option("--height") ?? (width < 768 ? 844 : 900))
 const out = option("--out")
 const jobs = Number(option("--jobs") ?? 1)
 const dark = flag("--dark")
+// A press to make before the shot is taken: a screen whose state is only there after one — a menu
+// open, a sheet up, an editor entered — is otherwise a screen nobody can capture.
+const click = option("--click")
 const polling = flag("--polling")
 const keep = flag("--keep")
 const headed = flag("--headed")
@@ -745,24 +754,36 @@ async function runFlow(name, mockName) {
   return result.status === 0 ? null : label
 }
 
-async function shot(path) {
+async function shot(path, press) {
   process.env.PLAYWRIGHT_MODULE = playwright()
   const { chromium } = await import(process.env.PLAYWRIGHT_MODULE)
   const app = await serveApp()
   const mock = await serveMock(polling ? "polling" : "live")
   process.env.MOCK_URL = mock
-  const { launch, setUpBot } = await import("./lib.mjs")
+  const { launch, settled, setUpBot, TEST_HOST } = await import("./lib.mjs")
   const browser = await launch(chromium, !headed)
   try {
     const page = await browser.newPage({
       viewport: { width, height },
       colorScheme: dark ? "dark" : "light",
     })
+    // The bot's named host answers as the mock does, so a screen a shot draws has the host it would
+    // have in a flow: its plugin's version, its files and its routines, not the empty states a dead
+    // host leaves.
+    await page.route(TEST_HOST, async (route) => {
+      const url = new URL(route.request().url())
+      await route.continue({ url: `${mock}${url.pathname}${url.search}` })
+    })
     await page.goto(app)
     const profileId = await setUpBot(page)
     await page.goto(`${app}${path.replaceAll("<bot>", profileId)}`)
     await page.waitForLoadState("networkidle").catch(() => {})
     await page.waitForTimeout(1000)
+    if (press) {
+      await page.click(press)
+      // The press is over when the screen has stopped moving, which is what a shot waits for anyway.
+      await settled(page)
+    }
     const slug = path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home"
     const file = resolve(out ?? join(shots, `shot-${slug}-${width}${dark ? "-dark" : ""}.png`))
     mkdirSync(dirname(file), { recursive: true })
@@ -876,7 +897,7 @@ if (invokedDirectly) {
       started.length = 0
     } else if (command === "shot") {
       if (!rest[0]?.startsWith("/")) throw new Error("shot needs a path in the app, like /code")
-      await shot(rest[0])
+      await shot(rest[0], click)
     } else {
       const swept = command === "all" ? Object.keys(FLOWS) : [command, ...rest]
       const unknown = swept.filter((name) => !FLOWS[name])
