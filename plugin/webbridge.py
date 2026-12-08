@@ -199,12 +199,13 @@ def _status(state: str, version: Optional[str] = None, update: bool = False) -> 
     return {"state": state, "version": version, "update": update, "checked_at": int(time.time())}
 
 
-def asks(held: Dict[str, Any], change: Optional[Dict[str, Any]] = None) -> bool:
-    """Whether an answer about ``held`` asks the daemon: only while WebBridge is in use, and on a
-    write only where the write moved the address or the mode, the two things a status is about."""
+def asks(held: Dict[str, Any], before: Optional[Dict[str, Any]] = None) -> bool:
+    """Whether an answer about ``held`` asks the daemon: only while WebBridge is in use, and after a
+    write (``before`` the setting it replaced) only where the address or the mode moved, the two
+    things a status is about."""
     if held.get("mode") not in (ALONGSIDE, ONLY):
         return False
-    return change is None or "url" in change or "mode" in change
+    return before is None or any(before.get(key) != held.get(key) for key in ("url", "mode"))
 
 
 def record(held: Dict[str, Any], answer: Optional[Dict[str, Any]]) -> Dict[str, Any]:

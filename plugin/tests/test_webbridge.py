@@ -182,12 +182,14 @@ class ProbeTest(unittest.TestCase):
 
 class AsksTest(unittest.TestCase):
     def test_only_webbridge_in_use_asks_and_a_switch_alone_never_does(self) -> None:
-        self.assertFalse(webbridge.asks({"mode": "builtin"}), "a bot that doesn't use it")
-        self.assertTrue(webbridge.asks({"mode": "alongside"}), "a read while it is in use")
-        self.assertTrue(webbridge.asks({"mode": "webbridge"}, {"url": "https://b.example.ts.net"}))
-        self.assertTrue(webbridge.asks({"mode": "webbridge"}, {"mode": "webbridge"}))
-        self.assertFalse(webbridge.asks({"mode": "webbridge"}, {"scripts": True}), "a switch alone")
-        self.assertFalse(webbridge.asks({"mode": "builtin"}, {"mode": "builtin"}), "switched off")
+        url = "https://b.example.ts.net"
+        on = {"mode": "webbridge", "url": url, "scripts": False}
+        self.assertFalse(webbridge.asks({**on, "mode": "builtin"}), "a bot that doesn't use it")
+        self.assertTrue(webbridge.asks({**on, "mode": "alongside"}), "a read while it is in use")
+        self.assertTrue(webbridge.asks(on, {**on, "url": webbridge.DEFAULT_URL}), "a new address")
+        self.assertTrue(webbridge.asks(on, {**on, "mode": "builtin"}), "switched on")
+        self.assertFalse(webbridge.asks({**on, "scripts": True}, on), "a switch alone")
+        self.assertFalse(webbridge.asks({**on, "mode": "builtin"}, on), "switched off")
 
 
 class RouteTest(unittest.TestCase):
@@ -218,6 +220,9 @@ class RouteTest(unittest.TestCase):
         # A switch saved alone waits on no daemon: it answers with no status at all.
         self.daemon.server.server_close()
         self.assertIsNone(self.call("POST", {"scripts": True})["payload"]["status"])
+        # The app sends every field each time; only what moved counts.
+        whole = {"mode": "alongside", "url": self.daemon.url, "scripts": False}
+        self.assertIsNone(self.call("POST", whole)["payload"]["status"])
 
     def test_a_refused_address_is_a_400_with_its_code(self) -> None:
         answered = self.call("POST", {"url": "http://192.168.1.2:10086"})

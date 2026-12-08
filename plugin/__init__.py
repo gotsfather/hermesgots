@@ -1422,6 +1422,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return denied
         body = await json_body(request)
         try:
+            before = await asyncio.to_thread(webbridge.settings, store_path())
             held = await asyncio.to_thread(webbridge.save, store_path(), body)
         except webbridge.Refused as refused:
             return _error(web, str(refused), 400, refused.code)
@@ -1430,7 +1431,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # Only a write that moved the address or the mode is about the daemon: a switch saved alone
         # answers with no status rather than wait out a sleeping computer for one.
         answer = None
-        if webbridge.asks(held, body):
+        if webbridge.asks(held, before):
             answer = await asyncio.to_thread(webbridge.probe, held["url"])
         return web.json_response(webbridge.record(held, answer))
 
