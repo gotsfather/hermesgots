@@ -6,12 +6,13 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
-import { CanvasPage } from "@/routes/canvas"
+import { CanvasPage, CanvasPane } from "@/routes/canvas"
 
 import {
+  Nav,
   atWidth,
   botProfile,
   click,
@@ -19,6 +20,7 @@ import {
   json,
   missing,
   mount,
+  nav,
   seedSettings,
   text,
   type,
@@ -254,4 +256,48 @@ test("the foot's New puts the caret in the hero's field", async () => {
       },
     )
   })
+})
+
+/**
+ * Where the Canvas list stands beside the item, a tile's press takes that item's place: the canvas
+ * swapped in is the lane's, so no rung is kept per canvas and back is the list's own (ADR 0130,
+ * amended 2026-12-08). On a phone the page is a rung above the list, so the same press is a step.
+ */
+test("a tile's press replaces the lane's canvas, and steps on a phone", async () => {
+  serveCanvases()
+  await seed()
+  /** The screen at one width, with the lane's list and a bare address where the canvas lands. */
+  const screen = (pane: boolean) => (
+    <MemoryRouter initialEntries={["/canvas"]}>
+      <Nav />
+      <Routes>
+        <Route
+          path="/canvas"
+          element={pane ? <CanvasPane pane={{ open: true }} /> : <CanvasPage />}
+        />
+        <Route path="/canvas/:id" element={<p data-arrived />} />
+      </Routes>
+    </MemoryRouter>
+  )
+
+  await atWidth(390, async () => {
+    await mount(screen(false), async () => {
+      await until(async () => tiles().length === 4, "the tiles")
+      await click(tile("x1"))
+      assert.equal(nav(), "PUSH:/canvas/x1", "a phone's tile steps onto the page")
+    })
+  })()
+
+  // 1280 with the sidebar open: the list keeps its lane and an item stands beside it.
+  await atWidth(1280, async () => {
+    await mount(screen(true), async () => {
+      await until(async () => tiles().length === 4, "the tiles beside the lane")
+      await click(tile("x2"))
+      assert.equal(
+        nav(),
+        "REPLACE:/canvas/x2",
+        "the lane's tile takes the canvas's place, adding no rung",
+      )
+    })
+  })()
 })
