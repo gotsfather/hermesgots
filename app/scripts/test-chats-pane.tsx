@@ -384,6 +384,33 @@ test(
 )
 
 /**
+ * A bot's doorway is the Chat list's item too (ADR 0222): the address itself claims that lane, so a
+ * typed or bookmarked `/b/<bot>` at the split width draws the bot's door in the item lane rather than
+ * taking the whole screen down and building it again besides. The lane is the cost ADR 0222 records —
+ * it stands whatever address reached the door.
+ */
+test(
+  "a bot's doorway keeps the Chat list's lane at the split width",
+  laptop(async () => {
+    localStorage.clear()
+    await seed()
+    await mount(app(`/b/${beta.id}`), async () => {
+      await until(async () => laneTitle() === "Chat", "the Chat list beside the bot's door")
+      assert.match(laneClass(), /\bw-103\b/, "in the 412px lane every list of the app's keeps")
+      await until(
+        async () => Boolean(find(`${ITEM} [data-slot="bot-door"]`)),
+        "the bot's door in the item lane",
+      )
+      assert.equal(
+        missing(`${ITEM} [data-slot="header-leading"] a[aria-label="Back to Chat"]`),
+        true,
+        "and no way back to a list that is already on screen",
+      )
+    })
+  }),
+)
+
+/**
  * The three screens a reader starts something on — New chat, New room and New session — are the
  * list's item, not a page of their own: at the split width the list keeps its lane and the new screen
  * stands in the item lane beside it, with no way back to a list already on screen. Code's New session

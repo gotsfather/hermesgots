@@ -50,7 +50,7 @@ import { FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profi
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { HeaderMenu } from "@/components/header-menu"
+import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow } from "@/components/item-list"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
@@ -263,7 +263,7 @@ export function BotProfile({
           ) : undefined
         }
         actions={
-          <HeaderMenu label="Bot settings">
+          <HeaderMenu label="Bot settings" className={HEADER_MENU_BARE}>
             <DropdownMenuItem
               data-profile-mute
               aria-pressed={Boolean(profile.muted)}
@@ -279,6 +279,17 @@ export function BotProfile({
           </HeaderMenu>
         }
       />
+
+      {/* The update a bot's plugin needs is the page's, not one tab's: it stands under the bar and over
+          the face, so a reader who lands on any of the five tabs is told it before reading that tab. The
+          bar's own foot is the only gap above it; the space below keeps it off the face. */}
+      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
+        <div className={cn(PAGE_BODY, "pb-4")}>
+          <Banner tone="warning">
+            {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
+          </Banner>
+        </div>
+      )}
 
       <div className={cn(PAGE_BODY, "flex flex-col items-center gap-1 pb-5")}>
         <button
@@ -308,7 +319,11 @@ export function BotProfile({
       <div className={PAGE_BODY}>
       <nav
         aria-label={`${label}'s profile`}
-        className="flex items-center justify-between rounded-full bg-muted p-1.5"
+        // The screen is a phone's whatever the window (ADR 0219): the bar is never wider than the 412px
+        // a phone is drawn at — Material 3's, which the app's list lanes keep — and never wider than the
+        // lane's own column, whose 16px gutters it keeps like the cards under it. Within that it
+        // centres, so the five icons sit at one distance instead of spreading across the pane.
+        className="mx-auto flex w-full max-w-103 items-center justify-between rounded-full bg-muted p-1.5"
       >
         {PROFILE_TAB_BAR.map((one) => {
           const Icon = one.icon
@@ -480,11 +495,6 @@ function ProfileTab({
     // The born of a settings page, so a caption and its card stand apart by the same gap here as
     // they do on every other page of the app (ADR 0166).
     <div data-profile-profile className="flex flex-col gap-4">
-      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
-        <Banner tone="warning">
-          {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
-        </Banner>
-      )}
       <div data-profile-files className="grid grid-cols-2 gap-3">
         {FILE_IDS.map((id, place) => {
           const one = files?.find((file) => file.id === id)

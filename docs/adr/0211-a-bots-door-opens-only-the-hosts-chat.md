@@ -1,5 +1,10 @@
 # A bot's door answers the pills, stands plain, and opens only the host's chat
 
+**Amended by [ADR 0222](0222-a-bot-pressed-over-the-list-keeps-its-screen.md):** a tile over the Chat
+list no longer links `/b/<bot>` where this device holds that bot's Main — it opens the chat's own
+address, and the doorway is left to a bot with no chat to open. A door that is reached stands beside the
+Chat list and draws itself from the press.
+
 **Amended by [ADR 0221](0221-a-bot-with-no-chat-opens-on-its-chat.md):** the third ending no longer lands
 the bot's settings. The door stays where it is and draws the bot's chat without one, saying why, with
 *Try again* to ask the host once more. Nothing is made here still.

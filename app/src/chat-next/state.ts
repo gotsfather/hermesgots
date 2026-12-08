@@ -123,8 +123,8 @@ export interface ThreadState {
    * the call, so an answer stands wherever that call is drawn from.
    */
   answers?: Record<string, string>
-  /** How many of the plugin's answers for `run` have been written onto their call (`handed-given`). */
-  handedGiven?: { run: string; count: number }
+  /** How many of the plugin's answers under `hold` have been written onto their call (`handed-given`). */
+  handedGiven?: { hold: string; count: number }
   /**
    * The form a call's card took before the host asked its questions one at a time, with the run that
    * asked it and the card's key for the call. Kept past the card and past the page — it is written to
@@ -244,7 +244,9 @@ export type ThreadEvent =
    * handed it (`plugin/clarify_answers.py`): each is written onto its call, which the run's stream
    * completes with no result, so the thread reads the answer rather than "No answer".
    */
-  | { type: "handed-given"; run: string; given: { question: string; answer: string }[] }
+  | { type: "handed-given"; hold: string; given: { question: string; answer: string }[] }
+  /** The plugin took the call's answers under `hold`: its account of them is read by that name. */
+  | { type: "clarify-hold"; run: string; key: string; hold: string }
   | { type: "ended" }
   /** The question held between two prompts waited long enough: the composer comes back. */
   | { type: "between-lapsed" }
@@ -409,6 +411,7 @@ function withClarifyAnswer(
   turn: Turn,
   answer: Answer,
   known?: Record<string, string>,
+  target?: string,
 ): { turn: Turn; call?: ToolCall } {
   // The served turn's completion sets an empty preview rather than leaving it out, so a call that
   // carries nothing is one still waiting for its answer; a call past its first question carries
@@ -418,7 +421,7 @@ function withClarifyAnswer(
   const open = turn.parts.some((part) => part.kind === "tools" && part.calls.some(unanswered))
   return patchCall(
     turn,
-    open ? unanswered : clarify,
+    target ? (call: ToolCall) => call.id === target : open ? unanswered : clarify,
     (call) => ({
       // A call rebuilt from a replayed run carries an empty preview again: the answers this page
       // already recorded for it are what the next question's answer merges into.
@@ -605,11 +608,15 @@ function withAnswers(turns: Turn[], answers?: Record<string, string>): Turn[] {
  * the wait before it replays the call, so the call on screen may be a copy this page's own turn
  * does not hold yet; the answer goes onto that one then.
  */
-function writeAnswer(state: ThreadState, answer: Answer): Pick<ThreadState, "live" | "answers"> {
+function writeAnswer(
+  state: ThreadState,
+  answer: Answer,
+  target?: string,
+): Pick<ThreadState, "live" | "answers"> {
   const held = state.live
-  const wrote = held ? withClarifyAnswer(held.turn, answer, state.answers) : undefined
+  const wrote = held ? withClarifyAnswer(held.turn, answer, state.answers, target) : undefined
   const live = held && wrote && wrote.turn !== held.turn ? { ...held, turn: wrote.turn } : held
-  const call = wrote?.call ?? answeredOnScreen(state, answer)
+  const call = wrote?.call ?? answeredOnScreen(state, answer, target)
   const answers = call?.result ? { ...state.answers, [call.id]: call.result } : state.answers
   return { live, answers }
 }
@@ -619,11 +626,13 @@ function writeAnswer(state: ThreadState, answer: Answer): Pick<ThreadState, "liv
  * before it replays the call, and a wait draws the transcript's copy — the one on screen when the
  * answer is given.
  */
-function answeredOnScreen(state: ThreadState, answer: Answer): ToolCall | undefined {
-  const call = drawn(foldedOf(state.rows, state), state.live, state.waiting)
-    .flatMap((turn) => turn.parts)
-    .flatMap((part) => (part.kind === "tools" ? part.calls : []))
-    .filter((one) => one.name === "clarify" && !one.result)
+function answeredOnScreen(
+  state: ThreadState,
+  answer: Answer,
+  target?: string,
+): ToolCall | undefined {
+  const call = clarifyCalls(state)
+    .filter((one) => (target ? one.id === target : !one.result))
     .at(-1)
   return (
     call && {
@@ -632,6 +641,16 @@ function answeredOnScreen(state: ThreadState, answer: Answer): ToolCall | undefi
     }
   )
 }
+
+/** Every clarify call the thread draws now, oldest first. */
+const clarifyCalls = (state: ThreadState): ToolCall[] =>
+  drawn(foldedOf(state.rows, state), state.live, state.waiting)
+    .flatMap((turn) => turn.parts)
+    .flatMap((part) => (part.kind === "tools" ? part.calls : []))
+    .filter((one) => one.name === "clarify")
+
+/** The newest clarify call the thread draws, by id: the call a prompt on screen belongs to. */
+const newestClarify = (state: ThreadState): string | undefined => clarifyCalls(state).at(-1)?.id
 
 /**
  * A stretch of thinking landing on the part it introduced, with the span this device watched it
@@ -714,14 +733,10 @@ function live(turn: Turn, event: RunEvent, now?: number, showReminders = false):
         : one.result === undefined && one.name === event.tool
     if (note !== undefined)
       return showReminders ? remindInstead(turn, pick, note) : dropCall(turn, pick)
-    return patchCall(
-      turn,
-      pick,
-      (one) => ({
-        result: event.preview || one.result || "",
-        ...(at !== undefined ? { endedAt: at } : {}),
-      }),
-    ).turn
+    return patchCall(turn, pick, (one) => ({
+      result: event.preview || one.result || "",
+      ...(at !== undefined ? { endedAt: at } : {}),
+    })).turn
   }
   // The end of a run this device watched from its start says what the reply cost.
   if (event.event === "run.completed" && turn.timing && now !== undefined) {
@@ -918,7 +933,8 @@ function keptThinking(
   const rows = Object.keys(next)
     .map(Number)
     .sort((a, b) => a - b)
-  for (const old of rows.slice(0, Math.max(0, rows.length - KEEP_THINKING))) delete next[String(old)]
+  for (const old of rows.slice(0, Math.max(0, rows.length - KEEP_THINKING)))
+    delete next[String(old)]
   return next
 }
 
@@ -991,7 +1007,9 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
           ? { ...state.stats, [landing]: watched.stats }
           : state.stats
       const thinking =
-        watched && landing !== undefined ? keptThinking(state.thinking, landing, thinkingOf(watched)) : state.thinking
+        watched && landing !== undefined
+          ? keptThinking(state.thinking, landing, thinkingOf(watched))
+          : state.thinking
       return {
         ...state,
         status: "ready",
@@ -1174,16 +1192,30 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         if (!state.clarifyForm) return state
         return { ...state, clarifyForm: undefined }
       }
+      const same =
+        state.clarifyForm?.run === run && state.clarifyForm.key === event.key
+          ? state.clarifyForm
+          : undefined
+      // The call the answers are given for is the one on screen as they are handed over: Hermes asks
+      // no later call while this one's prompts are open, and a run that asks another later must not
+      // have this call's answers written onto it.
+      const call = event.taken.handed ? (same?.call ?? newestClarify(state)) : undefined
       const held: HeldForm = {
         run,
         key: event.key,
         taken: event.taken,
         // What the host is known to have taken stays with the call, across the sends of one call.
-        ...(state.clarifyForm?.run === run && state.clarifyForm.key === event.key
-          ? { delivered: state.clarifyForm.delivered }
-          : {}),
+        ...(same?.delivered ? { delivered: same.delivered } : {}),
+        ...(call ? { call } : {}),
+        ...(event.taken.handed && same?.hold ? { hold: same.hold } : {}),
       }
       return equal(state.clarifyForm, held) ? state : { ...state, clarifyForm: held }
+    }
+    case "clarify-hold": {
+      const form = state.clarifyForm
+      if (form?.run !== event.run || form.key !== event.key || !form.taken.handed) return state
+      if (form.hold === event.hold) return state
+      return { ...state, clarifyForm: { ...form, hold: event.hold } }
     }
     case "agents":
       return sameAgents(state.agents, event.agents) ? state : { ...state, agents: event.agents }
@@ -1212,8 +1244,13 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       }
     }
     case "handed-given": {
+      // Only the hold this form handed over speaks for it, and only onto the call it was handed for:
+      // a run can ask a second call after the first, and an account of the first must never be
+      // written onto the second.
+      const form = state.clarifyForm
+      if (!form?.call || form.hold !== event.hold) return state
       let next = state
-      const from = state.handedGiven?.run === event.run ? state.handedGiven.count : 0
+      const from = state.handedGiven?.hold === event.hold ? state.handedGiven.count : 0
       if (event.given.length <= from) return state
       const set = state.questionSet ?? []
       for (const one of event.given.slice(from)) {
@@ -1223,9 +1260,9 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
           choicesOffered: question?.choices?.length ? question.choices : null,
           value: clarifyUnwire(one.answer, Boolean(question?.multiSelect)),
         }
-        next = { ...next, ...writeAnswer(next, answer) }
+        next = { ...next, ...writeAnswer(next, answer, form.call) }
       }
-      return { ...next, handedGiven: { run: event.run, count: event.given.length } }
+      return { ...next, handedGiven: { hold: event.hold, count: event.given.length } }
     }
     case "answered": {
       // The card goes at once; the host's `*.settled` event confirms it. A question's call reads
@@ -1300,7 +1337,8 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // would report the catch-up as thinking. A turn picked up mid-thought measures nothing, as the
       // current screen's own does (ADR 0038).
       const turn =
-        held && live(held.turn, event.event, held.replay ? undefined : event.at, state.showReminders)
+        held &&
+        live(held.turn, event.event, held.replay ? undefined : event.at, state.showReminders)
       let moved = held && turn && turn !== held.turn ? { ...held, turn } : held
       // A run that failed says why in its own ending, and the turn is over: the words go on the turn
       // now — the only place the host says them — and under its row as soon as the transcript names

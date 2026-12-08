@@ -1,6 +1,11 @@
 /**
  * A row of bots as doors: each bot's picture over its name, scrolling sideways, the whole tile a link
- * into that bot's own screen (`/b/<bot>`), which opens its **Main** and nothing else (ADR 0211).
+ * into that bot's chat — its **Main**'s own address where this device holds one, and the bot's doorway
+ * (`/b/<bot>`) where it does not (ADR 0222).
+ *
+ * The address is the chat's own whenever there is a chat to open, because the doorway is a screen with
+ * nothing of the list beside it: a press through it takes the whole chat screen down and builds it
+ * again, where a chat's address swaps the chat the way a list row does (ADR 0222).
  *
  * It is `BotCard` in `ChipRow` — the app's one "a bot as a picture over a name" tile, in the app's one
  * sideways row; New project's picker is the same pair — so a bot reads the same wherever it stands.
@@ -67,7 +72,11 @@ export function BotStrip({
             key={bot.id}
             data-slot="bot-tile"
             data-bot={bot.id}
-            to={botMainPath(bot.id)}
+            // The chat itself where this device holds the bot's Main: the doorway is a screen with
+            // nothing of the list beside it, so a press through it takes the whole chat screen down
+            // and builds it again — while a chat's own address swaps the chat beside the list the way
+            // a row does (ADR 0222). A bot with no Main here is still its door's.
+            to={main ? `/c/${main.id}` : botMainPath(bot.id)}
             botId={bot.botId}
             name={labelOf(labels, bot)}
             news={Boolean(main && hasNews(main.updatedAt, readPoint(main.id)))}
