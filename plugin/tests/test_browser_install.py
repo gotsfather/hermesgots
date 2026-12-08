@@ -21,6 +21,7 @@ from plugin import browser as browsers
 from plugin import browser_gots
 
 from .test_browser_provider import plant_config
+from .test_browser_session import wait_for
 
 
 def launcher(answer=None, raises: Exception | None = None):
@@ -106,17 +107,15 @@ class GateTest(unittest.TestCase):
         found = [None]
 
         def install():
-            found[0] = "/usr/bin/chromium"
             asked.append(True)
+            found[0] = "/usr/bin/chromium"
             return found[0]
 
         with plant_config(), mock.patch.object(
             browsers, "chromium_executable", lambda: found[0]
         ), mock.patch.object(browsers, "install_chromium", install), patched:
             self.assertEqual(browser_gots.gate(), "no Chromium on this host")
-            thread = browser_gots._installing_thread
-            self.assertIsNotNone(thread, "the download runs on a thread of its own")
-            thread.join(10)
+            self.assertTrue(wait_for(lambda: found[0] is not None), "the download runs beside the answer")
             self.assertIsNone(browser_gots.gate(), "the read after it lands is the yes")
         self.assertEqual(len(asked), 1)
 
@@ -131,7 +130,7 @@ class GateTest(unittest.TestCase):
         ), mock.patch.object(browsers, "install_chromium", install), patched:
             browser_gots.gate()
             browser_gots.gate()
-            browser_gots._installing_thread.join(10)
+            self.assertTrue(wait_for(lambda: len(asked) == 1), "the one download started")
         self.assertEqual(len(asked), 1, "a second read while it runs starts nothing")
 
 

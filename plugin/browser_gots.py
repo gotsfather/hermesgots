@@ -130,7 +130,6 @@ def before_tool(tool_name: str, **_kwargs: Any) -> Optional[Dict[str, Any]]:
 
 
 _installing = False
-_installing_thread: Optional[threading.Thread] = None
 _installing_lock = threading.Lock()
 
 
@@ -142,7 +141,7 @@ def _start_install() -> Optional[threading.Thread]:
     whose terminal is a sandbox starts none: the browser's port is unreachable from there, and a
     browser nobody can drive is a download the host did not need.
     """
-    global _installing, _installing_thread
+    global _installing
     if _terminal_backend() != "local":
         return None
     with _installing_lock:
@@ -150,7 +149,6 @@ def _start_install() -> Optional[threading.Thread]:
             return None
         _installing = True
     thread = threading.Thread(target=browsers.install_chromium, name="gots-chromium", daemon=True)
-    _installing_thread = thread
     thread.start()
     return thread
 
@@ -167,11 +165,6 @@ def gate() -> Optional[str]:
         _start_install()
         return "no Chromium on this host"
     return None
-
-
-def reason() -> Optional[str]:
-    """The gate's answer, for a host told why it can't show one (`info`'s ``browser_reason``)."""
-    return gate()
 
 
 FEATURES = (("browser", gate),)

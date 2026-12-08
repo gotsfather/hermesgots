@@ -698,7 +698,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # Why this host can't show one, in its own words, so the app's pane says what to fix rather
         # than "can't" alone (`browser_reason`; browser_gots.gate names the reason).
         browser_reason = (
-            None if browser_features else await asyncio.to_thread(browser_gots.reason)
+            None if browser_features else await asyncio.to_thread(browser_gots.gate)
         )
         return web.json_response(
             {
