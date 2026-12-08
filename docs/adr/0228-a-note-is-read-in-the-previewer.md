@@ -27,7 +27,9 @@ reader who wants to keep one has nowhere else to ask.
 
 A note in a thread is a row of its own — a page's row with a note's mark — never a cell: its words are
 the whole of what it is, and a reply of two reports would be a wall of type in the thread. It joins the
-list stepping walks, so a folder's photos and its note are one sequence, and the count says so.
+list stepping walks, so a folder's photos and its note are one sequence, and the count says so. A note
+past what the renderer carries is drawn as the text it is: a megabyte of markdown held the main thread
+for seconds when it was timed, and Download still hands the file over whole.
 
 **What it costs.** A stepping count now includes notes: a folder of three photos and one note says
 "4 of 4" where it said "3 of 3", and a note's row in a thread no longer offers a download of its own —

@@ -137,7 +137,7 @@ A conversation's messages in the order they happened, as the screen draws them �
 _Avoid_: transcript, message log, feed, timeline
 
 **Note**:
-A markdown file drawn as the markdown it is: what a session files in a library, what a chat is sent, what an agent returns. It opens in the **Previewer** and is never handed to the platform (ADR 0227), and it is read-only — a note is something to read, and the one file the Previewer offers to download (ADR 0227).
+A markdown file drawn as the markdown it is: what a session files in a library, what a chat is sent, what an agent returns. It opens in the **Previewer** and is never handed to the platform (ADR 0228), and it is read-only — a note is something to read, and the one file the Previewer offers to download.
 _Avoid_: markdown file, document, attachment (an attachment is what a file is to a message, not what a note is)
 
 **Away**:
