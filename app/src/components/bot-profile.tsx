@@ -644,10 +644,12 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
  * moved — Today, Yesterday, This Week, This Month, then the month's or year's name — and each row the
  * list's own: the disc that says what the row is, the face on its corner, the dot this device's read
  * point puts there, and the wait it is in the middle of. A thread the reader archived is no row here;
- * the bot's chat list is where the Archived pill brings it back.
+ * the bot's chat list is where the Archived pill brings it back. Its **Main** is no row of it either:
+ * it is the bot's own conversation with its host, the screen a bot opens on, never a thread beside it
+ * (ADR 0182) — so a bot that has said nothing outside it reads the tab's empty state.
  */
 function ThreadsTab({ profile }: { profile: Profile }) {
-  const answer = useBotRows([profile.id], "all")
+  const answer = useBotRows([profile.id], "all", { dropMain: true })
   const readPoint = useReadPoint()
   const runs = useAllLiveRuns()
   const navigate = useNavigate()
