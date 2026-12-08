@@ -454,11 +454,13 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
 
   const importHold = useRefusal(profile?.id)
 
-  // The hero is the screen's one form, so the foot's New starts nothing of its own: it puts the
-  // reader in front of the prompt and the caret in it.
+  // The hero is the screen's one form, so the foot's New starts nothing of its own: on a phone it
+  // puts the reader in front of the prompt and the caret in it, and beside a list lane — where the
+  // hero is the item lane's — it asks that lane for it (Research's own pattern).
   const hero = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const startHere = () => {
+    if (pane) return void navigate(CANVAS_PATH, { replace: true, state: { ask: true } })
     hero.current?.scrollIntoView({
       behavior: prefersReducedMotion() ? "auto" : "smooth",
       block: "start",
@@ -642,7 +644,7 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
         searchOpen={footSearch}
         onSearchOpenChange={setFootSearch}
         searchLabel="Search canvases"
-        onNew={pane ? undefined : startHere}
+        onNew={startHere}
         newLabel="New canvas"
       />
     </div>
@@ -1603,13 +1605,17 @@ export function CanvasEdit() {
         }
       />
       {line ? <p className="p-4 text-center text-sm text-muted-foreground">{line}</p> : null}
-      <CanvasChat
-        canvas={canvas}
-        bot={profile}
-        points={versioned ? points : undefined}
-        reread={refreshCanvases}
-        className={CHAT_LANE}
-      />
+      {/* The chat's own column, named as the page screen names the one beside it: the item pane holds
+          the chat alone here, and the marker is what says which column it is. */}
+      <div data-canvas-chat className="flex min-h-0 flex-1 flex-col">
+        <CanvasChat
+          canvas={canvas}
+          bot={profile}
+          points={versioned ? points : undefined}
+          reread={refreshCanvases}
+          className={CHAT_LANE}
+        />
+      </div>
       <CanvasOptions
         open={optionsOpen}
         onOpenChange={setOptionsOpen}

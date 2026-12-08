@@ -40,6 +40,41 @@ const checkReport = (version) => `version ${version} drew its heading and its bo
 
 const FRAME = "iframe[data-canvas-frame]"
 
+/**
+ * Waits until a pop-up's panel has stopped moving: it slides up from the foot of the screen, and a box
+ * read mid-slide is the box where it was passing, not where it rests. A reader who asked for reduced
+ * motion, or a sheet already at rest, passes at once.
+ */
+async function resting(sheet) {
+  await sheet
+    .evaluate((node) => new Promise((resolve) => {
+      const panel = node
+      const still = () => {
+        const transform = getComputedStyle(panel).transform
+        return transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)"
+      }
+      if (still()) return resolve(true)
+      const watch = new ResizeObserver(() => {
+        if (!still()) return
+        watch.disconnect()
+        resolve(true)
+      })
+      const tick = () => {
+        if (still()) {
+          watch.disconnect()
+          return resolve(true)
+        }
+        requestAnimationFrame(tick)
+      }
+      watch.observe(panel)
+      requestAnimationFrame(tick)
+      setTimeout(() => {
+        watch.disconnect()
+        resolve(true)
+      }, 4_000)
+    }))
+}
+
 await flow(
   "canvas",
   async ({ page, seed, until, shot }) => {
@@ -50,6 +85,8 @@ await flow(
     const pageLead = () => page.getByRole("button", { name: "The page" })
 
     await page.goto(`${app}/canvas`)
+    // Beside the list the hero is the item lane's, so the foot's New is what asks that lane for it.
+    await page.locator("[data-new-menu]").click()
     await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
     await page.getByRole("button", { name: "Make it", exact: true }).click()
     // A canvas with no version has no page to preview, so its own address is the chat's: a phone
@@ -259,6 +296,7 @@ await flow(
     // which rests at the foot of the screen and is dragged by its handle.
     const stepSheet = page.locator('[data-popup-form="sheet"]')
     await stepSheet.waitFor({ timeout: 20_000 })
+    await resting(stepSheet)
     // The mock runs every build in one session, so the run holds each version's report. What the
     // report's card says, and that it is never a bubble, are test-canvas-build-steps.tsx's; the sweep
     // holds only that the mock's real check lands in the run the step opened.
@@ -751,6 +789,8 @@ await flow(
   "canvas-wide",
   async ({ page, shot }) => {
     await page.goto(`${app}/canvas`)
+    // Beside the list the hero is the item lane's, so the foot's New is what asks that lane for it.
+    await page.locator("[data-new-menu]").click()
     await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
     // The page that isn't there yet is the pane's own empty state, and it is on screen for one gap
     // between the start and the first version. A watch takes it at first sight — its words and where
@@ -794,7 +834,7 @@ await flow(
       await page.waitForFunction(() => window.__emptySeen, null, { timeout: 20_000 })
     ).jsonValue()
     console.log(
-      `wide 1440 — empty page: icon ${empty.icon?.width}px at ${empty.icon?.middle}, ` +
+      `wide 1600 — empty page: icon ${empty.icon?.width}px at ${empty.icon?.middle}, ` +
         `line at ${empty.line?.y} in the pane ${empty.pane?.x}+${empty.pane?.width}`,
     )
     assert.equal(empty.words, "Canvas is building…", "an empty page says the canvas is building")
@@ -834,7 +874,9 @@ await flow(
       const page = document.querySelector("[data-canvas-page]")
       const chat = document.querySelector("[data-canvas-chat]")
       const frame = document.querySelector(selector)
-      const heads = [...document.querySelectorAll("header")]
+      // The list keeps its own bar; what the item pane must wear is one head and no more.
+      const item = document.querySelector('[data-slot="item-lane"]')
+      const heads = [...(item?.querySelectorAll("header") ?? [])]
       const head = heads[0] ?? null
       const control = document.querySelector("[data-canvas-options-open]")
       const middle = document.querySelector('[data-slot="header-middle"]')
@@ -880,7 +922,7 @@ await flow(
       measured.page.width >= 400,
       `the page keeps at least 400px of what is left (${measured.page.width})`,
     )
-    assert.equal(measured.heads, 1, "one head, and only one")
+    assert.equal(measured.heads, 1, "the item pane wears one head, and only one")
     assert.equal(measured.pageHoldsHead, false, "the page carries no header of its own")
     assert.equal(measured.chatHoldsHead, false, "nor does the chat")
     assert.equal(measured.listHoldsHead, false, "and the head is never drawn over the list")
@@ -980,7 +1022,7 @@ await flow(
         }
       })
     console.log(
-      `wide 1440 — frame document ${scrolled.grown}px in a ${scrolled.viewport}px viewport: ` +
+      `wide 1600 — frame document ${scrolled.grown}px in a ${scrolled.viewport}px viewport: ` +
         `overflow-y ${scrolled.overflowY}, scrollbar-gutter ${scrolled.gutter}, ` +
         `gutter reserved ${scrolled.reserved}px`,
     )
@@ -1017,20 +1059,32 @@ await flow(
     // The split width: the list keeps its lane and the item lane holds the page alone — the chat is
     // its own screen there, one press away on the head, and back from it pops to the page.
     await page.goto(`${app}/canvas`)
+    // Beside the list the hero is the item lane's, so the foot's New is what asks that lane for it.
+    await page.locator("[data-new-menu]").click()
     await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
     await page.getByRole("button", { name: "Make it", exact: true }).click()
-    await page.waitForURL(/\/canvas\/c_[^/]+$/, { timeout: 20_000 })
+    // A canvas with no page has none to draw, so the item lane holds its chat until the first version
+    // lands — then the chat's lead is the page, and pressing it steps onto the page.
+    await page.waitForURL(/\/canvas\/c_[^/]+(\/edit)?$/, { timeout: 20_000 })
+    const id = new URL(page.url()).pathname.split("/")[2]
+    const lead = page.getByRole("button", { name: "The page" })
+    await lead.waitFor({ timeout: 40_000 })
+    for (let press = 0; press < 6 && !page.url().endsWith(`/canvas/${id}`); press += 1) {
+      await lead.click({ force: true, timeout: 5_000 }).catch(() => {})
+      await page.waitForTimeout(400)
+    }
+    await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
     await page.locator(FRAME).waitFor({ timeout: 40_000 })
     await settled(page)
-    const id = new URL(page.url()).pathname.split("/")[2]
     const measured = await page.evaluate((selector) => {
       const box = (node) => {
         if (!node) return null
-        const { x, y, width, right } = node.getBoundingClientRect()
+        const { x, y, width, height, right } = node.getBoundingClientRect()
         return {
           x: Math.round(x),
           y: Math.round(y),
           width: Math.round(width),
+          height: Math.round(height),
           right: Math.round(right),
         }
       }
@@ -1067,11 +1121,15 @@ await flow(
     await page.locator('[data-canvas-flip="edit"]').click()
     await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
     await page.getByLabel("Message", { exact: true }).waitFor({ timeout: 20_000 })
+    // The two screens swap inside one item pane, and the one left out fades before it goes: measured
+    // mid-fade the pane would be holding both.
+    await page.locator("[data-canvas-page]").waitFor({ state: "detached", timeout: 10_000 })
     const edit = await page.evaluate(() => ({
       list: Boolean(document.querySelector('[data-slot="list-lane"]')),
       chat: Boolean(document.querySelector("[data-canvas-chat]")),
       page: Boolean(document.querySelector("[data-canvas-page]")),
-      faces: [...document.querySelectorAll("header")].length,
+      // The list keeps its own bar; the item pane wears one head of its own.
+      faces: [...document.querySelectorAll('[data-slot="item-lane"] header')].length,
       title: document.querySelector('[data-slot="header-title"]')?.textContent ?? "",
     }))
     assert.deepEqual(
@@ -1121,7 +1179,7 @@ await flow(
       }
     })
     console.log(
-      `step drawer 1024 — ${drawerBox?.width}×${drawerBox?.height} at right ${drawerBox?.right} ` +
+      `step drawer 1280 — ${drawerBox?.width}×${drawerBox?.height} at right ${drawerBox?.right} ` +
         `of ${drawerBox?.screen?.width}, pop-up box scrolled ${drawerBox?.box}px, ` +
         `thread viewport ${drawerBox?.viewport}px`,
     )
