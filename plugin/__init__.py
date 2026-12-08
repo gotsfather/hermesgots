@@ -100,6 +100,7 @@ from . import (
     todos,
     usage,
     vault,
+    webbridge,
 )
 from .store import current_path, db_path, home_of
 
@@ -770,6 +771,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "talk",
                     # How long a Research or Meetings model call may take, per bot (model_timeout.py).
                     "model_timeout",
+                    # The user's own signed-in Chrome through Kimi WebBridge, a bot's second browser
+                    # (`GET` and `POST webbridge`, webbridge.py): the setting and how the daemon is.
+                    webbridge.FEATURE,
                     # A project's ready tasks, read from its repositories' GitHub issues; see tasks.py.
                     "afk",
                     # Whether that project is left to work them: AFK's switch, the project's own
@@ -1399,6 +1403,29 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except Exception:
             return _error(web, "Couldn't save this bot's reminders setting.", 503)
         return web.json_response(progress.record(held))
+
+    async def get_webbridge(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        held = await asyncio.to_thread(webbridge.settings, store_path())
+        # A reader opening the setting is waiting on the answer, so this one asks the daemon now.
+        answer = await asyncio.to_thread(webbridge.status, held["url"])
+        return web.json_response(webbridge.record(held, answer))
+
+    async def set_webbridge(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        body = await json_body(request)
+        try:
+            held = await asyncio.to_thread(webbridge.save, store_path(), body)
+        except webbridge.AddressRefused as refused:
+            return _error(web, str(refused), 400, refused.code)
+        except Exception:
+            return _error(web, "Couldn't save this bot's WebBridge setting.", 503)
+        answer = await asyncio.to_thread(webbridge.status, held["url"])
+        return web.json_response(webbridge.record(held, answer))
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -3430,6 +3457,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/openui", get_openui)
     app.router.add_get(f"{PREFIX}/reminders", get_reminders)
     app.router.add_get(f"{PREFIX}/model-timeout", get_model_timeout)
+    app.router.add_get(f"{PREFIX}/webbridge", get_webbridge)
     app.router.add_get(f"{PREFIX}/vault", get_vault)
     app.router.add_post(f"{PREFIX}/vault/unlock", unlock_vault)
     app.router.add_post(f"{PREFIX}/vault/lock", lock_vault)
@@ -3461,6 +3489,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/openui", set_openui)
     app.router.add_post(f"{PREFIX}/reminders", set_reminders)
     app.router.add_post(f"{PREFIX}/model-timeout", set_model_timeout)
+    app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
     app.router.add_get(f"{PREFIX}/github", github_status)
     app.router.add_get(f"{PREFIX}/github/repos", github_repos)
     app.router.add_get(f"{PREFIX}/charm/firmware", charm_firmware)
