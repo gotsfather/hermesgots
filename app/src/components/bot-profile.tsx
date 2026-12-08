@@ -281,9 +281,10 @@ export function BotProfile({
       />
 
       {/* The update a bot's plugin needs is the page's, not one tab's: it stands under the bar and over
-          the face, so a reader who lands on any of the five tabs is told it before reading that tab. */}
+          the face, so a reader who lands on any of the five tabs is told it before reading that tab. The
+          bar's own foot is the only gap above it; the space below keeps it off the face. */}
       {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
-        <div className={cn(PAGE_BODY, "pt-4 pb-2")}>
+        <div className={cn(PAGE_BODY, "pb-4")}>
           <Banner tone="warning">
             {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
           </Banner>
