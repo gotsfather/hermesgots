@@ -45,7 +45,6 @@ import { Composer } from "@/components/chat/composer"
 import { PreviewerProvider } from "@/components/chat/previewer"
 import { UsageSheet } from "@/components/chat/usage-sheet"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { ItemGroup } from "@/components/item-list"
 import { UnreadDot } from "@/components/unread-dot"
 import { acknowledgeRead } from "@/lib/read-state"
 import { useReadPoint } from "@/lib/read-point"
@@ -98,11 +97,25 @@ import {
   type Canvas,
   type CanvasChanges,
 } from "@/lib/canvases"
-import { db, listEnabledProfiles, type Attachment, type Profile } from "@/lib/db"
+import {
+  db,
+  listEnabledProfiles,
+  saveChatFilter,
+  type Attachment,
+  type Profile,
+} from "@/lib/db"
 import { MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import { serverConfig } from "@/lib/connection"
 import { usePluginFeature, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
 import { BuildPlanCard } from "@/components/chat/session-cards"
+import { Chip, ChipRow } from "@/components/chip"
+import {
+  CANVAS_FILTERS,
+  CANVAS_PATH,
+  emptyOf,
+  keepsCanvas,
+} from "@/lib/canvas-list"
+import { useChatFilter } from "@/lib/use-chat-filter"
 import {
   CanvasBuildsLane,
   CanvasBuildsView,
@@ -244,7 +257,7 @@ function CanvasTile({
  */
 export function CanvasPage() {
   const navigate = useNavigate()
-  const { visible, archived, loaded, unsupported } = useCanvases()
+  const { canvases, loaded, unsupported } = useCanvases()
   const { profile, pick } = useSectionBot("canvas")
   // The host's answer about its attachments route, which decides whether a staged file is saved on
   // the host or rides the first turn inline — the same answer the composer's `+` menu asks before it
@@ -259,6 +272,10 @@ export function CanvasPage() {
     [],
   )
   const [starting, setStarting] = useState(false)
+  // The pill this device keeps for this list, read against the pills it draws (ADR 0193).
+  const pill = useChatFilter(CANVAS_PATH, CANVAS_FILTERS)
+  const kept = canvases.filter((canvas) => keepsCanvas(pill, canvas))
+  const empty = kept.length === 0 ? emptyOf(pill) : null
   const importable = usePluginFeatureOn(profile, "canvas_transfer")
   const browsable = usePluginFeatureOn(profile, "canvas_gallery")
   const [gallery, setGallery] = useState(false)
@@ -324,6 +341,23 @@ export function CanvasPage() {
         heading
         title="Canvas"
         lab
+        below={
+          // The pills stand under the title at every width, pinned with it, so a long list is
+          // filtered without scrolling back up to reach them (ADR 0145, 0193).
+          <ChipRow label="Filter canvases">
+            {CANVAS_FILTERS.map(({ key, label }) => (
+              <Chip
+                key={key}
+                active={pill === key}
+                onClick={() =>
+                  void saveChatFilter(CANVAS_PATH, key).catch(quietly("Saving the filter"))
+                }
+              >
+                {label}
+              </Chip>
+            ))}
+          </ChipRow>
+        }
         actions={
           <>
             {importable && (
@@ -423,22 +457,19 @@ export function CanvasPage() {
         </section>
 
         <section className="flex flex-col gap-4">
-          {/* A list with nothing to draw is either a bot that hasn't answered yet or one that holds
-              none: the copy painted at once may be empty, and only a sweep may say there is nothing. */}
-          {visible.length === 0 && archived.length === 0 && !blocked && (
-            <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-              {loaded ? (
-                "No canvases yet."
-              ) : (
-                <>
-                  <Spinner className="size-4" /> {LOADING}
-                </>
-              )}
-            </p>
-          )}
-          {visible.length > 0 && (
+          {/* A pill that keeps nothing says its own sentence, so a reader can tell a list that is
+              empty from one their filter emptied. A record still on its way says so instead. */}
+          {kept.length === 0 && !blocked &&
+            (loaded ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>
+            ) : (
+              <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+                <Spinner className="size-4" /> {LOADING}
+              </p>
+            ))}
+          {kept.length > 0 && (
             <ul className={TILES} aria-label="Canvases">
-              {visible.map((canvas) => (
+              {kept.map((canvas) => (
                 <li key={canvas.id} className="min-w-0">
                   <CanvasTile
                     canvas={canvas}
@@ -449,23 +480,6 @@ export function CanvasPage() {
                 </li>
               ))}
             </ul>
-          )}
-          {archived.length > 0 && (
-            <ItemGroup
-              group={{ key: "archived", label: "Archived", items: archived, folded: true }}
-              listClassName={TILES}
-            >
-              {archived.map((canvas) => (
-                <li key={canvas.id} className="min-w-0">
-                  <CanvasTile
-                    canvas={canvas}
-                    bot={profiles?.get(canvas.profileId)}
-                    now={now}
-                    unread={hasNews(canvas.at, readPoint(canvas.id))}
-                  />
-                </li>
-              ))}
-            </ItemGroup>
           )}
         </section>
       </div>

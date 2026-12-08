@@ -1060,10 +1060,10 @@ test(
       </MemoryRouter>,
       async () => {
         await until(
-          () => (document.body.textContent ?? "").includes("Version 2"),
+          () => /· v2\b/.test(document.body.textContent ?? ""),
           "the list to say the version the canvas is at",
         )
-        assert.doesNotMatch(document.body.textContent ?? "", /Version 3/)
+        assert.doesNotMatch(document.body.textContent ?? "", /· v3\b/)
       },
     )
   }),

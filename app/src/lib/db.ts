@@ -7,6 +7,7 @@ import { BOTS, LEGACY_BOT_IDS, botIdOf } from "@/components/bots"
 import { carriesPart } from "@/lib/attachment-caps"
 import { botLabels, botsByLabel } from "@/lib/bot-name"
 import type { Canvas, CanvasRecord } from "@/lib/canvases"
+import type { CanvasPill } from "@/lib/canvas-list"
 import type { CanvasDoc } from "@/lib/canvas-bridge"
 import type { CheckReport } from "@/lib/check-report"
 import type { ChatFilter } from "@/lib/chat-list"
@@ -40,7 +41,7 @@ export type BotSort = "recent" | "waiting" | "name" | "added"
 
 export type LibrarySort = "date" | "name"
 
-export type KeptPill = ChatFilter | CodePill | ProjectFilter
+export type KeptPill = ChatFilter | CodePill | ProjectFilter | CanvasPill
 
 export interface Settings {
   id: "settings"
