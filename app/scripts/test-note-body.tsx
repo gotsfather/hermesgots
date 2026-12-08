@@ -8,6 +8,7 @@ import test from "node:test"
 
 import { Note } from "@/components/chat/note"
 import { COLUMN, REPLY_TEXT } from "@/lib/layout"
+import { NOTE_DRAWN_MAX } from "@/lib/note-read"
 
 import { mountMarkdown } from "./component-kit.tsx"
 
@@ -39,5 +40,18 @@ test("a note with nothing in it draws nothing rather than a heading of its own",
     const note = document.querySelector<HTMLElement>('[data-slot="note"]')!
     assert.equal(note.querySelector("h1, p, li"), null, "no element of its own")
     assert.equal(note.textContent, "", "and no words")
+  })
+})
+
+test("a note past what the renderer carries is drawn as the text it is", async () => {
+  // A megabyte of markdown is seconds of parse on the main thread, so past the cap the words are
+  // drawn as text: still readable, and Download still hands the file over whole.
+  const huge = `# Heading\n\n${"a line of the report\n".repeat(30_000)}`
+  assert.ok(huge.length > NOTE_DRAWN_MAX, "the case is past the cap")
+  await mountMarkdown(<Note text={huge} />, async () => {
+    const body = document.querySelector<HTMLElement>('[data-slot="note"] [data-drawn="text"]')
+    assert.ok(body, "the words are drawn as text")
+    assert.equal(body.querySelector("h1"), null, "and nothing of it is parsed")
+    assert.match(body.textContent ?? "", /a line of the report/, "with all the words still there")
   })
 })

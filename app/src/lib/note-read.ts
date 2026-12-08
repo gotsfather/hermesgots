@@ -6,14 +6,19 @@
  * This is `text-read.ts`'s read with a note's row: the cap the media route serves a download under,
  * and the noun a refusal names in the sentence the reader meets.
  */
-import { readText, type TextRead } from "./text-read.ts"
+import { readText, type Fetch, type TextRead } from "./text-read.ts"
 
 /** The most a note may weigh: the media route's cap for a file it hands over rather than streams. */
 export const NOTE_MAX_BYTES = 25 * 1024 * 1024
 
-export type NoteRead = TextRead
+/**
+ * The most of a note that is drawn as markdown. Past it the renderer's parse is what the reader waits
+ * on — a megabyte of markdown held the main thread for seconds when it was timed — so `Note` draws
+ * the words as the text they are instead: still readable, still downloadable whole.
+ */
+export const NOTE_DRAWN_MAX = 300_000
 
-type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>
+export type NoteRead = TextRead
 
 /** The markdown of the note at `url`, or why it couldn't be read. */
 export async function readNote(
