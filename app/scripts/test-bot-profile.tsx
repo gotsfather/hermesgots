@@ -27,7 +27,6 @@ import {
   seedSettings,
   text,
   until,
-  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -340,18 +339,36 @@ test("a bot with no routine scheduled says so", async () => {
   })
 })
 
-test("the Browser tab draws the window and one door, which says it is not built yet", async () => {
+test("the Browser tab lists the sessions the bot's host opened a browser for", async () => {
   await seedChats([], { bots: [botProfile("browser", { id: "bot-1" })] })
+  // The tab's own states are `test-browser-tab.tsx`'s; this is the profile holding it, over a host
+  // that can browse and lists one session.
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({ name: "gots", features: ["browser", "browser_sessions"] })
+    if (url.pathname.endsWith("/plugins/gots/browser/sessions"))
+      return json({
+        object: "gots.browser.sessions",
+        sessions: [
+          {
+            id: "task-1",
+            at: "2026-12-08T08:00:00+00:00",
+            url: "https://example.com/",
+            title: "Example",
+          },
+        ],
+      })
+    return json({})
+  }) as typeof fetch
   await mount(settings("/settings/bots/bot-1/browser"), async () => {
-    assert.ok(find("[data-profile-browser]"), "the tab draws a window")
-    const open = find("[data-profile-browser-open]")
-    assert.ok(open, "and one control under it")
-    assert.equal(wordsOf(open), "Open Browser", "which is the browser it opens")
-    assert.doesNotMatch(text(), /Coming soon\./, "nothing says so until it is pressed")
-    await withToasts(async (said) => {
-      await click(open)
-      await until(async () => said.includes("Coming soon."), "the word it says on the press")
-    })
+    await until(async () => Boolean(find("[data-browser-session]")), "the session's row")
+    assert.equal(openTab(), "browser", "in the tab the bar says stands open")
+    assert.equal(
+      find("[data-browser-session]")?.getAttribute("href"),
+      "/browser?bot=bot-1",
+      "and the row opens this bot's browser page",
+    )
   })
 })
 

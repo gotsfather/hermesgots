@@ -561,7 +561,7 @@ export const FLOWS = {
   browser: {
     script: "e2e/browser.mjs",
     about:
-      "The bot's browser on a phone: the screen draws the page its host serves as a frame, its bar naming the page, and taking the browser over holds it — the chip saying who is driving — until it is handed back",
+      "The bot's browser on a phone, reached from its profile: the Browser tab lists the sessions the host remembers, a row opens the browser page for that bot with its frame and its bar naming the page, and taking it over holds it — the chip saying who is driving — until it is handed back",
   },
   canvas: {
     script: "e2e/canvas.mjs",

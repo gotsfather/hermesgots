@@ -1,0 +1,67 @@
+/**
+ * The browser screen's door when there is no page to draw: the pane says which host it asked.
+ *
+ * A reader with more than one bot cannot act on "this bot's host", so the address the app calls is
+ * under the sentence. And a host that is away has said nothing at all: it is not a host that answered
+ * without the feature, and the screen says the one it heard rather than the one it didn't.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+import { MemoryRouter } from "react-router"
+
+import { db, type Profile } from "@/lib/db"
+import { BrowserPage } from "@/routes/browser"
+
+import { botProfile, find, json, mount, seedSettings, until, wordsOf } from "./component-kit.tsx"
+
+/** The pane, as the reader reads it: the sentence and the address under it. */
+const pane = () => wordsOf(find('[data-slot="browser-empty"]'))
+
+/** One bot on a host of its own, and a device holding nothing else. */
+async function device(bot: Profile) {
+  await seedSettings({ activeProfileId: bot.id })
+  await db.profiles.clear()
+  await db.profiles.put(bot)
+}
+
+/** The page at the address a profile's Browser tab opens it at: the bot rides `?bot=`. */
+const screen = (bot: Profile) => (
+  <MemoryRouter initialEntries={[`/browser?bot=${bot.id}`]}>
+    <BrowserPage botId={bot.id} />
+  </MemoryRouter>
+)
+
+test("a host that answered without the browser is named", async () => {
+  const bot = botProfile("no-browser", { id: "bot-none", botId: "crumb", createdAt: 1 })
+  await device(bot)
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({ name: "gots", features: ["chats", "context"] })
+    return json({})
+  }) as typeof fetch
+
+  await mount(screen(bot), async () => {
+    await until(async () => pane().includes("can't show a browser"), "the pane saying so")
+    assert.match(pane(), /can't show a browser\./, "the host answered without the feature")
+    assert.match(pane(), /no-browser\.test/, "and the pane names the host it asked about")
+  })
+})
+
+/**
+ * A host that never answers is not a host that answered "no": the app cannot tell a dead host from a
+ * dead device, so the pane says nobody answered and still names the address.
+ */
+test("a host that answered nothing is told apart from one that refused", async () => {
+  const bot = botProfile("quiet", { id: "bot-quiet", botId: "bubble", createdAt: 2 })
+  await device(bot)
+  globalThis.fetch = (async () => {
+    throw new TypeError("fetch failed")
+  }) as typeof fetch
+
+  await mount(screen(bot), async () => {
+    await until(async () => pane().includes("didn't answer"), "the pane saying nobody answered")
+    assert.doesNotMatch(pane(), /can't show a browser/, "no claim about a host that said nothing")
+    assert.match(pane(), /quiet\.test/, "and the address it asked is still named")
+  })
+})

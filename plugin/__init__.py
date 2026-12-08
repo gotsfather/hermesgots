@@ -702,6 +702,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "features": [
                     "cron_runs",
                     *browser_features,
+                    # The browser sessions this bot has opened, newest first (`browser/sessions`,
+                    # browser_sessions.py): advertised apart from the browser, so a host from before
+                    # the list draws no tab of rows it would answer empty.
+                    *(["browser_sessions"] if browser_features else []),
                     # A routine's name, prompt, schedule, delivery and skills written back through
                     # this host's cron store (`routines.py`). Advertised apart from `cron_runs`: an
                     # app on an older plugin hides Edit rather than offering a control that can

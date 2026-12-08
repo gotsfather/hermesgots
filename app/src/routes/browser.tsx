@@ -8,9 +8,10 @@ import { EmptyPane } from "@/components/empty-pane"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { botProfileTabPath } from "@/lib/bot-tabs"
 import { serverConfig } from "@/lib/connection"
-import { getActiveProfile } from "@/lib/db"
-import { usePluginFeatureOn } from "@/lib/features"
+import { db } from "@/lib/db"
+import { usePluginFeature, usePluginSettled } from "@/lib/features"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
   holdBrowser,
@@ -31,6 +32,14 @@ const FRAME_MS = 250
 /** A launch is the slow part of opening the screen, so it waits longer than a read does. */
 const OPEN_TIMEOUT_MS = 30_000
 
+/**
+ * What the pane says when the host answered without the feature, and when it never answered at all.
+ * The second is not a refusal: a host that is away has said nothing, and the address under it is
+ * what tells the reader which one to go and look at.
+ */
+const NO_BROWSER = "This bot's host can't show a browser."
+const NO_ANSWER = "This bot's host didn't answer whether it can show a browser."
+
 const message = (error: unknown) =>
   error instanceof Error && error.message ? error.message : "The browser didn't answer."
 
@@ -38,12 +47,20 @@ const message = (error: unknown) =>
  * One bot's browser, on the phone: the page the bot is on, drawn from a frame, with a tap, a scroll,
  * text and a key going back to the same browser. Taking over holds it — the bot's own browser tools
  * are refused until it is handed back — so two drivers never fight over one page.
+ *
+ * The bot rides the address (`?bot=`), since a browser is one bot's and the only way in is that bot's
+ * Browser tab (ADR 0221): a page opened for the wrong bot would hold and drive somebody else's.
  */
-export function BrowserPage() {
+export function BrowserPage({ botId }: { botId: string }) {
   const { root } = useNav()
-  const profile = useLiveQuery(() => getActiveProfile(), [])
+  const profile = useLiveQuery(() => db.profiles.get(botId), [botId])
   const config = serverConfig(profile)
-  const supported = usePluginFeatureOn(config, "browser")
+  const answer = usePluginFeature(config, "browser")
+  const supported = answer === "yes"
+  /** Whether the host's read has ended at all: until it has, nobody has said it can't browse. */
+  const settled = usePluginSettled(config)
+  /** The bot's server as the app calls it, so the pane can say which host was asked. */
+  const address = config.baseUrl.trim()
   const [page, setPage] = useState<BrowserState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [opening, setOpening] = useState(true)
@@ -123,7 +140,7 @@ export function BrowserPage() {
     [bot], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
-  const close = () => root("/chat")
+  const close = () => root(botProfileTabPath(botId, "browser"))
 
   /** Where the page's pixels actually are inside the box `object-contain` gives the picture. */
   const drawn = () => {
@@ -174,9 +191,16 @@ export function BrowserPage() {
         line={{ words: page?.title || page?.url || "" }}
         leading={<BackButton label="Back" onClick={close} />}
       />
-      {!supported ? (
+      {answer === "unknown" && !settled ? (
+        <div className="flex flex-1 items-center justify-center">
+          <Spinner />
+        </div>
+      ) : !supported ? (
         <EmptyPane icon={Globe} slot="browser-empty">
-          This bot&apos;s host can&apos;t show a browser.
+          {answer === "no" ? NO_BROWSER : NO_ANSWER}
+          {address ? (
+            <span className="mt-1 block break-all text-xs text-muted-foreground/80">{address}</span>
+          ) : null}
         </EmptyPane>
       ) : opening && !page ? (
         <div className="flex flex-1 items-center justify-center">
