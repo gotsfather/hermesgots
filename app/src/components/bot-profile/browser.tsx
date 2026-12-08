@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { serverConfig } from "@/lib/connection"
 import type { Profile } from "@/lib/db"
-import { usePluginFeature, usePluginSettled } from "@/lib/features"
+import { usePluginBrowserReason, usePluginFeature, usePluginSettled } from "@/lib/features"
 import { formatWhen } from "@/lib/format"
 import { getBrowserSessions, type BrowserSession } from "@/lib/hermes"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
@@ -34,6 +34,8 @@ const NO_LIST = "This bot's host doesn't list its browser sessions."
 export function BrowserTab({ profile }: { profile: Profile }) {
   const config = serverConfig(profile)
   const answer = usePluginFeature(config, "browser")
+  /** The host's own words for why it can't, where it gave any (ADR 0222). */
+  const why = usePluginBrowserReason(config)
   const supported = answer === "yes"
   /** Whether the host's read has ended at all: until it has, nobody has said it can't browse. */
   const settled = usePluginSettled(config)
@@ -81,7 +83,7 @@ export function BrowserTab({ profile }: { profile: Profile }) {
     return (
       <div data-profile-browser className="flex min-h-56 flex-col">
         <EmptyPane icon={Globe} slot="browser-empty">
-          {answer === "no" ? NO_BROWSER : NO_ANSWER}
+          {answer === "no" ? (why ? `${NO_BROWSER} (${why})` : NO_BROWSER) : NO_ANSWER}
           {config.baseUrl.trim() ? (
             <span className="mt-1 block break-all text-xs text-muted-foreground/80">
               {config.baseUrl.trim()}

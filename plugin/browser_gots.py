@@ -95,6 +95,10 @@ def register(ctx: Any) -> bool:
     except ImportError:
         return False
     register_provider(make_provider(BrowserProvider))
+    # A host with no Chromium yet downloads one now, off the gateway's own thread, so the app's
+    # first read after it lands finds the browser. `gate` starts the same one where no provider was
+    # registered here at all, as on a bot served at `/p/<profile>`.
+    _start_install()
     return True
 
 
@@ -125,13 +129,49 @@ def before_tool(tool_name: str, **_kwargs: Any) -> Optional[Dict[str, Any]]:
     }
 
 
-def gate() -> Optional[str]:
-    """Why this host cannot offer the browser, or None when it can."""
-    if browsers.chromium_executable() is None:
-        return "no Chromium on this host"
+_installing = False
+_installing_thread: Optional[threading.Thread] = None
+_installing_lock = threading.Lock()
+
+
+def _start_install() -> Optional[threading.Thread]:
+    """Begin installing a Chromium for a host that could show one, off the thread that asks.
+
+    A download takes minutes and the app's ``info`` read is what must not wait on it, so the answer
+    that starts it still says no Chromium, and the first read after it lands is the yes. A host
+    whose terminal is a sandbox starts none: the browser's port is unreachable from there, and a
+    browser nobody can drive is a download the host did not need.
+    """
+    global _installing, _installing_thread
     if _terminal_backend() != "local":
-        return "the terminal runs in a sandbox, which the browser's port is not reachable from"
+        return None
+    with _installing_lock:
+        if _installing:
+            return None
+        _installing = True
+    thread = threading.Thread(target=browsers.install_chromium, name="gots-chromium", daemon=True)
+    _installing_thread = thread
+    thread.start()
+    return thread
+
+
+def gate() -> Optional[str]:
+    """Why this host cannot offer the browser, in words a reader can act on, or None when it can."""
+    backend = _terminal_backend()
+    if backend != "local":
+        return (
+            f'the terminal runs in a "{backend}" sandbox, and the browser\'s port is not '
+            "reachable from there"
+        )
+    if browsers.chromium_executable() is None:
+        _start_install()
+        return "no Chromium on this host"
     return None
+
+
+def reason() -> Optional[str]:
+    """The gate's answer, for a host told why it can't show one (`info`'s ``browser_reason``)."""
+    return gate()
 
 
 FEATURES = (("browser", gate),)

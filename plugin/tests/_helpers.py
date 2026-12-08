@@ -334,6 +334,11 @@ def wire(case: unittest.TestCase, adapter: Any) -> Any:
         case.addCleanup(setattr, module, "adapter", held)
     app = App()
     context = Context()
+    # Registering also offers to install a Chromium on a host that has none; a test that wires the
+    # routes must not start a download, and a case that needs the offer patches it itself.
+    install = patch.object(plugin.browser_gots, "_start_install", lambda: None)
+    install.start()
+    case.addCleanup(install.stop)
     plugin.register(context)
     context.platforms["api_server"](app, adapter)
     return app

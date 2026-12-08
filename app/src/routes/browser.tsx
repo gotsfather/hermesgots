@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { botProfileTabPath } from "@/lib/bot-tabs"
 import { serverConfig } from "@/lib/connection"
 import { db } from "@/lib/db"
-import { usePluginFeature, usePluginSettled } from "@/lib/features"
+import { usePluginBrowserReason, usePluginFeature, usePluginSettled } from "@/lib/features"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
   holdBrowser,
@@ -56,6 +56,8 @@ export function BrowserPage({ botId }: { botId: string }) {
   const profile = useLiveQuery(() => db.profiles.get(botId), [botId])
   const config = serverConfig(profile)
   const answer = usePluginFeature(config, "browser")
+  /** The host's own words for why it can't, where it gave any (ADR 0222). */
+  const why = usePluginBrowserReason(config)
   const supported = answer === "yes"
   /** Whether the host's read has ended at all: until it has, nobody has said it can't browse. */
   const settled = usePluginSettled(config)
@@ -197,7 +199,7 @@ export function BrowserPage({ botId }: { botId: string }) {
         </div>
       ) : !supported ? (
         <EmptyPane icon={Globe} slot="browser-empty">
-          {answer === "no" ? NO_BROWSER : NO_ANSWER}
+          {answer === "no" ? (why ? `${NO_BROWSER} (${why})` : NO_BROWSER) : NO_ANSWER}
           {address ? (
             <span className="mt-1 block break-all text-xs text-muted-foreground/80">{address}</span>
           ) : null}

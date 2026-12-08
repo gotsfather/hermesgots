@@ -83,6 +83,28 @@ test("a bot that has not browsed yet says so, and offers the browser", async () 
   })
 })
 
+test("a host that can't show one says why, in its words", async () => {
+  const one = bot("refused")
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({ name: "gots", features: ["chats"], browser_reason: "no Chromium on this host" })
+    return json({})
+  }) as typeof fetch
+  await mount(view(one), async () => {
+    await until(
+      async () => wordsOf(find('[data-slot="browser-empty"]')).includes("no Chromium"),
+      "the host's reason",
+    )
+    assert.match(
+      wordsOf(find('[data-slot="browser-empty"]')),
+      /can't show a browser\. \(no Chromium on this host\)/,
+      "the host's words stand in the sentence",
+    )
+    assert.equal(rows().length, 0, "and no rows for a browser this host can't show")
+  })
+})
+
 test("a host too old to list sessions still offers the browser", async () => {
   const one = bot("older")
   host(["browser"])

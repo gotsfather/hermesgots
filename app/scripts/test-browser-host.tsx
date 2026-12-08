@@ -49,6 +49,36 @@ test("a host that answered without the browser is named", async () => {
 })
 
 /**
+ * A host that can't says why, in its own words (`info`'s `browser_reason`), and the pane quotes them:
+ * "can't show a browser" alone leaves a reader with nothing to fix (ADR 0222).
+ */
+test("a host that says why it can't is quoted in the pane", async () => {
+  const bot = botProfile("sandboxed", { id: "bot-sandbox", botId: "crumb", createdAt: 3 })
+  await device(bot)
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({
+        name: "gots",
+        features: ["chats"],
+        browser_reason:
+          "the terminal runs in a \"docker\" sandbox, and the browser's port is not reachable from there",
+      })
+    return json({})
+  }) as typeof fetch
+
+  await mount(screen(bot), async () => {
+    await until(async () => pane().includes('"docker" sandbox'), "the host's reason")
+    assert.match(
+      pane(),
+      /can't show a browser\. \(the terminal runs in a "docker" sandbox, and the browser's port is not reachable from there\)/,
+      "the host's words stand in the sentence",
+    )
+    assert.match(pane(), /sandboxed\.test/, "and the address it asked is still named")
+  })
+})
+
+/**
  * A host that never answers is not a host that answered "no": the app cannot tell a dead host from a
  * dead device, so the pane says nobody answered and still names the address.
  */
