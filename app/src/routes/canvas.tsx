@@ -838,10 +838,25 @@ function CanvasHead({
   // that is away already says so in its own words.
   const marked = reading && !missing && !away
   const said = profile || hasVersion(canvas) || marked
+  // A build is the one thing a reader of a canvas may be waiting on, and it says itself alone: a plan
+  // waiting on their OK in the warning ink, a build that is working with its spinner. The bot's name
+  // and the version stand only when nothing of the build is live (ADR 0130).
+  const waiting = Boolean(canvas?.build?.wait)
+  const building = Boolean(canvas?.build)
   const line = barLine({
     away,
     online,
-    rest: said ? (
+    rest: waiting ? (
+      <span data-canvas-waiting className="shrink-0 text-warning-ink">
+        Waiting for your OK
+      </span>
+    ) : building ? (
+      <>
+        <span className="shrink-0">Building…</span>
+        {/* The words are the announcement; the turning mark is the eye's. */}
+        <Spinner className="size-3 shrink-0" aria-hidden />
+      </>
+    ) : said ? (
       <>
         {profile && <span className="truncate">{profile.name}</span>}
         {/* The first version is what makes there be a page, so it is also what the line can name. */}

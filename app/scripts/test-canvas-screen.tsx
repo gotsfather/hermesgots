@@ -145,6 +145,8 @@ interface Host {
   failRestore?: string
   /** The marks a write puts on the record, which the next read answers with. */
   marks?: { pinned?: boolean; archived?: boolean; title?: string }
+  /** The build the host is running, which the head's line says in place of the name and version. */
+  build?: { session: string; wait?: boolean; plan?: string }
   /** Every change the app posted, in the order they landed. */
   changes?: { method: string; body?: Record<string, unknown> }[]
   /** Whether the canvas has been deleted from its host. */
@@ -255,6 +257,7 @@ function serveCanvases(host: Host) {
           ...canvasAt(host.version, name, docs),
           ...(host.builds ? { builds: true } : {}),
           ...(host.marks ?? {}),
+          ...(host.build ? { build: host.build } : {}),
         }
         if (host.page) canvas.html = host.page
         return json({ object: "gots.canvas", canvas })
@@ -698,6 +701,56 @@ test(
     // Leave the host answering for the rest of the file.
     serveCanvases({ version: 3, undos: 0 })
     await refreshCanvas(CANVAS.id)
+  }),
+)
+
+test(
+  "the head says one state at a time: a waiting plan, a build, then the name and version",
+  atWidth(390, async () => {
+    // A build is what the reader is waiting for, so it takes the line: a plan waiting on their OK
+    // says so in the warning ink, a build that is working says so with a spinner, and neither leaves
+    // the bot's name or the version beside it. The host being away still outranks both (ADR 0130).
+    const host: Host = {
+      version: 3,
+      undos: 0,
+      build: { session: "s-build", wait: true, plan: "# Plan" },
+    }
+    serveCanvases(host)
+    await seedCanvasChat(CANVAS.id)
+    const line = () => find('[data-slot="header-line"]')
+    const said = () => wordsOf(line())
+    try {
+      await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
+        await until(() => said().includes("Waiting for your OK"), "the waiting line")
+        assert.doesNotMatch(said(), /A bot/, "and the bot's name is not beside it")
+        assert.doesNotMatch(said(), /v3/, "nor the version")
+        const waiting = find("[data-canvas-waiting]")
+        assert.ok(waiting, "the words are drawn")
+        assert.match(waiting!.className, /\btext-warning-ink\b/, "in the warning ink")
+        // One state: a plan that waits is not being built, so no spinner rides its words.
+        assert.ok(
+          missing('[data-slot="header-line"] [data-slot="spinner"]'),
+          "and no spinner, with nothing being built",
+        )
+      })
+      // A build at work says so with its spinner, and still says nothing of the name.
+      host.build = { session: "s-build" }
+      await refreshCanvas(CANVAS.id)
+      await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
+        await until(() => said() === "Building…", "the build's line")
+        assert.ok(find('[data-slot="header-line"] [data-slot="spinner"]'), "with its spinner")
+      })
+      // Nothing building: the name and the version are the line again.
+      host.build = undefined
+      await refreshCanvas(CANVAS.id)
+      await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
+        await until(() => said().includes("A bot"), "the name and version again")
+        assert.match(said(), /A bot.*v3/, "the line the screen keeps for now")
+      })
+    } finally {
+      host.build = undefined
+      await refreshCanvas(CANVAS.id)
+    }
   }),
 )
 
