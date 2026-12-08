@@ -530,9 +530,26 @@ test("a plugin older than the app asks for is said on the profile, and only whil
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
     assert.match(
-      wordsOf(find("[data-profile-profile]")),
+      wordsOf(find("[data-bot-profile]")),
       /This bot's plugin is out of date/,
-      "the update it needs is said here, not on the list of pages",
+      "the update it needs is said under the page's own bar, not on the list of pages",
+    )
+    assert.doesNotMatch(
+      wordsOf(find("[data-profile-profile]")),
+      /out of date/,
+      "and not inside one tab's body, where a reader on another tab would never see it",
+    )
+    // The page's own order: the bar, then the alert, then the face and its name — the words stand
+    // where a reader meets them first, whatever tab they landed on.
+    const banner = findAll('[data-slot="alert"]').find((one) => /out of date/.test(wordsOf(one)))!
+    const name = find("[data-bot-profile-name]")!
+    assert.ok(
+      find("header")!.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "the alert stands under the page's bar",
+    )
+    assert.ok(
+      banner.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "and over the bot's face and its name",
     )
   })
 })
@@ -546,7 +563,7 @@ test("a bot that is off wears no banner for the update it would need", async () 
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
     assert.doesNotMatch(
-      wordsOf(find("[data-profile-profile]")),
+      wordsOf(find("[data-bot-profile]")),
       /out of date/,
       "a bot nobody is running is not asked to update",
     )
