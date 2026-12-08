@@ -55,6 +55,34 @@ it. The one consequence to name: on a wide screen, where the edit address folds 
 own, that head is the page's, so the actions are a phone's — a wide reader manages the canvas by
 narrowing, or from a phone.
 
+**Amended 2026-12-08, on the hierarchy and the pane**: the canvas list is the last feature list not
+drawn on the app's list pattern, and the canvas's two screens were the only ones that replaced their
+list and flipped between two siblings. **So the list keeps its lane wherever one fits**
+(`useCanvasPane`, beside `useFeaturePane`), and the canvas's two screens are that lane's item: back
+is a rung of a hierarchy — list, page, chat — rather than a flip between equals.
+
+The three tiers are stated, and they are the whole rule:
+
+- **A phone**, below `useSplit` (1024px with the sidebar as a rail, 1280px with it open), draws one
+  screen at a time. The tile pushes the page; the page's pencil pushes the chat; the chat's one
+  leading control is the page, and the back press runs the same function.
+- **The split width**, `useSplit` but not `useSplitWide`, keeps the list in its 412px lane and swaps
+  the page and the chat in the item pane. The head is the page's, or the chat's — never the list's,
+  and never two of them.
+- **A large display**, `useSplitWide` (1440px with the sidebar as a rail, 1600px with it open, so
+  412 + 412 + at least 400 fits beside it), draws list | page | chat, and **one head spans the page
+  and the chat**, because the two are one item. The edit address folds into the canvas's own there.
+
+**The `Preview` corner is gone, and the flip is a child navigation.** The page pushes
+`/canvas/:id/edit` and the chat leads back with the page, so the two are a rung apart rather than the
+same rung twice: a canvas the list opened retraces list → page → chat, and back pops one rung at a
+time. The chat's leading control is the page when the canvas has a version and the list when it has
+none — a step where the page stands behind it, and a replacement where it does not, which is the
+address the preview itself replaced on a phone. **The version-0 back rule follows from that**: a
+canvas with no page leads with the list, the first version makes the page its lead, and a reader sent
+to the chat by the canvas's own address has the page drawn in that entry's place — so the press after
+it is the list.
+
 The edit screen is a phone's. A wide screen already has room for the session in a lane on the left of
 the page — the canvas's header above it in the same column, the page filling the pane to its right —
 so the edit address folds into the canvas's own address there, in place, and no flip is drawn: the
