@@ -168,9 +168,9 @@ export interface RoutineState {
 }
 
 /**
- * A routine as its badge reads it: the one rule a screen draws a routine's state from, so the list's
- * card and the routine's own screen cannot say different things about the same job. `latest` is the
- * job's newest run, where this device has one.
+ * A routine as its badge reads it: the one rule a screen draws a routine's state from, so the
+ * routine's own screen and a card that ever grows a label again cannot word the same job
+ * differently. `latest` is the job's newest run, where this device has one.
  */
 export function routineState(job: CronJob, latest?: CronRun): RoutineState {
   if (isPaused(job)) return { word: "Paused", tone: "secondary" }

@@ -1,8 +1,8 @@
 /**
  * This device's record of what the Routines row's dot knows: per bot, whether any routine of it was
- * failing at that bot's last answer and the moment of that answer. It is the device's own, one
- * `deviceRecord` (`store.ts`): read once, written whole, subscribe-able so the sidebar re-draws when
- * an answer lands — and it never reaches the account.
+ * failing — and not paused — at that bot's last answer, and the moment of that answer. It is the
+ * device's own, one `deviceRecord` (`store.ts`): read once, written whole, subscribe-able so the
+ * sidebar re-draws when an answer lands — and it never reaches the account.
  *
  * The dot is a state rather than news (ADR 0201): opening the Routines screen does not clear it. It
  * is learned two ways, both writing here — the screen's own reads as they land (`noteRoutineState`,
