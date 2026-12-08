@@ -877,7 +877,9 @@ function CanvasHead({
     <ChatHeader
       className="relative pb-2"
       leading={
-        leadsBack ? <BackButton label={leaveLabel ?? "Back to Canvas"} onClick={onLeave} /> : undefined
+        leadsBack ? (
+          <BackButton label={leaveLabel ?? "Back to Canvas"} onClick={onLeave} />
+        ) : undefined
       }
       // The subtitle's away sentence stays outside the control: a live region inside a button
       // becomes part of its name.
@@ -1206,8 +1208,8 @@ export function CanvasView() {
   }, [id])
 
   // The reader's answers about the canvas are the same two on either screen, so they are read from
-  // one place: the options sheet and the page's own consent. The delete is the chat head's, on the
-  // chat screen alone (G9).
+  // one place: the options sheet and the page's own consent. The marks and the delete are the one
+  // menu both heads carry (G9).
   const refusal = useRefusal(id)
   const { grant, update, remove } = useCanvasManagement(id, refusal)
   const consent = useCanvasConsent(grant)
@@ -1450,10 +1452,7 @@ export function CanvasView() {
         markable={markable}
         exportable={exportable}
         {...(!wide && canvas && !missing
-          ? {
-              onEdit: () =>
-                navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } }),
-            }
+          ? { onEdit: () => navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } }) }
           : {})}
         onGrant={grant}
         onUpdate={update}
@@ -1477,8 +1476,8 @@ export function CanvasView() {
  * into the canvas's own there and is never drawn.
  *
  * A canvas with no version opens on this screen on a phone — it is the only screen it has — so this
- * one carries the canvas's actions too, in its head's `…`: Pin, Archive and Delete, or the canvas
- * could never be put away or deleted (ADR 0130, G9). The page's own head carries no menu.
+ * one carries the canvas's marks too, as the page's head does: Pin, Archive and Delete from one
+ * `CanvasMenu`, since a canvas is put away or deleted from wherever the reader is (ADR 0130, G9).
  *
  * What this screen says in its body are the sentences about a canvas it cannot draw a chat for: a
  * canvas no bot holds is gone, a record that hasn't landed is being read, and a canvas with no version
