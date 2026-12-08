@@ -37,7 +37,12 @@ export function SidebarButton({ className }: { className?: string }) {
  * draws the bot's face, so `head` is the caller's to pass where the bar stands alone, and a caller
  * with a list beside it passes nothing.
  * `heading` draws the title as the screen's `<h1>` rather than a conversation's span, for a screen
- * whose whole page is one thing — a canvas — while every other caller keeps the span.
+ * whose whole page is one thing — a feature's list, a canvas's page, the screen a reader starts
+ * something on — while every other caller keeps the span (ADR 0187).
+ * `listStep` stands the title at the list's step on a bar that floats: a screen a reader starts
+ * something on is its list's item rather than a page one rung down, so its title is the list's size
+ * (ADR 0230). A pinned bar that asks for its heading already stands there; a page one rung down — a
+ * canvas's, a meeting's — keeps the floating step and passes nothing.
  * `lab` is a lab feature's bar: the Bar itself draws the Labs badge beside the title, so no screen
  * hand-wraps its heading. A screen that is no lab feature passes nothing.
  * `pinned` is the same bar in its other form — see ADR 0140. A screen whose content is a list scrolls
@@ -75,6 +80,7 @@ export function ChatHeader({
   onHeadPress,
   muted,
   heading = false,
+  listStep = false,
   lab = false,
   pinned = false,
   leading,
@@ -104,6 +110,8 @@ export function ChatHeader({
   onHeadPress?: () => void
   muted?: boolean
   heading?: boolean
+  /** Whether a floating bar stands its title at the list's step (ADR 0230). */
+  listStep?: boolean
   /** Whether the screen is a lab feature, whose title carries the Labs badge the Bar draws. */
   lab?: boolean
   pinned?: boolean
@@ -137,9 +145,13 @@ export function ChatHeader({
     <BellOffIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />
   )
   const titleNode = lab ? <LabLabel>{title}</LabLabel> : title
+  // The step is the Bar's to decide, and two bars stand at the list's: a pinned one that asks for its
+  // heading, and a floating one that asks for the step by `listStep` — the screen a reader starts
+  // something on, which is its list's item rather than a page one rung down (ADR 0230). A canvas's
+  // page is one rung down: it takes the heading and keeps the floating step.
   const titleClass = cn(
     "min-w-0",
-    pinned && heading
+    listStep || (pinned && heading)
       ? "text-xl font-semibold tracking-tight"
       : pinned
         ? "truncate text-base font-semibold tracking-tight"
