@@ -6,11 +6,15 @@
 // `test-bot-settings-list.tsx`'s.
 import { app, assert, flow, pass, settled } from "./lib.mjs"
 
-/** The banner a bot whose plugin is behind wears over its list, verbatim, for the app's own floor. */
+/**
+ * The banner a bot whose plugin is behind wears under its bar, verbatim, for the app's own floor.
+ * One line is all of it: the sentence is cut to a phone's column, so the words and their single row
+ * are the same claim.
+ */
 const bannerOf = (page) =>
   page.evaluate(async () => {
     const { MIN_PLUGIN_VERSION } = await import("/src/lib/plugin-version.ts")
-    return `This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`
+    return `Update this bot's plugin to ${MIN_PLUGIN_VERSION} or newer.`
   })
 /** One row's subtitle, so a row is proved to say what it holds rather than only to be there. */
 const CODING = "Away From Keyboard and this bot's pick budget"
@@ -199,29 +203,37 @@ const assertBarMenuBare = async (page, label) => {
 }
 
 /**
- * The banner's icon on its text: the alert centres the icon in the rows the text takes rather than
- * lining it up with the first line, and that is a fact only a browser with layout can measure
- * (ADR 0019). The banner's words take two lines at both widths the flow runs, so the centres are
- * compared where the text is taller than one line: a pixel apart at most — the icon spans the text's
- * row and the empty one under it, so half the grid's 2px row gap is the one pixel — and both numbers
- * are printed, so a regression reads as a number.
+ * The profile's one warning: the out-of-date plugin's banner, in the app's own words, with those
+ * words on one line and its icon centred on them. Both the line count and the centres are layout,
+ * so only a browser can measure them (ADR 0019): the description's height over its own line-height
+ * is the count, and the icon's middle against the text's is the centring — a pixel apart at most,
+ * since the icon spans the text's rows and half the grid's 2px row gap is that pixel. One line is
+ * the claim the profile's own copy makes: the sentence is cut to what a phone's column holds, so a
+ * regression that spends the room reads as a count of 2 rather than as a missing word.
  */
-const assertBannerCentred = async (list, words) => {
-  const banner = list.locator('[data-slot="alert"]').filter({ hasText: words })
-  assert.equal(await banner.count(), 1, "the out-of-date banner is one alert")
-  const { icon, text } = await banner.evaluate((element) => {
+const assertBanner = async (profile, words) => {
+  const banner = profile.locator('[data-slot="alert"]').filter({ hasText: words })
+  assert.equal(await banner.count(), 1, "the out-of-date plugin's banner is one alert")
+  const { icon, text, lines } = await banner.evaluate((element) => {
     const middle = (node) => {
       if (!node) return null
       const box = node.getBoundingClientRect()
       return box.top + box.height / 2
     }
+    const held = element.querySelector('[data-slot="alert-description"]')
+    const style = held ? getComputedStyle(held) : null
     return {
       icon: middle(element.querySelector(":scope > svg")),
-      text: middle(element.querySelector('[data-slot="alert-description"]')),
+      text: middle(held),
+      lines:
+        held && style
+          ? Math.round(held.getBoundingClientRect().height / Number.parseFloat(style.lineHeight))
+          : null,
     }
   })
   assert.ok(icon !== null, "the banner draws its icon")
   assert.ok(text !== null, "the banner draws its text")
+  assert.equal(lines, 1, `the banner's words hold one line (${lines})`)
   assert.ok(
     Math.abs(icon - text) <= 1,
     `the banner's icon is centred on its text (${icon.toFixed(1)} against ${text.toFixed(1)})`,
@@ -466,8 +478,9 @@ const wide = async ({ page, profileId, shot }) => {
   )
   await shot("back-to-section")
 
-  // Last, the profile itself: the screen a bot's address draws, wearing the banner its plugin earned
-  // under its bar and over its face, with the deletion at the foot of its own column.
+  // Last, the profile itself: the screen a bot's address draws, wearing the banner its plugin
+  // earned under its bar and over its face — one line of it, its icon centred — with the deletion at
+  // the foot of its own column.
   await seedSession(page, profileId)
   await page.goto(`${app}/settings/bots/${profileId}`)
   await settled(page)
@@ -492,7 +505,7 @@ const wide = async ({ page, profileId, shot }) => {
     1,
     "the profile wears the out-of-date plugin's banner, in its own words",
   )
-  await assertBannerCentred(page.locator("[data-bot-profile]"), banner)
+  await assertBanner(page.locator("[data-bot-profile]"), banner)
   await assertDeleteAtFoot(page, profile)
   await shot("profile")
 
@@ -561,6 +574,8 @@ const wide = async ({ page, profileId, shot }) => {
   await drawer.waitFor({ state: "detached", timeout: 15_000 })
   await page.setViewportSize({ width: 768, height: 1024 })
   await openProfile(page, profileId)
+  // The words are cut to a phone's column, so the tablet's wider one holds them on one line too.
+  await assertBanner(page.locator("[data-bot-profile]"), await bannerOf(page))
   await assertTabBarLane(page.locator("[data-bot-profile]"), "a 768px screen", { capped: true })
   await shot("tablet")
   // Back to the width this flow is, before the door is read: the legs below say they are read at 1024px.
@@ -630,6 +645,9 @@ const phone = async ({ page, profileId, shot }) => {
   await page.locator('[data-profile-tab="profile"]').click()
   const profile = page.locator("[data-profile-profile]")
   await profile.waitFor({ timeout: 15_000 })
+  // The phone's column is the one the words are cut to, so this is where the one line is read at
+  // its narrowest.
+  await assertBanner(page.locator("[data-bot-profile]"), await bannerOf(page))
   assert.equal(
     await page.locator("[data-bot-settings-list]").count(),
     0,
@@ -740,5 +758,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face with its icon centred on its text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
 )

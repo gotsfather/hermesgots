@@ -214,7 +214,11 @@ test("a fourth segment under a page with no sub-screens lands on the page too", 
 test("an out-of-date plugin's banner is the profile's, and never the list's", async () => {
   await seed("banner-outdated", ALL, { pluginVersion: "0.1.0" }, { version: "0.1.0" })
   await mount(settings("/settings/bots/bot-1/advanced"), async () => {
-    assert.doesNotMatch(text(), /out of date/, "a reader listing pages is not told to update")
+    assert.doesNotMatch(
+      text(),
+      /Update this bot's plugin/,
+      "a reader listing pages is not told to update",
+    )
     assert.equal(rows().length, 5, "and every page row stands")
   })
 })

@@ -2,19 +2,24 @@
  * The alert's icon, over the text it sits beside: the icon spans the text's rows in a column of its
  * own and centres itself in them, with no rule nudging it — a nudge tuned for one line is wrong for
  * four. The contract is the rules the primitive carries, and it is the same whatever the text's
- * length, which is a thing a DOM without layout cannot see: the geometry is measured in the browser
- * (`scripts/e2e/bot-settings.mjs`), over a banner long enough to wrap (ADR 0019).
+ * length, which is a thing a DOM without layout cannot see: a browser reads the centres on the
+ * profile's banner (`scripts/e2e/bot-settings.mjs`), and the rules below are what the primitive
+ * promises a text of several rows (ADR 0019).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { TriangleAlertIcon } from "lucide-react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { find, findAll, mount } from "./component-kit.tsx"
 
-/** The out-of-date banner's own sentence: the one the browser measures, long enough to wrap. */
+/**
+ * A notice long enough to wrap in a phone's column: the dictation bar's own sentence. The profile's
+ * warning is cut to one line now, so this is the several-row text the alert's rule is about.
+ */
 const WRAPPED =
-  "This bot's plugin is out of date! Update it to 0.2.0 or newer, then reopen this page so the bot's host can answer with what it runs now."
+  `This bot's Gots plugin is too old to hear a take. Update it to ${MIN_PLUGIN_VERSION} or newer.`
 
 /** The alert's rule for its icon, as the primitive writes it on its own root: cva's `*:[svg]:…`. */
 const rule = (utility: string) => `*:[svg]:${utility}`
