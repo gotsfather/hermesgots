@@ -117,13 +117,34 @@ export function PopupDescription(props: ComponentProps<typeof SheetDescription>)
 const Anchor = createContext<RefObject<HTMLElement | null> | undefined>(undefined)
 const HeaderSeen = createContext<() => void>(() => {})
 
-export function PopupHeader({ className, children, ...props }: ComponentProps<typeof SheetHeader>) {
+/**
+ * A pop-up's header: `pr-14` holds the room its close button sits in, a sheet centres it, and a menu
+ * starts it where its rows do.
+ *
+ * `bare` is the form a pop-up takes when its content draws the app's own bar (`ChatHeader`, ADR
+ * 0140): there is one bar over the screen and that one is it, so this header names the dialog and
+ * draws nothing — no strip, no padding, no close of its own, since the content's bar carries the way
+ * out. It is not a way to skip a heading: the title inside it is still what a screen reader calls the
+ * dialog.
+ */
+export function PopupHeader({
+  bare,
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof SheetHeader> & { bare?: boolean }) {
   const form = usePopupForm()
   const sheet = form === "sheet"
   const markHeaderSeen = useContext(HeaderSeen)
   useEffect(() => {
     markHeaderSeen()
   }, [markHeaderSeen])
+  if (bare)
+    return (
+      <SheetHeader className="sr-only" {...props}>
+        {children}
+      </SheetHeader>
+    )
   return (
     <SheetHeader
       className={cn(

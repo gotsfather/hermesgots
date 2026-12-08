@@ -50,7 +50,9 @@ export function BotProfileDrawer({
       }}
     >
       <PopupContent size="md" className="flex h-full flex-col p-0">
-        <PopupHeader>
+        {/* The bar over the drawer is the profile's own (ADR 0220): this header names the dialog
+            and draws nothing, so no empty strip and no second close stands over the chat. */}
+        <PopupHeader bare>
           <PopupTitle className="sr-only">{label}</PopupTitle>
         </PopupHeader>
         <BotProfile

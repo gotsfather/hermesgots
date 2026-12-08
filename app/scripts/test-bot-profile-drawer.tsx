@@ -14,6 +14,7 @@ import {
   botProfile,
   click,
   find,
+  findAll,
   json,
   laptop,
   missing,
@@ -69,6 +70,9 @@ const titlePress = () =>
   find("[data-slot='header-title']")?.querySelector("button, a") ??
   (find("[data-slot='header-title']") as HTMLElement | null)
 
+/** A control's own name, as a reader or a screen reader says it: its label, else the words it draws. */
+const nameOf = (one: Element) => (one.getAttribute("aria-label") ?? one.textContent ?? "").trim()
+
 test(
   "from 1024px the bot's name opens its profile as a drawer over the chat",
   laptop(async () => {
@@ -103,6 +107,18 @@ test(
         "drawer",
         "and it is the side drawer a laptop gets, not a phone's sheet",
       )
+
+      // One bar over one chat (ADR 0220): the profile's own, not the pop-up's empty strip above it
+      // with a second close of its own.
+      const dialog = find("[role='dialog']")!
+      const bars = findAll("[role='dialog'] header")
+      assert.equal(bars.length, 1, "one bar over the drawer")
+      assert.ok(bars[0].closest("[data-bot-profile]"), "and it is the profile's own")
+      const closes = findAll("[role='dialog'] button").filter((one) => nameOf(one) === "Close")
+      assert.equal(closes.length, 1, "one close control, not two")
+      assert.ok(closes[0].closest("[data-bot-profile]"), "and the profile's bar draws it")
+      const named = document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")
+      assert.equal(named?.textContent, "Alpha", "while the drawer is still named the bot, for a reader")
 
       // The drawer is over the chat, so its own tabs move inside it: a tab press that changed the
       // address would take the chat away with it.
