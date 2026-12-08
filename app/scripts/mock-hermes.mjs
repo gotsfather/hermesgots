@@ -363,9 +363,70 @@ const mockMediaInline = (type) =>
   /^(image|video|audio|text)\//.test(type) ||
   type === "application/pdf" ||
   type === "application/json"
-// What the bytes are: the chart for a png, a line of text for anything a browser reads as text.
+// What the bytes are: the chart for a png, a note's markdown for one — long enough that a phone has to
+// scroll it — and a line of text for anything else a browser reads as text.
+const MOCK_NOTE = [
+  "# A note the mock host keeps",
+  "",
+  "A file the mock host serves as markdown, and the app reads it as the markdown it is: headings are",
+  "headings, lists are lists, and nothing of the source reaches the screen.",
+  "",
+  "- read, not downloaded",
+  "- drawn by the app's own renderer",
+  "",
+  "## What a note is",
+  "",
+  "A markdown file a session filed in its library, a `.md` a chat was sent, a report an agent",
+  "returned. It opens in the app's Previewer instead of leaving for the platform, and its bar is the",
+  "one place a reader can keep a copy.",
+  "",
+  "## Why the words are read rather than drawn from a URL",
+  "",
+  "An image can be pointed at by an element; a note's words cannot. The body reads the file through",
+  "the URL the host signs and hands the text to the same renderer a reply is drawn with, which is why",
+  "a failed read can say what happened and offer to read it again.",
+  "",
+  "## What it costs",
+  "",
+  "A note is a second kind of file the app fetches bytes of, after a page. A photo only needs an",
+  "`<img>`. The route answers both the same way, over the same signature, so this is a row in an",
+  "existing table rather than a new way in.",
+  "",
+  "And a note joins the list stepping walks, so a folder's photos and its note are one sequence.",
+  "",
+  "## What a reader does with one",
+  "",
+  "Tap a note's row in a library and the Previewer opens on it, with the folder's other drawable files",
+  "behind it: the chevrons step from a photo to the note and back, and the line under the name says",
+  "where in the folder the reader is. The bar's Download keeps a copy, which is the one way out of the",
+  "app a note needs, since its words are already in the bar's hands by the time it is drawn.",
+  "",
+  "## Where a note is not",
+  "",
+  "A note is not a cell in the Gallery: a cell is a picture, and a note's words are the whole of what",
+  "it is. It is not the platform's either — a tap on one never opens another app or a tab. And it is",
+  "not something the app edits: the pencil a bot's own file screen wears is for the bot's files, and a",
+  "note filed by a session is read.",
+  "",
+  "## What the reader is told when it fails",
+  "",
+  "A note whose URL has run out, whose host answered with a status, or whose bytes never arrived is",
+  "said in one sentence over a Try again, in the same card a page wears when its markup cannot be",
+  "read. The sentence is the host's own where it gave one, and the app's where nothing answered, so a",
+  "cap the file met is not reported as a missing file.",
+  "",
+  "## What the note keeps",
+  "",
+  "Nothing: a note is read when it is opened and let go of when the Previewer closes. The device keeps",
+  "no copy of it, and the thread keeps no cell, which is why a folder of a hundred reports costs",
+  "nothing until one is tapped.",
+].join("\n")
 const mockMediaBody = (type) =>
-  type === "image/png" ? MOCK_PNG : Buffer.from(`A file the mock host keeps for ${type}.\n`)
+  type === "image/png"
+    ? MOCK_PNG
+    : type === "text/markdown"
+      ? Buffer.from(`${MOCK_NOTE}\n`)
+      : Buffer.from(`A file the mock host keeps for ${type}.\n`)
 // A file the app uploaded to this mock, read back for the media route; nothing where it isn't one.
 const heldMedia = (path) => {
   try {

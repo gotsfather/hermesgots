@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react"
-import { FileCodeIcon, PlayIcon, RotateCwIcon } from "lucide-react"
+import { FileCodeIcon, FileTextIcon, PlayIcon, RotateCwIcon } from "lucide-react"
 
 import { FileRow, MediaName } from "@/components/chat/attachments"
 import { usePreviewer } from "@/components/chat/previewer"
@@ -401,11 +401,14 @@ function AudioRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
 }
 
 /**
- * A page in the thread: a row like a file's, with a page's mark and its name, and a tap opens the
- * Previewer on it, where it is drawn in its sandbox. A page is never a cell: there is nothing cheap
- * to paint of it, and a running page per message on screen would run every one of their scripts.
+ * A page or a note in the thread: a row like a file's, with its kind's mark and its name, and a tap
+ * opens the Previewer on it — where a page is drawn in its sandbox and a note as the markdown it is.
+ * Neither is a cell: there is nothing cheap to paint of a page, whose scripts would run for every
+ * message on screen, and a note's words are the whole of what it is. One row draws both, since the
+ * two differ in the mark they wear and nothing else.
  */
-function PageRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
+function MarkedRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
+  const Mark = item.cell === "note" ? FileTextIcon : FileCodeIcon
   return (
     <button
       type="button"
@@ -418,7 +421,7 @@ function PageRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
       {item.state === "failed" ? (
         <RotateCwIcon className="size-5 shrink-0 text-muted-foreground" />
       ) : (
-        <FileCodeIcon className="size-5 shrink-0 text-muted-foreground" />
+        <Mark className="size-5 shrink-0 text-muted-foreground" />
       )}
       <MediaName name={item.name} size={item.size} />
     </button>
@@ -427,7 +430,7 @@ function PageRow({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
 
 /**
  * A thread's media drawn in one place, wherever it came from: a cell, a recording's row, a page's,
- * or a file's.
+ * a note's, or a file's.
  * The cells and rows a tap opens the Previewer on are one list, in the order they are drawn here, so
  * stepping inside the Previewer follows the message.
  */
@@ -472,9 +475,10 @@ export function MediaItems({
   const cells = items.filter((item) => item.cell === "gallery")
   const recordings = items.filter((item) => item.cell === "audio")
   const pages = items.filter((item) => item.cell === "page")
+  const notes = items.filter((item) => item.cell === "note")
   const files = items.filter((item) => item.cell === "file")
-  // The Previewer steps in the order things are drawn: cells, then recordings, then pages.
-  const playable = [...cells, ...recordings, ...pages]
+  // The Previewer steps in the order things are drawn: cells, then recordings, then pages, then notes.
+  const playable = [...cells, ...recordings, ...pages, ...notes]
   // What the Previewer draws changes as each URL comes in, so the list it was opened on is kept
   // current rather than frozen at the tap: the signature says when something in it moved.
   const signature = playable.map((one) => `${one.key}\u0000${one.state}\u0000${one.src}`).join("\n")
@@ -517,7 +521,7 @@ export function MediaItems({
       {recordings.map((item) => (
         <AudioRow key={item.key} item={item} onOpen={() => open(item)} />
       ))}
-      {pages.length > 0 && (
+      {pages.length + notes.length > 0 && (
         <div
           className={cn(
             "flex max-w-full flex-wrap gap-2",
@@ -525,7 +529,10 @@ export function MediaItems({
           )}
         >
           {pages.map((item) => (
-            <PageRow key={item.key} item={item} onOpen={() => open(item)} />
+            <MarkedRow key={item.key} item={item} onOpen={() => open(item)} />
+          ))}
+          {notes.map((item) => (
+            <MarkedRow key={item.key} item={item} onOpen={() => open(item)} />
           ))}
         </div>
       )}

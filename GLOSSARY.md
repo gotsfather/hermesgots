@@ -136,6 +136,10 @@ _Avoid_: mono mode, code mode, terminal font
 A conversation's messages in the order they happened, as the screen draws them — what the agent said, what it ran, and what it thought. Every thread is drawn the same way, whoever it is with: one look per element on a bot's chat and a project session alike, and the one thing a session adds is its **Code face** over what the bot and the user said.
 _Avoid_: transcript, message log, feed, timeline
 
+**Note**:
+A markdown file drawn as the markdown it is: what a session files in a library, what a chat is sent, what an agent returns. It opens in the **Previewer** and is never handed to the platform (ADR 0228), and it is read-only — a note is something to read, and the one file the Previewer offers to download.
+_Avoid_: markdown file, document, attachment (an attachment is what a file is to a message, not what a note is)
+
 **Away**:
 A host this device could not reach — a read got no answer, or none in time — so what the thread shows is what this device holds. It is said in two wordings, because the app can tell the two causes apart only by whether this device has a network at all: "You're offline" where it does not, and "Host unreachable" where it does — and whichever it is, the sentence is the only thing the line says, on a chat, a session and a canvas alike. The words last only as long as the host is away: the page reads at its fast pace while they are up, slower the longer the host stays away, and any answer from the host takes them back — a read that lands, an error it answers, a run's own events (ADR 0082).
 _Avoid_: offline (for the host), disconnected, down

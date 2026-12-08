@@ -52,7 +52,8 @@ test("a type that names no family is read from the extension", () => {
 })
 
 test("a type that names a family is not overruled by a misleading name", () => {
-  assert.equal(mediaKind("text/markdown", "notes.md"), "file")
+  assert.equal(mediaKind("application/pdf", "notes.md"), "file", "a type that says a document is believed")
+  assert.equal(mediaKind("text/plain", "notes.md"), "file", "and one that says plain text is too")
   assert.equal(mediaKind("audio/webm", "take.webm"), "audio", "an audio-only recording")
 })
 
@@ -105,4 +106,16 @@ test("an HTML file is a page, with a row of its own", () => {
   assert.equal(drawnCell("", "report.html"), "page")
   assert.equal(drawnCell("text/plain", "notes.txt"), "file", "other text stays a file")
   assert.equal(drawnCell("text/plain", "report.html"), "file", "a type that says text is believed")
+})
+
+test("a markdown file is a note, with a row of its own", () => {
+  assert.equal(mediaKind("text/markdown", "notes.md"), "note")
+  assert.equal(mediaKind("text/markdown; charset=utf-8", "notes"), "note")
+  assert.equal(drawnCell("text/markdown", "notes.md"), "note")
+  assert.equal(mediaKind("application/octet-stream", "notes.md"), "note")
+  assert.equal(drawnCell("application/octet-stream", "notes.markdown"), "note")
+  assert.equal(mediaKind(undefined, "/opt/data/out/WRAP-UP.MD"), "note", "however it's cased")
+  assert.equal(drawnCell("", "notes.md"), "note")
+  // A note is never handed to the platform: its markdown is what the app draws.
+  assert.notEqual(drawnCell("text/markdown", "notes.md"), "file")
 })

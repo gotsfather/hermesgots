@@ -1120,6 +1120,7 @@ export function mediaHost({
   failure = 404,
   refusal,
   type,
+  bytes: words,
   life = 600,
   namesLife = true,
   asked = [],
@@ -1139,6 +1140,8 @@ export function mediaHost({
   refusal?: string
   /** What a path is served as, where it isn't the type its suffix names. */
   type?: (path: string) => string
+  /** What a file's bytes are, where a case needs real words in it — a note's markdown. */
+  bytes?: (path: string) => string
   /** How many seconds a minted URL is worth; a negative one is a URL that has already run out. */
   life?: number
   /** Whether the mint names a lifetime at all: a host from before `expires` names none. */
@@ -1188,7 +1191,7 @@ export function mediaHost({
         return json({ error: { message: "No such file." } }, failure)
       const served = type?.(path) ?? SERVED[path.slice(path.lastIndexOf(".")).toLowerCase()]
       const kind = served ?? "application/octet-stream"
-      return new Response(new Blob(["bytes"], { type: kind }), {
+      return new Response(new Blob([words?.(path) ?? "bytes"], { type: kind }), {
         headers: { "content-type": kind },
       })
     }
