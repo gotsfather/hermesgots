@@ -9,7 +9,8 @@
 // first; its Usage sheet's footer is centred under the table; and the session's bar reads from
 // the left — its bot's picture where it stands alone, none beside Code's list, the title over its
 // repositories and the actions on the row's right edge, with its usage ring standing on the bar's
-// own background rather than on its bottom edge.
+// own background rather than on its bottom edge — at the browser's top padding and under a phone's
+// notch alike, the bar growing taller with the notch.
 import {
   addBot,
   app,
@@ -39,18 +40,42 @@ const PROJECT = "p_1a2b3c4d"
  */
 const RING_CLEARANCE = 10
 
+/**
+ * A notched phone's top inset, which the installed app carries in the bar's own padding — so the bar
+ * is taller there than any browser a flow runs in, and the ring must still stand on solid fill.
+ */
+const PHONE_INSET = "47px"
+
 const ringClearance = (header) =>
   header.evaluate((node) => {
     const ring = node.querySelector('[data-slot="header-actions"] button')
     if (!ring) throw new Error("the bar draws no usage ring")
     const box = node.getBoundingClientRect()
-    // The bar's background is a gradient, and its first stop is where it stops being solid.
+    // The bar's background is a gradient, and its first stop is where it stops being solid: a share
+    // of the bar's height, or a distance up from its bottom edge where the padding varies.
     const background = getComputedStyle(node).backgroundImage
-    const stop = /(\d+(?:\.\d+)?)%/.exec(background)?.[1]
-    if (stop === undefined) throw new Error(`the bar's background is no gradient: ${background}`)
-    const solid = box.top + (box.height * Number(stop)) / 100
+    const upFromBottom = /calc\(\s*100%\s*-\s*([\d.]+)px\s*\)/.exec(background)?.[1]
+    const share = /(\d+(?:\.\d+)?)%\s*,/.exec(background)?.[1]
+    const solid =
+      upFromBottom !== undefined
+        ? box.bottom - Number(upFromBottom)
+        : share !== undefined
+          ? box.top + (box.height * Number(share)) / 100
+          : undefined
+    if (solid === undefined) throw new Error(`the bar's background is no read gradient: ${background}`)
     return +(solid - ring.getBoundingClientRect().bottom).toFixed(1)
   })
+
+/** The clearance read again with a notched phone's top padding under the bar. */
+const notchedClearance = async (page, header) => {
+  await page.evaluate(
+    (px) => document.documentElement.style.setProperty("--list-header-pt", px),
+    PHONE_INSET,
+  )
+  const clearance = await ringClearance(header)
+  await page.evaluate(() => document.documentElement.style.removeProperty("--list-header-pt"))
+  return clearance
+}
 
 /**
  * The New project sheet's card strip: the group's own box, whether and how it clips, its cards'
@@ -709,6 +734,13 @@ for (const width of [390, 1024]) {
           clearance >= RING_CLEARANCE,
           `the session's bar keeps ${RING_CLEARANCE}px under its usage ring at ${look} (${clearance}px)`,
         )
+        // The installed app's bar is taller: the notch rides in its own top padding, so the fade must
+        // not be a share of the bar's height or the ring lands back on it.
+        const notched = await notchedClearance(page, header)
+        assert.ok(
+          notched >= RING_CLEARANCE,
+          `the session's bar keeps ${RING_CLEARANCE}px under its usage ring at ${look} under a phone's notch (${notched}px)`,
+        )
         // The picture is drawn exactly where nothing stands beside the bar, and nowhere else. The
         // list beside a session is Code's, so whether it is on screen is read off the page rather
         // than guessed from a width: the shell's own lane is its tell.
@@ -739,6 +771,11 @@ for (const width of [390, 1024]) {
         assert.ok(
           chatClearance >= RING_CLEARANCE,
           `a chat's bar keeps ${RING_CLEARANCE}px under its usage ring at ${look} (${chatClearance}px)`,
+        )
+        const chatNotched = await notchedClearance(page, chatBar.first())
+        assert.ok(
+          chatNotched >= RING_CLEARANCE,
+          `a chat's bar keeps ${RING_CLEARANCE}px under its usage ring at ${look} under a phone's notch (${chatNotched}px)`,
         )
         // The width's own boundaries, inside this pass: at 768px the bar stands alone as it does on a
         // phone, and at 1280px Code's list stands beside the session — and the same left-aligned
@@ -772,7 +809,7 @@ for (const width of [390, 1024]) {
           }
         }
         pass(
-          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, the one Routines screen, a chat and a session's left-aligned bar, its usage ring standing on the bar's own background, hold at ${look}`,
+          `Projects, the New project sheet's cards and list, a project's header, strip and panels, the Edit sheet's picker, Code, the one Routines screen, a chat and a session's left-aligned bar, its usage ring standing on the bar's own background, under a phone's notch too, hold at ${look}`,
         )
       },
       { viewport: { width, height: width < 768 ? 844 : 900 }, dark },
