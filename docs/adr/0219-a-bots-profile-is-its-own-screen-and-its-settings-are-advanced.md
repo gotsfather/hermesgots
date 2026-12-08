@@ -58,7 +58,7 @@ back. Below 1024px the same press is the address, and the profile is the screen.
 1024px draws the profile in a lane of its own rather than stretched across the pane.
 
 **The browser tab lists the sessions the bot's browser was opened for** (2026-12-08 amendment,
-[ADR 0221](0221-a-bots-browser-is-opened-from-its-profile.md)). It was drawn as a window with the
+[ADR 0226](0226-a-bots-browser-is-opened-from-its-profile.md)). It was drawn as a window with the
 bot's face and one *Open Browser* door that said *Coming soon* while nothing stood behind it. The
 browser is a page of its own — a frame, its controls and its holder need the whole screen — and the
 tab is its way in: the sessions the host opened a browser for, newest first, each row opening

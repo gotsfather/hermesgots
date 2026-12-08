@@ -12,7 +12,7 @@ import { botProfileTabPath } from "@/lib/bot-tabs"
 import { pageAddress } from "@/lib/browser-address"
 import { serverConfig } from "@/lib/connection"
 import { db } from "@/lib/db"
-import { usePluginFeature, usePluginSettled } from "@/lib/features"
+import { usePluginBrowserReason, usePluginFeature, usePluginSettled } from "@/lib/features"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
   holdBrowser,
@@ -35,8 +35,8 @@ const OPEN_TIMEOUT_MS = 30_000
 
 /**
  * What the pane says when the host answered without the feature, and when it never answered at all.
- * The second is not a refusal: a host that is away has said nothing, and the address under it is
- * what tells the reader which one to go and look at.
+ * The second is not a refusal: a host that is away has said nothing about whether it can, and a
+ * host that can't says why in its own words, on a line under the sentence.
  */
 const NO_BROWSER = "This bot's host can't show a browser."
 const NO_ANSWER = "This bot's host didn't answer whether it can show a browser."
@@ -52,18 +52,19 @@ const message = (error: unknown) =>
  * refused until it is handed back — so two drivers never fight over one page.
  *
  * The bot rides the address (`?bot=`), since a browser is one bot's and the only way in is that bot's
- * Browser tab (ADR 0221): a page opened for the wrong bot would hold and drive somebody else's.
+ * Browser tab (ADR 0226): a page opened for the wrong bot would hold and drive somebody else's.
  */
 export function BrowserPage({ botId }: { botId: string }) {
   const { root } = useNav()
   const profile = useLiveQuery(() => db.profiles.get(botId), [botId])
   const config = serverConfig(profile)
   const answer = usePluginFeature(config, "browser")
+  /** The host's own words for why it can't, where it gave any (ADR 0225). */
+  const why = usePluginBrowserReason(config)
   const supported = answer === "yes"
   /** Whether the host's read has ended at all: until it has, nobody has said it can't browse. */
   const settled = usePluginSettled(config)
   /** The bot's server as the app calls it, so the pane can say which host was asked. */
-  const address = config.baseUrl.trim()
   const [page, setPage] = useState<BrowserState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [opening, setOpening] = useState(true)
@@ -211,8 +212,10 @@ export function BrowserPage({ botId }: { botId: string }) {
       ) : !supported ? (
         <EmptyPane icon={Globe} slot="browser-empty">
           {answer === "no" ? NO_BROWSER : NO_ANSWER}
-          {address ? (
-            <span className="mt-1 block break-all text-xs text-muted-foreground/80">{address}</span>
+          {answer === "no" && why ? (
+            <span className="mt-1 block text-xs text-muted-foreground/80" data-browser-why>
+              {why}
+            </span>
           ) : null}
         </EmptyPane>
       ) : opening && !page ? (

@@ -99,6 +99,46 @@ def chromium_executable() -> Optional[str]:
     return None
 
 
+_install_lock = threading.Lock()
+# One ask per process: Hermes's own launcher keeps the same flag, and a host that cannot install
+# (no launcher, no network) would otherwise pay for the attempt on every read.
+_install_tried = False
+
+
+def install_chromium() -> Optional[str]:
+    """The Chromium to drive, having asked Hermes to install one where this host has none.
+
+    Hermes's launcher runs its package manager's ``ensure`` for the life of the process, so this
+    asks it at most once too. It blocks for as long as a download takes and must never be called
+    from a read: ``browser_gots.gate`` starts it on a thread and lets the next answer be the yes.
+    """
+    global _install_tried
+    found = chromium_executable()
+    if found:
+        return found
+    with _install_lock:
+        if _install_tried:
+            return chromium_executable()
+        _install_tried = True
+    try:
+        from tools.browser_launcher import chromium_ready
+    except Exception:  # health: no launcher here is a host that installs its own browser
+        logger.debug("gots: no Hermes launcher to install a Chromium with", exc_info=True)
+        return chromium_executable()
+    try:
+        installed = chromium_ready()
+    except Exception:
+        logger.warning("gots: couldn't install a Chromium", exc_info=True)
+        return chromium_executable()
+    if isinstance(installed, str) and os.path.isfile(installed):
+        logger.info("gots: installed the Chromium this host browses with")
+        return installed
+    found = chromium_executable()
+    if found:
+        logger.info("gots: installed the Chromium this host browses with")
+    return found
+
+
 def _devtools_endpoint(profile: Path, proc: subprocess.Popen) -> Tuple[int, str]:
     """The port and path Chromium wrote once it was listening; Chromium picks the port itself, so a
     fixed port can never race another browser on the host."""
@@ -181,12 +221,23 @@ def _tail(log: Path, chars: int = 2000) -> str:
 
 
 def _terminate(proc: subprocess.Popen) -> None:
-    if proc.poll() is None:
-        proc.terminate()
+    """Stop a browser, waiting for it to be gone however it goes.
+
+    The wait after the kill is the point: a killed process is still writing into its profile for a
+    moment, and a caller that moves on — a test removing its temp home, an emergency cleanup — would
+    race it. Chromium's own children exit with it, so the launch is what is waited for.
+    """
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
         try:
             proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        except subprocess.TimeoutExpired:  # health: a process that will not die is the OS's
+            logger.warning("gots: a killed Chromium did not exit")
 
 
 class Browser:
@@ -247,12 +298,8 @@ class Browser:
             pass
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=3)
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+        if proc is not None:
+            _terminate(proc)
 
     def _live(self) -> bool:
         return self._proc is not None and self._proc.poll() is None and self._ws is not None

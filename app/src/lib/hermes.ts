@@ -1974,6 +1974,12 @@ export interface PluginInfo {
    * Host, whose picker filters nothing (ADR 0128).
    */
   rooms: { seatable: string[] | null }
+  /**
+   * Why this Host says it can't show a browser — no Chromium, or a terminal in a sandbox its port
+   * isn't reachable from (`info`'s `browser_reason`) — or null where it says nothing: a Host that
+   * can show one, or one from before it said.
+   */
+  browserReason: string | null
 }
 
 /**
@@ -1994,6 +2000,10 @@ async function pluginInfoBody(config: HermesConfig, signal?: AbortSignal): Promi
     version: typeof body?.version === "string" && body.version ? body.version : null,
     features: namedList(body?.features),
     rooms: { seatable: namedList(body?.rooms?.seatable) },
+    browserReason:
+      typeof body?.browser_reason === "string" && body.browser_reason
+        ? body.browser_reason
+        : null,
   }
 }
 

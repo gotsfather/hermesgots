@@ -159,6 +159,15 @@ export function usePluginFeature(server: PluginServer, feature: string): PluginF
   return usePluginFeatureAnswers(server, { [feature]: feature })[feature]
 }
 
+/**
+ * Why the Host says it can't show a browser, in its own words (`info`'s `browser_reason`), or null
+ * where it said nothing — a Host that can show one, or one from before it gave a reason. A pane
+ * prints it under its own sentence, so a reader with a host that can't is told what to fix.
+ */
+export function usePluginBrowserReason(server: PluginServer): string | null {
+  return useConnectionAnswer(server).held?.info.browserReason ?? null
+}
+
 /** That feature as a switch: true only for an answer that carries it, false while it's unknown. */
 export function usePluginFeatureOn(server: PluginServer, feature: string): boolean {
   return usePluginFeature(server, feature) === "yes"
