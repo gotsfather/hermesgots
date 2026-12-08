@@ -180,6 +180,14 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(webbridge.probe(url, timeout=2)["state"], "unreachable")
 
 
+class ProbeRefusesTest(unittest.TestCase):
+    def test_an_address_the_setting_would_refuse_is_never_opened(self) -> None:
+        with mock.patch.object(webbridge.urllib.request, "urlopen") as opened:
+            for url in ("", "http://[", "file:///etc/passwd", "http://192.168.1.2:10086"):
+                self.assertEqual(webbridge.probe(url)["state"], "unreachable", url)
+        opened.assert_not_called()
+
+
 class AsksTest(unittest.TestCase):
     def test_only_webbridge_in_use_asks_and_a_switch_alone_never_does(self) -> None:
         url = "https://b.example.ts.net"
