@@ -53,6 +53,16 @@ says which happened. The row goes from the list as the answer lands, and a toast
 closed*, or *That tab had already gone*. A plugin from before the route advertises no `browser_close`,
 so an app on one draws no close rather than a control that can only fail.
 
+**The page waits while the bot drives.** A tap, a scroll, a word or a key on the page is the reader's
+only while the reader holds the browser: with the bot driving, the screen sends none of them and says
+*Take the browser over to use the page* instead. A tap that reached the bot's page mid-turn would move
+a page the bot is reading and take it somewhere its own work did not ask for, and the takeover is the
+one press that already means *the bot's tools stand down*. The bar's own controls are not the page's —
+an address, a refresh, a step back and the menu are the reader's whatever the bot is doing — so the
+gate is on the four page inputs alone (`pageInput` in `routes/browser.tsx`). The host still takes any
+input it is given: the takeover is what keeps the bot's tools out, and this is the app's thumb, not a
+second permission on the route.
+
 ## Considered options
 
 - **Keep the phone's viewport and scale it up.** Rejected: the bot would keep browsing a phone's

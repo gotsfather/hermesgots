@@ -30,14 +30,18 @@ import {
   wordsOf,
 } from "./component-kit.tsx"
 
-/** What the host answers: a live page, 16:9 as the pump pins it, with a frame to tap. */
+/**
+ * What the host answers: a live page, 16:9 as the pump pins it, with a frame to tap — and the
+ * reader holding it, since the page takes no input from a reader while the bot drives (ADR 0228);
+ * that gate is `test-browser-bar.tsx`'s.
+ */
 const page = () => ({
   object: "gots.browser",
   alive: true,
   url: "https://example.com/",
   title: "Example",
   viewport: { w: 1280, h: 720 },
-  control: "bot",
+  control: "human",
   frame_url: "http://browser.test/api/plugins/gots/browser/frame?token=t",
 })
 
@@ -63,7 +67,7 @@ async function device(bot: Profile) {
       return json({
         object: "gots.browser.input",
         type: action?.type ?? null,
-        control: "bot",
+        control: "human",
         focus: tap ? { label: "Email", multiline: false } : null,
       })
     }

@@ -9,6 +9,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
@@ -24,12 +25,13 @@ import {
   Path,
   path,
   seedSettings,
+  settle,
   until,
   withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
-/** What the host answers: a live page, 16:9 as the pump now pins it, with nothing painted. */
+/** What the host answers: a live page, 16:9 as the pump now pins it, with a frame to tap. */
 const page = () => ({
   object: "gots.browser",
   alive: true,
@@ -37,7 +39,7 @@ const page = () => ({
   title: "Example",
   viewport: { w: 1280, h: 720 },
   control: "bot",
-  frame_url: "",
+  frame_url: "http://browser.test/api/plugins/gots/browser/frame?token=t",
 })
 
 /** A bot on a host of its own, answering the browser's routes and recording every input sent. */
@@ -82,6 +84,7 @@ const reload = () => find('button[aria-label="Reload"]')
 const menuTrigger = () => find('button[aria-label="Browser options"]')
 const fab = () => find("[data-control-fab]")
 const mode = () => fab()?.getAttribute("data-control-fab")
+const picture = () => find("[data-browser-frame] img")
 
 /** The page's address in the field, which is how a test knows the bar has read the host. */
 async function read() {
@@ -89,6 +92,27 @@ async function read() {
     async () => (address() as HTMLInputElement | null)?.value === "about:blank",
     "the page's address in the bar",
   )
+}
+
+/**
+ * A tap on the picture at a fraction of its box, answered the size it is drawn at — a DOM without
+ * layout never measures it, so the rect and the natural size are given here.
+ */
+async function tap(x: number, y: number) {
+  const image = picture() as HTMLImageElement | null
+  assert.ok(image, "the page's picture is on screen")
+  Object.defineProperty(image, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({ left: 0, top: 0, width: 1280, height: 720, right: 1280, bottom: 720 }),
+  })
+  for (const type of ["pointerdown", "pointerup"]) {
+    await act(async () => {
+      image.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }),
+      )
+    })
+  }
+  await settle()
 }
 
 test("the address holds the refresh inside the bar", async () => {
@@ -136,6 +160,47 @@ test("the bar's back control still leaves for the bot's Browser tab", async () =
     await read()
     await click(find('button[aria-label="Back"]'))
     await until(async () => path() === `/settings/bots/${bot.id}/browser`, "the way out")
+  })
+})
+
+test("a tap waits while the bot drives, and taking over lets it through", async () => {
+  const bot = botProfile("browsed", { id: "bot-bar", botId: "crumb", createdAt: 9 })
+  const sent = await device(bot)
+  /** Only the page's inputs, since the FAB's own switch is posted to the same host. */
+  const taps = () => sent.filter((one) => one && typeof one === "object" && "type" in one)
+
+  await withToasts(async (said) => {
+    await mount(screen(bot), async () => {
+      await read()
+      await until(async () => mode() === "bot", "the FAB saying the bot drives")
+
+      await tap(640, 560)
+      await until(
+        async () => said.includes("Take the browser over to use the page."),
+        "the toast asking for a takeover",
+      )
+      assert.equal(taps().length, 0, "a tap the bot did not ask for reaches nothing")
+
+      // The FAB is the one press the page accepts while the bot drives: it hands the browser over.
+      await click(fab())
+      await until(async () => mode() === "human", "the FAB saying you drive")
+      await tap(640, 560)
+      await until(async () => taps().length === 1, "the tap posted once it is yours")
+      assert.deepEqual(taps()[0], { type: "click", x: 0.5, y: 0.778 })
+    })
+  })
+})
+
+test("the bar's own controls are the reader's whatever the bot is doing", async () => {
+  const bot = botProfile("browsed", { id: "bot-bar", botId: "crumb", createdAt: 10 })
+  const sent = await device(bot)
+
+  await mount(screen(bot), async () => {
+    await read()
+    await until(async () => mode() === "bot", "the bot driving")
+    await click(reload())
+    await until(async () => sent.length === 1, "the refresh posted")
+    assert.deepEqual(sent[0], { type: "reload" }, "a refresh is not the page's own input")
   })
 })
 

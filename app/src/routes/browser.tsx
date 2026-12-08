@@ -96,6 +96,8 @@ export function BrowserPage({ botId }: { botId: string }) {
   const picture = useRef<HTMLImageElement>(null)
   const press = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null)
   const bot = profile?.id
+  /** Who holds the browser: the bot until the reader takes it over, and the page waits for them. */
+  const took = page?.control === "human"
 
   useEffect(() => {
     if (!bot || !supported) return
@@ -182,12 +184,27 @@ export function BrowserPage({ botId }: { botId: string }) {
     [bot], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
+  /**
+   * The page's own input — a thumb, a scroll, a word, a key — which waits while the bot is driving
+   * (ADR 0228). A tap that reached the bot's page mid-turn would move a page the bot is reading and
+   * send it somewhere its own work did not ask for, so the reader is asked to take the browser over
+   * first: one press of the FAB, and the bot's own tools stand down for them. The bar's own
+   * controls are not the page's: an address or a refresh is the reader's, whatever the bot is doing.
+   */
+  const pageInput = async (action: BrowserAction) => {
+    if (!took) {
+      tell.info("Take the browser over to use the page.")
+      return
+    }
+    await send(action)
+  }
+
   /** Sends what was typed, and the Return a form's own field often waits for, in that order. */
   const commitText = async (enter: boolean) => {
     const words = text
     closeTyping()
-    await send({ type: "text", text: words })
-    if (enter) await send({ type: "key", key: "Enter" })
+    await pageInput({ type: "text", text: words })
+    if (enter) await pageInput({ type: "key", key: "Enter" })
   }
 
   const give = useCallback(
@@ -241,7 +258,7 @@ export function BrowserPage({ botId }: { botId: string }) {
     if (!started) return
     const { dx, dy } = started
     if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
-      void send({ type: "scroll", dy: Math.round(dy) })
+      void pageInput({ type: "scroll", dy: Math.round(dy) })
       return
     }
     // A sideways drag panned the phone's view (or meant to): the page is not sent anything for it.
@@ -251,12 +268,10 @@ export function BrowserPage({ botId }: { botId: string }) {
     const x = (event.clientX - area.left) / area.w
     const y = (event.clientY - area.top) / area.h
     if (x < 0 || x > 1 || y < 0 || y > 1) return
-    void send({ type: "click", x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })
+    void pageInput({ type: "click", x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })
   }
 
-  const took = page?.control === "human"
   const frame = page?.frame_url ? `${page.frame_url}&f=${tick}` : ""
-
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ChatHeader

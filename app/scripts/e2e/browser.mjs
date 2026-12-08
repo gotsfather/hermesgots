@@ -65,9 +65,33 @@ await flow(
     await shot("scrolled")
     pass("the page is a 16:9 window the phone scrolls sideways over")
 
-    // A tap in the page's field opens the dialog named after it; what is typed goes to the page.
+    // A tap while the bot drives is not the page's: it asks for a takeover and posts nothing.
     const picture = page.locator("[data-browser-frame] img")
     const box = await picture.boundingBox()
+    await picture.click({ position: { x: box.width * 0.5, y: box.height * 0.66 } })
+    await page.waitForFunction(
+      () => document.body.innerText.includes("Take the browser over to use the page."),
+      null,
+      { timeout: 20_000 },
+    )
+    assert.equal(sent.length, 0, "a tap the bot did not ask for reaches nothing")
+    await shot("held-by-bot")
+    pass("a tap while the bot drives asks for a takeover and sends nothing")
+
+    // The FAB hands the browser over, and a toast says which way it went.
+    const fab = page.locator("[data-control-fab]")
+    assert.equal(await fab.getAttribute("data-control-fab"), "bot", "the FAB starts on the bot")
+    await fab.click()
+    await page.waitForFunction(() => document.body.innerText.includes("You have control"), null, {
+      timeout: 20_000,
+    })
+    assert.equal(await fab.getAttribute("data-control-fab"), "human", "the FAB says you drive")
+    const held = await (await fetch(`${mock}/api/plugins/gots/browser`)).json()
+    assert.equal(held.control, "human", "the host has the reader holding it")
+    await shot("you")
+    pass("the FAB hands the browser over, saying so")
+
+    // A tap in the page's field opens the dialog named after it; what is typed goes to the page.
     await picture.click({ position: { x: box.width * 0.5, y: box.height * 0.66 } })
     await page.waitForSelector("[data-browser-typing]", { timeout: 20_000 })
     assert.match(
@@ -93,17 +117,7 @@ await flow(
     await page.keyboard.press("Escape")
     pass("the menu holds a page back")
 
-    // The FAB says who drives and hands the browser over, saying which way it went.
-    const fab = page.locator("[data-control-fab]")
-    assert.equal(await fab.getAttribute("data-control-fab"), "bot", "the FAB starts on the bot")
-    await fab.click()
-    await page.waitForFunction(() => document.body.innerText.includes("You have control"), null, {
-      timeout: 20_000,
-    })
-    assert.equal(await fab.getAttribute("data-control-fab"), "human", "the FAB says you drive")
-    const held = await (await fetch(`${mock}/api/plugins/gots/browser`)).json()
-    assert.equal(held.control, "human", "the host has the reader holding it")
-    await shot("you")
+    // Handed back, the bot drives again.
     await fab.click()
     await page.waitForFunction(
       () => document.body.innerText.includes("The bot is in control"),
@@ -111,7 +125,7 @@ await flow(
       { timeout: 20_000 },
     )
     assert.equal(await fab.getAttribute("data-control-fab"), "bot", "the FAB handed it back")
-    pass("the FAB hands the browser over and back, saying so each way")
+    pass("the FAB hands the browser back")
 
     // A tab closes from the profile's own list, and the row goes with it.
     await page.goto(`${app}/settings/bots/${profileId}/browser`)
