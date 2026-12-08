@@ -300,6 +300,7 @@ const wide = async ({ page, profileId, shot }) => {
   page.on("pageerror", (error) => errors.push(error.message))
   await seedPlugin(page, profileId)
   await seedSibling(page)
+  await seedMain(page, profileId)
   await openSettings(page, profileId)
   await shot("bot")
   assert.equal(await menuRow(page).count(), 0, "the bot's list takes the Settings menu's pane")
@@ -380,6 +381,19 @@ const wide = async ({ page, profileId, shot }) => {
 
   // Last, the profile itself: the screen a bot's address draws, wearing the banner its plugin earned
   // over its cards, with the deletion at the foot of its own column.
+  await page.goto(`${app}/settings/bots/${profileId}`)
+  await settled(page)
+  await page
+    .locator('[data-profile-threads], [data-profile-empty="threads"]')
+    .first()
+    .waitFor({ timeout: 15_000 })
+  const threads = await page.locator("[data-profile-threads] a").allInnerTexts()
+  assert.ok(
+    !threads.some((one) => /^Main\b/.test(one)),
+    `the profile's threads draw no Main row (${threads.join(" | ")})`,
+  )
+  await shot("threads")
+
   await openProfile(page, profileId)
   const profile = page.locator("[data-profile-profile]")
   await profile.waitFor({ timeout: 15_000 })
@@ -406,6 +420,18 @@ const phone = async ({ page, profileId, shot }) => {
   await seedSibling(page)
   await seedMain(page, profileId)
   await openSettingsFromChat(page, profileId)
+  // The bot's Main is no row of a list (ADR 0182): the profile's own tab draws its side chats and
+  // rooms, never its own conversation with its host. The tab draws nothing until its read answers,
+  // so the wait is for the body it lands on either way.
+  await page
+    .locator('[data-profile-threads], [data-profile-empty="threads"]')
+    .first()
+    .waitFor({ timeout: 15_000 })
+  const titles = await page.locator("[data-profile-threads] a").allInnerTexts()
+  assert.ok(
+    !titles.some((one) => /^Main\b/.test(one)),
+    `the profile's threads draw no Main row (${titles.join(" | ")})`,
+  )
   await shot("bot")
   // The profile opens on what the bot is saying; its own tab is the fifth press, where its files,
   // its models, its capabilities and its deletion stand.
@@ -499,5 +525,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px — light and dark at both widths",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px — light and dark at both widths",
 )
