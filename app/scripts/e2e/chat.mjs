@@ -1,9 +1,12 @@
 // The app's one Chat list (ADR 0182): every enabled bot's chats and rooms as one flat band at
 // `/chat` — the pins on top, the rest by when each chat last moved — each row wearing its bot's face,
 // a record an older plugin published for a routine's run left out (ADR 0210), and no bot's Main
-// anywhere. Over the rows stands a strip of the bots the pill keeps (ADR 0211), each tile a door into
-// its Main, and the chats under it wear the Threads heading (ADR 0205). At the
-// split width the list keeps the lane and the item lane asks for a chat until a row is opened; on a
+// anywhere. Over the rows stands a strip of the bots the pill keeps (ADR 0211), each tile a way into
+// its Main — the chat's own address where this device holds one, the bot's doorway where it does not
+// (ADR 0222) — and the chats under it wear the Threads heading (ADR 0205). At the
+// split width the list keeps the lane and the item lane asks for a chat until a row is opened, and a
+// bot pressed over the list is that lane's item too: the door stands beside it, and a tile whose Main
+// is held swaps the chat the way a row does, never taking the screen down and building it again. On a
 // phone the list is the screen and a row opens one step above it.
 //
 // Two bots are seeded, because the claim is that one list holds every bot's chats at once: a row of
@@ -13,7 +16,7 @@
 // The last leg is the Bar's own claim (ADR 0187): every feature's list — Chat, Projects, Canvas,
 // Research and Meetings — stands its title at one step, and that step is Code's, measured against
 // Code's own bar; the three lab features' bars wear the Labs mark the Bar draws rather than the screen.
-import { app, assert, flow, itemTitle, pass, rung } from "./lib.mjs"
+import { app, assert, flow, itemTitle, mock, mockJson, pass, rung, writeTranscript } from "./lib.mjs"
 
 const LANE = '[data-slot="list-lane"]'
 const ITEM = '[data-slot="item-lane"]'
@@ -28,13 +31,18 @@ const RUN = { id: "e2e-chat-run", title: "Morning watch" }
 await flow("chat", async ({ page, until, shot }) => {
   const now = Date.now()
 
+  // The host's chat list starts empty for this flow: the mock keeps it between flows, and a **Main**
+  // another flow seeded would be merged onto this device's bot, whose tile the door leg below needs to
+  // have none of (ADR 0222). What this flow writes is then the whole list.
+  await mockJson("/__mock/chats", { chats: {} })
+
   // A second bot of the same host, so the list has two faces to draw.
   const second = await page.evaluate(async () => {
     const { db } = await import("/src/lib/db.ts")
     const first = (await db.profiles.toArray())[0]
     const twin = { ...first, id: "e2e-chat-twin", name: "Second bot", botId: "pixel" }
     await db.profiles.put(twin)
-    return { id: twin.id, botId: twin.botId }
+    return { id: twin.id, botId: twin.botId, first: first.id }
   })
 
   // Four chats: two of the first bot's, one of them pinned, one of the second bot's — and a record an
@@ -129,7 +137,7 @@ await flow("chat", async ({ page, until, shot }) => {
   // them — `botsByLabel`, read here rather than sorted again with the browser's collation, which would
   // pin a second ordering rule and redden on a correct list. Above the heading that names the chats
   // under them, which only a browser can say.
-  const TILE = `${LANE} [aria-label="Bots"] a[href^="/b/"]`
+  const TILE = `${LANE} [aria-label="Bots"] [data-slot="bot-tile"]`
   const tiles = await page.locator(TILE).allInnerTexts()
   assert.ok(tiles.length >= 2, `every bot has a tile over the list (${tiles.length})`)
   const expected = await page.evaluate(async () => {
@@ -219,6 +227,150 @@ await flow("chat", async ({ page, until, shot }) => {
   )
   assert.equal(await page.locator(`${LANE}`).count(), 1, "and the list still beside it")
   await shot("split-open")
+
+  // A bot pressed at the top of the list is a way into its chat, and at this width the press swaps the
+  // chat beside the list the way a row does: the list keeps its lane and a chat stays drawn until the
+  // next one lands — never the whole screen taken down and built again (ADR 0222). It is watched frame
+  // by frame, because the fault was two frames of nothing between two screens that both exist.
+  const firstTile = `[data-slot="bot-tile"][data-bot="${second.first}"]`
+  const watchPress = async (press) => {
+    await page.evaluate(() => {
+      globalThis.__frames = []
+      const tick = () => {
+        const lane = document.querySelector('[data-slot="list-lane"]')
+        const item = document.querySelector('[data-slot="item-lane"]')
+        globalThis.__frames.push({
+          t: Math.round(performance.now()),
+          path: location.pathname,
+          lane: lane ? Math.round(lane.getBoundingClientRect().width) : null,
+          // A chat pane, or the door's own chat-shaped screen: what the item lane stands empty of
+          // when the address it lands on is a doorway with nothing beside it.
+          pane: Boolean(item?.querySelector('[data-slot="chat-pane"], [data-slot="bot-door"]')),
+        })
+        if (globalThis.__frames.length < 120) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await press()
+    await page.waitForTimeout(1_500)
+    return page.evaluate(() => globalThis.__frames)
+  }
+  /**
+   * What the press kept: the Chat list's lane, on every frame, and an item lane that never stood empty
+   * for longer than a blink — a pane that is read in a frame or two is what every press does, and the
+   * whole screen leaving and coming back is the fault (ADR 0222).
+   */
+  const kept = (frames, why) => {
+    assert.ok(frames.length > 10, `the press was watched (${frames.length} frames)`)
+    const gone = frames.filter((frame) => frame.lane === null)
+    assert.equal(
+      gone.length,
+      0,
+      `${why}: the list's lane never left the screen (${gone.length} of ${frames.length} frames)`,
+    )
+    const widths = frames.map((frame) => frame.lane)
+    assert.ok(
+      widths.every((width) => Math.abs(width - 412) <= 1),
+      `${why}: the list keeps its 412px lane (${Math.min(...widths)}-${Math.max(...widths)})`,
+    )
+    let empty = 0
+    let since
+    for (const frame of frames) {
+      if (frame.pane) {
+        since = undefined
+        continue
+      }
+      since ??= frame.t
+      empty = Math.max(empty, frame.t - since)
+    }
+    assert.ok(empty <= 150, `${why}: the item lane never stands empty for longer than a blink (${empty}ms)`)
+  }
+
+  // A bot this device holds no Main for still opens its own door, and the door is that list's item:
+  // its lane stays, and it draws its own chat-shaped screen from the press rather than the pane
+  // standing empty while the host is asked (ADR 0222).
+  let frames = await watchPress(() => page.locator(firstTile).click())
+  await until(
+    async () => new URL(page.url()).pathname === `/b/${second.first}`,
+    20_000,
+    "the bot's door",
+  )
+  kept(frames, "a bot's door opens beside the Chat list")
+  await until(
+    async () => (await page.locator(ITEM).innerText()).includes("chat"),
+    20_000,
+    "the door's own screen",
+  )
+  assert.equal(
+    await page.getByRole("button", { name: "Back to Chat" }).count(),
+    0,
+    "and the door's bar offers no way back to a list on screen",
+  )
+  await shot("split-bot-door")
+  pass("a bot's door stands beside the Chat list, which keeps its lane")
+
+  // The Main this device holds is the chat a tile opens, at that chat's own address: the doorway is no
+  // stop on the way, since it is a screen with nothing of the list beside it (ADR 0222).
+  const MAIN = "e2e-chat-main"
+  await page.evaluate(
+    async ({ id, profileId, at }) => {
+      const { db } = await import("/src/lib/db.ts")
+      await db.conversations.put({
+        id,
+        profileId,
+        title: "Bot Chat",
+        main: true,
+        hermesSessionId: `${id}-session`,
+        createdAt: at - 60_000,
+        updatedAt: at - 5_000,
+        changedAt: at - 5_000,
+        titleEdited: true,
+      })
+      await db.messages.put({
+        id: `${id}-said`,
+        conversationId: id,
+        role: "assistant",
+        content: "The bot's own chat.",
+        status: "done",
+        createdAt: at - 5_000,
+      })
+    },
+    { id: MAIN, profileId: second.first, at: now },
+  )
+  // And its turn on the host, which is what a chat screen reads: the capture of this press shows a
+  // thread rather than an empty chat the mock never held words for.
+  await writeTranscript(mock, `${MAIN}-session`, [
+    { role: "user", content: "Morning — anything for me?", timestamp: Math.round(now / 1000) - 60 },
+    { role: "assistant", content: "The bot's own chat.", timestamp: Math.round(now / 1000) - 50 },
+  ])
+  await page.locator('aside a[href="/chat"]').first().click()
+  await until(
+    async () => (await page.locator(`${LANE} a[href="/c/${SECOND.id}"]`).count()) === 1,
+    20_000,
+    "the list again",
+  )
+  await page.locator(`${LANE} a[href="/c/${SECOND.id}"]`).click()
+  await until(async () => new URL(page.url()).pathname === `/c/${SECOND.id}`, 20_000, "the chat")
+  await until(
+    async () => (await page.locator(firstTile).getAttribute("href")) === `/c/${MAIN}`,
+    20_000,
+    "the tile pointing at the bot's own chat",
+  )
+  frames = await watchPress(() => page.locator(firstTile).click())
+  await until(async () => new URL(page.url()).pathname === `/c/${MAIN}`, 20_000, "the bot's Main")
+  kept(frames, "a bot's tile opens its chat beside the list")
+  assert.equal(
+    frames.filter((frame) => frame.path === `/b/${second.first}`).length,
+    0,
+    "and the press never stands on the bot's doorway",
+  )
+  assert.equal(
+    await page.getByRole("button", { name: "Back to Chat" }).count(),
+    0,
+    "with no way back to a list that is on screen",
+  )
+  await shot("split-bot-tile")
+  pass("a bot's tile opens its Main's own address, the chat beside the list swapped like a row")
 
   // The one bot action left outside Settings stands here, in the list's own `…` (ADR 0213).
   await page.locator(`${LANE} button[aria-label="Chat options"]`).click()
@@ -322,7 +474,7 @@ await flow("chat", async ({ page, until, shot }) => {
       })),
     )
   })
-  const STRIP_TILES = '[aria-label="Bots"] a[href^="/b/"]'
+  const STRIP_TILES = '[aria-label="Bots"] [data-slot="bot-tile"]'
   await until(
     async () => (await page.locator(STRIP_TILES).count()) >= 6,
     20_000,
@@ -427,6 +579,15 @@ await flow("chat", async ({ page, until, shot }) => {
       `${path}'s bar ${lab ? "wears" : "wears no"} the Labs mark`,
     )
   }
+
+  // The Main this flow seeded is taken out of the host's chat list and off the device again: the mock
+  // keeps that list between flows, and a second Main for a bot is a state the app has no rule for. The
+  // flow ends as it found the host, for the flows that run after it.
+  await page.evaluate(async (id) => {
+    const { db } = await import("/src/lib/db.ts")
+    await db.conversations.delete(id)
+  }, MAIN)
+  await mockJson("/__mock/chats", { remove: [MAIN] })
 
   pass("Chat draws every bot's chats at once, pins on top, and keeps its lane")
 })

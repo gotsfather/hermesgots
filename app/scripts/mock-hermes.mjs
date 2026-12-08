@@ -6822,6 +6822,23 @@ http
       }
       return json(res, 200, { object: "gots.runs", sessions, run_ids, waiting, waking, ended })
     }
+    // Dev only: POST { remove: [ids] } takes chats out of the plugin's list, and { chats } puts the list
+    // back to what a flow says it is. The list is one the mock keeps between flows, so a flow that seeds
+    // a bot's **Main** leaves every later flow's device reading a second Main for its bot — a state the
+    // app has no rule for. A flow that writes one here takes it out again when it is done with it.
+    if (url.pathname === "/__mock/chats" && req.method === "POST") {
+      const { chats, remove = [] } = await readBody(req)
+      if (chats !== undefined && (typeof chats !== "object" || chats === null))
+        return json(res, 400, { error: { message: "chats must be an object" } })
+      const store = chatStore("")
+      if (chats) {
+        store.clear()
+        for (const [id, entry] of Object.entries(chats)) store.set(id, entry)
+      }
+      for (const id of remove) store.delete(id)
+      noteEvent("chats")
+      return json(res, 200, { object: "gots.chats", count: store.size })
+    }
     // Dev only: POST { session, ms } makes runs/live answer without a session for that long — a host
     // whose answer misses a working run, which is the gap the app must never read as an end.
     if (url.pathname === "/__mock/run-gap" && req.method === "POST") {
