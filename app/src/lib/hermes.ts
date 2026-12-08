@@ -466,18 +466,49 @@ export async function readBrowser(config: HermesConfig, signal?: AbortSignal): P
   return browserOf(await response.json())
 }
 
-/** One input from the reader: a tap, a scroll, text, a key, or a step back or reload. */
+/** The field a tap landed in, where it landed in something text goes into (ADR 0228). */
+export type BrowserField = {
+  /** What the page calls the field — its label, placeholder or name; empty where it calls it nothing. */
+  label: string
+  /** Whether it takes several lines, which is what a textarea's dialog offers. */
+  multiline: boolean
+}
+
+/** The answer to one input: who holds the browser now, and the field a tap focused, if any. */
+export type BrowserInput = { control: "bot" | "human"; focus: BrowserField | null }
+
+/** The answer as the screen takes it: an answer that names no field is one to tap through. */
+function inputOf(body: unknown): BrowserInput {
+  const data = (body ?? {}) as { control?: string; focus?: Partial<BrowserField> | null }
+  const focus = data.focus
+  return {
+    control: data.control === "human" ? "human" : "bot",
+    focus:
+      focus && typeof focus === "object"
+        ? {
+            label: typeof focus.label === "string" ? focus.label : "",
+            multiline: focus.multiline === true,
+          }
+        : null,
+  }
+}
+
+/**
+ * One input from the reader: a tap, a scroll, text, a key, or a step back or reload. A tap answers
+ * the field it landed in, so the screen can open the one thing a phone's keyboard needs — a dialog.
+ */
 export async function sendBrowserInput(
   config: HermesConfig,
   action: BrowserAction,
   signal?: AbortSignal,
-): Promise<void> {
-  await request(`${pluginRoot(config.baseUrl)}/browser/input`, {
+): Promise<BrowserInput> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/input`, {
     method: "POST",
     headers: headers(config),
     body: JSON.stringify({ action }),
     signal,
   })
+  return inputOf(await response.json())
 }
 
 /** Takes the browser over, or gives it back, answering who holds it now. */
@@ -532,6 +563,25 @@ export async function getBrowserSessions(
   const body = (await response.json()) as { sessions?: unknown }
   const rows = Array.isArray(body.sessions) ? body.sessions : []
   return rows.map(sessionOf).filter((one): one is BrowserSession => one !== null)
+}
+
+/**
+ * Closes the tab a session opened, and answers whether a page was still there to close: a row
+ * whose page the browser has let go is forgotten all the same (ADR 0228).
+ */
+export async function closeBrowserSession(
+  config: HermesConfig,
+  id: string,
+  signal?: AbortSignal,
+): Promise<{ closed: boolean }> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/sessions/close`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ id }),
+    signal,
+  })
+  const body = (await response.json()) as { closed?: unknown }
+  return { closed: body.closed === true }
 }
 
 /**

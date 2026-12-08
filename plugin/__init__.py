@@ -712,6 +712,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # browser_sessions.py): advertised apart from the browser, so a host from before
                     # the list draws no tab of rows it would answer empty.
                     *(["browser_sessions"] if browser_features else []),
+                    # Closing the tab a session opened, from the profile's own list (`browser/
+                    # sessions/close`, browser_routes.py): advertised apart, so an app on a plugin
+                    # from before it draws no close on rows that could not be closed.
+                    *(["browser_close"] if browser_features else []),
                     # A routine's name, prompt, schedule, delivery and skills written back through
                     # this host's cron store (`routines.py`). Advertised apart from `cron_runs`: an
                     # app on an older plugin hides Edit rather than offering a control that can

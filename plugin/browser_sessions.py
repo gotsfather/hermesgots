@@ -54,14 +54,63 @@ def record(
         "at": iso(at if at is not None else time.time()),
         "url": str(url or ""),
         "title": str(title or ""),
+        # The page target the session opened, once the pump has seen it (`attach`): what its row
+        # closes (ADR 0228). A turn that asks again is the same session, so it keeps the tab it found.
+        "target": "",
     }
     try:
         with _lock:
-            # One row a session: a turn that asks again — a retry, a resumed run — moves its row up.
-            rows = [one for one in recent(home, KEEP) if one.get("id") != row["id"]]
-            write(home, [row, *rows][:KEEP])
+            rows = recent(home, KEEP)
+            # One row a session: a turn that asks again — a retry, a resumed run — moves its row up,
+            # and it is the same session, so it keeps the tab the first ask's turn opened.
+            kept = next((one for one in rows if one.get("id") == row["id"]), None)
+            row["target"] = str((kept or {}).get("target") or "")
+            rest = [one for one in rows if one.get("id") != row["id"]]
+            write(home, [row, *rest][:KEEP])
     except OSError:
         logger.warning("gots: couldn't record a browser session", exc_info=True)
+        return False
+    return True
+
+
+def attach(home: Path, session: str, target: str) -> bool:
+    """Tie a page target the session opened to its row. Never raises; answers whether it landed.
+
+    A target can appear before the turn that asked has a row — the browser's own start page does —
+    so a session nothing holds is no record to make: the row a turn writes already names the page.
+    """
+    if not session or not target:
+        return False
+    try:
+        with _lock:
+            rows = recent(home, KEEP)
+            where = next((i for i, one in enumerate(rows) if one.get("id") == str(session)), None)
+            if where is None:
+                return False
+            rows[where] = {**rows[where], "target": str(target)}
+            write(home, rows)
+    except OSError:
+        logger.warning("gots: couldn't tie a tab to its session", exc_info=True)
+        return False
+    return True
+
+
+def find(home: Path, session: str) -> Optional[Dict[str, Any]]:
+    """One session's row, or nothing where the record holds none."""
+    return next((one for one in recent(home, KEEP) if one.get("id") == str(session)), None)
+
+
+def forget(home: Path, session: str) -> bool:
+    """Drop a session's row, as closing its tab does. Never raises; answers whether it was there."""
+    try:
+        with _lock:
+            rows = recent(home, KEEP)
+            kept = [one for one in rows if one.get("id") != str(session)]
+            if len(kept) == len(rows):
+                return False
+            write(home, kept)
+    except OSError:
+        logger.warning("gots: couldn't forget a browser session", exc_info=True)
         return False
     return True
 

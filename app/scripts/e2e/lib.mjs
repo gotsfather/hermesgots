@@ -211,6 +211,35 @@ export async function settleNav(page) {
   return page
 }
 
+/** The two devtools of this image that sit where a screen keeps its own bottom-right control. */
+export async function hideDevtools(page) {
+  // The component library mounts a devtools bunny of its own in a development build, in a root of
+  // its own over the bottom-right of every page — where a screen's Send sits. Its own opt-out is
+  // the flag it checks before mounting, so no flow has to click around a widget no user has.
+  await page.addInitScript(() => {
+    globalThis[Symbol.for("openui.devtools.autoMount")] = true
+  })
+  // The dev image adds Reticle's presenter, whose button sits over the app's bottom-right corner —
+  // where a sheet's Send and a canvas's Edit pill are. It is a devtools widget of the image rather
+  // than anything a user has, and its own panel is driven by hand, so a flow hides it and drives the
+  // app the reader gets.
+  await page.addInitScript(() => {
+    // `[data-reticle-overlay]` is the root the `@reticlehq/browser` presenter mounts in this image
+    // (`presenter/shell`), and hiding it is what keeps its button off the app's bottom-right corner.
+    // A frame has no devtools of its own, and a canvas's page is the document under test.
+    if (window.top !== window) return
+    const hide = () => {
+      const style = document.createElement("style")
+      style.setAttribute("data-e2e-devtools", "")
+      style.textContent = "[data-reticle-overlay]{display:none !important}"
+      document.head?.append(style)
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hide)
+    else hide()
+  })
+}
+
+
 /**
  * Opens the app with the bot set up, runs `body`, and closes the browser. A failure saves
  * `failed.png` (with SHOTS_DIR set) before it is thrown. `touch` gives the page a touchscreen, for a
@@ -237,30 +266,7 @@ export async function flow(
     const url = new URL(route.request().url())
     await route.continue({ url: `${mock}${url.pathname}${url.search}` })
   })
-  // The component library mounts a devtools bunny of its own in a development build, in a root of
-  // its own over the bottom-right of every page — where a screen's Send sits. Its own opt-out is
-  // the flag it checks before mounting, so no flow has to click around a widget no user has.
-  await page.addInitScript(() => {
-    globalThis[Symbol.for("openui.devtools.autoMount")] = true
-  })
-  // The dev image adds Reticle's presenter, whose button sits over the app's bottom-right corner —
-  // where a sheet's Send and a canvas's Edit pill are. It is a devtools widget of the image rather
-  // than anything a user has, and its own panel is driven by hand, so a flow hides it and drives the
-  // app the reader gets.
-  await page.addInitScript(() => {
-    // `[data-reticle-overlay]` is the root the `@reticlehq/browser` presenter mounts in this image
-    // (`presenter/shell`), and hiding it is what keeps its button off the app's bottom-right corner.
-    // A frame has no devtools of its own, and a canvas's page is the document under test.
-    if (window.top !== window) return
-    const hide = () => {
-      const style = document.createElement("style")
-      style.setAttribute("data-e2e-devtools", "")
-      style.textContent = "[data-reticle-overlay]{display:none !important}"
-      document.head?.append(style)
-    }
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hide)
-    else hide()
-  })
+  await hideDevtools(page)
   // The account has to be in place before the document that reads it: the init script lands on the
   // next navigation, which is the flow's own `goto`.
   if (account) await signIn(page.context())

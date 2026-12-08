@@ -32,10 +32,15 @@ from . import browser_sessions
 
 logger = logging.getLogger(__name__)
 
-# The page is a phone's, always: the agent browses what the user will see, and a 1280px desktop
-# scaled onto a phone could not be read, let alone tapped.
-WIDTH, HEIGHT = 390, 844
-FRAME_QUALITY = 50
+# The page is a laptop's window, 16:9 and at least 720p: the agent browses what the reader will see,
+# and a phone's 390px made every site serve its narrow layout — a page too small to read once the
+# phone had drawn it. The phone scrolls sideways over this one instead. The size is enforced by
+# `Emulation.setDeviceMetricsOverride` rather than the window, since a headless Chromium clamps its
+# window to a 500px minimum and hands back 200px less height than it was asked for.
+WIDTH, HEIGHT = 1280, 720
+# JPEG quality as the screencast hands it over: 720p at 60 keeps a page's body text legible once the
+# phone has drawn the frame, where 50 smeared it.
+FRAME_QUALITY = 60
 IDLE_STOP_S = 30 * 60
 LAUNCH_TIMEOUT_S = 30.0
 ACT_TIMEOUT_S = 10.0
@@ -259,6 +264,13 @@ class Browser:
         self._frame: Optional[bytes] = None
         self._frame_at = 0.0
         self._viewport: Tuple[int, int] = (WIDTH, HEIGHT)
+        # The field each tap landed in, by that tap's number (`_watch_focus`), and the events that say
+        # the page has answered it. Two taps can be in flight at once — the phone posts one per press —
+        # so answers are kept one a tap rather than in one slot the second tap would overwrite.
+        self._focus: Dict[int, Optional[Dict[str, Any]]] = {}
+        # One event per tap in flight: two taps can be asked at once and each waits on its own.
+        self._focus_waits: Dict[int, threading.Event] = {}
+        self._focus_seq = 0
         self._url = ""
         self._title = ""
         self._targets: List[str] = []
@@ -279,6 +291,9 @@ class Browser:
                 self._used = time.time()
                 return
             self._stop.clear()
+            # A browser that starts is a new process: the tabs and the session of the last one are
+            # gone with it, and a stale id would let a close report a page it never closed (ADR 0228).
+            self._targets, self._session_id, self._frame = [], None, None
             proc, cdp_url = self._launch(self.profile)
             self._proc, self._cdp_url = proc, cdp_url
             self._ws = self._connect(cdp_url)
@@ -291,6 +306,10 @@ class Browser:
         self._stop.set()
         thread, ws, proc = self._thread, self._ws, self._proc
         self._thread, self._ws, self._proc = None, None, None
+        with self._lock:
+            # Nothing of this process outlives it: a tab id kept here would answer for a page that
+            # is gone (ADR 0228).
+            self._targets, self._session_id, self._frame = [], None, None
         try:
             if ws is not None:
                 ws.close()
@@ -354,6 +373,23 @@ class Browser:
         with self._lock:
             return self._control == HUMAN
 
+    def close_tab(self, target: str) -> bool:
+        """Close one page this browser opened, answering whether it was still there to close.
+
+        The tab goes through `Target.closeTarget`; the pump hears the target destroyed and follows
+        the newest page left, as it does for a page a site closes by itself (ADR 0223).
+        """
+        with self._lock:
+            if not target or target not in self._targets or not self._live():
+                return False
+            self._targets = [each for each in self._targets if each != target]
+        try:
+            self._send("Target.closeTarget", {"targetId": target})
+        except BrowserError:
+            return False
+        self._used = time.time()
+        return True
+
     def asked(self, task: str, page: str = "", title: str = "") -> None:
         """Record the turn that asked for this browser, and the page it found.
 
@@ -365,6 +401,11 @@ class Browser:
         browser_sessions.record(self.home, task, page, title)
         with self._lock:
             self._task, self._found, self._recorded = str(task), str(page), ""
+            # A turn that finds a page open reuses it, and no target is created for it: the row takes
+            # the page the browser is drawing, so its tab can be closed from the list (ADR 0228).
+            live = self._targets[-1] if self._targets else ""
+        if live:
+            browser_sessions.attach(self.home, str(task), live)
 
     def _note(self, url: str, title: str) -> None:
         """Settle that row with the page the turn went to, when it is not the one it found."""
@@ -378,18 +419,42 @@ class Browser:
 
     # ── what the screen sends ──────────────────────────────────────────────────────────────────
 
-    def act(self, action: Any) -> None:
-        """Apply one action, and answer once the browser has it (not once the page has redrawn)."""
+    def act(self, action: Any) -> Dict[str, Any]:
+        """Apply one action, and answer once the browser has it (not once the page has redrawn).
+
+        A tap answers the field it landed in, ``None`` where it landed in nothing to type into: that
+        is what the phone opens its typing dialog from (ADR 0228).
+        """
         if not isinstance(action, dict) or action.get("type") not in _ACTIONS:
             raise BrowserError("An action names a type: click, scroll, text, key, go, back or reload.")
         done = threading.Event()
+        queued = {**action, "done": done}
         with self._lock:
             if not self._live():
                 raise BrowserError("The browser is not running.")
-            self._queue.append({**action, "done": done})
+            self._queue.append(queued)
             self._used = time.time()
         if not done.wait(ACT_TIMEOUT_S):
             raise BrowserError("The browser did not take that in time.")
+        answer: Dict[str, Any] = {"type": action["type"]}
+        if action["type"] == "click":
+            # The tap's own number, written by the pump as it sent the question (`_apply`).
+            answer["focus"] = self._field(int(queued.get("focus_of") or 0))
+        return answer
+
+    def _field(self, tap: int) -> Optional[Dict[str, Any]]:
+        """The field one tap focused, once the page has answered about that tap and no other.
+
+        An answer is kept with the number of the tap it is about, and read once. A tap whose answer
+        never comes reads as nothing to type into, which is the safe way round: a dialog that should
+        have opened costs one more tap, and one that should not have opened would cover the page.
+        """
+        with self._lock:
+            waiting = self._focus_waits.get(tap)
+        if waiting is not None:
+            waiting.wait(FOCUS_TIMEOUT_S)
+        with self._lock:
+            return self._focus.pop(tap, None)
 
     # ── CDP ────────────────────────────────────────────────────────────────────────────────────
 
@@ -449,6 +514,17 @@ class Browser:
             self._session_id = result.get("sessionId")
             if self._session_id:
                 self._send("Page.enable", {}, session=self._session_id)
+                # The page's size, enforced rather than asked for: see WIDTH and HEIGHT.
+                self._send(
+                    "Emulation.setDeviceMetricsOverride",
+                    {
+                        "width": WIDTH,
+                        "height": HEIGHT,
+                        "deviceScaleFactor": 1,
+                        "mobile": False,
+                    },
+                    session=self._session_id,
+                )
                 self._send(
                     "Page.startScreencast",
                     {
@@ -470,11 +546,29 @@ class Browser:
                     self._title, self._url = title, url
                 self._note(url, title)
             return
+        if purpose.startswith("focus"):
+            tap = int(purpose.partition(":")[2] or 0)
+            value = ((message.get("result") or {}).get("result") or {}).get("value")
+            field = _read_field(value)
+            with self._lock:
+                self._focus[tap] = field
+                # A tap whose answer nobody read yet is not worth keeping forever: the newest few are
+                # what can be in flight, and a page that answers a tap nobody asked about adds nothing.
+                for old in list(self._focus)[:-4]:
+                    del self._focus[old]
+                waiting = self._focus_waits.pop(tap, None)
+            if waiting is not None:
+                waiting.set()
+            return
         if method == "Target.targetCreated":
             info = params.get("targetInfo") or {}
             if info.get("type") == "page" and info.get("targetId"):
                 with self._lock:
                     self._targets.append(info["targetId"])
+                    task = self._task
+                # The tab the turn opened, tied to its session, so the profile's list can close it.
+                if task:
+                    browser_sessions.attach(self.home, task, info["targetId"])
                 # A page the bot opened is where its work is, so the phone draws that one: Hermes's
                 # harness opens a tab of its own for a `new_tab` navigation, and a screen left on the
                 # page it started on would show nothing of what the bot is doing.
@@ -487,7 +581,13 @@ class Browser:
                 if self._session_id and gone is not None:
                     # The page the phone was drawing is gone: follow the newest one left.
                     self._session_id = None
+                empty = not self._targets
             self._attach()
+            # A browser with no page draws nothing and takes no tap — the reader can close the last
+            # tab from the profile's list. A browser's own answer to that is a fresh blank one, and
+            # so is the screen's, rather than a pane that stays empty until the browser stops.
+            if empty and not self._stop.is_set():
+                self._open_blank()
             return
         if method == "Page.screencastFrame":
             data = params.get("data") or ""
@@ -506,6 +606,37 @@ class Browser:
             if ack and self._session_id:
                 self._send("Page.screencastFrameAck", {"sessionId": ack}, session=self._session_id)
             return
+
+    def _watch_focus(self, session: str) -> int:
+        """Ask which field the tap landed in, answering the number that tap is known by.
+
+        The question goes out behind the tap rather than with it, since the page focuses a field on
+        the press it was given; the caller waits on that tap's own answer through `_field`.
+        """
+        waiting = threading.Event()
+        with self._lock:
+            self._focus_seq += 1
+            tap = self._focus_seq
+            self._focus_waits[tap] = waiting
+        try:
+            self._send(
+                "Runtime.evaluate",
+                {"expression": FOCUS_JS, "returnByValue": True, "awaitPromise": True},
+                purpose=f"focus:{tap}",
+                session=session,
+            )
+        except BrowserError:
+            with self._lock:
+                self._focus_waits.pop(tap, None)
+            raise
+        return tap
+
+    def _open_blank(self) -> None:
+        """Give a browser whose last page closed a blank one, so the screen always has a page."""
+        try:
+            self._send("Target.createTarget", {"url": "about:blank"})
+        except BrowserError:
+            pass
 
     def _attach(self) -> None:
         """Attach to the newest page target, letting go of the last one the phone was drawing."""
@@ -558,6 +689,15 @@ class Browser:
         width, height = self._viewport
         if kind == "click":
             x, y = float(action["x"]) * width, float(action["y"]) * height
+            # A move before the press, as a thumb does: a page that has just replaced its document
+            # has no hovered element yet, and a press with nothing hovered is dropped rather than
+            # hit-tested, so the first tap after a navigation would land nowhere.
+            self._send(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseMoved", "x": x, "y": y, "button": "none", "buttons": 0,
+                 "pointerType": "mouse"},
+                session=session,
+            )
             for event, held in (("mousePressed", 1), ("mouseReleased", 0)):
                 self._send(
                     "Input.dispatchMouseEvent",
@@ -565,6 +705,8 @@ class Browser:
                      "clickCount": 1, "pointerType": "mouse"},
                     session=session,
                 )
+            # The tap's own number, so its answer can never be read as another tap's (ADR 0228).
+            action["focus_of"] = self._watch_focus(session)
             return
         if kind == "scroll":
             self._send(
@@ -608,6 +750,54 @@ class Browser:
 _ACTIONS = frozenset({"click", "scroll", "text", "key", "go", "back", "reload"})
 _KEYS = {"Enter": 13, "Backspace": 8, "Tab": 9, "Escape": 27}
 
+# How long a tap waits for the page to say what it focused: the answer is a round trip behind the
+# tap itself, so it is short enough to feel like part of the tap and long enough for a busy page.
+FOCUS_TIMEOUT_S = 3.0
+
+# What the page focused, so the phone can open the one thing it can type into. A text field, a
+# textarea and something made editable count; a tap that focused a link, a button or the body counts
+# for nothing, and the phone keeps that tap the one thing it looks like. The name is the words a
+# reader would recognise the field by, as a form's own label order gives them.
+#
+# The answer is given a beat later than the tap it is about: CDP sends this behind the mouse events
+# on the same socket, but the renderer takes the tap in on its own input queue, so a page that has
+# just loaded answers `document.activeElement` from before the tap and the phone would open no
+# dialog. A settled timer is what puts the question after the tap.
+FOCUS_JS = """
+new Promise((done) => {
+  setTimeout(() => {
+    const el = document.activeElement;
+    if (!el) return done("");
+    const tag = String(el.tagName || "").toLowerCase();
+    const type = String(el.type || "").toLowerCase();
+    const editable = tag === "textarea" || el.isContentEditable === true;
+    const typing = editable || (tag === "input" && !["button", "checkbox", "color", "file",
+      "hidden", "image", "radio", "range", "reset", "submit"].includes(type));
+    if (!typing) return done("");
+    const name = el.getAttribute("aria-label") || el.getAttribute("placeholder") ||
+      el.getAttribute("name") || el.getAttribute("title") || el.id || "";
+    done(JSON.stringify({multiline: editable, label: String(name).slice(0, 60)}));
+  }, 40);
+})
+"""
+
+
+def _read_field(value: Any) -> Optional[Dict[str, Any]]:
+    """The field a tap focused, as the phone reads it; nothing where the page focused none."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        found = json.loads(value)
+    except ValueError:
+        return None
+    if not isinstance(found, dict):
+        return None
+    label = found.get("label")
+    return {
+        "label": label if isinstance(label, str) else "",
+        "multiline": found.get("multiline") is True,
+    }
+
 
 def _addressable(url: str) -> bool:
     lowered = url.strip().lower()
@@ -638,6 +828,12 @@ def browser_for(home: Path) -> Browser:
 def existing(home: Path) -> Optional[Browser]:
     with _guard:
         return _browsers.get(str(Path(home)))
+
+
+def close_tab(home: Path, target: str) -> bool:
+    """Close one page the bot's browser has open, answering whether it was there to close."""
+    found = existing(home)
+    return bool(found and found.alive() and found.close_tab(target))
 
 
 def stop_all() -> None:
