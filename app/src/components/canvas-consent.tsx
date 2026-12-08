@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { CanvasMark } from "@/components/canvas-mark"
 import { CanvasExport } from "@/components/canvas-export"
 import { CanvasMarkPicker } from "@/components/canvas-mark-picker"
-import { DownloadIcon } from "lucide-react"
+import { DownloadIcon, PencilIcon } from "lucide-react"
 
 import { ActionRow, Caption, Group, SwitchRow } from "@/components/settings-chrome"
 import {
@@ -184,6 +184,7 @@ export function CanvasOptions({
   vaultable,
   markable,
   exportable = false,
+  onEdit,
   onGrant,
   onUpdate,
 }: {
@@ -196,6 +197,8 @@ export function CanvasOptions({
   markable: boolean
   /** Whether this bot's host saves a canvas as a file (`canvas_transfer`), which offers Export. */
   exportable?: boolean
+  /** The press the sheet offers for the canvas's chat, where the screen beside it draws none. */
+  onEdit?: () => void
   onGrant: (tool: string, allow: boolean) => Promise<boolean>
   /** Writes the canvas's own record; the host's answer is what the screens redraw from. */
   onUpdate: (changes: CanvasChanges) => Promise<void>
@@ -329,6 +332,15 @@ export function CanvasOptions({
                 />
               </div>
             </section>
+
+            {/* The way to the canvas's chat, where the screen this sheet is over draws no chat of
+                its own: at a display's width the chat stands beside the page, so the row is absent
+                there rather than leading to a screen that would send the reader back. */}
+            {onEdit && (
+              <Group>
+                <ActionRow icon={PencilIcon} title="Edit canvas" onClick={onEdit} />
+              </Group>
+            )}
 
             {vaultable && (
               <Group>

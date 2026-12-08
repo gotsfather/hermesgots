@@ -54,6 +54,7 @@ component with its importers; `references/deviations.md` is what is currently of
 | A pill that reports | `Badge`, `RepoChips` | Read-only metadata: a category, a repo and its branch. Never pressable |
 | A strip of bots as doors | `BotStrip` (`components/bot-strip.tsx`) | Every enabled bot over a chat list's rows, each `BotCard` a link into that bot's own screen. ADR 0205 |
 | A pill above the composer | `PILL` (`chat/pill.ts`) | Todos, outputs, a pull request. One row, one height |
+| A control that stands over a page | `ControlFab` (`components/control-fab.tsx`) | The one state a thumb switches without leaving the screen — the browser's holder, Bot or You. A mark on the foot's trailing edge — a word beside it only where the corner has room, since the browser's level rides there — the screen's one accent, `data-toast-above` so a toast clears it. ADR 0228 |
 | An action | `Button` | `primary` once per screen; everything else secondary, ghost or a row |
 
 ## The families, and the rule each one holds

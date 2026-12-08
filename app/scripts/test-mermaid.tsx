@@ -73,7 +73,9 @@ test("a frame in a user's bubble sits on the bubble's own colour", async () => {
 test("the frame's copy control copies the fence's source and nothing else", async () => {
   copied = []
   await mountMarkdown(<MessageItem message={reply("r-1", REPLY)} showStats />, async () => {
-    const control = row()?.querySelector("button")
+    // The fence's own control, named by what it does: the reply's text blocks carry a copy of their
+    // own, so the row's first button is no longer this one.
+    const control = row()?.querySelector('[aria-label="Copy code"]')
     assert.ok(control, "the fence carries the copy control a code block does")
     await click(control)
     assert.deepEqual(copied, [DIAGRAM], "the source alone, with no fences around it")

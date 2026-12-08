@@ -66,9 +66,14 @@ export function SidebarButton({ className }: { className?: string }) {
  * takes 8px of room inside the block and the same 8px is pulled back off its left margin, so the words
  * sit where a bar with no press sits and the line before it keeps its gap (ADR 0228).
  * `className` can pin it in the page's flow instead.
+ * `middle` is the row's middle drawn by the caller, for a screen whose bar is not a name but a
+ * control — the browser's address, with its refresh inside it (ADR 0228). The caller still passes
+ * `title`, which the bar keeps for a screen reader alone, so the screen is still called something;
+ * `line` is the title's own and is not drawn beside a control, so such a caller passes none.
  */
 export function ChatHeader({
   title,
+  middle,
   line,
   head,
   headLabel,
@@ -82,9 +87,16 @@ export function ChatHeader({
   actions,
   below,
   onTitlePress,
+  wide,
   className,
 }: {
   title: ReactNode
+  /**
+   * The row's middle as the caller draws it, in place of the title block: a bar whose middle is a
+   * control rather than a name (the browser's address). The title is still moved to where only a
+   * screen reader reads it.
+   */
+  middle?: ReactNode
   /**
    * The picture at the row's start, as a slot the caller fills: a bot's face, a project's glyph. The
    * bar gives it the one 40px box and knows nothing about what it is (ADR 0196). No `head` is a bar
@@ -117,6 +129,13 @@ export function ChatHeader({
   below?: ReactNode
   /** The press the whole title block answers, for a title that is a control. */
   onTitlePress?: () => void
+  /**
+   * Whether the row spans the bar instead of the reading column. A bar whose ends are the browser's
+   * own — back at the left corner, its menu at the right, the address between them — is not a title
+   * over a column, and a reader's thumb looks for those corners wherever the screen is wide enough
+   * (ADR 0228).
+   */
+  wide?: boolean
   className?: string
 }) {
   // The bar takes the surface it stands on: a pop-up is its own ground, so a bar inside one is drawn
@@ -148,13 +167,20 @@ export function ChatHeader({
               popup ? "bg-popover/80" : "bg-background/80",
             )
           : cn(
-              "pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-75% to-transparent px-4 pt-[var(--list-header-pt)] pb-6",
+              // The bar keeps a little of its own background under its row, so the usage ring's
+              // lower arc stands on solid fill. The fill reaches 20px up from the bar's foot rather
+              // than a share of its height: the bar grows with a phone's notch, which rides in its
+              // top padding, and a share would drag the fade back onto the ring there.
+              "pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-[calc(100%_-_1.25rem)] to-transparent px-4 pt-[var(--list-header-pt)] pb-8",
               popup ? "from-popover" : "from-background",
             ),
         className,
       )}
     >
-      <div data-slot="header-row" className={cn(COLUMN, "flex items-center gap-3")}>
+      <div
+        data-slot="header-row"
+        className={cn(wide ? "w-full" : COLUMN, "flex items-center gap-3")}
+      >
         {leading ? (
           <div data-slot="header-leading" className="pointer-events-auto shrink-0">
             {leading}
@@ -184,51 +210,66 @@ export function ChatHeader({
             </span>
           )
         ) : null}
-        <div
-          data-slot="header-middle"
-          className="pointer-events-auto flex min-w-0 flex-1 items-center gap-1.5"
-        >
+        {middle ? (
+          <>
+            {/* The name a screen reader hears, since the row itself is a control. */}
+            <h1 data-slot="header-title" className="sr-only">
+              {titleNode}
+            </h1>
+            <div
+              data-slot="header-middle"
+              className="pointer-events-auto flex min-w-0 flex-1 items-center"
+            >
+              {middle}
+            </div>
+          </>
+        ) : (
           <div
-            className={cn(
-              "flex min-w-0 flex-1 flex-col",
-              // The block is the press, so it is the thumb's: 44px whatever its two lines come to,
-              // with the free space above and below them rather than between, so the line sits as
-              // tight under the title as in a head that draws no control at all. The ring lives here,
-              // not on the caller's button, so the block can outline a focus the button owns: one
-              // tab stop, one ring. Its 8px of room is pulled back off its own margin, so a bar with a
-              // press stands its words where one without stands them (ADR 0228).
-              onTitlePress &&
-                "-ml-2 min-h-11 cursor-pointer justify-center rounded-lg px-2 hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset",
-            )}
-            onClick={onTitlePress}
+            data-slot="header-middle"
+            className="pointer-events-auto flex min-w-0 flex-1 items-center gap-1.5"
           >
-            {titleNode &&
-              (pinned || heading ? (
-                <h1 data-slot="header-title" className={titleClass}>
-                  {titleNode}
-                </h1>
-              ) : (
-                <span data-slot="header-title" className={titleClass}>
-                  {titleNode}
+            <div
+              className={cn(
+                "flex min-w-0 flex-1 flex-col",
+                // The block is the press, so it is the thumb's: 44px whatever its two lines come to,
+                // with the free space above and below them rather than between, so the line sits as
+                // tight under the title as in a head that draws no control at all. The ring lives here,
+                // not on the caller's button, so the block can outline a focus the button owns: one
+                // tab stop, one ring. Its 8px of room is pulled back off its own margin, so a bar with a
+                // press stands its words where one without stands them (ADR 0228).
+                onTitlePress &&
+                  "-ml-2 min-h-11 cursor-pointer justify-center rounded-lg px-2 hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset",
+              )}
+              onClick={onTitlePress}
+            >
+              {titleNode &&
+                (pinned || heading ? (
+                  <h1 data-slot="header-title" className={titleClass}>
+                    {titleNode}
+                  </h1>
+                ) : (
+                  <span data-slot="header-title" className={titleClass}>
+                    {titleNode}
+                  </span>
+                ))}
+              {line && (
+                <span
+                  data-slot="header-line"
+                  className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted-foreground"
+                >
+                  <BarLineNode
+                    words={line.words}
+                    kind={line.kind}
+                    node={line.node}
+                    away={line.away}
+                    seed={line.seed ?? ""}
+                  />
                 </span>
-              ))}
-            {line && (
-              <span
-                data-slot="header-line"
-                className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-muted-foreground"
-              >
-                <BarLineNode
-                  words={line.words}
-                  kind={line.kind}
-                  node={line.node}
-                  away={line.away}
-                  seed={line.seed ?? ""}
-                />
-              </span>
-            )}
+              )}
+            </div>
+            {mark}
           </div>
-          {mark}
-        </div>
+        )}
         <div
           data-slot="header-actions"
           className="pointer-events-auto flex shrink-0 items-center gap-2"
@@ -236,7 +277,7 @@ export function ChatHeader({
           {actions}
         </div>
       </div>
-      {pinned && below && <div className={cn(COLUMN, "pt-3")}>{below}</div>}
+      {pinned && below && <div className={cn(wide ? "w-full" : COLUMN, "pt-3")}>{below}</div>}
     </header>
   )
 }
