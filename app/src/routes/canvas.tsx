@@ -16,9 +16,7 @@ import {
   FrameIcon,
   ImportIcon,
   LayoutGridIcon,
-  PencilIcon,
   PinIcon,
-  Trash2Icon,
 } from "lucide-react"
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
 
@@ -31,20 +29,20 @@ import {
   useCanvasConsent,
 } from "@/components/canvas-consent"
 import { CanvasGallery } from "@/components/canvas-gallery"
+import { CanvasMenu } from "@/components/canvas-menu"
 import { Bot } from "@/components/bot"
 import { importNote } from "@/lib/canvas-transfer"
 import { CanvasMark } from "@/components/canvas-mark"
 import { EmptyPane } from "@/components/empty-pane"
 import { Refusal } from "@/components/banner"
 import { CanvasPointsProvider, type CanvasPoints } from "@/components/chat/canvas-points"
-import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
+import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { useChatSurface } from "@/components/chat/chat-actions"
 import { BotPicker } from "@/components/chat/bot-picker"
 import { Composer } from "@/components/chat/composer"
 import { PreviewerProvider } from "@/components/chat/previewer"
 import { UsageSheet } from "@/components/chat/usage-sheet"
-import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { UnreadDot } from "@/components/unread-dot"
 import { acknowledgeRead } from "@/lib/read-state"
 import { useReadPoint } from "@/lib/read-point"
@@ -135,7 +133,7 @@ import {
   useHoldPreview,
   usePreview,
 } from "@/lib/canvas-preview"
-import { HEADER_BUTTON, PAGE_BODY, COLUMN } from "@/lib/layout"
+import { PAGE_BODY, COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import type { CanvasPoint } from "@/lib/point-marker"
 import { openExternal } from "@/lib/native"
@@ -771,9 +769,9 @@ function useCanvasManagement(id: string, hold: RefusalHold) {
 
   const remove = async () => {
     await deleteCanvas(id)
-    tell.success("Canvas deleted.")
     // The canvas is gone, so the list is where the reader lands — from either screen, and in this
-    // entry's place: stepping back would draw the canvas that was just deleted.
+    // entry's place: stepping back would draw the canvas that was just deleted. What the delete says
+    // in passing is the menu's, which is the one thing that asks and answers it (ADR 0130).
     void navigate("/canvas", { replace: true })
   }
 
@@ -1186,7 +1184,7 @@ export function CanvasView() {
   // one place: the options sheet and the page's own consent. The delete is the chat head's, on the
   // chat screen alone (G9).
   const refusal = useRefusal(id)
-  const { grant, update } = useCanvasManagement(id, refusal)
+  const { grant, update, remove } = useCanvasManagement(id, refusal)
   const consent = useCanvasConsent(grant)
   // The banner is the phone's: a wide screen draws the chat beside the page, so nothing needs
   // pointing here (ADR 0130) — and a canvas with no page has nothing to point at.
@@ -1365,23 +1363,11 @@ export function CanvasView() {
         leaveLabel="All canvases"
         {...(depth() > 0 ? { onLeave: () => up("/canvas") } : {})}
         actions={
-          <>
-            {canvas && !missing && !wide ? (
-              <Button
-                variant="outline"
-                size="icon-lg"
-                className={HEADER_BUTTON}
-                data-canvas-flip="edit"
-                aria-label={FLIP_EDIT}
-                // A step onto the canvas's other screen, tagged with what it left: the page stays
-                // where it was, so back from the chat lands on it again — the rung between the list
-                // and the edit screen (ADR 0130, amended).
-                onClick={() => navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } })}
-              >
-                <PencilIcon />
-              </Button>
-            ) : null}
-          </>
+          // The canvas's marks (G7, G9): the page's head carries them too, since at a display's
+          // width this head is the one over both of the canvas's screens (ADR 0130, amended).
+          canvas && !missing ? (
+            <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} />
+          ) : undefined
         }
       />
 
@@ -1437,6 +1423,12 @@ export function CanvasView() {
         vaultable={vaultable}
         markable={markable}
         exportable={exportable}
+        {...(!wide && canvas && !missing
+          ? {
+              onEdit: () =>
+                navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } }),
+            }
+          : {})}
         onGrant={grant}
         onUpdate={update}
       />
@@ -1496,18 +1488,10 @@ export function CanvasEdit() {
   const markable = usePluginFeatureOn(profile, "canvas_mark")
   const wide = useSplitWide()
   const [optionsOpen, setOptionsOpen] = useState(false)
-  const [deleting, setDeleting] = useState(false)
   // This screen draws no notice of its own, so the answers its options give are said in passing: the
   // preview beside it holds them over the page they are about.
   const refusal = useSaidRefusal()
   const { grant, update, remove } = useCanvasManagement(id, refusal)
-  /**
-   * A mark the chat's `…` writes — the pin or the archive — answered the way the sheet's switch
-   * answered it: the record the host returns is what redraws, and a refused write leaves the mark
-   * where the record holds it. The menu closes on the press, so nothing here holds a row busy.
-   */
-  const mark = (changes: CanvasChanges) =>
-    void update(changes).catch(quietly("Marking a canvas"))
   // The first version is what makes there be a page at all, so it is also what the corners follow.
   const versioned = hasVersion(canvas)
   /**
@@ -1581,27 +1565,9 @@ export function CanvasEdit() {
         // not — the two rungs of the canvas above it (ADR 0130, amended).
         onLeave={leave}
         actions={
-          <>
-            {/* The canvas's own actions (G7, G9): Pin, Archive — Delete. */}
-            {canvas ? (
-              <BarMenu
-                label="Canvas options"
-                // The two marks it can wear, then the act that ends it: the menu's one order (G7, G9).
-                marks={[
-                  pinItem(canvas.pinned, () => mark({ pinned: !canvas.pinned })),
-                  archiveItem(canvas.archived, () => mark({ archived: !canvas.archived })),
-                ]}
-                danger={[
-                  {
-                    id: "delete",
-                    label: "Delete",
-                    icon: Trash2Icon,
-                            onSelect: () => setDeleting(true),
-                  },
-                ]}
-              />
-            ) : null}
-          </>
+          // The canvas's marks (G7, G9), from one component: the page's head draws the same menu,
+          // and the question and its sentence travel with it (ADR 0130, amended).
+          canvas ? <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} /> : undefined
         }
       />
       {line ? <p className="p-4 text-center text-sm text-muted-foreground">{line}</p> : null}
@@ -1626,21 +1592,9 @@ export function CanvasEdit() {
         onGrant={grant}
         onUpdate={update}
       />
-      <ConfirmDestructive
-        open={deleting}
-        onOpenChange={setDeleting}
-        title={`Delete ${canvas?.title ?? "this canvas"}?`}
-        description="Its page, its data and its chat go with it. This can't be undone."
-        confirmLabel="Delete"
-        cancelLabel="Keep it"
-        onConfirm={remove}
-      />
     </div>
   )
 }
-
-/** What the page's one control says: it names the screen it goes to, the chat. */
-const FLIP_EDIT = "Edit"
 
 /**
  * A canvas's chat, as its screen draws it: the record the canvas names, the providers a canvas's

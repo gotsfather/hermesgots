@@ -541,13 +541,16 @@ test(
           missing('[aria-label="All canvases"]'),
           "and no way back, where the sidebar is a drawer",
         )
-        await until(() => Boolean(find('[data-canvas-flip="edit"]')), "the Edit the version offers")
+        await until(
+          () => Boolean(find('button[aria-label="Canvas options"]')),
+          "the marks the canvas's head trails",
+        )
         const actions = find('[data-slot="header-actions"]')
         assert.ok(actions, "the row's actions")
-        const button = actions.querySelector('[data-canvas-flip="edit"]')
-        assert.ok(button, "Edit is one of the row's actions")
+        const button = actions.querySelector('button[aria-label="Canvas options"]')
+        assert.ok(button, "the canvas's `…` is one of the row's actions")
         for (const look of ["bg-background/80", "backdrop-blur", "rounded-full"]) {
-          assert.ok(button.className.includes(look), `Edit wears the bar's ${look}`)
+          assert.ok(button.className.includes(look), `the marks wear the bar's ${look}`)
         }
         assert.ok(
           missing('button[aria-label="Undo"]'),
@@ -559,8 +562,8 @@ test(
         assert.ok(looks.includes("border-0"), "and no outline (border-0)")
         assert.equal(looks.includes("border"), false, "so no border-width class draws its edge")
         assert.ok(
-          missing('button[aria-label="Canvas options"]'),
-          "no ellipsis offers the canvas's options",
+          missing("[data-canvas-flip]"),
+          "and no corner: the marks and the title are the whole of what the head offers",
         )
       },
     )
@@ -615,16 +618,12 @@ test(
 )
 
 test(
-  "a tap on the canvas's header opens its options, and only the chat head trails an ellipsis",
+  "a tap on the canvas's header opens its options, and both heads trail the marks",
   atWidth(390, async () => {
     serveCanvases({ version: 3, undos: 0 })
     await seedCanvasChat(CANVAS.id)
     /** The header's one control, shaped, named and then pressed where `part` names. */
-    const press = async (
-      where: string,
-      part: "the title" | "the subtitle" | "the block",
-      ellipsis: boolean,
-    ) => {
+    const press = async (where: string, part: "the title" | "the subtitle" | "the block") => {
       await until(
         () => Boolean(find("[data-canvas-options-open]")),
         "the canvas's title in the shared header",
@@ -641,10 +640,9 @@ test(
         control!.classList.contains("w-full"),
         "as wide as the block gives it, so no press on the title line is dead (w-full)",
       )
-      assert.equal(
-        Boolean(find('button[aria-label="Canvas options"]')),
-        ellipsis,
-        ellipsis ? "the chat head trails an ellipsis" : "the page head offers no ellipsis",
+      assert.ok(
+        find('button[aria-label="Canvas options"]'),
+        "and the head trails the canvas's marks, on either screen",
       )
 
       const line = find('[data-slot="header-line"]')
@@ -685,11 +683,11 @@ test(
     const parts = ["the title", "the subtitle", "the block"] as const
     await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
       await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to draw")
-      for (const part of parts) await press("the page screen's", part, false)
+      for (const part of parts) await press("the page screen's", part)
     })
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(composerField()), "the edit screen to draw")
-      for (const part of parts) await press("the edit screen's", part, true)
+      for (const part of parts) await press("the edit screen's", part)
     })
     // A host this device can't reach says so in the line, and says nothing else there. The record is
     // read first, so the header has a title for the name to be compared against — and the line is a
@@ -728,12 +726,12 @@ test(
 )
 
 test(
-  "a canvas's chat head holds the menu, and its page head has no Undo",
+  "both of a canvas's heads hold the menu, and neither has an Undo",
   atWidth(390, async () => {
-    // G9, and Q2's decision: the page's own head gives up Undo and gains nothing — its title is
-    // already the options door — while the chat's head trails the `…` a canvas's actions live in.
-    // Delete asks first in the words the options sheet asked it in. A canvas of its own, since this
-    // case deletes the one it manages.
+    // G9, and Q2's decision: the page's own head gives up Undo, and now carries the canvas's marks
+    // too — its title is still the options door, so the head holds one door to each (ADR 0130,
+    // amended). Delete asks first in the words the options sheet asked it in. A canvas of its own,
+    // since this case deletes the one it manages.
     const id = "cv3"
     const title = "Canvas cv3"
     const host: Host = { version: 3, undos: 0, listed: [id], changes: [] }
@@ -746,11 +744,15 @@ test(
           ? "—"
           : wordsOf(child),
       )
-    // The page: no Undo, and no `…` of its own.
+    // The page: no Undo, and the marks its chat's head carries too.
     await drawCanvas([`/canvas/${id}`], async () => {
       await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to draw")
       assert.ok(missing('button[aria-label="Undo"]'), "the page head offers no Undo")
-      assert.ok(missing('button[aria-label="Canvas options"]'), "and no `…` of its own")
+      const actions = find('[data-slot="header-actions"]')
+      assert.ok(
+        actions?.contains(find('button[aria-label="Canvas options"]') ?? null) ?? false,
+        "and the page head carries the canvas's marks",
+      )
     })
     // The chat: Pin and Archive, a rule, then Delete — and Undo took nothing's place.
     await drawCanvas([`/canvas/${id}/edit`], async () => {
@@ -921,10 +923,10 @@ test(
   }),
 )
 
-test("a phone's canvas opens on Preview and Edit is an address with a way back", async () => {
-  // The phone holds one screen at a time: the page, with Edit in the header, or the chat at its own
-  // address with Preview. A wide screen has room for both, so the edit address folds into the
-  // canvas's own and no flip is drawn there (ADR 0130).
+test("a phone's canvas opens on the page, and its chat is an address the options open", async () => {
+  // The phone holds one screen at a time: the page, with the chat one row down in its options, or the
+  // chat at its own address with the page leading back. A wide screen has room for both, so the edit
+  // address folds into the canvas's own and no row offers it (ADR 0130).
   const phone = async () => {
     serveCanvases({ version: 3, undos: 0 })
     await seedCanvasChat(CANVAS.id)
@@ -942,25 +944,22 @@ test("a phone's canvas opens on Preview and Edit is an address with a way back",
           }),
         )
       })
-      const edit = find('[data-canvas-flip="edit"]')
-      assert.ok(edit, "a canvas with a version opens on the page, with Edit in the header")
-      assert.equal(
-        edit.getAttribute("aria-label"),
-        "Edit",
-        "the control names the screen it goes to",
-      )
+      assert.ok(missing("[data-canvas-flip]"), "the head draws no corner")
       assert.ok(missing("[data-canvas-edit-pill]"), "the pill is gone")
+      await click(find("[data-canvas-options-open]"))
+      await until(() => Boolean(find("[data-canvas-options]")), "the options to open")
+      const edit = findText("[data-canvas-options] button", "Edit canvas")
+      assert.ok(edit, "the sheet offers the canvas's chat, in the words it goes by")
 
       await click(edit)
       assert.equal(
         nav(),
         `PUSH:/canvas/${CANVAS.id}/edit`,
-        "Edit steps onto the chat, leaving the page behind it",
+        "Edit canvas steps onto the chat, leaving the page behind it",
       )
       await until(() => Boolean(composerField()), "the chat to draw")
       assert.ok(missing("iframe[data-canvas-frame]"), "the edit screen draws no page")
-      assert.ok(missing('[data-canvas-flip="preview"]'), "and wears no Preview corner")
-      assert.ok(missing('[data-canvas-flip="edit"]'), "no Edit either, which is the screen it is")
+      assert.ok(missing("[data-canvas-flip]"), "and wears no corner of its own")
       assert.ok(labelled("button", "The page"), "its head leads with the page")
 
       // Back is the edit screen's own, and it is the same move as the head's leading control: the page
@@ -2008,8 +2007,8 @@ test(
           "the first version's page to draw",
         )
         assert.ok(
-          find('[data-canvas-flip="edit"]'),
-          "and the header offers Edit, a version being drawn",
+          find("[data-canvas-options-open]"),
+          "and the header opens the canvas's options, a version being drawn",
         )
       })
     } finally {
