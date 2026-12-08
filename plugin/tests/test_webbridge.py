@@ -115,9 +115,10 @@ class SettingTest(unittest.TestCase):
         with self.assertRaises(webbridge.AddressRefused):
             webbridge.save(self.path, {"mode": "webbridge", "url": "http://192.168.1.2"})
         for body in ({"mode": "on"}, {"mode": True}, {"scripts": 1}, None, []):
-            with self.assertRaises(webbridge.AddressRefused, msg=repr(body)) as refused:
+            with self.assertRaises(webbridge.Refused, msg=repr(body)) as refused:
                 webbridge.save(self.path, body)
             self.assertEqual(refused.exception.code, "bad_request", repr(body))
+            self.assertNotIsInstance(refused.exception, webbridge.AddressRefused, repr(body))
         self.assertEqual(
             webbridge.settings(self.path),
             {"mode": "builtin", "url": "https://b.example.ts.net", "scripts": False},
@@ -179,31 +180,14 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(webbridge.probe(url, timeout=2)["state"], "unreachable")
 
 
-class CachedTest(unittest.TestCase):
-    def setUp(self) -> None:
-        webbridge._cache.clear()
-        self.addCleanup(webbridge._cache.clear)
-
-    def test_unknown_until_the_first_ask_lands_and_never_waits(self) -> None:
-        started = threading.Event()
-        release = threading.Event()
-
-        def slow(url: str, timeout: float = 0) -> dict:
-            started.set()
-            release.wait(5)
-            return webbridge._status("ready")
-
-        with mock.patch.object(webbridge, "probe", side_effect=slow):
-            self.assertEqual(webbridge.cached("https://b.example.ts.net")["state"], "unknown")
-            self.assertTrue(started.wait(2))
-            # A second read while the first ask is out starts no other.
-            self.assertEqual(webbridge.cached("https://b.example.ts.net")["state"], "unknown")
-            release.set()
-            for _ in range(50):
-                if "https://b.example.ts.net" in webbridge._cache:
-                    break
-                threading.Event().wait(0.05)
-        self.assertEqual(webbridge.cached("https://b.example.ts.net")["state"], "ready")
+class AsksTest(unittest.TestCase):
+    def test_only_webbridge_in_use_asks_and_a_switch_alone_never_does(self) -> None:
+        self.assertFalse(webbridge.asks({"mode": "builtin"}), "a bot that doesn't use it")
+        self.assertTrue(webbridge.asks({"mode": "alongside"}), "a read while it is in use")
+        self.assertTrue(webbridge.asks({"mode": "webbridge"}, {"url": "https://b.example.ts.net"}))
+        self.assertTrue(webbridge.asks({"mode": "webbridge"}, {"mode": "webbridge"}))
+        self.assertFalse(webbridge.asks({"mode": "webbridge"}, {"scripts": True}), "a switch alone")
+        self.assertFalse(webbridge.asks({"mode": "builtin"}, {"mode": "builtin"}), "switched off")
 
 
 class RouteTest(unittest.TestCase):
@@ -224,11 +208,16 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(first["object"], "gots.webbridge")
         self.assertEqual(first["mode"], "builtin")
         self.assertEqual(first["default_url"], webbridge.DEFAULT_URL)
+        self.assertIsNone(first["status"], "a built-in-only bot asks no daemon")
         answered = self.call("POST", {"mode": "alongside", "url": self.daemon.url})["payload"]
         self.assertEqual(answered["mode"], "alongside")
         self.assertEqual(answered["url"], self.daemon.url)
         self.assertEqual(answered["status"]["state"], "no_extension")
         self.assertEqual(self.call("GET")["payload"]["url"], self.daemon.url)
+        self.assertEqual(self.call("GET")["payload"]["status"]["state"], "no_extension")
+        # A switch saved alone waits on no daemon: it answers with no status at all.
+        self.daemon.server.server_close()
+        self.assertIsNone(self.call("POST", {"scripts": True})["payload"]["status"])
 
     def test_a_refused_address_is_a_400_with_its_code(self) -> None:
         answered = self.call("POST", {"url": "http://192.168.1.2:10086"})

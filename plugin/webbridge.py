@@ -14,8 +14,10 @@ A bot browses in one of three modes (``mode``): the built-in browser alone, as b
 alongside it, so the bot keeps headless browsing for plain pages and uses the user's Chrome where a
 task needs their logins; or WebBridge alone, with the built-in browser's tools switched off.
 
-This module holds the setting and asks the daemon how it is. ``info`` reads only the last answer and
-starts the next on a thread, so a computer that is asleep never slows the read every screen waits on.
+This module holds the setting and asks the daemon how it is. Only a read of the setting while
+WebBridge is in use, or a write that moves the address or the mode into it, asks the daemon: a
+built-in-only bot never waits on a computer it doesn't use, and a switch saved alone answers without
+a status rather than wait out a sleeping computer for one. ``info`` never asks.
 """
 
 from __future__ import annotations
@@ -23,12 +25,11 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
-import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
@@ -41,8 +42,6 @@ DEFAULT_URL = "http://127.0.0.1:10086"
 # Long enough for a tunnel's round trip to a computer on another network; short enough that the
 # screen asking learns a sleeping computer is away before the reader gives up on it.
 STATUS_TIMEOUT_S = 8.0
-# How long an answer stands for `info`, which is read on every screen that opens.
-STATUS_FRESH_S = 30.0
 
 # What the daemon's state is, as a word the app acts on: one per row of the failures a caller can
 # tell apart from here (a reverse proxy in front of a dead daemon answers 502s or empty bodies).
@@ -61,12 +60,16 @@ MODES = (BUILTIN, ALONGSIDE, ONLY)
 _LOOPBACK_NAMES = frozenset({"localhost"})
 
 
-class AddressRefused(ValueError):
-    """An address the setting won't hold, with the code the app acts on."""
+class Refused(ValueError):
+    """A write the setting won't take, with the code the app acts on."""
 
     def __init__(self, message: str, code: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+class AddressRefused(Refused):
+    """An address the setting won't hold: the one refusal ``settings`` falls back from."""
 
 
 def _loopback(host: str) -> bool:
@@ -83,32 +86,28 @@ def address(raw: Any) -> str:
 
     ``https`` anywhere, ``http`` only on loopback. A path, a query or a login in the address is
     refused rather than dropped, so what is kept is exactly what was typed less a trailing slash.
+    What an http(s) address is at all is ``link.base_address``'s rule, shared with every other
+    address the plugin reads.
     """
+    from .link import base_address
+
     if not isinstance(raw, str) or not raw.strip():
         raise AddressRefused("Type the address WebBridge answers on.", "bad_address")
-    text = raw.strip().rstrip("/")
-    try:
-        parts = urlsplit(text)
-        port = parts.port
-    except ValueError:
-        raise AddressRefused("That isn't a web address.", "bad_address") from None
-    host = parts.hostname or ""
-    if parts.scheme not in ("http", "https") or not host:
+    if base_address(raw) is None:
         raise AddressRefused("That isn't a web address.", "bad_address")
-    if parts.username or parts.password or parts.path or parts.query or parts.fragment:
+    kept = base_address(raw, exact=True)
+    parts = urlsplit(kept or "")
+    if kept is None or parts.path:
         raise AddressRefused(
             "Give WebBridge's address alone, with no path, query or login.", "bad_address"
         )
-    if parts.scheme == "http" and not _loopback(host):
+    if parts.scheme == "http" and not _loopback(parts.hostname or ""):
         raise AddressRefused(
             "Plain http is only allowed on this host's own loopback. Put WebBridge behind https "
             "to reach it from another computer.",
             "insecure_address",
         )
-    netloc = host if ":" not in host else f"[{host}]"
-    if port is not None:
-        netloc = f"{netloc}:{port}"
-    return f"{parts.scheme}://{netloc.lower()}"
+    return f"{parts.scheme}://{parts.netloc.lower()}"
 
 
 def settings(path: Path) -> Dict[str, Any]:
@@ -145,15 +144,15 @@ def save(path: Path, body: Any) -> Dict[str, Any]:
     the same request unwritten too. ``url`` null puts the default back.
     """
     if not isinstance(body, dict):
-        raise AddressRefused("Send the setting as an object.", "bad_request")
+        raise Refused("Send the setting as an object.", "bad_request")
     held = settings(path)
     if "mode" in body:
         if body["mode"] not in MODES:
-            raise AddressRefused(f"mode must be one of {', '.join(MODES)}.", "bad_request")
+            raise Refused(f"mode must be one of {', '.join(MODES)}.", "bad_request")
         held["mode"] = body["mode"]
     if "scripts" in body:
         if not isinstance(body["scripts"], bool):
-            raise AddressRefused("scripts must be true or false.", "bad_request")
+            raise Refused("scripts must be true or false.", "bad_request")
         held["scripts"] = body["scripts"]
     if "url" in body:
         held["url"] = DEFAULT_URL if body["url"] is None else address(body["url"])
@@ -200,43 +199,15 @@ def _status(state: str, version: Optional[str] = None, update: bool = False) -> 
     return {"state": state, "version": version, "update": update, "checked_at": int(time.time())}
 
 
-_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
-_asking: set = set()
-_cache_lock = threading.Lock()
+def asks(held: Dict[str, Any], change: Optional[Dict[str, Any]] = None) -> bool:
+    """Whether an answer about ``held`` asks the daemon: only while WebBridge is in use, and on a
+    write only where the write moved the address or the mode, the two things a status is about."""
+    if held.get("mode") not in (ALONGSIDE, ONLY):
+        return False
+    return change is None or "url" in change or "mode" in change
 
 
-def status(url: str) -> Dict[str, Any]:
-    """Asks now, and keeps the answer for ``cached``. For a route a reader is waiting on."""
-    answer = probe(url)
-    with _cache_lock:
-        _cache[url] = (time.monotonic(), answer)
-    return answer
-
-
-def cached(url: str) -> Dict[str, Any]:
-    """The last answer for ``url``, starting a fresh ask on a thread once it is stale.
-
-    Answers ``unknown`` until the first ask lands, and never waits on the daemon itself.
-    """
-    with _cache_lock:
-        held = _cache.get(url)
-        fresh = held is not None and time.monotonic() - held[0] < STATUS_FRESH_S
-        start = not fresh and url not in _asking
-        if start:
-            _asking.add(url)
-    if start:
-        threading.Thread(target=_refresh, args=(url,), name="gots-webbridge", daemon=True).start()
-    return held[1] if held is not None else _status(UNKNOWN)
-
-
-def _refresh(url: str) -> None:
-    try:
-        status(url)
-    finally:
-        with _cache_lock:
-            _asking.discard(url)
-
-
-def record(held: Dict[str, Any], answer: Dict[str, Any]) -> Dict[str, Any]:
-    """The route pair's answer: the setting, the default address, and how the daemon is."""
+def record(held: Dict[str, Any], answer: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The route pair's answer: the setting, the default address, and how the daemon is — or
+    ``null`` where nothing asked, which the app reads as "keep what you last heard"."""
     return {"object": OBJECT, **held, "default_url": DEFAULT_URL, "status": answer}
