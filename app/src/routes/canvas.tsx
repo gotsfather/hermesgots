@@ -52,6 +52,7 @@ import { hasNews } from "@/lib/session-work"
 import { setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { failed, type RefusalHold } from "@/lib/refusal"
 import { GalleryUpdateBanner } from "@/components/canvas-update"
@@ -149,8 +150,15 @@ import { useNow } from "@/lib/threads"
  * `/canvas/:id` draws one page in a sandboxed frame (ADR 0114).
  */
 
-/** How the tiles are laid out: a phone holds two, a tablet three, a desktop four. */
-const TILES = "grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4"
+/**
+ * How the tiles are laid out: two on a phone, three from a tablet's width up and never more. A fourth
+ * column at a desktop's width squeezed the line a tile has to say — and a tile is a page, so its
+ * picture is the fact a reader picks by, not how many fit.
+ */
+const TILES = "grid grid-cols-2 gap-3 sm:grid-cols-3"
+
+/** How many tiles a list on its way is drawn as: two rows of a phone's grid, at any width. */
+const SKELETONS = 4
 
 /**
  * The lane a canvas reads in beside its page: the house's 412px list lane — the width the app already
@@ -251,6 +259,19 @@ function CanvasTile({
         </p>
       </div>
     </Link>
+  )
+}
+
+/** A tile's place, held while the list is read: the picture's box and the two lines under it. */
+function CanvasTileSkeleton() {
+  return (
+    <li className="min-w-0" aria-hidden>
+      <Skeleton className="aspect-[4/3] rounded-2xl" />
+      <div className="mt-2 space-y-1.5 px-0.5">
+        <Skeleton className="h-3.5 w-3/4" />
+        <Skeleton className="h-3 w-1/2" />
+      </div>
+    </li>
   )
 }
 
@@ -506,9 +527,16 @@ export function CanvasPage() {
             (loaded ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>
             ) : (
-              <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-                <Spinner className="size-4" /> {LOADING}
-              </p>
+              // A list still being read is drawn as the tiles it will hold rather than as a word:
+              // the screen is the same shape a moment later, so nothing jumps when they land.
+              <>
+                <p className="sr-only">{LOADING}</p>
+                <ul className={TILES} aria-hidden>
+                  {Array.from({ length: SKELETONS }, (_, index) => (
+                    <CanvasTileSkeleton key={index} />
+                  ))}
+                </ul>
+              </>
             ))}
           {shown.length > 0 && (
             <ul className={TILES} aria-label="Canvases">

@@ -160,6 +160,7 @@ test("a canvas is a tile, with its picture or its own mark", async () => {
   )
 
   // A wider display holds more of them across, and the app doesn't change which canvases they are.
+  // Three is the cap: a fourth column squeezed the line a tile has to say.
   await atWidth(1440, async () => {
     await mount(
       <MemoryRouter initialEntries={["/canvas"]}>
@@ -168,8 +169,8 @@ test("a canvas is a tile, with its picture or its own mark", async () => {
       async () => {
         await until(async () => Boolean(tile("x1")), "the tiles at a desktop's width")
         const grid = find('ul[aria-label="Canvases"]')!
-        assert.match(grid.className, /xl:grid-cols-4\b/, "a desktop holds four columns across")
         assert.match(grid.className, /sm:grid-cols-3\b/, "a tablet holds three")
+        assert.doesNotMatch(grid.className, /grid-cols-4/, "and a desktop holds no fourth")
       },
     )
   })
