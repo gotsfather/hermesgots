@@ -37,8 +37,34 @@ class BrowserSessionsTest(unittest.TestCase):
                 "at": "2023-11-14T22:13:20+00:00",
                 "url": "https://example.com/",
                 "title": "Example",
+                "target": "",
             },
         )
+
+    def test_a_row_takes_the_tab_the_session_opened(self) -> None:
+        """The page target a session opened is what its row can close (ADR 0228)."""
+        browser_sessions.record(self.home, "task-1", "https://example.com/", at=1_700_000_000)
+        self.assertTrue(browser_sessions.attach(self.home, "task-1", "TAB-1"))
+        self.assertEqual(self.rows()[0]["target"], "TAB-1")
+
+        # A target seen before any ask has a row waits for one, rather than inventing a session.
+        self.assertFalse(browser_sessions.attach(self.home, "task-elsewhere", "TAB-2"))
+        self.assertEqual([row["id"] for row in self.rows()], ["task-1"])
+        self.assertEqual(self.rows()[0]["target"], "TAB-1")
+
+    def test_a_tab_that_closed_is_forgotten_and_the_rest_stand(self) -> None:
+        for turn in (1, 2, 3):
+            browser_sessions.record(self.home, f"task-{turn}", at=1_700_000_000 + turn)
+        self.assertTrue(browser_sessions.forget(self.home, "task-2"))
+        self.assertEqual([row["id"] for row in self.rows()], ["task-3", "task-1"])
+        self.assertFalse(browser_sessions.forget(self.home, "task-none"))
+        self.assertEqual([row["id"] for row in self.rows()], ["task-3", "task-1"])
+
+    def test_the_page_a_row_closed_is_found_by_its_session(self) -> None:
+        browser_sessions.record(self.home, "task-1", "https://example.com/", at=1_700_000_000)
+        browser_sessions.attach(self.home, "task-1", "TAB-1")
+        self.assertEqual(browser_sessions.find(self.home, "task-1")["target"], "TAB-1")
+        self.assertIsNone(browser_sessions.find(self.home, "task-none"))
 
     def test_the_newest_stands_first_and_a_repeat_moves_up_rather_than_doubles(self) -> None:
         for turn in (1, 2, 3):
@@ -79,7 +105,7 @@ class BrowserSessionsTest(unittest.TestCase):
             self.home, "task-1", "https://example.com/", "Example", at=1_700_000_000
         )
         rows = json.loads(browser_sessions.path(self.home).read_text())
-        self.assertEqual(sorted(rows[0]), ["at", "id", "title", "url"])
+        self.assertEqual(sorted(rows[0]), ["at", "id", "target", "title", "url"])
         self.assertFalse(browser_sessions.path(self.home).with_name("browser-sessions.json.tmp").exists())
 
 

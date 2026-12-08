@@ -566,6 +566,25 @@ export async function getBrowserSessions(
 }
 
 /**
+ * Closes the tab a session opened, and answers whether a page was still there to close: a row
+ * whose page the browser has let go is forgotten all the same (ADR 0228).
+ */
+export async function closeBrowserSession(
+  config: HermesConfig,
+  id: string,
+  signal?: AbortSignal,
+): Promise<{ closed: boolean }> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/sessions/close`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ id }),
+    signal,
+  })
+  const body = (await response.json()) as { closed?: unknown }
+  return { closed: body.closed === true }
+}
+
+/**
  * Every skill the bot's profile holds — the ones it can run and the ones switched off or that no
  * longer load, each carrying `enabled`/`loadError` so a caller filters to what it needs — for the
  * composer's `/` menu and the Skills tab. Hermes's own `/v1/skills` is unscoped and fails on current

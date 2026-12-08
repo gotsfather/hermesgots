@@ -44,6 +44,15 @@ The screen opens a dialog named after the field, sends what was typed as the tex
 field receives, and can send the Return a form waits for. A tap that landed in a link or a button
 opens nothing: a dialog after every tap would stand between the reader and the page.
 
+**A tab closes from the list.** The profile's Browser tab lists the sessions Hermes opened a browser
+for, and each row is a tab: it now carries a close, which asks `POST browser/sessions/close` for that
+session. The pump ties the page target each session opens to its row (`attach`, from the
+`Target.targetCreated` it already handles), so the host closes that page with `Target.closeTarget`
+and forgets the row; a row whose page the browser had already let go is forgotten too, and the answer
+says which happened. The row goes from the list as the answer lands, and a toast says so — *Tab
+closed*, or *That tab had already gone*. A plugin from before the route advertises no `browser_close`,
+so an app on one draws no close rather than a control that can only fail.
+
 ## Considered options
 
 - **Keep the phone's viewport and scale it up.** Rejected: the bot would keep browsing a phone's
@@ -67,6 +76,8 @@ opens nothing: a dialog after every tap would stand between the reader and the p
   the component-ux table carries it; a second screen that needs one uses it rather than drawing one.
 - The foot's field and its Send and Enter buttons retire. What replaces them is the dialog and the
   menu's **Type into the page**.
+- A session row is a tab that can be closed, so `browser-sessions.json` carries the page target each
+  row opened and a row can disappear; the profile's Browser tab is the list of tabs, not a history.
 - The mock's page is a 1280×720 still with a form in its lower half, so `browser.mjs` can prove the
   bar, the sideways scroll, the dialog and the FAB against the one host CI runs.
 - The plugin's tests' page names itself in its title as it loads: a tap sent between the first frame

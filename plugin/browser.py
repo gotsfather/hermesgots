@@ -362,6 +362,23 @@ class Browser:
         with self._lock:
             return self._control == HUMAN
 
+    def close_tab(self, target: str) -> bool:
+        """Close one page this browser opened, answering whether it was still there to close.
+
+        The tab goes through `Target.closeTarget`; the pump hears the target destroyed and follows
+        the newest page left, as it does for a page a site closes by itself (ADR 0223).
+        """
+        with self._lock:
+            if not target or target not in self._targets or not self._live():
+                return False
+            self._targets = [each for each in self._targets if each != target]
+        try:
+            self._send("Target.closeTarget", {"targetId": target})
+        except BrowserError:
+            return False
+        self._used = time.time()
+        return True
+
     def asked(self, task: str, page: str = "", title: str = "") -> None:
         """Record the turn that asked for this browser, and the page it found.
 
@@ -520,6 +537,10 @@ class Browser:
             if info.get("type") == "page" and info.get("targetId"):
                 with self._lock:
                     self._targets.append(info["targetId"])
+                    task = self._task
+                # The tab the turn opened, tied to its session, so the profile's list can close it.
+                if task:
+                    browser_sessions.attach(self.home, task, info["targetId"])
                 # A page the bot opened is where its work is, so the phone draws that one: Hermes's
                 # harness opens a tab of its own for a `new_tab` navigation, and a screen left on the
                 # page it started on would show nothing of what the bot is doing.
@@ -762,6 +783,12 @@ def browser_for(home: Path) -> Browser:
 def existing(home: Path) -> Optional[Browser]:
     with _guard:
         return _browsers.get(str(Path(home)))
+
+
+def close_tab(home: Path, target: str) -> bool:
+    """Close one page the bot's browser has open, answering whether it was there to close."""
+    found = existing(home)
+    return bool(found and found.alive() and found.close_tab(target))
 
 
 def stop_all() -> None:

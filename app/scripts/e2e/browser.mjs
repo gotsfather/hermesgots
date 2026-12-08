@@ -112,6 +112,28 @@ await flow(
     )
     assert.equal(await fab.getAttribute("data-control-fab"), "bot", "the FAB handed it back")
     pass("the FAB hands the browser over and back, saying so each way")
+
+    // A tab closes from the profile's own list, and the row goes with it.
+    await page.goto(`${app}/settings/bots/${profileId}/browser`)
+    await page.waitForSelector("[data-browser-session]", { timeout: 20_000 })
+    const before = await page.locator("[data-browser-session]").count()
+    const closed = await page.locator("[data-browser-row]").first().getAttribute("data-browser-row")
+    await page.locator(`[data-browser-close="${closed}"]`).click()
+    await page.waitForFunction(
+      (id) => !document.querySelector(`[data-browser-session="${id}"]`),
+      closed,
+      { timeout: 20_000 },
+    )
+    assert.equal(
+      await page.locator("[data-browser-session]").count(),
+      before - 1,
+      "the closed tab's row is gone and the others stand",
+    )
+    await page.waitForFunction(() => document.body.innerText.includes("Tab closed"), null, {
+      timeout: 20_000,
+    })
+    await shot("closed")
+    pass("a tab closes from the session list, and its row goes with it")
   },
   { viewport: { width: 390, height: 844 }, touch: true },
 )

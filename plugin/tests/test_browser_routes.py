@@ -142,6 +142,37 @@ class RoutesTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone((await nothing.json())["focus"])
 
+    async def test_a_tab_closes_from_its_session_row(self) -> None:
+        """The row a reader closes in the profile's Browser tab closes that page in the browser."""
+        await self.open_browser()
+        session = browsers.existing(Path(self.home.name))
+        session.asked("task-close", "", "")
+        # A page the turn opened: the pump sees the target and ties it to that turn's row.
+        session._send("Target.createTarget", {"url": PAGE})
+        row = wait_for(
+            lambda: (browser_sessions.find(Path(self.home.name), "task-close") or {}).get("target")
+        )
+        self.assertTrue(row, "the row never took the tab the turn opened")
+        answer = await self.client.post(
+            "/api/plugins/gots/browser/sessions/close",
+            headers={"X-Key": KEY},
+            json={"id": "task-close"},
+        )
+        self.assertEqual(answer.status, 200, await answer.text())
+        found = await answer.json()
+        self.assertEqual(found["object"], "gots.browser.session.close")
+        self.assertTrue(found["closed"], "the page was there to close")
+        self.assertIsNone(browser_sessions.find(Path(self.home.name), "task-close"))
+
+    async def test_closing_a_session_nothing_knows_is_a_miss(self) -> None:
+        await self.open_browser()
+        answer = await self.client.post(
+            "/api/plugins/gots/browser/sessions/close",
+            headers={"X-Key": KEY},
+            json={"id": "task-none"},
+        )
+        self.assertEqual(answer.status, 404, await answer.text())
+
     async def test_an_action_nothing_knows_is_refused(self) -> None:
         await self.open_browser()
         answer = await self.client.post(
