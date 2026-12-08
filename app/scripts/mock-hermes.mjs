@@ -3351,6 +3351,77 @@ async function playTurn(req, body, last, out) {
         "And one for a file I can't find:\n\n" +
         "MEDIA:/var/tmp/gots-mock/missing.png\n",
     )
+  } else if (/\bwalk me through\b/i.test(last)) {
+    // A reply in several blocks of prose, each broken off by a row of work — the shape the reply's
+    // per-block copy and play symbols are drawn for. Every paragraph is recorded with the call it led
+    // to, so a re-read of the transcript draws the same blocks the stream drew, and the turn returns
+    // here rather than recording its whole reply once more at the foot of this function.
+    let segment = spoken
+    const step = async (words, call) => {
+      await say(words)
+      const id = `call_${randomUUID().slice(0, 8)}`
+      out.tool({
+        tool: call.tool,
+        emoji: call.emoji,
+        label: call.label,
+        toolCallId: id,
+        status: "running",
+      })
+      record(req, {
+        role: "assistant",
+        content: spoken.slice(segment.length).trimEnd(),
+        tool_calls: [
+          {
+            id,
+            type: "function",
+            function: { name: call.tool, arguments: JSON.stringify(call.args) },
+          },
+        ],
+      })
+      segment = spoken
+      await sleep(700)
+      out.tool({ tool: call.tool, toolCallId: id, status: "completed", result: call.result })
+      record(req, { role: "tool", tool_call_id: id, tool_name: call.tool, content: call.result })
+      await sleep(400)
+    }
+    await step(
+      "I'll take the disk in three passes: what is using it, what rotates it, and what is left over.\n\n",
+      {
+        tool: "terminal",
+        emoji: "💻",
+        label: "du -sh /var/log/* | sort -h",
+        args: { command: "du -sh /var/log/* | sort -h" },
+        result: JSON.stringify({
+          output: "716M\t/var/log/app\n1.4G\t/var/log/postgres\n2.1G\t/var/log/nginx",
+          exit_code: 0,
+          error: null,
+        }),
+      },
+    )
+    await step("Nginx is the largest of the three, and its oldest files are from March.\n\n", {
+      tool: "read_file",
+      emoji: "📄",
+      label: "Read /etc/logrotate.d/nginx",
+      args: { path: "/etc/logrotate.d/nginx" },
+      result: JSON.stringify({ path: "/etc/logrotate.d/nginx", content: "daily\nrotate 7\ncompress" }),
+    })
+    await step(
+      "Rotate keeps a week, and nothing prunes what was written before that rule took effect. That is where the 2.1 GB went.\n\n",
+      {
+        tool: "search_files",
+        emoji: "🔎",
+        label: "Searched rotate in /etc/logrotate.d",
+        args: { pattern: "rotate", path: "/etc/logrotate.d" },
+        result: JSON.stringify({ matches: ["nginx", "postgres"] }),
+      },
+    )
+    await say("Say *clean them up* and I'll delete the rotated files older than 90 days.")
+    record(req, {
+      role: "assistant",
+      content: spoken.slice(segment.length),
+      finish_reason: "stop",
+    })
+    return { spoken, prompt_tokens: 7200, completion_tokens: pieces }
   } else {
     await say("Want me to clean up the rotated files older than 90 days? Just say *clean them up*.")
   }

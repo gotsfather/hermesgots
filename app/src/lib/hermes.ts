@@ -4,7 +4,13 @@ import { heardOf } from "@/lib/dictation-log"
 import { namedLevel, type CleanupLevel } from "@/lib/speech"
 import { readHeardBy, type HeardBy, type SpeechPatch } from "@/lib/speech"
 import { pluginRoot, serverRoot } from "@/lib/host-url"
-import { READ_TIMEOUT_MS, RUN_STREAM_IDLE_MS, VAULT_UNLOCK_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import {
+  READ_TIMEOUT_MS,
+  RUN_STREAM_IDLE_MS,
+  SPEAK_TIMEOUT_MS,
+  VAULT_UNLOCK_MS,
+  WRITE_TIMEOUT_MS,
+} from "@/lib/freshness"
 import type {
   ApprovalChoice,
   Attachment,
@@ -1404,6 +1410,27 @@ export async function getSpeechSettings(config: HermesConfig, signal?: AbortSign
     signal,
   })
   return ((await response.json())?.speech ?? null) as Record<string, unknown> | null
+}
+
+/**
+ * One block of a reply spoken by the bot's host, in its own voice (`talk.spoken` in the plugin): the
+ * words are the body, and what comes back is the sound, in the type the provider's own file has, so the
+ * app plays the bytes it is handed rather than a container it picked. A host with nothing to speak with
+ * refuses with a word and a sentence; `speak.ts` reads the word and hands the reader the app's own
+ * sentence for it, never the host's.
+ */
+export async function speakText(
+  config: HermesConfig,
+  text: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/speak`, {
+    method: "POST",
+    headers: headers(config, { "Content-Type": "text/plain; charset=utf-8" }),
+    body: text,
+    signal: signal ?? AbortSignal.timeout(SPEAK_TIMEOUT_MS),
+  })
+  return response.blob()
 }
 
 /** Writes the speech fields that moved, and answers the host's whole record as it now stands. */

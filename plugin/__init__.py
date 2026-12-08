@@ -2445,6 +2445,39 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             headers={"Content-Type": charm_audio.CONTENT_TYPE, "Content-Length": str(len(spoken))},
         )
 
+    async def speak_block(request: "web.Request") -> "web.Response":
+        """The app's read-aloud: one block of a reply, spoken in the host's own voice.
+
+        A block is the app's — a reply's text between two of its parts — so nothing here knows a
+        chat, a session or a bot: the words are the body, and the answer is the sound, in the type
+        the provider's own file has. The app plays the bytes it is handed rather than a container
+        this host picked, so a host that speaks in an MP3 and one that speaks in a WAV both answer
+        something a phone can play (`talk.spoken`). Every refusal is the API server's error shape
+        with the word the app switches on, so a press that produces no sound can say why.
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            data = await request.read()
+        except web.HTTPRequestEntityTooLarge:
+            return _error(web, talk.TOO_MUCH, 413, "too_much")
+        try:
+            said = data.decode("utf-8")
+        except UnicodeDecodeError:
+            return _error(web, "The words weren't text.", 400, "bad_text")
+        try:
+            # Off the loop, as a turn's own voice is: a provider is a network call or a model, and a
+            # block of a reply is not something to hold a request handler on while it speaks.
+            audio, kind = await asyncio.to_thread(talk.spoken, said)
+        except talk.TalkError as error:
+            # Each reason carries its own status and word beside itself, so the route never decides
+            # how a failure reads.
+            return _error(web, str(error), error.status, error.code)
+        return web.Response(
+            body=audio, headers={"Content-Type": kind, "Content-Length": str(len(audio))}
+        )
+
     async def create_project(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -3475,6 +3508,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # fact spelled once, so a bump cannot move one and leave the other behind.
     app.router.add_get(f"{PREFIX}/talk", get_talk)
     app.router.add_post(f"{PREFIX}/talk/v{talk.VERSION}/turn", talk_turn)
+    app.router.add_post(f"{PREFIX}/speak", speak_block)
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/label", label_session)
     app.router.add_get(f"{PREFIX}/sessions/{{session_id}}/context", session_context)
     app.router.add_get(f"{PREFIX}/usage", account_usage)
