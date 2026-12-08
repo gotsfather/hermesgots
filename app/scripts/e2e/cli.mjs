@@ -760,7 +760,7 @@ async function shot(path, press) {
   const app = await serveApp()
   const mock = await serveMock(polling ? "polling" : "live")
   process.env.MOCK_URL = mock
-  const { launch, settled, setUpBot, TEST_HOST } = await import("./lib.mjs")
+  const { hideDevtools, launch, settled, setUpBot, TEST_HOST } = await import("./lib.mjs")
   const browser = await launch(chromium, !headed)
   try {
     const page = await browser.newPage({
@@ -774,6 +774,9 @@ async function shot(path, press) {
       const url = new URL(route.request().url())
       await route.continue({ url: `${mock}${url.pathname}${url.search}` })
     })
+    // A shot of a screen is the screen a reader gets: the image's own devtools stand where a
+    // screen keeps its bottom-right control, and the flows that prove them hide the same two.
+    await hideDevtools(page)
     await page.goto(app)
     const profileId = await setUpBot(page)
     await page.goto(`${app}${path.replaceAll("<bot>", profileId)}`)
