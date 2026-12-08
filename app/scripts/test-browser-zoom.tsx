@@ -26,6 +26,7 @@ import {
   seedSettings,
   settle,
   until,
+  wordsOf,
 } from "./component-kit.tsx"
 
 /** What the host answers: a live page at the pump's 16:9, with a frame to draw. */
@@ -108,6 +109,12 @@ test("the page is the card's width, and the wheel with the modifier draws it in"
     assert.equal(level(), 1, "a page opens at fit")
     assert.ok(missing("[data-browser-zoom-chip]"), "and nothing says a zoom it is not at")
     assert.equal((picture() as HTMLImageElement).style.width, "100%")
+
+    // The FAB in the same corner says who holds the browser with its mark alone: one pill, not two.
+    const fab = find("[data-control-fab]") as HTMLElement | null
+    assert.ok(fab, "the holder's FAB is on the frame's foot")
+    assert.equal(wordsOf(fab as HTMLElement), "", "the FAB carries no word beside its mark")
+    assert.ok((fab as HTMLElement).getAttribute("aria-label"), "and says what it does to a reader")
 
     await wheelZoom(-300)
     await until(async () => level() > 1, "the page drawn in")

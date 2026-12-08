@@ -99,7 +99,25 @@ await flow(
     await shot("zoomed")
     pass("the modifier's wheel draws the page in, and the card has it to pan over")
 
-    // The chip on the frame's foot names the level, and pressing it fits the page again.
+    // The level rides beside the FAB for a moment — one pill, the same height — and then goes.
+    const chip = page.locator("[data-browser-zoom-chip]")
+    assert.equal(await chip.count(), 1, "the level is beside the FAB")
+    const heights = await page.evaluate(() => {
+      const on = (selector) => document.querySelector(selector).getBoundingClientRect().height
+      return { chip: Math.round(on("[data-browser-zoom-chip]")), fab: Math.round(on("[data-control-fab]")) }
+    })
+    assert.ok(
+      Math.abs(heights.chip - heights.fab) <= 1,
+      `the two pills are one size (${heights.chip}px and ${heights.fab}px)`,
+    )
+    await chip.waitFor({ state: "detached", timeout: 10_000 })
+    pass("the level rides beside the FAB, at its size, and clears itself")
+
+    // Pressing it is the way back to the whole page.
+    await page.keyboard.down("Control")
+    await page.mouse.wheel(0, -400)
+    await page.keyboard.up("Control")
+    await page.locator("[data-browser-zoom-chip]").waitFor({ timeout: 20_000 })
     await page.locator("[data-browser-zoom-chip]").click()
     await page.waitForFunction(
       () => Number(document.querySelector("[data-browser-frame]").dataset.browserZoom) === 1,

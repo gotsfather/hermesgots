@@ -61,6 +61,8 @@ const FRAME_MS = 400
 const OPEN_TIMEOUT_MS = 30_000
 /** How far in the reader can draw the page: four times its width, which is four times its text. */
 const ZOOM_MAX = 4
+/** How long the level rides beside the FAB after a zoom: long enough to read, short enough to clear. */
+const ZOOM_SAY_MS = 3000
 /** How far one press of the menu's zoom goes: half as far in again, so fit–4× is three presses. */
 const ZOOM_STEP = 0.5
 
@@ -123,6 +125,9 @@ export function BrowserPage({ botId }: { botId: string }) {
   const [zoom, setZoom] = useState(1)
   /** The same number for the gesture handlers, which are not re-made on every frame of a pinch. */
   const zoomNow = useRef(1)
+  /** Whether the level is riding beside the FAB: it says itself for a moment after each change. */
+  const [showingZoom, setShowingZoom] = useState(false)
+  const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const bot = profile?.id
   /** Who holds the browser: the bot until the reader takes it over, and the page waits for them. */
   const took = page?.control === "human"
@@ -281,6 +286,10 @@ export function BrowserPage({ botId }: { botId: string }) {
         : null
     zoomNow.current = to
     setZoom(to)
+    // The level is said for a moment and then goes quiet, so the foot keeps one pill and not two.
+    setShowingZoom(true)
+    if (sayTimer.current) clearTimeout(sayTimer.current)
+    sayTimer.current = setTimeout(() => setShowingZoom(false), ZOOM_SAY_MS)
     if (!box || !rect || !at || !held) return
     // The picture is laid out again after the render this sets, so the scroll lands with it.
     requestAnimationFrame(() => {
@@ -307,6 +316,11 @@ export function BrowserPage({ botId }: { botId: string }) {
   )
 
   /** The card is drawn only once the host has a page, so its listener goes on when it mounts. */
+  // A timer left behind by a screen the reader left is a render on an unmounted screen.
+  useEffect(() => () => {
+    if (sayTimer.current) clearTimeout(sayTimer.current)
+  }, [])
+
   const attachScroller = useCallback(
     (node: HTMLDivElement | null) => {
       if (scroller.current) scroller.current.removeEventListener("wheel", onWheelZoom)
@@ -585,32 +599,41 @@ export function BrowserPage({ botId }: { botId: string }) {
               )}
             </div>
             {/*
-              The toast that says which way the switch went rises above this button rather than over
-              it, or the reader could not press it again while the words were up.
+              The holder and what the reader has done to the page share the frame's foot: the FAB is the
+              one press that hands the browser over, and the level it is at rides beside it for a moment
+              after each zoom rather than keeping a second pill on the page for good. The toast that says
+              which way the switch went rises above both, or the reader could not press them again while
+              the words were up.
             */}
-            {zoom > 1 ? (
-              <button
-                type="button"
-                data-browser-zoom-chip={Math.round(zoom * 100)}
-                data-toast-above
-                aria-label={`Drawn in at ${Math.round(zoom * 100)} percent — fit the page again`}
-                onClick={() => zoomTo(1)}
-                className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-10 h-11 rounded-full border border-border bg-background px-4 text-sm font-semibold tabular-nums shadow-lg"
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-            ) : null}
-            <ControlFab
-              state={took ? "human" : "bot"}
-              icon={took ? HandIcon : BotIcon}
-              label={took ? "You" : "Bot"}
-              description={
-                took
-                  ? "You have control — give the browser back to the bot"
-                  : "The bot has control — take the browser over"
-              }
-              onPress={() => void give(took ? "bot" : "human")}
-            />
+            <div
+              data-browser-foot
+              data-toast-above
+              className="absolute right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 flex items-center gap-2"
+            >
+              {showingZoom && zoom > 1 ? (
+                <button
+                  type="button"
+                  data-browser-zoom-chip={Math.round(zoom * 100)}
+                  aria-label={`Drawn in at ${Math.round(zoom * 100)} percent — fit the page again`}
+                  onClick={() => zoomTo(1)}
+                  className="h-14 rounded-full border border-border bg-background px-4 text-sm font-semibold tabular-nums shadow-lg"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+              ) : null}
+              <ControlFab
+                state={took ? "human" : "bot"}
+                icon={took ? HandIcon : BotIcon}
+                description={
+                  took
+                    ? "You have control — give the browser back to the bot"
+                    : "The bot has control — take the browser over"
+                }
+                onPress={() => void give(took ? "bot" : "human")}
+                // The foot places it: the level stands beside it rather than under it.
+                className="relative right-auto bottom-auto"
+              />
+            </div>
           </div>
         </>
       )}

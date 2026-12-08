@@ -19,8 +19,9 @@ never past the page's own 1280, with its aspect locked: every size of screen sho
 a phone shows it small, which is what zoom is for. Zoom runs from fit (1) to four times fit, and the
 card pans over the page while it is drawn in — a pinch, the modifier's wheel, or the `…` menu's zoom
 rows; the point under the fingers stays under them, since the picture's width is the only thing the
-level changes. A percentage chip on the frame's foot says the level and presses back to fit, so the
-reader never has to find the menu to get out. At fit a straight drag down still scrolls the *page*
+level changes. A percentage pill rides beside the FAB for three seconds after each
+change — the same height as it, since it is the same foot — and presses back to fit, so the reader
+never has to find the menu to get out and never has to look at it either. At fit a straight drag down still scrolls the *page*
 itself: the whole page is on screen and the drag is meant for its content. The frame's cadence drops
 from four a second to 2.5 and its JPEG quality rises to 60: the page is 3.4× the pixels a phone's frame
 had, and holding four would have tripled what a phone pays for the screen. The page is a **window** and
@@ -40,8 +41,10 @@ window is wide enough to have corners, and the address keeps the reading column'
 A browser's own controls are looked for at the edges of the screen, not at the edges of a column.
 
 **The holder is a FAB.** The foot's status line and **Take over** button became one `ControlFab` on
-the frame's foot: a mark, a word — *Bot* or *You* — and the one press that hands the browser to the
-other side. The screen's one accent is therefore where the thumb already is, and the frame keeps the
+the frame's foot: a mark — the bot or a hand — and the one press that hands the browser to the other
+side. The mark alone, since the level rides in the same corner while the reader is zooming: one pill
+of one size rather than two of different ones, and the toast that follows the press is what says who
+drives in words. The screen's one accent is therefore where the thumb already is, and the frame keeps the
 whole screen above it. A toast says which way the switch went, since the button that says it is under
 the thumb that pressed it; the FAB carries `data-toast-above`, so the words rise over it rather than
 over the button.
