@@ -15,13 +15,16 @@ not the screen they pressed:
 **The decision: a bot with no chat opens on its chat, drawn without one; the profile's drawer draws one
 bar, and its capability pages stand inside it.**
 
-**A door that opens no chat draws the chat.** `/b/<bot>` still asks its host once for a Main, and still
-makes no chat ([ADR 0211](0211-a-bots-door-opens-only-the-hosts-chat.md) stands: a chat of the app's own
-would not be the bot's chat). Where the answer names none, the door draws a chat-shaped screen instead of
-leaving for settings: the bot's bar over its face and name, the one sentence — *This bot's host couldn't
-make a chat.* — where the thread's rows would be, and *Try again*, which asks the host once more. There is
-no field, because there is nothing to send into, and the address stays the bot's, so the profile is a press
-on the header, as it is over any of the bot's chats: the drawer from 1024px, the profile's screen below it.
+**A door that opens no chat draws the chat, blocked.** `/b/<bot>` still asks its host once for a Main, and
+still makes no chat ([ADR 0211](0211-a-bots-door-opens-only-the-hosts-chat.md) stands: a chat of the app's
+own would not be the bot's chat). Where the answer names none, the door draws a chat-shaped screen instead
+of leaving for settings: the bot's bar, the greeting a chat nothing was said in draws, and — in the
+composer's place — the card every chat that cannot go on already wears (`NoticeCard`: blocked, resolved,
+discarded), with an error mark and the one sentence, *This bot's host couldn't make a chat.*, and *Try
+again* where those cards keep their one action. A chat in a blocked state is what this is; a centred
+sentence over an empty pane was the shape of an error page, not of a conversation. There is no field,
+because there is nothing to send into, and the address stays the bot's, so the profile is a press on the
+header, as it is over any of the bot's chats: the drawer from 1024px, the profile's screen below it.
 
 *Try again* is not decoration. The host is the only thing standing between this screen and a chat, its
 answer changes when a bot comes back or a plugin is installed, and the app's empty-state rule owes one
@@ -32,6 +35,12 @@ way in — a blank door for the merge's own bound would delay the same screen �
 reader — and takes the form a pop-up needs when its content draws the app's own bar (`PopupHeader bare`):
 no strip, no padding, no close of its own. The profile's bar already carries the way out and the bot's
 menu, and it is the app's one bar (`ChatHeader`), so the drawer adds none.
+
+**A bar takes the surface it stands on.** A pop-up is its own ground (`bg-popover`), over a page whose own
+is `bg-background`; in the dark they are two greys, and the profile's bar and the page's bar inside the
+drawer were drawn in the page's, which read as a different panel across the drawer's top. Both ask the
+pop-up they are in (`usePopupSurface`) and take its fill. A bar outside a pop-up keeps the page's, so the
+same components are unchanged on a screen — a phone's profile, a chat, a settings page.
 
 **Its capability pages stand inside it.** The drawer keeps the page it is showing: pressing MCP or Skills
 draws the page's own bar — its name, a way back onto the profile, and the page's own control — over the

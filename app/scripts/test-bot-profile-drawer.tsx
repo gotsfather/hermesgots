@@ -136,6 +136,12 @@ test(
       assert.ok(closes[0].closest("[data-bot-profile]"), "and the profile's bar draws it")
       const named = document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")
       assert.equal(named?.textContent, "Alpha", "while the drawer is still named the bot, for a reader")
+      // The bar wears the surface it stands on: the drawer's own fill, not the page's behind it.
+      assert.match(
+        bars[0].className,
+        /bg-popover\/80/,
+        "and its fill is the drawer's, not the page's",
+      )
 
       // The drawer is over the chat, so its own tabs move inside it: a tab press that changed the
       // address would take the chat away with it.
@@ -170,6 +176,11 @@ test(
         "under its own name",
       )
       assert.ok(find("[data-mcp-add]"), "with the page's own control in the bar")
+      assert.match(
+        (find("[data-bot-profile] header") as HTMLElement).className,
+        /bg-popover\/80/,
+        "and the page's bar on the drawer's own surface too",
+      )
 
       // Back returns to the profile, in the same drawer, where the reader left it.
       const back = findAll("button").find((one) => one.getAttribute("aria-label") === "Back")

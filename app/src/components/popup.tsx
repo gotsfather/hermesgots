@@ -15,7 +15,13 @@ import { XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { PopupFormContext, usePopupDrawer, usePopupForm, type PopupForm } from "@/lib/popup-form"
+import {
+  PopupFormContext,
+  PopupSurfaceContext,
+  usePopupDrawer,
+  usePopupForm,
+  type PopupForm,
+} from "@/lib/popup-form"
 import { cn } from "@/lib/utils"
 
 /**
@@ -48,7 +54,8 @@ export function Popup({
   const form: PopupForm = !large ? "sheet" : anchor ? "menu" : "drawer"
   return (
     <PopupFormContext.Provider value={form}>
-      <Anchor.Provider value={anchor}>
+      <PopupSurfaceContext.Provider value>
+        <Anchor.Provider value={anchor}>
         {form === "menu" ? (
           <Popover.Root
             open={open}
@@ -67,7 +74,8 @@ export function Popup({
             {children}
           </Drawer.Root>
         )}
-      </Anchor.Provider>
+        </Anchor.Provider>
+      </PopupSurfaceContext.Provider>
     </PopupFormContext.Provider>
   )
 }

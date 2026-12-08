@@ -4,30 +4,37 @@
  * A bot's entry opens the chat its host keeps as the bot's **Main** (ADR 0211), and where the host
  * names none there is no chat to open. What a reader pressed was a face on their way into a
  * conversation, so leaving them on a settings page with a message that disappears undercuts the one
- * thing they asked for: this screen is the shape they pressed — the bot's bar, its face, its name —
- * with the sentence where the thread's rows would be, and no field, since there is nothing to send
- * into. Everything reads as it does on any of the bot's chats: the bar presses onto the profile (the
- * drawer from 1024px, the profile's screen below it), the way back lands the list the reader came
- * from, and a host that was away is tried again on one press.
+ * thing they asked for: this screen is that chat in a blocked state — the bot's bar, its face, the
+ * greeting a chat nothing was said in draws, and, in the composer's place, the card every chat that
+ * cannot go on wears (`NoticeCard`), with *Try again* where its other cards keep their one action.
+ *
+ * Everything reads as it does on any of the bot's chats: the bar presses onto the profile (the drawer
+ * from 1024px, the profile's screen below it), the way back lands the list the reader came from, and a
+ * host that was away is tried again on one press.
  */
+import { CircleAlertIcon } from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 
 import { Bot } from "@/components/bot"
 import { BotProfileDrawer } from "@/components/bot-profile-drawer"
-import { Button } from "@/components/ui/button"
 import { ChatHeader } from "@/components/chat/chat-header"
+import { EmptyChatState } from "@/components/chat/empty-states"
+import { NoticeCard } from "@/components/chat/session-cards"
+import type { Profile } from "@/lib/db"
+import { Button } from "@/components/ui/button"
+import { barLine } from "@/lib/bar-line"
 import { labelOf } from "@/lib/bot-name"
 import { botPath } from "@/lib/bot-tabs"
-import type { Profile } from "@/lib/db"
 import { useChatLead } from "@/lib/chat-lead"
-import { barLine } from "@/lib/bar-line"
+import { COLUMN, COMPOSER_SLOT } from "@/lib/layout"
 import { useLarge } from "@/lib/media"
 import { useOnline } from "@/lib/online"
 import { presenceLine } from "@/lib/presence"
 import { useSyncState } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
 import { useBotLabels } from "@/lib/use-bot-labels"
+import { cn } from "@/lib/utils"
 
 /**
  * What the screen says when a bot's host makes no chat (ADR 0211): one sentence for every way that
@@ -66,18 +73,30 @@ export function BotDoor({ profile, retry }: { profile: Profile; retry: () => voi
         head={lead.besideList ? undefined : <Bot id={profile.botId} className="size-10" />}
         leading={lead.leading}
       />
-      <div
-        data-bot-door-empty
-        className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-10 text-center"
-      >
-        <p className="max-w-72 text-sm text-muted-foreground" data-bot-door-words>
-          {NO_CHAT}
-        </p>
-        {/* The one action this screen can make: the only thing between it and a chat is the answer
-            its host gave, and that answer can change. */}
-        <Button data-bot-door-retry onClick={retry}>
-          Try again
-        </Button>
+      {/* Nothing was said in this chat, so it draws what a chat nothing was said in draws — and the
+          card takes the composer's place under it, as it does in a chat that cannot go on. */}
+      <EmptyChatState
+        botId={profile.botId}
+        configured={Boolean(profile.baseUrl.trim())}
+        line={false}
+      />
+      <div className={cn(COMPOSER_SLOT, "pt-2")}>
+        <div className={COLUMN}>
+          <NoticeCard
+            icon={<CircleAlertIcon className="text-destructive" />}
+            title={<span data-bot-door-words>{NO_CHAT}</span>}
+            action={
+              <Button
+                variant="outline"
+                className="h-11 shrink-0 rounded-full px-4"
+                data-bot-door-retry
+                onClick={retry}
+              >
+                Try again
+              </Button>
+            }
+          />
+        </div>
       </div>
       {large && (
         <BotProfileDrawer

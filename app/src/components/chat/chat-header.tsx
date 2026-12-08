@@ -7,6 +7,7 @@ import { LabLabel } from "@/components/lab-badge"
 import { Button } from "@/components/ui/button"
 import type { BarLine } from "@/lib/bar-line"
 import { COLUMN, HEADER_BUTTON } from "@/lib/layout"
+import { usePopupSurface } from "@/lib/popup-form"
 import { cn } from "@/lib/utils"
 
 /**
@@ -95,6 +96,9 @@ export function ChatHeader({
   onTitlePress?: () => void
   className?: string
 }) {
+  // The bar takes the surface it stands on: a pop-up is its own ground, so a bar inside one is drawn
+  // in the pop-up's fill rather than the page's (ADR 0221).
+  const popup = usePopupSurface()
   const mark = muted && (
     <BellOffIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />
   )
@@ -112,8 +116,14 @@ export function ChatHeader({
     <header
       className={cn(
         pinned
-          ? "sticky top-0 z-10 bg-background/80 px-4 pt-[var(--list-header-pt)] pb-3 backdrop-blur"
-          : "pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-background from-75% to-transparent px-4 pt-[var(--list-header-pt)] pb-6",
+          ? cn(
+              "sticky top-0 z-10 px-4 pt-[var(--list-header-pt)] pb-3 backdrop-blur",
+              popup ? "bg-popover/80" : "bg-background/80",
+            )
+          : cn(
+              "pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-75% to-transparent px-4 pt-[var(--list-header-pt)] pb-6",
+              popup ? "from-popover" : "from-background",
+            ),
         className,
       )}
     >

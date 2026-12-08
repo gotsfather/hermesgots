@@ -302,6 +302,12 @@ test(
         true,
         "with no drawer over a phone's screen",
       )
+      // A screen's bar keeps the page's fill: only a pop-up's surface changes it (ADR 0221).
+      assert.match(
+        (find("[data-slot='bot-door'] header") as HTMLElement).className,
+        /bg-background\/80/,
+        "and the bar keeps the page's own surface, with no drawer to take another",
+      )
       const press =
         find("[data-slot='header-title']")?.querySelector("button, a") ??
         find("[data-slot='header-title']")
@@ -314,6 +320,7 @@ test(
         async () => Boolean(find("[data-bot-profile]")),
         "the profile drawn over the door",
       )
+
     })
   }),
 )
