@@ -1,11 +1,12 @@
-// The bot's browser, reached from its profile: the Browser tab lists the sessions the host opened a
-// browser for, a row opens the page itself, and taking the browser over holds it until it is handed
-// back — the chip saying who is driving throughout.
+// The bot's browser, reached from its profile, drawn as a browser: a 16:9 page the phone scrolls
+// sideways over, a bar holding the address with its refresh inside it, a `…` menu behind it, a FAB
+// that hands the browser over, and a dialog for typing into the field a tap landed in.
 //
 // What the mock answers is a still of a page and the holder it keeps: the page's pixels are the
 // browser's own to paint, so a DOM without one proves nothing about the frame, and the control is a
-// round trip the screen has to make and read back. The address a row opens is the browser's own, with
-// the bot on it — the only way in (ADR 0226).
+// round trip the screen has to make and read back. Its page has a form in its lower half, which is
+// where a tap answers a field the way the pump's own does. The address a row opens is the browser's
+// own, with the bot on it — the only way in (ADR 0226).
 import { app, assert, flow, mock, pass } from "./lib.mjs"
 
 await flow(
@@ -15,6 +16,16 @@ await flow(
     await fetch(`${mock}/api/plugins/gots/browser/control`, {
       method: "POST",
       body: JSON.stringify({ control: "bot" }),
+    })
+    // Every input the screen posts, in the order it posted them.
+    const sent = []
+    page.on("request", (request) => {
+      if (!request.url().includes("/browser/input")) return
+      try {
+        sent.push(JSON.parse(request.postData() ?? "{}").action)
+      } catch {
+        sent.push(null)
+      }
     })
 
     // The bot's profile, on its Browser tab: the sessions, newest first.
@@ -26,24 +37,81 @@ await flow(
     await page.locator("[data-browser-session]").first().click()
     await page.waitForURL(`**/browser?bot=${profileId}`, { timeout: 20_000 })
     await page.waitForSelector("img[src*='/browser/frame']", { timeout: 20_000 })
-    await page.waitForFunction(() => document.body.textContent.includes("Bot is in control"), null, {
-      timeout: 20_000,
-    })
+
+    // The bar is a browser's: the page's address, with the refresh at the field's end.
+    const address = page.getByRole("textbox", { name: "Address" })
+    await address.waitFor({ timeout: 20_000 })
+    assert.equal(await address.inputValue(), "https://example.com/", "the bar holds the address")
     assert.equal(
-      await page.locator("header").getByText("Example Domain").count(),
+      await page.locator('[data-browser-address] button[aria-label="Reload"]').count(),
       1,
-      "the bar names the page the bot is on",
+      "the refresh stands in the address field",
     )
     await shot("phone")
-    pass("a session on the tab opens the browser page, its bar naming the page")
+    pass("a session on the tab opens the browser page, its bar holding the address")
 
-    // Taking over holds it, and handing back gives it up: the chip follows both.
-    await page.getByRole("button", { name: "Take over" }).click()
-    await page.waitForFunction(() => document.body.textContent.includes("You have control"))
-    await shot("held")
-    await page.getByRole("button", { name: "Hand back" }).click()
-    await page.waitForFunction(() => document.body.textContent.includes("Bot is in control"))
-    pass("taking over holds the browser until it is handed back")
+    // The page is 16:9 and drawn past the phone's edge, which is what the sideways scroll is for.
+    const frame = page.locator("[data-browser-frame]")
+    const past = await frame.evaluate((el) => el.scrollWidth - el.clientWidth)
+    assert.ok(past > 200, `the page is drawn wider than the phone (${past}px past its edge)`)
+    const ratio = await page
+      .locator("[data-browser-frame] img")
+      .evaluate((img) => img.naturalWidth / img.naturalHeight)
+    assert.ok(Math.abs(ratio - 16 / 9) < 0.02, `the page is 16:9, not ${ratio}`)
+    await frame.evaluate((el) => {
+      // Half way along: the page's own form is there, which is what a reader scrolls to find.
+      el.scrollLeft = el.scrollWidth * 0.5
+    })
+    await shot("scrolled")
+    pass("the page is a 16:9 window the phone scrolls sideways over")
+
+    // A tap in the page's field opens the dialog named after it; what is typed goes to the page.
+    const picture = page.locator("[data-browser-frame] img")
+    const box = await picture.boundingBox()
+    await picture.click({ position: { x: box.width * 0.5, y: box.height * 0.66 } })
+    await page.waitForSelector("[data-browser-typing]", { timeout: 20_000 })
+    assert.match(
+      await page.locator("[data-browser-typing]").evaluate(() => document.body.innerText),
+      /Type into Email/,
+      "the dialog names the field the tap landed in",
+    )
+    await shot("typing")
+    await page.getByRole("textbox", { name: "Text" }).fill("me@example.com")
+    await page.getByRole("button", { name: "Send", exact: true }).click()
+    await page.waitForSelector("[data-browser-typing]", { state: "detached", timeout: 20_000 })
+    assert.deepEqual(
+      sent.at(-1),
+      { type: "text", text: "me@example.com" },
+      "the words reached the page",
+    )
+    pass("a tap on a field opens a dialog, and what is typed goes to the page")
+
+    // The `…` menu holds the step back a page's own history answers.
+    await page.getByRole("button", { name: "Browser options" }).click()
+    await page.getByRole("menuitem", { name: "Back a page" }).waitFor({ timeout: 10_000 })
+    await shot("menu")
+    await page.keyboard.press("Escape")
+    pass("the menu holds a page back")
+
+    // The FAB says who drives and hands the browser over, saying which way it went.
+    const fab = page.locator("[data-browser-mode]")
+    assert.equal(await fab.getAttribute("data-browser-mode"), "bot", "the FAB starts on the bot")
+    await fab.click()
+    await page.waitForFunction(() => document.body.innerText.includes("You have control"), null, {
+      timeout: 20_000,
+    })
+    assert.equal(await fab.getAttribute("data-browser-mode"), "human", "the FAB says you drive")
+    const held = await (await fetch(`${mock}/api/plugins/gots/browser`)).json()
+    assert.equal(held.control, "human", "the host has the reader holding it")
+    await shot("you")
+    await fab.click()
+    await page.waitForFunction(
+      () => document.body.innerText.includes("The bot is in control"),
+      null,
+      { timeout: 20_000 },
+    )
+    assert.equal(await fab.getAttribute("data-browser-mode"), "bot", "the FAB handed it back")
+    pass("the FAB hands the browser over and back, saying so each way")
   },
   { viewport: { width: 390, height: 844 }, touch: true },
 )
