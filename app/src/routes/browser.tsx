@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { ArrowLeftIcon, Globe, RotateCwIcon } from "lucide-react"
+import { ArrowLeftIcon, BotIcon, Globe, HandIcon, RotateCwIcon } from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -32,6 +32,7 @@ import {
 } from "@/lib/hermes"
 import { PAGE_BODY } from "@/lib/layout"
 import { useNav } from "@/lib/nav"
+import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
 
 /** How often the page's address and holder are read while the screen is open. */
@@ -158,6 +159,9 @@ export function BrowserPage({ botId }: { botId: string }) {
       try {
         const holder = await holdBrowser(config, control, AbortSignal.timeout(READ_TIMEOUT_MS))
         setPage((current) => (current ? { ...current, control: holder } : current))
+        // The FAB says the mode once it has landed; the toast is what a thumb that covered the FAB
+        // reads, and what tells the reader the bot's own tools are waiting (ADR 0228).
+        tell.info(holder === "human" ? "You have control" : "The bot is in control")
       } catch (failed) {
         setError(message(failed))
       }
@@ -327,40 +331,53 @@ export function BrowserPage({ botId }: { botId: string }) {
             wide as its own aspect makes it, so the reader scrolls the phone's view sideways over it
             rather than shrinking a 1280px page into 390. A sideways drag pans that view natively; a
             vertical one still scrolls the page itself.
+
+            The FAB stands on the frame's foot, out of the page's way: it says who is driving and is
+            the one press that hands the browser over, so the screen's accent is where the thumb
+            already is rather than in a row of controls the page has to make room for.
           */}
-          <div
-            data-browser-frame
-            className="flex min-h-0 flex-1 items-center overflow-x-auto overflow-y-hidden bg-muted"
-          >
-            {frame ? (
-              <img
-                ref={picture}
-                src={frame}
-                alt=""
-                draggable={false}
-                onPointerDown={onDown}
-                onPointerMove={onMove}
-                onPointerUp={onUp}
-                onPointerCancel={() => {
-                  press.current = null
-                }}
-                onError={() => setTick((count) => count + 1)}
-                className="mx-auto block h-full w-auto max-w-none shrink-0 touch-pan-x select-none"
-                style={{ aspectRatio: `${page?.viewport.w} / ${page?.viewport.h}` }}
-              />
-            ) : (
-              <Spinner className="mx-auto" />
-            )}
+          <div className="relative flex min-h-0 flex-1">
+            <div
+              data-browser-frame
+              className="flex min-h-0 flex-1 items-center overflow-x-auto overflow-y-hidden bg-muted"
+            >
+              {frame ? (
+                <img
+                  ref={picture}
+                  src={frame}
+                  alt=""
+                  draggable={false}
+                  onPointerDown={onDown}
+                  onPointerMove={onMove}
+                  onPointerUp={onUp}
+                  onPointerCancel={() => {
+                    press.current = null
+                  }}
+                  onError={() => setTick((count) => count + 1)}
+                  className="mx-auto block h-full w-auto max-w-none shrink-0 touch-pan-x select-none"
+                  style={{ aspectRatio: `${page?.viewport.w} / ${page?.viewport.h}` }}
+                />
+              ) : (
+                <Spinner className="mx-auto" />
+              )}
+            </div>
+            <Button
+              data-browser-mode={took ? "human" : "bot"}
+              aria-label={
+                took
+                  ? "You have control — give the browser back to the bot"
+                  : "The bot has control — take the browser over"
+              }
+              onClick={() => void give(took ? "bot" : "human")}
+              className="absolute right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 h-14 gap-2 rounded-full pr-5 pl-4 shadow-lg"
+            >
+              {took ? <HandIcon className="size-5" /> : <BotIcon className="size-5" />}
+              <span aria-hidden className="text-sm font-semibold">
+                {took ? "You" : "Bot"}
+              </span>
+            </Button>
           </div>
           <div className="flex flex-col gap-2 border-t bg-background p-3">
-            <div className="flex items-center gap-2">
-              <span className="mx-auto text-xs text-muted-foreground">
-                {took ? "You have control" : "Bot is in control"}
-              </span>
-              <Button size="sm" onClick={() => void give(took ? "bot" : "human")}>
-                {took ? "Hand back" : "Take over"}
-              </Button>
-            </div>
             <form
               className="flex items-center gap-2"
               onSubmit={(event) => {

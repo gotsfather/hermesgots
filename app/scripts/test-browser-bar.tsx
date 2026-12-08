@@ -25,6 +25,7 @@ import {
   path,
   seedSettings,
   until,
+  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -45,17 +46,23 @@ async function device(bot: Profile) {
   await db.profiles.clear()
   await db.profiles.put(bot)
   const sent: unknown[] = []
+  let holder: "bot" | "human" = "bot"
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     if (url.pathname.endsWith("/plugins/gots/info"))
       return json({ name: "gots", features: ["browser"] })
     if (url.pathname.endsWith("/browser/input")) {
       sent.push((JSON.parse(String(init?.body ?? "{}")) as { action?: unknown }).action)
-      return json({ object: "gots.browser.input", type: null, control: "bot" })
+      return json({ object: "gots.browser.input", type: null, control: holder })
     }
-    if (url.pathname.endsWith("/browser/control"))
-      return json({ object: "gots.browser.control", control: "bot" })
-    return json(page())
+    if (url.pathname.endsWith("/browser/control")) {
+      // The host keeps the holder it was given and answers it, as the plugin's own route does.
+      const body = JSON.parse(String(init?.body ?? "{}")) as { control?: string }
+      holder = body.control === "human" ? "human" : "bot"
+      sent.push({ control: holder })
+      return json({ object: "gots.browser.control", control: holder })
+    }
+    return json({ ...page(), control: holder })
   }) as typeof fetch
   return sent
 }
@@ -73,6 +80,8 @@ const bar = () => find("header") as HTMLElement | null
 const address = () => find('input[aria-label="Address"]')
 const reload = () => find('button[aria-label="Reload"]')
 const menuTrigger = () => find('button[aria-label="Browser options"]')
+const fab = () => find("[data-browser-mode]")
+const mode = () => fab()?.getAttribute("data-browser-mode")
 
 /** The page's address in the field, which is how a test knows the bar has read the host. */
 async function read() {
@@ -127,5 +136,32 @@ test("the bar's back control still leaves for the bot's Browser tab", async () =
     await read()
     await click(find('button[aria-label="Back"]'))
     await until(async () => path() === `/settings/bots/${bot.id}/browser`, "the way out")
+  })
+})
+
+test("the FAB hands the browser over, and says which way it went", async () => {
+  const bot = botProfile("browsed", { id: "bot-bar", botId: "crumb", createdAt: 8 })
+  const sent = await device(bot)
+
+  await withToasts(async (said) => {
+    await mount(screen(bot), async () => {
+      await read()
+      await until(async () => mode() === "bot", "the FAB saying the bot drives")
+      assert.match(
+        fab()?.getAttribute("aria-label") ?? "",
+        /take the browser over/,
+        "the FAB says what pressing it does",
+      )
+
+      await click(fab())
+      await until(async () => mode() === "human", "the FAB saying you drive")
+      assert.deepEqual(sent.at(-1), { control: "human" }, "the takeover reaches the host")
+      await until(async () => said.includes("You have control"), "the toast saying so")
+
+      await click(fab())
+      await until(async () => mode() === "bot", "the FAB handed back")
+      assert.deepEqual(sent.at(-1), { control: "bot" }, "the hand-back reaches the host")
+      await until(async () => said.includes("The bot is in control"), "the toast saying it is back")
+    })
   })
 })
