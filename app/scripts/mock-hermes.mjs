@@ -354,9 +354,43 @@ const mockMediaInline = (type) =>
   /^(image|video|audio|text)\//.test(type) ||
   type === "application/pdf" ||
   type === "application/json"
-// What the bytes are: the chart for a png, a line of text for anything a browser reads as text.
+// What the bytes are: the chart for a png, a note's markdown for one — long enough that a phone has to
+// scroll it — and a line of text for anything else a browser reads as text.
+const MOCK_NOTE = [
+  "# A note the mock host keeps",
+  "",
+  "A file the mock host serves as markdown, and the app reads it as the markdown it is: headings are",
+  "headings, lists are lists, and nothing of the source reaches the screen.",
+  "",
+  "- read, not downloaded",
+  "- drawn by the app's own renderer",
+  "",
+  "## What a note is",
+  "",
+  "A markdown file a session filed in its library, a `.md` a chat was sent, a report an agent",
+  "returned. It opens in the app's Previewer instead of leaving for the platform, and its bar is the",
+  "one place a reader can keep a copy.",
+  "",
+  "## Why the words are read rather than drawn from a URL",
+  "",
+  "An image can be pointed at by an element; a note's words cannot. The body reads the file through",
+  "the URL the host signs and hands the text to the same renderer a reply is drawn with, which is why",
+  "a failed read can say what happened and offer to read it again.",
+  "",
+  "## What it costs",
+  "",
+  "A note is a second kind of file the app fetches bytes of, after a page. A photo only needs an",
+  "`<img>`. The route answers both the same way, over the same signature, so this is a row in an",
+  "existing table rather than a new way in.",
+  "",
+  "And a note joins the list stepping walks, so a folder's photos and its note are one sequence.",
+].join("\n")
 const mockMediaBody = (type) =>
-  type === "image/png" ? MOCK_PNG : Buffer.from(`A file the mock host keeps for ${type}.\n`)
+  type === "image/png"
+    ? MOCK_PNG
+    : type === "text/markdown"
+      ? Buffer.from(`${MOCK_NOTE}\n`)
+      : Buffer.from(`A file the mock host keeps for ${type}.\n`)
 // A file the app uploaded to this mock, read back for the media route; nothing where it isn't one.
 const heldMedia = (path) => {
   try {

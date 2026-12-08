@@ -5,10 +5,11 @@
 // device is — where it still draws its cells, every one of them from a URL the host signed.
 //
 // A tap on a cell opens the app's own Previewer on the photo, in the thread it was reading. A tap on
-// a file's row hands the file to the browser: a note is shown in a new tab, and an archive — which
-// the browser has no viewer for — is saved under its own name, with its bytes in it. That second
-// part is the claim no lower tier reaches: the component test fakes the tab, and only the browser's
-// own download pipeline saves the file under a name the user can find.
+// a note's row reads the note there too, drawn as the markdown it is, with Download in the bar; a tap
+// on an archive's row — which the Previewer has no way to draw — hands the file to the browser, which
+// saves it under its own name, with its bytes in it. That last part is the claim no lower tier
+// reaches: the component test fakes the hand-over, and only the browser's own download pipeline saves
+// the file under a name the user can find.
 import { statSync } from "node:fs"
 
 import { app, assert, flow, pass, pick, png, runId, SEND_CHORD } from "./lib.mjs"
@@ -74,7 +75,7 @@ await flow("file-message", async ({ page, seed, until, shot, centreOf, drag }) =
   await composer.fill(SAID)
   await composer.press(SEND_CHORD)
 
-  const note = page.getByRole("button", { name: `Download ${NOTE}` })
+  const note = page.getByRole("button", { name: `Open ${NOTE}` })
   const archive = page.getByRole("button", { name: `Download ${ARCHIVE}` })
   await note.waitFor({ timeout: 20_000 })
   await archive.waitFor({ timeout: 20_000 })
@@ -207,17 +208,28 @@ await flow("file-message", async ({ page, seed, until, shot, centreOf, drag }) =
   await page.getByRole("button", { name: "Close" }).click()
   assert.equal(opened.length, 0, "nothing opened outside the app")
 
-  // A tap on a note's row opens it in a new tab, where the browser shows it in place.
-  const [tab] = await Promise.all([
-    page.context().waitForEvent("page", { timeout: 20_000 }),
-    note.click(),
-  ])
-  await tab.waitForLoadState("domcontentloaded").catch(() => {})
-  assert.match(tab.url(), /\/plugins\/gots\/media\?path=.*token=/, "at the file's signed URL")
-  const shown = await tab.evaluate(() => document.body.innerText)
-  assert.match(shown, /Cleanup notes/, "where the browser shows the note in place")
-  pass(`a tap on the note opened a tab at ${tab.url().split("?")[0]}`)
-  await tab.close()
+  // A tap on a note's row reads it in the app: the markdown is drawn in the Previewer, which is where
+  // every file the app can draw opens, and the note's words were fetched through the URL the host
+  // signed. Nothing leaves for another tab.
+  await note.click()
+  const noteBody = page.locator('[data-slot="note"]')
+  await noteBody.waitFor({ timeout: 20_000 })
+  assert.equal(
+    await noteBody.getByRole("heading", { name: "Cleanup notes" }).count(),
+    1,
+    "the note's heading, drawn as markdown",
+  )
+  assert.match(await noteBody.innerText(), /Nothing renamed, nothing lost\./, "and its words")
+  assert.equal(opened.length, 0, "the note stays in the app")
+  assert.equal(
+    await page.getByRole("dialog").getByRole("button", { name: "Download" }).count(),
+    1,
+    "with Download in the Previewer's bar, for a note alone",
+  )
+  await shot("note")
+  await page.getByRole("button", { name: "Close" }).click()
+  await noteBody.waitFor({ state: "detached", timeout: 5_000 })
+  pass("a tap on the note read it in the app's Previewer, drawn as the markdown it is")
 
   // And a tap on an archive's row hands it to the browser, which saves it under its own name.
   const [download] = await Promise.all([
