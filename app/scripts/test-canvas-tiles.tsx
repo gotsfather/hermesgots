@@ -17,6 +17,7 @@ import {
   click,
   find,
   json,
+  missing,
   mount,
   seedSettings,
   text,
@@ -219,7 +220,7 @@ test("the list narrows from one field, wherever the width puts it", async () => 
         await until(async () => tiles().length === 4, "the tiles at the laptop's width")
         assert.equal(fields().length, 1, "the bar holds the one field")
         assert.equal(find("#chats-search")?.getAttribute("aria-label"), "Search canvases")
-        assert.equal(find("[data-search-toggle]"), null, "the foot draws no second search")
+        assert.ok(missing("[data-search-toggle]"), "the foot draws no second search")
         await type(fields()[0]!, "marked")
         await until(async () => tiles().length === 1, "the tile the words keep")
       },

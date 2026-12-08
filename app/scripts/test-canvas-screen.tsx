@@ -438,11 +438,7 @@ test(
           list.compareDocumentPosition(find("h1")!) & Node.DOCUMENT_POSITION_FOLLOWING,
           "and it is drawn before the title",
         )
-        assert.equal(
-          find('[aria-label="Open conversations"]'),
-          null,
-          "the drawer is not drawn beside it",
-        )
+        assert.ok(missing('[aria-label="Open conversations"]'), "the drawer is not drawn beside it")
         assert.ok(missing("[data-canvas-flip]"), "with no corner before there is a record")
       })
       // The same frames with something behind the chat: what leads the row is the arrival, not the
@@ -1189,9 +1185,8 @@ test("a canvas with no version opens on Edit and leads to its page once one land
       assert.ok(missing("[data-canvas-flip]"), "with no corner to flip by")
       assert.ok(labelled("button", "All canvases"), "the list is what leads, with no page above it")
       assert.ok(missing('[aria-label="The page"]'), "and no page is offered where there is none")
-      assert.equal(
-        find('[aria-label="Open conversations"]'),
-        null,
+      assert.ok(
+        missing('[aria-label="Open conversations"]'),
         "the drawer gives way to the way back to the list",
       )
       assert.ok(
@@ -1849,11 +1844,7 @@ test(
         await until(() => Boolean(composerField()), "the chat to draw")
         const page = labelled("button", "The page")
         assert.ok(page, "the head still leads with the page")
-        assert.equal(
-          find('[aria-label="Open conversations"]'),
-          null,
-          "and the drawer gives way to it",
-        )
+        assert.ok(missing('[aria-label="Open conversations"]'), "and the drawer gives way to it")
         await click(page)
         await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to be drawn")
         assert.equal(nav(), `REPLACE:/canvas/${CANVAS.id}`, "the page takes this entry's place")

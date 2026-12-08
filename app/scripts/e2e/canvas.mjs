@@ -89,9 +89,14 @@ await flow(
     // press leaves the canvas for the list rather than landing on the screen it just left (ADR 0130).
     // The first version makes a page, so the chat's head leads with it from the live record, with
     // nothing reloaded — and pressing the lead steps onto the page.
+    // The lead appears the moment the record says v1, and the head re-renders under it — a press
+    // that meets the re-render is pressed again rather than lost.
     const preview = pageLead()
     await preview.waitFor({ timeout: 30_000 })
-    await preview.click()
+    for (let press = 0; press < 6 && !page.url().endsWith(`/canvas/${id}`); press += 1) {
+      await preview.click({ force: true, timeout: 5_000 }).catch(() => {})
+      await page.waitForTimeout(400)
+    }
     await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
     await frame()
       .getByText("Version 1 of this canvas", { exact: false })
@@ -175,13 +180,12 @@ await flow(
     // is not drawn there at all.
     await flip("edit").click()
     await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
-    // The flip stands on the page's own entry rather than pushing a second one: the page is the
-    // corner's way back, not a step, so the one canvas keeps one entry and the head's way back leaves
-    // for the list instead of landing on the screen the chat was flipped from (ADR 0130).
+    // The chat is a rung above the page rather than the same rung twice: the pencil pushes its own
+    // entry, so back from the chat is the page and the press after it is the list (ADR 0130, amended).
     assert.equal(
       await page.evaluate(() => window.history.state?.idx ?? 0),
-      1,
-      "the flip to the chat stands on the page's own entry",
+      2,
+      "the pencil steps onto the chat, leaving the page behind it",
     )
     const field = page.getByLabel("Message", { exact: true })
     await field.waitFor({ timeout: 20_000 })
