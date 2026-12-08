@@ -149,7 +149,9 @@ function BotMain() {
 
 function BotMainOrList({ profileId }: { profileId: string }) {
   const main = useBotMain(profileId)
-  const bot = useLiveQuery(() => db.profiles.get(profileId), [profileId])
+  // The bot this door is of: `undefined` while its row is being read, `null` where this device holds
+  // none, which a deleted bot's kept address is.
+  const bot = useLiveQuery(async () => (await db.profiles.get(profileId)) ?? null, [profileId])
   // What this device's last chat-list pass answered for the bot: the whole evidence behind whether it is
   // worth asking on the way in.
   const store = useChatStore(profileId)
@@ -187,6 +189,8 @@ function BotMainOrList({ profileId }: { profileId: string }) {
   }
 
   if (main === undefined || bot === undefined) return null
+  // A bot this device no longer holds has no door: the settings menu is the screen that can say so.
+  if (bot === null) return <Navigate to="/settings" replace />
   if (!main) {
     return settled ? <BotDoor profile={bot} retry={retry} /> : null
   }

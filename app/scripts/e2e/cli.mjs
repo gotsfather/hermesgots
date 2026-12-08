@@ -400,7 +400,7 @@ export const FLOWS = {
   "bot-settings": {
     script: "e2e/bot-settings.mjs",
     about:
-      "A bot's settings as a list of pages: at 1024px the list takes the Settings menu's pane with General open beside it and the pane swapping to Coding while the same list stays put at the same box, and on a 390px phone the list pushes over the menu with a back control and a page over the list, back landing on the list and then on the menu, at both widths, light and dark; then at 1024px the profile as a drawer over the bot's own chat — one bar and one close over it, MCP opening inside it with the chat still the screen and back returning to the profile — and a bot whose host names no chat drawing its door with the sentence where the thread would be and no field",
+      "A bot's settings as a list of pages: at 1024px the list takes the Settings menu's pane with General open beside it and the pane swapping to Coding while the same list stays put at the same box, and on a 390px phone the list pushes over the menu with a back control and a page over the list, back landing on the list and then on the menu, at both widths, light and dark; then at 1024px the profile as a drawer over the bot's own chat — one bar and one close over it, MCP opening inside it with the chat still the screen and back returning to the profile — and a bot whose host names no chat drawing its door with the sentence where the thread would be and no field, on a 390px phone too",
   },
   "fallbacks-silent-host": {
     script: "e2e/fallbacks-silent-host.mjs",

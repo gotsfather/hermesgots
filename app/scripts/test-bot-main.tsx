@@ -24,18 +24,20 @@ import { MemoryRouter } from "react-router"
 
 import { AppRoutes } from "@/App"
 import { NO_CHAT } from "@/components/chat/bot-door"
-import { botMainPath } from "@/lib/bot-tabs"
+import { botMainPath, botPath } from "@/lib/bot-tabs"
 import { db, type Profile } from "@/lib/db"
 import { syncChatsOf } from "@/lib/sync"
 
 import {
   Nav,
   Path,
+  atWidth,
   botProfile,
   click,
   find,
   json,
   laptop,
+  missing,
   mount,
   path,
   seedSettings,
@@ -144,8 +146,8 @@ test("a Mainless bot's door draws its chat, saying why there is none", async () 
       )
       assert.equal(words(), NO_CHAT, "saying why there is no chat")
       assert.equal(
-        find("[data-slot='bot-door'] [role='textbox']"),
-        null,
+        missing("[data-slot='bot-door'] [role='textbox']"),
+        true,
         "and with no field, since there is nothing to send into",
       )
       assert.equal(
@@ -273,6 +275,45 @@ test(
       )
       assert.equal(path(), botMainPath(bot.id), "with the same screen behind it")
       assert.ok(find("[data-bot-profile]")?.closest("[role='dialog']"), "in the drawer a laptop gets")
+    })
+  }),
+)
+
+/**
+ * Below 1024px there is no drawer to open: the name is the profile's own address, exactly as it is
+ * over any of the bot's chats, and the profile comes back to the door it was opened from.
+ */
+test(
+  "the door's name opens the profile's address on a phone",
+  atWidth(390, async () => {
+    const bot = botProfile("door-phone", {
+      id: "bot-door-phone",
+      botId: "pip",
+      name: "Theta",
+      hermesProfile: "theta",
+      createdAt: 8,
+    })
+    await device(bot)
+    globalThis.fetch = host(() => ({}))
+    await mount(doorway(bot), async () => {
+      await until(doorUp, "the door")
+      assert.equal(
+        missing("[data-slot='bot-door'] [role='dialog']"),
+        true,
+        "with no drawer over a phone's screen",
+      )
+      const press =
+        find("[data-slot='header-title']")?.querySelector("button, a") ??
+        find("[data-slot='header-title']")
+      await click(press)
+      await until(
+        async () => path() === botPath(bot.id),
+        "the profile's own address, as any chat of the bot's opens it",
+      )
+      await until(
+        async () => Boolean(find("[data-bot-profile]")),
+        "the profile drawn over the door",
+      )
     })
   }),
 )
