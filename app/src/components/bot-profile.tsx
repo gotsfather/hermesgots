@@ -11,7 +11,6 @@
 import {
   BellOffIcon,
   CircleAlertIcon,
-  ClockIcon,
   CloudIcon,
   FingerprintIcon,
   HeartIcon,
@@ -34,6 +33,7 @@ import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Bot } from "@/components/bot"
 import { BOTS, botIdOf } from "@/components/bots"
 import { PickSurface } from "@/components/pick-surface"
+import { RoutineCard } from "@/components/routine-card"
 import { Caption, Group } from "@/components/settings-chrome"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { PAGE_BODY } from "@/lib/layout"
@@ -44,20 +44,21 @@ import {
   EnabledSetting,
 } from "@/components/bot-settings"
 import { ProfileBrain } from "@/components/bot-profile/brain"
-import { FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
+import { FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profile/file-screen"
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HeaderMenu } from "@/components/header-menu"
-import { ItemRow } from "@/components/item-list"
+import { GroupHeading, ItemRow } from "@/components/item-list"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
 import { botSubPath } from "@/lib/bot-subs"
 import { useNav } from "@/lib/nav"
 import { holdsUnsavedChanges } from "@/lib/unsaved"
+import { usePluginFeatureOn } from "@/lib/features"
 import { MIN_PLUGIN_VERSION } from "@/lib/plugin-version"
 import { pluginOutdated } from "@/lib/version"
-import { useProfileFiles } from "@/lib/profile-files"
+import { useProfileFilesRead } from "@/lib/profile-files"
 import { tell } from "@/lib/tell"
 import { updateProfile } from "@/lib/db"
 import { setBotMuted } from "@/lib/push"
@@ -67,7 +68,6 @@ import { chatList } from "@/lib/chat-list"
 import {
   botAdvancedPath,
   botProfileTabPath,
-  botRoutinePath,
   type ProfileTab,
 } from "@/lib/bot-tabs"
 import type { BotSub } from "@/lib/bot-subs"
@@ -76,13 +76,13 @@ import { Card } from "@/components/ui/card"
 import type { Profile } from "@/lib/db"
 import { presenceLine } from "@/lib/presence"
 import { usePoll } from "@/lib/poll"
-import { formatRelative } from "@/lib/relative"
 import { useReadPoint } from "@/lib/read-point"
 import { askRoutine, useRoutineReads } from "@/lib/routine-reads"
-import { describeSchedule } from "@/lib/schedule"
+import { routineGroups } from "@/lib/routine-groups"
 import { useSyncState } from "@/lib/sync"
 import { reasonText, useAllLiveRuns, useWaitingSessions } from "@/lib/waiting"
 import { useNow } from "@/lib/threads"
+import { threadGroups } from "@/lib/thread-groups"
 import { cn } from "@/lib/utils"
 
 /** One tab of the bar: the segment that opens it, what it is called, and the mark it wears. */
@@ -99,6 +99,13 @@ const PROFILE_TAB_BAR: readonly Tab[] = [
   { segment: "upcoming", title: "Upcoming", icon: HistoryIcon },
   { segment: "profile", title: "Profile", icon: FingerprintIcon },
 ]
+
+/**
+ * The one inset every tab's body stands on: the page's own 16px gutter on both sides, and 16px above,
+ * so no tab starts flush under the bar and no tab's rows run to the screen's edge. The rows inside a
+ * tab keep their own bleed (`ItemRow`'s) so their content lands on the same edge as the header's.
+ */
+const TAB_BODY = cn(PAGE_BODY, "pt-4")
 
 /**
  * A bot's profile. `onClose` is the way back where the screen was pushed — nothing on a laptop,
@@ -341,13 +348,15 @@ export function BotProfile({
         {sub ? (
           <BotEditScreen profile={profile} sub={sub} close={closeSub} surface="screen" />
         ) : (
-          <TabBody
-            profile={profile}
-            tab={tab}
-            onSub={onSub}
-            press={press}
-            askFirst={askFirst}
-          />
+          <div className={cn(TAB_BODY, "flex min-h-0 flex-1 flex-col")}>
+            <TabBody
+              profile={profile}
+              tab={tab}
+              onSub={onSub}
+              press={press}
+              askFirst={askFirst}
+            />
+          </div>
         )}
       </div>
     </div>
@@ -389,9 +398,10 @@ function TabBody({
 }
 
 /**
- * What the bot is made of: its soul, who it is there for, and what it remembers — three cards, each
- * opening its file whole. A host that can't read the files offers no card at all, since a card that
- * opened nothing is worse than a tab that says only what it can do.
+ * What the bot is made of: its soul, who it is there for, and what it remembers — three tiles, each
+ * opening its file whole. The three stand whatever the host says, because a bot is made of its three
+ * files whether or not its host answers for them; a host that refused the read is what a press says
+ * in a toast, rather than a tile that vanished or a screen with nothing on it.
  */
 function ProfileTab({
   profile,
@@ -404,27 +414,28 @@ function ProfileTab({
   press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
 }) {
-  const files = useProfileFiles(profile)
+  const { files, failed } = useProfileFilesRead(profile)
   const { root } = useNav()
   return (
     // The born of a settings page, so a caption and its card stand apart by the same gap here as
     // they do on every other page of the app (ADR 0166).
-    <div data-profile-profile className={cn(PAGE_BODY, "flex flex-col gap-4")}>
+    <div data-profile-profile className="flex flex-col gap-4">
       {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
         <Banner tone="warning">
           {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
         </Banner>
       )}
-      {files === undefined ? null : files.length ? (
-        <div data-profile-files className="grid grid-cols-2 gap-3">
-        {files.map((one, place) => {
-          const Icon = one.id === "soul" ? HeartIcon : one.id === "memory" ? CloudIcon : UserIcon
+      <div data-profile-files className="grid grid-cols-2 gap-3">
+        {FILE_IDS.map((id, place) => {
+          const one = files?.find((file) => file.id === id)
+          const Icon = id === "soul" ? HeartIcon : id === "memory" ? CloudIcon : UserIcon
           return (
             <ProfileFileLink
-              key={one.id}
+              key={id}
               profile={profile}
-              file={one.id}
+              file={id}
               place={place}
+              refused={failed}
               onSub={onSub}
               press={press}
               askFirst={askFirst}
@@ -434,13 +445,17 @@ function ProfileTab({
                 className="h-full min-h-32 justify-between transition-colors hover:bg-muted/60"
               >
                 <p className="px-4 text-xs font-semibold tracking-widest uppercase">
-                  {FILE_TITLES[one.id] ?? one.id}
+                  {FILE_TITLES[id] ?? id}
                 </p>
                 <div className="flex items-end justify-between px-4 text-muted-foreground">
                   <span className="text-xs">
-                    {one.modified === null
-                      ? "Not written yet"
-                      : new Date(one.modified).toLocaleDateString()}
+                    {failed
+                      ? "Couldn't read"
+                      : !files
+                        ? "Reading…"
+                        : one?.modified == null
+                          ? "Not written yet"
+                          : new Date(one.modified).toLocaleDateString()}
                   </span>
                   <Icon className="size-4" />
                 </div>
@@ -448,8 +463,7 @@ function ProfileTab({
             </ProfileFileLink>
           )
         })}
-        </div>
-      ) : null}
+      </div>
       {profile.hostId && (
         <Group>
           <EnabledSetting profile={profile} />
@@ -475,7 +489,7 @@ function ProfileTab({
 function BrowserTab({ profile }: { profile: Profile }) {
   const labels = useBotLabels()
   return (
-    <div data-profile-browser className="flex flex-1 flex-col items-center gap-5 px-4">
+    <div data-profile-browser className="flex flex-1 flex-col items-center gap-5">
       <div className="w-full rounded-3xl bg-muted/70 p-4">
         <div className="overflow-hidden rounded-xl border bg-background">
           <div className="flex items-center gap-1.5 border-b bg-muted/60 px-3 py-2.5">
@@ -501,9 +515,10 @@ function BrowserTab({ profile }: { profile: Profile }) {
 }
 
 /**
- * What the bot has coming up: its routines that will run, soonest first, each with the schedule it
- * keeps and when it next runs. One read of its host when the tab opens and whenever the app comes
- * back, which is the pace a routine's own screen keeps when it holds no run in flight.
+ * What the bot has coming up: its enabled routines, each drawn as the card the Routines screen draws,
+ * under the head of how often it runs — Daily, Weekly, Monthly and Custom — and A to Z inside each
+ * head. One read of its host when the tab opens and whenever the app comes back, which is the pace a
+ * routine's own screen keeps when it holds no run in flight.
  */
 function UpcomingTab({ profile }: { profile: Profile }) {
   const { of } = useRoutineReads()
@@ -516,12 +531,13 @@ function UpcomingTab({ profile }: { profile: Profile }) {
     false,
     [profile.id, connection],
   )
-  const now = useNow()
-  const upcoming = (read?.cron?.jobs ?? [])
-    .filter((job) => job.enabled)
-    .sort((a, b) => (Date.parse(a.nextRunAt ?? "") || Infinity) - (Date.parse(b.nextRunAt ?? "") || Infinity))
+  // A routine's screen writes through the plugin's own route, so a host whose plugin doesn't
+  // advertise it offers no Edit on a card here, as it offers none on the routines screen.
+  const canEdit = usePluginFeatureOn(profile, "routine_edit")
+  const jobs = (read?.cron?.jobs ?? []).filter((job) => job.enabled)
+  const groups = routineGroups(jobs)
 
-  if (!upcoming.length)
+  if (!jobs.length)
     return (
       <p
         data-profile-empty="upcoming"
@@ -532,32 +548,40 @@ function UpcomingTab({ profile }: { profile: Profile }) {
     )
 
   return (
-    <ul data-profile-upcoming className="flex flex-col gap-0.5 px-2">
-      {upcoming.map((job) => (
-        <li key={job.id}>
-          <ItemRow
-            icon={<ClockIcon />}
-            title={job.title}
-            line={describeSchedule(job.schedule, job.nextRunAt)}
-            when={
-              job.nextRunAt ? formatRelative(Date.parse(job.nextRunAt), now) : undefined
-            }
-            link={{ to: botRoutinePath(profile.id, job.id) }}
-          />
-        </li>
+    <div data-profile-upcoming className="flex flex-col gap-3">
+      {groups.map((group) => (
+        <section key={group.key} className="flex flex-col gap-2" aria-label={group.label}>
+          <GroupHeading label={group.label} count={group.items.length} />
+          <div className="grid grid-cols-1 gap-3">
+            {group.items.map((job) => (
+              <RoutineCard
+                key={job.id}
+                profile={profile}
+                job={job}
+                runs={read?.cron?.runs[job.id] ?? []}
+                canEdit={canEdit}
+                now={read?.syncedAt ?? 0}
+                onChanged={() => void askRoutine(profile)}
+              />
+            ))}
+          </div>
+        </section>
       ))}
-    </ul>
+    </div>
   )
 }
 
 /**
- * One file's card, as a door: an address on a screen, and a press on the profile itself in a drawer,
- * where moving the address would leave the chat the drawer is over.
+ * One file's tile, as a door: an address on a screen, and a press on the profile itself in a drawer,
+ * where moving the address would leave the chat the drawer is over. A host that refused the read
+ * still has a tile — the bot is made of its files whatever its host says — and its press says so in
+ * a toast rather than opening a screen with nothing on it.
  */
 function ProfileFileLink({
   profile,
   file,
   place,
+  refused,
   onSub,
   press,
   askFirst,
@@ -566,6 +590,8 @@ function ProfileFileLink({
   profile: Profile
   file: string
   place: number
+  /** The host refused the read: the tile stands, and its press is a toast. */
+  refused: boolean
   onSub?: (id: string | undefined) => void
   press: (target: { tab?: ProfileTab; sub?: string; to?: string }) => void
   askFirst: (target: { tab?: ProfileTab; sub?: string }) => boolean
@@ -574,6 +600,17 @@ function ProfileFileLink({
   // A third card takes the row under the pair rather than standing alone against its left edge,
   // which is a grid that reads as unfinished.
   const look = cn("block", place === 2 && "col-span-2")
+  if (refused)
+    return (
+      <button
+        type="button"
+        data-profile-file-card={file}
+        className={cn(look, "text-left")}
+        onClick={() => tell.error("Couldn't read this bot's files from its host.")}
+      >
+        {children}
+      </button>
+    )
   if (onSub)
     return (
       <button
@@ -616,7 +653,7 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
       </p>
     )
   return (
-    <ul data-profile-approvals className="flex flex-col gap-0.5 px-2">
+    <ul data-profile-approvals className="flex flex-col gap-0.5">
       {waits.map((one) => (
         <li key={one.sessionId}>
           <ItemRow
@@ -636,9 +673,11 @@ function ApprovalsTab({ profile }: { profile: Profile }) {
 }
 
 /**
- * What the bot is saying: its chats and rooms, newest first, each row the list's own — the disc that
- * says what the row is, the face on its corner, the dot this device's read point puts there, and the
- * wait it is in the middle of.
+ * What the bot is saying: its chats and rooms, newest first, grouped under the head of when they
+ * moved — Today, Yesterday, This Week, This Month, then the month's or year's name — and each row the
+ * list's own: the disc that says what the row is, the face on its corner, the dot this device's read
+ * point puts there, and the wait it is in the middle of. A thread the reader archived is no row here;
+ * the bot's chat list is where the Archived pill brings it back.
  */
 function ThreadsTab({ profile }: { profile: Profile }) {
   const answer = useBotRows([profile.id], "all")
@@ -649,9 +688,12 @@ function ThreadsTab({ profile }: { profile: Profile }) {
   const labels = useBotLabels()
   if (!answer) return null
   const rows = chatList(answer.rows, "", "latest")
+  const groups = threadGroups(rows, now)
   const actions = botListActions(profile.id, navigate)
 
-  if (!rows.length)
+  // A tab with nothing left to draw — no threads at all, or every one of them archived — is the
+  // empty state, not a blank column: `groups` is where the archived rows have already been dropped.
+  if (!groups.length)
     return (
       <div
         data-profile-empty="threads"
@@ -665,18 +707,25 @@ function ThreadsTab({ profile }: { profile: Profile }) {
     )
 
   return (
-    <ul data-profile-threads className="flex flex-col gap-0.5 px-2">
-      {rows.map((row) => (
-        <li key={row.id}>
-          <BotChatRow
-            row={row}
-            now={now}
-            readPoint={readPoint(row.id)}
-            live={row.session ? runs[row.session] : undefined}
-            link={actions.press(row, false)}
-          />
-        </li>
+    <div data-profile-threads className="flex flex-col gap-1">
+      {groups.map((group) => (
+        <section key={group.label} className="flex flex-col gap-1" aria-label={group.label}>
+          <GroupHeading label={group.label} count={group.items.length} />
+          <ul className="flex flex-col gap-0.5">
+            {group.items.map((row) => (
+              <li key={row.id}>
+                <BotChatRow
+                  row={row}
+                  now={now}
+                  readPoint={readPoint(row.id)}
+                  live={row.session ? runs[row.session] : undefined}
+                  link={actions.press(row, false)}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   )
 }

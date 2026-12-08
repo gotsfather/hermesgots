@@ -18,21 +18,48 @@ import {
 } from "@/lib/hermes"
 import { createStore } from "@/lib/store"
 
-/** Every bot's files this device holds, by `connectionKey(profile)`. */
-const held = createStore<ReadonlyMap<string, ProfileFile[]>>(new Map())
+/** Every bot's files this device holds, by `connectionKey(profile)`, and whether the last read of it
+ * was refused — a host that can't answer is not a bot with three empty files, and the profile draws
+ * the difference. */
+interface HeldFiles {
+  files: ProfileFile[]
+  failed: boolean
+}
+
+const held = createStore<ReadonlyMap<string, HeldFiles>>(new Map())
 
 /** The read each connection is on, so two screens opening at once ask once. */
 const asking = new Map<string, Promise<ProfileFile[]>>()
 
-/** One bot's files as the host last answered, or nothing before it has. */
-export function useProfileFiles(profile: Profile | undefined): ProfileFile[] | undefined {
+/**
+ * A clock per connection, bumped by every write that lands: a read that began before a write answers
+ * a question the write has already replaced, and keeping its answer would put the older file back
+ * over the one the reader just saved.
+ */
+const generations = new Map<string, number>()
+
+const generationOf = (key: string) => generations.get(key) ?? 0
+
+/**
+ * One bot's files as the host last answered, or nothing before it has — with whether the host
+ * refused the last read. A profile draws its three tiles either way; only this says which press a
+ * toast answers rather than a screen.
+ */
+export function useProfileFilesRead(
+  profile: Profile | undefined,
+): { files: ProfileFile[] | undefined; failed: boolean } {
   const key = profile ? connectionKey(profile) : ""
-  const files = held.use().get(key)
+  const record = held.use().get(key)
   useEffect(() => {
     if (!profile) return
     void readProfileFiles(profile)
   }, [profile?.id, key]) // eslint-disable-line react-hooks/exhaustive-deps
-  return files
+  return { files: record?.files, failed: record?.failed ?? false }
+}
+
+/** One bot's files as the host last answered, or nothing before it has. */
+export function useProfileFiles(profile: Profile | undefined): ProfileFile[] | undefined {
+  return useProfileFilesRead(profile).files
 }
 
 /** Asks the host for a bot's files, joining the read already out for its connection. */
@@ -40,16 +67,20 @@ export function readProfileFiles(profile: Profile): Promise<ProfileFile[]> {
   const key = connectionKey(profile)
   const out = asking.get(key)
   if (out) return out
+  const generation = generationOf(key)
   const read = getProfileFiles(profile)
     .then((files) => {
-      keep(key, files)
+      // A write landed while this read was out: its answer is newer than this one, so this one is
+      // dropped rather than drawn back over it.
+      if (generation === generationOf(key)) keep(key, files, false)
       return files
     })
-    // A host that can't answer is an answer of nothing, kept: the profile says so rather than
-    // reading as one still asking, and a list it already answered stands where one exists.
+    // A host that can't answer is an answer of nothing, kept and marked as refused: the profile says
+    // so rather than reading as one still asking, and a list it already answered stands where one
+    // exists — but a press on a tile the host never answered for is a toast, not a blank screen.
     .catch(() => {
-      const known = held.get().get(key) ?? []
-      keep(key, known)
+      const known = held.get().get(key)?.files ?? []
+      if (generation === generationOf(key)) keep(key, known, true)
       return known
     })
     .finally(() => asking.delete(key))
@@ -67,17 +98,21 @@ export async function saveProfileFile(
   text: string,
 ): Promise<ProfileFile[]> {
   const files = await writeProfileFile(profile, id, text)
-  keep(connectionKey(profile), files)
+  const key = connectionKey(profile)
+  generations.set(key, generationOf(key) + 1)
+  keep(key, files, false)
   return files
 }
 
 /** Removes one file and keeps the answer, as a save does: the whole list, as the host now holds it. */
 export async function removeProfileFile(profile: Profile, id: string): Promise<ProfileFile[]> {
   const files = await deleteProfileFile(profile, id)
-  keep(connectionKey(profile), files)
+  const key = connectionKey(profile)
+  generations.set(key, generationOf(key) + 1)
+  keep(key, files, false)
   return files
 }
 
-function keep(key: string, files: ProfileFile[]) {
-  held.set(new Map(held.get()).set(key, files))
+function keep(key: string, files: ProfileFile[], failed: boolean) {
+  held.set(new Map(held.get()).set(key, { files, failed }))
 }

@@ -37,6 +37,9 @@ export const FILE_TITLES: Record<string, string> = {
   memory: "Memory",
 }
 
+/** The bot's files, in the order the plugin holds them and the profile draws their tiles. */
+export const FILE_IDS = ["soul", "user", "memory"] as const
+
 export function ProfileFileScreen({
   profile,
   file,

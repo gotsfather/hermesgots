@@ -82,7 +82,7 @@
       "reason": "not-yet-converted"
     },
     {
-      "file": "components/routine-section.tsx",
+      "file": "components/routine-card.tsx",
       "function": "act",
       "reason": "not-yet-converted"
     },

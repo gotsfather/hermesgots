@@ -5,9 +5,11 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db } from "@/lib/db"
+import { saveProfileFile, useProfileFiles } from "@/lib/profile-files"
 import { SettingsPage } from "@/routes/settings"
 import {
   Path,
@@ -174,19 +176,78 @@ test("the file's menu offers a download and a deletion", async () => {
   })
 })
 
-test("a host that can't read the files draws no card at all", async () => {
+test("a host that can't read the files still draws the three tiles, and a press says why", async () => {
   await seedSettings({ activeProfileId: "bot-1" })
   await db.profiles.clear()
   await db.profiles.put(botProfile("files-away", { id: "bot-1" }))
   globalThis.fetch = (async () =>
     json({ error: { message: "no route" } }, 404)) as unknown as typeof fetch
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
-    await until(async () => Boolean(find('[data-setting="brain-model"]')), "the rest of the tab")
-    assert.equal(findAll("[data-profile-file-card]").length, 0, "no card to press")
-    assert.ok(
-      missing('[data-profile-empty="profile"]'),
-      "and no sentence about the host standing in for them",
+    await until(
+      async () => findAll("[data-profile-file-card]").length === 3,
+      "the bot's three tiles",
     )
+    assert.deepEqual(
+      findAll("[data-profile-file-card]").map((one) => one.getAttribute("data-profile-file-card")),
+      ["soul", "user", "memory"],
+      "soul, user and memory, whatever the host answered",
+    )
+    assert.match(
+      wordsOf(find('[data-profile-file-card="soul"]')),
+      /Couldn't read/,
+      "the tile says the host didn't answer",
+    )
+    await withToasts(async (said) => {
+      await click(find('[data-profile-file-card="soul"]'))
+      await until(
+        async () => said.some((one) => /Couldn't read this bot's files/.test(one)),
+        "the toast a press on a dead host says",
+      )
+    })
+    assert.equal(path(), "/settings/bots/bot-1/profile", "and no file screen opens")
+  })
+})
+
+test("a read that lands after a save leaves the saved words in place", async () => {
+  await seedSettings({ activeProfileId: "bot-1" })
+  await db.profiles.clear()
+  await db.profiles.put(botProfile("stale-read", { id: "bot-1" }))
+  const old = [
+    { id: "soul", path: "SOUL.md", text: "# Soul\n\nOld words.", modified: 1 },
+    { id: "user", path: "memories/USER.md", text: "", modified: null },
+    { id: "memory", path: "memories/MEMORY.md", text: "", modified: null },
+  ]
+  const saved = [
+    { id: "soul", path: "SOUL.md", text: "# Soul\n\nNew words.", modified: 2 },
+    old[1],
+    old[2],
+  ]
+  let release = () => {}
+  const gate = new Promise<void>((done) => {
+    release = done
+  })
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    if (!url.pathname.includes("/plugins/gots/profile-files")) return json({})
+    if (init?.method === "POST") return json({ files: saved })
+    // The read the probe opened with is held until the save has landed.
+    await gate
+    return json({ files: old })
+  }) as unknown as typeof fetch
+  const profile = botProfile("stale-read", { id: "bot-1" })
+  // The rule's own answer, drawn by a probe: what the store holds for the soul is the whole of what
+  // the file screen would read.
+  const Probe = () => {
+    const files = useProfileFiles(profile)
+    return <p data-soul>{files?.find((one) => one.id === "soul")?.text ?? ""}</p>
+  }
+  await mount(<Probe />, async () => {
+    await until(async () => Boolean(find("[data-soul]")), "the probe")
+    await saveProfileFile(profile, "soul", "# Soul\n\nNew words.")
+    await act(async () => {
+      release()
+    })
+    assert.match(wordsOf(find("[data-soul]")), /New words\./, "the saved words stand")
   })
 })
 
