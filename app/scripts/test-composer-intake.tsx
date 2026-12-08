@@ -24,6 +24,7 @@ import {
   json,
   missing,
   mount,
+  mountMarkdown,
   paste,
   settle,
   until,
@@ -575,6 +576,41 @@ test("a staged .html opens in the Previewer before it is sent", async () => {
       assert.equal(frame()!.getAttribute("sandbox"), "allow-scripts")
       assert.ok((frame()!.getAttribute("srcdoc") ?? "").includes("<p>hi</p>"))
       assert.ok(read.includes("blob:page"), "read from the bytes this device holds")
+      assert.deepEqual(sent, [], "nothing was sent")
+    })
+  } finally {
+    URL.createObjectURL = real.create
+    URL.revokeObjectURL = real.revoke
+    globalThis.fetch = real.fetch
+  }
+})
+
+test("a staged note reads in the Previewer before it is sent", async () => {
+  const sent: { text: string; attachments: Attachment[] }[] = []
+  const real = { create: URL.createObjectURL, revoke: URL.revokeObjectURL, fetch: globalThis.fetch }
+  URL.createObjectURL = () => "blob:note"
+  URL.revokeObjectURL = () => {}
+  const read: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    read.push(String(input instanceof Request ? input.url : input))
+    return new Response("# Minutes\n\n- shipped the flag\n", {
+      headers: { "content-type": "text/markdown" },
+    })
+  }) as typeof fetch
+  try {
+    await mountMarkdown(<PreviewerProvider>{composer(sent)}</PreviewerProvider>, async () => {
+      await drop([new File(["# Minutes"], "notes.md", { type: "text/markdown", lastModified: 6 })])
+      await click(findAll("button").find((one) => one.getAttribute("aria-label") === "Open notes.md"))
+      await until(
+        async () => document.querySelector('[data-slot="note"] h1') !== null,
+        "the staged note, drawn as markdown",
+      )
+      assert.equal(
+        document.querySelector('[data-slot="note"] h1')?.textContent,
+        "Minutes",
+        "its heading",
+      )
+      assert.ok(read.includes("blob:note"), "read from the bytes this device holds")
       assert.deepEqual(sent, [], "nothing was sent")
     })
   } finally {

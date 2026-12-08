@@ -72,10 +72,13 @@ const doorway = (bot: Profile) => (
   </MemoryRouter>
 )
 
-/** The title block the bar draws for Main: the bot's own name, as the press onto its profile. */
+/**
+ * The title block the bar draws for Main: the bot's own name, as the press onto its profile. Read inside
+ * the item lane, since at a width with room the Chat list's own bar stands beside it, named "Chat".
+ */
 const titlePress = () =>
-  find("[data-slot='header-title']")?.querySelector("button, a") ??
-  (find("[data-slot='header-title']") as HTMLElement | null)
+  find("[data-slot='item-lane'] [data-slot='header-title']")?.querySelector("button, a") ??
+  (find("[data-slot='item-lane'] [data-slot='header-title']") as HTMLElement | null)
 
 test(
   "a drawer dismissed with a file's words unsaved is refused, and the words stay",

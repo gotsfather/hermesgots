@@ -7,7 +7,9 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { BOTS } from "@/components/bots"
-import { db } from "@/lib/db"
+import { db, type Conversation, type Profile } from "@/lib/db"
+import type { HermesProject } from "@/lib/hermes"
+import { projectsCacheKey } from "@/lib/projects"
 import { SettingsPage } from "@/routes/settings"
 import {
   PHONE_AND_TABLET_IN_BOTH_MODES,
@@ -242,6 +244,163 @@ test(
     })
   }),
 )
+
+/** The project a coding session of the seeded bot belongs to, as this device's copy of it. */
+const threadProject: HermesProject = {
+  id: "p-1",
+  name: "Gots",
+  description: null,
+  createdAt: 1,
+  lastActiveAt: 2,
+  status: "ready",
+  archived: false,
+  folders: [
+    { path: "/hermes/projects/p-1", label: "hermesgots", git: true, repo: "gots/hermesgots", branch: null },
+  ],
+}
+
+/** One coding session of the bot, seeded the way Code's list reads one. */
+async function seedSession(botId: string, patch: Partial<Conversation> = {}) {
+  await db.conversations.put({
+    id: "session-1",
+    profileId: botId,
+    projectId: "p-1",
+    title: "Fix the login",
+    hermesSessionId: "session-1-hermes",
+    createdAt: 10,
+    updatedAt: 40,
+    changedAt: 40,
+    prs: [],
+    ...patch,
+  })
+}
+
+/** A host that refuses its projects, so the copy this device kept is what names them. */
+function serveKeptProjects(bot: Profile) {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    if (url.pathname.endsWith("/plugins/gots/projects"))
+      return json({ error: { message: "The host is away." } }, 503)
+    return json({})
+  }) as unknown as typeof fetch
+  return db.hostCache.put({ key: projectsCacheKey(bot), value: [threadProject] })
+}
+
+test("the Threads tab lists the bot's coding sessions beside its chats", async () => {
+  const bot = botProfile("threads-session", { id: "bot-1", seenAt: Date.now() })
+  await seedChats([{ id: "chat-old", title: "An older chat", at: 20, messages: ["hello"] }], {
+    bots: [bot],
+  })
+  await seedSession(bot.id)
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 2,
+      "the chat and the session",
+    )
+    const rows = findAll("[data-profile-threads] a").map((one) => wordsOf(one))
+    assert.match(rows[0], /Fix the login/, "the newest work leads, and it is the session")
+    assert.match(rows[0], /Gots/, "the session's row says the project it works in")
+    assert.match(rows[1], /An older chat/, "then the chat, by its own clock")
+  })
+})
+
+test("a resolved session is no row of the Threads tab", async () => {
+  const bot = botProfile("threads-resolved", { id: "bot-1", seenAt: Date.now() })
+  await seedChats([{ id: "chat-old", title: "An older chat", at: 20, messages: ["hello"] }], {
+    bots: [bot],
+  })
+  await seedSession(bot.id, { resolvedAt: 50 })
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length > 0,
+      "the tab's rows",
+    )
+    assert.doesNotMatch(text(), /Fix the login/, "the resolved session is left out")
+    assert.match(text(), /An older chat/, "and the chat stands")
+  })
+})
+
+test("a bot with only a session does not say the tab is empty", async () => {
+  const bot = botProfile("threads-session-only", { id: "bot-1", seenAt: Date.now() })
+  await seedChats([], { bots: [bot] })
+  await seedSession(bot.id)
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 1,
+      "the session's row",
+    )
+    absent('[data-profile-empty="threads"]', "the tab is not empty")
+  })
+})
+
+test("a session's row opens the session", async () => {
+  const bot = botProfile("threads-session-press", { id: "bot-1", seenAt: Date.now() })
+  await seedChats([], { bots: [bot] })
+  await seedSession(bot.id)
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 1,
+      "the session's row",
+    )
+    await click(findAll("[data-profile-threads] a")[0] ?? null)
+    assert.equal(path(), "/c/session-1", "Code's own screen for that session")
+  })
+})
+
+test("the profile's rows wear no bot's face: the screen over them is the one bot's", async () => {
+  const bot = botProfile("threads-no-face", { id: "bot-1", seenAt: Date.now() })
+  await seedChats([{ id: "chat-old", title: "An older chat", at: 20, messages: ["hello"] }], {
+    bots: [bot],
+  })
+  await seedSession(bot.id)
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 2,
+      "the chat and the session",
+    )
+    assert.equal(
+      findAll('[data-profile-threads] [data-slot="row-mark"] [role="img"]').length,
+      0,
+      "no row wears the bot's face on its corner",
+    )
+  })
+})
+
+test("a pinned session holds its pin's place among the tab's pins", async () => {
+  const bot = botProfile("threads-pins", { id: "bot-1", seenAt: Date.now() })
+  const at = Date.now() - 60_000
+  await seedChats(
+    [
+      { id: "chat-earlier", title: "Pinned first", at, messages: ["hello"] },
+      { id: "chat-later", title: "Pinned last", at, messages: ["hello"] },
+    ],
+    { bots: [bot] },
+  )
+  await seedSession(bot.id, {
+    createdAt: at - 1_000,
+    updatedAt: at,
+    pinned: true,
+    pinnedAt: at + 20,
+  })
+  await db.conversations.update("chat-earlier", { pinned: true, pinnedAt: at + 10 })
+  await db.conversations.update("chat-later", { pinned: true, pinnedAt: at + 30 })
+  await serveKeptProjects(bot)
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length === 3,
+      "the two chats and the session",
+    )
+    const titles = findAll("[data-profile-threads] a").map((one) => wordsOf(one))
+    assert.match(titles[0], /Pinned first/, "the earliest pin is on top")
+    assert.match(titles[1], /Fix the login/, "the session keeps the place its pin was made in")
+    assert.match(titles[2], /Pinned last/, "and the last pin is at the bottom")
+  })
+})
 
 /** The host a case found, to be put back when its case is done. */
 const realFetch = () => globalThis.fetch
@@ -530,9 +689,26 @@ test("a plugin older than the app asks for is said on the profile, and only whil
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
     assert.match(
-      wordsOf(find("[data-profile-profile]")),
+      wordsOf(find("[data-bot-profile]")),
       /This bot's plugin is out of date/,
-      "the update it needs is said here, not on the list of pages",
+      "the update it needs is said under the page's own bar, not on the list of pages",
+    )
+    assert.doesNotMatch(
+      wordsOf(find("[data-profile-profile]")),
+      /out of date/,
+      "and not inside one tab's body, where a reader on another tab would never see it",
+    )
+    // The page's own order: the bar, then the alert, then the face and its name — the words stand
+    // where a reader meets them first, whatever tab they landed on.
+    const banner = findAll('[data-slot="alert"]').find((one) => /out of date/.test(wordsOf(one)))!
+    const name = find("[data-bot-profile-name]")!
+    assert.ok(
+      find("header")!.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "the alert stands under the page's bar",
+    )
+    assert.ok(
+      banner.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "and over the bot's face and its name",
     )
   })
 })
@@ -546,7 +722,7 @@ test("a bot that is off wears no banner for the update it would need", async () 
   await mount(settings("/settings/bots/bot-1/profile"), async () => {
     await until(async () => Boolean(find('[data-setting="brain-model"]')), "the tab")
     assert.doesNotMatch(
-      wordsOf(find("[data-profile-profile]")),
+      wordsOf(find("[data-bot-profile]")),
       /out of date/,
       "a bot nobody is running is not asked to update",
     )

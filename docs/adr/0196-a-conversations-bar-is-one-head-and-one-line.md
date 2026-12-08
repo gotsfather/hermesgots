@@ -1,5 +1,9 @@
 # A conversation's bar is one head and one line, and the line is decided once
 
+**Amended by [ADR 0228](0228-the-bars-picture-is-a-door-and-the-title-has-room.md):** the head is
+drawn on a chat's and a session's bar at every width, not only where no list stands beside the pane,
+and it is the press onto the bot's profile.
+
 **Amends [ADR 0070](0070-the-status-line-is-muted-and-the-count-is-the-only-blue.md) and
 [ADR 0076](0076-the-thread-decides-its-one-live-row-and-the-reply-draws-it.md)**: the reply's one live
 row keeps its place, its renderer and its rule, and the bar over the thread now says the same words by

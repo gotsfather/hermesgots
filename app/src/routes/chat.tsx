@@ -9,12 +9,7 @@ import {
   useState,
 } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import {
-  ArchiveXIcon,
-  CheckIcon,
-  RotateCcwIcon,
-  Trash2Icon,
-} from "lucide-react"
+import { ArchiveXIcon, CheckIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 
 import {
@@ -610,17 +605,18 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
     usage,
     onOpenUsage: () => setUsageOpen(true),
     onEdit: () => setSettingsOpen(true),
-    openProfile: large && botChat ? () => setProfileOpen(true) : undefined,
+    openProfile: large && bot ? () => setProfileOpen(true) : undefined,
     menu,
     away,
     online,
     thread: session ? undefined : threadLine,
     rest,
     seed: chat?.id ?? "",
-    head:
-      lead.besideList || beside || !bot ? undefined : (
-        <Bot id={bot.botId} animate mood={away ? "sleepy" : undefined} className="size-10" />
-      ),
+    // The bar always draws the bot's face, at every width: it is the one control onto the bot's
+    // profile, which a list beside the pane does not answer for (ADR 0228).
+    head: bot ? (
+      <Bot id={bot.botId} animate mood={away ? "sleepy" : undefined} className="size-10" />
+    ) : undefined,
   })
   return (
     <div
@@ -638,6 +634,8 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
             onTitlePress={bar.onTitlePress}
             line={bar.line}
             head={bar.head}
+            headLabel={bar.headLabel}
+            onHeadPress={bar.onHeadPress}
             muted={Boolean(chat.muted || bot.muted)}
             actions={bar.actions}
             leading={lead.leading}
@@ -659,7 +657,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
               code={session ? { repos: sessionRepos.map((repo) => repo.name) } : undefined}
             />
           )}
-          {botChat && bot && (
+          {bot && (
             <BotProfileDrawer profile={bot} open={profileOpen} onOpenChange={setProfileOpen} />
           )}
           {!main && (
@@ -1213,9 +1211,7 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     () =>
       conversation && editable && !conversation.main ? (
         session ? (
-          profile && (
-            <SessionMenu chat={session} profile={profile} onDeleted={() => up("/code")} />
-          )
+          profile && <SessionMenu chat={session} profile={profile} onDeleted={() => up("/code")} />
         ) : (
           <ChatMenu
             chat={conversation}
@@ -1240,10 +1236,10 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     gone || threadText
       ? undefined
       : session
-      ? repoLine(sessionRepos.map((repo) => repo.name)) || undefined
-      : profile
-        ? presenceLine(profile, now, answer)
-        : undefined
+        ? repoLine(sessionRepos.map((repo) => repo.name)) || undefined
+        : profile
+          ? presenceLine(profile, now, answer)
+          : undefined
   const bar = useChatBar({
     main,
     botChat,
@@ -1260,12 +1256,10 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
     thread: gone ? undefined : session ? undefined : threadLine,
     rest,
     seed: id ?? "",
-    // A chat whose bot this device has not read yet keeps the app's default face, which is what
-    // `Bot` draws for an id it held none for. A bar with a list beside it draws no picture.
-    head:
-      lead.besideList || beside ? undefined : (
-        <Bot id={profile?.botId} animate className="size-10" />
-      ),
+    // The bar draws the bot's face at every width, as the thread's own head does beside a list
+    // (ADR 0228): a chat whose bot this device has not read keeps the app's default face, which is
+    // what `Bot` draws for an id it held none for.
+    head: <Bot id={profile?.botId} animate className="size-10" />,
   })
 
   const frame = ready ? (
@@ -1275,6 +1269,8 @@ function CurrentChatPage({ slot, id: named }: ChatPageProps) {
         onTitlePress={bar.onTitlePress}
         line={bar.line}
         head={bar.head}
+        headLabel={bar.headLabel}
+        onHeadPress={bar.onHeadPress}
         muted={Boolean(conversation?.muted || profile?.muted)}
         actions={bar.actions}
         leading={lead.leading}

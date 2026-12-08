@@ -94,8 +94,10 @@ test("the Gallery installs a store canvas on the section's bot and opens it", as
   const { installs } = host(["canvas", "canvas_gallery"])
   await seed()
   await mount(screen(), async () => {
-    await until(() => Promise.resolve(Boolean(find("[data-canvas-gallery-open]"))), "the icon")
-    await click(find("[data-canvas-gallery-open]"))
+    await until(() => Promise.resolve(Boolean(find('[aria-label="Canvas options"]'))), "the bar's menu")
+    await click(find('[aria-label="Canvas options"]'))
+    await until(() => Promise.resolve(Boolean(find('[data-bar-menu-item="gallery"]'))), "the Gallery row")
+    await click(find('[data-bar-menu-item="gallery"]'))
     await until(
       () => Promise.resolve(Boolean(find('[data-gallery-install="habit-tracker"]'))),
       "the Gallery's entries",
@@ -115,7 +117,9 @@ test("a host without the Gallery draws no icon for it", async () => {
   host(["canvas", "canvas_transfer"])
   await seed("canvas-gallery-absent")
   await mount(screen(), async () => {
-    await until(() => Promise.resolve(Boolean(find("[data-canvas-import]"))), "the import icon")
-    assert.ok(!find("[data-canvas-gallery-open]"), "no Gallery icon")
+    await until(() => Promise.resolve(Boolean(find('[aria-label="Canvas options"]'))), "the bar's menu")
+    await click(find('[aria-label="Canvas options"]'))
+    await until(() => Promise.resolve(Boolean(find('[data-bar-menu-item="import"]'))), "the import row")
+    assert.ok(!find('[data-bar-menu-item="gallery"]'), "no Gallery row")
   })
 })

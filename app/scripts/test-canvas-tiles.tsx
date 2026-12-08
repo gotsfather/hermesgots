@@ -11,7 +11,19 @@ import { MemoryRouter } from "react-router"
 import { db } from "@/lib/db"
 import { CanvasPage } from "@/routes/canvas"
 
-import { atWidth, botProfile, find, json, mount, seedSettings, until } from "./component-kit.tsx"
+import {
+  atWidth,
+  botProfile,
+  click,
+  find,
+  json,
+  missing,
+  mount,
+  seedSettings,
+  text,
+  type,
+  until,
+} from "./component-kit.tsx"
 
 const PICTURE = "data:image/svg+xml;base64,PHN2Zy8+"
 
@@ -84,6 +96,8 @@ async function seed() {
 }
 
 const tile = (id: string) => find(`a[data-canvas-tile][href="/canvas/${id}"]`)
+const tiles = () => [...document.querySelectorAll("a[data-canvas-tile]")]
+const fields = () => [...document.querySelectorAll("input[type=search]")]
 const picture = (id: string) =>
   tile(id)?.querySelector("[data-canvas-tile-image]") as HTMLElement | null
 
@@ -112,27 +126,28 @@ test("a canvas is a tile, with its picture or its own mark", async () => {
       // The picture the bot wrote rides the tile as the image itself, and nothing is fetched.
       const pictured = picture("x1")!
       assert.equal(pictured.dataset.canvasTileImage, "picture")
-      assert.equal(pictured.querySelector("img")?.getAttribute("src"), PICTURE)
+      assert.equal(pictured.querySelector(":scope > img")?.getAttribute("src"), PICTURE)
       assert.equal(pictured.querySelector("iframe"), null, "a tile never draws the page itself")
 
       // A canvas that never named one keeps its own mark, so the tile is still a tile.
       const plain = picture("x2")!
       assert.equal(plain.dataset.canvasTileImage, "mark")
-      assert.equal(plain.querySelector("img"), null)
+      assert.equal(plain.querySelector(":scope > img"), null, "no picture, only the mark")
       assert.ok(plain.querySelector("svg"), "the mark is drawn")
 
       // A mark the reader chose is what the tile draws where the record holds no picture (#1074):
       // the icon's own name, in the tile's size, rather than the app's frame.
       const marked = picture("x3")!
       assert.equal(marked.dataset.canvasTileImage, "mark", "a mark, since there is no picture")
-      assert.equal(marked.querySelector("img"), null, "and nothing is drawn as an image")
+      assert.equal(marked.querySelector(":scope > img"), null, "and nothing is drawn as an image")
       const icon = marked.querySelector("svg")
       assert.ok(icon, "the mark takes the picture's place")
       assert.match(icon!.getAttribute("class") ?? "", /\blucide-heart\b/, "the heart it was given")
       assert.match(icon!.getAttribute("class") ?? "", /\bsize-7\b/, "in the tile's own size")
 
-      // The line under the name says where the canvas stands.
-      assert.match(tile("x1")!.textContent ?? "", /Version 3/)
+      // The line under the name says whose it is, where it stands and how long since it moved.
+      assert.match(tile("x1")!.textContent ?? "", /A bot · v3/)
+      assert.match(tile("x1")!.textContent ?? "", /A bot · v3 · /, "the bot, the version, the age")
 
       // A canvas with no page yet says so in the same words the preview's empty page uses; its mark
       // still stands in for the picture it hasn't got.
@@ -146,6 +161,7 @@ test("a canvas is a tile, with its picture or its own mark", async () => {
   )
 
   // A wider display holds more of them across, and the app doesn't change which canvases they are.
+  // Three is the cap: a fourth column squeezed the line a tile has to say.
   await atWidth(1440, async () => {
     await mount(
       <MemoryRouter initialEntries={["/canvas"]}>
@@ -154,8 +170,87 @@ test("a canvas is a tile, with its picture or its own mark", async () => {
       async () => {
         await until(async () => Boolean(tile("x1")), "the tiles at a desktop's width")
         const grid = find('ul[aria-label="Canvases"]')!
-        assert.match(grid.className, /xl:grid-cols-4\b/, "a desktop holds four columns across")
         assert.match(grid.className, /sm:grid-cols-3\b/, "a tablet holds three")
+        assert.doesNotMatch(grid.className, /grid-cols-4/, "and a desktop holds no fourth")
+      },
+    )
+  })
+})
+
+/**
+ * One field at each width, and one only: below the laptop's the list draws it under the hero (the
+ * foot's circle opens the same words), and from 1280 the bar holds it and the list draws none
+ * (ADR 0145). What the words narrow is a canvas's title or its bot's name.
+ */
+test("the list narrows from one field, wherever the width puts it", async () => {
+  serveCanvases()
+  await seed()
+
+  await atWidth(390, async () => {
+    await mount(
+      <MemoryRouter initialEntries={["/canvas"]}>
+        <CanvasPage />
+      </MemoryRouter>,
+      async () => {
+        await until(async () => tiles().length === 4, "the tiles to narrow")
+        assert.equal(fields().length, 1, "a phone draws the one field, under the hero")
+        assert.ok(find("[data-search-toggle]"), "and the foot's circle opens the same words")
+
+        await type(fields()[0]!, "pictured")
+        await until(async () => tiles().length === 1, "the tile the title keeps")
+        assert.equal(tiles()[0]!.getAttribute("href"), "/canvas/x1")
+
+        // The bot's name is the other half of a tile's haystack: every canvas here is its bot's.
+        await type(fields()[0]!, "a bot")
+        await until(async () => tiles().length === 4, "the tiles the bot's name keeps")
+
+        await type(fields()[0]!, "nothing like this")
+        await until(async () => tiles().length === 0, "no tile at all")
+        assert.match(text(), /No canvases match\./, "and the search says so in its own words")
+      },
+    )
+  })
+
+  await atWidth(1280, async () => {
+    await mount(
+      <MemoryRouter initialEntries={["/canvas"]}>
+        <CanvasPage />
+      </MemoryRouter>,
+      async () => {
+        await until(async () => tiles().length === 4, "the tiles at the laptop's width")
+        assert.equal(fields().length, 1, "the bar holds the one field")
+        assert.equal(find("#chats-search")?.getAttribute("aria-label"), "Search canvases")
+        assert.ok(missing("[data-search-toggle]"), "the foot draws no second search")
+        await type(fields()[0]!, "marked")
+        await until(async () => tiles().length === 1, "the tile the words keep")
+      },
+    )
+  })
+})
+
+/**
+ * The foot's New starts nothing of its own: the hero is the screen's one form, so the press puts the
+ * caret in it rather than opening a second one.
+ */
+test("the foot's New puts the caret in the hero's field", async () => {
+  serveCanvases()
+  await seed()
+
+  await atWidth(390, async () => {
+    await mount(
+      <MemoryRouter initialEntries={["/canvas"]}>
+        <CanvasPage />
+      </MemoryRouter>,
+      async () => {
+        await until(async () => tiles().length === 4, "the tiles")
+        assert.equal(document.querySelectorAll("textarea").length, 1, "one form, and the hero's")
+        await click(find("[data-new-menu]"))
+        assert.equal(
+          document.activeElement?.getAttribute("aria-label"),
+          "What the canvas should be",
+          "the press lands the caret in the prompt",
+        )
+        assert.equal(find("[data-new-menu]")?.getAttribute("aria-label"), "New canvas")
       },
     )
   })

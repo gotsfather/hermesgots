@@ -39,10 +39,11 @@ export function previewItem(item: MediaItem, extra: Partial<PreviewItem> = {}): 
 /**
  * A folder's files as the Previewer takes them: the ones it draws, in the order the folder draws
  * them, each still to be signed, and where one of them sits among them. The filter is the app's one
- * rule (`drawnCell`), asked of the name because the host has not been asked yet — so a note, an
- * archive and a phone's HEIC are stepped over rather than drawn as a pane that can never fill, and
- * the tap that lands on one is still the platform's (ADR 0111). Nothing here carries the library
- * folder's *name*: a page's `folder` is a path on the host, and the host's own answer fills it.
+ * rule (`drawnCell`), asked of the name because the host has not been asked yet — so an archive and a
+ * phone's HEIC are stepped over rather than drawn as a pane that can never fill, and the tap that
+ * lands on one is still the platform's (ADR 0111). A note is drawn, so it is in the list: its place
+ * is the one the folder gives it, and stepping walks it with the photos. Nothing here carries the
+ * library folder's *name*: a page's `folder` is a path on the host, and the host's own answer fills it.
  *
  * A place of `-1` is a file this list leaves out — its tap opens alone, as it always did.
  */

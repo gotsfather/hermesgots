@@ -430,16 +430,16 @@ test(
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
         await until(() => /Loading…/.test(text()), "the loading line")
-        // Nothing stands behind a cold address, so the head leads with the drawer the sidebar is
-        // collapsed into, and the list is one drawer away rather than a step back.
-        const drawer = find('[aria-label="Open conversations"]')
-        assert.ok(drawer, "the sidebar's button leads the header")
+        // The edit screen always leads somewhere: with no page yet it is the list, drawn from the
+        // first frame rather than appearing once a record lands under the reader's thumb.
+        const list = labelled("button", "All canvases")
+        assert.ok(list, "the list's arrow leads the head")
         assert.ok(
-          drawer.compareDocumentPosition(find("h1")!) & Node.DOCUMENT_POSITION_FOLLOWING,
+          list.compareDocumentPosition(find("h1")!) & Node.DOCUMENT_POSITION_FOLLOWING,
           "and it is drawn before the title",
         )
-        assert.ok(missing('[aria-label="All canvases"]'), "with no way back beside it")
-        assert.ok(missing("[data-canvas-flip]"), "with no flip before there is a record")
+        assert.ok(missing('[aria-label="Open conversations"]'), "the drawer is not drawn beside it")
+        assert.ok(missing("[data-canvas-flip]"), "with no corner before there is a record")
       })
       // The same frames with something behind the chat: what leads the row is the arrival, not the
       // record, so the way back to the list is drawn from the first frame rather than appearing a
@@ -954,37 +954,36 @@ test("a phone's canvas opens on Preview and Edit is an address with a way back",
       await click(edit)
       assert.equal(
         nav(),
-        `REPLACE:/canvas/${CANVAS.id}/edit`,
-        "Edit is the chat in the page's place, never a second entry",
+        `PUSH:/canvas/${CANVAS.id}/edit`,
+        "Edit steps onto the chat, leaving the page behind it",
       )
       await until(() => Boolean(composerField()), "the chat to draw")
       assert.ok(missing("iframe[data-canvas-frame]"), "the edit screen draws no page")
-      assert.ok(find('[data-canvas-flip="preview"]'), "its header offers Preview")
-      assert.ok(missing('[data-canvas-flip="edit"]'), "and no Edit, which is the screen it is")
+      assert.ok(missing('[data-canvas-flip="preview"]'), "and wears no Preview corner")
+      assert.ok(missing('[data-canvas-flip="edit"]'), "no Edit either, which is the screen it is")
+      assert.ok(labelled("button", "The page"), "its head leads with the page")
 
-      // Back is the edit screen's own, and it is the same move as the head's leading control: a step
-      // back to where the reader came from. The page is the Preview corner's, which replaces this
-      // entry — so the way back to the page costs the corner, never the press.
-      const history = atDepth(1)
+      // Back is the edit screen's own, and it is the same move as the head's leading control: the page
+      // the reader came from, one rung above the list.
+      const history = atDepth(2)
       try {
         let pressed = ""
         await act(async () => {
           pressed = pressBack()
         })
         assert.equal(pressed, "screen", "the edit screen takes the press")
-        assert.deepEqual(history.backs, [1], "and steps back to the list behind it")
+        assert.equal(history.backs.length, 1, "and steps back to the page behind it")
         assert.ok(missing("iframe[data-canvas-frame]"), "drawing no page in its place")
+        await click(labelled("button", "The page"))
+        assert.equal(history.backs.length, 2, "and the head's control takes the same step")
       } finally {
         history.restore()
       }
+    })
 
-      await click(find('[data-canvas-flip="preview"]'))
-      await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page the corner draws")
-      assert.equal(
-        nav(),
-        `REPLACE:/canvas/${CANVAS.id}`,
-        "Preview puts the page where the chat was",
-      )
+    // The page comes back where the reader left it: the position outlives the screen that heard it.
+    await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
+      await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page drawn again")
       assert.match(drawn(), /var at=450/, "the page comes back where the reader left it")
     })
   }
@@ -1002,75 +1001,72 @@ test("a phone's canvas opens on Preview and Edit is an address with a way back",
     })
   }
   await atWidth(390, phone)()
-  await atWidth(1440, wide)()
+  await atWidth(1600, wide)()
 })
 
 test(
-  "a wide screen puts the header and the chat in the left lane, and the page beside them",
-  atWidth(1440, async () => {
-    // The structure a DOM without layout can see; the pixels are `pnpm e2e canvas`'s wide pass. The
-    // head and the chat share one column, that column is the page's previous sibling, and the frame
-    // is drawn beside it rather than inside it — which is the shape a header spanning both panes
-    // cannot have, whatever it measures.
+  "a wide screen draws one head over the page and the chat beside it",
+  atWidth(1600, async () => {
+    // The structure a DOM without layout can see; the pixels are `pnpm e2e canvas`'s wide pass. One
+    // head, above both: neither column carries a bar of its own, because the page and the chat are
+    // one item pane, and a reader looking for "this canvas" looks at one row (ADR 0130).
     serveCanvases({ version: 3, undos: 0 })
     await seedCanvasChat(CANVAS.id)
     await drawCanvas([`/canvas/${CANVAS.id}`], async () => {
       await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to draw")
-      const lane = find("[data-canvas-lane]")
       const page = find("[data-canvas-page]")
-      assert.ok(lane, "the wide screen draws the chat's lane as a column of its own")
-      assert.ok(page, "and the page as the column beside it")
-      const head = find("header")
-      const field = composerField()
-      assert.ok(head && lane!.contains(head), "the canvas's head is drawn in the lane")
-      assert.ok(
-        field && lane!.contains(field),
-        "and the chat's field under it, in that same column",
-      )
-      assert.equal(lane!.nextElementSibling, page, "the lane is the page's previous sibling")
-      assert.ok(
-        !lane!.contains(find("iframe[data-canvas-frame]")),
-        "the frame is the page's, not the lane's",
-      )
+      const chat = find("[data-canvas-chat]")
+      assert.ok(page, "the page is a column of the item pane")
+      assert.ok(chat, "and the chat is the column beside it")
+      assert.ok(composerField(), "the chat draws its field")
+      const heads = findAll("header")
+      assert.equal(heads.length, 1, "one head, and only one")
+      const head = heads[0]!
       assert.ok(!page!.contains(head), "the page column carries no header of its own")
+      assert.ok(!chat!.contains(head), "and neither does the chat")
       assert.ok(
-        head!.compareDocumentPosition(field!) & Node.DOCUMENT_POSITION_FOLLOWING,
-        "the head is drawn before the chat's field",
+        head.compareDocumentPosition(page!) & Node.DOCUMENT_POSITION_FOLLOWING,
+        "the head is drawn before the page",
       )
       assert.ok(
-        lane!.compareDocumentPosition(page!) & Node.DOCUMENT_POSITION_FOLLOWING,
-        "and the lane before the page",
+        head.compareDocumentPosition(chat!) & Node.DOCUMENT_POSITION_FOLLOWING,
+        "and before the chat",
+      )
+      assert.ok(
+        page!.compareDocumentPosition(chat!) & Node.DOCUMENT_POSITION_FOLLOWING,
+        "the page stands before the chat, in the order list, page, chat",
+      )
+      assert.ok(
+        !chat!.contains(find("iframe[data-canvas-frame]")),
+        "the frame is the page's, not the chat's",
       )
     })
   }),
 )
 
 test(
-  "the flip draws the page even when the list is the screen behind it",
+  "a chat the list opened leads to the page it never pushed",
   atWidth(390, async () => {
-    // A canvas the list made opens on its edit screen with the list behind it, and so does one whose
-    // address the preview replaced: Preview must draw the page it names rather than step back to the
-    // list, which is where a step back lands when no page was ever pushed (`navigate`, ADR 0130).
+    // A canvas the list made opens on its chat with the list behind it, and the page was never
+    // pushed: there is nothing to step back to, so the head's control replaces this entry with the
+    // page rather than stepping, and back from that page is the list (ADR 0130, amended).
     serveCanvases({ version: 2, undos: 0 })
     await seedCanvasChat(CANVAS.id)
     await drawCanvas(["/canvas", `/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(composerField()), "the edit screen to draw")
-      // The list is behind this screen, which is the shape a step back cannot leave: the press has
-      // to navigate, and a press that goes back lands on the list with no page ever drawn.
       const history = atDepth(1)
       try {
-        await click(find('[data-canvas-flip="preview"]'))
+        await click(labelled("button", "The page"))
         await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to be drawn")
-        assert.equal(nav(), `REPLACE:/canvas/${CANVAS.id}`, "Preview replaces this screen")
-        assert.deepEqual(history.backs, [], "Preview navigates rather than stepping back")
-        assert.ok(missing("[data-canvas-list]"), "Preview does not fall back to the list")
+        assert.equal(nav(), `REPLACE:/canvas/${CANVAS.id}`, "the page takes this entry's place")
+        assert.deepEqual(history.backs, [], "and it navigates rather than stepping back")
+        assert.ok(missing("[data-canvas-list]"), "the page does not fall back to the list")
       } finally {
         history.restore()
       }
     })
   }),
 )
-
 test(
   "a canvas no bot holds offers no Edit",
   atWidth(390, async () => {
@@ -1166,12 +1162,12 @@ test(
   }),
 )
 
-test("a canvas with no version opens on Edit and gains Preview when the first version lands", async () => {
-  // Nothing to preview is said honestly (ADR 0130): a phone replaces the canvas's own address with
-  // the edit one — a replace, never a push — and the header's Preview is drawn only once a version
-  // is, from the same live record the frame is drawn from. A canvas of its own, which this device
-  // has drawn no copy of: the one earlier cases read at a version is not a canvas with none.
-  const BUILT = "c4"
+test("a canvas with no version opens on Edit and leads to its page once one lands", async () => {
+  // A canvas with no page has nothing to draw, so a phone replaces the canvas's own address with the
+  // edit one — a replace, never a push. Its head then leads with the list, because no page stands
+  // above it; the first version makes one, and the lead becomes the page from the same live record
+  // the frame is drawn from, with nothing reloaded (ADR 0130, amended).
+  const BUILT = "c41"
   const phone = async () => {
     const host: Host = { version: 0, undos: 0, listed: [BUILT] }
     serveCanvases(host)
@@ -1182,41 +1178,45 @@ test("a canvas with no version opens on Edit and gains Preview when the first ve
         () => nav() === `REPLACE:/canvas/${BUILT}/edit`,
         "the canvas to open on its edit address",
       )
-      assert.ok(composerField(), "the chat is what that address draws")
+      await until(() => Boolean(composerField()), "the chat the address draws")
       // The chat says nothing about the build: the empty page is the preview's own to say, and this
       // screen is where the reader types to the bot (ADR 0130, amended 2026-11-16).
       assert.doesNotMatch(text(), BUILDING_LINE, "and says nothing about the build")
-      assert.ok(missing("[data-canvas-flip]"), "with nothing to flip to")
-      const drawer = find('[aria-label="Open conversations"]')
-      assert.ok(drawer, "the sidebar's button leads the header")
+      assert.ok(missing("[data-canvas-flip]"), "with no corner to flip by")
+      assert.ok(labelled("button", "All canvases"), "the list is what leads, with no page above it")
+      assert.ok(missing('[aria-label="The page"]'), "and no page is offered where there is none")
       assert.ok(
-        drawer.compareDocumentPosition(find("h1")!) & Node.DOCUMENT_POSITION_FOLLOWING,
-        "and it is drawn before the title",
+        missing('[aria-label="Open conversations"]'),
+        "the drawer gives way to the way back to the list",
+      )
+      assert.ok(
+        labelled("button", "All canvases")!.compareDocumentPosition(find("h1")!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        "and the way back is drawn before the title",
       )
 
-      // The first version lands through the live record: Preview appears where it was absent and
-      // the words go, with nothing reloaded.
+      // The first version lands through the live record: the page becomes the lead, with nothing
+      // reloaded and no corner invented.
       host.version = 1
       await act(async () => noteChange(connectionKey(bot), "canvas"))
-      await until(() => Boolean(find('[data-canvas-flip="preview"]')), "Preview to appear")
+      await until(() => Boolean(labelled("button", "The page")), "the page to become the lead")
       assert.doesNotMatch(text(), BUILDING_LINE)
+      assert.ok(missing("[data-canvas-flip]"), "and still no corner")
     })
   }
   const wide = async () => {
-    // A wide screen already has the chat beside the page, so the lane is where a canvas is built:
-    // no address is replaced, and no flip is drawn. The page that isn't there yet is the pane's own
-    // empty state — the Canvas entry's icon over the line, as the chat list draws "No chat selected" —
-    // and the edit screen beside it says nothing about the build at all (ADR 0130, amended 2026-11-16).
+    // A display with three panes has the chat beside the page, so nothing is replaced and there is
+    // nothing to lead with: the page that isn't there yet is the pane's own empty state — the Canvas
+    // entry's icon over its line — and the chat beside it says nothing about the build.
     serveCanvases({ version: 0, undos: 0, listed: [BUILT] })
     await seedCanvasChat(BUILT)
     await drawCanvas([`/canvas/${BUILT}`], async () => {
       await until(() => Boolean(composerField()), "the lane's chat")
       assert.equal(nav(), `POP:/canvas/${BUILT}`, "a wide screen keeps the canvas's address")
       assert.ok(missing("[data-canvas-flip]"), "and the lane draws no flip")
-      // The chat's own column says nothing about the build: the empty page beside it does.
-      const lane = find("[data-canvas-lane]")!
+      const chat = find("[data-canvas-chat]")!
       assert.doesNotMatch(
-        lane.textContent ?? "",
+        chat.textContent ?? "",
         BUILDING_LINE,
         "the chat says nothing about the build",
       )
@@ -1257,7 +1257,7 @@ test("a canvas with no version opens on Edit and gains Preview when the first ve
     // A canvas that has a page is never called a build: a record known from a listing carries no page,
     // so while its document is still out the pane says it is reading, and once the page lands the pane
     // draws it and no empty state at all (ADR 0130, amended 2026-11-16).
-    const VERSIONED = "c5"
+    const VERSIONED = "c42"
     const host: Host = { version: 3, undos: 0, listed: [VERSIONED] }
     serveCanvases(host)
     await seedCanvasChat(VERSIONED)
@@ -1281,7 +1281,7 @@ test("a canvas with no version opens on Edit and gains Preview when the first ve
   }
   try {
     await atWidth(390, phone)()
-    await atWidth(1440, wide)()
+    await atWidth(1600, wide)()
   } finally {
     // The canvas store outlives a test, and the rest of this file opens c1 on a versioned page:
     // leave the version the host really holds behind.
@@ -1289,7 +1289,6 @@ test("a canvas with no version opens on Edit and gains Preview when the first ve
     await refreshCanvas(CANVAS.id)
   }
 })
-
 test(
   "a page that leaves twice is told so, not drawn again for ever",
   atWidth(390, async () => {
@@ -1832,60 +1831,30 @@ test(
 )
 
 test(
-  "a canvas's chat the list opened is led back to the list, and the press steps there",
+  "a canvas's chat nothing pushed still leads to the page, without a step to take",
   atWidth(390, async () => {
-    serveCanvases({ version: 3, undos: 0 })
-    await seedCanvasChat(CANVAS.id)
-    const history = atDepth(1)
-    try {
-      await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
-        await until(() => Boolean(composerField()), "the chat to draw")
-        assert.ok(find('[data-canvas-flip="preview"]'), "the corner is still the way to the page")
-        const back = labelled("button", "All canvases")
-        assert.ok(back, "and the head leads back to the list the chat was opened from")
-        assert.ok(missing('[aria-label="Open conversations"]'), "with no drawer drawn beside it")
-        assert.equal(pressBack(), "screen", "the chat takes the press")
-        assert.deepEqual(history.backs, [1], "and steps back to the list behind it")
-        await click(back)
-        assert.deepEqual(history.backs, [1, 1], "and its own control takes the same step")
-      })
-    } finally {
-      history.restore()
-    }
-  }),
-)
-
-test(
-  "a canvas's chat the app opened is led by the drawer, and the press is the app's",
-  atWidth(390, async () => {
-    // Nothing stands behind the app's own entry — a pinned canvas, or an address opened cold — so the
-    // press is the app's, which arms its exit rather than stepping onto a screen that isn't there.
+    // An address a browser took, or a phone sent here by the canvas's own: nothing stands behind the
+    // chat, so the page is drawn in this entry's place rather than stepped to, and back from it is
+    // the list (ADR 0130, amended).
     serveCanvases({ version: 3, undos: 0 })
     await seedCanvasChat(CANVAS.id)
     const history = atDepth(0)
     try {
       await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
         await until(() => Boolean(composerField()), "the chat to draw")
-        assert.ok(find('[data-canvas-flip="preview"]'), "the corner is still the way to the page")
-        const drawer = labelled("button", "Open conversations")
-        assert.ok(drawer, "the drawer's button leads a chat with nothing behind it")
-        assert.ok(
-          document.querySelector('[data-slot="header-row"]')!.contains(drawer),
-          "and it is the head's first control",
-        )
-        assert.ok(
-          missing('[aria-label="All canvases"]'),
-          "no way back is drawn where there is no screen behind",
-        )
-        assert.equal(pressBack(), "app", "the press is the app's, which leaves it")
-        assert.deepEqual(history.backs, [], "nothing goes up")
+        const page = labelled("button", "The page")
+        assert.ok(page, "the head still leads with the page")
+        assert.ok(missing('[aria-label="Open conversations"]'), "and the drawer gives way to it")
+        await click(page)
+        await until(() => Boolean(find("iframe[data-canvas-frame]")), "the page to be drawn")
+        assert.equal(nav(), `REPLACE:/canvas/${CANVAS.id}`, "the page takes this entry's place")
+        assert.deepEqual(history.backs, [], "and nothing is stepped back")
       })
     } finally {
       history.restore()
     }
   }),
 )
-
 test(
   "a canvas with no page yet is led back to the list it came from",
   atWidth(390, async () => {
@@ -2090,7 +2059,7 @@ test(
     await seedCanvasChat(CANVAS.id)
     await drawCanvas([`/canvas/${CANVAS.id}/edit`], async () => {
       await until(() => Boolean(composerField()), "the edit screen to draw")
-      assert.ok(find('[data-canvas-flip="preview"]'), "its corner is the way to the page")
+      assert.ok(labelled("button", "The page"), "its head leads with the page")
       await click(find('button[aria-label="Add context"]'))
       await until(
         () => Boolean(find('button[aria-label="Point at the page"]')),
@@ -2107,8 +2076,8 @@ test(
       await until(() => Boolean(find("[data-point-banner]")), "the page, waiting for a tap")
       assert.ok(find("iframe[data-canvas-frame]"), "the page itself is drawn")
       assert.ok(
-        missing('[data-canvas-flip="preview"]'),
-        "and the edit screen's corner went with the screen it belonged to",
+        missing('button[aria-label="The page"]'),
+        "and the edit screen's leading control went with the screen it belonged to",
       )
     })
   }),
@@ -2155,7 +2124,7 @@ test(
     })
     // A wide screen has the chat beside the page, so the ask names no screen to go to: the address is
     // put back to the canvas's own, and an old link leaves no banner over the lane's page.
-    await atWidth(1440, async () => {
+    await atWidth(1600, async () => {
       await drawCanvas([`/canvas/${CANVAS.id}?point=1`], async () => {
         await until(
           () => nav() === `REPLACE:/canvas/${CANVAS.id}`,

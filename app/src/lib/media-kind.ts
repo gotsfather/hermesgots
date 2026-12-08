@@ -4,19 +4,21 @@
  * `scripts/test-media-kind.mjs` runs it as a pure rule.
  */
 
-export type MediaKind = "image" | "video" | "audio" | "page" | "file"
+export type MediaKind = "image" | "video" | "audio" | "page" | "note" | "file"
 /**
  * Where a kind draws: side by side in the Gallery, a recording's row, a page's row (a page has no
  * thumbnail worth painting, and a running page in a cell would run scripts for every message on
- * screen), or a row to download.
+ * screen), a note's row (its markdown is read when it is opened, never painted in a cell), or a row
+ * to download.
  */
-export type MediaCell = "gallery" | "audio" | "page" | "file"
+export type MediaCell = "gallery" | "audio" | "page" | "note" | "file"
 
 const CELLS: Record<MediaKind, MediaCell> = {
   image: "gallery",
   video: "gallery",
   audio: "audio",
   page: "page",
+  note: "note",
   file: "file",
 }
 
@@ -24,7 +26,7 @@ const CELLS: Record<MediaKind, MediaCell> = {
 // The image list carries a phone's or a camera's own formats (HEIC, HEIF, ICO, TIFF), which the route
 // hands over as a binary: the thread draws what the device can show and saves the rest, so a HEIC is
 // a kind here and still a download row in `drawnCell`.
-const KIND_EXTS: Record<Exclude<MediaKind, "file" | "page">, readonly string[]> = {
+const KIND_EXTS: Record<Exclude<MediaKind, "file" | "page" | "note">, readonly string[]> = {
   image: [
     "png",
     "jpg",
@@ -46,9 +48,12 @@ const KIND_EXTS: Record<Exclude<MediaKind, "file" | "page">, readonly string[]> 
 const IMAGE_EXTS = new Set(KIND_EXTS.image)
 const VIDEO_EXTS = new Set(KIND_EXTS.video)
 const AUDIO_EXTS = new Set(KIND_EXTS.audio)
-// A page: HTML, the one text format the Previewer draws (as a sandboxed frame).
+// A page: HTML, the one text format the Previewer draws as a frame.
 const PAGE_TYPES = new Set(["text/html"])
 const PAGE_EXTS = new Set(["html", "htm"])
+// A note: markdown, the one text format the Previewer draws as prose.
+const NOTE_TYPES = new Set(["text/markdown", "text/x-markdown"])
+const NOTE_EXTS = new Set(["md", "markdown"])
 
 // Types a browser draws in an <img> as it is; a HEIC needs the scaled copy instead.
 const DRAWN_IMAGES = new Set([
@@ -88,13 +93,15 @@ export function mediaKind(type?: string, name?: string): MediaKind {
   if (family) return family as MediaKind
   const named = (type ?? "").trim().toLowerCase().split(";")[0].trim()
   if (PAGE_TYPES.has(named)) return "page"
+  if (NOTE_TYPES.has(named)) return "note"
   const ext = extension(name)
   if (IMAGE_EXTS.has(ext)) return "image"
   if (VIDEO_EXTS.has(ext)) return "video"
   if (AUDIO_EXTS.has(ext)) return "audio"
-  // Only where the type names nothing at all, or a generic binary: `text/plain` on a `.html` is
-  // what its writer said it is.
+  // Only where the type names nothing at all, or a generic binary: `text/plain` on a `.md` is what
+  // its writer said it is, and so is `text/plain` on a `.html`.
   if (PAGE_EXTS.has(ext) && (!named || named === "application/octet-stream")) return "page"
+  if (NOTE_EXTS.has(ext) && (!named || named === "application/octet-stream")) return "note"
   return "file"
 }
 

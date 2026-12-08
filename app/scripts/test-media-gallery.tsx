@@ -16,6 +16,7 @@ import {
   botProfile,
   chatScreen,
   click,
+  find,
   findAll,
   labelled,
   mediaHost,
@@ -63,6 +64,16 @@ const notes: Attachment = {
   size: 4096,
   image: false,
   path: `${HOST}/notes.pdf`,
+}
+
+/** A markdown file a message carries: a note, which the Previewer reads rather than the platform. */
+const note: Attachment = {
+  id: "note",
+  name: "notes.md",
+  type: "text/markdown",
+  size: 40,
+  image: false,
+  path: `${HOST}/notes.md`,
 }
 
 const message = (attachments: Attachment[]): Message => ({
@@ -138,6 +149,40 @@ test("a message's photo and clip draw in one Gallery, its recording in a row, it
       "from its own URL",
     )
   })
+})
+
+test("a message's note is a row that opens the Previewer, never a file to download", async () => {
+  // A bot this device holds no key of its own for: the thread draws the rows it already has, and the
+  // two files' reads are the only things that go to the host — through the URLs it signs.
+  const profile = botProfile("media-note", { apiKey: undefined })
+  await seedChat({ id: "c1", profile, messages: [message([note, photo])] })
+  const asked = mediaHost({ host: "media-note", bytes: () => "# Minutes\n\n- shipped the flag\n" })
+  await mount(chatScreen("c1"), async () => {
+    await until(async () => cell("cat.png") !== null, "the photo's cell")
+    assert.ok(
+      labelled("button", "Open notes.md"),
+      "a note draws a row beside the photos, which a tap opens",
+    )
+    assert.ok(
+      missing('button[aria-label="Download notes.md"]'),
+      "and not the file row that hands a note over",
+    )
+    await click(labelled("button", "Open notes.md"))
+    await until(async () => find('[data-slot="note"] h1') !== null, "the note, drawn as markdown")
+    assert.equal(find('[data-slot="note"] h1')?.textContent, "Minutes", "its heading")
+    assert.ok(labelled("button", "Download"), "the bar offers Download, for the note alone")
+    // A message's note and its photo are one list: the photo is first, the note second.
+    const shown = (document.querySelector('[role="dialog"]')?.textContent ?? "").replace(/\s+/g, " ")
+    assert.equal(shown.includes("2 of 2"), true, "stepped with the photo")
+    assert.deepEqual(
+      mediaReads(asked)
+        .map((path) => path.replace(`${HOST}/`, ""))
+        .sort(),
+      ["cat.png", "notes.md"],
+      "each file signed once, and the note's words read through its URL",
+    )
+  })
+  mediaHost()
 })
 
 test("a photo whose URL never answers keeps its cell, never a download row", async () => {

@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { matchPath, useLocation } from "react-router"
 
 import { botChatsPath, botMainPath } from "@/lib/bot-tabs"
+import { CANVAS_PATH } from "@/lib/canvas-list"
 import {
   CHATS_PATH,
   CODE_PATH,
@@ -15,7 +16,7 @@ import {
 import { useBotMain } from "@/lib/chat-rows"
 import { db } from "@/lib/db"
 import { listsAsChat } from "@/lib/lists-as-chat"
-import { useLarge, useXLarge } from "@/lib/media"
+import { useHuge, useLarge, useXLarge, useXXLarge } from "@/lib/media"
 import { useSidebarCollapsed } from "@/lib/sidebar"
 
 /**
@@ -28,6 +29,19 @@ export function useSplit() {
   const large = useLarge()
   const xlarge = useXLarge()
   return collapsed ? large : xlarge
+}
+
+/**
+ * Whether three panes fit beside the sidebar, where a feature draws two of them itself: the app's
+ * 412px list, a 412px chat and at least 400px of page are 1224px, and the sidebar stands beside
+ * them — 80px as a rail and 320px open from `lg` — so 1440px with the rail and 1600px with it open.
+ * The same pair `useSplit` reads, a step further out.
+ */
+export function useSplitWide() {
+  const [collapsed] = useSidebarCollapsed()
+  const xxlarge = useXXLarge()
+  const huge = useHuge()
+  return collapsed ? xxlarge : huge
 }
 
 export interface FeaturePane {
@@ -57,6 +71,30 @@ function useFeaturePane(base: string): FeaturePane | undefined {
 
 export const useMeetingsPane = () => useFeaturePane("/meetings")
 export const useResearchPane = () => useFeaturePane("/research")
+
+/**
+ * The canvas open beside the Canvas list, and which of its two screens the item lane is holding: the
+ * page at `/canvas/:id`, the edit chat at `/canvas/:id/edit`.
+ *
+ * A canvas is its own address rather than a chat, so nothing else claims these two — and both belong
+ * to one lane, since the list is what stands beside either. At `/canvas` itself the pair stands with
+ * the lane asking for an item: the canvas opened last, or the hero that makes a new one.
+ */
+export interface CanvasFeaturePane extends FeaturePane {
+  /** Which of the canvas's screens stands in the item lane; absent at the list's own address. */
+  screen?: "page" | "edit"
+}
+
+export function useCanvasPane(): CanvasFeaturePane | undefined {
+  const split = useSplit()
+  const { pathname } = useLocation()
+  if (!split) return undefined
+  if (matchPath(CANVAS_PATH, pathname)) return { open: true }
+  const edit = matchPath(`${CANVAS_PATH}/:id/edit`, pathname)?.params.id
+  if (edit) return { open: true, selected: edit, screen: "edit" }
+  const id = matchPath(`${CANVAS_PATH}/:id`, pathname)?.params.id
+  return id ? { open: true, selected: id, screen: "page" } : undefined
+}
 
 /** A project is named by its bot and its id, so its pane's selection is both: `<bot>/<project>`. */
 export function useProjectsPane(): FeaturePane | undefined {
@@ -110,6 +148,8 @@ export function useCodePane(): FeaturePane | undefined {
  * The two screens it starts something on — New chat and New room — are its item as well, standing in
  * the item lane with no row selected: they are where a chat would be, so the list that opened them
  * is the one that stays beside them (Code's New session has always stood beside Code's list this way).
+ * A bot's doorway is the third (ADR 0222): the tile over this list opens a bot, and a bot with no Main
+ * to open is its door's, so the door stands beside the lane rather than over the whole screen.
  *
  * It answers nothing under Bot Chat v1: there the bot's own **Side Chat List** is the lane a chat of
  * its opens beside, and the app's one list is no screen of that layout.
@@ -118,6 +158,9 @@ export function useChatsPane(): FeaturePane | undefined {
   const split = useSplit()
   const layout = useChatLayout()
   const { pathname } = useLocation()
+  // The bot whose doorway this address is, where it is one: `/b/<bot>` alone, never one of the
+  // screens under it, which are the bot's own rather than this list's (ADR 0222).
+  const doorway = matchPath(botMainPath(":profileId"), pathname)?.params.profileId
   // Read only where this lane is the one that could claim it: under Bot Chat v1 this list is no
   // screen, so a chat opened there costs this device no read at all.
   const id = layout === "chats" ? matchPath("/c/:id", pathname)?.params.id : undefined
@@ -148,6 +191,12 @@ export function useChatsPane(): FeaturePane | undefined {
     // list. They select no row, since no chat exists yet.
     else if (matchPath(NEW_CHAT_PATH, pathname) || matchPath(NEW_ROOM_PATH, pathname))
       pane = { open: true }
+    // A bot's doorway is one of them (ADR 0222): the tile over this list opens the bot's chat, and a
+    // bot whose Main this device holds no longer passes through here — but one it holds none of does,
+    // and the press that brought the reader there is this list's. The door stands beside its lane
+    // rather than taking the whole screen down, and its item is the bot, so the chat it replaced fades
+    // out under it like any other item's.
+    else if (doorway) pane = { open: true, selected: `bot:${doorway}` }
     else if (id) {
       const answered = read?.id === id ? read : undefined
       const listed = Boolean(answered && (answered.listed || answered.room) && answered.enabled)
@@ -258,7 +307,7 @@ export function useBotChatsPane(): BotPane | undefined {
 }
 
 /** The features whose item pane opens on the one opened last, per device. */
-type Feature = "meetings" | "research" | "code" | "projects"
+type Feature = "meetings" | "research" | "code" | "projects" | "canvas"
 
 const lastKey = (feature: Feature) => `gots:last-${feature}`
 

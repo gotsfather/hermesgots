@@ -12,9 +12,9 @@ import { useEffect, useState } from "react"
 
 import { BackButton } from "@/components/back-button"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
-import { Markdown } from "@/components/chat/markdown"
+import { Note } from "@/components/chat/note"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { HeaderMenu } from "@/components/header-menu"
+import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { Refusal } from "@/components/banner"
 import { saveBlob } from "@/lib/save-file"
 import { Button } from "@/components/ui/button"
@@ -114,7 +114,7 @@ export function ProfileFileScreen({
             >
               {editing ? <CheckIcon /> : <PencilIcon />}
             </Button>
-            <HeaderMenu label="File options">
+            <HeaderMenu label="File options" className={HEADER_MENU_BARE}>
               <button
                 type="button"
                 data-file-action="download"
@@ -157,7 +157,7 @@ export function ProfileFileScreen({
             onChange={(event) => setDraft(event.target.value)}
           />
         ) : held === undefined ? null : held.text.trim() ? (
-          <Markdown>{held.text}</Markdown>
+          <Note text={held.text} />
         ) : (
           <div className="flex flex-col items-start gap-3">
             <p className="text-sm text-muted-foreground">Nothing written here yet.</p>

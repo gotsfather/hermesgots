@@ -87,9 +87,14 @@ async function readTail(id: string): Promise<LocalTurn | undefined> {
  * can still move (`needsTailRead`).
  *
  * `tails` is off for a screen that wants the rows alone: the pane deciding which session to open
- * reads no transcripts, since the list beside it reads those for the rows it draws.
+ * reads no transcripts, since the list beside it reads those for the rows it draws. `bot` narrows
+ * the rows to one bot's — a bot's profile lists the sessions that bot is running, and asks no other
+ * bot's host for its projects.
  */
-export function useProjectSessions(only?: string | null, { tails: readTails = true } = {}) {
+export function useProjectSessions(
+  only?: string | null,
+  { tails: readTails = true, bot }: { tails?: boolean; bot?: string } = {},
+) {
   const listed = useLiveQuery(async (): Promise<Listed> => {
     // Neither read needs the other, and both stand between the screen and its first row.
     const [profiles, conversations] = await Promise.all([
@@ -100,13 +105,14 @@ export function useProjectSessions(only?: string | null, { tails: readTails = tr
     const rows = conversations
       .filter((c) => {
         if (only === null) return false
+        if (bot && c.profileId !== bot) return false
         const profile = enabled.get(c.profileId)
         if (!profile) return false
         return !only || projectKey(profile, c.projectId!) === only
       })
       .sort((a, b) => b.updatedAt - a.updatedAt)
     return { rows, profiles: enabled, now: Date.now() }
-  }, [only])
+  }, [only, bot])
 
   const local = useLiveQuery(async () => {
     if (!listed || !readTails) return undefined
@@ -161,9 +167,12 @@ export interface SessionRow extends SessionClaim {
  * off it; it is this device's copy, kept fresh here, so a cold open has its names before a host
  * answers. The read point and the host's waiting reason come with them too, so a screen that draws
  * a row needs nothing composed beside this: the row carries the words it says and the dot it wears.
+ *
+ * `bot` narrows the rows to one bot's and the projects read to its own server, so a bot's profile
+ * draws the sessions that bot is running rather than every bot's.
  */
-export function useSessionRows(only?: string | null) {
-  const listed = useProjectSessions(only)
+export function useSessionRows(only?: string | null, { bot }: { bot?: string } = {}) {
+  const listed = useProjectSessions(only, { bot })
   const live = useAllLiveRuns()
   const subagents = useLiveSubagents()
   const wakes = useLiveWaking()
@@ -173,15 +182,17 @@ export function useSessionRows(only?: string | null) {
 
   const sessions = listed?.sessions
   const profiles = listed?.profiles
-  // One bot per server, by `hostTargets`' rule — and, where the caller names one project, only the
-  // server its key stands on: a project's page reads its own project's rows, not every other bot's
-  // list as well. A key that cannot be named asks no server at all.
+  // One bot per server, by `hostTargets`' rule — and, where the caller names one project or one bot,
+  // only the server that names: a project's page reads its own project's rows, a bot's profile its own
+  // bot's, not every other bot's list as well. A key that cannot be named asks no server at all.
   const targets = useMemo(() => {
     if (only === null) return []
-    const read = [...(profiles?.values() ?? [])].filter((profile) => profile.apiKey)
+    const read = [...(profiles?.values() ?? [])].filter(
+      (profile) => profile.apiKey && (!bot || profile.id === bot),
+    )
     const host = only ? projectHost(only) : undefined
     return hostTargets(host ? read.filter((profile) => connectionKey(profile) === host) : read)
-  }, [profiles, only])
+  }, [profiles, only, bot])
   // The servers, not the bots: their rows change far more often than which server they're on.
   const serverList = useMemo(
     () => targets.map(({ baseUrl, apiKey }) => ({ baseUrl, apiKey })),

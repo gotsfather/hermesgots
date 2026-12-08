@@ -125,7 +125,7 @@ const page = () => frame()?.contentWindow as (Window & { postMessage: unknown })
 
 test(
   "test_point_tags_a_tapped_element_on_the_message",
-  atWidth(1440, async () => {
+  atWidth(1600, async () => {
     const host = fakeHost("gots-chat-1")
     serveCanvasOn("chat-1")
     await seedCanvasChat("chat-1")
@@ -215,7 +215,7 @@ test(
 
 test(
   "a point still armed when the page redraws is told to the new page",
-  atWidth(1440, async () => {
+  atWidth(1600, async () => {
     const host = fakeHost("gots-chat-1")
     // The canvas moves to a version the bot wrote, and the frame is redrawn as a new document: a page
     // that was never told it is listening answers no tap, whatever the button says.
@@ -283,7 +283,7 @@ test(
 
 test(
   "sending a message ends a press that took no point",
-  atWidth(1440, async () => {
+  atWidth(1600, async () => {
     const host = fakeHost("gots-chat-1")
     serveCanvasOn("chat-1")
     await seedCanvasChat("chat-1")
@@ -322,7 +322,7 @@ test(
 
 test(
   "a chat that is not a canvas offers no Point",
-  atWidth(1440, async () => {
+  atWidth(1600, async () => {
     const host = fakeHost("gots-chat-1")
     serveCanvasOn("chat-1")
     await seedCanvasChat("chat-1")

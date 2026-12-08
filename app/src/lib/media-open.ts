@@ -26,11 +26,12 @@ export interface HostFileOpen {
 
 /**
  * Opens a file the host holds by the rule ADR 0071 wrote, for a screen that isn't a thread — a
- * library's tree, and whatever lists files next: a photo, a clip, a recording or a page opens in the
- * app's own **Previewer**, from a URL the bot signs for the file (a page drawn in its sandboxed frame,
- * ADR 0134), and anything the Previewer can't draw — a note, an archive, a photo no browser decodes —
- * is handed to the platform, which shows it or saves it under its own name. `drawnCell` is that rule
- * and `openAttachment` is the hand-over, so neither is written twice here.
+ * library's tree, and whatever lists files next: a photo, a clip, a recording, a page or a note opens
+ * in the app's own **Previewer**, from a URL the bot signs for the file (a page drawn in its sandboxed
+ * frame, ADR 0134; a note drawn as the markdown it is, ADR 0228), and anything the Previewer can't
+ * draw — an archive, a photo no browser decodes — is handed to the platform, which shows it or saves
+ * it under its own name. `drawnCell` is that rule and `openAttachment` is the hand-over, so neither
+ * is written twice here.
  *
  * The file tapped is signed first, because that is what decides the hand-over, and only then is the
  * list built: the Previewer opens on the folder's files in the order the screen draws them, at the one

@@ -47,11 +47,19 @@ export function SidebarButton({ className }: { className?: string }) {
  * its line, the actions, every icon control a borderless frosted disc (ADR 0189).
  * `title` takes a node as well as a string, for a screen whose heading is also its way somewhere: the
  * chat list's name is the link to the bot's settings.
+ * `onHeadPress` makes the picture a door — the app's one control onto what the picture is of, a bot's
+ * profile, which the caller names in `headLabel`. The bar keeps the box, so the door is the bar's one
+ * 44px disc with the picture at 40px inside it, overhanging its own gaps by the 2px the target adds on
+ * each side so the picture stands where a bar with no door stands it; the picture is not announced a
+ * second time under the character's own name. A caller that passes no press keeps the plain 40px
+ * picture (ADR 0228).
  * `onTitlePress` makes the whole block — the title and the line under it — one press, for a screen
  * whose title opens something: a thumb on the line, on the space between the lines or beside a short
  * title lands as one on the title does, while the control the caller draws inside stays the one a
  * reader and a keyboard press. The block is also what the thumb is given, so it is 44px tall whatever
- * its two lines come to, with the free space above and below them rather than between.
+ * its two lines come to, with the free space above and below them rather than between. Its background
+ * takes 8px of room inside the block and the same 8px is pulled back off its left margin, so the words
+ * sit where a bar with no press sits and the line before it keeps its gap (ADR 0228).
  * `className` can pin it in the page's flow instead.
  * `middle` is the row's middle drawn by the caller, for a screen whose bar is not a name but a
  * control — the browser's address, with its refresh inside it (ADR 0228). The caller still passes
@@ -63,6 +71,8 @@ export function ChatHeader({
   middle,
   line,
   head,
+  headLabel,
+  onHeadPress,
   muted,
   heading = false,
   lab = false,
@@ -83,9 +93,14 @@ export function ChatHeader({
   /**
    * The picture at the row's start, as a slot the caller fills: a bot's face, a project's glyph. The
    * bar gives it the one 40px box and knows nothing about what it is (ADR 0196). No `head` is a bar
-   * with no picture — a list beside the screen already draws the face or the project.
+   * with no picture: a list's own bar names what it is of in its title, and a room's and a bot door's
+   * draw one only where no list stands beside them.
    */
   head?: ReactNode
+  /** What the door of `onHeadPress` says it opens, for a reader who cannot see the picture. */
+  headLabel?: string
+  /** The press the picture answers, where the picture is a door onto what it is of (ADR 0228). */
+  onHeadPress?: () => void
   muted?: boolean
   heading?: boolean
   /** Whether the screen is a lab feature, whose title carries the Labs badge the Bar draws. */
@@ -147,12 +162,26 @@ export function ChatHeader({
           <SidebarButton className="md:hidden" />
         )}
         {head ? (
-          <span
-            data-slot="header-head"
-            className="pointer-events-auto flex size-10 shrink-0 items-center justify-center"
-          >
-            {head}
-          </span>
+          onHeadPress ? (
+            <button
+              type="button"
+              data-slot="header-head"
+              aria-label={headLabel}
+              onClick={onHeadPress}
+              className="pointer-events-auto -mx-0.5 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span aria-hidden className="flex size-10 items-center justify-center">
+                {head}
+              </span>
+            </button>
+          ) : (
+            <span
+              data-slot="header-head"
+              className="pointer-events-auto flex size-10 shrink-0 items-center justify-center"
+            >
+              {head}
+            </span>
+          )
         ) : null}
         {middle ? (
           <>
@@ -179,9 +208,10 @@ export function ChatHeader({
                 // with the free space above and below them rather than between, so the line sits as
                 // tight under the title as in a head that draws no control at all. The ring lives here,
                 // not on the caller's button, so the block can outline a focus the button owns: one
-                // tab stop, one ring.
+                // tab stop, one ring. Its 8px of room is pulled back off its own margin, so a bar with a
+                // press stands its words where one without stands them (ADR 0228).
                 onTitlePress &&
-                  "min-h-11 cursor-pointer justify-center rounded-lg hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset",
+                  "-ml-2 min-h-11 cursor-pointer justify-center rounded-lg px-2 hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset",
               )}
               onClick={onTitlePress}
             >

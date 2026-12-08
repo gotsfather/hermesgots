@@ -279,13 +279,17 @@ test("every bot's chats and rooms, once, newest first", async () => {
         "a room seated by both bots is drawn once",
       )
       // A bot's Main is not a row of this list, however new it is.
-      assert.ok(missing(`a[href="/c/${MAIN}"]`), "and no bot's Main among the rows")
+      assert.ok(
+        missing(`[data-slot="chat-rows"] a[href="/c/${MAIN}"]`),
+        "and no bot's Main among the rows",
+      )
       // The bots stand over the list as one row of doors (G1): each its picture over its name, A–Z by
-      // the name this device says for it, and every one of them a link into the bot's own screen.
+      // the name this device says for it, and each a way into the bot's chat — the Main's own address
+      // where this device holds one, the bot's doorway where it does not (ADR 0222).
       assert.deepEqual(
         strip().map((tile) => tile.getAttribute("href")),
-        [`/b/${alpha.id}`, `/b/${beta.id}`],
-        "the bots, A–Z by name, each a door to its own address",
+        [`/c/${MAIN}`, `/b/${beta.id}`],
+        "the bots, A–Z by name, each a way into its chat",
       )
       assert.deepEqual(strip().map(wordsOf), ["Alpha", "Beta"], "each tile says the bot's name")
       assert.deepEqual(
@@ -455,9 +459,9 @@ test("a pill narrows the bots over the rows", async () => {
 })
 
 /**
- * A tile is a door into the bot's chat (ADR 0211): a link to `/b/<bot>`, the address every other way
- * into a bot takes, which opens the bot's **Main**. The door asks the host to mint a Main only where
- * the device holds none, so a press over a chat that exists mints nothing.
+ * A tile is a way into the bot's chat (ADR 0211, ADR 0222): the Main's own address where this device
+ * holds one, which opens it without asking anyone; the bot's doorway where it holds none, which asks
+ * the host to mint a Main. A press over a chat that exists mints nothing either way.
  */
 test("a bot's tile opens its chat and mints nothing over one it has", async () => {
   await seed(device())
@@ -471,8 +475,13 @@ test("a bot's tile opens its chat and mints nothing over one it has", async () =
       await until(async () => strip().length === 2, "the bots over the list")
       assert.equal(
         tileOf(alpha.id)?.getAttribute("href"),
-        `/b/${alpha.id}`,
-        "a tile is that bot's own address",
+        `/c/${MAIN}`,
+        "a tile opens the chat this device holds, at that chat's own address",
+      )
+      assert.equal(
+        tileOf(beta.id)?.getAttribute("href"),
+        `/b/${beta.id}`,
+        "and the bot with no chat is still its doorway's",
       )
       assert.equal(tileOf(alpha.id)?.getAttribute("aria-pressed"), null, "a door is no state")
       const before = await db.conversations.count()

@@ -1,8 +1,9 @@
 /**
  * A library's files open the way the app opens any file it holds (ADR 0071, ADR 0111, ADR 0134): a
- * photo, a clip, a recording or a page in the app's own Previewer from a URL the bot signs, and
- * anything else handed to the platform, which shows or saves it. Nothing is fetched into this app as
- * bytes first, and no object URL of this device's making is drawn from.
+ * photo, a clip, a recording or a page in the app's own Previewer from a URL the bot signs, a note read
+ * there as the markdown it is, and anything else handed to the platform, which shows or saves it.
+ * Nothing is fetched into this app as bytes first, and no object URL of this device's making is drawn
+ * from.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -14,6 +15,7 @@ import type { HermesConfig, LibraryFolder } from "@/lib/hermes"
 
 import {
   click,
+  find,
   findText,
   json,
   labelled,
@@ -70,8 +72,8 @@ const folders: LibraryFolder[] = [
 
 /**
  * A folder of several files that the Previewer draws, written here in an order the tree does not
- * draw them in: the list the Previewer opens on has to come from the tree's own sort, and a note and
- * a phone's HEIC sit among them so stepping skips what the platform takes.
+ * drew them in: the list the Previewer opens on has to come from the tree's own sort, and a note sits
+ * at its end while a phone's HEIC is left out — stepping walks the note and never the platform's.
  */
 const several: LibraryFolder[] = [
   {
@@ -83,7 +85,7 @@ const several: LibraryFolder[] = [
         folder: "library-tab",
         worktree: "a-session",
         size: 300,
-        at: 5,
+        at: 0,
       },
       {
         name: "chart.png",
@@ -206,30 +208,28 @@ test("a library file opens through the app's previewer, from a URL the bot signs
       assert.equal(browser.opened.length, 0, "a photo stays in the app")
       assert.equal(
         missing('[role="dialog"] [aria-label="Next"]'),
-        true,
-        "one drawable file in the folder is one file to step through: no chevrons",
+        false,
+        "the folder draws two files: a photo and the note beside it",
       )
       assert.equal(
-        panelText().includes("1 of 1"),
-        false,
-        "and no count either, since a count of one says nothing",
+        panelText().includes("1 of 2"),
+        true,
+        "and the Previewer says where in the folder's two the reader is",
       )
 
-      // A document is not a kind the Previewer draws, so the platform takes it — from the same
-      // signed URL, which is what names the file as it serves it.
+      // A note is not handed over: it opens in the Previewer and is read as the markdown it is.
       await click(labelled("button", "Close"))
       await click(row("cleanup-report.md"))
-      await until(async () => browser.opened.length === 1, "the document handed to the platform")
-      assert.equal(
-        browser.opened[0].includes("cleanup-report.md"),
-        true,
-        "the file's own URL, asked of the host",
-      )
+      await until(async () => find('[data-slot="note"]') !== null, "the note read in the Previewer")
+      assert.equal(panelText().includes("cleanup-report.md"), true, "its own name in the bar")
+      assert.equal(panelText().includes("2 of 2"), true, "the note, second of the folder's two")
+      assert.equal(browser.opened.length, 0, "a note stays in the app")
 
-      // A photo the browser can't draw is the platform's too: the Previewer draws a photo from a type
-      // it can, never a cell that can never fill.
+      // A photo the browser can't draw is the platform's: the Previewer draws a photo from a type it
+      // can, never a cell that can never fill.
+      await click(labelled("button", "Close"))
       await click(row("photo.heic"))
-      await until(async () => browser.opened.length === 2, "the HEIC handed to the platform")
+      await until(async () => browser.opened.length === 1, "the HEIC handed to the platform")
       assert.ok(missing("img[alt='photo.heic']"), "no Previewer on a photo the browser can't draw")
 
       assert.deepEqual(
@@ -246,8 +246,8 @@ test("a library file opens through the app's previewer, from a URL the bot signs
       )
       assert.deepEqual(
         [...plugin].sort(),
-        ["/plugins/gots/info", "/plugins/gots/media/url"],
-        "the host is asked what it offers, and to sign a URL — never for the file itself",
+        ["/plugins/gots/info", "/plugins/gots/media", "/plugins/gots/media/url"],
+        "the host is asked what it offers and to sign a URL, and for the note's words alone its bytes",
       )
       assert.equal(text().includes("MEDIA:"), false, "and nothing of a tag reaches the screen")
     })
@@ -300,7 +300,7 @@ test("a folder's second file opens at its own place among the folder's files", a
         "the photo in the Previewer",
       )
       assert.equal(
-        text().includes("2 of 3"),
+        text().includes("2 of 4"),
         true,
         "the Previewer says where the reader is among the folder's files",
       )
@@ -336,7 +336,7 @@ test("a session's own tree opens its folder the same way", async () => {
         "the photo in the Previewer",
       )
       assert.equal(
-        text().includes("1 of 3"),
+        text().includes("1 of 4"),
         true,
         "a session's tree steps through its folder too, newest first as it draws it",
       )
@@ -358,11 +358,12 @@ test("stepping signs the file now shown, and a step back onto the tapped file mi
       await click(row("library-tab"))
       await until(async () => row("chart.png") !== null, "the folder's files")
       await click(row("chart.png"))
-      await until(async () => viewing("chart.png", "2 of 3"), "the tapped file, second of three")
+      await until(async () => viewing("chart.png", "2 of 4"), "the tapped file, second of four")
 
-      // The tree draws them newest first: sketch.png, then chart.png, then clip.mp4.
+      // The tree draws them newest first: sketch.png, then chart.png, clip.mp4, and the note it walks
+      // last.
       await click(labelled("button", "Next"))
-      await until(async () => viewing("clip.mp4", "3 of 3"), "the next file, signed as it arrives")
+      await until(async () => viewing("clip.mp4", "3 of 4"), "the next file, signed as it arrives")
       assert.equal(
         document.querySelector('[role="dialog"] video')?.getAttribute("src")?.includes("token="),
         true,
@@ -370,7 +371,17 @@ test("stepping signs the file now shown, and a step back onto the tapped file mi
       )
       await click(labelled("button", "Next"))
       await until(
-        async () => viewing("sketch.png", "1 of 3"),
+        async () => find('[data-slot="note"]') !== null,
+        "the note that follows the clip, drawn as markdown",
+      )
+      assert.equal(
+        panelText().includes("4 of 4"),
+        true,
+        "a folder's last file is the note it walks with the photos",
+      )
+      await click(labelled("button", "Next"))
+      await until(
+        async () => viewing("sketch.png", "1 of 4"),
         "the last step, wrapping to the first",
       )
       assert.equal(
@@ -380,16 +391,18 @@ test("stepping signs the file now shown, and a step back onto the tapped file mi
       )
       assert.deepEqual(
         mediaReads(asked).map((path) => path.split("/").pop()),
-        ["chart.png", "clip.mp4", "sketch.png"],
+        ["chart.png", "clip.mp4", "notes.md", "sketch.png"],
         "one mint a step, each for the file now shown, in the order the tree draws them",
       )
 
-      // Back onto a file this page already signed: nothing is minted again.
+      // Back onto a note and a clip this page already signed: nothing is minted again.
       await click(labelled("button", "Previous"))
-      await until(async () => viewing("clip.mp4", "3 of 3"), "the file stepped back onto")
+      await until(async () => find('[data-slot="note"]') !== null, "the note walked back onto")
+      await click(labelled("button", "Previous"))
+      await until(async () => viewing("clip.mp4", "3 of 4"), "the file stepped back onto")
       assert.deepEqual(
         mediaReads(asked).map((path) => path.split("/").pop()),
-        ["chart.png", "clip.mp4", "sketch.png"],
+        ["chart.png", "clip.mp4", "notes.md", "sketch.png"],
         "a URL this page still holds is drawn from, not asked for again",
       )
     })
@@ -415,7 +428,7 @@ test("a step onto a file the host refuses says so, and Try again signs it", asyn
       await click(row("library-tab"))
       await until(async () => row("chart.png") !== null, "the folder's files")
       await click(row("chart.png"))
-      await until(async () => viewing("chart.png", "2 of 3"), "the tapped file")
+      await until(async () => viewing("chart.png", "2 of 4"), "the tapped file")
 
       await click(labelled("button", "Next"))
       await until(
@@ -458,12 +471,12 @@ test("a file whose signed URL has run out is signed again", async () => {
       await click(row("library-tab"))
       await until(async () => row("chart.png") !== null, "the folder's files")
       await click(row("chart.png"))
-      await until(async () => viewing("chart.png", "2 of 3"), "the tapped file")
+      await until(async () => viewing("chart.png", "2 of 4"), "the tapped file")
 
       await click(labelled("button", "Next"))
-      await until(async () => viewing("clip.mp4", "3 of 3"), "the next file")
+      await until(async () => viewing("clip.mp4", "3 of 4"), "the next file")
       await click(labelled("button", "Previous"))
-      await until(async () => viewing("chart.png", "2 of 3"), "the file stepped back onto")
+      await until(async () => viewing("chart.png", "2 of 4"), "the file stepped back onto")
 
       assert.deepEqual(
         mediaReads(asked).map((path) => path.split("/").pop()),
@@ -528,7 +541,7 @@ test("a file that loads badly is signed again when the reader tries again", asyn
       await click(row("library-tab"))
       await until(async () => row("chart.png") !== null, "the folder's files")
       await click(row("chart.png"))
-      await until(async () => viewing("chart.png", "2 of 3"), "the tapped file")
+      await until(async () => viewing("chart.png", "2 of 4"), "the tapped file")
       assert.deepEqual(
         mediaReads(asked).map((path) => path.split("/").pop()),
         ["chart.png"],
