@@ -411,39 +411,35 @@ export function CanvasPage() {
                 onChange={(event) => void bring(event.target.files?.[0])}
               />
             )}
-            {[
-              {
-                on: browsable,
-                label: "Gallery",
-                attribute: { "data-canvas-gallery-open": true },
-                icon: <LayoutGridIcon />,
-                disabled: false,
-                press: () => setGallery(true),
-              },
-              {
-                on: importable,
-                label: "Import a canvas",
-                attribute: { "data-canvas-import": true },
-                icon: <ImportIcon />,
-                disabled: starting,
-                press: () => picker.current?.click(),
-              },
-            ]
-              .filter((entry) => entry.on)
-              .map((entry) => (
-                <Button
-                  key={entry.label}
-                  variant="outline"
-                  size="icon-lg"
-                  className={cn(HEADER_BUTTON, "shrink-0 text-muted-foreground")}
-                  aria-label={entry.label}
-                  disabled={entry.disabled}
-                  onClick={entry.press}
-                  {...entry.attribute}
-                >
-                  {entry.icon}
-                </Button>
-              ))}
+            {/* One door rather than one per action: Gallery and Import are rows of the bar's `…`,
+                each offered only where the host advertises the route it takes (ADR 0196). */}
+            {(browsable || importable) && (
+              <BarMenu
+                label="Canvas options"
+                above={[
+                  ...(browsable
+                    ? [
+                        {
+                          id: "gallery",
+                          label: "Gallery",
+                          icon: LayoutGridIcon,
+                          onSelect: () => setGallery(true),
+                        },
+                      ]
+                    : []),
+                  ...(importable
+                    ? [
+                        {
+                          id: "import",
+                          label: "Import a canvas",
+                          icon: ImportIcon,
+                          onSelect: () => picker.current?.click(),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            )}
           </>
         }
       />
