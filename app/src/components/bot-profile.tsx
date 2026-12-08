@@ -50,7 +50,7 @@ import { FILE_IDS, FILE_TITLES, ProfileFileScreen } from "@/components/bot-profi
 import { BotChatRow } from "@/components/chat/bot-chat-row"
 import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { HeaderMenu } from "@/components/header-menu"
+import { HEADER_MENU_IN_FLOW, HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow } from "@/components/item-list"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
@@ -263,7 +263,7 @@ export function BotProfile({
           ) : undefined
         }
         actions={
-          <HeaderMenu label="Bot settings">
+          <HeaderMenu label="Bot settings" className={HEADER_MENU_IN_FLOW}>
             <DropdownMenuItem
               data-profile-mute
               aria-pressed={Boolean(profile.muted)}

@@ -112,6 +112,23 @@ const openAdvancedFromProfile = async (page, profileId) => {
 }
 
 /**
+ * The `…` a bar trails where that bar sits in the flow rather than floating over what it scrolls: the
+ * glyph alone on the bar's own ground, as `BackButton` draws itself there (ADR 0189). A fill of its
+ * own is a disc that belongs to a floating bar, and in a popup it is a shade off the surface it
+ * stands on.
+ */
+const assertBarMenuBare = async (page, label) => {
+  const fill = await page
+    .locator(`button[aria-label="${label}"]`)
+    .evaluate((one) => getComputedStyle(one).backgroundColor)
+  assert.equal(
+    fill,
+    "rgba(0, 0, 0, 0)",
+    `the profile's … draws no fill of its own, so the bar shows through (${fill})`,
+  )
+}
+
+/**
  * The banner's icon on its text: the alert centres the icon in the rows the text takes rather than
  * lining it up with the first line, and that is a fact only a browser with layout can measure
  * (ADR 0019). The banner's words take two lines at both widths the flow runs, so the centres are
@@ -425,6 +442,7 @@ const wide = async ({ page, profileId, shot }) => {
     1,
     "and one close control over the chat",
   )
+  await assertBarMenuBare(page, "Bot settings")
   await shot("drawer")
 
   await drawer.locator('[data-profile-tab="profile"]').click()
@@ -515,6 +533,7 @@ const phone = async ({ page, profileId, shot }) => {
     "the bot's address is its profile, not the list of pages",
   )
   await assertDeleteAtFoot(page, profile)
+  await assertBarMenuBare(page, "Bot settings")
   await shot("profile")
 
   await openAdvancedFromProfile(page, profileId)

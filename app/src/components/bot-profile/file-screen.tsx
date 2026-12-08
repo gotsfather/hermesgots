@@ -14,7 +14,7 @@ import { BackButton } from "@/components/back-button"
 import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { Markdown } from "@/components/chat/markdown"
 import { ChatHeader } from "@/components/chat/chat-header"
-import { HeaderMenu } from "@/components/header-menu"
+import { HEADER_MENU_IN_FLOW, HeaderMenu } from "@/components/header-menu"
 import { Refusal } from "@/components/banner"
 import { saveBlob } from "@/lib/save-file"
 import { Button } from "@/components/ui/button"
@@ -114,7 +114,7 @@ export function ProfileFileScreen({
             >
               {editing ? <CheckIcon /> : <PencilIcon />}
             </Button>
-            <HeaderMenu label="File options">
+            <HeaderMenu label="File options" className={HEADER_MENU_IN_FLOW}>
               <button
                 type="button"
                 data-file-action="download"
