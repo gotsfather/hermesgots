@@ -63,7 +63,7 @@ import { awayLine } from "@/lib/away"
 import { barLine } from "@/lib/bar-line"
 import { hostAnswered } from "@/lib/hermes"
 import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
-import { openCanvas } from "@/lib/canvas-open"
+import { openCanvas, useCanvasOpened } from "@/lib/canvas-open"
 import { canvasCss, canvasCssKey } from "@/lib/canvas-css"
 import {
   canvasDocument,
@@ -138,7 +138,6 @@ import {
 import { HEADER_BUTTON, PAGE_BODY, COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import type { CanvasPoint } from "@/lib/point-marker"
-import { useLarge } from "@/lib/media"
 import { openExternal } from "@/lib/native"
 import { useOnline } from "@/lib/online"
 import { useDark } from "@/lib/theme"
@@ -205,6 +204,9 @@ function CanvasTile({
   // state a reader has to answer, so it is the tile's warning.
   const building = Boolean(canvas.build)
   const waiting = Boolean(canvas.build?.wait)
+  // The canvas the lane stands beside: the reader picked it here, and the tile says which one the
+  // item lane is holding (ADR 0130).
+  const opened = useCanvasOpened(canvas.id)
   const age = canvas.at ? formatRelative(canvas.at, now) : ""
   const line = building
     ? "Building…"
@@ -220,7 +222,11 @@ function CanvasTile({
     >
       <div
         data-canvas-tile-image={canvas.image ? "picture" : "mark"}
-        className="relative aspect-[4/3] overflow-hidden rounded-2xl border bg-muted/40"
+        data-canvas-tile-open={opened || undefined}
+        className={cn(
+          "relative aspect-[4/3] overflow-hidden rounded-2xl border bg-muted/40",
+          opened && "ring-2 ring-ring ring-offset-1 ring-offset-background",
+        )}
       >
         {canvas.image ? (
           <img src={canvas.image} alt="" className="size-full object-cover" loading="lazy" />
@@ -793,6 +799,8 @@ function CanvasHead({
   missing,
   optionsOpen,
   onOpenOptions,
+  leaveLabel,
+  onLeave,
   actions,
 }: {
   canvas: Canvas | undefined
@@ -809,10 +817,16 @@ function CanvasHead({
   optionsOpen: boolean
   /** The title's press: the options' only door, on either screen (ADR 0130). */
   onOpenOptions: () => void
+  /**
+   * The screen's leading control, where it has one: the words it is called by and the step it takes.
+   * A caller that leaves them out leads with the drawer, which is the app's own entry — nothing
+   * stands behind the screen, so the back press is the app's too.
+   */
+  leaveLabel?: string
+  onLeave?: () => void
   actions: ReactNode
 }) {
-  const { up } = useNav()
-  const leadsBack = depth() > 0
+  const leadsBack = onLeave !== undefined
   // A mark for a read that is genuinely slow: a canvas that is gone has nothing to read, and a bot
   // that is away already says so in its own words.
   const marked = reading && !missing && !away
@@ -841,7 +855,7 @@ function CanvasHead({
     <ChatHeader
       className="relative pb-2"
       leading={
-        leadsBack ? <BackButton label="All canvases" onClick={() => up("/canvas")} /> : undefined
+        leadsBack ? <BackButton label={leaveLabel ?? "All canvases"} onClick={onLeave} /> : undefined
       }
       // The subtitle's away sentence stays outside the control: a live region inside a button
       // becomes part of its name.
@@ -1023,7 +1037,7 @@ function CanvasPagePane({
  */
 export function CanvasView() {
   const { id = "" } = useParams()
-  const { back } = useNav()
+  const { back, up } = useNav()
   const navigate = useNavigate()
   useEffect(() => setBackGuard(back()), [back])
   const { canvas, profile, missing, elsewhere, loaded, away, reading } = useCanvas(id)
@@ -1346,6 +1360,8 @@ export function CanvasView() {
           missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
+        leaveLabel="All canvases"
+        {...(depth() > 0 ? { onLeave: () => up("/canvas") } : {})}
         actions={
           <>
             {canvas && !missing && !wide ? (
@@ -1354,11 +1370,11 @@ export function CanvasView() {
                 size="icon-lg"
                 className={HEADER_BUTTON}
                 data-canvas-flip="edit"
-                aria-label={FLIP.edit}
-                // A replace, as the flip back to the page is: the two are one canvas's other half,
-                // so a push would leave the page behind for the next back press to land on — the
-                // same screen, drawn twice, and a head whose way back moves nothing (ADR 0130).
-                onClick={() => navigate(`/canvas/${id}/edit`, { replace: true })}
+                aria-label={FLIP_EDIT}
+                // A step onto the canvas's other screen, tagged with what it left: the page stays
+                // where it was, so back from the chat lands on it again — the rung between the list
+                // and the edit screen (ADR 0130, amended).
+                onClick={() => navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } })}
               >
                 <PencilIcon />
               </Button>
@@ -1427,19 +1443,18 @@ export function CanvasView() {
 }
 
 /**
- * A canvas's edit screen, at `/canvas/:id/edit`: its chat, full screen, with the hardware back leading
- * out of it the way the preview's does — back to wherever the reader came from, which is the list, or
- * the app's own press where the app opened the canvas itself — and the header's Preview a flip to the
- * page beside it, never out (ADR 0130). A wide screen already has the chat beside the page, so there
- * the address folds into the canvas's own and draws no flip at all.
+ * A canvas's edit screen, at `/canvas/:id/edit`: its chat, full screen on a phone and in the item pane
+ * at the split width, with one leading control and no corner (ADR 0130, amended 2026-12).
  *
- * The version decides the corners: with one, Preview is the flip to the page; without one there is
- * nothing to preview, so no flip is drawn and the way out is the head's own — the list's arrow where
- * the list opened this screen, the app's press where the app did. A record that hasn't landed yet is
- * reading: the same muted line the preview draws, and the same leading control, never a corner that a
- * record landing a moment later would move under the reader's thumb. The head follows the arrival on
- * both screens, so a reader who came from the list is offered the way back to it whether or not the
- * canvas has a page yet.
+ * What the head leads with is the version. With a page to return to it is the page — a step where this
+ * screen was pushed from it, and a replacement where it was not, which is a phone sent here by the
+ * canvas's own address. Without one there is nothing to return to above the list, so the control is
+ * the list's arrow. The back press runs the same function, so the two cannot disagree. A record that
+ * hasn't landed yet is reading: the same muted line the preview draws, and the same leading control,
+ * never a control that a record landing a moment later would move under the reader's thumb.
+ *
+ * A display wide enough for three panes has the chat beside the page already, so this address folds
+ * into the canvas's own there and is never drawn.
  *
  * A canvas with no version opens on this screen on a phone — it is the only screen it has — so this
  * one carries the canvas's actions too, in its head's `…`: Pin, Archive and Delete, or the canvas
@@ -1460,8 +1475,9 @@ export function CanvasEdit() {
   const { id = "" } = useParams()
   // A version picked here is drawn on the page's screen, so the pick is held across the swap.
   useHoldPreview(id)
-  const { back } = useNav()
+  const { up } = useNav()
   const navigate = useNavigate()
+  const behind = Boolean((useLocation().state as { pageBehind?: boolean } | null)?.pageBehind)
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
   const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
   useLeftElsewhere(id, canvas, elsewhere)
@@ -1476,7 +1492,7 @@ export function CanvasEdit() {
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
   const exportable = usePluginFeatureOn(profile, "canvas_transfer")
   const markable = usePluginFeatureOn(profile, "canvas_mark")
-  const large = useLarge()
+  const wide = useSplitWide()
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   // This screen draws no notice of its own, so the answers its options give are said in passing: the
@@ -1525,12 +1541,28 @@ export function CanvasEdit() {
       : loaded && !versioned && awayNow
         ? APART
         : undefined
-  // The guard is the preview's, so the press and the head's leading control are one move; the
-  // Preview corner is the way to the page, never the way out (ADR 0130).
-  useEffect(() => setBackGuard(back()), [back])
-  // A wide screen's lane is the same chat, so this address has nowhere of its own to be: it is the
-  // canvas's address in its place, never a step, and back cannot return here.
-  if (large) return <Navigate to={`/canvas/${id}`} replace />
+  /**
+   * The one move out of this screen, shared by the head's leading control and the back press so the
+   * two cannot disagree (ADR 0130). With a page to return to it is the page: a step where this screen
+   * was pushed from it, and a replacement where it was not — a phone sent here by the canvas's own
+   * address, or an address opened cold. With no page yet, the list is the rung behind.
+   */
+  const leave = useCallback(() => {
+    if (!versioned) return up("/canvas")
+    if (behind && depth() > 0) return void window.history.back()
+    void navigate(`/canvas/${id}`, { replace: true })
+  }, [versioned, behind, up, navigate, id])
+  useEffect(
+    () =>
+      setBackGuard(() => {
+        leave()
+        return true
+      }),
+    [leave],
+  )
+  // A wide screen's item pane is the page with the chat beside it, so this address has nowhere of its
+  // own to be: it is the canvas's address in its place, never a step, and back cannot return here.
+  if (wide) return <Navigate to={`/canvas/${id}`} replace />
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <CanvasHead
@@ -1542,23 +1574,13 @@ export function CanvasEdit() {
         missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
+        leaveLabel={versioned ? "The page" : "All canvases"}
+        // This screen always leads somewhere: the page when it has one, and the list where it does
+        // not — the two rungs of the canvas above it (ADR 0130, amended).
+        onLeave={leave}
         actions={
           <>
-            {loaded && versioned ? (
-              <Button
-                variant="outline"
-                size="icon-lg"
-                className={HEADER_BUTTON}
-                data-canvas-flip="preview"
-                aria-label={FLIP.preview}
-                // A replace, never a push: the page is this screen's own other half, so flipping to
-                // it must not leave the chat behind for the next back press to land on.
-                onClick={() => navigate(`/canvas/${id}`, { replace: true })}
-              >
-                <FrameIcon />
-              </Button>
-            ) : null}
-            {/* The canvas's actions, after the Preview corner (G7, G9): Pin, Archive — Delete. */}
+            {/* The canvas's own actions (G7, G9): Pin, Archive — Delete. */}
             {canvas ? (
               <BarMenu
                 label="Canvas options"
@@ -1611,11 +1633,8 @@ export function CanvasEdit() {
   )
 }
 
-/**
- * What each flip says, by the screen it goes to: `FLIP.edit` labels the page's door to the chat, and
- * `FLIP.preview` the chat's door back to the page.
- */
-const FLIP = { edit: "Edit", preview: "Preview" } as const
+/** What the page's one control says: it names the screen it goes to, the chat. */
+const FLIP_EDIT = "Edit"
 
 /**
  * A canvas's chat, as its screen draws it: the record the canvas names, the providers a canvas's
@@ -1662,7 +1681,7 @@ function CanvasChat({
   // beside it, so a preview goes to the page's screen, replacing this one as the Preview corner does.
   const versionsKept = usePluginFeatureOn(bot, "canvas_versions")
   const navigate = useNavigate()
-  const large = useLarge()
+  const wide = useSplitWide()
   const canvasId = canvas?.id
   const versions = useMemo<VersionControls | undefined>(
     () =>
@@ -1671,11 +1690,13 @@ function CanvasChat({
             preview: async (version) => {
               const found = await readCanvasVersion(canvasId, version)
               showPreview({ canvasId, version: found.version, html: found.html })
-              if (!large) void navigate(`/canvas/${canvasId}`, { replace: true })
+              // Beside the page the version is drawn where it is; on a screen of its own — a phone's,
+              // or the split width's — the page is the canvas's other address (ADR 0130).
+              if (!wide) void navigate(`/canvas/${canvasId}`, { replace: true })
             },
           }
         : undefined,
-    [canvasId, versionsKept, large, navigate],
+    [canvasId, versionsKept, wide, navigate],
   )
   const [usageOpen, setUsageOpen] = useState(false)
   const view = useCallback(() => setUsageOpen(true), [])

@@ -1711,7 +1711,10 @@ test(
           await act(async () => noteChange(connectionKey(bot), "canvas"))
           await until(() => Boolean(find("[data-canvas-list]")), "the Canvas list to land on")
           await settle()
-          assert.ok(missing('[data-canvas-flip="preview"]'), "and the edit screen to be gone")
+          assert.ok(
+            missing('button[aria-label="The page"]'),
+            "and the edit screen to be gone",
+          )
           assert.deepEqual(said, [ELSEWHERE], "one toast, in the words it is said in")
         },
       )

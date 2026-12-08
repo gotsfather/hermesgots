@@ -44,8 +44,10 @@ await flow(
   "canvas",
   async ({ page, seed, until, shot }) => {
     const frame = () => page.frameLocator(FRAME)
-    /** The header's one flip, by the screen it goes to: `edit` from the page, `preview` from the chat. */
+    /** The page's one control, which names the screen it steps onto: the chat. */
     const flip = (to) => page.locator(`[data-canvas-flip="${to}"]`)
+    /** The chat's leading control, which names the page it goes back to (ADR 0130, amended). */
+    const pageLead = () => page.getByRole("button", { name: "The page" })
 
     await page.goto(`${app}/canvas`)
     await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
@@ -85,7 +87,9 @@ await flow(
     // The first version lands through the live record, so Preview is drawn without a reload, and
     // the flip replaces the chat's entry: the page stands where the chat stood, so the next back
     // press leaves the canvas for the list rather than landing on the screen it just left (ADR 0130).
-    const preview = flip("preview")
+    // The first version makes a page, so the chat's head leads with it from the live record, with
+    // nothing reloaded — and pressing the lead steps onto the page.
+    const preview = pageLead()
     await preview.waitFor({ timeout: 30_000 })
     await preview.click()
     await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
@@ -327,7 +331,7 @@ await flow(
     await shot("edited")
     pass("the edit screen: an edit sent from its chat lands as version 2")
 
-    await flip("preview").click()
+    await pageLead().click()
     await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
     await frame()
       .getByText("Version 2 of this canvas", { exact: false })
@@ -708,27 +712,31 @@ await flow(
     )
     await shot("head-pushed")
 
-    // The chat wears the same head (ADR 0130): the Edit corner opens it, and its leading control is
-    // still the way back to the list the page was opened from — named for that list, with the drawer
-    // not drawn beside it, and taking the step rather than drawing anything in its place.
+    // The chat wears the same head, and its one control leads onto the page (ADR 0130, amended): the
+    // Preview corner is gone, and the press steps onto the page the reader came from — back from that
+    // page is the list.
     await page.locator('[data-canvas-flip="edit"]').click()
     await page.waitForURL(new RegExp(`/canvas/c_[^/]+/edit$`), { timeout: 20_000 })
     await settled(page)
     const chatHead = await page.evaluate(() => ({
-      back:
-        document.querySelector('header [aria-label="All canvases"]')?.getAttribute("aria-label") ??
+      lead:
+        document.querySelector('header [aria-label="The page"]')?.getAttribute("aria-label") ??
         null,
+      corner: Boolean(document.querySelector('[data-canvas-flip="preview"]')),
       drawer: Boolean(document.querySelector('header [aria-label="Open conversations"]')),
     }))
     assert.deepEqual(
       chatHead,
-      { back: "All canvases", drawer: false },
-      "the chat leads back to the list the page was opened from, and draws no drawer beside it",
+      { lead: "The page", corner: false, drawer: false },
+      "the chat leads with the page, and wears no Preview corner",
     )
     await shot("head-chat")
-    await page.getByRole("button", { name: "All canvases" }).click()
+    await page.getByRole("button", { name: "The page" }).click()
+    await page.waitForURL(new RegExp(`/canvas/c_[^/]+$`), { timeout: 20_000 })
+    await page.locator(FRAME).waitFor({ timeout: 20_000 })
+    await page.goBack()
     await page.waitForURL(`${app}/canvas`, { timeout: 20_000 })
-    pass("both screens: a canvas the list opened is led back to the list, and steps there")
+    pass("both screens: the chat leads onto the page, and back from it is the list")
   },
   { viewport: { width: 390, height: 844 }, touch: true },
 )
@@ -818,71 +826,74 @@ await flow(
           bottom: Math.round(bottom),
         }
       }
-      const ownedLane = document.querySelector("[data-canvas-lane]")
-      const ownedPage = document.querySelector("[data-canvas-page]")
+      const list = document.querySelector('[data-slot="list-lane"]')
+      const page = document.querySelector("[data-canvas-page]")
+      const chat = document.querySelector("[data-canvas-chat]")
       const frame = document.querySelector(selector)
-      // Where a screen draws no pane of its own, the chat's column is the one the frame's page isn't.
-      const head = document.querySelector("header")
-      const field = document.querySelector('textarea[aria-label="Message"]')
+      const heads = [...document.querySelectorAll("header")]
+      const head = heads[0] ?? null
       const control = document.querySelector("[data-canvas-options-open]")
       const middle = document.querySelector('[data-slot="header-middle"]')
-      const pane = ownedPage ?? frame?.parentElement ?? null
-      const lane =
-        ownedLane ??
-        (pane
-          ? ([...(pane.parentElement?.children ?? [])].find((one) => one !== pane) ?? null)
-          : null)
       return {
-        lane: box(lane),
-        page: box(pane),
+        list: box(list),
+        page: box(page),
+        chat: box(chat),
         head: box(head),
-        field: box(field),
+        heads: heads.length,
         control: box(control),
         middle: box(middle),
         frame: box(frame),
-        owned: Boolean(ownedLane && ownedPage),
-        laneHoldsHead: Boolean(lane && head && lane.contains(head)),
-        laneHoldsField: Boolean(lane && field && lane.contains(field)),
-        laneHoldsFrame: Boolean(lane && frame && lane.contains(frame)),
-        pageHoldsHead: Boolean(pane && head && pane.contains(head)),
-        pageHeaders: pane ? pane.querySelectorAll("header").length : 0,
+        pageHoldsHead: Boolean(page && head && page.contains(head)),
+        chatHoldsHead: Boolean(chat && head && chat.contains(head)),
+        listHoldsHead: Boolean(list && head && list.contains(head)),
+        pageHoldsFrame: Boolean(page && frame && page.contains(frame)),
       }
     }, FRAME)
     console.log(
-      `wide 1440 — head ${at(measured.head)}, lane ${at(measured.lane)}, ` +
-        `page ${at(measured.page)}, frame ${at(measured.frame)}, chat ${at(measured.field)}, ` +
+      `wide 1600 — list ${at(measured.list)}, page ${at(measured.page)}, ` +
+        `chat ${at(measured.chat)}, head ${at(measured.head)}, frame ${at(measured.frame)}, ` +
         `title ${at(measured.control)} of the middle slot ${at(measured.middle)}`,
     )
 
-    // Relationships rather than x values, so a wider screen moves both and neither claim breaks.
-    assert.ok(measured.lane && measured.page, "the wide screen draws two columns")
-    assert.ok(measured.laneHoldsHead, "the canvas's head stands in the chat's column, as its lane")
-    assert.ok(measured.laneHoldsField, "and the chat's field is drawn under it")
-    assert.equal(measured.laneHoldsFrame, false, "the frame is the page's, never the lane's")
-    assert.equal(measured.pageHoldsHead, false, "the page pane carries no header")
-    assert.equal(measured.pageHeaders, 0, "and draws none of its own")
+    // Relationships rather than x values, so a wider screen moves all three and neither claim breaks.
     assert.ok(
-      measured.lane.x < measured.page.x,
-      `the lane is the left pane (lane x=${measured.lane.x}, page x=${measured.page.x})`,
+      measured.list && measured.page && measured.chat,
+      "the wide screen draws the list, the page and the chat",
     )
     assert.ok(
-      Math.abs(measured.lane.right - measured.page.x) <= 1,
-      `the lane's right edge is the page's left edge (lane right=${measured.lane.right}, page x=${measured.page.x})`,
+      measured.list.x < measured.page.x && measured.page.x < measured.chat.x,
+      `in the order list, page, chat (${measured.list?.x}, ${measured.page?.x}, ${measured.chat?.x})`,
     )
     assert.ok(
-      Math.abs(measured.lane.width - 412) <= 1,
-      `the lane is the house's 412px list lane where there is room (${measured.lane.width})`,
+      Math.abs(measured.list.width - 412) <= 1,
+      `the list is the house's 412px lane (${measured.list.width})`,
     )
     assert.ok(
-      measured.page.width >= 412,
-      `the page is never narrower than the lane's floor (${measured.page.width})`,
+      Math.abs(measured.chat.width - 412) <= 1,
+      `and so is the chat's (${measured.chat.width})`,
     )
     assert.ok(
-      measured.head.right <= measured.lane.right + 1,
-      `the head spans the lane and no more (head right=${measured.head.right}, lane right=${measured.lane.right})`,
+      measured.page.width >= 400,
+      `the page keeps at least 400px of what is left (${measured.page.width})`,
     )
-    // The title's control fills the header's middle slot, so a press anywhere on the title line lands:
-    // at 1440 the five-word title leaves most of that line dead if the control is content-sized.
+    assert.equal(measured.heads, 1, "one head, and only one")
+    assert.equal(measured.pageHoldsHead, false, "the page carries no header of its own")
+    assert.equal(measured.chatHoldsHead, false, "nor does the chat")
+    assert.equal(measured.listHoldsHead, false, "and the head is never drawn over the list")
+    assert.ok(
+      Math.abs(measured.head.x - measured.page.x) <= 1,
+      `the head spans the item pane from the page's edge (head ${measured.head.x}, page ${measured.page.x})`,
+    )
+    assert.ok(
+      Math.abs(measured.head.right - measured.chat.right) <= 1,
+      `to the chat's (head right ${measured.head.right}, chat right ${measured.chat.right})`,
+    )
+    assert.ok(
+      measured.head.bottom <= measured.page.y + 1,
+      "and it stands above both, in one row of its own",
+    )
+    assert.ok(measured.pageHoldsFrame, "the frame is the page's")
+    // The title's control fills the header's middle slot, so a press anywhere on the title line lands.
     assert.ok(
       measured.control && measured.middle,
       `the wide screen draws the header's title control (control ${at(measured.control)}, middle ${at(measured.middle)})`,
@@ -892,35 +903,14 @@ await flow(
       `the title control fills the middle slot it is drawn in (control ${measured.control.width}, ` +
         `middle ${measured.middle.width})`,
     )
-    // The page is the screen's full height, and the frame's top inset is what says the header moved out.
-    assert.ok(measured.page.y <= 1, `the page pane starts at the screen's top (${measured.page.y})`)
     const inset = {
       left: measured.frame.x - measured.page.x,
-      top: measured.frame.y - measured.page.y,
       right: measured.page.right - measured.frame.right,
-      bottom: measured.page.bottom - measured.frame.bottom,
     }
-    assert.deepEqual(
-      inset,
-      { left: 8, top: 8, right: 8, bottom: 8 },
-      "the frame keeps its 8px inset on all four sides of the page",
-    )
-    assert.equal(
-      measured.frame.width,
-      measured.page.width - 16,
-      `the frame keeps its 8px inset on both sides (frame ${measured.frame.width}, page ${measured.page.width})`,
-    )
-    assert.ok(
-      measured.frame.height >= measured.page.height - 2 * 8 - 1,
-      `and the pane's whole height less its gutters (${measured.frame.height} of ${measured.page.height})`,
-    )
-    assert.ok(
-      measured.owned,
-      "and the two panes are the screen's own, named for this flow ([data-canvas-lane], [data-canvas-page])",
-    )
-    await shot("wide-two-panes")
+    assert.deepEqual(inset, { left: 8, right: 8 }, "the frame keeps its 8px inset on both sides")
+    await shot("wide-three-panes")
     pass(
-      "a wide screen: the chat's lane is the left pane, and the page fills the right with no header",
+      "a wide screen: list, page and chat, with one head over the page and the chat it spans",
     )
 
     // The mark the sidebar's row draws (#1065), where a wide screen keeps that row docked: the picker
@@ -958,7 +948,7 @@ await flow(
     )
     await pin.click()
     await pinned
-    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setViewportSize({ width: 1600, height: 900 })
     await page.goto(`${app}/canvas/${wide}`)
     await page.locator("a[data-canvas-pinned] svg.lucide-star").waitFor({ timeout: 20_000 })
     await shot("pinned-mark")
@@ -1014,64 +1004,93 @@ await flow(
       "a wide screen: the page's document keeps the platform's own scrollbar, unstyled and unpinned",
     )
   },
-  { viewport: { width: 1440, height: 900 } },
+  { viewport: { width: 1600, height: 900 } },
 )
 
 await flow(
   "canvas-narrow",
   async ({ page, shot }) => {
+    // The split width: the list keeps its lane and the item lane holds the page alone — the chat is
+    // its own screen there, one press away on the head, and back from it pops to the page.
     await page.goto(`${app}/canvas`)
     await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
     await page.getByRole("button", { name: "Make it", exact: true }).click()
     await page.waitForURL(/\/canvas\/c_[^/]+$/, { timeout: 20_000 })
     await page.locator(FRAME).waitFor({ timeout: 40_000 })
     await settled(page)
+    const id = new URL(page.url()).pathname.split("/")[2]
     const measured = await page.evaluate((selector) => {
       const box = (node) => {
         if (!node) return null
-        const { x, y, width, height, right } = node.getBoundingClientRect()
+        const { x, y, width, right } = node.getBoundingClientRect()
         return {
           x: Math.round(x),
           y: Math.round(y),
           width: Math.round(width),
-          height: Math.round(height),
           right: Math.round(right),
         }
       }
-      const send = [...document.querySelectorAll("button")].find(
-        (one) => one.getAttribute("aria-label") === "Send",
-      )
       return {
-        lane: box(document.querySelector("[data-canvas-lane]")),
+        list: box(document.querySelector('[data-slot="list-lane"]')),
         page: box(document.querySelector("[data-canvas-page]")),
+        chat: box(document.querySelector("[data-canvas-chat]")),
         frame: box(document.querySelector(selector)),
-        send: box(send),
       }
     }, FRAME)
     console.log(
-      `narrow 1024 — lane ${at(measured.lane)}, page ${at(measured.page)}, ` +
-        `frame ${at(measured.frame)}, send ${at(measured.send)}`,
+      `split 1280 — list ${at(measured.list)}, page ${at(measured.page)}, ` +
+        `chat ${at(measured.chat)}, frame ${at(measured.frame)}`,
     )
-    assert.ok(measured.lane && measured.page, "1024 draws two columns")
+    assert.ok(measured.list && measured.page, "the split tier draws the list beside the page")
+    assert.equal(measured.chat, null, "and no chat: on this width it is a screen of its own")
     assert.ok(
-      Math.abs(measured.lane.width - measured.page.width) <= 1,
-      `a row too narrow for 412 beside 412 splits evenly (lane ${measured.lane.width}, ` +
-        `page ${measured.page.width})`,
-    )
-    assert.ok(
-      measured.lane.width < 412,
-      `and the lane gives up the list lane's width to do it (${measured.lane.width})`,
+      Math.abs(measured.list.width - 412) <= 1,
+      `the list keeps its lane (${measured.list.width})`,
     )
     assert.ok(
-      measured.send && measured.send.right <= measured.lane.right,
-      `the chat's Send stays inside the lane (send right ${measured.send?.right}, ` +
-        `lane right ${measured.lane.right})`,
+      measured.page.x >= measured.list.right - 1,
+      "and the page is the item pane to its right",
     )
-    await shot("narrow-even-split")
-    pass("a narrow screen: the two panes split the row evenly, and the composer fits its lane")
+    assert.ok(
+      measured.page.width >= 400,
+      `with room to read (${measured.page.width})`,
+    )
+    await shot("split-two-panes")
+    pass("the split width: the list beside the page, and the chat on its own address")
 
-    // 1024 is where a pop-up turns from a bottom sheet into the side drawer, and a step's transcript
-    // takes that same standard form: full height on the right, not a sheet over the lane.
+    // The back path: the head's control steps onto the chat in the item pane, and back pops to the
+    // page the reader came from — the list never leaves.
+    await page.locator('[data-canvas-flip="edit"]').click()
+    await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
+    await page.getByLabel("Message", { exact: true }).waitFor({ timeout: 20_000 })
+    const edit = await page.evaluate(() => ({
+      list: Boolean(document.querySelector('[data-slot="list-lane"]')),
+      chat: Boolean(document.querySelector("[data-canvas-chat]")),
+      page: Boolean(document.querySelector("[data-canvas-page]")),
+      faces: [...document.querySelectorAll("header")].length,
+      title: document.querySelector('[data-slot="header-title"]')?.textContent ?? "",
+    }))
+    assert.deepEqual(
+      { list: edit.list, chat: edit.chat, page: edit.page, faces: edit.faces },
+      { list: true, chat: true, page: false, faces: 1 },
+      "the chat fills the item pane under its own head, with the list still standing",
+    )
+    await shot("split-edit")
+    await page.goBack()
+    await page.waitForURL(new RegExp(`/canvas/${id}$`), { timeout: 20_000 })
+    await page.locator(FRAME).waitFor({ timeout: 20_000 })
+    assert.ok(
+      await page.locator('[data-slot="list-lane"]').isVisible(),
+      "back from the chat lands on the page, and the list never left",
+    )
+    pass("the split width: back from the chat pops to the page, and the list stands throughout")
+
+    // The step's transcript is the chat's, so the reader steps onto the chat again to open one.
+    await page.locator('[data-canvas-flip="edit"]').click()
+    await page.waitForURL(new RegExp(`/canvas/${id}/edit$`), { timeout: 20_000 })
+
+    // From 1024px a pop-up is the side drawer, and a step's transcript takes that same standard form:
+    // full height on the right, not a sheet over the pane.
     const narrowBuild = page.locator("[data-canvas-build]").first()
     await narrowBuild.locator("[data-build-steps-toggle]").first().waitFor({ timeout: 40_000 })
     await narrowBuild.locator("[data-build-steps-toggle]").first().click()
@@ -1123,5 +1142,5 @@ await flow(
       "a narrow screen: a step's transcript opens in the standard drawer, the thread its one scroller",
     )
   },
-  { viewport: { width: 1024, height: 900 } },
+  { viewport: { width: 1280, height: 900 } },
 )
