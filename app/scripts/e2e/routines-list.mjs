@@ -62,6 +62,16 @@ async function drive({ page, until, shot }) {
   assert.match(words, /Every 4 hours/, "six evenly spaced times in a day read as their interval")
   assert.doesNotMatch(words, /AM|PM/, "and not as a row of clocks")
 
+  // A working day of evenly spaced hours reads as its interval too, and names the window it keeps,
+  // since an interval alone would claim the runs the quiet hours do not make.
+  const daylight = page.locator('[aria-label="Daylight sweep"]').first()
+  await daylight.waitFor({ timeout: 20_000 })
+  assert.match(
+    await daylight.innerText(),
+    /Every 2 hours from 7:00 AM to 5:00 PM/,
+    "an evenly spaced working day reads as its interval and the window it keeps",
+  )
+
   // Every bot folded, through its own heading, as a reader does it.
   const headings = page.locator(HEADING)
   const bots = await headings.count()

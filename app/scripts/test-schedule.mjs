@@ -44,12 +44,38 @@ test("a day of evenly spaced times reads as its interval, not a list of clocks",
   assert.equal(describeSchedule({ kind: "cron", expr: "0,30 * * * *" }), "Every 30 minutes")
 })
 
-test("a list of times that does not cover its cycle stays a list", () => {
-  // Three times at 9, 13 and 17 are four hours apart but stop at five in the afternoon: calling
-  // that "Every 4 hours" would claim runs the schedule does not make.
+test("a day of evenly spaced hours reads as its interval even where it stops short", () => {
+  // Three times in a working day are four hours apart, and the words say the window they keep: an
+  // interval alone would claim the runs the evening and night do not make.
   assert.equal(
     describeSchedule({ kind: "cron", expr: "0 9,13,17 * * *" }),
-    "Every day at 9:00 AM, 1:00 PM, and 5:00 PM",
+    "Every 4 hours from 9:00 AM to 5:00 PM",
+  )
+  assert.equal(
+    describeSchedule({ kind: "cron", expr: "0 8,10,12,14,16,18,20 * * *" }),
+    "Every 2 hours from 8:00 AM to 8:00 PM",
+  )
+  assert.equal(
+    describeSchedule({ kind: "cron", expr: "30 8,12,16,20 * * *" }),
+    "Every 4 hours from 8:30 AM to 8:30 PM",
+    "the window carries the minute all its times share",
+  )
+  assert.equal(
+    describeSchedule({ kind: "cron", expr: "0 9,10,11 * * *" }),
+    "Every hour from 9:00 AM to 11:00 AM",
+  )
+})
+
+test("a list of times the interval cannot say stays a list", () => {
+  // Two times a day are a morning and an evening, not an interval, and a day whose gaps differ is
+  // no interval either.
+  assert.equal(
+    describeSchedule({ kind: "cron", expr: "0 9,15 * * *" }),
+    "Every day at 9:00 AM and 3:00 PM",
+  )
+  assert.equal(
+    describeSchedule({ kind: "cron", expr: "0 9,10,13 * * *" }),
+    "Every day at 9:00 AM, 10:00 AM, and 1:00 PM",
   )
   assert.equal(
     describeSchedule({
