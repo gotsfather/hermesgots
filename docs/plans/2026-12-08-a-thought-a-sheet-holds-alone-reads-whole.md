@@ -22,6 +22,7 @@
 | The work row's sheet (`components/chat/tool-group.tsx`) | changed | G1, G2 | `scripts/test-thinking-line.tsx`: the sheet opened on a row with no call, and on one with a call |
 | A thought's own drawing (`components/chat/thought-item.tsx`) | changed | G1 | the same file: the thought's box, its cap, its target |
 | Appearance's switch (`lib/show-thoughts.ts`) | affected | G3 | `scripts/test-tool-row-words.tsx`, which already pins the switch off |
+| The browser flow (`scripts/e2e/thinking-line.mjs`) | changed | G1, G2 | `pnpm e2e thinking-line`: the whole read measured, and the cap on a row that holds calls |
 
 ## Flows
 
@@ -34,6 +35,11 @@ No flow crosses layers: one component's box, chosen by the row that holds it.
    `node --import ./scripts/component-hooks.mjs --test scripts/test-thinking-line.tsx scripts/test-tool-row-words.tsx`
    — the new cases red then green: opened with no call, the thought's box carries no cap and is no
    target; opened with a call, both stay; the switch's own cases stay green.
+2. **The browser flow reads both shapes.** Goals: G1, G2. After: 1. Layers: the browser flow. Check:
+   `pnpm e2e thinking-line` — the at-length turn's sheet reads whole, and the between-calls turn's long
+   thought stands at the cap, opens on a tap and closes back. Not run here: this sandbox has no
+   Playwright, so the flow is written to the same helpers and fixtures as the legs around it and is
+   proven by the CI browser pass.
 
 ## Decisions
 
@@ -50,6 +56,10 @@ No flow crosses layers: one component's box, chosen by the row that holds it.
 - **The boundary could have gone in `MessageItem`** — a flag on each run saying it reads whole, set while
   the reply's parts are built. The row's own component is simpler: it already knows whether it holds a
   call (`tools.length`), so no fact about the row travels through a pure rule and its tests.
+- **The flow's cap proof moved to a turn whose row holds calls.** Made by the agent after the review:
+  the "think at length" turn runs no call, so its sheet is the changed case now; the mock already serves
+  a "think long between calls" turn whose long stretch sits between two calls, and the cap, the shadow
+  and the tap are read there. The at-length leg now proves the whole read instead.
 - **The arena was skipped.** Made by the agent: no new layer, one step, no big decision open, and the
   boundary is named above.
 - **The plan's own gate went unanswered for an hour** (the confirmation question timed out), and the

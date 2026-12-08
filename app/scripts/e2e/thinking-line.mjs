@@ -613,9 +613,8 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
     await page.unroute(/\/sessions\/[^/]+\/agents$/)
   }
 
-  // A working-out longer than a thought reads to: the list shows a stretch of it and keeps the rest
-  // behind the words, closed on a shadow — no control, no count, no sentence saying they are there —
-  // and the thought itself is the tap that opens it and the tap that puts it back (ADR 0217).
+  // A row whose sheet holds nothing but the working-out reads it whole: no cap, no shadow, nothing to
+  // tap (ADR 0221). Its turn runs no call, so the sheet is the thought and nothing else.
   await shut()
   await page.setViewportSize({ width: 390, height: 844 })
   await newChat({ title: "a long working-out" })
@@ -627,7 +626,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
     "the long-thinking turn's row",
   )
   await item.locator(ROW).first().click()
-  const capped = await until(
+  const whole = await until(
     async () => {
       const state = await threadState()
       const one = state.list[0]
@@ -636,15 +635,79 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
     30_000,
     "the long stretch in the row's list",
   )
-  const long = capped.list[0]
-  assert.equal(long.clip, THOUGHT_CAP, `the thought stands at the ${THOUGHT_CAP}px cap`)
-  assert.ok(long.full > THOUGHT_CAP, `and holds ${long.full}px of words behind it`)
-  assert.equal(long.shadow, true, "a shadow closes over the words it keeps")
-  assert.equal(long.target, "button", "the thought is what opens it: no second control")
-  assert.equal(long.expanded, "false", "said to assistive tech as shut")
+  const long = whole.list[0]
+  assert.equal(long.clip, long.full, `every one of its ${long.full}px reads: nothing caps it`)
+  assert.ok(long.full > THOUGHT_CAP, "and it is taller than a thought reads to where one is capped")
+  assert.equal(long.shadow, false, "no shadow closes over words that are all read")
+  assert.equal(long.target, null, "and the thought is no target at all")
+  assert.equal(long.expanded, null, "with nothing to say to assistive tech as open or shut")
   assert.equal(long.control, null, "and nothing on the screen reads as a control")
-  // The cap holds at every width the sheet is drawn at, in both themes, and each is what the pull
-  // request shows: a phone's sheet and a tablet's, light and dark.
+  // The whole of it reads at every width the sheet is drawn at, in both themes, and each is what the
+  // pull request shows: a phone's sheet and a tablet's, light and dark.
+  for (const [width, height] of [
+    [390, 844],
+    [1024, 1112],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme })
+      await until(
+        async () =>
+          (await page.evaluate(() => document.documentElement.classList.contains("dark"))) ===
+          (theme === "dark")
+            ? true
+            : null,
+        10_000,
+        `the app to draw its ${theme} theme at ${width}px`,
+      )
+      await settled(page)
+      const atWidth = (await threadState()).list[0]
+      assert.equal(
+        atWidth.clip,
+        atWidth.full,
+        `the thought reads whole at ${width}px in the ${theme}`,
+      )
+      assert.equal(atWidth.shadow, false, "with no shadow at any width")
+      await shot(`thought-whole-${width}-${theme}`)
+    }
+  }
+  await page.emulateMedia({ colorScheme: "light" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settled(page)
+  pass(`a ${long.full}px working-out alone in its sheet reads all of it, with nothing to tap`)
+
+  // A working-out the row holds beside its calls reads to the cap: the calls can sit under it, so the
+  // rest of the words wait behind a shadow — no control, no count, no sentence saying they are there —
+  // and the thought itself is the tap that opens it and the tap that puts it back (ADR 0217).
+  await shut()
+  await newChat({ title: "a long stretch between calls" })
+  await settled(page)
+  await send("think long between calls: where did the space under /var/log go?")
+  await until(
+    async () => ((await threadState()).rows.length === 1 ? true : null),
+    30_000,
+    "the between-calls turn's row",
+  )
+  await item.locator(ROW).first().click()
+  // The thought a cap closes is the long one, whichever place the rail gives it.
+  const longOne = (state) =>
+    state.list.find((one) => one.kind === "thought" && one.full > THOUGHT_CAP)
+  const capped = await until(
+    async () => {
+      const state = await threadState()
+      return state.sheetOpen && longOne(state) ? state : null
+    },
+    30_000,
+    "the long stretch in the row's list",
+  )
+  const between = longOne(capped)
+  assert.equal(between.clip, THOUGHT_CAP, `the thought stands at the ${THOUGHT_CAP}px cap`)
+  assert.ok(between.full > THOUGHT_CAP, `and holds ${between.full}px of words behind it`)
+  assert.equal(between.shadow, true, "a shadow closes over the words it keeps")
+  assert.equal(between.target, "button", "the thought is what opens it: no second control")
+  assert.equal(between.expanded, "false", "said to assistive tech as shut")
+  assert.equal(between.control, null, "and nothing on the screen reads as a control")
+  // The cap holds at every width the sheet is drawn at, in both themes.
   for (const [width, height] of [
     [390, 844],
     [1024, 1112],
@@ -663,7 +726,7 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
       )
       await settled(page)
       assert.equal(
-        (await threadState()).list[0].clip,
+        longOne(await threadState()).clip,
         THOUGHT_CAP,
         `the thought stands at the cap at ${width}px in the ${theme}`,
       )
@@ -673,33 +736,40 @@ await flow("thinking-line", async ({ page, send, lastReply, until, shot, newChat
   await page.emulateMedia({ colorScheme: "light" })
   await page.setViewportSize({ width: 390, height: 844 })
   await settled(page)
-  pass(`a ${long.full}px working-out reads ${long.clip}px of it, closed on a shadow and nothing else`)
+  pass(
+    `a ${between.full}px working-out beside its calls reads ${between.clip}px of it, closed on a shadow and nothing else`,
+  )
 
-  await page.locator("[data-slot=thought-item]").first().click()
+  // The long thought is the second the row holds: the short stretch that opened the reply comes first.
+  await page.locator("[data-slot=thought-item]").nth(1).click()
   const openedWide = await until(
     async () => {
       const state = await threadState()
-      const one = state.list[0]
-      return one?.expanded === "true" ? state : null
+      return longOne(state)?.expanded === "true" ? state : null
     },
     10_000,
     "the thought to open on all of it",
   )
-  assert.equal(openedWide.list[0].clip, openedWide.list[0].full, "every word of it reads")
-  assert.equal(openedWide.list[0].shadow, false, "the shadow goes with the words it hid")
+  assert.equal(
+    longOne(openedWide).clip,
+    longOne(openedWide).full,
+    "every word of it reads",
+  )
+  assert.equal(longOne(openedWide).shadow, false, "the shadow goes with the words it hid")
   await shot("thought-open")
   pass("a tap opens the thought on the whole of its working-out, the shadow gone with it")
 
-  await page.locator("[data-slot=thought-item]").first().click()
+  await page.locator("[data-slot=thought-item]").nth(1).click()
   const shutAgain = await until(
     async () => {
       const state = await threadState()
-      return state.list[0]?.expanded === "false" && state.list[0]?.shadow ? state : null
+      const one = longOne(state)
+      return one?.expanded === "false" && one?.shadow ? state : null
     },
     10_000,
     "the thought to close back to the cap",
   )
-  assert.equal(shutAgain.list[0].clip, THOUGHT_CAP, "back at the cap it reads to")
+  assert.equal(longOne(shutAgain).clip, THOUGHT_CAP, "back at the cap it reads to")
   await shot("thought-shut-again")
   await shut()
   pass("a second tap puts it back at the cap, the shadow closing over the words again")
