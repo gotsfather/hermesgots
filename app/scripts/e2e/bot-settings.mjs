@@ -118,17 +118,20 @@ const openAdvancedFromProfile = async (page, profileId) => {
  * distance rather than spreading them across the pane.
  */
 const assertTabBarLane = async (lane, where) => {
-  assert.equal(await lane.locator("nav").count(), 1, `the profile draws one tab bar (${where})`)
-  const bar = await lane.locator("nav").boundingBox()
+  const bar = lane.locator("nav")
+  // The screen reads its bot from the device, so the bar lands a beat after the address does.
+  await bar.first().waitFor({ timeout: 15_000 })
+  assert.equal(await bar.count(), 1, `the profile draws one tab bar (${where})`)
+  const drawn = await bar.boundingBox()
   const box = await lane.boundingBox()
-  assert.ok(bar && box, `and the bar is drawn, in a lane that is (${where})`)
+  assert.ok(drawn && box, `and the bar is drawn, in a lane that is (${where})`)
   assert.ok(
-    Math.abs(bar.width - 412) <= 1,
-    `the tab bar is a phone's 412px, not the lane's (${where}: ${Math.round(bar.width)})`,
+    Math.abs(drawn.width - 412) <= 1,
+    `the tab bar is a phone's 412px, not the lane's (${where}: ${Math.round(drawn.width)})`,
   )
   assert.ok(
-    Math.abs(bar.x + bar.width / 2 - (box.x + box.width / 2)) <= 1,
-    `and it is centred in the lane it stands in (${where}: ${Math.round(bar.x + bar.width / 2)} against the lane's ${Math.round(box.x + box.width / 2)})`,
+    Math.abs(drawn.x + drawn.width / 2 - (box.x + box.width / 2)) <= 1,
+    `and it is centred in the lane it stands in (${where}: ${Math.round(drawn.x + drawn.width / 2)} against the lane's ${Math.round(box.x + box.width / 2)})`,
   )
 }
 
@@ -418,7 +421,7 @@ const wide = async ({ page, profileId, shot }) => {
   await shot("back-to-section")
 
   // Last, the profile itself: the screen a bot's address draws, wearing the banner its plugin earned
-  // over its cards, with the deletion at the foot of its own column.
+  // under its bar and over its face, with the deletion at the foot of its own column.
   await page.goto(`${app}/settings/bots/${profileId}`)
   await settled(page)
   await page
@@ -441,7 +444,7 @@ const wide = async ({ page, profileId, shot }) => {
     1,
     "the profile wears the out-of-date plugin's banner, in its own words",
   )
-  await assertBannerCentred(profile, banner)
+  await assertBannerCentred(page.locator("[data-bot-profile]"), banner)
   await assertDeleteAtFoot(page, profile)
   await shot("profile")
 
@@ -674,5 +677,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar held to a phone's 412px centred in the lane it stands in — read again in a 1440px drawer and on a 768px tablet's pushed screen — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face with its icon centred on its text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar held to a phone's 412px centred in the lane it stands in — read again in a 1440px drawer and on a 768px tablet's pushed screen — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
 )

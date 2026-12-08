@@ -280,6 +280,16 @@ export function BotProfile({
         }
       />
 
+      {/* The update a bot's plugin needs is the page's, not one tab's: it stands under the bar and over
+          the face, so a reader who lands on any of the five tabs is told it before reading that tab. */}
+      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
+        <div className={cn(PAGE_BODY, "pt-4 pb-2")}>
+          <Banner tone="warning">
+            {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
+          </Banner>
+        </div>
+      )}
+
       <div className={cn(PAGE_BODY, "flex flex-col items-center gap-1 pb-5")}>
         <button
           type="button"
@@ -483,11 +493,6 @@ function ProfileTab({
     // The born of a settings page, so a caption and its card stand apart by the same gap here as
     // they do on every other page of the app (ADR 0166).
     <div data-profile-profile className="flex flex-col gap-4">
-      {!profile.disabled && pluginOutdated(profile.pluginVersion) && (
-        <Banner tone="warning">
-          {`This bot's plugin is out of date! Update it to ${MIN_PLUGIN_VERSION} or newer.`}
-        </Banner>
-      )}
       <div data-profile-files className="grid grid-cols-2 gap-3">
         {FILE_IDS.map((id, place) => {
           const one = files?.find((file) => file.id === id)
