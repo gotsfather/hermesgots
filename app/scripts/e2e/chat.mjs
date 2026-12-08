@@ -246,15 +246,18 @@ await flow("chat", async ({ page, until, shot }) => {
     page.evaluate(() => {
       const bar = document.querySelector('[data-slot="chat-pane"] header')
       const face = bar?.querySelector('[data-slot="header-head"]')
+      const picture = face?.querySelector('[role="img"]')
       const block = bar?.querySelector('[data-slot="header-middle"] > div')
       const title = bar?.querySelector('[data-slot="header-title"]')
-      if (!bar || !face || !block || !title) return null
+      if (!bar || !face || !picture || !block || !title) return null
       const rect = (one) => one.getBoundingClientRect()
       return {
         control: face.tagName,
         width: rect(face).width,
         height: rect(face).height,
-        faceRight: rect(face).right,
+        // From the picture's own edge rather than the door's box: the thumb's 44px overhangs the
+        // picture by 2px on each side, and it is the picture the reader sees the words beside.
+        faceRight: rect(picture).right,
         blockLeft: rect(block).left,
         titleLeft: rect(title).left,
         named: face.getAttribute("aria-label"),

@@ -30,11 +30,12 @@ short title covered for it.
 onto the bot's profile.**
 
 - **One door, on the bar's own box.** `ChatHeader` takes `onHeadPress` and the `headLabel` a reader
-  hears. With a press the box is the app's 44px disc with the picture at 40px inside it, hovered and
-  ringed like every other icon control in the row (ADR 0189); with none it is 0196's plain 40px
-  picture, so the room bar and the bot door keep what they had. The picture inside a door is
-  `aria-hidden`: the button already says *Open Nova's profile*, and a character's own name under it
-  would be the same control announced twice.
+  hears. With a press the box is the bar's 44px target with the picture at 40px inside it, overhanging
+  the row's gaps by the 2px the target adds on each side, so the picture stands where a bar with no
+  door stands it; it is hovered and ringed the way the list's own face door is (`BotTitle`). With no
+  press it is 0196's plain 40px picture, so the room bar and the bot door keep what they had. The
+  picture inside a door is `aria-hidden`: the button already says *Open Nova's profile*, and a
+  character's own name under it would be the same control announced twice.
 - **The door leads where that screen's title leads.** `useChatBar` answers it: the profile drawer over
   the screen from 1024px where the screen draws one, else the bot's own address (ADR 0219). A bot this
   device cannot call keeps the address, and a bar with no bot id draws a picture with nowhere to go.
@@ -57,11 +58,16 @@ onto the bot's profile.**
   thread behind it, while the same press on the name beside it opens the drawer over the chat.
 - **Room on the title block only where there is no picture.** The padding belongs to the press, not to
   what stands before it: a block with no press draws no background and needs none.
+- **The frosted icon plate (`HEADER_ICON_BUTTON`) behind the face.** That plate exists so a glyph alone
+  in a corner has something to sit on (ADR 0189); a face brings its own colours and would wear a halo
+  it does not need, and the app's one other face door — the chat list's `BotTitle` — draws none.
 
 ## Consequences
 
 - The bot's face appears twice on a laptop — in the list's rows and in the bar — and the bar's is the
   only one that is a control.
+- The door's 44px box reaches 2px past the picture on either side, into the row's 12px gaps, so the
+  control before it keeps 10px of air rather than 12.
 - A code session's bar is now a way into its bot's profile, which it had no route to before.
 - The bar's middle loses 8px of usable width on either side of a pressable block; a long title cuts
   8px earlier on its right, where the block's own padding takes it.

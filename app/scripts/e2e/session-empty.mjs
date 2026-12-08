@@ -198,15 +198,16 @@ await flow(
     const codeBar = await page.evaluate(() => {
       const bar = document.querySelector('[data-slot="chat-pane"] header')
       const face = bar?.querySelector('[data-slot="header-head"]')
+      const picture = face?.querySelector('[role="img"]')
       const block = bar?.querySelector('[data-slot="header-middle"] > div')
       const title = bar?.querySelector('[data-slot="header-title"]')
-      if (!bar || !face || !block || !title) return null
+      if (!bar || !face || !picture || !block || !title) return null
       const rect = (one) => one.getBoundingClientRect()
       return {
         control: face.tagName,
         width: rect(face).width,
         height: rect(face).height,
-        faceRight: rect(face).right,
+        faceRight: rect(picture).right,
         blockLeft: rect(block).left,
         titleLeft: rect(title).left,
       }

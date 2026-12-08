@@ -49,8 +49,10 @@ export function SidebarButton({ className }: { className?: string }) {
  * chat list's name is the link to the bot's settings.
  * `onHeadPress` makes the picture a door — the app's one control onto what the picture is of, a bot's
  * profile, which the caller names in `headLabel`. The bar keeps the box, so the door is the bar's one
- * 44px disc with the picture at 40px inside it, and the picture is not announced a second time under
- * the character's own name. A caller that passes no press keeps the plain 40px picture (ADR 0228).
+ * 44px disc with the picture at 40px inside it, overhanging its own gaps by the 2px the target adds on
+ * each side so the picture stands where a bar with no door stands it; the picture is not announced a
+ * second time under the character's own name. A caller that passes no press keeps the plain 40px
+ * picture (ADR 0228).
  * `onTitlePress` makes the whole block — the title and the line under it — one press, for a screen
  * whose title opens something: a thumb on the line, on the space between the lines or beside a short
  * title lands as one on the title does, while the control the caller draws inside stays the one a
@@ -80,7 +82,8 @@ export function ChatHeader({
   /**
    * The picture at the row's start, as a slot the caller fills: a bot's face, a project's glyph. The
    * bar gives it the one 40px box and knows nothing about what it is (ADR 0196). No `head` is a bar
-   * with no picture — a list beside the screen already draws the face or the project.
+   * with no picture: a list's own bar names what it is of in its title, and a room's and a bot door's
+   * draw one only where no list stands beside them.
    */
   head?: ReactNode
   /** What the door of `onHeadPress` says it opens, for a reader who cannot see the picture. */
@@ -154,7 +157,7 @@ export function ChatHeader({
               data-slot="header-head"
               aria-label={headLabel}
               onClick={onHeadPress}
-              className="pointer-events-auto flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+              className="pointer-events-auto -mx-0.5 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span aria-hidden className="flex size-10 items-center justify-center">
                 {head}

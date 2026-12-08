@@ -113,7 +113,8 @@ export function useChatBar({
   rest?: string
   /** What the rotating word is drawn from when the thread draws no line: the chat's own id. */
   seed: string
-  /** The picture the caller fills the bar's head with, where no list beside it draws one. */
+  /** The picture the caller fills the bar's head with: a bot's face, at every width a chat's or a
+   * session's bar stands one (ADR 0228). */
   head?: ReactNode
 }): {
   actions: ReactNode
