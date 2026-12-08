@@ -407,6 +407,76 @@ const wide = async ({ page, profileId, shot }) => {
   await assertDeleteAtFoot(page, profile)
   await shot("profile")
 
+  // The profile over the bot's own chat, which is a drawer from this width (ADR 0219): one bar over
+  // it, one close, and its capability pages stand inside it rather than leaving the chat (ADR 0221).
+  await seedMain(page, profileId)
+  await page.goto(`${app}/c/main-${profileId}`)
+  await settled(page)
+  await page
+    .locator('[data-slot="header-title"] button, [data-slot="header-title"] a')
+    .first()
+    .click()
+  const drawer = page.locator("[data-popup-form='drawer']")
+  await drawer.waitFor({ timeout: 15_000 })
+  await settled(page)
+  assert.equal(await drawer.locator("header").count(), 1, "the drawer wears one bar")
+  assert.equal(
+    await drawer.getByRole("button", { name: "Close", exact: true }).count(),
+    1,
+    "and one close control over the chat",
+  )
+  await shot("drawer")
+
+  await drawer.locator('[data-profile-tab="profile"]').click()
+  await drawer.locator('[data-bot-page="mcps"]').click()
+  await page.locator("[data-mcp-tab]").waitFor({ timeout: 15_000 })
+  assert.equal(
+    new URL(page.url()).pathname,
+    `/c/main-${profileId}`,
+    "the MCP page opens with the chat still the screen",
+  )
+  assert.equal(
+    await drawer.locator("[data-bot-profile-page]").getAttribute("data-bot-profile-page"),
+    "mcps",
+    "inside the drawer it was opened from",
+  )
+  await shot("drawer-mcps")
+
+  await page.getByRole("button", { name: "Back", exact: true }).click()
+  await page.locator("[data-profile-profile]").waitFor({ timeout: 15_000 })
+  assert.equal(
+    new URL(page.url()).pathname,
+    `/c/main-${profileId}`,
+    "back from the page returns to the profile, in the same drawer",
+  )
+  await page.getByRole("button", { name: "Close", exact: true }).click()
+  await drawer.waitFor({ state: "detached", timeout: 15_000 })
+  assert.ok(new URL(page.url()).pathname.startsWith("/c/"), "and its close lands the chat")
+
+  // A bot whose host names no chat at all: its door draws the chat it could not open, saying why
+  // (ADR 0221), and its bar is the way onto the profile.
+  // Every chat of the bot's, whichever id the host named its Main by, so the door has none to open.
+  await page.evaluate(async (id) => {
+    const { db } = await import("/src/lib/db.ts")
+    await db.conversations.where("profileId").equals(id).delete()
+  }, profileId)
+  await page.route("**/plugins/gots/chats", (route) =>
+    route.fulfill({ json: { object: "gots.chats", chats: {} } }),
+  )
+  await page.goto(`${app}/b/${profileId}`)
+  await page.locator("[data-slot='bot-door']").waitFor({ timeout: 15_000 })
+  assert.equal(
+    (await page.locator("[data-bot-door-words]").innerText()).trim(),
+    "This bot's host couldn't make a chat.",
+    "the door says why there is no chat",
+  )
+  assert.equal(
+    await page.locator("[data-slot='bot-door'] textarea, [data-slot='bot-door'] [role='textbox']").count(),
+    0,
+    "and draws no field, since there is nothing to send into",
+  )
+  await shot("door")
+
   assert.deepEqual(errors, [], `no error on the page (${errors.join("; ")})`)
 }
 
@@ -509,6 +579,24 @@ const phone = async ({ page, profileId, shot }) => {
     "whose header is the press the page was opened from",
   )
   await shot("back-to-chat")
+
+  // A bot whose host names no chat: the door draws the chat it could not open, on a phone as on a
+  // laptop, with the sentence where the thread's rows would be and no field (ADR 0221).
+  await page.evaluate(async (id) => {
+    const { db } = await import("/src/lib/db.ts")
+    await db.conversations.where("profileId").equals(id).delete()
+  }, profileId)
+  await page.route("**/plugins/gots/chats**", (route) =>
+    route.fulfill({ json: { object: "gots.chats", chats: {} } }),
+  )
+  await page.goto(`${app}/b/${profileId}`)
+  await page.locator("[data-slot='bot-door']").waitFor({ timeout: 15_000 })
+  assert.equal(
+    (await page.locator("[data-bot-door-words]").innerText()).trim(),
+    "This bot's host couldn't make a chat.",
+    "a phone's door says why there is no chat",
+  )
+  await shot("door")
   assert.deepEqual(errors, [], `no error on the page (${errors.join("; ")})`)
 }
 
@@ -525,5 +613,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px — light and dark at both widths",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the out-of-date plugin's banner and its icon centred on that banner's text, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
 )

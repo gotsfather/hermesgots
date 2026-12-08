@@ -1,5 +1,9 @@
 # A bot's profile is its own screen, and its settings are Advanced
 
+**Amended by [ADR 0221](0221-a-bot-with-no-chat-opens-on-its-chat.md):** the drawer over the chat draws
+the profile's bar alone, and the profile's MCP and Skills pages stand inside that drawer rather than
+leaving for their `Advanced` addresses.
+
 [ADR 0106](0106-a-bots-page-is-what-the-bot-is-then-its-settings.md) made a bot's page the bot
 itself — its switches, its picture, how it connects — under the caption *Bot*, with every settings
 page listed under it in one card. Living with it showed what the page had become: a settings menu

@@ -38,16 +38,12 @@ import type { ThreadLine } from "@/lib/bar-line"
 import { presenceLine } from "@/lib/presence"
 import { useChatStore } from "@/lib/sync"
 import { useNow } from "@/lib/threads"
-import { holdsUnsavedChanges } from "@/lib/unsaved"
 import { useLarge } from "@/lib/media"
 import { useOnline } from "@/lib/online"
 import { repoLine } from "@/lib/repo-line"
 import { Refusal } from "@/components/banner"
 import { Bot } from "@/components/bot"
-import { BotProfile } from "@/components/bot-profile"
-import { botSubOf } from "@/lib/bot-subs"
-import type { ProfileTab } from "@/lib/bot-tabs"
-import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
+import { BotProfileDrawer } from "@/components/bot-profile-drawer"
 import { useBreakReminderEligibility } from "@/components/break-reminder-context"
 import { ApprovalCard } from "@/components/chat/approval-card"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -556,10 +552,6 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
   // From 1024px a bot's profile opens as a drawer over its own chat, which stays behind it: the
   // screen is the bot's, and leaving it to read its profile was a step out and back (ADR 0219).
   const [profileOpen, setProfileOpen] = useState(false)
-  // The drawer's own tab and sub-screen: the chat is the screen, so the profile moves between them
-  // without moving the address and leaving it (ADR 0219).
-  const [profileTab, setProfileTab] = useState<ProfileTab | undefined>("threads")
-  const [profileFile, setProfileFile] = useState<string>()
   const large = useLarge()
   const { summaries, usage, providerUsage, limit } = useChatSurface(chat, bot, () =>
     setUsageOpen(true),
@@ -668,37 +660,7 @@ function NextChat({ id, slot }: { id: string; slot: HoldSlot }) {
             />
           )}
           {botChat && bot && (
-            <Popup
-              open={profileOpen}
-              // A press that would close the drawer while a file holds unsaved words is refused: the
-              // file's own back is the way out that asks, and a drawer dismissed by Escape, a swipe or
-              // the backdrop would take the words with it (ADR 0219).
-              onOpenChange={(open) => {
-                if (!open && holdsUnsavedChanges()) return
-                // What the drawer held is where the reader went, not where the bot is: opening it
-                // again starts at its threads, as a first open does.
-                if (!open) {
-                  setProfileTab(undefined)
-                  setProfileFile(undefined)
-                }
-                setProfileOpen(open)
-              }}
-            >
-              <PopupContent size="md" className="flex h-full flex-col p-0">
-                <PopupHeader>
-                  <PopupTitle className="sr-only">{botTitle || "Profile"}</PopupTitle>
-                </PopupHeader>
-                <BotProfile
-                  profile={bot}
-                  tab={profileTab}
-                  sub={profileFile ? botSubOf("bot", profileFile) : undefined}
-                  onTab={setProfileTab}
-
-                  onSub={setProfileFile}
-                  onClose={() => setProfileOpen(false)}
-                />
-              </PopupContent>
-            </Popup>
+            <BotProfileDrawer profile={bot} open={profileOpen} onOpenChange={setProfileOpen} />
           )}
           {!main && (
             <UsageSheet
