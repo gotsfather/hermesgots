@@ -34,8 +34,8 @@ const OPEN_TIMEOUT_MS = 30_000
 
 /**
  * What the pane says when the host answered without the feature, and when it never answered at all.
- * The second is not a refusal: a host that is away has said nothing, and the address under it is
- * what tells the reader which one to go and look at.
+ * The second is not a refusal: a host that is away has said nothing about whether it can, and a
+ * host that can't says why in its own words, on a line under the sentence.
  */
 const NO_BROWSER = "This bot's host can't show a browser."
 const NO_ANSWER = "This bot's host didn't answer whether it can show a browser."
@@ -62,7 +62,6 @@ export function BrowserPage({ botId }: { botId: string }) {
   /** Whether the host's read has ended at all: until it has, nobody has said it can't browse. */
   const settled = usePluginSettled(config)
   /** The bot's server as the app calls it, so the pane can say which host was asked. */
-  const address = config.baseUrl.trim()
   const [page, setPage] = useState<BrowserState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [opening, setOpening] = useState(true)
@@ -199,9 +198,11 @@ export function BrowserPage({ botId }: { botId: string }) {
         </div>
       ) : !supported ? (
         <EmptyPane icon={Globe} slot="browser-empty">
-          {answer === "no" ? (why ? `${NO_BROWSER} (${why})` : NO_BROWSER) : NO_ANSWER}
-          {address ? (
-            <span className="mt-1 block break-all text-xs text-muted-foreground/80">{address}</span>
+          {answer === "no" ? NO_BROWSER : NO_ANSWER}
+          {answer === "no" && why ? (
+            <span className="mt-1 block text-xs text-muted-foreground/80" data-browser-why>
+              {why}
+            </span>
           ) : null}
         </EmptyPane>
       ) : opening && !page ? (

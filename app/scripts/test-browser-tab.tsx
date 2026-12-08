@@ -92,14 +92,21 @@ test("a host that can't show one says why, in its words", async () => {
     return json({})
   }) as typeof fetch
   await mount(view(one), async () => {
-    await until(
-      async () => wordsOf(find('[data-slot="browser-empty"]')).includes("no Chromium"),
-      "the host's reason",
-    )
+    await until(async () => Boolean(find("[data-browser-why]")), "the host's reason")
     assert.match(
       wordsOf(find('[data-slot="browser-empty"]')),
-      /can't show a browser\. \(no Chromium on this host\)/,
-      "the host's words stand in the sentence",
+      /can't show a browser\./,
+      "the sentence stands alone",
+    )
+    assert.equal(
+      wordsOf(find("[data-browser-why]")),
+      "no Chromium on this host",
+      "and the host's words follow as subtext",
+    )
+    assert.doesNotMatch(
+      wordsOf(find('[data-slot="browser-empty"]')),
+      /refused\.test/,
+      "with no address under them",
     )
     assert.equal(rows().length, 0, "and no rows for a browser this host can't show")
   })
@@ -124,17 +131,17 @@ test("a host too old to list sessions still offers the browser", async () => {
   })
 })
 
-test("a host that can't show a browser is named in the tab", async () => {
+test("a host that can't show a browser is told so in the tab", async () => {
   host(["chats", "context"])
   await mount(view(bot("no-browser")), async () => {
     await until(
       async () => wordsOf(find('[data-slot="browser-empty"]')).includes("can't show a browser"),
       "the pane saying so",
     )
-    assert.match(
+    assert.doesNotMatch(
       wordsOf(find('[data-slot="browser-empty"]')),
       /no-browser\.test/,
-      "over the address it asked",
+      "and no address stands under it",
     )
     missing("[data-profile-browser-open]", "and no door to a browser there is none of")
   })

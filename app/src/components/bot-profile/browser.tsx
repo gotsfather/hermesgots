@@ -24,8 +24,8 @@ import { useNow } from "@/lib/threads"
 
 /**
  * What the pane says when the host answered without the feature, and when it never answered at all.
- * The second is not a refusal: a host that is away has said nothing, and the address under it is
- * what tells the reader which one to go and look at.
+ * The second is not a refusal: a host that is away has said nothing about whether it can, and a
+ * host that can't says why in its own words, on a line under the sentence.
  */
 const NO_BROWSER = "This bot's host can't show a browser."
 const NO_ANSWER = "This bot's host didn't answer whether it can show a browser."
@@ -83,10 +83,10 @@ export function BrowserTab({ profile }: { profile: Profile }) {
     return (
       <div data-profile-browser className="flex min-h-56 flex-col">
         <EmptyPane icon={Globe} slot="browser-empty">
-          {answer === "no" ? (why ? `${NO_BROWSER} (${why})` : NO_BROWSER) : NO_ANSWER}
-          {config.baseUrl.trim() ? (
-            <span className="mt-1 block break-all text-xs text-muted-foreground/80">
-              {config.baseUrl.trim()}
+          {answer === "no" ? NO_BROWSER : NO_ANSWER}
+          {answer === "no" && why ? (
+            <span className="mt-1 block text-xs text-muted-foreground/80" data-browser-why>
+              {why}
             </span>
           ) : null}
         </EmptyPane>

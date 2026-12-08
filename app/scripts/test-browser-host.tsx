@@ -12,7 +12,7 @@ import { MemoryRouter } from "react-router"
 import { db, type Profile } from "@/lib/db"
 import { BrowserPage } from "@/routes/browser"
 
-import { botProfile, find, json, mount, seedSettings, until, wordsOf } from "./component-kit.tsx"
+import { botProfile, find, json, missing, mount, seedSettings, until, wordsOf } from "./component-kit.tsx"
 
 /** The pane, as the reader reads it: the sentence and the address under it. */
 const pane = () => wordsOf(find('[data-slot="browser-empty"]'))
@@ -31,7 +31,7 @@ const screen = (bot: Profile) => (
   </MemoryRouter>
 )
 
-test("a host that answered without the browser is named", async () => {
+test("a host that answered without the browser is told so", async () => {
   const bot = botProfile("no-browser", { id: "bot-none", botId: "crumb", createdAt: 1 })
   await device(bot)
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -44,7 +44,8 @@ test("a host that answered without the browser is named", async () => {
   await mount(screen(bot), async () => {
     await until(async () => pane().includes("can't show a browser"), "the pane saying so")
     assert.match(pane(), /can't show a browser\./, "the host answered without the feature")
-    assert.match(pane(), /no-browser\.test/, "and the pane names the host it asked about")
+    assert.doesNotMatch(pane(), /no-browser\.test/, "and no address stands under it")
+    missing("[data-browser-why]", "a host that gave no reason has no subtext")
   })
 })
 
@@ -68,13 +69,14 @@ test("a host that says why it can't is quoted in the pane", async () => {
   }) as typeof fetch
 
   await mount(screen(bot), async () => {
-    await until(async () => pane().includes('"docker" sandbox'), "the host's reason")
-    assert.match(
-      pane(),
-      /can't show a browser\. \(the terminal runs in a "docker" sandbox, and the browser's port is not reachable from there\)/,
-      "the host's words stand in the sentence",
+    await until(async () => Boolean(find("[data-browser-why]")), "the host's reason")
+    assert.match(pane(), /can't show a browser\./, "the sentence stands alone")
+    assert.equal(
+      wordsOf(find("[data-browser-why]")),
+      'the terminal runs in a "docker" sandbox, and the browser\'s port is not reachable from there',
+      "and the host's words follow as subtext",
     )
-    assert.match(pane(), /sandboxed\.test/, "and the address it asked is still named")
+    assert.doesNotMatch(pane(), /sandboxed\.test/, "with no address under them")
   })
 })
 
@@ -92,6 +94,6 @@ test("a host that answered nothing is told apart from one that refused", async (
   await mount(screen(bot), async () => {
     await until(async () => pane().includes("didn't answer"), "the pane saying nobody answered")
     assert.doesNotMatch(pane(), /can't show a browser/, "no claim about a host that said nothing")
-    assert.match(pane(), /quiet\.test/, "and the address it asked is still named")
+    missing("[data-browser-why]", "and nothing to explain, since it said nothing")
   })
 })
