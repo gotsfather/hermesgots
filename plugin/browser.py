@@ -32,10 +32,15 @@ from . import browser_sessions
 
 logger = logging.getLogger(__name__)
 
-# The page is a phone's, always: the agent browses what the user will see, and a 1280px desktop
-# scaled onto a phone could not be read, let alone tapped.
-WIDTH, HEIGHT = 390, 844
-FRAME_QUALITY = 50
+# The page is a laptop's window, 16:9 and at least 720p: the agent browses what the reader will see,
+# and a phone's 390px made every site serve its narrow layout — a page too small to read once the
+# phone had drawn it. The phone scrolls sideways over this one instead. The size is enforced by
+# `Emulation.setDeviceMetricsOverride` rather than the window, since a headless Chromium clamps its
+# window to a 500px minimum and hands back 200px less height than it was asked for.
+WIDTH, HEIGHT = 1280, 720
+# JPEG quality as the screencast hands it over: 720p at 60 keeps a page's body text legible once the
+# phone has drawn the frame, where 50 smeared it.
+FRAME_QUALITY = 60
 IDLE_STOP_S = 30 * 60
 LAUNCH_TIMEOUT_S = 30.0
 ACT_TIMEOUT_S = 10.0
@@ -449,6 +454,17 @@ class Browser:
             self._session_id = result.get("sessionId")
             if self._session_id:
                 self._send("Page.enable", {}, session=self._session_id)
+                # The page's size, enforced rather than asked for: see WIDTH and HEIGHT.
+                self._send(
+                    "Emulation.setDeviceMetricsOverride",
+                    {
+                        "width": WIDTH,
+                        "height": HEIGHT,
+                        "deviceScaleFactor": 1,
+                        "mobile": False,
+                    },
+                    session=self._session_id,
+                )
                 self._send(
                     "Page.startScreencast",
                     {

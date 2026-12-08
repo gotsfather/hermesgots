@@ -127,6 +127,16 @@ class BrowserTest(unittest.TestCase):
         self.assertGreater(state["viewport"]["w"], 0)
         self.assertEqual(state["control"], browsers.BOT)
 
+    def test_the_page_is_a_laptop_screen_at_720p(self) -> None:
+        """16:9 and at least 720p: the page a reader is handed is a standard window, not a phone's.
+
+        A phone's 390x844 made every site serve its narrow layout to the bot and left the frame too
+        small to read once it was drawn on one; the phone scrolls sideways over this one instead.
+        """
+        self.open_page()
+        viewport = self.browser.state()["viewport"]
+        self.assertEqual((viewport["w"], viewport["h"]), (1280, 720))
+
     def test_a_tap_lands_in_the_page(self) -> None:
         self.open_page()
         self.browser.act({"type": "click", "x": 0.5, "y": 0.5})

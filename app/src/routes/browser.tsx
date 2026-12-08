@@ -28,8 +28,11 @@ import { cn } from "@/lib/utils"
 
 /** How often the page's address and holder are read while the screen is open. */
 const POLL_MS = 1500
-/** How often the frame is asked for again: four a second reads live and costs a few KB. */
-const FRAME_MS = 250
+/**
+ * How often the frame is asked for again. The page is 16:9 at 720p, 3.4× the pixels a phone's frame
+ * had, so 2.5 a second keeps roughly the bandwidth the smaller page cost at four.
+ */
+const FRAME_MS = 400
 /** A launch is the slow part of opening the screen, so it waits longer than a read does. */
 const OPEN_TIMEOUT_MS = 30_000
 
@@ -74,7 +77,7 @@ export function BrowserPage({ botId }: { botId: string }) {
   const [where, setWhere] = useState("")
   const editing = useRef(false)
   const picture = useRef<HTMLImageElement>(null)
-  const press = useRef<{ y: number; moved: number } | null>(null)
+  const press = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null)
   const bot = profile?.id
 
   useEffect(() => {
@@ -168,24 +171,33 @@ export function BrowserPage({ botId }: { botId: string }) {
     return { left: rect.left + (rect.width - w) / 2, top: rect.top + (rect.height - h) / 2, w, h }
   }
 
+  /**
+   * A press on the picture, as it moves: where it started, and how far it has gone on each axis. A
+   * sideways drag is the phone's own scroll over a 16:9 page, so only the vertical movement becomes a
+   * scroll the page is sent — and a press that moves neither way is a tap.
+   */
   const onDown = (event: React.PointerEvent<HTMLImageElement>) => {
-    press.current = { y: event.clientY, moved: 0 }
+    press.current = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 }
     event.currentTarget.setPointerCapture?.(event.pointerId)
   }
 
   const onMove = (event: React.PointerEvent<HTMLImageElement>) => {
     if (!press.current) return
-    press.current.moved = press.current.y - event.clientY
+    press.current.dx = press.current.x - event.clientX
+    press.current.dy = press.current.y - event.clientY
   }
 
   const onUp = (event: React.PointerEvent<HTMLImageElement>) => {
     const started = press.current
     press.current = null
     if (!started) return
-    if (Math.abs(started.moved) > 8) {
-      void send({ type: "scroll", dy: Math.round(started.moved) })
+    const { dx, dy } = started
+    if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+      void send({ type: "scroll", dy: Math.round(dy) })
       return
     }
+    // A sideways drag panned the phone's view (or meant to): the page is not sent anything for it.
+    if (Math.abs(dx) > 8) return
     const area = drawn()
     if (!area) return
     const x = (event.clientX - area.left) / area.w
@@ -274,7 +286,16 @@ export function BrowserPage({ botId }: { botId: string }) {
               {error}
             </p>
           ) : null}
-          <div className="flex min-h-0 flex-1 items-center justify-center bg-muted p-2">
+          {/*
+            The page is 16:9 and a phone is not: the frame is drawn at the box's full height and as
+            wide as its own aspect makes it, so the reader scrolls the phone's view sideways over it
+            rather than shrinking a 1280px page into 390. A sideways drag pans that view natively; a
+            vertical one still scrolls the page itself.
+          */}
+          <div
+            data-browser-frame
+            className="flex min-h-0 flex-1 items-center overflow-x-auto overflow-y-hidden bg-muted"
+          >
             {frame ? (
               <img
                 ref={picture}
@@ -284,12 +305,15 @@ export function BrowserPage({ botId }: { botId: string }) {
                 onPointerDown={onDown}
                 onPointerMove={onMove}
                 onPointerUp={onUp}
+                onPointerCancel={() => {
+                  press.current = null
+                }}
                 onError={() => setTick((count) => count + 1)}
-                className="max-h-full max-w-full touch-none select-none object-contain"
+                className="mx-auto block h-full w-auto max-w-none shrink-0 touch-pan-x select-none"
                 style={{ aspectRatio: `${page?.viewport.w} / ${page?.viewport.h}` }}
               />
             ) : (
-              <Spinner />
+              <Spinner className="mx-auto" />
             )}
           </div>
           <div className="flex flex-col gap-2 border-t bg-background p-3">
