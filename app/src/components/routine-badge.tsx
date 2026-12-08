@@ -1,8 +1,9 @@
 /**
- * A routine's state, worn as one badge wherever a routine is drawn: the list's card and the routine's
- * own screen say the same word in the same tone, because both ask `routineState` and both draw it
- * here. `latest` is the job's newest run, where the screen has one; a screen that read the job alone
- * leaves it off and the job's own last run speaks for it.
+ * A routine's state, worn as one badge on the routine's own screen: the word and the tone both come
+ * from `routineState`, so a second screen that wants the label draws the same one rather than its own
+ * reading. The routines list's cards name no state — their bars say it — and the one state a card
+ * speaks is a paused routine, in its footer. `latest` is the job's newest run, where the screen has
+ * one; a screen that read the job alone leaves it off and the job's own last run speaks for it.
  *
  * How a tone is drawn lives here rather than in the routines domain (`cron.ts`), which knows the
  * states and says nothing about Tailwind: this table is the one place a tone becomes a badge.

@@ -19,7 +19,14 @@ import {
 } from "lucide-react"
 
 import { CanvasMark } from "@/components/canvas-mark"
-import { UnreadDot, UnreadNews, NEW_ACTIVITY, wearsDot, type SidebarNews } from "@/components/unread-dot"
+import {
+  UnreadDot,
+  UnreadNews,
+  NEW_ACTIVITY,
+  wearsDot,
+  type MarkerTone,
+  type SidebarNews,
+} from "@/components/unread-dot"
 import { LabLabel } from "@/components/lab-badge"
 import { MODE_REVEAL } from "@/lib/motion"
 import type { SidebarFeatureId, SidebarLayoutRow, SidebarPin } from "@/lib/sidebar-layout"
@@ -88,10 +95,13 @@ function SidebarRowMark({
   id,
   placement,
   unread,
+  tone,
 }: {
   id: SidebarFeatureId
   placement: RowPlacement
   unread: boolean
+  /** The ink the mark is drawn in, where the row's news is a failure rather than news. */
+  tone?: MarkerTone
 }) {
   const Icon = FEATURE_ICONS[id]
   // The mark is the row's first element, as it always was. On the rail the link's own name says the
@@ -102,7 +112,7 @@ function SidebarRowMark({
   return (
     <span className="relative flex shrink-0">
       {mark}
-      <UnreadDot className="absolute -top-0.5 -right-0.5 ring-2 ring-sidebar" />
+      <UnreadDot tone={tone} className="absolute -top-0.5 -right-0.5 ring-2 ring-sidebar" />
     </span>
   )
 }
@@ -121,14 +131,17 @@ function SidebarRowEnd({
   unread,
   placement,
   words = NEW_ACTIVITY,
+  tone,
 }: {
   unread: boolean
   placement: RowPlacement
   /** What the mark says in words: the generic news, or a state the row names itself. */
   words?: string
+  /** The ink it is drawn in, where the row's mark is a failure rather than news. */
+  tone?: MarkerTone
 }) {
   if (!unread || placement === "rail") return null
-  return <UnreadNews words={words} className="ml-auto" />
+  return <UnreadNews words={words} tone={tone} className="ml-auto" />
 }
 
 /**
@@ -167,9 +180,9 @@ export function SidebarRowBody<Pin extends SidebarPin>({
   const unread = wearsDot(news)
   return (
     <>
-      <SidebarRowMark id={row.id} placement={placement} unread={unread} />
+      <SidebarRowMark id={row.id} placement={placement} unread={unread} tone={news?.tone} />
       {!collapsed && <SidebarRowName label={row.label} lab={row.lab} />}
-      <SidebarRowEnd unread={unread} placement={placement} words={news?.words} />
+      <SidebarRowEnd unread={unread} placement={placement} words={news?.words} tone={news?.tone} />
     </>
   )
 }

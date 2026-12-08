@@ -449,14 +449,17 @@ export function ConversationList({
   // at all while its switch is off: no row of this device's leads to a meeting then.
   // Routines is the fifth row, and the one whose dot is a state rather than news (ADR 0201): it is
   // learnt from this device's failing record — the screen's own reads plus the slow jobs-only pass
-  // the app shell arms — opening the screen does not clear it, and its `words` are what it is spoken
+  // the app shell arms — opening the screen does not clear it, it is drawn in the destructive ink a
+  // failure wears rather than the blue an unread chat wears, and its `words` are what it is spoken
   // as on the rail, where another row says only "new activity".
   const news: Partial<Record<string, SidebarNews>> = {
     chat: newsOf(useChatsUnread()),
     code: newsOf(useCodeUnread()),
     research: newsOf(useResearchUnread()),
     meetings: newsOf(useMeetingsUnread(gates.meetings)),
-    routines: useRoutineDot() ? { dot: true, words: ROUTINE_FAILING } : undefined,
+    routines: useRoutineDot()
+      ? { dot: true, words: ROUTINE_FAILING, tone: "destructive" }
+      : undefined,
   }
 
   // The mode is this component's own state and never a stored setting: a reload must not land a
