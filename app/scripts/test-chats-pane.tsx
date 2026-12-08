@@ -333,7 +333,8 @@ test(
  * A bot's list address belongs to one layout (G9, ADR 0182): `/b/<bot>/sidechats` is the **Side Chat
  * List** under Bot Chat v1, and under the new UX — which has no such screen — it lands the app's one
  * Chat list. The bot's own entry lands its **Main** under either layout, and a bot this device holds
- * no Main for lands its settings instead, whichever layout draws the door (ADR 0213).
+ * no Main for opens on its chat drawn without one, at the door's own address, whichever layout draws
+ * it (ADR 0221).
  */
 test(
   "a bot's side-chat address exists only under Bot Chat v1",
@@ -354,12 +355,17 @@ test(
         "and no Side Chat List is drawn",
       )
     })
-    // A bot with no Main at all lands its settings: there is nothing to open, and that page is where
-    // the bot itself can be put right.
+    // A bot with no Main at all opens on the chat it could not make: the door stays where it is,
+    // saying why, rather than leaving for a settings page (ADR 0221).
     await mount(app(`/b/${beta.id}`), async () => {
       await until(
-        async () => path() === `/settings/bots/${beta.id}`,
-        "the bot's settings, where the bot has no Main",
+        async () => Boolean(find("[data-slot='bot-door']")),
+        "the bot's chat, drawn where it has no Main",
+      )
+      assert.equal(
+        path(),
+        `/b/${beta.id}`,
+        "at the bot's own address rather than a settings page",
       )
     })
     // Bot Chat v1: the same address is the Side Chat List, and the bot's entry its Main.
