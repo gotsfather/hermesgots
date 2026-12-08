@@ -227,6 +227,10 @@ export function NewSessionScreen({ slot }: { slot: HoldSlot }) {
     >
       <ChatHeader
         title="New session"
+        // Beside Code's list this is the list's item rather than a page one rung down: a heading at
+        // the list's step (ADR 0230).
+        heading
+        listStep
         // An address a reader can reload has no history behind it, so the way back names the list
         // rather than stepping off a press that may never have happened.
         leading={beside ? undefined : <BackButton label="Back to Code" to="/code" floating />}
