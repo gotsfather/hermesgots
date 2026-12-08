@@ -1,7 +1,8 @@
 """The bot's browser, exercised against a real Chromium (``plugin/browser.py``).
 
 A launch, an address, a JPEG of the page, a tap that lands, text that reaches a field, and a stop.
-The cases skip where the machine has no Chromium — CI has none, a host running Hermes does.
+The cases skip where the machine has no Chromium — CI has none, a host running Hermes does. Which
+page the phone is shown is decided off the socket alone, so those cases run anywhere.
 """
 
 from __future__ import annotations
@@ -14,9 +15,20 @@ import unittest
 import urllib.request
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any, Dict, List
 from unittest import mock
 
 from plugin import browser as browsers
+from plugin import browser_sessions
+
+
+def temp_home() -> TemporaryDirectory:
+    """A home the browser writes into.
+
+    Chromium may still be letting go of its profile when a test ends, and a directory it is still
+    touching a moment later must not fail a case that passed.
+    """
+    return TemporaryDirectory(ignore_cleanup_errors=True)
 
 
 def chromium_on_this_machine():
@@ -65,7 +77,7 @@ class BrowserTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.home = TemporaryDirectory()
+        cls.home = temp_home()
         cls.patch = mock.patch.object(browsers, "chromium_executable", lambda *a, **k: CHROMIUM)
         cls.patch.start()
         cls.browser = browsers.Browser(Path(cls.home.name))
@@ -121,6 +133,25 @@ class BrowserTest(unittest.TestCase):
         title = wait_for(lambda: self.browser.state()["title"] == "hit" and "hit")
         self.assertEqual(title, "hit", "the tap never reached the button")
 
+    def test_a_page_a_session_lands_on_is_what_its_row_says(self) -> None:
+        """The row the profile's Browser tab draws: the task, and the page the turn went to."""
+        landed = PAGE.replace("%23336699", "%23993366")
+        found = self.browser.state()
+        self.browser.asked("task-landed", str(found.get("url") or ""), str(found.get("title") or ""))
+        self.open_page(landed)
+        row = wait_for(
+            lambda: next(
+                (
+                    one
+                    for one in browser_sessions.recent(Path(self.home.name))
+                    if one.get("id") == "task-landed" and "%23993366" in one.get("url", "")
+                ),
+                None,
+            )
+        )
+        self.assertIsNotNone(row, "the page the turn went to never settled its row")
+        self.assertTrue(row["url"].startswith("data:text/html"), row)
+
     def test_typed_text_reaches_a_field(self) -> None:
         self.open_page()
         self.browser.act({"type": "click", "x": 0.5, "y": 0.02})
@@ -145,3 +176,127 @@ class BrowserTest(unittest.TestCase):
         browser.start()
         self.assertTrue(browser.alive())
         type(self).browser = browser
+
+
+class RecordingSocket:
+    """The browser's socket, recorded: these cases ask what the pump decided, not what Chrome drew."""
+
+    def __init__(self) -> None:
+        self.sent: List[Dict[str, Any]] = []
+
+    def send(self, raw: str) -> None:
+        self.sent.append(json.loads(raw))
+
+    def close(self) -> None:
+        pass
+
+
+class FollowTest(unittest.TestCase):
+    """Which page the phone draws, and which page a session's row says, off a socket no browser
+    answers (``Browser._handle``).
+
+    Hermes's browser harness opens a tab of its own on the browser it shares with the plugin, so the
+    page the phone was left on is not the page the bot works in: the pump follows the newest page, and
+    lets the last one go before it attaches, so one screencast feeds the screen at a time. The row the
+    profile's Browser tab draws is the task's, and it takes the first page that task lands on.
+    """
+
+    def setUp(self) -> None:
+        self.home = temp_home()
+        self.browser = browsers.Browser(Path(self.home.name))
+        self.socket = RecordingSocket()
+        self.browser._ws = self.socket
+
+    def tearDown(self) -> None:
+        self.home.cleanup()
+
+    def sent(self, method: str) -> List[Dict[str, Any]]:
+        return [message for message in self.socket.sent if message.get("method") == method]
+
+    def page(self, target: str) -> None:
+        """A page target appearing, as Chrome announces one."""
+        self.browser._handle(
+            {
+                "method": "Target.targetCreated",
+                "params": {"targetInfo": {"type": "page", "targetId": target}},
+            }
+        )
+
+    def answered(self, session: str) -> None:
+        """Answer the last attach the pump sent, as Chrome does, with the session it minted."""
+        attach = self.sent("Target.attachToTarget")[-1]
+        self.browser._handle({"id": attach["id"], "result": {"sessionId": session}})
+
+    def test_a_page_the_bot_opens_is_the_page_the_phone_draws(self) -> None:
+        self.page("blank")
+        self.answered("S1")
+        self.assertEqual(self.browser._session_id, "S1")
+
+        self.page("shopping")
+        self.assertEqual(
+            [message["method"] for message in self.socket.sent[-2:]],
+            ["Target.detachFromTarget", "Target.attachToTarget"],
+            "the page left behind is let go before the new one is attached",
+        )
+        self.assertEqual(self.sent("Target.detachFromTarget")[-1]["params"]["sessionId"], "S1")
+        self.assertEqual(self.sent("Target.attachToTarget")[-1]["params"]["targetId"], "shopping")
+
+        self.answered("S2")
+        self.assertEqual(self.browser._session_id, "S2")
+        self.assertEqual(
+            self.sent("Page.startScreencast")[-1]["sessionId"], "S2", "and the new page is what is drawn"
+        )
+
+    def test_a_target_that_is_not_a_page_leaves_the_page_alone(self) -> None:
+        self.page("blank")
+        self.answered("S1")
+        sent = len(self.socket.sent)
+        self.browser._handle(
+            {
+                "method": "Target.targetCreated",
+                "params": {"targetInfo": {"type": "worker", "targetId": "worker-1"}},
+            }
+        )
+        self.assertEqual(len(self.socket.sent), sent, "a worker is no page to show")
+        self.assertEqual(self.browser._session_id, "S1")
+
+    def test_the_page_that_closed_gives_way_to_the_newest_left(self) -> None:
+        self.page("one")
+        self.answered("S1")
+        self.page("two")
+        self.answered("S2")
+        self.browser._handle({"method": "Target.targetDestroyed", "params": {"targetId": "two"}})
+        self.assertEqual(self.sent("Target.attachToTarget")[-1]["params"]["targetId"], "one")
+
+    def test_a_session_row_takes_the_page_the_turn_goes_to(self) -> None:
+        with mock.patch.object(browser_sessions, "record", return_value=True) as record:
+            self.browser.asked("task-7", "https://found.example/", "Found")
+            # the pump reads the page the turn found: that is already its row, and the page a turn
+            # before this one left behind must never be this turn's label
+            self.browser._note("https://found.example/", "Found")
+            self.browser._note("https://next.example/", "Next")
+            self.browser._note("https://later.example/", "Later")
+        self.assertEqual(
+            record.call_args_list,
+            [
+                mock.call(self.browser.home, "task-7", "https://found.example/", "Found"),
+                mock.call(self.browser.home, "task-7", "https://next.example/", "Next"),
+            ],
+            "the ask is the row, the first page the turn goes to settles it, and nothing after",
+        )
+
+    def test_a_page_that_is_no_page_settles_no_row(self) -> None:
+        with mock.patch.object(browser_sessions, "record", return_value=True) as record:
+            self.browser.asked("task-8")
+            self.browser._note("about:blank", "")
+        self.assertEqual(
+            record.call_args_list,
+            [mock.call(self.browser.home, "task-8", "", "")],
+            "a blank page is not a page the turn went to",
+        )
+
+    def test_a_browser_nothing_asked_for_records_no_row(self) -> None:
+        with mock.patch.object(browser_sessions, "record") as record:
+            self.browser._note("https://example.com/", "Example")
+            self.browser._note("about:blank", "")
+        record.assert_not_called()
