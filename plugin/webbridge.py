@@ -25,7 +25,6 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -50,7 +49,6 @@ NO_EXTENSION = "no_extension"
 DAEMON_DOWN = "daemon_down"
 UNREACHABLE = "unreachable"
 NOT_WEBBRIDGE = "not_webbridge"
-UNKNOWN = "unknown"
 
 BUILTIN = "builtin"
 ALONGSIDE = "alongside"
@@ -85,7 +83,8 @@ def address(raw: Any) -> str:
     """The daemon's address as the setting keeps it: a scheme, a host, maybe a port, no path.
 
     ``https`` anywhere, ``http`` only on loopback. A path, a query or a login in the address is
-    refused rather than dropped, so what is kept is exactly what was typed less a trailing slash.
+    refused rather than dropped; what is kept is the scheme and host lowercased, with the port and an
+    IPv6 address's brackets as typed.
     What an http(s) address is at all is ``link.base_address``'s rule, shared with every other
     address the plugin reads.
     """
@@ -165,17 +164,21 @@ def save(path: Path, body: Any) -> Dict[str, Any]:
 def probe(url: str, timeout: float = STATUS_TIMEOUT_S) -> Dict[str, Any]:
     """Asks the daemon at ``url`` how it is, and answers one state word with what it said.
 
-    Never raises: every way the ask can end is a state, since the answer is for a screen to draw.
+    Never raises: every way the ask can end is a state, since the answer is for a screen to draw. An
+    address ``address()`` wouldn't keep is never opened, so no other scheme reaches ``urlopen``.
     """
-    request = urllib.request.Request(f"{url}/status", headers={"Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 -- checked
+        request = urllib.request.Request(
+            f"{address(url)}/status", headers={"Accept": "application/json"}
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read(64 * 1024)
     except urllib.error.HTTPError as error:
         # A tunnel or proxy in front of a dead daemon answers for it with a gateway error.
         state = DAEMON_DOWN if error.code in (502, 503, 504) else NOT_WEBBRIDGE
         return _status(state)
     except (urllib.error.URLError, OSError, ValueError):
+        # A refused address (a `ValueError`) is as unreachable as a dead host: there is nothing to ask.
         return _status(UNREACHABLE)
     if not body.strip():
         # The same proxy answers empty bodies for a while before its first 502.
@@ -196,7 +199,7 @@ def probe(url: str, timeout: float = STATUS_TIMEOUT_S) -> Dict[str, Any]:
 
 
 def _status(state: str, version: Optional[str] = None, update: bool = False) -> Dict[str, Any]:
-    return {"state": state, "version": version, "update": update, "checked_at": int(time.time())}
+    return {"state": state, "version": version, "update": update}
 
 
 def asks(held: Dict[str, Any], before: Optional[Dict[str, Any]] = None) -> bool:
