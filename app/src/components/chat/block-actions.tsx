@@ -6,7 +6,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { copyText, useCopied } from "@/lib/copied"
 import { speakBlock, stopSpeaking, useSpeaking, type Speaker } from "@/lib/host-speak"
 import { REPLY_EDGE } from "@/lib/layout"
-import { blockWords } from "@/lib/speak"
+import { blockWords, carriesProse } from "@/lib/speak"
 import { cn } from "@/lib/utils"
 
 /**
@@ -35,6 +35,9 @@ export function BlockActions({ id, text }: { id: string; text: string }) {
   const speaking = useSpeaking(id)
   // A reply that leaves the thread — a chat left, another one opened — takes its sound with it.
   useEffect(() => () => stopSpeaking(id), [id])
+  // A block that is nothing but a fenced block of code has nothing of its own to take: the fence
+  // carries its own copy of the source, and code is not what a reader asks to have read out.
+  if (!carriesProse(text)) return null
   const target = "relative text-muted-foreground after:absolute after:-inset-1.5 after:content-['']"
   return (
     <div className={cn(REPLY_EDGE, "flex items-center gap-1")}>

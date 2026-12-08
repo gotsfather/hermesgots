@@ -136,6 +136,19 @@ test("a host with no voice says so in a toast, and nothing plays", async () => {
   })
 })
 
+test("a reply that is only a fence keeps the fence's own copy, and nothing else", async () => {
+  await mount(
+    <VoiceProvider host={HOST}>
+      <MessageItem message={reply({ content: "```js\nconst a = 1\n```", tools: [] })} />
+    </VoiceProvider>,
+    async () => {
+      assert.equal(copies().length, 0, "no block copy over a fence alone")
+      assert.equal(plays().length, 0, "and nothing offering to read code aloud")
+      assert.ok(find('[aria-label="Copy code"]'), "the fence carries its own copy")
+    },
+  )
+})
+
 test("a reply still being written offers no symbols yet", async () => {
   await mount(<MessageItem message={reply({ status: "streaming" })} />, async () => {
     assert.equal(copies().length, 0, "a block still moving is not one to take")

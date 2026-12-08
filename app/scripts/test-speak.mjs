@@ -1,10 +1,19 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { blockWords, REFUSED, refusalOf } from "../src/lib/speak.ts"
+import { blockWords, carriesProse, REFUSED, refusalOf } from "../src/lib/speak.ts"
 
 test("a block's words go as they stand, less the space around them", () => {
   assert.equal(blockWords("\n  **One.** A list:\n\n- a\n- b\n"), "**One.** A list:\n\n- a\n- b")
+})
+
+test("only a block with words of its own is one to take or speak", () => {
+  assert.equal(carriesProse("```js\nconst a = 1\n```"), false, "a fence alone has its own copy")
+  assert.equal(carriesProse("  ```mermaid\n  graph TD\n  ```"), false, "indented or not")
+  assert.equal(carriesProse("~~~\ncode\n~~~"), false, "whatever it is fenced with")
+  assert.equal(carriesProse("Here it is:\n\n```js\nconst a = 1\n```"), true, "prose beside a fence is prose")
+  assert.equal(carriesProse("A sentence.\n\n```js"), true, "and so is a fence never closed")
+  assert.equal(carriesProse("```js\nconst a = 1"), false, "an unclosed fence alone is only code")
 })
 
 test("a block with no words asks for nothing", () => {

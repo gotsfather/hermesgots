@@ -19,6 +19,25 @@ export function blockWords(text: string) {
   return text.trim()
 }
 
+/**
+ * Whether a block holds words to read: a block that is nothing but a fenced block of code is not one
+ * to take — the fence already carries its own copy, of the source alone — and not one to speak, since
+ * what it holds is code. A block with a line of prose beside a fence is prose, and takes both.
+ */
+export function carriesProse(text: string) {
+  let fence: string | undefined
+  for (const line of text.split("\n")) {
+    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
+    if (fence) {
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length) fence = undefined
+      continue
+    }
+    if (mark) fence = mark
+    else if (line.trim()) return true
+  }
+  return false
+}
+
 /** Every way a press can produce no sound, in the app's words, keyed by the word the host sends. */
 export const REFUSED = {
   no_voice: "This bot's host has no voice set up yet.",

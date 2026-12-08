@@ -1366,7 +1366,8 @@ export async function getSpeechSettings(config: HermesConfig, signal?: AbortSign
  * One block of a reply spoken by the bot's host, in its own voice (`talk.spoken` in the plugin): the
  * words are the body, and what comes back is the sound, in the type the provider's own file has, so the
  * app plays the bytes it is handed rather than a container it picked. A host with nothing to speak with
- * refuses in its own sentence, which `speak.ts` hands the reader as it is.
+ * refuses with a word and a sentence; `speak.ts` reads the word and hands the reader the app's own
+ * sentence for it, never the host's.
  */
 export async function speakText(
   config: HermesConfig,
