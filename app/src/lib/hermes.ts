@@ -496,6 +496,44 @@ export async function holdBrowser(
   return body.control === "human" ? "human" : "bot"
 }
 
+/** One browser session the bot's host remembers: the task it opened for, and the page it found. */
+export interface BrowserSession {
+  /** The task Hermes opened the browser for. */
+  id: string
+  /** When that happened, as the host wrote it: ISO 8601, UTC. */
+  at: string
+  url: string
+  title: string
+}
+
+function sessionOf(row: unknown): BrowserSession | null {
+  const data = (row ?? {}) as Record<string, unknown>
+  if (typeof data.id !== "string" || !data.id) return null
+  return {
+    id: data.id,
+    at: typeof data.at === "string" ? data.at : "",
+    url: typeof data.url === "string" ? data.url : "",
+    title: typeof data.title === "string" ? data.title : "",
+  }
+}
+
+/**
+ * The browser sessions the bot's host remembers, newest first (`browser/sessions`): one row each time
+ * Hermes asked the plugin for a browser, with the page it was on then.
+ */
+export async function getBrowserSessions(
+  config: HermesConfig,
+  signal?: AbortSignal,
+): Promise<BrowserSession[]> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/browser/sessions`, {
+    headers: headers(config),
+    signal,
+  })
+  const body = (await response.json()) as { sessions?: unknown }
+  const rows = Array.isArray(body.sessions) ? body.sessions : []
+  return rows.map(sessionOf).filter((one): one is BrowserSession => one !== null)
+}
+
 /**
  * Every skill the bot's profile holds — the ones it can run and the ones switched off or that no
  * longer load, each carrying `enabled`/`loadError` so a caller filters to what it needs — for the
@@ -1936,6 +1974,12 @@ export interface PluginInfo {
    * Host, whose picker filters nothing (ADR 0128).
    */
   rooms: { seatable: string[] | null }
+  /**
+   * Why this Host says it can't show a browser — no Chromium, or a terminal in a sandbox its port
+   * isn't reachable from (`info`'s `browser_reason`) — or null where it says nothing: a Host that
+   * can show one, or one from before it said.
+   */
+  browserReason: string | null
 }
 
 /**
@@ -1956,6 +2000,10 @@ async function pluginInfoBody(config: HermesConfig, signal?: AbortSignal): Promi
     version: typeof body?.version === "string" && body.version ? body.version : null,
     features: namedList(body?.features),
     rooms: { seatable: namedList(body?.rooms?.seatable) },
+    browserReason:
+      typeof body?.browser_reason === "string" && body.browser_reason
+        ? body.browser_reason
+        : null,
   }
 }
 

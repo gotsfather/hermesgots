@@ -334,6 +334,11 @@ def wire(case: unittest.TestCase, adapter: Any) -> Any:
         case.addCleanup(setattr, module, "adapter", held)
     app = App()
     context = Context()
+    # Registering also offers to install a Chromium on a host that has none; a test that wires the
+    # routes must not start a download, and a case that needs the offer patches it itself.
+    install = patch.object(plugin.browser_gots, "_start_install", lambda: None)
+    install.start()
+    case.addCleanup(install.stop)
     plugin.register(context)
     context.platforms["api_server"](app, adapter)
     return app
@@ -468,7 +473,9 @@ def temp_hermes_home(case: unittest.TestCase) -> Path:
     The temp directory and the patch are cleaned up with the case. Returns the home as a Path;
     the host hands the plugin a string, which is what the fake answers.
     """
-    tmp = tempfile.TemporaryDirectory()
+    # Best-effort removal: a thread the plugin started — the browser's sweep, a session record —
+    # can still be writing when the case ends, and a test's temp home is not worth failing over.
+    tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     case.addCleanup(tmp.cleanup)
     home = Path(tmp.name)
     constants = ModuleType("hermes_constants")

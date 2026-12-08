@@ -608,6 +608,15 @@ function jobRecord(job) {
 }
 
 const PLUGIN = process.env.MOCK_NO_PLUGIN !== "1"
+// The bot's browser (browser_gots.py): MOCK_BROWSER=off is a host that can't offer it — no Chromium,
+// or a terminal in a sandbox the browser's port is not reachable from — so `browser` is missing from
+// the features and the screen draws the pane naming the host it asked.
+const BROWSER = process.env.MOCK_BROWSER !== "off"
+// Why a host without the browser said no: the plugin's own words ride in `browser_reason`, and the
+// pane quotes them under its sentence. MOCK_BROWSER_REASON replaces them for a flow that wants one.
+const BROWSER_REASON =
+  process.env.MOCK_BROWSER_REASON ||
+  'the terminal runs in a "docker" sandbox, and the browser\'s port is not reachable from there'
 // Research missions (mock-research.mjs); MOCK_RESEARCH=0 serves a plugin without them, and
 // MOCK_RESEARCH_WRITERS=off a host that doesn't let a mission be rewritten with another model.
 const RESEARCH = process.env.MOCK_RESEARCH !== "0"
@@ -4558,9 +4567,10 @@ http
       return json(res, 200, {
         name: "gots",
         version: PLUGIN_VERSION,
+        ...(BROWSER ? {} : { browser_reason: BROWSER_REASON }),
         features: [
           "cron_runs",
-          "browser",
+          ...(BROWSER ? ["browser", "browser_sessions"] : []),
           "routine_edit",
           // The bot's own files, read and written from its profile (`profile-files`).
           "profile_files",
@@ -5317,6 +5327,26 @@ http
         })
       }
       if (route === "/open" && req.method === "POST") return json(res, 200, state(browserHolder))
+      // The sessions the bot's host remembers (`browser/sessions`): two, so a tab of rows and a row
+      // that opens the page can both be seen.
+      if (route === "/sessions" && req.method === "GET")
+        return json(res, 200, {
+          object: "gots.browser.sessions",
+          sessions: [
+            {
+              id: "task-2",
+              at: new Date(Date.now() - 6 * 60_000).toISOString(),
+              url: "https://example.com/",
+              title: "Example Domain",
+            },
+            {
+              id: "task-1",
+              at: new Date(Date.now() - 17 * 3_600_000).toISOString(),
+              url: "https://example.org/docs",
+              title: "Docs",
+            },
+          ],
+        })
       if (route === "/" && req.method === "GET") return json(res, 200, state(browserHolder))
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/cron/runs") {

@@ -3,7 +3,7 @@
  * permanent conversation per bot, published by the plugin as the record carrying `main` — so Home and
  * the sidebar's row land a reader in a conversation rather than on a list to choose from. The list
  * keeps an address of its own (`/b/<bot>/sidechats`), which is what a chat of the bot's leads back to,
- * and a bot this device holds no Main for yet draws that list where its address stands.
+ * and a bot this device holds no Main for draws its chat without one where its address stands.
  *
  * Main is not a chat like the others, so its bar is not either (G3, G13): the context ring stands down
  * in favour of the one control that opens the Side Chat List, badged when a side chat is unread and
@@ -170,16 +170,18 @@ test(
   }),
 )
 
-test("a bot with no Main yet lands its settings where its address stands", async () => {
-  // A device that has never met a plugin publishing one: there is no chat to land on, and the bot's
-  // page — the one Settings no longer lists — is what the reader gets rather than a blank screen.
+test("a bot with no Main yet draws its chat, without one, where its address stands", async () => {
+  // A device that has never met a plugin publishing one: there is no chat to land on, so the door
+  // draws the chat the reader pressed for anyway, saying why there is none (ADR 0221), rather than
+  // leaving their conversation for a settings page.
   await seed([sideRow()])
   globalThis.fetch = async () => json({})
   await mount(app(`/b/${bot.id}`), async () => {
     await until(
-      async () => path() === `/settings/bots/${bot.id}`,
-      "the bot's settings, since it has no Main",
+      async () => Boolean(find("[data-slot='bot-door']")),
+      "the bot's chat, drawn where it has no Main",
     )
+    assert.equal(path(), `/b/${bot.id}`, "at its own address")
     assert.equal(
       await db.conversations.filter((chat) => Boolean(chat.main)).count(),
       0,
@@ -449,12 +451,12 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("href")),
-        ["/chat", "/projects", "/code", "/routines", "/browser", "/research", "/meetings", "/canvas", "/canvas/p1"],
+        ["/chat", "/projects", "/code", "/routines", "/research", "/meetings", "/canvas", "/canvas/p1"],
         "today's rows, in today's order: the features, then the pin the reader keeps at their foot",
       )
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("data-sidebar-row")),
-        ["chat", "projects", "code", "routines", "browser", "research", "meetings", "canvas", "canvas:p1"],
+        ["chat", "projects", "code", "routines", "research", "meetings", "canvas", "canvas:p1"],
         "each row named by the id the record files it under, resting as it is in the mode",
       )
       assert.deepEqual(
@@ -466,7 +468,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       )
       assert.deepEqual(
         mainRows().map(rowName),
-        ["Chat", "Projects", "Code", "Routines", "Browser", "Research", "Meetings", "Canvas", "A pinned timetable"],
+        ["Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
         "and today's labels, the pin wearing the canvas's own title",
       )
       assert.ok(
@@ -485,7 +487,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("aria-label")),
-        ["Chat", "Projects", "Code", "Routines", "Browser", "Research", "Meetings", "Canvas", "A pinned timetable"],
+        ["Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
         "the rail's labels, in the same order",
       )
       assert.ok(

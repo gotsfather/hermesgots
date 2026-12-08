@@ -27,7 +27,6 @@ import {
   seedSettings,
   text,
   until,
-  withToasts,
   wordsOf,
 } from "./component-kit.tsx"
 
@@ -138,6 +137,39 @@ test("the Threads tab lists what the bot is saying, newest first, and a row open
     assert.match(titles[0], /The newest chat/, "the newest chat leads the list")
     await click(findAll("[data-profile-threads] a")[1] ?? null)
     assert.equal(path(), "/c/chat-old", "a row opens its chat")
+  })
+})
+
+test("the Threads tab draws no Main: the bot's own conversation is no thread of it", async () => {
+  await seedChats(
+    [
+      { id: "chat-main", title: "Bot Chat", main: true, at: 60, messages: ["said in Main"] },
+      { id: "chat-side", title: "A side chat", at: 40, messages: ["and me"] },
+    ],
+    { bots: [botProfile("threads-main", { id: "bot-1", seenAt: Date.now() })] },
+  )
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => findAll("[data-profile-threads] a").length > 0,
+      "the tab's rows",
+    )
+    const titles = findAll("[data-profile-threads] a").map((one) => wordsOf(one))
+    assert.equal(titles.length, 1, "one row, and it is the side chat")
+    assert.match(titles[0], /A side chat/)
+    assert.doesNotMatch(text(), /said in Main/, "the Main is no thread of the tab")
+  })
+})
+
+test("a bot saying nothing but its Main says the tab is empty, not a Main row", async () => {
+  await seedChats([{ id: "chat-main", title: "Bot Chat", main: true, messages: ["hello"] }], {
+    bots: [botProfile("threads-main-only", { id: "bot-1", seenAt: Date.now() })],
+  })
+  await mount(settings("/settings/bots/bot-1"), async () => {
+    await until(
+      async () => Boolean(find('[data-profile-empty="threads"]')),
+      "the tab's own empty state",
+    )
+    assert.match(text(), /No threads with A bot yet\./)
   })
 })
 
@@ -340,18 +372,36 @@ test("a bot with no routine scheduled says so", async () => {
   })
 })
 
-test("the Browser tab draws the window and one door, which says it is not built yet", async () => {
+test("the Browser tab lists the sessions the bot's host opened a browser for", async () => {
   await seedChats([], { bots: [botProfile("browser", { id: "bot-1" })] })
+  // The tab's own states are `test-browser-tab.tsx`'s; this is the profile holding it, over a host
+  // that can browse and lists one session.
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/plugins/gots/info"))
+      return json({ name: "gots", features: ["browser", "browser_sessions"] })
+    if (url.pathname.endsWith("/plugins/gots/browser/sessions"))
+      return json({
+        object: "gots.browser.sessions",
+        sessions: [
+          {
+            id: "task-1",
+            at: "2026-12-08T08:00:00+00:00",
+            url: "https://example.com/",
+            title: "Example",
+          },
+        ],
+      })
+    return json({})
+  }) as typeof fetch
   await mount(settings("/settings/bots/bot-1/browser"), async () => {
-    assert.ok(find("[data-profile-browser]"), "the tab draws a window")
-    const open = find("[data-profile-browser-open]")
-    assert.ok(open, "and one control under it")
-    assert.equal(wordsOf(open), "Open Browser", "which is the browser it opens")
-    assert.doesNotMatch(text(), /Coming soon\./, "nothing says so until it is pressed")
-    await withToasts(async (said) => {
-      await click(open)
-      await until(async () => said.includes("Coming soon."), "the word it says on the press")
-    })
+    await until(async () => Boolean(find("[data-browser-session]")), "the session's row")
+    assert.equal(openTab(), "browser", "in the tab the bar says stands open")
+    assert.equal(
+      find("[data-browser-session]")?.getAttribute("href"),
+      "/browser?bot=bot-1",
+      "and the row opens this bot's browser page",
+    )
   })
 })
 

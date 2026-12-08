@@ -16,6 +16,7 @@ from urllib.parse import quote
 
 from . import browser as browsers
 from . import browser_gots
+from . import browser_sessions
 
 logger = logging.getLogger(__name__)
 
@@ -126,8 +127,17 @@ def register(
             return refuse(str(exc), 400)
         return web.json_response({"object": "gots.browser.control", **answer})
 
+    async def sessions(request: Any) -> Any:
+        """The sessions Hermes has opened this bot a browser for, newest first."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        rows = await asyncio.to_thread(browser_sessions.recent, home(), 20)
+        return web.json_response({"object": "gots.browser.sessions", "sessions": rows})
+
     app.router.add_post(f"{prefix}/browser/open", open_browser)
     app.router.add_get(f"{prefix}/browser", state)
+    app.router.add_get(f"{prefix}/browser/sessions", sessions)
     app.router.add_get(f"{prefix}/browser/frame", frame)
     app.router.add_post(f"{prefix}/browser/input", put)
     app.router.add_post(f"{prefix}/browser/control", control)
