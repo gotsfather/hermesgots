@@ -16,7 +16,7 @@ import org.json.JSONException;
  * wasn't running ({@link NoticeArrivals}), and clears them: the read marks are the page's, a swipe
  * holds no key of the account's, and a notice is the phone's word that a chat holds news, so all
  * three wait here for the page, which tells the account what a dismissal left (ADR 0169) and turns
- * each notice into its chat's dot (ADR 0218). The rows go as they were written; the page's own
+ * each notice into its chat's dot (ADR 0220). The rows go as they were written; the page's own
  * rules (`src/lib/tray-reads.ts`, `src/lib/push.ts`) read them.
  *
  * It also hands the page this phone's notice key ({@link NoticeKey}), which the page gives each bot's

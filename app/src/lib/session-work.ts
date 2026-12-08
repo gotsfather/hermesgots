@@ -156,7 +156,7 @@ export function runFinished(facts: Pick<SessionFacts, "live" | "local" | "subage
  *
  * A chat's dot reads its own clock, which only these moments, its own words and a wait on the
  * reader may move; the host answers the ends, so no gap in its answers can stand in for one
- * (`alerts.ended_runs` publishes them, ADR 0218).
+ * (`alerts.ended_runs` publishes them, ADR 0220).
  */
 export function newEnds(
   seen: Readonly<Record<string, number>>,

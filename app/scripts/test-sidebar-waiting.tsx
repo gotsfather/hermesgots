@@ -207,7 +207,7 @@ test("a run that ends while the app is open dots the bot's row", async () => {
     assert.ok(missing("[data-unread]"), "nothing new yet: the run is still in flight")
     // The run ends on the host and the stream says runs changed. A session leaving the run map is not
     // an end (a host's gap looks the same), so the host answers the moment it ended, and the bot
-    // row's own unread mark is what says the run is done (ADR 0218).
+    // row's own unread mark is what says the run is done (ADR 0220).
     live = { sessions: {}, run_ids: {}, ended: { "gots-run-1": Date.now() } }
     await act(async () => noteChange(connectionKey(bot), "runs"))
     await until(async () => Boolean(botDot()), "the bot row's unread dot")

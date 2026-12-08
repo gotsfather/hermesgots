@@ -47,7 +47,7 @@ const UNTITLED = {
 const SCREENS = { routine_failed: "/routines", clone_failed: "/projects" }
 
 // The kinds that mean a chat has something to read or answer — the three a dot stands for
-// (`src/lib/tray-reads.ts`, ADR 0218). One of these that lands while the app is closed is kept here,
+// (`src/lib/tray-reads.ts`, ADR 0220). One of these that lands while the app is closed is kept here,
 // so the page can turn it into the chat's dot even if the host has restarted since.
 const NEWS = ["run_done", "run_failed", "approval", "question", "plan"]
 // Where the kept notices wait for the page: a cache of their own, one entry each.

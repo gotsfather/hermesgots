@@ -145,7 +145,7 @@ export const ARRIVAL_MS = 24 * 60 * 60 * 1000
 
 /**
  * The kinds that mean a chat has something to read or answer — the same three the dot stands for
- * (ADR 0218). A routine's message, a project's setup, a mission's stage and a room's turn are news
+ * (ADR 0220). A routine's message, a project's setup, a mission's stage and a room's turn are news
  * of their own screens, which have no chat row to dot.
  */
 const NEWS_KINDS = new Set(["run_done", "run_failed", "approval", "question", "plan"])

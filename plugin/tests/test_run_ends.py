@@ -25,7 +25,7 @@ from typing import Any, Dict
 from unittest import mock
 
 import plugin
-from plugin import alerts, delegation, push, sessions
+from plugin import alerts, chats, delegation, push, sessions
 from plugin.store import connect, db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, wire
 
@@ -42,6 +42,38 @@ def state_db(home: Path, rows: list) -> None:
         conn.executemany(
             "INSERT INTO sessions VALUES (?, ?, ?, NULL, ?)",
             [(row[0], row[1], row[2], row[3] if len(row) > 3 else "api_server") for row in rows],
+        )
+        conn.commit()
+
+
+def main_state_db(home: Path, rows: list) -> None:
+    """A Hermes ``state.db`` whose ``main-abc`` row is the profile's Bot Chat: ``(id, parent, end_reason, source)``.
+
+    Main is Hermes's own session, so it carries no id of the app's: what makes it a chat is the row
+    Hermes titles ``Bot Chat``, which is the row ``sessions.is_chat`` walks an ancestry to.
+    """
+    with closing(sqlite3.connect(home / "state.db")) as conn:
+        conn.execute(
+            "CREATE TABLE sessions (id TEXT PRIMARY KEY, parent_session_id TEXT, end_reason TEXT,"
+            " model_config TEXT, source TEXT, title TEXT, hidden INTEGER, archived INTEGER,"
+            " started_at REAL)"
+        )
+        conn.executemany(
+            "INSERT INTO sessions (id, parent_session_id, end_reason, source, title, hidden, archived,"
+            " started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    row[0],
+                    row[1],
+                    row[2],
+                    row[3] if len(row) > 3 else "api_server",
+                    chats.BOT_CHAT_TITLE if row[0] == "main-abc" else None,
+                    1,
+                    0,
+                    1_700_000_000.0,
+                )
+                for row in rows
+            ],
         )
         conn.commit()
 
@@ -126,6 +158,20 @@ class EndedTest(unittest.TestCase):
         with at_rest, waking:
             self.end("kid", completed=True)
         self.assertEqual(list(alerts.ended_runs()), ["gots-1"])
+
+    def test_a_subagents_turn_off_main_is_filed_under_main(self) -> None:
+        # Main's id is the host's own, with no prefix on it, so a fork off Main has no prefixed
+        # ancestor to walk to: the end must still land on Main, the session that chat began as,
+        # rather than on the fork's id, which no chat's record names.
+        main_state_db(
+            self.home,
+            [("main-abc", None, None, "api_server"), ("kid2", "main-abc", None, "subagent")],
+        )
+        self.start("kid2")
+        at_rest, waking = self.at_rest()
+        with at_rest, waking:
+            self.end("kid2", completed=True)
+        self.assertEqual(list(alerts.ended_runs()), ["main-abc"])
 
     def test_a_run_held_over_live_subagents_ends_when_they_are_gone(self) -> None:
         self.start()

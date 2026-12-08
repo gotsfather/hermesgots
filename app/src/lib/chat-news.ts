@@ -13,19 +13,24 @@
  * The clock is written straight to the row and never through `updateConversation`: that stamps
  * `changedAt`, which would push this record into the chat-list merge at a clock the device just
  * invented — and a merge is newer-wins, so a stale record would beat the host's newer one and carry
- * its loss to every device. This device's own mark is the only reader of the moved clock
- * (`waiting.ts`'s note carries the same reason).
+ * its loss to every device. This device's own mark is the only reader of the moved clock, and the
+ * same reason the poll's note and the phone's own notices write it the same way.
  */
 import type Dexie from "dexie"
 import type { Table } from "dexie"
 
-import { db, type Conversation } from "@/lib/db"
+import { connectionKey } from "@/lib/connection"
+import { db, type Conversation, type Profile } from "@/lib/db"
 import type { LiveRuns } from "@/lib/hermes"
 import { chatOnScreen } from "@/lib/live"
 import { closedSession, newEnds, newWaits } from "@/lib/session-work"
+import type { Arrival } from "@/lib/tray-reads"
 import { createStore } from "@/lib/store"
 
 const ENDS_KEY = "gots:run-ends"
+
+/** The kinds that say a run is over: an end a notice reports is the end `runs/live` reports too. */
+const END_KINDS = new Set(["run_done", "run_failed"])
 /** The ends this device holds: the newest this many, the rest let go by `newEnds`. */
 const KEEP_ENDS = 200
 
@@ -63,19 +68,40 @@ interface Move {
   at: number
 }
 
+/** The bots one server answers for, by the key their connection folds to: `undefined` for none. */
+async function botsOn(database: Dexie, key: string): Promise<Set<string> | undefined> {
+  try {
+    const profiles = await database.table<Profile, string>("profiles").toArray()
+    return new Set(profiles.filter((one) => connectionKey(one) === key).map((one) => one.id))
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * These chats hold news as of their moments: their clocks move, unless a thread is on screen (the
  * open screen marks it read as the clock moves) or the chat is closed — a resolved or discarded
  * session has nothing more to say, and its row is not one a dot should lift. One transaction for the
  * batch, so an answer carrying a restart's worth of ends is one write rather than one each.
+ *
+ * Where `key` names a server, only that server's bots move: a session id is one host's, and a second
+ * host holding the same id is another bot's row — a poll of one must not lift the other's.
+ *
+ * Answers the sessions whose clock moved, and the ones a chat here holds under another server, so a
+ * caller keeping a record of what it has noted knows which of its news this device could take.
  */
-async function moveClocks(database: Dexie, moves: readonly Move[]) {
+async function moveClocks(
+  database: Dexie,
+  moves: readonly Move[],
+  key?: string,
+): Promise<{ moved: Set<string>; known: Set<string> }> {
+  const answer = { moved: new Set<string>(), known: new Set<string>() }
   let table: Table<Conversation, string>
   try {
     // A device database that keeps only a thread's own rows (`SESSION_STORES`) has no chats in it.
     table = database.table<Conversation, string>("conversations")
   } catch {
-    return
+    return answer
   }
   const when = new Map<string, number>()
   for (const move of moves) when.set(move.session, Math.max(move.at, when.get(move.session) ?? 0))
@@ -84,25 +110,34 @@ async function moveClocks(database: Dexie, moves: readonly Move[]) {
       table.where("hermesSessionId").equals(session).toArray(),
     ),
   )
+  const bots = key ? await botsOn(database, key) : undefined
+  for (const chat of found.flat()) answer.known.add(chat.hermesSessionId ?? "")
   const chats = found
     .flat()
     .filter(
       (chat) =>
+        (!bots || bots.has(chat.profileId)) &&
         !closedSession(chat) &&
         !chatOnScreen(chat.id) &&
         chat.updatedAt < (when.get(chat.hermesSessionId ?? "") ?? 0),
     )
-  if (!chats.length) return
+  if (!chats.length) return answer
   await database.transaction("rw", table, async () => {
     for (const chat of chats) {
+      answer.moved.add(chat.hermesSessionId ?? "")
       await table.update(chat.id, { updatedAt: when.get(chat.hermesSessionId ?? "") ?? 0 })
     }
   })
+  return answer
 }
 
 /** One chat holds news as of `at`, for a writer that has the session and not a poll's answer. */
-export function noteChatNews(session: string, at = Date.now(), database: Dexie = db) {
-  return moveClocks(database, [{ session, at }])
+export async function noteChatNews(
+  session: string,
+  at = Date.now(),
+  database: Dexie = db,
+): Promise<void> {
+  await moveClocks(database, [{ session, at }])
 }
 
 /**
@@ -111,14 +146,23 @@ export function noteChatNews(session: string, at = Date.now(), database: Dexie =
  * wrote it when the run ended, so a host that has restarted since — and answers no end for it — still
  * leaves the dot standing.
  */
-export function noteArrivals(
-  arrivals: readonly { session: string; at: number }[],
+export async function noteArrivals(
+  arrivals: readonly Arrival[],
   database: Dexie = db,
 ): Promise<void> {
-  return moveClocks(
-    database,
-    arrivals.map(({ session, at }) => ({ session, at })),
-  )
+  // An end seen as a notice is an end this device has had: noting it here is what stops the host's
+  // own report of the same end — still in `runs/live`, answered on the next poll — from making it
+  // news a second time, and dotting a chat the reader has just read.
+  const ends = arrivals.filter((one) => END_KINDS.has(one.kind))
+  if (ends.length) keepEnds(keepEndsMerge(ends))
+  await moveClocks(database, arrivals)
+}
+
+/** The ends this device keeps, with these arrivals' among them — the same bound as the poll's. */
+function keepEndsMerge(ends: readonly Arrival[]): Record<string, number> {
+  const kept: Record<string, number> = { ...loadEnds() }
+  for (const one of ends) kept[one.session] = Math.max(one.at, kept[one.session] ?? 0)
+  return kept
 }
 
 /**
@@ -134,15 +178,29 @@ export function noteArrivals(
 export async function noteRunNews(
   before: LiveRuns | undefined,
   next: LiveRuns,
+  key?: string,
   database: Dexie = db,
 ): Promise<void> {
-  const { news, kept } = newEnds(ends.get(), next.ended ?? {}, KEEP_ENDS)
-  // Kept before the clocks move: a write that throws must not make the same end news twice.
-  if (news.length) keepEnds(kept)
+  const seen = ends.get()
+  const { news } = newEnds(seen, next.ended ?? {}, KEEP_ENDS)
   const waits = before ? newWaits(before, next) : []
   const now = Date.now()
   const moves = [...news, ...waits].map((session) => ({ session, at: now }))
-  if (moves.length) await moveClocks(database, moves)
+  const answer = moves.length
+    ? await moveClocks(database, moves, key)
+    : { moved: new Set<string>(), known: new Set<string>() }
+  // Kept once the clocks have moved, and only for the ends this device could take: an end whose chat
+  // is another server's is that server's to note, and one no chat here holds yet is kept so the chat
+  // that arrives later is not news for a run it missed. A write that throws must not make the same
+  // end news twice, which is why the record is written after the move and not before it.
+  if (news.length) {
+    const held: Record<string, number> = { ...seen }
+    for (const session of news) {
+      if (answer.known.has(session) && !answer.moved.has(session)) continue
+      held[session] = Math.max(next.ended?.[session] ?? 0, held[session] ?? 0)
+    }
+    keepEnds(newEnds(held, {}, KEEP_ENDS).kept)
+  }
 }
 
 /**

@@ -60,12 +60,14 @@ class GotsMessagingService : FirebaseMessagingService() {
             return
         }
         val notice = Notice.from(message.data, getString(R.string.app_name)) ?: return
-        channelFor(notice.channel, notice.category)
-        NoticeDrawer.post(this, notice.tag, entry(notice, pictureOf(notice)))
         // The notice is this phone's own record that a chat holds news, kept for the page: a run that
         // ended while the app was closed still dots the row after a host restart, because nothing
-        // about this needs the host again (ADR 0218).
+        // about this needs the host again (ADR 0220). Written before the tray is touched, so a phone
+        // that refuses to draw the entry — a channel gone, notifications barred — still keeps the
+        // news the page is owed.
         queueArrival(message.data)
+        channelFor(notice.channel, notice.category)
+        NoticeDrawer.post(this, notice.tag, entry(notice, pictureOf(notice)))
         // The moment the notice reports, on the charm as well as in the tray. It is asked for after
         // the entry is drawn and can never throw into it: an alert for a wrist is a bonus beside the
         // notice, never a reason to lose one.

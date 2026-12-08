@@ -9,7 +9,7 @@ import org.json.JSONObject
  *
  * A notice is the phone's own record that a run ended, a question was asked or an approval waits —
  * written the moment the push reached this device, so the dot it stands for survives a host that has
- * restarted since and answers no end for it (`chat-news.ts`, ADR 0218). [GotsMessagingService]
+ * restarted since and answers no end for it (`chat-news.ts`, ADR 0220). [GotsMessagingService]
  * appends one for each kind a chat's row dots for, and the page takes the queue the next time it
  * runs (`TrayPlugin`, `src/lib/push.ts`). Bounded, since a page that never runs again must not leave
  * the preferences growing: the newest arrivals are kept.

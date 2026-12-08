@@ -91,7 +91,7 @@ export function readLiveRuns(
         // Fire and forget: nothing about the answer waits on a chat's clock moving. An end the host
         // reports and a wait that has just landed are both news; a session simply leaving the run
         // map is not — that is what a run working over its calls looks like from here.
-        void noteRunNews(before, next).catch(quietly("Noting a chat's news"))
+        void noteRunNews(before, next, key).catch(quietly("Noting a chat's news"))
       }
       return next ?? undefined
     })

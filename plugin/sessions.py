@@ -1322,8 +1322,9 @@ def chat_root(home: Path, session_id: str) -> str:
     it by design), so a turn ending in a subagent's own session would be filed under a session no
     chat has. Everything the app reads a chat by — its record's ``hermesSessionId``, the run maps of
     ``runs/live`` — is the id the chat started as, which is an ancestor's with one of ``ID_PREFIXES``
-    on it. Main has no prefix (Hermes made it), so a walk that finds none answers the compression
-    root, which for Main is Main itself. One read, bounded, and read-only like `is_chat`'s.
+    on it. Main has no prefix (Hermes made it), so a walk that finds none answers the oldest
+    ancestor it can see: for a fork off Main that is Main, and for a session with no ancestry it is
+    itself. One read, bounded, and read-only like `is_chat`'s.
     """
     root = chat_session(home, session_id)
     conn = _open_state(home, timeout=LINEAGE_TIMEOUT_S)
@@ -1344,10 +1345,14 @@ def chat_root(home: Path, session_id: str) -> str:
                    SELECT id FROM lineage ORDER BY depth""",
                 (session_id, COMPRESSION_DEPTH),
             ).fetchall()
-            for row in rows:
-                one = row["id"]
-                if isinstance(one, str) and one.startswith(ID_PREFIXES):
+            lineage = [row["id"] for row in rows if isinstance(row["id"], str)]
+            for one in lineage:
+                if one.startswith(ID_PREFIXES):
                     return one
+            # No prefixed ancestor: Main's family, where the oldest session the walk reaches is the
+            # id the chat began as — a fork off Main has no other name for itself.
+            if lineage:
+                return lineage[-1]
     except sqlite3.Error:
         logger.debug("gots: couldn't read a session's ancestry", exc_info=True)
     return root

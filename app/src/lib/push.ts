@@ -341,7 +341,7 @@ function startWeb() {
   }
   liveQuery(() => db.profiles.toArray()).subscribe(soon)
   // The worker kept every notice that landed while the app was in the background or closed, which is
-  // the phone's own record of a run's end; it is read at start and on every return (ADR 0218).
+  // the phone's own record of a run's end; it is read at start and on every return (ADR 0220).
   void drainArrivals(webArrivals)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return
@@ -844,7 +844,7 @@ function startNative() {
     void takeTrayReads(trayReads)
     void dismissTrayPresses()
     // The notices the service took while the app was closed: the dot a run's end wears, kept on this
-    // phone and never asked of the host again (ADR 0218).
+    // phone and never asked of the host again (ADR 0220).
     void drainArrivals(trayArrivals)
   }
   drained()

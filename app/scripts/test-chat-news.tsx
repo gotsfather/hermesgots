@@ -2,7 +2,7 @@
  * A chat's dot is news, not activity: the bot's words, a question or approval it asks, or its run's
  * end. A run that is still working over its calls has nothing to read, so the row stays bare — and
  * a session leaving `runs/live` is not an end, since the host's own answer says when one landed
- * (`runs/live`'s `ended`, ADR 0218).
+ * (`runs/live`'s `ended`, ADR 0220).
  *
  * The two clocks a dot was ever read from are the ones under test: the chat's own record (`updatedAt`,
  * which every dot and every sidebar badge compares against a read point) and the host's answer.
@@ -12,6 +12,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { noteArrivals, noteChatNews, noteRunNews } from "@/lib/chat-news"
+import { connectionKey } from "@/lib/connection"
 import { db } from "@/lib/db"
 import type { LiveRuns } from "@/lib/hermes"
 import { acknowledgeRead } from "@/lib/read-state"
@@ -172,10 +173,42 @@ test("a notice the phone took while the app was closed is the news, with no host
   await mount(screen(), async () => {
     await until(async () => Boolean(rowOf(CHAT)), "the chat's row")
     // The host has restarted and answers no end for this run; the phone kept the notice it received,
-    // and that is the record the dot is dated by (ADR 0218).
+    // and that is the record the dot is dated by (ADR 0220).
     const landed = Date.now()
     await noteArrivals([{ session: SESSION, at: landed }])
     await until(dotted, "the dot the phone's own record earns")
     assert.equal(await clockOf(), landed, "dated by when the notice landed, not when it was read")
+  })
+})
+
+test("a poll of one server never moves another server's chat", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await until(async () => Boolean(rowOf(CHAT)), "the chat's row")
+    const other = botProfile("elsewhere")
+    await db.profiles.put(other)
+    await db.conversations.update(CHAT, { profileId: other.id })
+    const before = await clockOf()
+    // A session id is one host's: this server answered an end naming it, and the chat that holds it
+    // is another server's — its row is not this answer's to lift.
+    await noteRunNews(undefined, answer({ ended: { [SESSION]: Date.now() } }), connectionKey(bot))
+    assert.equal(await clockOf(), before, "nothing moved for a chat its answer doesn't own")
+    await noteRunNews(undefined, answer({ ended: { [SESSION]: Date.now() } }), connectionKey(other))
+    await until(dotted, "the dot its own server's end earns")
+  })
+})
+
+test("an end the phone took as a notice is not news again when the host reports it", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await until(async () => Boolean(rowOf(CHAT)), "the chat's row")
+    const landed = Date.now()
+    await noteArrivals([{ session: SESSION, at: landed, kind: "run_done" }])
+    await until(dotted, "the dot the notice earns")
+    // The reader opens it, and only then does a poll carry the same end — still in `runs/live`.
+    acknowledgeRead(CHAT, landed + 1)
+    await noteRunNews(undefined, answer({ ended: { [SESSION]: landed } }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    assert.equal(await dotted(), false, "the end the notice already carried is not news twice")
   })
 })

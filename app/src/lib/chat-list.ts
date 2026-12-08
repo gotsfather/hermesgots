@@ -169,7 +169,7 @@ export interface ChatListRow {
   latest?: number
   /**
    * The record's own clock, on a chat the new screen draws: the moment the chat last held **news** —
-   * its bot's words, a question or an approval it asks, or its run's end (`chat-news.ts`, ADR 0218).
+   * its bot's words, a question or an approval it asks, or its run's end (`chat-news.ts`, ADR 0220).
    * The dot reads this and the read point; `at` is only what orders and ages the row, since a reply's
    * own moment is when its turn began and a turn that has only run calls is nothing to read yet.
    */

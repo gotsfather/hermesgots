@@ -323,7 +323,7 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
     })
     written = { rows, archived, record, bases }
     // The turn has words on the page: something to read before the run is over, which is the one
-    // thing a chat's dot may say while a run still works (ADR 0218). Noted once for the turn, on the
+    // thing a chat's dot may say while a run still works (ADR 0220). Noted once for the turn, on the
     // chat's own clock; a turn whose calls have run and said nothing is no news at all.
     const live = state.live?.turn
     const said = live?.parts.some((part) => part.kind === "text" && part.text.trim())

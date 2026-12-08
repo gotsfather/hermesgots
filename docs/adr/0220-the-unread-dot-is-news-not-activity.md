@@ -69,5 +69,15 @@ not when there was something to read.
 - A chat the older chat screen draws — a bot whose host cannot answer its own chat route — keeps its
   old rule, the newest reply's arrival: that screen is the one writer of `db.messages`, and its own
   turn's end already moves the record (`chat.ts`), so it has nothing to gain from a words writer.
+- The **words arm reaches the thread that writes them**: `noteSaid` runs where a chat's stream is
+  read, which is the chat on screen, and that chat's clock is left alone while it is open. A chat the
+  reader is not looking at, whose bot says something mid-run, holds its words until its run ends — or
+  until a notice announces them, which no notice does for words alone. Making words news off-screen
+  needs the host to say when a turn said something, the way `ended` says when it stopped; that is a
+  later change, and the dot this one promises is the run's end, a wait, and the notice.
+- A **code session** is the same record as a chat (`SessionActivity` is a `Conversation`), so the same
+  clock is what its row's dot reads and the ends and waits move it too. A pull request's own stamp
+  still lifts that row (`lastActivityAt`, ADR 0046): a check turning green or a review landing is
+  something to read, which is what this rule is about.
 - The `bot-chats` flow drives the whole thing: a host's answer that misses the working run leaves the
   row bare, and the dot stands once the host says the run ended (`/__mock/run-gap` makes the gap).
