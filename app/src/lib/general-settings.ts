@@ -16,10 +16,20 @@ import {
   type SettingValue,
 } from "./settings-values.ts"
 
-/** The feature a host advertises when it carries the Dashboard's General tab. */
+/** The features a host advertises when it carries one of its config tabs (general.py's table). */
 export const GENERAL_PAGE = "general_page"
 
 export const DELEGATION_PAGE = "delegation_page"
+
+export const TERMINAL_PAGE = "terminal_page"
+
+export const BROWSER_PAGE = "browser_page"
+
+export const TTS_PAGE = "tts_page"
+
+export const STT_PAGE = "stt_page"
+
+export const VAULT_PAGE = "vault_page"
 
 /** One of the host's keys, as the read offers it. */
 export interface GeneralField {
@@ -74,8 +84,12 @@ export function readGeneral(raw: unknown): GeneralSettings | undefined {
 function fieldOf(raw: unknown): GeneralField[] {
   const row = mappingOf(raw)
   if (!row) return []
-  const kind = CONTROL[String(row.kind)]
-  if (typeof row.key !== "string" || !row.key || !kind) return []
+  const named = String(row.kind ?? "")
+  // An object is another page's shape, and a row with no name can't be drawn; anything else the app
+  // has no control for is the text it holds, since a type a host names differently should not hide a
+  // setting a reader can see.
+  if (typeof row.key !== "string" || !row.key || named === "object") return []
+  const kind = CONTROL[named] ?? "text"
   const field: GeneralField = {
     key: row.key,
     kind,

@@ -1,3 +1,4 @@
+import type { ConfigTab } from "@/lib/hermes"
 import { PICK_BUDGET } from "@/lib/afk-picks"
 import { connectionKey } from "@/lib/connection"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
@@ -30,18 +31,14 @@ export async function warmBotSettings(server: Server) {
     const attempt = (what: string, run: () => Promise<unknown>) =>
       run().catch((error: unknown) => noteFailure(`Warming the bot's ${what}`, error))
     await Promise.all([
-      attempt("General settings", async () =>
-        keepHost(
-          server,
-          hermes.GENERAL_ROUTES.general.path,
-          await hermes.getGeneralSettings(server, "general", signal()),
-        ),
-      ),
-      attempt("Delegation settings", async () =>
-        keepHost(
-          server,
-          hermes.GENERAL_ROUTES.delegation.path,
-          await hermes.getGeneralSettings(server, "delegation", signal()),
+      // Every host tab, since each is a page of its own and a reader opens whichever they came for.
+      ...(Object.keys(hermes.CONFIG_ROUTES) as ConfigTab[]).map((tab) =>
+        attempt(`${hermes.CONFIG_ROUTES[tab].label} settings`, async () =>
+          keepHost(
+            server,
+            hermes.CONFIG_ROUTES[tab].path,
+            await hermes.getConfigSettings(server, tab, signal()),
+          ),
         ),
       ),
       attempt("Coding settings", async () => {

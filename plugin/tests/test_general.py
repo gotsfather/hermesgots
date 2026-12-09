@@ -288,8 +288,17 @@ class GateTest(unittest.TestCase):
         with GeneralHost():
             self.assertIsNone(general.available())
             self.assertEqual(
-                general.FEATURES,
-                (("general_page", general.available), ("delegation_page", general.delegation_available)),
+                [name for name, _ in general.FEATURES],
+                [
+                    "general_page",
+                    "terminal_page",
+                    "delegation_page",
+                    "browser_page",
+                    "tts_page",
+                    "stt_page",
+                    "vault_page",
+                ],
+                "General's page leads the family, and each of the host's tabs has its own",
             )
 
 

@@ -8,7 +8,8 @@
  * pin them without a host.
  */
 
-import { providerModelKey, readStt, rowValue, type SttSettings } from "./stt-settings.ts"
+import { providerModelKey, readStt, type SttSettings } from "./stt-settings.ts"
+import { rowValue } from "./settings-values.ts"
 
 /** The feature a host advertises when it has the host speech settings at all. */
 export const SPEECH_MODEL = "speech_model"

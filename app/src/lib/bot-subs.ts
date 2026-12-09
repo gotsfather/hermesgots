@@ -2,7 +2,6 @@ import type { BotTab } from "@/lib/bot-tabs"
 import { botTabPath } from "@/lib/bot-tabs"
 import { fieldLabel } from "@/lib/general-settings"
 import { customEndpointId } from "@/lib/llm-providers"
-import { providerLabel, providerHasPage } from "@/lib/stt-settings"
 
 /**
  * What a page's sub-screens are. An edit is a pushed screen below 1024px and a centred card from it;
@@ -75,19 +74,6 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
   // General reads its rows from the host, so its edits are keyed below; the chain after the main
   // model is the one it holds a page of its own for.
   general: [{ id: "fallback_providers", kind: "detail", title: "Fallback providers" }],
-  "speech-to-text": [
-    { id: "vocabulary", kind: "detail", title: "Vocabulary" },
-    // Every provider but local, and one page behind it for each the host declares (ADR 0063). This
-    // page draws the rows, so it is the one that knows which are cards and which are screens.
-    {
-      id: "providers",
-      kind: "detail",
-      title: "Providers",
-      holds: "items",
-      hasPage: providerHasPage,
-      titleOf: providerLabel,
-    },
-  ],
   // The LLM Providers page's rows are the host's catalog, which this table can't read: any slug is
   // an address, and the page says in its own words where the host lists no such provider. Every
   // slot's screen carries a verb — the screen names the provider itself once the block it reads has
@@ -112,10 +98,19 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
 const ITEM_PAGES: BotTab[] = ["mcps", "skills"]
 
 /**
- * The pages whose edits are named by the host's own keys: General's rows come from the bot's Hermes,
- * so its edit ids are whatever that host spells, and the page titles the one it was asked for.
+ * The pages whose edits are named by the host's own keys: a host tab's rows are the bot's Hermes
+ * settings, so its edit ids are whatever that host spells, and the page titles the one it was asked
+ * for.
  */
-const KEYED_PAGES: BotTab[] = ["general", "delegation"]
+const KEYED_PAGES: BotTab[] = [
+  "general",
+  "terminal",
+  "delegation",
+  "browser-settings",
+  "text-to-speech",
+  "speech-to-text",
+  "vault",
+]
 
 /**
  * The sub-screen a URL's fourth and fifth segments name, or nothing where the page has none by that
