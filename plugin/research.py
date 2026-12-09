@@ -41,6 +41,7 @@ import html
 import ipaddress
 import json
 import logging
+import math
 import re
 import sqlite3
 import threading
@@ -3809,6 +3810,28 @@ def _visit_system(found: Dict[str, Any]) -> str:
     )
 
 
+# What a card carries besides its prose, for the guide's rows: a few words to scan it by, the facts a
+# claim states (each held to that claim by code, as a diet is) and the area to stay in that it lies in.
+VISIT_FACT_KINDS = ("hours", "entry", "duration", "best_time", "rate", "meals", "booking")
+MAX_TAGS = 3
+MAX_TAG = 24
+MAX_FACT = 48
+TAGS = {"type": "array", "items": {"type": "string"}}
+FACTS = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "enum": list(VISIT_FACT_KINDS)},
+            "value": {"type": "string"},
+            "claim": {"type": "string", "description": "The id of the one claim that states it."},
+        },
+        "required": ["kind", "value", "claim"],
+    },
+}
+AREA_ID = {"type": "string", "description": "The id of the area to stay in that it lies in, or empty."}
+
+
 def _card(kind: str, extra: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "type": "object",
@@ -3843,6 +3866,7 @@ _VISIT_SCHEMAS: Dict[str, Dict[str, Any]] = {
                     "kind": {"type": "string"}, "area": {"type": "string"},
                     "group": {"type": "string", "enum": ["city", "reach"]}, "travel": {"type": "string"},
                     "why": PARAS, "history": PARAS, "practical": PARAS,
+                    "tags": TAGS, "facts": FACTS, "area_id": AREA_ID,
                 }),
             },
         },
@@ -3856,7 +3880,7 @@ _VISIT_SCHEMAS: Dict[str, Dict[str, Any]] = {
                 "type": "array",
                 "items": _card("venue", {
                     "area": {"type": "string"}, "cuisine": {"type": "string"}, "price": {"type": "string"},
-                    "why": PARAS,
+                    "why": PARAS, "tags": TAGS, "facts": FACTS, "area_id": AREA_ID,
                 }),
             },
         },
@@ -3865,12 +3889,12 @@ _VISIT_SCHEMAS: Dict[str, Dict[str, Any]] = {
     "stay": {
         "type": "object",
         "properties": {
-            "areas": {"type": "array", "items": _card("area", {"suits": {"type": "string"}, "why": PARAS})},
+            "areas": {"type": "array", "items": _card("area", {"suits": {"type": "string"}, "why": PARAS, "tags": TAGS})},
             "hotels": {
                 "type": "array",
                 "items": _card("hotel", {
                     "kind": {"type": "string"}, "area": {"type": "string"}, "price": {"type": "string"},
-                    "why": PARAS, "practical": PARAS,
+                    "why": PARAS, "practical": PARAS, "tags": TAGS, "facts": FACTS, "area_id": AREA_ID,
                 }),
             },
         },
@@ -3900,6 +3924,20 @@ _VISIT_ASKS = {
         "why to stay, and what a claim says about booking."
     ),
 }
+
+
+# Said after every card part's ask: what tags, facts and area_id hold, and that a fact no claim
+# states is left out rather than guessed.
+VISIT_STRUCTURE_ASK = (
+    "On every card also give tags: up to three words or short phrases a traveller scans by (what "
+    "draws people; for a hotel, what it offers, such as a private beach or breakfast included), only "
+    "as the claims say. Give facts: only facts a claim about that card states, each with its kind "
+    "(hours, entry for a ticket or the rules to enter, duration for the time it takes, best_time, "
+    "rate for a night's price, meals for what is served when, booking), a value of a few words, and "
+    "the id of the one claim that states it; leave facts empty rather than guess. Where cards have an "
+    "area_id, give the id of the area to stay in that the card lies in, from the areas listed, or an "
+    "empty string."
+)
 
 
 _VISIT_EMPTIES: Dict[str, Dict[str, Any]] = {
@@ -3944,6 +3982,12 @@ def write_visit_part(found: Dict[str, Any], part: str, things: Dict[str, Dict[st
         ask += " Write only places in the town itself."
     if part == "stay" and "hotel" not in (visit.get("stay_kinds") or []):
         ask += " Hotels weren't asked for, so write an empty hotels list."
+    area_names = {thing["id"]: thing["name"] for thing in _of_kind(things, "area")}
+    if part in ("places", "food", "stay"):
+        ask += " " + VISIT_STRUCTURE_ASK
+        ask += " Areas to stay in: " + (
+            "; ".join(f"{id_} {name}" for id_, name in area_names.items()) if area_names else "none, so leave area_id empty."
+        )
     if not ledger:
         return {**VISIT_PARTS[part]["empty"], **({"hidden": hidden} if part == "food" else {})}
     answer = _structured(
@@ -3969,7 +4013,10 @@ def write_visit_part(found: Dict[str, Any], part: str, things: Dict[str, Dict[st
         return out
 
     def base(raw: Dict[str, Any], thing: Dict[str, Any]) -> Dict[str, Any]:
-        return {"id": thing["id"], "name": thing["name"], "unconfirmed": thing["unconfirmed"], "checked_at": thing["checked_at"]}
+        return {
+            "id": thing["id"], "name": thing["name"], "unconfirmed": thing["unconfirmed"], "checked_at": thing["checked_at"],
+            **visit_structure(raw, thing, set(area_names)),
+        }
 
     if part == "glance":
         return {"glance": _paragraphs(answer.get("glance"), known)}
@@ -4017,6 +4064,30 @@ def write_visit_part(found: Dict[str, Any], part: str, things: Dict[str, Dict[st
         for raw, thing in cards("hotels", "hotel")
     ]
     return {"areas": areas, "stays": stays}
+
+
+def visit_structure(raw: Dict[str, Any], thing: Dict[str, Any], areas: set) -> Dict[str, Any]:
+    """A card's tags, facts and area as the writer gave them, held by code: a fact stands only on a
+    claim about this very thing, once per kind, and an area only where it names an area the ledger
+    holds that isn't the card itself."""
+    tags: List[str] = []
+    for tag in raw.get("tags") or []:
+        tag = _clip(tag, MAX_TAG)
+        if tag and tag.lower() not in (t.lower() for t in tags):
+            tags.append(tag)
+    own = {claim["id"] for claim in thing["claims"]}
+    facts: List[Dict[str, str]] = []
+    for fact in raw.get("facts") or []:
+        if not isinstance(fact, dict):
+            continue
+        kind, value, claim = fact.get("kind"), _clip(fact.get("value"), MAX_FACT), str(fact.get("claim") or "").strip()
+        if kind in VISIT_FACT_KINDS and value and claim in own and all(f["kind"] != kind for f in facts):
+            facts.append({"kind": kind, "value": value, "claim": claim})
+    out: Dict[str, Any] = {"tags": tags[:MAX_TAGS], "facts": facts}
+    area = str(raw.get("area_id") or "").strip()
+    if area in areas and area != thing["id"]:
+        out["area_id"] = area
+    return out
 
 
 def _price(value: Any) -> str:
@@ -4123,6 +4194,108 @@ def add_pictures(found: Dict[str, Any], content: Dict[str, Any],
     return kept
 
 
+# Map points come from OpenStreetMap's Nominatim, whose policy allows a user-triggered lookup at one
+# request a second from an app that names itself, with the results kept: a guide's points are looked
+# up once, after it is written, and stored on its cards. A host can point the lookup at a Nominatim of
+# its own, or switch it off, with GOTS_GEOCODER ("off", or the service's base address).
+NOMINATIM_URL = "https://nominatim.openstreetmap.org"
+GEOCODE_TIMEOUT_S = 8
+GEOCODE_GAP_S = 1.1
+MAX_POINTS = 30
+# How far from the town a point may stand before it is taken for another place of the same name: a
+# town's own things within 60 km, a day trip within the three hours' travel a visit allows.
+NEAR_KM = 60
+REACH_KM = 300
+_geocoded: "OrderedDict[str, Optional[Tuple[float, float]]]" = OrderedDict()
+_geocode_lock = threading.Lock()
+_geocode_last = [0.0]
+
+
+def _geocoder() -> Optional[str]:
+    """The lookup's base address, or None where the host switched it off."""
+    try:
+        from agent.credential_pool import get_env_prefer_dotenv
+
+        value = (get_env_prefer_dotenv("GOTS_GEOCODER") or "").strip()
+    except Exception:  # noqa: BLE001 - an older Hermes or no profile: the default service
+        value = ""
+    if value.lower() in ("off", "none", "0", "false"):
+        return None
+    return value.rstrip("/") if value.startswith("https://") else NOMINATIM_URL
+
+
+def _nominatim_get(url: str) -> Optional[bytes]:
+    # One request a second across every mission this process writes, as the policy asks.
+    with _geocode_lock:
+        wait = _geocode_last[0] + GEOCODE_GAP_S - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        got = _download(url, accept="application/json", timeout=GEOCODE_TIMEOUT_S)
+        _geocode_last[0] = time.monotonic()
+    return got[0] if got else None
+
+
+def geocode(query: str, base: str, fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> Optional[Tuple[float, float]]:
+    """The first point the service finds for a search, or None; answers repeat from the cache."""
+    if query in _geocoded:
+        return _geocoded[query]
+    params = {"q": query, "format": "jsonv2", "limit": "1"}
+    raw = (fetch or _nominatim_get)(f"{base}/search?{urllib.parse.urlencode(params)}")
+    point: Optional[Tuple[float, float]] = None
+    try:
+        hits = json.loads(raw) if raw else None
+        if isinstance(hits, list) and hits and isinstance(hits[0], dict):
+            lat, lng = float(hits[0]["lat"]), float(hits[0]["lon"])
+            if -90 <= lat <= 90 and -180 <= lng <= 180:
+                point = (round(lat, 5), round(lng, 5))
+    except (ValueError, KeyError, TypeError):
+        logger.info("gots: the geocoder answered something this plugin doesn't read")
+    if raw is not None:
+        _geocoded[query] = point
+        while len(_geocoded) > 2000:
+            _geocoded.popitem(last=False)
+    return point
+
+
+def _km(a: Tuple[float, float], b: Tuple[float, float]) -> float:
+    lat1, lng1, lat2, lng2 = map(math.radians, (*a, *b))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def add_points(found: Dict[str, Any], content: Dict[str, Any],
+               fetch: Optional[Callable[[str], Optional[bytes]]] = None) -> Optional[int]:
+    """A map point on each place, venue, area and hotel the service finds near the town, set on the
+    cards in place; answers how many were kept, or None where the lookup is off or the town itself
+    can't be found. Best effort, like the pictures: a card with no point is drawn off the map."""
+    base = _geocoder()
+    if not base:
+        return None
+    place = (found["visit"] or {}).get("place") or {}
+    town_words = ", ".join(part for part in (place.get("name"), place.get("region"), place.get("country")) if part)
+    town = geocode(town_words, base, fetch) if town_words else None
+    if not town:
+        return None
+    where = ", ".join(part for part in (place.get("name"), place.get("country")) if part)
+    cards: List[Dict[str, Any]] = []
+    for key in ("places", "venues", "stays", "areas"):
+        cards += [card for card in content.get(key) or [] if not card.get("point")]
+    kept = 0
+    for card in cards[:MAX_POINTS]:
+        area = card.get("area") if card.get("area") and card.get("group") != "reach" else ""
+        query = ", ".join(part for part in (card.get("name"), area, where) if part)
+        point = geocode(query, base, fetch)
+        if point is None and area:
+            point = geocode(", ".join(part for part in (card.get("name"), where) if part), base, fetch)
+        if point is None:
+            continue
+        if _km(town, point) > (REACH_KM if card.get("group") == "reach" else NEAR_KM):
+            continue
+        card["point"] = {"lat": point[0], "lng": point[1]}
+        kept += 1
+    return kept
+
+
 def _draft_visit(path: Path, found: Dict[str, Any]) -> None:
     """The guide a part at a time, picking up after the parts already saved; then its pictures."""
     mission_id = found["id"]
@@ -4138,10 +4311,18 @@ def _draft_visit(path: Path, found: Dict[str, Any]) -> None:
         _update(path, mission_id, stage="reviewing")
     # Whether the pictures were looked up is the mission's own state, never the guide's: a lookup that
     # kept nothing leaves it unset, so a later run looks again.
-    if not (found.get("pending") or {}).get("pictured"):
+    pending = dict(found.get("pending") or {})
+    if not pending.get("pictured"):
         if add_pictures(found, content):
             _save_output(path, mission_id, VISIT_FORMAT, content)
-            _update(path, mission_id, pending={"pictured": True})
+            pending["pictured"] = True
+            _update(path, mission_id, pending=pending)
+    # The same for the map: points found are kept, and a lookup that found none is tried again.
+    if not pending.get("located"):
+        if add_points(found, content):
+            _save_output(path, mission_id, VISIT_FORMAT, content)
+            pending["located"] = True
+            _update(path, mission_id, pending=pending)
     found["outputs"] = {**found["outputs"], VISIT_FORMAT: content}
     found["formats"] = [VISIT_FORMAT]
     if not found["revisions"]:
