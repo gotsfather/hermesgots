@@ -21,9 +21,11 @@ import { SearchField } from "@/components/search-field"
 import type { BarLine } from "@/lib/bar-line"
 import {
   CHAT_FILTERS,
+  chatBand,
   chatList,
   emptyOf,
   filterChatRows,
+  pinnedBand,
   type BotListRow,
   type ChatClock,
   type ChatFilter,
@@ -138,7 +140,15 @@ export function ChatList({
   // The pill narrows first and the search narrows what it kept, so the two emptinesses stay apart: a pill
   // that holds nothing says its own sentence, and a pill whose rows the words miss says the search's.
   const kept = useMemo(() => filterChatRows(rows, filter, readPoint), [rows, filter, readPoint])
-  const shown = useMemo(() => chatList(kept, query, clock), [kept, query, clock])
+  // The one ladder, read off each row's own state and the host's answer for its run: a pin, what
+  // waits on the reader, what runs, then the rest — each band by its clock.
+  const shown = useMemo(
+    () =>
+      chatList(kept, query, clock, (row) =>
+        pinnedBand(row.pinned, chatBand(row, row.session ? runs[row.session] : undefined)),
+      ),
+    [kept, query, clock, runs],
+  )
   const empty = kept.length === 0 ? emptyOf(filter) : shown.length === 0 ? "No chats match." : null
 
   // A row opens its conversation over this list: a push from the list's own screen, so the list stays

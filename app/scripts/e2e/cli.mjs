@@ -87,13 +87,9 @@ export const FLOWS = {
   "routine-run": {
     script: "e2e/routine-run.mjs",
     about:
-      "A routine's run is nowhere among the chats: the host's ledger names it, the routines section draws its bar, the bar opens the run's summary inside its card — how it ended, when, how long — and the panel's own icon opens the run's transcript read-only with no composer and the sentence saying why, at 390 and 1024px in both themes",
+      "A routine's run is nowhere among the chats: the host's ledger names it, the Routines list's row opens the routine's page, its Runs tab lists the run, and the run's row opens its transcript read-only with no composer and the sentence saying why, the way back landing on the routine's page, at 390 and 1024px in both themes",
   },
-  "routines-list": {
-    script: "e2e/routines-list.mjs",
-    about:
-      "The routines screen's folds and its grid, as geometry: two folded bot headings stand 8px apart over the heading's unchanged 44px press target, a section left open keeps 12px of air under its last card before the same gap, and a bot's first row holds one routine at 390px and two from 1024px",
-  },
+
   "chat-title": {
     script: "e2e/chat-title.mjs",
     about:
@@ -133,7 +129,7 @@ export const FLOWS = {
   home: {
     script: "e2e/home.mjs",
     about:
-      "Home's tree at /: the Agents heading with no empty Rooms heading over it, every agent collapsed on a first visit, an agent unfolding into its projects alphabetically and then its chats by recent activity, an unread chat leading with the dot while its short age stays at the end, each agent's project and thread counts under its name with its unread count before the fold, a project's row opening the project while its arrow unfolds its open sessions, and a search opening the branch it matched in — at 390, 768 and 1024px, light and dark",
+      "Home's tree at /: the Agents heading with no empty Rooms heading over it, every agent collapsed on a first visit, an agent unfolding into its projects alphabetically and then its chats by recent activity, an unread chat leading with the dot while its short age stays at the end, each agent's project and thread counts under its name with its unread count before the fold, a project's row opening the project while its arrow unfolds its open sessions, a search opening the branch it matched in, and a chat started from its foot keeping the tree in the lane beside it — at 390, 768 and 1024px, light and dark",
   },
   "approval-missed": {
     script: "e2e/approval-missed.mjs",

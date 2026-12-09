@@ -1,146 +1,152 @@
-import { useEffect, useRef, useState } from "react"
-import { useLocation, useNavigate } from "react-router"
-import { CalendarDaysIcon, ListIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Navigate, useLocation, useNavigate, useParams } from "react-router"
+import {
+  CalendarClockIcon,
+  CheckIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react"
 
-import { startOfDay } from "@/lib/agenda"
-import { labelOf } from "@/lib/bot-name"
-import { botNewRoutinePath, openedByVisit } from "@/lib/bot-tabs"
-import { connectionKey } from "@/lib/connection"
+import { BackButton } from "@/components/back-button"
+import { Banner } from "@/components/banner"
+import { Bot } from "@/components/bot"
+import { BarMenu } from "@/components/chat/bar-menu"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { Chip, ChipRow } from "@/components/chip"
-import { HeaderMenu, HEADER_ICON_BUTTON } from "@/components/header-menu"
-import { GroupHeading } from "@/components/item-list"
-import { RoutineAgenda } from "@/components/routine-agenda"
-import { RoutineWeekStrip } from "@/components/routine-week-strip"
-import { RoutineSection } from "@/components/routine-section"
-import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
+import { ConfirmDestructive } from "@/components/confirm-destructive"
+import { CopyBlock } from "@/components/copy-block"
+import { HeadMark } from "@/components/head-mark"
+import { ItemGroup, ItemRow } from "@/components/item-list"
+import { ListFoot } from "@/components/list-foot"
+import { RoutineRow } from "@/components/routine-row"
+import { SearchField } from "@/components/search-field"
+import { Caption, Group, ValueRow } from "@/components/settings-chrome"
+import { EmptyPane } from "@/components/empty-pane"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { labelOf } from "@/lib/bot-name"
+import { botNewRoutinePath, botRoutinePath, openedByVisit } from "@/lib/bot-tabs"
+import { connectionKey } from "@/lib/connection"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
+  HISTORY_LENGTH,
   ROUTINE_FILTERS,
+  RUN_STATUS,
+  controlJob,
+  deleteRoutine,
   emptyRoutines,
-  filterRoutineJobs,
+  keepsStanding,
+  refusalWords,
+  type CronRun,
   type RoutineFilter,
 } from "@/lib/cron"
-import { folded, setFold, useRoutineFolds } from "@/lib/routine-folds"
-import { setRoutineView, useRoutineView } from "@/lib/routine-view"
-import { askAll, askRoutine, useRoutineReads } from "@/lib/routine-reads"
-import { PAGE_BODY } from "@/lib/layout"
+import type { Profile } from "@/lib/db"
+import { usePluginFeatureOn } from "@/lib/features"
+import { filterByFuzzy } from "@/lib/fuzzy"
+import type { CronJob } from "@/lib/hermes"
+import type { ListGroup } from "@/lib/item-groups"
+import { PAGE, PAGE_BODY } from "@/lib/layout"
+import { useChanges } from "@/lib/live"
+import { useXLarge } from "@/lib/media"
+import { setBackGuard } from "@/lib/native"
+import { useNav } from "@/lib/nav"
+import { itemToOpen, useRememberOpened, useRoutinesPane, type FeaturePane } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
-import { plural } from "@/lib/tools"
+import { INSTALL_PLUGIN } from "@/lib/repo"
+import {
+  MISSING_JOBS,
+  askAll,
+  askRoutine,
+  useRoutineReads,
+  type RoutineRead,
+} from "@/lib/routine-reads"
+import { ROUTINES_PATH, routinePath, routineRunPath } from "@/lib/routine-run"
+import { failureWords, groupByStanding, standingOf, type Standing } from "@/lib/routine-standing"
+import { clockWords, dayWords, durationWords, nextRunWords, statusWords } from "@/lib/routine-words"
+import { describeSchedule } from "@/lib/schedule"
+import { tell } from "@/lib/tell"
+import { useNow } from "@/lib/threads"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { useBotOptions } from "@/lib/use-bot-options"
 import { cn } from "@/lib/utils"
 
 /**
- * `/routines`: every enabled bot's routines on one screen. The app's bar names the screen and leads
- * nowhere (a root screen wears the app's own menu, as Code does); its menu switches the screen
- * between the list of cards it has always drawn and an agenda of the days the routines run on, and
- * the `…` on the trailing edge holds the screen's two actions — New, which asks which bot a new
- * routine belongs to and opens that bot's create form, and Refresh, which asks every bot again. The
- * four pills narrow every bot's jobs at once and stand only over the list; the agenda wears the week
- * strip in their place. Under the bar stands one section per
- * enabled bot, in label order (`byName` over what each bot is called), each a group heading holding
- * the bot's name and the count the active pill leaves — the number alone, since the screen is
- * routines already — and nothing else: the state a routine is in belongs to the card that draws it,
- * not to the bot's name. Under that heading stand the bot's own cards or its read's own sentence. A bot whose jobs the pill keeps none of is
- * not drawn, and where no bot holds a job the pill keeps the screen says the pill's sentence once —
- * above the sections whose bot said why it has none, or alone where there are none. A bot
- * whose host has not answered with its jobs — still loading, refused, plugin-less — wears no count
- * beside its name: nobody has said how many there are, and an empty answer really does say zero.
- *
- * The agenda view (`RoutineAgenda`) lays the same jobs out by day instead of by bot: one continuous
- * list from thirty days back to thirty ahead that opens on today, with a row per routine per day it
- * runs, an empty day standing as its heading alone. The week strip pinned in the bar draws the week
- * of the day at the top of the list and turns as the reader scrolls; a press on one of its days takes
- * the list there. A row that has run opens that run's output — the row it delivered, whether the run
- * succeeded or failed — and the pencil beside it opens the routine's settings; a run still ahead, and
- * a past run this device no longer holds, say so in a toast. A paused routine is left out — it does
- * not run. The chosen view is this device's record (`routine-view.ts`), so a reader who works on the
- * agenda comes back to it; the day it shows is this component's own, like the pills.
- *
- * A heading folds, and the fold is this device's alone (`routine-folds.ts`): the bot's section starts
- * open, a press writes only that record, and the heading keeps its name, count and mark while closed.
- * The sections stand 8px apart, so a screen of folded bots is one compact list of 44px rows; an open
- * section keeps 12px under its last card, so its cards never run into the next bot's heading.
- *
- * A bot's own address lands here rather than on a page of its own (`BotRoutinesRoute`, at
- * `/b/<bot>/routines`): it carries the bot in navigation state, and this screen opens that heading
- * for the visit over the stored fold without writing the record. The visit's claim is spent on the
- * first draw — the entry's state is cleared — so Back or a reload cannot re-open a heading over the
- * reader's stored fold. The first press on it afterwards is the reader's own answer, and is stored
- * like every other press.
+ * Routines (ADR 0242): every enabled bot's routines in the app's list-and-detail layout — one pane on
+ * a phone, and with room (`useRoutinesPane`) the list in its lane beside the routine it opened. The
+ * list groups routines by what they need — Needs attention, Up next, Paused — rather than by bot; a
+ * bot is a pill and a picture on the row's disc. A routine's page says where it stands under its bar
+ * — a failure as the page's one error banner, the next run as a day and a clock over how far off it
+ * is, its last runs as a strip — over two tabs: its runs, each opening the run's own screen, and its
+ * settings, each opening the routine's form.
  */
-export function RoutinesScreen() {
-  const labels = useBotLabels()
-  // The bots this device holds and shows, in label order, and nothing until it has answered — the
-  // same read every pick of a bot makes, so this screen cannot order bots differently from one.
-  const bots = useBotOptions()
-  // Which state the reader asked the screen for. The screen remembers nothing across visits: this is
-  // the component's own state, and every bot's section reads it.
-  const [filter, setFilter] = useState<RoutineFilter>("all")
-  // Which of the screen's two drawings is drawn. It is this device's record rather than this
-  // component's: a reader who works on the agenda comes back to the agenda. The pills and the day
-  // the agenda shows stay this component's own, and are forgotten with the visit.
-  const view = useRoutineView()
-  // The day the agenda is showing, which the week strip fills and a press there moves. It is today
-  // when the agenda is opened, and this component's state like the rest: nothing is remembered.
-  const [agendaDay, setAgendaDay] = useState<Date>(() => startOfDay(new Date()))
-  // The screen's scroller: the agenda's days move in it, and its pinned bar sits at the top of it.
-  const scroller = useRef<HTMLDivElement>(null)
-  // Whether the view menu is open. The radio row the reader picks is the answer, so the pick closes
-  // the menu itself rather than leaving it standing over the drawing it just changed.
-  const [viewOpen, setViewOpen] = useState(false)
-  // Which headings this reader has folded, as this device's own record. Subscribed, so a press
-  // re-draws the one screen; no bot's entry means open.
-  const folds = useRoutineFolds()
-  // The bot an address named, open for this visit alone: read once from the entry's navigation state
-  // and cleared by the reader's first press on that heading, which writes the fold as any press does.
-  // Nothing is written by arriving here for it, so the reader's stored fold stands when they come
-  // back by any other way.
-  const location = useLocation()
-  const [opened, setOpened] = useState<string | undefined>(() => openedByVisit(location.state))
-  // New asks which bot before it goes anywhere: a routine belongs to a bot, and this screen belongs
-  // to none of them, so the question is the bar's one action rather than a choice the screen makes.
-  const [asking, setAsking] = useState(false)
-  const navigate = useNavigate()
 
-  // The visit's claim on one heading is spent as the screen draws it: clearing the entry's state means
-  // Back or a reload finds `/routines` with no open, so the stored fold stands again. Nothing is
-  // written to the fold record.
-  useEffect(() => {
-    if (!openedByVisit(location.state)) return
-    navigate(location.pathname, { replace: true, state: null })
-  }, [location.state, location.pathname, navigate])
+/** One routine as the list draws it: whose it is, the job, its runs and where it stands. */
+interface Item {
+  key: string
+  bot: Profile
+  label: string
+  job: CronJob
+  title: string
+  runs: CronRun[]
+  standing: Standing
+}
 
-  // The read lives in the routines reads door, one answer per bot and connection, each landing on its
-  // own — so a bot that is slow, refused or plugin-less never holds another's cards or the screen
-  // itself — and the screen subscribes to what it holds rather than keeping a read of its own.
-  const { of } = useRoutineReads()
+/** Each bot's answer, in the order the bots are listed. */
+function readsOf(
+  bots: readonly Profile[],
+  of: (profileId: string, connection: string) => RoutineRead | undefined,
+  labels: Map<string, string> | undefined,
+) {
+  return bots.map((bot) => ({
+    bot,
+    label: labelOf(labels, bot),
+    read: of(bot.id, connectionKey(bot)),
+  }))
+}
+type BotRead = ReturnType<typeof readsOf>[number]
 
-  // One read of every bot on open, and again when the set of them changes; the bar's Refresh is the
-  // same asks on demand. The effect names every value it reads, the bots themselves included, and
-  // skips the read while the ids are the ones it last read — so a bot renamed (a new labels map, a
-  // new ordered array) re-renders the screen and reads no host, and a change of set always reads the
-  // array this render was handed rather than the one that carried the old ids. Each bot's key carries
-  // its connection too: a bot re-linked to another server is a different read, not a rename.
-  const botIds = bots?.map((bot) => `${bot.id}\n${connectionKey(bot)}`).join("|")
+/** The routines the answers hold, one item each. */
+function itemsOf(reads: readonly BotRead[]): Item[] {
+  return reads.flatMap(({ bot, label, read }) =>
+    (read?.cron?.jobs ?? []).map((job) => {
+      const runs = read?.cron?.runs[job.id] ?? []
+      return {
+        key: `${bot.id}/${job.id}`,
+        bot,
+        label,
+        job,
+        title: job.title,
+        runs,
+        standing: standingOf(job, runs),
+      }
+    }),
+  )
+}
+
+/** Whether an answer has something to say in place of routines: no plugin, a refusal, a lost ledger. */
+function hasTrouble(read: RoutineRead | undefined) {
+  return Boolean(read?.pluginMissing || read?.error || read?.ledger === "failed")
+}
+
+/**
+ * Every enabled bot read once as the list opens, again when the set of bots changes, and again when
+ * the app comes back — the reads door holds one answer per bot and connection, each landing on its
+ * own, so a slow or refused host never holds another bot's routines.
+ */
+function useReadEveryBot(bots: Profile[] | undefined) {
+  const ids = bots?.map((bot) => `${bot.id}\n${connectionKey(bot)}`).join("|")
   const readFor = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (!bots || botIds === readFor.current) return
-    readFor.current = botIds
+    if (!bots || ids === readFor.current) return
+    readFor.current = ids
     void askAll(bots)
-  }, [bots, botIds, askAll])
-
-  // Coming back reads everything: the screen has no timer, but a return to the app or the network
-  // asks every bot again, the way the per-bot page it replaced did.
+  }, [bots, ids])
   usePoll(
     () => {
       if (bots) void askAll(bots)
@@ -149,233 +155,264 @@ export function RoutinesScreen() {
     [],
     { immediate: false, onShow: true, active: bots !== undefined },
   )
+}
+
+/** A bot's host streaming a cron change — a manual run finished, a routine edited — reads it again. */
+function CronHeard({ profile }: { profile: Profile }) {
+  const change = useChanges("cron", profile)
+  const heard = useRef(change)
+  useEffect(() => {
+    if (change === heard.current) return
+    heard.current = change
+    void askRoutine(profile)
+  }, [change, profile])
+  return null
+}
+
+/** `/routines`: the list, or beside it the routine opened last, else the first, else a way to make one. */
+export function RoutinesScreen() {
+  const pane = useRoutinesPane()
+  if (!pane) return <RoutinesList />
+  return <OpenLastRoutine />
+}
+
+/** The list kept on screen beside the open routine (see `useRoutinesPane`). */
+export function RoutinesPane({ pane }: { pane: FeaturePane }) {
+  return <RoutinesList pane={pane} />
+}
+
+function OpenLastRoutine() {
+  const bots = useBotOptions()
+  const labels = useBotLabels()
+  const { of } = useRoutineReads()
+  if (!bots) return null
+  const reads = readsOf(bots, of, labels)
+  const ordered = groupByStanding(itemsOf(reads)).flatMap((group) => group.items)
+  const open = itemToOpen(
+    "routines",
+    ordered.map((item) => item.key),
+  )
+  const item = ordered.find((one) => one.key === open)
+  if (item) return <Navigate to={routinePath(item.bot.id, item.job.id)} replace />
+  // The list in its lane says why when a host answered with trouble instead of routines.
+  if (!reads.every(({ read }) => read !== undefined) || reads.some(({ read }) => hasTrouble(read)))
+    return null
+  return (
+    <EmptyPane icon={CalendarClockIcon} slot="routines-empty">
+      No routines yet.
+    </EmptyPane>
+  )
+}
+
+/** What a host without the Gots plugin needs, said once per bot where its routines would stand. */
+function PluginMissing({ label }: { label: string }) {
+  return (
+    <Banner tone="info">
+      <span data-slot="routines-plugin" className="flex flex-col gap-3">
+        <span>
+          {label}&rsquo;s routines need the Gots plugin on its Hermes server. Install it from the
+          Hermes CLI:
+        </span>
+        <CopyBlock label="Copy install commands" text={INSTALL_PLUGIN} />
+      </span>
+    </Banner>
+  )
+}
+
+function RoutinesList({ pane }: { pane?: FeaturePane }) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const wide = useXLarge()
+  const now = useNow()
+  const bots = useBotOptions()
+  const labels = useBotLabels()
+  const { of } = useRoutineReads()
+  useReadEveryBot(bots)
+  const [query, setQuery] = useState("")
+  // One pill is on at a time: a state's, or a bot's. A bot's own routines address lands here with
+  // that bot's pill on, for the visit alone: the entry's state is spent as the screen draws, so Back
+  // or a reload comes back to every bot.
+  const [pill, setPill] = useState<{ bot?: string; state: RoutineFilter }>(() => ({
+    bot: openedByVisit(location.state),
+    state: "all",
+  }))
+  useEffect(() => {
+    if (!openedByVisit(location.state)) return
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.state, location.pathname, navigate])
+  const [asking, setAsking] = useState(false)
+
+  const reads = useMemo(() => (bots ? readsOf(bots, of, labels) : []), [bots, of, labels])
+  const items = useMemo(() => itemsOf(reads), [reads])
+  const shown = useMemo(
+    () =>
+      filterByFuzzy(
+        items.filter(
+          (item) =>
+            keepsStanding(pill.state, item.standing.state) &&
+            (!pill.bot || item.bot.id === pill.bot),
+        ),
+        query,
+        (item) => [item.title, item.label, describeSchedule(item.job.schedule)],
+      ),
+    [items, pill, query],
+  )
+  // A typed search keeps its ranking; otherwise each heading is ordered by what runs soonest.
+  const groups = useMemo(() => groupByStanding(shown, query.trim() !== ""), [shown, query])
 
   if (!bots) return null
-
-  // Each bot's jobs as the active pill leaves them. The heading's count is this set's length and the
-  // section draws the same set, so the two cannot disagree — and a bot the pill empties is not drawn
-  // at all. A bot whose read has not answered, whose read failed, whose host has no plugin, or whose
-  // host answered with no jobs at all is kept whatever the pill says: those are evidence about the
-  // bot, not filter results, and hiding them would hide what the reader needs to see.
-  const sections = bots.map((bot) => {
-    const read = of(bot.id, connectionKey(bot))
-    const jobs = read?.cron?.jobs
-    const shown = filterRoutineJobs(jobs ?? [], filter)
-    // The heading counts in numbers: the screen is routines already, so "4" beside a bot's name
-    // says enough, and a reader who cannot see it hears "4 routines" through the trigger's name.
-    const count = read?.cron ? shown.length : null
-    return {
-      bot,
-      read,
-      shown,
-      count,
-      // Evidence wins: a read that failed or a host with no plugin is why no job matches, so its
-      // section stands under every pill.
-      kept: !read || read.error !== null || read.pluginMissing || !jobs?.length || shown.length > 0,
-      // The trigger's spoken name: the visible pieces are separate spans, so they are joined with
-      // separators rather than read as one glued word, and the count keeps its noun here because a
-      // number alone is spoken as nothing.
-      name: [
-        labelOf(labels, bot),
-        count === null ? undefined : plural(count, "routine", "routines"),
-      ]
-        .filter(Boolean)
-        .join(", "),
-    }
-  })
-  const drawn = sections.filter((one) => one.kept)
-  // Whether any bot holds a job the pill keeps. Where none does the pill's sentence is said once,
-  // whatever evidence sections still stand under it: a bot with no jobs, a refusal or a missing
-  // plugin is why that bot holds none, not a job the pill kept.
-  const matched = sections.some((one) => one.shown.length > 0)
-  // The screen's one empty sentence waits for every section's read to settle, and then stands only
-  // where it adds something the sections do not: under All, an answered empty bot says "No routines
-  // yet." in its own section, so the screen says nothing; with no section drawn at all it is the
-  // only sentence there is.
-  const settled = sections.every((one) => one.read !== undefined)
-  const saysEmpty = settled && !matched && (filter !== "all" || drawn.length === 0)
+  const settled = reads.every(({ read }) => read !== undefined)
+  const botsWithRoutines = reads.filter(({ read }) => read?.cron?.jobs.length)
+  // A bot's trouble stands only where the list is its own: not under another bot's pill or a state's.
+  const trouble = reads.filter(
+    ({ bot }) => pill.state === "all" && (!pill.bot || bot.id === pill.bot),
+  )
 
   return (
-    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      {/*
-        The app's bar in its pinned form (ADR 0140), with no leading control: this is the app's own
-        screen and wears its menu, as Code's does. Its actions are New — which asks which bot before
-        it opens one — and Refresh, which reads every bot again, and the four states it filters by
-        are pinned under the row inside the same sticky box.
-      */}
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      {bots.map((bot) => (
+        <CronHeard key={bot.id} profile={bot} />
+      ))}
       <ChatHeader
         pinned
         heading
         title="Routines"
         actions={
-          <>
-            {/* The bar's first control: which of the screen's two drawings is drawn. Its trigger is
-                the drawing that is on, swapped with the app's own icon-swap transition rather than a
-                second label beside the title. */}
-            <DropdownMenu open={viewOpen} onOpenChange={setViewOpen}>
-              <DropdownMenuTrigger
-                render={
-                  <button
-                    type="button"
-                    className={HEADER_ICON_BUTTON}
-                    aria-label={view === "list" ? "View: list" : "View: agenda"}
-                  />
-                }
-              >
-                <span aria-hidden className="t-icon-swap" data-state={view === "list" ? "a" : "b"}>
-                  <ListIcon className="t-icon" data-icon="a" />
-                  <CalendarDaysIcon className="t-icon" data-icon="b" />
-                </span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-44">
-                <DropdownMenuRadioGroup
-                  value={view}
-                  onValueChange={(value) => {
-                    const next = value === "agenda" ? "agenda" : "list"
-                    setRoutineView(next)
-                    // The agenda opens on today whatever day the last visit stopped on.
-                    if (next === "agenda") setAgendaDay(startOfDay(new Date()))
-                    // A radio row in a menu of views is the answer itself: the menu closes behind it
-                    // rather than asking the reader to dismiss a question they have answered.
-                    setViewOpen(false)
-                  }}
-                >
-                  <DropdownMenuRadioItem value="list">
-                    <ListIcon />
-                    List
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="agenda">
-                    <CalendarDaysIcon />
-                    Agenda
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {/* The screen's own actions, behind the three-dot every bar keeps on its trailing edge.
-                New is offered only where there is a bot to ask about: with none, there is no question
-                to ask and the screen already says there is nothing. */}
-            <HeaderMenu label="Routine actions">
-              {bots.length > 0 && (
-                <DropdownMenuItem onClick={() => setAsking(true)}>
-                  <PlusIcon />
-                  New routine
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => void askAll(bots)}>
-                <RefreshCwIcon />
-                Refresh
-              </DropdownMenuItem>
-            </HeaderMenu>
-          </>
+          <BarMenu
+            label="Routine actions"
+            variant="ghost"
+            above={[
+              {
+                id: "refresh",
+                label: "Refresh",
+                icon: RefreshCwIcon,
+                onSelect: () => void askAll(bots),
+              },
+            ]}
+          />
         }
         below={
-          <div className="flex flex-col gap-3">
-            {/* The state pills narrow the list's sections, so they stand only over it. The agenda is
-                a calendar of the days, and its own control is the week under them. */}
-            {view === "list" && (
-              <ChipRow label="Routine states">
-                {ROUTINE_FILTERS.map(({ key, label }) => (
-                  <Chip key={key} active={filter === key} onClick={() => setFilter(key)}>
-                    {label}
-                  </Chip>
-                ))}
-              </ChipRow>
-            )}
-            {view === "agenda" && <RoutineWeekStrip day={agendaDay} onPick={setAgendaDay} />}
-          </div>
+          items.length > 0 || wide ? (
+            <div className="flex flex-col gap-2">
+              {wide && (
+                <SearchField
+                  id="routines-search"
+                  value={query}
+                  onChange={setQuery}
+                  label="Search routines"
+                />
+              )}
+              {items.length > 0 && (
+                <ChipRow label="Filter routines">
+                  {ROUTINE_FILTERS.map(({ key, label }) => (
+                    <Chip
+                      key={key}
+                      active={pill.state === key && !pill.bot}
+                      onClick={() => setPill({ state: key })}
+                    >
+                      {label}
+                    </Chip>
+                  ))}
+                  {botsWithRoutines.length > 1 &&
+                    botsWithRoutines.map(({ bot, label }) => (
+                      <Chip
+                        key={bot.id}
+                        active={pill.bot === bot.id}
+                        onClick={() =>
+                          setPill({ state: "all", bot: pill.bot === bot.id ? undefined : bot.id })
+                        }
+                      >
+                        {label}
+                      </Chip>
+                    ))}
+                </ChipRow>
+              )}
+            </div>
+          ) : undefined
         }
       />
 
       <div
         className={cn(
           PAGE_BODY,
-          "flex flex-col gap-2 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]",
+          "flex flex-col gap-4 pt-2 pb-[max(6rem,env(safe-area-inset-bottom))]",
         )}
       >
-        {view === "agenda" ? (
-          // The same jobs, laid out by day: each bot's kept set handed over with the name the screen
-          // calls it, so a row can say whose routine it is without the section headings.
-          <RoutineAgenda
-            bots={drawn.map(({ bot, read, shown }) => ({
-              profile: bot,
-              label: labelOf(labels, bot),
-              jobs: shown,
-              runs: read?.cron?.runs ?? {},
-              // A host with no Gots plugin has no screen that can write a routine, so its runs are
-              // drawn without the pencil rather than with one that could only fail.
-              editable: !read?.pluginMissing,
-            }))}
-            day={agendaDay}
-            onShowDay={setAgendaDay}
-            scroller={scroller}
-          />
-        ) : (
-          <>
-            {saysEmpty && (
-              // No bot holds a job the pill keeps: the screen says the pill's own sentence once, above
-              // the sections that say why their bot has none, or alone where no section stands. It is
-              // announced as it appears, since it can land long after the screen opened.
-              <p
-                role="status"
-                aria-live="polite"
-                className="px-1 py-2 text-sm text-muted-foreground"
-              >
-                {emptyRoutines(filter)}
-              </p>
-            )}
-            {drawn.map(({ bot, read, shown, count, name }) => {
-              const label = labelOf(labels, bot)
-              // An address's bot is open for this visit whatever the record says; every other heading
-              // is the record's, and so is this one after the reader's press. An open section keeps
-              // 12px under its last card, so its cards never run into the next bot's heading.
-              const unfolded = bot.id === opened || !folded(folds, bot.id)
-              return (
-                <Collapsible
-                  key={bot.id}
-                  open={unfolded}
-                  onOpenChange={(open) => {
-                    // The press is the reader's own answer, so the visit's claim on this heading ends
-                    // here, and the answer is written as any other press is.
-                    setOpened((named) => (named === bot.id ? undefined : named))
-                    setFold(bot.id, !open)
-                  }}
-                  render={
-                    <section
-                      className={cn("flex flex-col gap-1", unfolded && "pb-3")}
-                      aria-label={label}
-                    />
-                  }
-                >
-                  <GroupHeading
-                    label={label}
-                    name={name}
-                    // Only a host that answered with its jobs has said how many there are: a bot still
-                    // loading, refused or plugin-less keeps its heading and its own sentence, no count.
-                    count={count}
-                    fold
-                  />
-                  <CollapsibleContent>
-                    <RoutineSection
-                      profile={bot}
-                      read={read}
-                      jobs={shown}
-                      onChanged={() => void askRoutine(bot)}
-                    />
-                  </CollapsibleContent>
-                </Collapsible>
-              )
-            })}
-          </>
+        {/* Each bot's own trouble, where its routines would stand: a host without the plugin, a
+            refusal, a run history it couldn't answer, or a refresh that failed over what it said. */}
+        {trouble.map(({ bot, label, read }) =>
+          read?.pluginMissing ? (
+            <PluginMissing key={bot.id} label={label} />
+          ) : read?.error ? (
+            <Banner key={bot.id} tone="warning">
+              {read.cron
+                ? `Couldn't read ${label} just now. Showing what it last said.`
+                : `${label}: ${read.error}`}
+            </Banner>
+          ) : read?.ledger === "failed" ? (
+            <p key={bot.id} className="px-1 text-xs text-muted-foreground">
+              {label}&rsquo;s run history isn&rsquo;t available from its host.
+            </p>
+          ) : null,
         )}
+
+        {items.length === 0 &&
+          (settled ? (
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <p className="text-sm text-muted-foreground">{emptyRoutines("all")}</p>
+              {bots.length > 0 && (
+                <Button
+                  variant="outline"
+                  className="h-11 rounded-full"
+                  onClick={() => setAsking(true)}
+                >
+                  <PlusIcon data-icon="inline-start" />
+                  New routine
+                </Button>
+              )}
+            </div>
+          ) : (
+            <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
+              <Spinner className="size-4" /> Loading routines…
+            </p>
+          ))}
+
+        {items.length > 0 && shown.length === 0 && (
+          <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+            {query.trim() ? "No routines match." : emptyRoutines(pill.state)}
+          </p>
+        )}
+
+        {groups.map((group) => (
+          <ItemGroup key={group.label} group={group} sticky listSlot="routine-rows">
+            {group.items.map((item) => (
+              <li key={item.key}>
+                <RoutineRow
+                  bot={item.bot}
+                  label={item.label}
+                  job={item.job}
+                  standing={item.standing}
+                  now={now}
+                  selected={pane?.selected === item.key}
+                  replace={Boolean(pane?.open)}
+                />
+              </li>
+            ))}
+          </ItemGroup>
+        ))}
       </div>
 
-      {/* The question the bar's New opens, over this device's enabled bots; a pick goes to that
-          bot's create address, which is the form that exists today, with nothing in it. */}
+      <ListFoot
+        searchable={!wide}
+        query={query}
+        onQueryChange={setQuery}
+        onNew={() => setAsking(true)}
+        newLabel="New routine"
+        searchLabel="Search routines"
+      />
       <BotChooser
         open={asking}
-        onOpenChange={(open) => {
-          if (!open) setAsking(false)
-        }}
+        onOpenChange={(next) => !next && setAsking(false)}
         title="New routine"
         onPick={(bot) => {
           setAsking(false)
@@ -383,5 +420,358 @@ export function RoutinesScreen() {
         }}
       />
     </div>
+  )
+}
+
+/** `/routines/<bot>/<job>`: one routine — where it stands, its runs and its settings. */
+export function RoutineScreen() {
+  const { profileId = "", jobId = "" } = useParams()
+  const bots = useBotOptions()
+  const labels = useBotLabels()
+  const { of } = useRoutineReads()
+  const bot = bots?.find((one) => one.id === profileId)
+  const read = bot ? of(bot.id, connectionKey(bot)) : undefined
+  useRememberOpened("routines", `${profileId}/${jobId}`)
+  // A page opened cold — a link, a reload, a phone with no list behind it — reads its own bot once;
+  // the list beside it reads every bot already.
+  const asked = useRef(false)
+  useEffect(() => {
+    if (!bot || read || asked.current) return
+    asked.current = true
+    void askRoutine(bot)
+  }, [bot, read])
+
+  const beside = Boolean(useRoutinesPane()?.open)
+
+  if (!bots) return null
+  if (!bot) return <Navigate to={ROUTINES_PATH} replace />
+  const job = read?.cron?.jobs.find((one) => one.id === jobId)
+  return (
+    <>
+      {/* Beside the list the list hears the host's changes; alone, the page does. */}
+      {!beside && <CronHeard profile={bot} />}
+      {job ? (
+        <RoutineView
+          key={`${profileId}/${jobId}`}
+          bot={bot}
+          label={labelOf(labels, bot)}
+          job={job}
+          runs={read?.cron?.runs[job.id] ?? []}
+        />
+      ) : (
+        <Unreadable label={labelOf(labels, bot)} read={read} />
+      )}
+    </>
+  )
+}
+
+/** A routine's page with no routine to draw: still reading, no plugin, a refusal, or gone. */
+function Unreadable({ label, read }: { label: string; read: RoutineRead | undefined }) {
+  const { up } = useNav()
+  if (!read)
+    return (
+      <p className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Spinner className="size-4" /> Loading routine…
+      </p>
+    )
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+      {read.pluginMissing ? (
+        <PluginMissing label={label} />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {read.error ?? "This routine is no longer on its host."}
+        </p>
+      )}
+      <Button variant="outline" className="h-11 rounded-full" onClick={() => up(ROUTINES_PATH)}>
+        Back to Routines
+      </Button>
+    </div>
+  )
+}
+
+const DONE_WORDS = { pause: "Paused", resume: "Resumed", run: "Started" } as const
+
+function RoutineView({
+  bot,
+  label,
+  job,
+  runs,
+}: {
+  bot: Profile
+  label: string
+  job: CronJob
+  runs: CronRun[]
+}) {
+  const navigate = useNavigate()
+  const { up, back } = useNav()
+  const beside = Boolean(useRoutinesPane()?.open)
+  // Alone on a phone the page is a step off the list, so Android's back steps there; beside it the
+  // page is a top-level screen and back is the app's press.
+  useEffect(() => (beside ? undefined : setBackGuard(back())), [back, beside])
+  const now = useNow()
+  const canEdit = usePluginFeatureOn(bot, "routine_edit")
+  const standing = standingOf(job, runs)
+  const [tab, setTab] = useState("runs")
+  const [pending, setPending] = useState<"pause" | "resume" | "run" | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const schedule = describeSchedule(job.schedule, job.nextRunAt)
+  const edit = canEdit ? () => navigate(botRoutinePath(bot.id, job.id)) : undefined
+
+  const act = async (action: keyof typeof DONE_WORDS) => {
+    setPending(action)
+    try {
+      await controlJob(bot, job.id, action)
+      tell.success(`${DONE_WORDS[action]} “${job.title}”`)
+      void askRoutine(bot)
+    } catch (error) {
+      tell.error(refusalWords(error, MISSING_JOBS))
+    } finally {
+      setPending(null)
+    }
+  }
+  const paused = standing.state === "paused"
+  const status = statusWords(standing, now)
+
+  return (
+    <div className={cn(PAGE, "flex min-h-0 flex-1 flex-col overflow-y-auto")}>
+      <ChatHeader
+        className="relative pb-2"
+        title={job.title}
+        line={{ words: [label, schedule].filter(Boolean).join(" · ") }}
+        head={
+          beside ? undefined : (
+            <HeadMark name="routine">
+              <Bot id={bot.botId} label={label} className="size-full" />
+            </HeadMark>
+          )
+        }
+        leading={
+          beside ? null : <BackButton label="Back to Routines" onClick={() => up(ROUTINES_PATH)} />
+        }
+        actions={
+          <BarMenu
+            label="Routine options"
+            above={[
+              ...(edit ? [{ id: "edit", label: "Edit", icon: PencilIcon, onSelect: edit }] : []),
+              { id: "run", label: "Run now", icon: PlayIcon, onSelect: () => void act("run") },
+            ]}
+            marks={[
+              paused
+                ? {
+                    id: "resume",
+                    label: "Resume",
+                    icon: PlayIcon,
+                    onSelect: () => void act("resume"),
+                  }
+                : {
+                    id: "pause",
+                    label: "Pause",
+                    icon: PauseIcon,
+                    onSelect: () => void act("pause"),
+                  },
+            ]}
+            danger={[
+              {
+                id: "delete",
+                label: "Delete",
+                icon: Trash2Icon,
+                onSelect: () => setDeleting(true),
+              },
+            ]}
+          />
+        }
+      />
+
+      <div className="flex flex-col gap-6 px-4 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]">
+        {standing.state === "failing" && (
+          <Banner tone="error">
+            <span className="font-medium">{failureWords(standing)}.</span>
+            {standing.error && <> {standing.error}</>}
+          </Banner>
+        )}
+
+        <section
+          data-slot="routine-status"
+          aria-label="Status"
+          className="flex flex-col gap-4 px-1"
+        >
+          <div className="flex items-center gap-4">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="text-xl font-semibold tracking-tight sm:text-2xl">
+                {status.headline}
+              </span>
+              <span className="text-sm text-muted-foreground">{status.sub}</span>
+            </div>
+            <Button
+              variant={paused ? "default" : "outline"}
+              className="h-11 shrink-0 rounded-full px-4"
+              disabled={pending !== null || standing.state === "running"}
+              onClick={() => void act(paused ? "resume" : "run")}
+            >
+              {pending === "run" || pending === "resume" ? <Spinner /> : <PlayIcon />}
+              {paused ? "Resume" : "Run now"}
+            </Button>
+          </div>
+          <RunHistory runs={runs} />
+        </section>
+
+        <Tabs value={tab} onValueChange={(next) => setTab(String(next))}>
+          <TabsList>
+            <TabsTrigger value="runs">Runs</TabsTrigger>
+            <TabsTrigger value="details">Details</TabsTrigger>
+          </TabsList>
+          <TabsContent value="runs" className="pt-4">
+            <RunList runs={runs} now={now} onOpen={(run) => navigate(routineRunPath(run.id))} />
+          </TabsContent>
+          <TabsContent value="details" className="flex flex-col gap-6 pt-6">
+            <Details job={job} label={label} standing={standing} now={now} onEdit={edit} />
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      <ConfirmDestructive
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={`Delete “${job.title}”?`}
+        description="Its run history goes with it."
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          await deleteRoutine(bot, job.id)
+          tell.success(`Deleted “${job.title}”`)
+          void askRoutine(bot)
+          up(ROUTINES_PATH)
+        }}
+      />
+    </div>
+  )
+}
+
+/** The last runs as a strip, oldest left, over how many succeeded and how long one takes. */
+function RunHistory({ runs }: { runs: CronRun[] }) {
+  const recent = runs.slice(-HISTORY_LENGTH)
+  if (!recent.length) return null
+  const ok = recent.filter((run) => run.status === "ok").length
+  const timed = recent.filter((run) => run.finishedAt)
+  const average = timed.length
+    ? timed.reduce((sum, run) => sum + (run.finishedAt! - run.startedAt), 0) / timed.length
+    : undefined
+  return (
+    <div className="flex flex-col gap-2" data-slot="routine-history">
+      <span aria-hidden className="flex h-8 gap-[3px]">
+        {recent.map((run) => (
+          <span key={run.id} className={cn("flex-1 rounded-full", RUN_STATUS[run.status].ink)} />
+        ))}
+      </span>
+      <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
+        <span>
+          {ok} of {recent.length} succeeded
+        </span>
+        {average !== undefined && <span>~{durationWords(average)}</span>}
+      </p>
+    </div>
+  )
+}
+
+/** The runs, newest first, under a heading per day. A press opens the run's own screen. */
+function RunList({
+  runs,
+  now,
+  onOpen,
+}: {
+  runs: CronRun[]
+  now: number
+  onOpen: (run: CronRun) => void
+}) {
+  if (!runs.length) return <p className="px-1 text-sm text-muted-foreground">No runs yet.</p>
+  const days: ListGroup<CronRun>[] = []
+  for (const run of [...runs].reverse()) {
+    const label = dayWords(run.startedAt, now)
+    const group = days.at(-1)
+    if (group?.label === label) group.items.push(run)
+    else days.push({ label, items: [run] })
+  }
+  return (
+    <div className="flex flex-col gap-4" data-slot="routine-runs">
+      {days.map((day) => (
+        <ItemGroup key={day.label} group={day}>
+          {day.items.map((run) => {
+            const status = RUN_STATUS[run.status]
+            return (
+              <li key={run.id}>
+                <ItemRow
+                  icon={
+                    run.status === "ok" ? (
+                      <CheckIcon />
+                    ) : run.status === "failed" ? (
+                      <XIcon />
+                    ) : run.status === "running" ? (
+                      <Spinner />
+                    ) : (
+                      <CalendarClockIcon />
+                    )
+                  }
+                  tone={status.tone}
+                  title={`${clockWords(run.startedAt)} · ${status.words}`}
+                  line={run.error ? <span className="truncate">{run.error}</span> : undefined}
+                  warn={run.status === "failed"}
+                  when={run.finishedAt ? durationWords(run.finishedAt - run.startedAt) : undefined}
+                  onOpen={() => onOpen(run)}
+                />
+              </li>
+            )
+          })}
+        </ItemGroup>
+      ))}
+    </div>
+  )
+}
+
+/** The routine's settings as the app's value rows: a title over what it holds, each opening the form. */
+function Details({
+  job,
+  label,
+  standing,
+  now,
+  onEdit,
+}: {
+  job: CronJob
+  label: string
+  standing: Standing
+  now: number
+  onEdit?: () => void
+}) {
+  return (
+    <>
+      <Group>
+        <ValueRow title="Prompt" onClick={onEdit}>
+          <span className="text-sm whitespace-pre-wrap text-muted-foreground">
+            {job.prompt || "No prompt"}
+          </span>
+        </ValueRow>
+      </Group>
+      <div className="flex flex-col gap-2">
+        <Caption>When</Caption>
+        <Group>
+          <ValueRow
+            title="Schedule"
+            value={describeSchedule(job.schedule, job.nextRunAt)}
+            onClick={onEdit}
+          />
+          <ValueRow
+            title="Next run"
+            value={standing.nextAt ? nextRunWords(standing.nextAt, now) : null}
+          />
+        </Group>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Caption>How</Caption>
+        <Group>
+          <ValueRow title="Bot" value={label} />
+          <ValueRow title="Delivers to" value={job.deliver || null} onClick={onEdit} />
+          <ValueRow title="Skills" value={job.skills.join(", ") || null} onClick={onEdit} />
+        </Group>
+      </div>
+    </>
   )
 }

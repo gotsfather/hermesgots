@@ -14,6 +14,7 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes, useParams } from "react-router"
 import { tell } from "@/lib/tell"
 
+import { AppShell } from "@/components/app-shell"
 import { ConversationList } from "@/components/conversation-list"
 import { NewRoomScreen } from "@/components/room/new-room-screen"
 import { RoomChat } from "@/components/room/room-chat"
@@ -21,6 +22,7 @@ import { db, type Profile } from "@/lib/db"
 import { pluginRoot } from "@/lib/host-url"
 import { COMPOSER_SLOT } from "@/lib/layout"
 import { ROOM_NAME } from "@/lib/rooms"
+import { HomePage } from "@/routes/home"
 import {
   Path,
   botProfile,
@@ -36,6 +38,7 @@ import {
   settle,
   type,
   until,
+  wordsOf,
 } from "./component-kit.tsx"
 
 /** What a Host that can make rooms answered about its plugin: the write row draws New room. */
@@ -287,21 +290,24 @@ test("a room started from the blank screen opens on its own name and takes the f
     const [create, first] = posted
     const roomId = String(create.body.room_id)
     assert.ok(roomId, "the app minted the room's id")
-    assert.equal(
-      create.body.name,
-      ROOM_NAME,
-      "a room is called Chat room until its Host names it",
-    )
+    assert.equal(create.body.name, ROOM_NAME, "a room is called Chat room until its Host names it")
     assert.deepEqual(
       (create.body.members as { handle?: string }[]).map((one) => one.handle),
       ["coder", "writer"],
       "each seat carries the profile it answers under",
     )
-    assert.ok(first.path.endsWith(`/rooms/${roomId}/send`), "the message goes into the room just made")
+    assert.ok(
+      first.path.endsWith(`/rooms/${roomId}/send`),
+      "the message goes into the room just made",
+    )
     assert.equal(first.body.text, "Plan the next release.")
 
     await until(async () => where() === `/c/${roomId}`, "the room's own address")
-    assert.equal(missing('[data-slot="room-seated"]'), true, "a create that seated nothing says nothing")
+    assert.equal(
+      missing('[data-slot="room-seated"]'),
+      true,
+      "a create that seated nothing says nothing",
+    )
     const row = await db.conversations.get(roomId)
     assert.equal(row?.title, ROOM_NAME, "the room is a row this device can draw")
     // One name, and the bots under it: the bar never says the roster twice (ADR 0215).
@@ -736,18 +742,63 @@ test("at the room's ceiling, another Host's bot still says why it is greyed", as
   }
 })
 
-test("the seats sheet heads a laptop's drawer the same way", laptop(async () => {
-  await fresh("blank-room-drawer.test")
-  await mount(screen(), async () => {
-    await openSeats()
-    assert.ok(
-      find('[data-popup-form="drawer"]'),
-      "a laptop opens the side drawer, not the phone's sheet",
-    )
-    assert.equal(
-      find('[data-slot="sheet-title"]')?.textContent?.trim(),
-      "Room bots",
-      "titled the way every drawer's heading is",
-    )
-  })
-}))
+test(
+  "the seats sheet heads a laptop's drawer the same way",
+  laptop(async () => {
+    await fresh("blank-room-drawer.test")
+    await mount(screen(), async () => {
+      await openSeats()
+      assert.ok(
+        find('[data-popup-form="drawer"]'),
+        "a laptop opens the side drawer, not the phone's sheet",
+      )
+      assert.equal(
+        find('[data-slot="sheet-title"]')?.textContent?.trim(),
+        "Room bots",
+        "titled the way every drawer's heading is",
+      )
+    })
+  }),
+)
+
+/** The blank room opened from Home's tree, inside the app's shell: the tree is the lane beside it. */
+const fromHome = (bot: Profile) => (
+  <MemoryRouter initialEntries={[{ pathname: "/new-room", state: { bot: bot.id, home: true } }]}>
+    <Path />
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/new-room" element={<NewRoomScreen slot="route" />} />
+        <Route path="/c/:id" element={<RoomAt />} />
+      </Route>
+    </Routes>
+  </MemoryRouter>
+)
+
+test(
+  "a room started from Home keeps the tree in the lane after its first message",
+  laptop(async () => {
+    const bots = await fresh("home-room.test")
+    await mount(fromHome(bots[0]), async () => {
+      await until(async () => Boolean(find('[data-slot="seats-pill"]')), "the blank room")
+      await pick(bots)
+      await type(composerField(), "Plan the next release.")
+      await click(find('button[aria-label="Send"]'))
+      await settle()
+      await until(async () => posted.length >= 2, "the create and its first message")
+      const roomId = String(posted[0].body.room_id)
+      await until(async () => where() === `/c/${roomId}`, "the room's own address")
+      // The room takes its first turn off the address and clears it; the lane Home's press named is
+      // no part of what it clears (ADR 0236), so the tree stays beside the room.
+      assert.equal(
+        wordsOf(find('[data-slot="list-lane"] [data-slot="header-title"]')),
+        "Home",
+        "the tree is still the lane beside the room",
+      )
+      assert.ok(
+        find('[data-slot="list-lane"] [data-slot="home-agents"]'),
+        "drawn as the tree, not as the Chat list the room is a row of",
+      )
+    })
+  }),
+)
