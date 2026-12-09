@@ -316,26 +316,18 @@ test("an address naming a server the Host no longer lists says so, and nothing m
 })
 
 test(
-  "on a wide screen the + is the page's own, never the list's",
+  "on a wide screen the + is the page's own, in the profile's lane rather than beside a list",
   // The width is set before the screen is rendered, since the pane it draws is chosen then.
   laptop(async () => {
     await seed("mcp-add-wide", ["mcps", "mcps_add", "mcps_catalogue"])
     await mount(settings(), async () => {
       await settle()
       const headers = findAll("header")
-      const titled = (title: string) =>
-        headers.find((one) => one.querySelector("h1")?.textContent === title)
-      assert.equal(headers.length, 2, "the list and the page each wear a header")
-      assert.ok(
-        titled(botPageOf("mcps").title)?.querySelector("[data-mcp-add]"),
-        "the + is in the MCP page's header",
-      )
-      assert.equal(
-        titled("A bot")?.querySelector("[data-mcp-add]"),
-        null,
-        "and the bot's list beside it has none",
-      )
-      assert.ok(find("[data-bot-settings-list]"), "the list is on screen beside the page")
+      assert.equal(headers.length, 1, "the page wears the one header")
+      assert.equal(headers[0].querySelector("h1")?.textContent, botPageOf("mcps").title)
+      assert.ok(headers[0].querySelector("[data-mcp-add]"), "the + is in the MCP page's header")
+      // MCP is a capability: it opens from the profile, so Advanced's list is not drawn beside it.
+      assert.ok(missing("[data-bot-settings-list]"), "no list beside the page")
     })
   }),
 )

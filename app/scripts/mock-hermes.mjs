@@ -3955,6 +3955,12 @@ const LEGACY_REMINDER_LEVELS = { frequent: "chatty" }
 const reminderLevels = new Map()
 // A bot's model-call timeout, as `model_timeout.py` holds it: whole seconds from 30 to 1800.
 const modelTimeouts = new Map()
+// Each bot's Kimi WebBridge setting (`plugin/webbridge.py`), by profile; the daemon answers ready
+// unless MOCK_WEBBRIDGE_STATE names another of the plugin's states.
+const webbridges = new Map()
+const WEBBRIDGE_DEFAULT = "http://127.0.0.1:10086"
+const webbridgeOf = (key) =>
+  webbridges.get(key) ?? { mode: "builtin", url: WEBBRIDGE_DEFAULT, scripts: false }
 // The profiles whose mock Bitwarden holds a session (vault.py), and the one password it takes.
 const vaultUnlocked = new Set()
 const MASTER_PASSWORD = "correct horse"
@@ -4787,6 +4793,7 @@ http
           "pending",
           "progress_reminders",
           "model_timeout",
+          "webbridge",
           // A password manager unlocked from the app, as the Desktop's Settings unlock one (vault.py).
           "vault_unlock",
           // The Dashboard's General tab, as a plugin that carries it advertises it (general.py).
@@ -5500,7 +5507,21 @@ http
       if (route === "/sessions" && req.method === "GET")
         return json(res, 200, {
           object: "gots.browser.sessions",
-          sessions: [...browserSessions],
+          sessions: [
+            // A bot that browses in the user's Chrome lists that session too, opened there.
+            ...(webbridgeOf(pluginProfile ?? "").mode !== "builtin"
+              ? [
+                  {
+                    id: "webbridge:task-3",
+                    at: new Date(Date.now() - 2 * 60_000).toISOString(),
+                    url: "https://shop.example.com/cart",
+                    title: "",
+                    browser: "webbridge",
+                  },
+                ]
+              : []),
+            ...browserSessions,
+          ],
         })
       // Closing a tab: the record forgets the row, and answers whether a page was still open for it.
       if (route === "/sessions/close" && req.method === "POST") {
@@ -5567,6 +5588,73 @@ http
       return json(res, 200, {
         object: "gots.progress_reminders",
         level: reminderLevels.get(key) ?? "normal",
+      })
+    }
+    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/webbridge") {
+      const key = pluginProfile ?? ""
+      const before = webbridgeOf(key)
+      const held = { ...before }
+      if (req.method === "POST") {
+        const body = await readBody(req)
+        const refuse = (message, code) => json(res, 400, { error: { message, code } })
+        if ("mode" in body && !["builtin", "alongside", "webbridge"].includes(body.mode))
+          return refuse("mode must be one of builtin, alongside, webbridge.", "bad_request")
+        if ("scripts" in body && typeof body.scripts !== "boolean")
+          return refuse("scripts must be true or false.", "bad_request")
+        if ("url" in body && body.url !== null) {
+          let parsed
+          try {
+            parsed = new URL(String(body.url).trim())
+          } catch {
+            return refuse("That isn't a web address.", "bad_address")
+          }
+          // The plugin's own rules (`webbridge.address`): all of 127/8 is loopback, and a login is refused.
+          const loopback =
+            ["localhost", "[::1]"].includes(parsed.hostname) || /^127\./.test(parsed.hostname)
+          if (parsed.username || parsed.password)
+            return refuse(
+              "Give WebBridge's address alone, with no path, query or login.",
+              "bad_address",
+            )
+          if (parsed.protocol === "http:" && !loopback)
+            return refuse(
+              "Plain http is only allowed on this host's own loopback. Put WebBridge behind https to reach it from another computer.",
+              "insecure_address",
+            )
+          if (
+            !["http:", "https:"].includes(parsed.protocol) ||
+            parsed.pathname !== "/" ||
+            parsed.search ||
+            parsed.hash
+          )
+            return refuse(
+              "Give WebBridge's address alone, with no path, query or login.",
+              "bad_address",
+            )
+          held.url = `${parsed.protocol}//${parsed.host}`
+        }
+        if (body.url === null) held.url = WEBBRIDGE_DEFAULT
+        if ("mode" in body) held.mode = body.mode
+        if ("scripts" in body) held.scripts = body.scripts
+        webbridges.set(key, held)
+      }
+      // As the plugin: the daemon is asked only while WebBridge is in use, and after a write only
+      // where the address or the mode moved (`webbridge.asks`).
+      const asks =
+        held.mode !== "builtin" &&
+        (req.method !== "POST" || before.url !== held.url || before.mode !== held.mode)
+      const state = process.env.MOCK_WEBBRIDGE_STATE || "ready"
+      return json(res, 200, {
+        object: "gots.webbridge",
+        ...held,
+        default_url: WEBBRIDGE_DEFAULT,
+        status: asks
+          ? {
+              state,
+              version: state === "ready" || state === "no_extension" ? "v2.0.21" : null,
+              update: false,
+            }
+          : null,
       })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/model-timeout") {

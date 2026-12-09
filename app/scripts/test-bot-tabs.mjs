@@ -11,6 +11,7 @@ import {
   botMainPath,
   botPath,
   botProfileTabPath,
+  BOT_PAGES,
   botTabPath,
   profileTabOf,
   PROFILE_TABS,
@@ -51,4 +52,19 @@ test("a segment reads back as its tab, and nothing else reads as one", () => {
   assert.equal(profileTabOf("general"), undefined, "a settings page is not a tab")
   assert.equal(profileTabOf(undefined), undefined, "and the bare address names none")
   assert.equal(profileTabOf("advanced"), undefined, "nor does the settings list")
+})
+
+test("no settings page stands at a profile tab's address", () => {
+  // Both hang off the bot's own address, so a shared segment draws one of them where the other was
+  // asked for: the Browser page and the Browser tab were the pair that met.
+  for (const page of BOT_PAGES)
+    assert.equal(profileTabOf(page.segment), undefined, `${page.segment} is a profile tab's segment`)
+})
+
+test("the capabilities are pages of their own, opened from the profile", async () => {
+  const { CAPABILITY_PAGES, isCapability } = await import("../src/lib/bot-tabs.ts")
+  const segments = BOT_PAGES.map((page) => page.segment)
+  for (const tab of CAPABILITY_PAGES) assert.ok(segments.includes(tab), `${tab} is a page`)
+  assert.equal(isCapability("web-browser"), true, "the browser is one")
+  assert.equal(isCapability("general"), false, "and General stays Advanced's")
 })

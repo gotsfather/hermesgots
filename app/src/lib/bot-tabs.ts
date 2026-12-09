@@ -51,6 +51,11 @@ export const BOT_PAGES = [
     subtitle: "The skills this bot can use",
   },
   {
+    segment: "web-browser",
+    title: "Browser",
+    subtitle: "The built-in browser, or your own Chrome through Kimi WebBridge",
+  },
+  {
     segment: "delegation",
     title: "Delegation",
     subtitle: "Subagent model, limits and approvals",
@@ -150,6 +155,25 @@ export function routinesVisit(botId: string): RoutinesVisit {
 export function openedByVisit(state: unknown): string | undefined {
   const open = (state as RoutinesVisit | null | undefined)?.open
   return typeof open === "string" ? open : undefined
+}
+
+/**
+ * The pages a bot's profile lists under *Capabilities* rather than `Advanced`: what the bot reaches
+ * for beyond its model. Each opens inside the profile and steps back onto it.
+ */
+export const CAPABILITY_PAGES: readonly BotTab[] = ["mcps", "skills", "web-browser"]
+
+export function isCapability(tab: BotTab | undefined): boolean {
+  return tab !== undefined && CAPABILITY_PAGES.includes(tab)
+}
+
+/**
+ * Where a page steps back to: a sub-screen to its page, a capability to the profile that lists it,
+ * and any other page to `Advanced`.
+ */
+export function pageBack(botId: string, tab: BotTab, inSub = false): string {
+  if (inSub) return botTabPath(botId, tab)
+  return isCapability(tab) ? botProfileTabPath(botId, "profile") : botAdvancedPath(botId)
 }
 
 /** A page's address: every page carries its own segment, General's included. */

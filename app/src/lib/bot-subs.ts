@@ -68,6 +68,10 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
     { id: "server", kind: "edit", title: "Edit Server URL", label: "Server URL" },
     { id: "token", kind: "edit", title: "Edit Auth token", label: "Auth token" },
   ],
+  // The address the bot reaches Kimi WebBridge's daemon at: loopback, or https behind a tunnel.
+  "web-browser": [
+    { id: "address", kind: "edit", title: "Edit WebBridge address", label: "WebBridge address" },
+  ],
   // General reads its rows from the host, so its edits are keyed below; the chain after the main
   // model is the one it holds a page of its own for.
   general: [{ id: "fallback_providers", kind: "detail", title: "Fallback providers" }],
