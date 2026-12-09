@@ -16,7 +16,7 @@ import {
 
 import { Bot } from "@/components/bot"
 import { RowMark } from "@/components/item-list"
-import { RailPeek } from "@/components/rail-peek"
+import { RailPeek, RailPeekGroup } from "@/components/rail-peek"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
@@ -557,123 +557,130 @@ export function ConversationList({
     }, MODE_MS)
   }, [])
 
+  const rail = useRef<HTMLDivElement>(null)
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div
-        className={cn(
-          "flex items-center gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2",
-          collapsed && "flex-col gap-1 px-2",
-        )}
-      >
-        {!collapsed && (
-          <span className="flex-1 pl-1 text-xl font-semibold tracking-tight">Gots</span>
-        )}
-        {onToggleCollapsed && !editing && (
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            className={cn("size-11 rounded-full", collapsed && "text-muted-foreground")}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!collapsed}
-            // The control is not drawn while the rows are being arranged (below), so there is no
-            // mode to leave on the way to the rail: the press is the fold, and nothing else.
-            onClick={onToggleCollapsed}
-          >
-            {collapsed ? <PanelLeftOpenIcon className="size-5" /> : <PanelLeftCloseIcon />}
-          </Button>
-        )}
-        {/* The rail keeps no edit button, so a collapsed sidebar draws none at all. The switch's
+    <div ref={rail} className="flex h-full min-h-0 flex-col">
+      <RailPeekGroup rail={rail}>
+        <div
+          className={cn(
+            "flex items-center gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2",
+            collapsed && "flex-col gap-1 px-2",
+          )}
+        >
+          {!collapsed && (
+            <span className="flex-1 pl-1 text-xl font-semibold tracking-tight">Gots</span>
+          )}
+          {onToggleCollapsed && !editing && (
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              className={cn("size-11 rounded-full", collapsed && "text-muted-foreground")}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              // The control is not drawn while the rows are being arranged (below), so there is no
+              // mode to leave on the way to the rail: the press is the fold, and nothing else.
+              onClick={onToggleCollapsed}
+            >
+              {collapsed ? <PanelLeftOpenIcon className="size-5" /> : <PanelLeftCloseIcon />}
+            </Button>
+          )}
+          {/* The rail keeps no edit button, so a collapsed sidebar draws none at all. The switch's
             glyph is the mode's too: sliders while the list is a list, a check while it is being
             arranged, so the press that leaves reads as the press that keeps the order. */}
-        {!collapsed && (
-          <Button
-            ref={editButton}
-            variant="ghost"
-            size="icon-lg"
-            className="size-11 rounded-full aria-pressed:bg-muted aria-pressed:text-foreground"
-            aria-label={editing ? "Done editing sidebar" : "Edit sidebar"}
-            aria-pressed={editing}
-            onClick={() => (editing ? leaveEdit() : setEditing(true))}
-          >
-            {editing ? (
-              <CheckIcon className="size-5" />
-            ) : (
-              <SlidersHorizontalIcon className="size-5" />
-            )}
-          </Button>
-        )}
-      </div>
-
-      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        <nav className={cn("flex flex-col gap-0.5", collapsed && "items-center")} aria-label="Main">
-          {editing || leaving ? (
-            <SidebarEdit
-              rows={editRows}
-              open={!leaving}
-              atDefault={atDefault}
-              onLeave={leaveEdit}
-              onSetHidden={(id, hidden) => saveLayout(withHidden(known, layout, id, hidden))}
-              // One write per press, through the appearance clock, so the account and a second device
-              // arrive at the same order this one draws. The press is placed over the rows the mode
-              // draws (`shown`), so it moves the row past the next row the reader can see rather than
-              // swapping with one a lab switch took off the screen.
-              onMove={(id, direction) => saveLayout(move(id, direction, layout, known, shown))}
-              // A drop names the row whose place the reader took, and the index is read off the whole
-              // placement rather than off the rows the mode drew: a row a lab switch has taken off the
-              // screen still holds its place, so a drop below it lands below it, not one place early.
-              onDrop={(id, onto) => {
-                const at = mode.findIndex(({ row }) => row.id === onto)
-                return at === -1 ? Promise.resolve() : saveLayout(moveTo(id, at, layout, known))
-              }}
-              // A pin is the host's record, not the account's arrangement: the write goes to the
-              // canvas's own bot, and its answer folds into the store the sidebar's pins are read from.
-              // The layout record is not touched either way. `quiet`, since the row draws the refusal
-              // itself: the same sentence in a toast is gone before the reader finds it there.
-              onUnpin={(canvasId) => updateCanvas(canvasId, { pinned: false }, { quiet: true })}
-              // Reset clears the arrangement and nothing else: the default record, written through
-              // the live record's writer so the account carries it as it carries every other edit.
-              // A new object rather than `DEFAULT_SIDEBAR_LAYOUT` itself, which is the default
-              // settings row's own. No pin is asked about, so no canvas is unpinned.
-              onReset={() => saveLayout({ ...DEFAULT_SIDEBAR_LAYOUT })}
-            />
-          ) : (
-            rows.map((row) => (
-              <Peeked
-                key={row.id}
-                collapsed={collapsed}
-                row={(rail) => (
-                  <SidebarRow
-                    row={row}
-                    collapsed={rail}
-                    onNavigate={onNavigate}
-                    news={news[row.id]}
-                  />
-                )}
-              />
-            ))
+          {!collapsed && (
+            <Button
+              ref={editButton}
+              variant="ghost"
+              size="icon-lg"
+              className="size-11 rounded-full aria-pressed:bg-muted aria-pressed:text-foreground"
+              aria-label={editing ? "Done editing sidebar" : "Edit sidebar"}
+              aria-pressed={editing}
+              onClick={() => (editing ? leaveEdit() : setEditing(true))}
+            >
+              {editing ? (
+                <CheckIcon className="size-5" />
+              ) : (
+                <SlidersHorizontalIcon className="size-5" />
+              )}
+            </Button>
           )}
-        </nav>
-        <Waiting onNavigate={onNavigate} collapsed={collapsed} />
-        {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
+        </div>
+
+        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          <nav
+            className={cn("flex flex-col gap-0.5", collapsed && "items-center")}
+            aria-label="Main"
+          >
+            {editing || leaving ? (
+              <SidebarEdit
+                rows={editRows}
+                open={!leaving}
+                atDefault={atDefault}
+                onLeave={leaveEdit}
+                onSetHidden={(id, hidden) => saveLayout(withHidden(known, layout, id, hidden))}
+                // One write per press, through the appearance clock, so the account and a second device
+                // arrive at the same order this one draws. The press is placed over the rows the mode
+                // draws (`shown`), so it moves the row past the next row the reader can see rather than
+                // swapping with one a lab switch took off the screen.
+                onMove={(id, direction) => saveLayout(move(id, direction, layout, known, shown))}
+                // A drop names the row whose place the reader took, and the index is read off the whole
+                // placement rather than off the rows the mode drew: a row a lab switch has taken off the
+                // screen still holds its place, so a drop below it lands below it, not one place early.
+                onDrop={(id, onto) => {
+                  const at = mode.findIndex(({ row }) => row.id === onto)
+                  return at === -1 ? Promise.resolve() : saveLayout(moveTo(id, at, layout, known))
+                }}
+                // A pin is the host's record, not the account's arrangement: the write goes to the
+                // canvas's own bot, and its answer folds into the store the sidebar's pins are read from.
+                // The layout record is not touched either way. `quiet`, since the row draws the refusal
+                // itself: the same sentence in a toast is gone before the reader finds it there.
+                onUnpin={(canvasId) => updateCanvas(canvasId, { pinned: false }, { quiet: true })}
+                // Reset clears the arrangement and nothing else: the default record, written through
+                // the live record's writer so the account carries it as it carries every other edit.
+                // A new object rather than `DEFAULT_SIDEBAR_LAYOUT` itself, which is the default
+                // settings row's own. No pin is asked about, so no canvas is unpinned.
+                onReset={() => saveLayout({ ...DEFAULT_SIDEBAR_LAYOUT })}
+              />
+            ) : (
+              rows.map((row) => (
+                <Peeked
+                  key={row.id}
+                  collapsed={collapsed}
+                  row={(rail) => (
+                    <SidebarRow
+                      row={row}
+                      collapsed={rail}
+                      onNavigate={onNavigate}
+                      news={news[row.id]}
+                    />
+                  )}
+                />
+              ))
+            )}
+          </nav>
+          <Waiting onNavigate={onNavigate} collapsed={collapsed} />
+          {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
             through Settings alone (ADR 0182), so the section is drawn under the frozen layout only.
             Bots' rule is drawn here, by the list that composes it: the frozen layout keeps the
             break even when nothing waits, and a list with no section after it draws no rule. */}
-        {appLayout === "v1" && (
-          <>
-            <Separator className={SECTION_RULE} />
-            <Bots onNavigate={onNavigate} collapsed={collapsed} />
-          </>
-        )}
-      </div>
+          {appLayout === "v1" && (
+            <>
+              <Separator className={SECTION_RULE} />
+              <Bots onNavigate={onNavigate} collapsed={collapsed} />
+            </>
+          )}
+        </div>
 
-      <div
-        className={cn(
-          "flex items-center px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]",
-          collapsed && "justify-center px-2",
-        )}
-      >
-        <ProfileButton onNavigate={onNavigate} />
-      </div>
+        <div
+          className={cn(
+            "flex items-center px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]",
+            collapsed && "justify-center px-2",
+          )}
+        >
+          <ProfileButton onNavigate={onNavigate} />
+        </div>
+      </RailPeekGroup>
     </div>
   )
 }
