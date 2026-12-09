@@ -16,8 +16,8 @@ does, and while the user holds it every `webbridge_*` tool is refused as `webbri
   and a tool the mode switched off still answers `webbridge_off` first: being off is the truer reason.
 - It is kept in memory per bot, like the built-in hold: a restarted host gives the browser back to the
   bot, the state every turn starts from.
-- The Browser tab of a WebBridge bot's profile heads its list with one row, *Your Chrome*, and its
-  *Take over* or *Give back*.
+- The app takes it over where it takes the built-in browser over: the holder on the browser screen,
+  which ADR 0241 opens on the user's Chrome. No row of its own in the Browser tab.
 
 ## Considered options
 
