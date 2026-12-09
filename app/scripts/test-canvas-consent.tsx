@@ -865,8 +865,8 @@ test(
   "a version with no tools, vault or export holds only the canvas's name",
   atWidth(390, async () => {
     // A version that declares no tools holds no answer about one, and a host that advertises no
-    // vault or export offers neither: with Pin and Archive gone the sheet is the name's block and
-    // nothing else — no empty card where the switches were.
+    // vault or export offers neither: with Pin and Archive on the head, the sheet is the name's
+    // block and the one row to the canvas's chat — no empty card where the switches were.
     const host: Host = { tools: [], grants: {}, clock: 0, calls: [], answers: [] }
     serve(host, "c11")
     await seedCanvas()
@@ -890,12 +890,13 @@ test(
         "and no card is titled for tools a version never declared",
       )
       const groups = findAll("[data-canvas-options] [data-settings-group]")
-      assert.equal(groups.length, 0, "no group is drawn where nothing stands in one")
+      assert.equal(groups.length, 1, "the one card drawn is the way to the canvas's chat")
+      assert.match(wordsOf(groups[0]), /Edit canvas/, "which the sheet offers on this screen")
       assert.equal(toolSwitches().length, 0, "and no tool row is drawn at all")
       assert.equal(
         wordsOf(find("[data-canvas-options]")).includes("Delete canvas"),
         false,
-        "the sheet ends on the name",
+        "the sheet ends on the name and that one row",
       )
     })
   }),
@@ -935,15 +936,12 @@ test(
       await until(async () => vaultSwitch() !== null, "the backup switch")
       const row = vaultSwitch()!
       assert.equal(row.getAttribute("aria-checked"), "false", "and it starts off")
-      // It stands in the one card the sheet draws for the record, now that Pin and Archive have
-      // left for the canvas's chat head.
+      // It stands in its own card beside the row that opens the canvas's chat, now that Pin and
+      // Archive have left for the canvas's head.
       const groups = findAll("[data-canvas-options] [data-settings-group]")
-      assert.equal(groups.length, 1, "the backup is no group of its own")
-      assert.match(
-        wordsOf(groups[0]),
-        /Back up to a wiki/,
-        "it is drawn in the record's card",
-      )
+      assert.equal(groups.length, 2, "the way to the chat, then the record's own card")
+      const record = groups.find((group) => wordsOf(group).includes("Back up to a wiki"))
+      assert.ok(record, "the backup is drawn in the record's card")
 
       await click(row)
       await until(async () => host.changes?.length === 1, "the switch to be posted")
