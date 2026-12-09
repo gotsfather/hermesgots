@@ -6,6 +6,8 @@
  * pills — All, Unread, Archived, Chats, Rooms.
  * Over the rows stands a strip of the bots the pill keeps, as doors (`components/bot-strip.tsx`), each
  * tile a link into that bot's address — its doorway opens the bot's Main, and nothing else (ADR 0211).
+ * The list's `…` swaps that strip for an Agents section (`components/chat/agents-section.tsx`), one row
+ * a bot placed by the newest answer it said, off until the reader asks for it (ADR 0233).
  * Its foot starts both: New chat opens the New chat screen, where the bot is picked above the composer
  * and the first send makes the chat (ADR 0186), and New room asks which bot first, since this list has
  * no bot to start the room of. A bot's **Main** is no row of it (ADR 0182), and the order is flat: pins
@@ -18,11 +20,12 @@
  */
 import { useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { MessageCircleIcon, PlusIcon } from "lucide-react"
+import { LayoutGridIcon, MessageCircleIcon, PlusIcon, UsersIcon } from "lucide-react"
 import { useNavigate } from "react-router"
 
 import { BotStrip } from "@/components/bot-strip"
 import { BarMenu, type BarMenuItem } from "@/components/chat/bar-menu"
+import { AgentsSection } from "@/components/chat/agents-section"
 import type { ChatRowPress } from "@/components/chat/bot-chat-row"
 import { BotChooser } from "@/components/chat/bot-picker"
 import { ChatList } from "@/components/chat/chat-list"
@@ -31,6 +34,7 @@ import { EmptyPane } from "@/components/empty-pane"
 import { useBotRows } from "@/lib/chat-rows"
 import { CHATS_PATH, NEW_CHAT_PATH, NEW_ROOM_PATH } from "@/lib/chat-layout"
 import { CHAT_FILTERS, keptBots, type BotListRow } from "@/lib/chat-list"
+import { setAgentsView, useAgentsView } from "@/lib/chats-agents"
 import { listEnabledProfiles, saveChatFilter } from "@/lib/db"
 import { useChatsPane, type FeaturePane } from "@/lib/pane"
 import { useReadPoint } from "@/lib/read-point"
@@ -88,10 +92,20 @@ function NoChatOpen() {
 function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }) {
   const filter = useChatFilter(FILTER_KEY, PILLS)
   const navigate = useNavigate()
+  // What stands over the threads: the grid of bot tiles, or the Agents section once the reader asks for
+  // it from the `…` beside the title. The choice is this device's, so the next visit opens on the same
+  // drawing (ADR 0233).
+  const view = useAgentsView()
   const [asking, setAsking] = useState(false)
   // Linking a bot is the list's own `…` now that the Settings menu lists none: the sheet is where a
   // host is given the code it claims, and every bot that links appears over the rows as a door.
   const [linking, setLinking] = useState(false)
+  const agentItem: BarMenuItem = {
+    id: "agents",
+    label: view === "agents" ? "Hide agents" : "Show agents",
+    icon: view === "agents" ? LayoutGridIcon : UsersIcon,
+    onSelect: () => setAgentsView(view === "agents" ? "grid" : "agents"),
+  }
   const linkItem: BarMenuItem = {
     id: "link",
     label: "Link a bot",
@@ -121,7 +135,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
     <>
       <ChatList
         title="Chat"
-        actions={<BarMenu label="Chat options" above={[linkItem]} />}
+        actions={<BarMenu label="Chat options" above={[agentItem, linkItem]} />}
         pills={PILLS}
         filter={filter}
         onFilter={(next) =>
@@ -130,8 +144,14 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         listPath={CHATS_PATH}
         clock="latest"
         press={press}
-        above={<BotStrip bots={over} mains={answer.mains} />}
-        // The chats under the strip are named: the heading that separates what the reader sent a bot
+        above={
+          view === "agents" ? (
+            <AgentsSection bots={over} rows={answer.rows} mains={answer.mains} />
+          ) : (
+            <BotStrip bots={over} mains={answer.mains} />
+          )
+        }
+        // The chats under the section are named: the heading that separates what the reader sent a bot
         // from the bots themselves, drawn only where there are rows to stand under it.
         group="Threads"
         onNewChat={() => navigate(NEW_CHAT_PATH)}

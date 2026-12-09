@@ -228,6 +228,8 @@ const rowOf = (id: string) =>
 /** The bot strip's doors, in the order it draws them: each tile is a door into its bot. */
 const strip = () => findAll('[data-slot="bot-tile"]')
 const tileOf = (id: string) => strip().find((tile) => tile.getAttribute("data-bot") === id) ?? null
+/** The Agents section's rows, in the order it draws them: each a door into its bot's chat. */
+const agentRows = () => findAll('[data-slot="agent-rows"] a')
 
 /** The mark a row wears where a chat's disc stands: the disc, or a room's cluster in its place. */
 const markOf = (id: string) =>
@@ -1087,9 +1089,60 @@ test("the Chat list's `…` links a bot", async () => {
     await until(async () => rowIds().length === 4, "the chats")
     assert.ok(missing('[role="dialog"]'), "no sheet before it is asked for")
     await click(find('button[aria-label="Chat options"]'))
-    await until(async () => Boolean(find('[data-bar-menu-item="link"]')), "the menu's one row")
+    await until(async () => Boolean(find('[data-bar-menu-item="link"]')), "the menu's link row")
     assert.equal(wordsOf(find('[data-bar-menu-item="link"]')), "Link a bot", "which links a bot")
     await click(find('[data-bar-menu-item="link"]'))
     await until(async () => Boolean(findText('[role="dialog"]', "Link a bot")), "the link sheet")
+  })
+})
+
+/**
+ * The list's `…` swaps the strip of faces for an **Agents** section (ADR 0233): off until the reader
+ * asks, one row a bot — its face, its name, the newest answer it said and when — placed by that answer
+ * rather than by when its chats last moved, leading where its tile led. The drawing is this device's, so
+ * a list opened again draws the agents without being asked again.
+ */
+test("the `…` swaps the grid of faces for agents, placed by the newest answer", async () => {
+  await seed(device())
+  // Alpha's Main moved after the reader last had it in front of them, so its agent wears the dot its
+  // tile wore; Beta has no Main here, and so none (ADR 0188).
+  acknowledgeRead(MAIN, 800)
+  await mount(screen(), async () => {
+    await until(async () => strip().length === 2, "the bots over the list")
+    assert.equal(agentRows().length, 0, "the grid draws no agents until the reader asks")
+    await click(find('button[aria-label="Chat options"]'))
+    await until(async () => Boolean(find('[data-bar-menu-item="agents"]')), "the agents row")
+    assert.equal(
+      wordsOf(find('[data-bar-menu-item="agents"]')),
+      "Show agents",
+      "the row says what it turns on",
+    )
+    await click(find('[data-bar-menu-item="agents"]'))
+    await until(async () => agentRows().length === 2, "an agent a bot")
+    assert.equal(strip().length, 0, "the section stands in the grid's place, never beside it")
+
+    // Beta answered last (its notes at 350), and Alpha's newest answer is its trip's at 300 — while the
+    // list's own order follows the chat the reader last wrote in, which would put Alpha's first.
+    assert.deepEqual(
+      agentRows().map((row) => row.getAttribute("href")),
+      ["/b/bot-b", "/c/main-a"],
+      "the bot that answered last stands first, and each row leads where its tile led",
+    )
+    assert.match(wordsOf(agentRows()[0]), /Beta/, "the first is the bot that answered last")
+    assert.match(
+      wordsOf(agentRows()[0]),
+      /Move the standup an hour later/,
+      "saying what it answered with",
+    )
+    assert.match(wordsOf(agentRows()[1]), /Alpha/)
+    assert.match(wordsOf(agentRows()[1]), /Booked the flights/, "and its own last answer")
+    assert.ok(
+      agentRows()[1].querySelector("[data-unread]"),
+      "an agent whose Main is unread wears the dot its tile wore",
+    )
+  })
+
+  await mount(screen(), async () => {
+    await until(async () => agentRows().length === 2, "the agents a list opened again draws")
   })
 })
