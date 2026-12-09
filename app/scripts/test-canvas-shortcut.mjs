@@ -12,6 +12,7 @@ import {
   canvasShortcutPath,
   shortcutMark,
   shortcutSvg,
+  standsAlone,
 } from "../src/lib/canvas-shortcut.ts"
 
 test("a canvas's shortcut opens the canvas's own address, as its own app", () => {
@@ -26,6 +27,13 @@ test("a canvas's shortcut opens the canvas's own address, as its own app", () =>
     "/canvas/a%2Fb?standalone=1",
     "an id that is not a plain word goes in whole",
   )
+})
+
+test("the flag marks the addresses that stand as their own app", () => {
+  assert.equal(standsAlone(new URLSearchParams("?standalone=1")), true, "the shortcut's own flag")
+  assert.equal(standsAlone(new URLSearchParams("point=1&standalone=1")), true, "beside another")
+  assert.equal(standsAlone(new URLSearchParams("point=1")), false, "no flag, the app's own address")
+  assert.equal(standsAlone(new URLSearchParams("")), false, "and an address with no query")
 })
 
 test("a link that is no canvas's is left to another handler", () => {

@@ -48,7 +48,7 @@ import { UsageSheet } from "@/components/chat/usage-sheet"
 import { acknowledgeRead } from "@/lib/read-state"
 import { useReadPoint } from "@/lib/read-point"
 import { hasNews } from "@/lib/session-work"
-import { setBackGuard } from "@/lib/native"
+import { exitOnSecondBack, setBackGuard } from "@/lib/native"
 import { plainPress, depth, useNav } from "@/lib/nav"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -63,7 +63,7 @@ import { barLine } from "@/lib/bar-line"
 import { hostAnswered } from "@/lib/hermes"
 import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
 import { openCanvas, useCanvasOpened } from "@/lib/canvas-open"
-import { STANDALONE } from "@/lib/canvas-shortcut"
+import { STANDALONE, standsAlone } from "@/lib/canvas-shortcut"
 import { canvasCss, canvasCssKey } from "@/lib/canvas-css"
 import { useCanvasChatHidden } from "@/lib/canvas-chat"
 import {
@@ -919,6 +919,7 @@ function CanvasPagePane({
   onTrust,
   trustHold,
   gallery,
+  standalone,
 }: {
   canvas: Canvas | undefined
   drawn: DrawnPage
@@ -941,6 +942,11 @@ function CanvasPagePane({
   /** Whether this bot advertises Gallery updates, and the plugin version it runs — which a
    * version's need of a newer one is judged by. */
   gallery: { updates: boolean; plugin: string | null }
+  /**
+   * Whether the screen stands as an app of its own — a canvas opened from its home-screen shortcut.
+   * The page is then the whole screen: no inset of the app's, no border and no corner (ADR 0233).
+   */
+  standalone: boolean
 }) {
   // The page that isn't there yet says which of the three it is: the bot has not written the first
   // version — the only state in which a canvas has no page at all — this screen is still reading the
@@ -950,7 +956,12 @@ function CanvasPagePane({
   return (
     <div
       data-canvas-page
-      className="relative flex min-h-0 flex-1 flex-col px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:pt-2"
+      className={cn(
+        "relative flex min-h-0 flex-1 flex-col",
+        // An app of its own takes the whole screen, edge to edge; any other canvas is a page within
+        // the app's own gutters.
+        !standalone && "px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:pt-2",
+      )}
     >
       {banner ? (
         <PageBar data-point-banner>
@@ -988,7 +999,12 @@ function CanvasPagePane({
           sandbox="allow-scripts"
           srcDoc={shownDocument}
           onLoad={onFrameLoad}
-          className="min-h-0 w-full flex-1 rounded-2xl border bg-background"
+          className={cn(
+            "min-h-0 w-full flex-1 bg-background",
+            // An app of its own draws the page to the screen's edges, with no border or corner of
+            // the app's round it (ADR 0233).
+            !standalone && "rounded-2xl border",
+          )}
           data-canvas-frame
         />
       ) : (
@@ -1023,10 +1039,11 @@ export function CanvasView() {
   // than stepping into the one behind it (ADR 0233).
   const [params] = useSearchParams()
   const picking = params.get("point") === "1"
-  const standalone = params.get(STANDALONE) === "1"
+  const standalone = standsAlone(params)
+  // A canvas opened from its own home-screen shortcut stands as an app of its own, so its press arms
+  // the exit and never opens the app's menu; any other canvas steps as it always did (ADR 0233).
   useEffect(() => {
-    if (standalone) return
-    return setBackGuard(back())
+    return setBackGuard(standalone ? exitOnSecondBack : back())
   }, [back, standalone])
   // Whether the Canvas list stands beside this page: where it does, the list is the head's left, and a
   // control back to it would be the list answering itself. On a phone it is the one thing that leads.
@@ -1056,7 +1073,9 @@ export function CanvasView() {
   const html = canvas?.html
   // A page from outside this bot is drawn under the tighter policy and opens links from a tap alone.
   const foreign = canvas?.foreign === true
-  const wide = useSplitWide()
+  // A canvas opened from its own shortcut stands as an app of its own, so no chat lane stands beside
+  // its page whatever the display's width (ADR 0233).
+  const wide = useSplitWide() && !standalone
   // The chat beside the page is the third pane, and the reader may fold it away from the head. The
   // choice is this device's (`lib/canvas-chat.ts`), and the control stays either way, since it is the
   // only door back to a lane that is gone.
@@ -1312,71 +1331,73 @@ export function CanvasView() {
           a head inside it would be a second bar over the rows. A display wide enough for three draws
           the chat beside the page, whose words are this canvas's own, so there is nothing to flip to
           there (ADR 0130); a canvas no bot holds has no chat to open, and no Edit either. */}
-      <div className={cn(COLUMN, "pt-2")}>
+      <div className={standalone ? undefined : cn(COLUMN, "pt-2")}>
         <Refusal hold={refusal} className="mb-2" />
       </div>
-      <CanvasHead
+      {/* A canvas opened from its own home-screen shortcut is the page alone: no head stands over it,
+          and nothing of the app's is drawn round it (ADR 0233). */}
+      {standalone ? null : (
+        <CanvasHead
           canvas={canvas}
           profile={profile}
           away={awayNow}
           online={online}
           reading={reading}
           missing={missing}
-        optionsOpen={optionsOpen}
-        onOpenOptions={() => setOptionsOpen(true)}
-        standalone={standalone}
-        // A phone's page is a rung below the list, and its head leads back to it; beside the lane the
-        // list already stands there, so the head leads with nothing (ADR 0130, amended 2026-12-08).
-        // A canvas opened from its own shortcut is an app of its own, and leads nowhere (ADR 0233).
-        {...(pane || standalone
-          ? {}
-          : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
-        actions={
-          // The canvas's chat, where this screen draws none beside it, and then the canvas's marks
-          // (G7, G9): the page's head carries Edit to the left of its `…`, because the chat head *is*
-          // the chat and has nothing to lead to (ADR 0234). At a display's width the chat already
-          // stands beside the page, so that swap has nowhere to lead — and the pane standing there
-          // instead is folded by the icon pair the sidebar's own collapse wears, turned inward.
-          <>
-            {wide ? (
-              <Button
-                variant="outline"
-                size="icon-lg"
-                className={HEADER_BUTTON}
-                aria-label={chatHidden ? "Show chat" : "Hide chat"}
-                aria-expanded={!chatHidden}
-                data-canvas-chat-toggle
-                onClick={toggleChat}
-              >
-                {chatHidden ? <PanelRightOpenIcon /> : <PanelRightCloseIcon />}
-              </Button>
-            ) : canvas && !missing ? (
-              <Button
-                variant="outline"
-                size="icon-lg"
-                className={HEADER_BUTTON}
-                aria-label="Edit canvas"
-                data-canvas-edit
-                onClick={() =>
-                  navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), {
-                    state: { pageBehind: true },
-                  })
-                }
-              >
-                <PencilIcon />
-              </Button>
-            ) : null}
-            {canvas && !missing ? (
-              <CanvasMenu
-                canvas={canvas}
-                exportable={exportable}
-                onUpdate={update}
-                onRemove={remove}
-              />
-            ) : null}
-          </>
-        }
-      />
+          optionsOpen={optionsOpen}
+          onOpenOptions={() => setOptionsOpen(true)}
+          // A phone's page is a rung below the list, and its head leads back to it; beside the lane the
+          // list already stands there, so the head leads with nothing (ADR 0130, amended 2026-12-08).
+          {...(pane
+            ? {}
+            : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
+          actions={
+            // The canvas's chat, where this screen draws none beside it, and then the canvas's marks
+            // (G7, G9): the page's head carries Edit to the left of its `…`, because the chat head *is*
+            // the chat and has nothing to lead to (ADR 0234). At a display's width the chat already
+            // stands beside the page, so that swap has nowhere to lead — and the pane standing there
+            // instead is folded by the icon pair the sidebar's own collapse wears, turned inward.
+            <>
+              {wide ? (
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  className={HEADER_BUTTON}
+                  aria-label={chatHidden ? "Show chat" : "Hide chat"}
+                  aria-expanded={!chatHidden}
+                  data-canvas-chat-toggle
+                  onClick={toggleChat}
+                >
+                  {chatHidden ? <PanelRightOpenIcon /> : <PanelRightCloseIcon />}
+                </Button>
+              ) : canvas && !missing ? (
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  className={HEADER_BUTTON}
+                  aria-label="Edit canvas"
+                  data-canvas-edit
+                  onClick={() =>
+                    navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), {
+                      state: { pageBehind: true },
+                    })
+                  }
+                >
+                  <PencilIcon />
+                </Button>
+              ) : null}
+              {canvas && !missing ? (
+                <CanvasMenu
+                  canvas={canvas}
+                  exportable={exportable}
+                  onUpdate={update}
+                  onRemove={remove}
+                />
+              ) : null}
+            </>
+          }
+        />
+      )}
 
       <div className="flex min-h-0 flex-1">
         <CanvasPagePane
@@ -1397,6 +1418,7 @@ export function CanvasView() {
         onTrust={() => updateCanvas(id, { foreign: false })}
         trustHold={refusal}
         gallery={{ updates: updatable, plugin: hostPlugin }}
+        standalone={standalone}
       />
 
         {wide && !chatHidden && (
@@ -1462,7 +1484,7 @@ export function CanvasEdit() {
   // A canvas opened from its own home-screen shortcut (ADR 0233): this screen stands as its own app
   // too, with no way back into the app.
   const [params] = useSearchParams()
-  const standalone = params.get(STANDALONE) === "1"
+  const standalone = standsAlone(params)
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
   const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
   useLeftElsewhere(id, canvas, elsewhere)
@@ -1477,7 +1499,9 @@ export function CanvasEdit() {
   const vaultable = usePluginFeatureOn(profile, "canvas_vault")
   const exportable = usePluginFeatureOn(profile, "canvas_transfer")
   const markable = usePluginFeatureOn(profile, "canvas_mark")
-  const wide = useSplitWide()
+  // This screen's chat is the item pane at the split width; a canvas opened from its own shortcut is
+  // its chat alone, at any width (ADR 0233).
+  const wide = useSplitWide() && !standalone
   const [optionsOpen, setOptionsOpen] = useState(false)
   // This screen draws no notice of its own, so the answers its options give are said in passing.
   const refusal = useSaidRefusal()
@@ -1530,8 +1554,9 @@ export function CanvasEdit() {
     void navigate(`/canvas/${id}`, { replace: true })
   }, [versioned, behind, up, navigate, id])
   useEffect(() => {
-    // An app of its own takes no guard: Android's press is the app's, which leaves it.
-    if (standalone) return
+    // An app of its own arms the exit rather than stepping into the app: the first press says so, and
+    // the press it promised leaves — with no menu drawn over the chat (ADR 0233).
+    if (standalone) return setBackGuard(exitOnSecondBack)
     return setBackGuard(() => {
       leave()
       return true

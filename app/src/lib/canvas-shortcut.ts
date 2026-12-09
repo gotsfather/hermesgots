@@ -32,6 +32,14 @@ export const STANDALONE = "standalone"
 /** The mark an unmarked canvas wears: the frame every row drew before a mark could be chosen. */
 export const DEFAULT_MARK = "frame"
 
+/**
+ * Whether a canvas address stands as its own app: the one flag the shortcut writes, and the one rule
+ * the canvas's screens and the shell's list read it by (ADR 0233).
+ */
+export function standsAlone(params: URLSearchParams): boolean {
+  return params.get(STANDALONE) === "1"
+}
+
 /** What a canvas's shortcut draws in its one slot: the record's emoji, or one lucide icon's name. */
 export type ShortcutMark =
   | { kind: "emoji"; glyph: string }
