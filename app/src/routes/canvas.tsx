@@ -347,9 +347,10 @@ function CanvasCreate() {
       })
       // The canvas's own address, not its chat's: the page's screen decides which screen a canvas
       // opens on (a phone sends a canvas with no page to its chat from there), so only one screen
-      // owns that rule (ADR 0130). A start is the flow's open too (ADR 0151).
+      // owns that rule (ADR 0130). A start is the flow's open too (ADR 0151), and it replaces this
+      // screen's address: back leaves the empty form rather than returning to it.
       openCanvas(started.id)
-      navigate(`/canvas/${started.id}`)
+      navigate(`/canvas/${started.id}`, { replace: true })
     } finally {
       setStarting(false)
     }
@@ -552,6 +553,10 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
         )}
       >
         <Refusal hold={importHold} />
+        {/* What the section's bot said of itself, where it couldn't answer for its canvases or its
+            plugin holds none: the list draws the copy this device kept either way, and a reader is
+            told why it may be behind rather than reading "No canvases yet" as the truth. */}
+        {blocked && <p className="text-center text-sm text-muted-foreground">{blocked}</p>}
 
         <section className="flex flex-col gap-4">
           {/* Below the laptop width the field stands above the rows: the bar has no room for it
