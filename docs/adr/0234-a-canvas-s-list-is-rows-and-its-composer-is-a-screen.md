@@ -25,6 +25,15 @@ split widths, and a screen opened cold leads back to the list. `/canvas` with no
 on it rather than drawing a form inside the list, so the lane is never blank and the composer has one
 home.
 
+**And it is drawn the way those two are drawn.** A canvas's Edit is its chat, so the start screen
+wears that chat's own composer: the bot's face over its greeting, the bot picked above the field, and
+the field itself the app's chat composer — its `+` menu, its files, its model pill, its draft, its
+refusal sentences. Starting a canvas and editing one are then one surface with different work to do,
+and a reader moves from the first to the second without the field changing under them. The first
+version of this screen used the plain composer a non-chat surface takes, under a `What should it be?`
+heading and a `Make it` button; that made New the one start screen in the app whose field was not a
+chat's, and it asked a reader with a heading what a greeting and a placeholder already say.
+
 **A canvas's Edit and Export leave the options sheet for its head.** Edit is a button at the head's
 end, to the left of the `…`, and Export is a row of that `…`. Neither is a setting of the canvas: one
 opens a screen and one writes a file, and the head is where a reader looks for both. This reverses the
@@ -49,6 +58,8 @@ record, and a door to a screen drawn inside it was the one place the two were mi
 - `scripts/test-canvas-tiles.tsx` becomes `scripts/test-canvas-rows.tsx`, `scripts/test-canvas-new.tsx`
   holds the start screen and the pane rule, and `scripts/test-canvas-list.mjs` holds the order and the
   pills as a pure rule.
+- The start screen's field, its Send and its bot pill are the chat's, so `scripts/test-canvas-create.tsx`
+  starts a canvas with `sendFromComposer` — the same press a chat's send is.
 - `scripts/e2e/canvas.mjs` opens a canvas by its row and reaches its chat by the head's Edit.
 - A device that held a link to the list's composer — there was none in the app — finds the form at
   `/canvas/new`; `/canvas` still opens the canvas last opened, else the screen that makes one.

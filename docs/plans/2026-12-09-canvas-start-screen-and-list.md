@@ -38,7 +38,7 @@ sequenceDiagram
   List->>Route: navigates to /canvas/new
   Route->>Start: draws the start screen (item lane at split widths)
   end
-  User->>Start: types a prompt and presses Make it
+  User->>Start: types in the chat's own field and sends
   Start->>Host: startCanvas(bot, prompt, files)
   Host-->>Start: the new canvas's record
   Start-->>User: the new canvas opens

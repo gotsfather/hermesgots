@@ -19,12 +19,14 @@ import {
   atWidth,
   botProfile,
   click,
+  composerField,
   find,
   labelled,
   findAll,
   json,
   mount,
   seedSettings,
+  sendFromComposer,
   type,
   until,
 } from "./component-kit.tsx"
@@ -274,12 +276,8 @@ test("a start marks the canvas it opened", async () => {
   await tablet(async () => {
     // The start screen is its own address now (ADR 0234), and a start is still the flow's open.
     await mount(app(["/canvas/new"]), async () => {
-      await until(
-        async () => Boolean(find('textarea[aria-label="What the canvas should be"]')),
-        "the start's field",
-      )
-      await type(find('textarea[aria-label="What the canvas should be"]'), "A tip calculator")
-      await click(find('button[aria-label="Make it"]'))
+      await until(async () => Boolean(composerField()), "the start's field")
+      await sendFromComposer("A tip calculator")
       await until(async () => Boolean(row("c9")), "the new canvas's row")
       await until(async () => Boolean(marked().length), "the row the start marked")
       assert.equal(says("c9").current, "page", "the canvas the start opened")

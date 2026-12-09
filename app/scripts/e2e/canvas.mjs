@@ -111,8 +111,11 @@ await flow(
     await shot("new-screen-dark")
     await page.emulateMedia({ colorScheme: "light" })
     await settled(page)
-    await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
-    await page.getByRole("button", { name: "Make it", exact: true }).click()
+    // The start wears the canvas chat's own composer, so the field is the chat's and the send its
+    // chord (ADR 0234).
+    const startField = page.getByLabel("Message", { exact: true })
+    await startField.fill(PROMPT)
+    await startField.press(SEND_CHORD)
     // A canvas with no version has no page to preview, so its own address is the chat's: a phone
     // lands on the edit screen, and there is nothing in the header to flip to yet.
     await page.waitForURL(/\/canvas\/c_[^/]+\/edit$/, { timeout: 20_000 })
@@ -814,7 +817,8 @@ await flow(
     await page.goto(`${app}/canvas`)
     // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234).
     await page.locator("[data-new-menu]").click()
-    await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
+    await page.getByLabel("Message", { exact: true }).fill(PROMPT)
+    await page.getByLabel("Message", { exact: true }).press(SEND_CHORD)
     // The page that isn't there yet is the pane's own empty state, and it is on screen for one gap
     // between the start and the first version. A watch takes it at first sight — its words and where
     // its two parts sit — rather than reading the screen again after the page has landed.
@@ -849,7 +853,7 @@ await flow(
       watch.observe(document.body, { childList: true, subtree: true })
       look()
     })
-    await page.getByRole("button", { name: "Make it", exact: true }).click()
+    await page.getByLabel("Message", { exact: true }).press(SEND_CHORD)
     // A wide screen has room for both panes, so a start lands on the canvas's own address and nothing
     // forwards it to the chat's: the lane is already drawn there.
     await page.waitForURL(/\/canvas\/c_[^/]+$/, { timeout: 20_000 })
@@ -1124,8 +1128,8 @@ await flow(
     await page.goto(`${app}/canvas`)
     // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234).
     await page.locator("[data-new-menu]").click()
-    await page.getByRole("textbox", { name: "What the canvas should be" }).fill(PROMPT)
-    await page.getByRole("button", { name: "Make it", exact: true }).click()
+    await page.getByLabel("Message", { exact: true }).fill(PROMPT)
+    await page.getByLabel("Message", { exact: true }).press(SEND_CHORD)
     // A canvas with no page has none to draw, so the item lane holds its chat until the first version
     // lands — then the chat's lead is the page, and pressing it steps onto the page.
     await page.waitForURL(/\/canvas\/c_[^/]+(\/edit)?$/, { timeout: 20_000 })

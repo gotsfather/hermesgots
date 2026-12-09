@@ -20,6 +20,7 @@ import {
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
 
 import { ChatBody } from "@/chat-next/chat-body"
+import { callable } from "@/chat-next/route"
 import { BackButton } from "@/components/back-button"
 import {
   CanvasConsentDialog,
@@ -38,7 +39,8 @@ import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { useChatSurface } from "@/components/chat/chat-actions"
 import { BotPicker } from "@/components/chat/bot-picker"
-import { Composer } from "@/components/chat/composer"
+import { ChatComposer } from "@/components/chat/chat-composer"
+import { EmptyChatState } from "@/components/chat/empty-states"
 import { PreviewerProvider } from "@/components/chat/previewer"
 import { UsageSheet } from "@/components/chat/usage-sheet"
 import { acknowledgeRead } from "@/lib/read-state"
@@ -97,10 +99,9 @@ import {
   listEnabledProfiles,
   saveChatFilter,
   type Attachment,
+  type ModelChoice,
   type Profile,
 } from "@/lib/db"
-import { MAX_ATTACHMENTS } from "@/lib/attachment-caps"
-import { serverConfig } from "@/lib/connection"
 import { usePluginFeature, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
 import { BuildPlanCard } from "@/components/chat/session-cards"
 import { Chip, ChipRow } from "@/components/chip"
@@ -123,7 +124,10 @@ import {
   CanvasBuildsLane,
   CanvasBuildsView,
 } from "@/components/canvas-builds"
-import { PAGE_BODY, COLUMN, HEADER_BUTTON } from "@/lib/layout"
+import { PAGE_BODY, COLUMN, COMPOSER_SLOT, HEADER_BUTTON } from "@/lib/layout"
+import { draftKey } from "@/lib/drafts"
+import { chosenOf, storedPick } from "@/lib/model-pick"
+import { dictationHint } from "@/lib/dictation-hint"
 import { cn } from "@/lib/utils"
 import type { CanvasPoint } from "@/lib/point-marker"
 import { openExternal } from "@/lib/native"
@@ -274,10 +278,12 @@ function CanvasOpen() {
 }
 
 /**
- * New canvas, as a screen of its own at `/canvas/new` (ADR 0234): the question, the bot that answers
- * it and the composer, under a bar that names the screen. It is the third of the family New chat and
- * New session belong to — the list's New opens it, and at the split widths it stands in the item lane
- * beside the list whose foot asked for it (ADR 0230).
+ * New canvas, as a screen of its own at `/canvas/new` (ADR 0234): the third of the family New chat
+ * and New session belong to, and drawn the same way — the bot's face and its greeting, the bot picked
+ * above the composer, and the composer at the foot, which is the one a canvas's own chat wears. A
+ * reader who starts a canvas and a reader who edits one press the same field, in the same place. The
+ * list's New opens it, and at the split widths it stands in the item lane beside the list whose foot
+ * asked for it (ADR 0230).
  *
  * Back is the list: the press a reader makes to think again returns them to where the canvas would
  * have been listed, and never leaves the app from under a field that wrote nothing. Beside the list
@@ -301,50 +307,44 @@ export function CanvasNew() {
         listStep
         leading={beside ? undefined : <BackButton label="Back to Canvas" to={CANVAS_PATH} floating />}
       />
-      <div
-        className={cn(
-          PAGE_BODY,
-          "flex min-h-0 flex-1 flex-col justify-center overflow-y-auto pt-20 pb-[max(2rem,env(safe-area-inset-bottom))]",
-        )}
-      >
-        {/* A host that can't hold canvases is said once: at the split widths the list beside this
-            screen says it, and two copies side by side say it twice. */}
-        <CanvasCreate showBlocked={!beside} />
-      </div>
+      <CanvasStart beside={beside} />
     </div>
   )
 }
 
 /**
- * The screen's one form: a prompt, the bot that answers it and the files staged with it. The composer
- * is the app's, in its plain mode — a surface that is not a chat, which takes no `/` command and asks
- * for words of its own — so the ten-file cap, the dedupe, the refusal sentences, the tiles and their
- * Remove are the ones every other surface already has, rather than a second copy of them kept here
- * (ADR 0131). It starts the canvas and hands the reader its page; nothing else stands on this screen.
+ * The screen's own surface: the bot's face over the composer that starts the canvas, as New chat and
+ * New session draw theirs. The composer is the canvas's own (`ChatComposer`) — not the plain one a
+ * non-chat surface takes — so the field, its `+` menu, its files, its model pill and its refusals are
+ * the ones the canvas's chat has, and a reader moves between starting a canvas and editing it without
+ * the field changing under them.
+ *
+ * A start is the canvas's own send: the words and the files go to `startCanvas`, which mints the
+ * canvas and queues its first build on the host. The composer hands both back if the host refuses,
+ * so nothing typed or picked is lost before its own sentence has been said.
  */
-function CanvasCreate({ showBlocked = true }: { showBlocked?: boolean }) {
+function CanvasStart({ beside }: { beside: boolean }) {
   const navigate = useNavigate()
   const { unsupported } = useCanvases()
   const { profile, pick } = useSectionBot("canvas")
-  // The host's answer about its attachments route, which decides whether a staged file is saved on
-  // the host or rides the first turn inline — the same answer the composer's `+` menu asks before it
-  // offers. Asked before a bot is read, `undefined` is no connection rather than a hook out of order.
-  const filesFeature = usePluginFeature(profile, "attachments")
+  // The section's bot is a bot this device holds, so a host that can't hold canvases is the one thing
+  // that stops it — said once: beside the list, the list says it (ADR 0234).
   const blocked = profile ? unsupported[profile.id] : undefined
+  // The host's answer about its attachments route, which decides whether a staged file is saved on
+  // the host or has to ride the first turn inline — the same answer the composer's `+` menu asks
+  // before it offers, read from the same cache.
+  const filesFeature = usePluginFeature(profile, "attachments")
   const [starting, setStarting] = useState(false)
+  const [modelChoice, setModelChoice] = useState<ModelChoice>()
 
-  /**
-   * A start, as the composer sends one: the words it holds and the files it staged. It clears its
-   * own field with the send, and hands both back if this promise is refused — which is why a host
-   * that didn't answer is thrown on rather than swallowed, so nothing the reader typed or picked is
-   * lost before its own sentence has been said.
-   */
   const create = async (text: string, attachments: Attachment[]) => {
     if (!profile || !text.trim() || starting) return
     setStarting(true)
     try {
       const started = await startCanvas(profile, text.trim(), {
-        choice: profile.modelChoice,
+        // The pill's pick where the reader made one, else the bot's own default, which is what a
+        // start queued before the pill existed ran with.
+        choice: chosenOf(modelChoice) ?? profile.modelChoice,
         attachments,
         uploads: filesFeature === "yes",
       })
@@ -359,37 +359,40 @@ function CanvasCreate({ showBlocked = true }: { showBlocked?: boolean }) {
     }
   }
 
+  if (!profile) return <EmptyChatState configured={false} />
+  const reachable = callable(profile)
   return (
     <>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-center text-2xl font-semibold tracking-tight md:text-3xl">
-          What should it be?
-        </h2>
-        {profile && (
-          <div>
-            <BotPicker profile={profile} onPick={(bot) => pick(bot.id)} />
-          </div>
+      <EmptyChatState
+        botId={profile.botId}
+        configured={reachable}
+        {...(!beside && blocked ? { hint: blocked } : {})}
+      />
+      <div data-slot="composer-slot" data-toast-above className={COMPOSER_SLOT}>
+        <div className={cn(COLUMN, "flex flex-nowrap items-center gap-2 pb-2")}>
+          <BotPicker profile={profile} onPick={(bot) => pick(bot.id)} />
+        </div>
+        {reachable && (
+          <ChatComposer
+            bot={profile}
+            mentionable={{ bot: profile }}
+            // The device keeps a draft per key, so the canvas start's words are its own: a canvas is
+            // started from its list, never from a chat, and `new:canvas:<bot>` is no key a chat uses.
+            draftKey={draftKey(undefined, `canvas:${profile.id}`)}
+            modelChoice={modelChoice}
+            onChooseModel={(choice) => setModelChoice(storedPick(choice))}
+            dictationHint={dictationHint({})}
+            busy={false}
+            disabled={starting}
+            canSteer={false}
+            subagents={0}
+            onSend={create}
+            onQueue={create}
+            onSteer={create}
+            onStop={() => false}
+          />
         )}
-        <Composer
-          plain
-          files
-          maxAttachments={MAX_ATTACHMENTS}
-          fieldLabel="What the canvas should be"
-          sendLabel="Make it"
-          placeholder="A tip calculator for a restaurant bill, in the app's own colours"
-          connection={serverConfig(profile)}
-          filesFeature={filesFeature}
-          imagesAvailable={profile?.imageInput !== false}
-          busy={false}
-          disabled={starting}
-          onSend={create}
-          onQueue={create}
-          onStop={() => false}
-        />
-        {showBlocked && blocked && (
-          <p className="text-sm text-muted-foreground">{blocked}</p>
-        )}
-      </section>
+      </div>
     </>
   )
 }

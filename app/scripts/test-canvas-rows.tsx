@@ -29,6 +29,13 @@ import {
   until,
 } from "./component-kit.tsx"
 
+/**
+ * A case at a width, its seeds run first. `atWidth` hands back the runner rather than running it, so a
+ * case that seeds its host has to call what it is given — `phone(body)` is `await atWidth(390, body)()`.
+ */
+const phone = (body: () => Promise<void>) => atWidth(390, body)()
+const split = (body: () => Promise<void>) => atWidth(1280, body)()
+
 /** A canvas a bot wrote a picture for, which no row draws: a list is scanned by name. */
 const PICTURED = {
   id: "x1",
@@ -174,7 +181,7 @@ test("the list narrows from one field, wherever the width puts it", async () => 
   serveCanvases()
   await seed()
 
-  await atWidth(390, async () => {
+  await phone(async () => {
     await mount(
       <MemoryRouter initialEntries={["/canvas"]}>
         <CanvasPage />
@@ -199,10 +206,12 @@ test("the list narrows from one field, wherever the width puts it", async () => 
     )
   })
 
-  await atWidth(1280, async () => {
+  await split(async () => {
+    // The lane the shell draws beside an open canvas, which is the list's only shape at this width:
+    // `/canvas` there is the item lane's screen, and the list stands on its own.
     await mount(
-      <MemoryRouter initialEntries={["/canvas"]}>
-        <CanvasPage />
+      <MemoryRouter initialEntries={["/canvas/x1"]}>
+        <CanvasPane pane={{ open: true, selected: "x1" }} />
       </MemoryRouter>,
       async () => {
         await until(async () => rows().length === ALL.length, "the rows at the laptop's width")
@@ -238,16 +247,16 @@ test("a row's press replaces the lane's canvas, and steps on a phone", async () 
     </MemoryRouter>
   )
 
-  await atWidth(390, async () => {
+  await phone(async () => {
     await mount(screen(false), async () => {
       await until(async () => rows().length === ALL.length, "the rows")
       await click(row("x1"))
       assert.equal(nav(), "PUSH:/canvas/x1", "a phone's row steps onto the page")
     })
-  })()
+  })
 
   // 1280 with the sidebar open: the list keeps its lane and an item stands beside it.
-  await atWidth(1280, async () => {
+  await split(async () => {
     await mount(screen(true), async () => {
       await until(async () => rows().length === ALL.length, "the rows beside the lane")
       await click(row("x2"))
@@ -257,5 +266,5 @@ test("a row's press replaces the lane's canvas, and steps on a phone", async () 
         "the lane's row takes the canvas's place, adding no rung",
       )
     })
-  })()
+  })
 })

@@ -17,6 +17,7 @@ import {
   atWidth,
   botProfile,
   click,
+  composerField,
   find,
   json,
   missing,
@@ -25,6 +26,13 @@ import {
   seedSettings,
   until,
 } from "./component-kit.tsx"
+
+/**
+ * A case at a width, its seeds run first. `atWidth` hands back the runner rather than running it, so a
+ * case that seeds its host has to call what it is given — `phone(body)` is `await atWidth(390, body)()`.
+ */
+const phone = (body: () => Promise<void>) => atWidth(390, body)()
+const split = (body: () => Promise<void>) => atWidth(1280, body)()
 
 /** A host with no canvas at all, which is the list a reader has left to open. */
 function serveNone() {
@@ -42,8 +50,8 @@ async function seed() {
   await db.profiles.put(botProfile("canvas-new"))
 }
 
-/** The form's prompt, wherever the screen draws it. */
-const prompt = () => find('textarea[aria-label="What the canvas should be"]')
+/** The screen's field: the app's composer, which is the one a canvas's chat wears. */
+const prompt = () => composerField()
 
 /** Both of a canvas's addresses, so `/canvas/new` is read as the screen it is and never as an id. */
 const routes = (start: string) => (
@@ -61,7 +69,7 @@ test("the foot's New opens the screen that makes one", async () => {
   serveNone()
   await seed()
 
-  await atWidth(390, async () => {
+  await phone(async () => {
     await mount(routes("/canvas"), async () => {
       await until(async () => Boolean(find("[data-new-menu]")), "the foot's New")
       await click(find("[data-new-menu]"))
@@ -74,7 +82,7 @@ test("the screen draws the app's one form under a bar that names it", async () =
   serveNone()
   await seed()
 
-  await atWidth(390, async () => {
+  await phone(async () => {
     await mount(routes("/canvas/new"), async () => {
       await until(async () => Boolean(prompt()), "the prompt")
       assert.equal(find("h1")?.textContent, "New canvas", "the bar's title is the screen's heading")
@@ -83,7 +91,11 @@ test("the screen draws the app's one form under a bar that names it", async () =
         "/canvas",
         "a phone's screen leads back to the list",
       )
-      assert.ok(find('button[aria-label="Make it"]'), "and the form is the one every start screen has")
+      // The field, the picker above it and Send are the ones a canvas's own chat has, in the same
+      // places: starting a canvas and editing one are the same surface with different work to do.
+      assert.ok(find('[data-slot="composer-slot"]'), "the composer stands at the foot, as a chat's does")
+      assert.ok(find('button[aria-label="Send"]'), "with the app's own Send")
+      assert.ok(find('[aria-label^="Bot: "]'), "and the bot picked above it")
     })
   })
 })
@@ -93,7 +105,7 @@ test("beside the list it stands in the item lane with nothing leading back", asy
   await seed()
 
   // 1280 with the sidebar open: the list keeps its lane and the screen stands beside it.
-  await atWidth(1280, async () => {
+  await split(async () => {
     await mount(routes("/canvas/new"), async () => {
       await until(async () => Boolean(prompt()), "the prompt beside the list")
       assert.ok(missing('a[aria-label="Back to Canvas"]'), "the list is already on screen")
@@ -105,7 +117,7 @@ test("an empty list's item lane lands on the screen that makes one", async () =>
   serveNone()
   await seed()
 
-  await atWidth(1280, async () => {
+  await split(async () => {
     await mount(routes("/canvas"), async () => {
       await until(async () => Boolean(prompt()), "the start screen in the lane")
       assert.equal(nav(), "REPLACE:/canvas/new", "a replacement, so back never asks for an item again")
