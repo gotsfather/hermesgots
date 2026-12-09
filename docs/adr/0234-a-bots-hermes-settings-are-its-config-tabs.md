@@ -51,9 +51,9 @@ because those are written through routes that keep their keys consistent.
   a spinner.
 - Speech-to-text's rows are the host's keys and nothing else. What its own page carried outside
   `config.yaml` went with it, and only some of it came back: the vocabulary (a bot-record field,
-  capped at fifty), the cleanup model and level, and the Hearing prompt switch are the bot's **AI
-  Dictation** page, the last row of its Settings list at `dictation-settings`, whose rows are drawn
-  by `bot-dictation-settings.tsx` and write the bot's record or `POST speech`. The measured
+  capped at fifty), the cleanup model and level, and the Hearing prompt switch are the **AI
+  Dictation** group on the bot's profile, drawn by `bot-profile/dictation.tsx` over the bot's record
+  and `POST speech`, with the words on a screen of their own at `bot/vocabulary`. The measured
   speech-model picker with this host's realtime factors, the recommendation and the probe, and the
   provider key forms (`POST`/`DELETE stt/key`) are still drawn nowhere, though their routes serve.
 - The Advanced list grows with the app's pages, not the host's schema: adding a tab is a line in

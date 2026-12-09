@@ -28,41 +28,31 @@ const PACES = [
   ["llm-providers", "LLM Providers"],
   ["speech-to-text", "Speech-to-text"],
   ["vault", "Vault"],
-  ["dictation-settings", "AI Dictation"],
 ]
 
 /**
- * The AI Dictation page's three cards, in the order the page draws them: the settings its host's
- * `stt` tab cannot hold, since none of them is a `config.yaml` key (ADR 0234).
+ * The profile's Settings tab carries an AI Dictation group: the settings its host's `stt` tab cannot
+ * hold, since none of them is a `config.yaml` key (ADR 0234) — the cleanup pair, then the bot's words.
  */
-const DICTATION_SETTINGS = ["vocabulary", "cleanup-model", "cleanup-level"]
-
-/** What AI Dictation draws: its three cards, each a row of its own, over its one card per setting. */
+const DICTATION_SETTINGS = ["cleanup-model", "cleanup-level", "vocabulary"]
 const assertDictation = async (page) => {
-  await page.locator("[data-bot-dictation-settings]").waitFor({ timeout: 15_000 })
-  await page.locator('[data-setting="vocabulary"]').waitFor({ timeout: 15_000 })
-  assert.deepEqual(
-    await page
-      .locator("[data-bot-dictation-settings] [data-setting]")
-      .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-setting"))),
-    DICTATION_SETTINGS,
-    "AI Dictation draws its vocabulary, its cleanup model and its cleanup level",
+  const tab = page.locator("[data-profile-profile]")
+  await tab.waitFor({ timeout: 15_000 })
+  await tab.locator('[data-setting="vocabulary"]').waitFor({ timeout: 15_000 })
+  assert.equal(
+    await tab.getByText("AI Dictation", { exact: true }).count(),
+    1,
+    "the group is captioned AI Dictation",
   )
-  assert.deepEqual(
-    await page
-      .locator("[data-bot-dictation-settings] [data-setting]")
-      .evaluateAll((rows) => rows.map((row) => row.closest("[data-settings-group]") !== null)),
-    [true, true, true],
-    "each in a card of its own",
-  )
+  const rows = await tab
+    .locator("[data-setting]")
+    .evaluateAll((found) =>
+      found
+        .map((row) => row.getAttribute("data-setting"))
+        .filter((name) => name.startsWith("cleanup") || name === "vocabulary"),
+    )
+  assert.deepEqual(rows, DICTATION_SETTINGS, "the cleanup's rows, then the words")
 }
-
-/**
- * The back a screen's own header carries: at 1024px the list's pane stands beside the page, so a
- * bare "Back" is two buttons and only the one titled with the screen is the page's way out.
- */
-const screenBack = (page, title) =>
-  page.locator("header").filter({ hasText: title }).getByRole("button", { name: "Back", exact: true })
 
 /** A Settings row of the menu, which the bot's own list takes the place of. */
 const menuRow = (page) => page.locator('a[href="/settings/appearance"]')
@@ -540,35 +530,6 @@ const wide = async ({ page, profileId, shot }) => {
   await page.locator('[data-setting="stt.deepinfra.model"]').scrollIntoViewIfNeeded()
   await shot("speech-to-text-tail")
 
-  // AI Dictation: the settings the host's `stt` tab cannot hold, since none is a `config.yaml` key
-  // (ADR 0234) — the bot's own words, and the model and level a take is tidied at.
-  await list.locator('[data-bot-page="dictation-settings"]').click()
-  await page.waitForURL(
-    (url) => url.pathname === `/settings/bots/${profileId}/dictation-settings`,
-    { timeout: 15_000 },
-  )
-  await settled(page)
-  await page
-    .getByRole("heading", { level: 1, name: "AI Dictation", exact: true })
-    .waitFor({ timeout: 15_000 })
-  await assertDictation(page)
-  await shot("dictation")
-  await page.locator('[data-setting="vocabulary"]').click()
-  await page.waitForURL(
-    (url) => url.pathname === `/settings/bots/${profileId}/dictation-settings/vocabulary`,
-    { timeout: 15_000 },
-  )
-  await settled(page)
-  await page
-    .getByRole("heading", { level: 1, name: "Vocabulary", exact: true })
-    .waitFor({ timeout: 15_000 })
-  await shot("dictation-vocabulary")
-  await screenBack(page, "Vocabulary").click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/dictation-settings`, {
-    timeout: 15_000,
-  })
-  await settled(page)
-
   await page.goto(`${app}/settings/dictation`)
   await page.getByRole("tab", { name: "Bots" }).waitFor({ timeout: 15_000 })
   await page.getByRole("tab", { name: "Bots" }).click()
@@ -617,7 +578,29 @@ const wide = async ({ page, profileId, shot }) => {
   )
   await assertBanner(page.locator("[data-bot-profile]"), banner)
   await assertDeleteAtFoot(page, profile)
+  // The confirm's Cancel was the last press, and a row answers a pointer left over it: the shots
+  // below are of the page as it reads, not of the row under the cursor.
+  await page.mouse.move(0, 0)
   await shot("profile")
+
+  // The profile's Settings tab carries the AI Dictation group: the settings the host's `stt` tab
+  // cannot hold (ADR 0234), with the bot's words a screen further in.
+  await assertDictation(page)
+  await shot("profile-dictation")
+  await page.locator('[data-setting="vocabulary"]').click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/bot/vocabulary`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+  await page
+    .getByRole("heading", { level: 1, name: "Vocabulary", exact: true })
+    .waitFor({ timeout: 15_000 })
+  await shot("profile-vocabulary")
+  await page.getByRole("button", { name: "Close", exact: true }).click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/profile`, {
+    timeout: 15_000,
+  })
+  await settled(page)
 
   // The profile over the bot's own chat, which is a drawer from this width (ADR 0219): one bar over
   // it, one close, and its capability pages stand inside it rather than leaving the chat (ADR 0221).
@@ -765,7 +748,27 @@ const phone = async ({ page, profileId, shot }) => {
   )
   await assertDeleteAtFoot(page, profile)
   await assertBarMenuBare(page, "Bot settings")
+  // As on the laptop: a pointer left over a row is the row lit, and the shot is of the page.
+  await page.mouse.move(0, 0)
   await shot("profile")
+
+  // The AI Dictation group on a phone, and the words it opens a step further in.
+  await assertDictation(page)
+  await shot("profile-dictation")
+  await page.locator('[data-setting="vocabulary"]').click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/bot/vocabulary`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+  await page
+    .getByRole("heading", { level: 1, name: "Vocabulary", exact: true })
+    .waitFor({ timeout: 15_000 })
+  await shot("profile-vocabulary")
+  await page.getByRole("button", { name: "Close", exact: true }).click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/profile`, {
+    timeout: 15_000,
+  })
+  await settled(page)
 
   await openAdvancedFromProfile(page, profileId)
   assert.equal(await menuRow(page).count(), 0, "no Settings menu is drawn under the list")
@@ -839,40 +842,6 @@ const phone = async ({ page, profileId, shot }) => {
   })
   await settled(page)
 
-  // And AI Dictation on a phone: the page pushes over the list like any other, and its Vocabulary
-  // row pushes one further in.
-  await list.locator('[data-bot-page="dictation-settings"]').click()
-  await page.waitForURL(
-    (url) => url.pathname === `/settings/bots/${profileId}/dictation-settings`,
-    { timeout: 15_000 },
-  )
-  await settled(page)
-  await page
-    .getByRole("heading", { level: 1, name: "AI Dictation", exact: true })
-    .waitFor({ timeout: 15_000 })
-  await assertDictation(page)
-  await shot("dictation")
-  await page.locator('[data-setting="vocabulary"]').click()
-  await page.waitForURL(
-    (url) => url.pathname === `/settings/bots/${profileId}/dictation-settings/vocabulary`,
-    { timeout: 15_000 },
-  )
-  await settled(page)
-  await page
-    .getByRole("heading", { level: 1, name: "Vocabulary", exact: true })
-    .waitFor({ timeout: 15_000 })
-  await shot("dictation-vocabulary")
-  await screenBack(page, "Vocabulary").click()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/dictation-settings`, {
-    timeout: 15_000,
-  })
-  await settled(page)
-  await page.goBack()
-  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/advanced`, {
-    timeout: 15_000,
-  })
-  await settled(page)
-
   // Out of the list the way it was entered: one step back to the profile tab it was opened from,
   // which is an address of its own, and from there to the chat behind it.
   await page.goBack()
@@ -937,5 +906,5 @@ for (const dark of [false, true]) {
   })
 }
 pass(
-  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and AI Dictation, the last row, draws its Vocabulary, Cleanup model and Cleanup level cards with the words a push behind the first; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
+  "a bot's settings is a list of pages with no headings anywhere: the bot's own rows above one card holding every settings page, the cards separated by gaps under the page's bar, the out-of-date plugin's banner under that bar and over the bot's face, one line with its icon centred on it, and one Delete bot at the foot of the column under the last card with nothing below it, no delete control in the header, and a tap that opens the confirm a cancel leaves; at 1024px it takes the Settings menu's pane, General open in the pane beside it, and reaching Coding scrolls the list's pane and a tap swaps that pane to Coding with its scroll held while the same list element stays put at the same box; and the profile's Settings tab carries the AI Dictation group — cleanup model, cleanup level and the row counting the bot's words, which opens them on a screen of its own; on a 390px phone it opens from the Main chat's header, the profile's threads drawing no Main over it, the list pushes over that chat and a page over the list, both with a back control, and back returns to the list and then to the chat; and a page opened from AI Dictation's Bots tab comes back to AI Dictation, not to the menu, at 1024px; then at 1024px the bot's profile opens as a drawer over its own chat wearing one bar and one close, its bar's `…` drawing no fill of its own over the drawer's surface as it draws none over a phone's profile, the tab bar never past a phone's 412px and never past its lane's own column, centred in it — read in the 1024px drawer, and again in a 1440px one and on a 768px tablet's screen where the 412 is what sets it — MCP opens inside that drawer with the chat still the address behind it and back returning to the profile, its close lands the chat, and a bot whose host names no chat draws its door — the sentence where the thread would be, and no field — at 1024px and on a 390px phone, light and dark",
 )

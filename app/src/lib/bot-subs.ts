@@ -60,6 +60,9 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
     { id: "soul", kind: "detail", title: "Soul" },
     { id: "user", kind: "detail", title: "User" },
     { id: "memory", kind: "detail", title: "Memory" },
+    // The words its speech leans towards, opened from the profile's AI Dictation group: a list that
+    // is only read and edited, so it takes the profile's place as a file does.
+    { id: "vocabulary", kind: "detail", title: "Vocabulary" },
   ],
   // The topic is Gots's; the server URL and the token are Hermes's own NTFY_ variables.
   notifications: [
@@ -74,8 +77,6 @@ const FIXED: Partial<Record<BotTab, SubEntry[]>> = {
   // General reads its rows from the host, so its edits are keyed below; the chain after the main
   // model is the one it holds a page of its own for.
   general: [{ id: "fallback_providers", kind: "detail", title: "Fallback providers" }],
-  // The bot's own words: a list that is only read and edited, so it drills in as a screen.
-  "dictation-settings": [{ id: "vocabulary", kind: "detail", title: "Vocabulary" }],
   // The LLM Providers page's rows are the host's catalog, which this table can't read: any slug is
   // an address, and the page says in its own words where the host lists no such provider. Every
   // slot's screen carries a verb — the screen names the provider itself once the block it reads has

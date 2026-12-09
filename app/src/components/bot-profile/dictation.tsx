@@ -1,28 +1,38 @@
+/**
+ * A bot's dictation, on its profile: the words its speech leans towards, and the model and level a
+ * finished take is tidied at. None of the three is a `config.yaml` key, so the host's `stt` tab cannot
+ * draw them; they stand where a reader looks for what the bot is, beside the model it thinks with
+ * (ADR 0063, ADR 0234).
+ *
+ * The cleanup rows read and write the plugin's `speech` record, and are drawn once the host has
+ * answered — this device's cached answer first, muted until a fresh one lands (ADR 0132). The
+ * vocabulary is the bot's own record, so it is drawn whatever the host says.
+ */
 import { useState } from "react"
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
-import { useNavigate } from "react-router"
 
+import { BackButton } from "@/components/back-button"
 import { Banner, Retry } from "@/components/banner"
+import { ChatHeader } from "@/components/chat/chat-header"
 import { useDeveloper } from "@/components/developer-only"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import {
+  Caption,
   fieldInputClass,
   fieldLabelClass,
   Group,
   ModelPick,
   PickSurface,
   SwitchRow,
-  useHeaderAction,
   ValueRow,
 } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Spinner } from "@/components/ui/spinner"
-import { botSubPath, type BotSub } from "@/lib/bot-subs"
 import { updateProfile, type Profile } from "@/lib/db"
+import { DICTATION } from "@/lib/dictation"
+import { usePluginFeature } from "@/lib/features"
 import { useSpeech } from "@/lib/host-speech"
-import { HEADER_BUTTON } from "@/lib/layout"
 import { useWide } from "@/lib/media"
 import { botModel, fullModel, useModelInfo } from "@/lib/model-info"
 import { usePopupForm } from "@/lib/popup-form"
@@ -37,23 +47,19 @@ import { cn } from "@/lib/utils"
 import { MAX_WORD, addWord, cleanWord, readVocabulary, removeWord } from "@/lib/vocabulary"
 
 /**
- * A bot's AI Dictation page: the settings its host's `stt` tab cannot hold, because they are not
- * `config.yaml` keys — the words its speech leans towards, the model that tidies a finished take and
- * the level it is tidied at (ADR 0063, ADR 0234). Every row is a value that opens its pick or its
- * drill-in (ADR 0055); the host's own keys stay on Speech-to-text's tab.
- *
- * The cleanup rows are drawn once the host answers `GET speech` — this device's cached answer at
- * first, muted and untappable until a fresh one lands, as every speech screen draws it (ADR 0132).
- * The vocabulary is the bot's own record, so it is drawn whether the host has answered or not.
+ * The profile's AI Dictation group: a caption over the cleanup's card and the vocabulary's own. A
+ * host that can't hear a take draws neither, since there is nothing for either to set.
  */
-export function DictationSettingsTab({
+export function ProfileDictation({
   profile,
-  sub,
+  onVocabulary,
 }: {
   profile: Profile
-  sub?: BotSub
+  /** Where the vocabulary row opens the words: the profile's own sub-screen. */
+  onVocabulary: () => void
 }) {
-  const speech = useSpeech(profile)
+  const answer = usePluginFeature(profile, DICTATION)
+  const speech = useSpeech(answer === "yes" ? profile : null)
   const settings = speech.supported ? speech.settings : undefined
   // Nothing fresh has landed: what the cleanup rows hold is this device's older copy, so nothing is
   // written from it.
@@ -63,24 +69,20 @@ export function DictationSettingsTab({
   const own = botModel(profile, info)
   const developer = useDeveloper()
   const [pick, setPick] = useState<"cleanup" | "level">()
+  // The take leaves the host: Cleanup never runs on one a vendor transcribed (ADR 0082). A host that
+  // carries no level is not shut for it, since it could not explain what it is holding.
+  const unavailable = Boolean(settings?.provider?.cloud) && speech.levels
+  // Every row is shut for the same reasons: a write is out, the answer is this device's copy, or the
+  // tidying cannot run here at all.
+  const shut = speech.saving || muted || unavailable
 
-  // A detail takes the page's place at either width: below 1024px the route pushed it, and from
-  // 1024px it is the pane the page would have drawn in.
-  if (sub?.id === "vocabulary") return <VocabularyPage profile={profile} words={words} />
-
-  // A bot this device has never read draws a loader where the rows would be, rather than a page of
-  // blank space while the host answers.
-  if (speech.loading)
-    return (
-      <div className="flex flex-col gap-4" data-bot-dictation-settings>
-        <div className="flex items-center justify-center py-16" data-speech-loading>
-          <Spinner className="size-6 text-primary" />
-        </div>
-      </div>
-    )
+  // A host that hasn't answered yet draws no row of its own, rather than a card that flashes blank;
+  // a host that answered "no" draws none at all.
+  if (answer !== "yes") return null
 
   return (
-    <div className="flex flex-col gap-4" data-bot-dictation-settings>
+    <>
+      <Caption>AI Dictation</Caption>
       {speech.readProblem && (
         <Banner tone="error" action={speech.retry && <Retry onRetry={speech.retry} />}>
           {speech.readProblem}
@@ -90,22 +92,39 @@ export function DictationSettingsTab({
       {speech.problem && <Banner tone="error">{speech.problem}</Banner>}
 
       <Group>
-        <VocabularyRow profile={profile} words={words} />
-      </Group>
-
-      {settings && (
-        <CleanupSection
-          settings={settings}
-          saving={speech.saving}
-          muted={muted}
-          levels={speech.levels}
-          hearing={speech.hearing}
-          developer={Boolean(developer)}
-          onLevel={() => setPick("level")}
-          onHearing={(sent) => (speech.saving ? undefined : void speech.setHearing(sent))}
-          onPick={() => setPick("cleanup")}
+        {settings && (
+          <CleanupRow settings={settings} shut={shut} onClick={() => setPick("cleanup")} />
+        )}
+        {settings && speech.levels && (
+          <ValueRow
+            title="Cleanup level"
+            purpose="How much the tidying changes in a take"
+            value={levelName(settings.cleanup.level)}
+            muted={shut}
+            disabled={shut}
+            onClick={() => setPick("level")}
+            data-setting="cleanup-level"
+          />
+        )}
+        {settings && speech.hearing && developer && (
+          <SwitchRow
+            id="stt-hearing-prompt"
+            title="Hearing prompt"
+            subtitle="Whether the speech model is told this bot's names before it listens"
+            checked={settings.hearing.sent}
+            disabled={shut}
+            onCheckedChange={(sent) => (speech.saving ? undefined : void speech.setHearing(sent))}
+            data-setting="hearing-prompt"
+          />
+        )}
+        <ValueRow
+          title="Vocabulary"
+          purpose="The words this bot's speech leans towards"
+          value={words.length ? plural(words.length, "word", "words") : ""}
+          onClick={onVocabulary}
+          data-setting="vocabulary"
         />
-      )}
+      </Group>
 
       {settings && (
         <PickSurface
@@ -135,21 +154,7 @@ export function DictationSettingsTab({
           onClose={() => setPick(undefined)}
         />
       )}
-    </div>
-  )
-}
-
-/** The words this bot's speech leans towards: a drill-in list, one row of the page. */
-function VocabularyRow({ profile, words }: { profile: Profile; words: string[] }) {
-  const navigate = useNavigate()
-  return (
-    <ValueRow
-      title="Vocabulary"
-      purpose="The words this bot's speech leans towards"
-      value={words.length ? plural(words.length, "word", "words") : ""}
-      onClick={() => navigate(botSubPath(profile.id, "dictation-settings", "vocabulary"))}
-      data-setting="vocabulary"
-    />
+    </>
   )
 }
 
@@ -160,13 +165,13 @@ function CleanupRow({
   onClick,
 }: {
   settings: SpeechSettings | undefined
-  /** The card's rows are shut: a write is out, the page is stale, or cleanup cannot run here. */
+  /** The row is shut: a write is out, the answer is this device's copy, or the take leaves the host. */
   shut: boolean
   onClick: () => void
 }) {
   const pick = settings?.cleanup.model
-  // A host that won't say which model tidies a take can't be offered the pick, and one that never
-  // answered the read at all is drawn the same way: disabled, with whatever it said.
+  // A host that won't say which model tidies a take can't be offered the pick: the row is drawn
+  // disabled, with whatever the host said.
   if (!settings?.cleanup.allowed)
     return (
       <ValueRow
@@ -188,72 +193,6 @@ function CleanupRow({
       onClick={onClick}
       data-setting="cleanup-model"
     />
-  )
-}
-
-/**
- * The cleanup's two cards: the model that tidies a take, and the level it is tidied at with — for a
- * Developer — the Hearing prompt its decode is given.
- */
-function CleanupSection({
-  settings,
-  saving,
-  muted,
-  levels,
-  hearing,
-  developer,
-  onLevel,
-  onHearing,
-  onPick,
-}: {
-  settings: SpeechSettings
-  saving: boolean
-  muted: boolean
-  levels: boolean
-  hearing: boolean
-  developer: boolean
-  onLevel: () => void
-  onHearing: (sent: boolean) => void
-  onPick: () => void
-}) {
-  // The take leaves the host: Cleanup never runs on one a vendor transcribed (ADR 0082). A host that
-  // carries no level keeps the page it had: the rule is drawn by the build that knows it, and one
-  // that can't take a level could not explain what it is holding.
-  const unavailable = Boolean(settings.provider?.cloud) && levels
-  // Every row of the card is shut for the same reasons the page is: a write is out, the answer is
-  // this device's cached copy, or cleanup cannot run on a cloud route at all.
-  const shut = saving || muted || unavailable
-  return (
-    <>
-      <Group>
-        <CleanupRow settings={settings} shut={shut} onClick={onPick} />
-      </Group>
-      {/* A host too old to take a level draws the model alone. */}
-      {levels && (
-        <Group>
-          <ValueRow
-            title="Cleanup level"
-            purpose="How much the tidying changes in a take"
-            value={levelName(settings.cleanup.level)}
-            muted={shut}
-            disabled={shut}
-            onClick={onLevel}
-            data-setting="cleanup-level"
-          />
-          {hearing && developer && (
-            <SwitchRow
-              id="stt-hearing-prompt"
-              title="Hearing prompt"
-              subtitle="Whether the speech model is told this bot's names before it listens"
-              checked={settings.hearing.sent}
-              disabled={shut}
-              onCheckedChange={onHearing}
-              data-setting="hearing-prompt"
-            />
-          )}
-        </Group>
-      )}
-    </>
   )
 }
 
@@ -310,54 +249,64 @@ function LevelPick({
 }
 
 /**
- * The words this bot's speech leans towards: the list, each word removable where it sits, and the
- * header's + to add one — the way General's fallbacks are added. A bot holding none reads as a line
- * of text rather than a card with nothing in it.
+ * The bot's words on a screen of their own: the list, each word removable where it sits, and the bar's
+ * + to add one — a document of the bot's rather than a setting among settings, so it takes the
+ * profile's place the way one of its files does. A bot holding none reads as a line of text.
  */
-function VocabularyPage({ profile, words }: { profile: Profile; words: string[] }) {
+export function VocabularyScreen({
+  profile,
+  onClose,
+}: {
+  profile: Profile
+  /** The way back: the profile tab the row stands on. */
+  onClose: () => void
+}) {
+  const words = readVocabulary(profile.vocabulary)
   const [adding, setAdding] = useState(false)
   const save = (next: string[]) => void updateProfile(profile.id, { vocabulary: next })
 
-  // Adding is the screen's own action, in its header: a word is the page's content, not a setting
-  // among settings, so it isn't a row above the list.
-  useHeaderAction(
-    "add",
-    <Button
-      variant="outline"
-      size="icon-lg"
-      className={HEADER_BUTTON}
-      aria-label="Add a word"
-      title="Add a word"
-      data-vocabulary-add
-      onClick={() => setAdding(true)}
-    >
-      <PlusIcon />
-    </Button>,
-  )
-
   return (
-    <div className="flex flex-col gap-4" data-vocabulary>
-      {words.length ? (
-        <Group>
-          {words.map((word) => (
-            <div key={word} className="flex items-center gap-1 bg-card">
-              <span className="min-w-0 flex-1 truncate px-5 py-3.5 text-base">{word}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-lg"
-                className="mr-3 size-11 shrink-0"
-                aria-label={`Remove ${word}`}
-                onClick={() => save(removeWord(words, word))}
-              >
-                <XIcon />
-              </Button>
-            </div>
-          ))}
-        </Group>
-      ) : (
-        <p className="px-5 py-8 text-center text-sm text-muted-foreground">No words yet.</p>
-      )}
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-vocabulary-screen>
+      <ChatHeader
+        pinned
+        title="Vocabulary"
+        leading={<BackButton label="Close" icon={<XIcon />} onClick={onClose} />}
+        actions={
+          <Button
+            variant="ghost"
+            size="icon-lg"
+            aria-label="Add a word"
+            title="Add a word"
+            data-vocabulary-add
+            onClick={() => setAdding(true)}
+          >
+            <PlusIcon />
+          </Button>
+        }
+      />
+      <div className={cn("flex flex-col gap-4 px-4 py-4")} data-vocabulary>
+        {words.length ? (
+          <Group>
+            {words.map((word) => (
+              <div key={word} className="flex items-center gap-1 bg-card">
+                <span className="min-w-0 flex-1 truncate px-5 py-3.5 text-base">{word}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-lg"
+                  className="mr-3 size-11 shrink-0"
+                  aria-label={`Remove ${word}`}
+                  onClick={() => save(removeWord(words, word))}
+                >
+                  <XIcon />
+                </Button>
+              </div>
+            ))}
+          </Group>
+        ) : (
+          <p className="px-5 py-8 text-center text-sm text-muted-foreground">No words yet.</p>
+        )}
+      </div>
 
       <AddWordSheet
         open={adding}
@@ -369,9 +318,9 @@ function VocabularyPage({ profile, words }: { profile: Profile; words: string[] 
 }
 
 /**
- * Adding a word, in the sheet the header's + opens: one field and Add, which writes the word into the
- * bot's record and closes — as every other + in the settings does. Closing without writing adds
- * nothing, and the sheet is blank again the next time it opens.
+ * Adding a word, in the sheet the bar's + opens: one field and Add, which writes the word into the
+ * bot's record and closes. Closing without writing adds nothing, and the sheet is blank again the
+ * next time it opens.
  */
 function AddWordSheet({
   open,
