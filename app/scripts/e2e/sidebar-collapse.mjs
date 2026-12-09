@@ -71,8 +71,9 @@ async function landedPeek(page) {
 
 /**
  * The rail's peeks under a pointer: the bot's open row beside its icon, 12px off the rail and level
- * with the icon; the next row's peek at once while running down the rail; the peek gone when the
- * pointer leaves for the page, kept while it crosses into the peek, and its row opening the item.
+ * with the icon; the next row's peek once the last has gone, rather than after the dwell again; the
+ * peek gone when the pointer leaves for the page, kept while it crosses into the peek, and its row
+ * opening the item.
  */
 async function hoverPeeks(page, shot, width) {
   const aside = page.locator("aside")
@@ -93,6 +94,12 @@ async function hoverPeeks(page, shot, width) {
     0,
     "the peek claims none of the row's identity",
   )
+  // The rail's row already draws the bot's picture, so the card beside it does not repeat it.
+  assert.equal(
+    await peekOf(page).locator('[role="img"]').count(),
+    0,
+    "the peek repeats no picture of the icon it stands beside",
+  )
   const [rail, icon, peek] = await Promise.all([
     boxOf(page, RAIL),
     boxOf(page, BOT_ICON),
@@ -102,6 +109,11 @@ async function hoverPeeks(page, shot, width) {
   assert.ok(Math.abs(gap - 12) <= 0.5, `the peek stands 12px off the rail's edge: ${gap}`)
   const level = peek.top + peek.height / 2 - (icon.top + icon.height / 2)
   assert.ok(Math.abs(level) <= 1, `the peek is level with its icon: ${level}`)
+  // Its row's size, not one width for every row: the rail's card used to be a fixed 256px.
+  assert.ok(
+    peek.width < 256,
+    `the card is its content's width, not the old fixed one: ${peek.width}`,
+  )
   await shot("hover-bot")
 
   const code = aside.getByRole("link", { name: "Code", exact: true })
@@ -111,6 +123,28 @@ async function hoverPeeks(page, shot, width) {
   const waited = Date.now() - arrived
   assert.ok(waited < HOVER_MS, `running down the rail skips the dwell: ${waited}ms`)
   await settled(page)
+  // One card at a time, and the one that follows arrives once the last has gone.
+  assert.equal(await peekOf(page).count(), 1, "only the row under the pointer has a card")
+  assert.equal(
+    await peekOf(page).getByText("Test bot", { exact: true }).count(),
+    0,
+    "the card the pointer left has gone before the next arrives",
+  )
+  const codePeek = await boxOf(page, PEEK)
+  assert.ok(
+    codePeek.width < peek.width,
+    `a one-word name makes a narrower card than a bot's: ${codePeek.width} vs ${peek.width}`,
+  )
+  // Code is the page this flow is on, so the rail's row for it wears the selected wash. The card
+  // stands beside that row and is not a second copy of it, so it draws none of the selection.
+  assert.equal(
+    await peekOf(page)
+      .locator("a")
+      .first()
+      .evaluate((row) => getComputedStyle(row).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+    "the card's row is not drawn as the selected row",
+  )
   await shot("hover-code")
 
   await page.mouse.move(width - 100, 400)

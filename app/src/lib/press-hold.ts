@@ -65,14 +65,3 @@ export function stepHold(hold: Hold, event: HoldEvent): HoldStep {
 
 /** Whether the phone's own long-press menu is held back: a press is under way or has fired. */
 export const holdsMenu = (hold: Hold) => hold.phase !== "idle"
-
-/**
- * Whether a pointer arriving on an item opens its peek at once rather than after the dwell: a peek
- * of the same group is still open (the pointer left it for this item inside its crossing grace) or
- * closed a moment ago, so the pointer is running down the rail rather than arriving at it.
- */
-export const opensAtOnce = (
-  group: { open: number; lastClosedAt: number },
-  now: number,
-  dwellMs: number,
-) => group.open > 0 || now - group.lastClosedAt < dwellMs

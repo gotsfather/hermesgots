@@ -18,7 +18,7 @@ import { Bot } from "@/components/bot"
 import { RowMark } from "@/components/item-list"
 import { RailPeek, RailPeekGroup } from "@/components/rail-peek"
 import { SidebarEdit } from "@/components/sidebar-edit"
-import { SidebarRowBody } from "@/components/sidebar-row-body"
+import { SidebarRowBody, type RowForm } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
 import { newsName, newsOf, spokenNews, wearsDot, type SidebarNews } from "@/components/unread-dot"
 import { Button } from "@/components/ui/button"
@@ -84,14 +84,16 @@ const railClass = ({ isActive }: { isActive: boolean }) =>
     isActive && "bg-muted font-medium",
   )
 
-type PinRow = SidebarPinRow<Canvas>
-
 /**
- * How a row is drawn: its icon alone on the rail, its whole row in the open sidebar, or its whole
- * row in the rail's peek — which is a picture of the rail's own row, so it claims none of the row's
- * identity (`data-sidebar-row`, the current page) a second time.
+ * A row's own box in the form it is drawn in: the rail's 44px square, the open list's row, or the
+ * peek's row — which is never drawn as the current page, since the item it stands beside already is.
  */
-type RowForm = "icon" | "row" | "peek"
+const formClass = (form: RowForm, state: { isActive: boolean }, extra?: string) =>
+  form === "icon"
+    ? railClass(state)
+    : cn(rowClass({ isActive: form === "row" && state.isActive }), extra)
+
+type PinRow = SidebarPinRow<Canvas>
 
 /**
  * A sidebar destination: top-level, so it opens as the only entry and back leaves the app.
@@ -152,9 +154,9 @@ function SidebarRow({
         collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
       }
       data-sidebar-row={form === "peek" ? undefined : row.id}
-      className={collapsed ? railClass : rowClass}
+      className={(state) => formClass(form, state)}
     >
-      <SidebarRowBody row={row} collapsed={collapsed} news={news} />
+      <SidebarRowBody row={row} form={form} news={news} />
     </RootLink>
   )
 }
@@ -192,9 +194,9 @@ function CanvasRow({
       aria-current={opened && !peek ? "page" : undefined}
       data-canvas-pinned={peek ? undefined : ""}
       data-sidebar-row={peek ? undefined : row.id}
-      className={(collapsed ? railClass : rowClass)({ isActive: opened })}
+      className={formClass(form, { isActive: opened })}
     >
-      <SidebarRowBody row={row} collapsed={collapsed} />
+      <SidebarRowBody row={row} form={form} />
     </Link>
   )
 }
@@ -250,25 +252,25 @@ function BotRow({
       onClick={onNavigate}
       aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
-      className={({ isActive }) =>
-        collapsed
-          ? railClass({ isActive: isActive || addressIsBotChat })
-          : cn(rowClass({ isActive: isActive || addressIsBotChat }), "min-h-14 py-2")
+      className={(state) =>
+        formClass(form, { isActive: state.isActive || addressIsBotChat }, "min-h-14 py-2")
       }
     >
-      <span className="relative flex shrink-0">
-        <Bot id={bot.botId} className="size-9" />
-        {/* News since this device last looked at one of the bot's conversations, as the
-            dot an unread chat's row wears (ADR 0110, ADR 0151). A rail draws no line
-            under the name, so there the row's own label is what says it (`newsName`). */}
-        {unread > 0 && (
-          <span
-            data-unread
-            aria-hidden
-            className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
-          />
-        )}
-      </span>
+      {form !== "peek" && (
+        <span className="relative flex shrink-0">
+          <Bot id={bot.botId} className="size-9" />
+          {/* News since this device last looked at one of the bot's conversations, as the
+              dot an unread chat's row wears (ADR 0110, ADR 0151). A rail draws no line
+              under the name, so there the row's own label is what says it (`newsName`). */}
+          {unread > 0 && (
+            <span
+              data-unread
+              aria-hidden
+              className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
+            />
+          )}
+        </span>
+      )}
       {!collapsed && (
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
@@ -382,15 +384,16 @@ function WaitingRow({
       onClick={onNavigate}
       aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? title : undefined}
-      className={(state) => (collapsed ? railClass(state) : cn(rowClass(state), "min-h-14 py-2"))}
+      className={(state) => formClass(form, state, "min-h-14 py-2")}
     >
       {/* The row wears the app's row mark, as Code's rows do, so the same session reads
-          the same on both screens. */}
-      {collapsed ? (
-        <Icon className="size-5 shrink-0 text-warning" />
-      ) : (
-        <RowMark icon={<Icon />} tone="warning" />
-      )}
+          the same on both screens. The peek stands beside the rail's own mark. */}
+      {form !== "peek" &&
+        (collapsed ? (
+          <Icon className="size-5 shrink-0 text-warning" />
+        ) : (
+          <RowMark icon={<Icon />} tone="warning" />
+        ))}
       {!collapsed && (
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{title}</span>
