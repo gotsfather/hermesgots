@@ -1,6 +1,6 @@
 /**
  * Home's tree, as one rule: the rooms at its top, and every enabled bot as an agent whose projects
- * stand alphabetically before its chats, which stand by the last activity they had (ADR 0234).
+ * stand alphabetically before its chats, which stand by the last activity they had (ADR 0236).
  *
  * The screen draws exactly this, and nothing here reads a store: the four reads Home already makes —
  * bots, chat rows, projects and sessions — are handed in, so the order, the fold and the search are

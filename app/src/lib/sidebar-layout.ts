@@ -57,7 +57,7 @@ interface SidebarGate {
  */
 export const SIDEBAR_FEATURES = [
   // Home leads the list under the new UX: the tree of every bot's rooms, chats, projects and open
-  // sessions, and the app's landing screen (ADR 0234). Under Bot Chat v1 there is no such tree, whose
+  // sessions, and the app's landing screen (ADR 0236). Under Bot Chat v1 there is no such tree, whose
   // sidebar carries the bots instead, so the row is gated to the layout as Chat's is.
   {
     id: "home",

@@ -135,7 +135,7 @@ export function useSessionStart({
   // its body reads the choices the render settles below, which is what a press sees.
   const start = useStartSend(async () => {
     // No project is a chat: the one screen starts either, and the project is the whole of what tells
-    // them apart (ADR 0235).
+    // them apart (ADR 0237).
     if (!chosen) return beginChat(bot!.id, { modelChoice: chosenOf(modelChoice) })
     const session = await beginSession(bot!.id, {
       projectId: chosen!.id,

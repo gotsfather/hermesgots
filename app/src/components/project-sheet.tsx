@@ -5,7 +5,7 @@
  * It is a pick list, not the Projects screen in a sheet: a row a pop-up offers is a `PickRow`, and a
  * project that cannot start a session says why and takes no press. From 1024px the pill that opens it
  * is passed as `anchor`, so it is a menu beside that pill rather than a drawer across the screen — the
- * shape the composer's model pill already has (ADR 0145, ADR 0235).
+ * shape the composer's model pill already has (ADR 0145, ADR 0237).
  */
 import { useEffect, useMemo, useState, type RefObject } from "react"
 import { FolderGit2Icon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"

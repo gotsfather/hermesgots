@@ -26,7 +26,7 @@ import { useSessionStart } from "@/lib/use-session-start"
 import { cn } from "@/lib/utils"
 
 /**
- * One screen starts a chat or a coding session (ADR 0235).
+ * One screen starts a chat or a coding session (ADR 0237).
  *
  * It opens on a chat. The project control at the composer reads **Chat**; choosing a project turns
  * the screen into a session — its repositories under the bot's face, the mode control in the

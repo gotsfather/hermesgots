@@ -289,7 +289,7 @@ _Avoid_: bot chat, home chat, default chat, root conversation
 **Home**:
 The app's landing screen and the first row of the sidebar under the new UX: every enabled bot's rooms,
 chats, projects and open sessions as one tree, a Rooms section above an Agents section, and each header
-drawn only where it holds something (ADR 0234). An agent's row opens its Main; its arrow expands that
+drawn only where it holds something (ADR 0236). An agent's row opens its Main; its arrow expands that
 bot's projects, alphabetical, then its chats by recent activity; a project's row opens the project, and
 its chevron expands the open sessions inside it. It is not **Chat**, **Projects** or **Code**: those keep
 their own lists and controls.

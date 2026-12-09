@@ -96,7 +96,7 @@ export function useCanvasPane(): CanvasFeaturePane | undefined {
   if (!split) return undefined
   if (matchPath(CANVAS_PATH, pathname)) return { open: true }
   // The screen that makes one is this list's item rather than a page of its own: it stands in the
-  // item lane with no row selected, as Code's New session stands beside Code's list (ADR 0234).
+  // item lane with no row selected, as Code's New session stands beside Code's list (ADR 0236).
   if (matchPath(CANVAS_NEW_PATH, pathname)) return { open: true }
   const edit = matchPath(`${CANVAS_PATH}/:id/edit`, pathname)?.params.id
   if (edit) return { open: true, selected: edit, screen: "edit" }
@@ -109,7 +109,7 @@ export function useProjectsPane(): FeaturePane | undefined {
   const split = useSplit()
   const { pathname, state } = useLocation()
   if (!split) return undefined
-  // A project Home opened keeps Home's lane, as a chat Home opened does (ADR 0234).
+  // A project Home opened keeps Home's lane, as a chat Home opened does (ADR 0236).
   if ((state as { home?: boolean } | null)?.home) return undefined
   if (matchPath(PROJECTS_PATH, pathname)) return { open: true }
   const project = matchPath(`${PROJECTS_PATH}/:profileId/:projectId`, pathname)?.params
@@ -131,10 +131,10 @@ export function useCodePane(): FeaturePane | undefined {
     [chat],
   )
   if (!split) return undefined
-  // A chat Home opened is Home's item, not Code's: the press carried `home` (ADR 0234).
+  // A chat Home opened is Home's item, not Code's: the press carried `home` (ADR 0236).
   if ((state as { home?: boolean } | null)?.home) return undefined
   // The one start screen, opened from Code's foot, is Code's item: it stands beside this list and
-  // starts either a session or a chat (ADR 0235).
+  // starts either a session or a chat (ADR 0237).
   if (
     matchPath(NEW_CHAT_PATH, pathname) &&
     (state as { from?: string } | null)?.from === CODE_PATH
@@ -178,10 +178,10 @@ export function useChatsPane(): FeaturePane | undefined {
   const layout = useChatLayout()
   const { pathname, state } = useLocation()
   // A chat Home opened is Home's item, not this list's, however the Chat list would draw it: the
-  // press carried `home`, and the tree the reader left is the lane that stays (ADR 0234).
+  // press carried `home`, and the tree the reader left is the lane that stays (ADR 0236).
   const fromHome = Boolean((state as { home?: boolean } | null)?.home)
   // The list the start screen was opened from, where one named it: New chat stands beside this list
-  // only when its foot is what opened it (ADR 0235).
+  // only when its foot is what opened it (ADR 0237).
   const from = (state as { from?: string } | null)?.from
   // The bot whose doorway this address is, where it is one: `/b/<bot>` alone, never one of the
   // screens under it, which are the bot's own rather than this list's (ADR 0222).
@@ -215,7 +215,7 @@ export function useChatsPane(): FeaturePane | undefined {
     // The screens this list starts something on are its item, not a page of their own: New chat and
     // New room stand beside the list that opened them, as Code's New session stands beside Code's
     // list. They select no row, since no chat exists yet. New chat says which list opened it, since
-    // the one screen serves Home, Chat and Code (ADR 0235).
+    // the one screen serves Home, Chat and Code (ADR 0237).
     else if (matchPath(NEW_ROOM_PATH, pathname)) pane = { open: true }
     else if (matchPath(NEW_CHAT_PATH, pathname) && from === CHATS_PATH) pane = { open: true }
     // A bot's doorway is one of them (ADR 0222): the tile over this list opens the bot's chat, and a
@@ -238,7 +238,7 @@ export function useChatsPane(): FeaturePane | undefined {
 /**
  * Home's lane: the tree the reader left stays beside what it opened. Home is `/`, and every press of
  * its own carries `home` in the state, so a chat, a project or a start screen opened from it keeps
- * the tree beside it rather than the lane of the list that would otherwise hold it (ADR 0234). A
+ * the tree beside it rather than the lane of the list that would otherwise hold it (ADR 0236). A
  * chat reached from a notification or a reload carries no state, and opens beside the list whose
  * record holds it, as it does today (ADR 0182).
  */

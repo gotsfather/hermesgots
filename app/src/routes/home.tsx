@@ -1,5 +1,5 @@
 /**
- * Home: the app's tree of rooms, agents and their work (ADR 0234).
+ * Home: the app's tree of rooms, agents and their work (ADR 0236).
  *
  * A **Rooms** section stands above an **Agents** one, each drawn only when it holds something. An
  * agent's row opens its Main; the arrow at its end unfolds it into its projects, alphabetical, and
@@ -54,7 +54,7 @@ export function HomePage() {
   )
 }
 
-/** The list kept on screen beside the screen Home opened (ADR 0234). */
+/** The list kept on screen beside the screen Home opened (ADR 0236). */
 export function HomePane({ pane: _pane }: { pane: FeaturePane }) {
   return <HomeList />
 }

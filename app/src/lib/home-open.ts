@@ -1,7 +1,7 @@
 /**
  * What Home has open, on this device: the agents and the projects the reader expanded. A first visit
  * has nothing open — every agent starts collapsed — and from then on the set is kept, so a reader
- * returns to the tree they left (ADR 0234).
+ * returns to the tree they left (ADR 0236).
  *
  * Kept in local storage rather than the account: what one screen is unfolded to is this device's
  * reading position, not a fact about the bots. The rule is pure but for the storage it is handed, so

@@ -222,7 +222,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
   useForgetOpenCanvas(pathname)
   const main = useRef<HTMLElement>(null)
   // Home is asked first: its presses carry `home`, and the tree the reader left is the lane that
-  // stays beside what it opened rather than the list whose record happens to hold it (ADR 0234).
+  // stays beside what it opened rather than the list whose record happens to hold it (ADR 0236).
   // Code is asked next: a session's address is a chat's too, and the pane it belongs to is Code's
   // list, never the list of the bot that happens to hold its record (ADR 0115). The Chat list is
   // asked after that, and before any bot's own: a chat of its rows opens beside the app's one list

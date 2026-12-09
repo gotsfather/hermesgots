@@ -36,7 +36,7 @@ export const PROJECTS_PATH = "/projects"
 /**
  * New chat: the address one start screen is opened at, where the bot is picked above the composer,
  * **Chat** is the default, and picking a project makes the first send a session instead
- * (`components/new-start-screen.tsx`, ADR 0235). A screen of its own rather than a sheet over the
+ * (`components/new-start-screen.tsx`, ADR 0237). A screen of its own rather than a sheet over the
  * list, so a reader can reload it and back is the list it came from.
  */
 export const NEW_CHAT_PATH = "/new"
