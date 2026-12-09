@@ -550,7 +550,47 @@ export interface VisitImage {
   page: string
 }
 
-export interface VisitPlace {
+/**
+ * One key fact a card shows at a glance, such as the hours or a night's rate, each held to the claim
+ * that states it as a diet is: a fact no claim states is not drawn.
+ */
+export type VisitFactKind =
+  "hours" | "entry" | "duration" | "best_time" | "rate" | "meals" | "booking"
+export const VISIT_FACT_NAMES: Record<VisitFactKind, string> = {
+  hours: "Hours",
+  entry: "Entry",
+  duration: "Time to spend",
+  best_time: "Best time",
+  rate: "A night",
+  meals: "Serves",
+  booking: "Booking",
+}
+export interface VisitFact {
+  kind: VisitFactKind
+  value: string
+  claim: string
+}
+
+/** Where a named thing is on a map, as the plugin looked it up; absent where it found none. */
+export interface VisitPoint {
+  lat: number
+  lng: number
+}
+
+/**
+ * What every named card carries besides its prose: a few words to scan it by (a hotel's amenities, a
+ * place's draw), the facts a source states, the point it stands on, and the area card it is in.
+ */
+export interface VisitStructure {
+  /** Absent on a guide written before cards carried them, as a frozen share's are. */
+  tags?: string[]
+  facts?: VisitFact[]
+  point?: VisitPoint
+  /** The id of the area to stay in that it is in, where it is in one. */
+  areaId?: string
+}
+
+export interface VisitPlace extends VisitStructure {
   id: string
   name: string
   /** What it is: a mosque, a museum, a beach. */
@@ -569,7 +609,7 @@ export interface VisitPlace {
   checkedAt: number
 }
 
-export interface VisitVenue {
+export interface VisitVenue extends VisitStructure {
   id: string
   name: string
   area: string
@@ -588,7 +628,7 @@ export interface VisitVenue {
  * covers. A holiday rental is never a listing, which changes by the day and which the rental sites
  * don't let a bot read: the area is the finding, and the reader searches it themselves.
  */
-export interface VisitArea {
+export interface VisitArea extends VisitStructure {
   id: string
   name: string
   /** Who it suits, in a few words: "Families, divers". */
@@ -601,7 +641,7 @@ export interface VisitArea {
 }
 
 /** A hotel, named where a source names it, with its price band and what was said about it. */
-export interface VisitStay {
+export interface VisitStay extends VisitStructure {
   id: string
   name: string
   /** What it is: a resort, a boutique hotel, a guesthouse. */
@@ -978,6 +1018,32 @@ function toVisitImage(raw: unknown): VisitImage | undefined {
   }
 }
 
+const FACT_IDS = Object.keys(VISIT_FACT_NAMES) as VisitFactKind[]
+
+/** A card's tags, facts, point and area, each left out where the plugin sent nothing usable. */
+function toStructure(raw: Record<string, unknown>): VisitStructure {
+  const point = raw.point as Record<string, unknown> | null | undefined
+  const lat = Number(point?.lat)
+  const lng = Number(point?.lng)
+  return {
+    tags: list(raw.tags)
+      .filter((tag): tag is string => typeof tag === "string" && !!tag.trim())
+      .slice(0, 4),
+    facts: list(raw.facts)
+      .map((f: Record<string, unknown>) => ({
+        kind: f.kind as VisitFactKind,
+        value: text(f.value),
+        claim: text(f.claim),
+      }))
+      .filter((f) => FACT_IDS.includes(f.kind) && f.value && f.claim),
+    point:
+      point && Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng)
+        ? { lat, lng }
+        : undefined,
+    areaId: text(raw.area_id) || undefined,
+  }
+}
+
 function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
   const at = (value: unknown) => Number(value) || 0
   return {
@@ -996,6 +1062,7 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
       history: spans(p.history),
       practical: spans(p.practical),
       image: toVisitImage(p.image),
+      ...toStructure(p),
       unconfirmed: Boolean(p.unconfirmed),
       checkedAt: at(p.checked_at),
     })),
@@ -1019,6 +1086,7 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
         }))
         .filter((d) => DIET_IDS.includes(d.diet)),
       image: toVisitImage(v.image),
+      ...toStructure(v),
       unconfirmed: Boolean(v.unconfirmed),
       checkedAt: at(v.checked_at),
     })),
@@ -1029,6 +1097,7 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
       suits: text(a.suits),
       why: spans(a.why),
       image: toVisitImage(a.image),
+      ...toStructure(a),
       unconfirmed: Boolean(a.unconfirmed),
       checkedAt: at(a.checked_at),
     })),
@@ -1041,6 +1110,7 @@ function toVisitOutput(raw: Record<string, unknown>): VisitOutput {
       why: spans(h.why),
       practical: spans(h.practical),
       image: toVisitImage(h.image),
+      ...toStructure(h),
       unconfirmed: Boolean(h.unconfirmed),
       checkedAt: at(h.checked_at),
     })),

@@ -1,7 +1,21 @@
-import { useState, type ReactNode } from "react"
 import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react"
+import {
+  BanknoteIcon,
   BedDoubleIcon,
+  CalendarCheckIcon,
   CalendarIcon,
+  ClockIcon,
+  HourglassIcon,
+  LandmarkIcon,
+  SunIcon,
+  TicketIcon,
   EyeOffIcon,
   HouseIcon,
   MapPinIcon,
@@ -12,17 +26,12 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { Chip, ChipRow } from "@/components/chip"
+import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { CiteChip, Prose, Waiting } from "@/components/research-view/common"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { MONTHS } from "@/lib/format"
 import {
@@ -47,11 +56,24 @@ import {
   type VisitImage,
   type VisitPlace,
   type VisitSection,
+  type VisitFact,
+  type VisitFactKind,
   type VisitStay,
   type VisitVenue,
+  VISIT_FACT_NAMES,
 } from "@/lib/research-model"
 import { useImageReady } from "@/lib/image"
 import { cn } from "@/lib/utils"
+
+/**
+ * The map a part's things are drawn on, handed in by the app. The share page hands in none: a map's
+ * tiles come from a third party, and a stranger opening a link should ask nobody but the share site.
+ */
+export type VisitMapView = ComponentType<{
+  points: { lat: number; lng: number; label: string }[]
+  label: string
+}>
+export const VisitMap = createContext<VisitMapView | null>(null)
 
 function ProsePart({
   label,
@@ -183,46 +205,6 @@ function Photo({
   )
 }
 
-/** A card's thumbnail, and the mark that stands in for it when nothing was found. */
-function Thumb({ image, icon: Icon }: { image?: VisitImage; icon: LucideIcon }) {
-  return (
-    <CardAction>
-      {image ? (
-        <Photo image={image} caption={false} className="size-18 rounded-xl" />
-      ) : (
-        <Icon className="size-4 text-muted-foreground" />
-      )}
-    </CardAction>
-  )
-}
-
-function PlaceCard({
-  place,
-  where,
-  onCite,
-}: {
-  place: VisitPlace
-  where?: VisitBrief["place"]
-  onCite: (id: string) => void
-}) {
-  const facts = factsLine([place.kind, place.area, place.travel])
-  return (
-    <Card size="sm" data-place={place.id} className="has-[>figure:first-child]:pt-0">
-      {place.image && <Photo image={place.image} className="aspect-video lg:aspect-[21/9]" />}
-      <CardHeader>
-        <CardTitle className="font-semibold">{place.name}</CardTitle>
-        {facts && <CardDescription>{facts}</CardDescription>}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <Prose paragraphs={place.why} onCite={onCite} className="leading-6" />
-        <ProsePart label="The history behind it" paragraphs={place.history} onCite={onCite} />
-        <ProsePart label="Visiting" paragraphs={place.practical} onCite={onCite} />
-        <CardFoot item={place} where={where} />
-      </CardContent>
-    </Card>
-  )
-}
-
 const LEVEL_ICONS: Record<DietLevel, typeof ShieldCheckIcon> = {
   certified: ShieldCheckIcon,
   stated: StoreIcon,
@@ -260,101 +242,292 @@ function DietBadge({
   )
 }
 
-function VenueCard({
-  venue,
-  where,
-  onCite,
-}: {
-  venue: VisitVenue
-  where?: VisitBrief["place"]
-  onCite: (id: string) => void
-}) {
-  const facts = factsLine([venue.cuisine, venue.area, venue.price])
+/** A plain line of a card's prose, for a row that names it without its citations. */
+const plain = (paragraphs: Span[][]) =>
+  paragraphs
+    .flat()
+    .map((span) => span.text)
+    .join("")
+    .trim()
+
+const FACT_ICONS: Record<VisitFactKind, LucideIcon> = {
+  hours: ClockIcon,
+  entry: TicketIcon,
+  duration: HourglassIcon,
+  best_time: SunIcon,
+  rate: BanknoteIcon,
+  meals: UtensilsIcon,
+  booking: CalendarCheckIcon,
+}
+
+/** Any named card of the guide: a place to see, a venue, an area or a hotel, with what it is. */
+type Thing =
+  | { kind: "place"; item: VisitPlace }
+  | { kind: "venue"; item: VisitVenue }
+  | { kind: "area"; item: VisitArea }
+  | { kind: "stay"; item: VisitStay }
+
+const THING_ICONS: Record<Thing["kind"], LucideIcon> = {
+  place: LandmarkIcon,
+  venue: UtensilsIcon,
+  area: MapPinIcon,
+  stay: BedDoubleIcon,
+}
+
+/** The facts line under a card's name: what it is, where, and its price or how far. */
+function factsOf(thing: Thing) {
+  switch (thing.kind) {
+    case "place":
+      return factsLine([thing.item.kind, thing.item.area, thing.item.travel])
+    case "venue":
+      return factsLine([thing.item.cuisine, thing.item.area, thing.item.price])
+    case "area":
+      return thing.item.suits ? `Good for ${thing.item.suits.toLowerCase()}` : ""
+    case "stay":
+      return factsLine([thing.item.kind, thing.item.area, thing.item.price])
+  }
+}
+
+/** The one fact a row has room for beside its facts line: a night's rate, the hours, the time. */
+const LEAD_FACT: VisitFactKind[] = ["rate", "hours", "duration", "entry", "meals"]
+const leadFact = (facts: VisitFact[]) =>
+  LEAD_FACT.map((kind) => facts.find((fact) => fact.kind === kind)).find(Boolean)
+
+/**
+ * A named thing as one row of its list: a thumbnail, its name over what it is, one line of why, and
+ * the few words and the one fact it is scanned by. The prose, the history and every citation wait in
+ * the detail it opens, so a list of twenty reads as a list.
+ */
+function ThingRow({ thing, onOpen }: { thing: Thing; onOpen: () => void }) {
+  const { item } = thing
+  const facts = factsOf(thing)
+  const lead = leadFact(item.facts ?? [])
+  const tags = item.tags ?? []
+  const LeadIcon = lead && FACT_ICONS[lead.kind]
+  const diets = thing.kind === "venue" ? thing.item.diets : []
+  const Icon = THING_ICONS[thing.kind]
   return (
-    <Card size="sm" data-venue={venue.id}>
-      <CardHeader className="has-data-[slot=card-description]:grid-rows-[auto_1fr]">
-        <CardTitle className="font-semibold">{venue.name}</CardTitle>
-        {facts && <CardDescription>{facts}</CardDescription>}
-        <Thumb image={venue.image} icon={UtensilsIcon} />
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {venue.diets.length > 0 && (
-          <div className="flex flex-wrap gap-x-1 gap-y-2">
-            {venue.diets.map((d) => (
-              <DietBadge key={d.diet} {...d} onCite={onCite} />
-            ))}
-          </div>
+    <Card size="sm" className="p-0" {...{ [`data-${thing.kind}`]: item.id }}>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-11 w-full items-start gap-3 rounded-[inherit] p-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {item.image ? (
+          <Photo image={item.image} caption={false} className="size-18 shrink-0 rounded-xl" />
+        ) : (
+          <span className="flex size-18 shrink-0 items-center justify-center rounded-xl bg-muted">
+            <Icon className="size-5 text-muted-foreground" />
+          </span>
         )}
-        <Prose paragraphs={venue.why} onCite={onCite} className="leading-6" />
-        <CardFoot item={venue} where={where} photo={venue.image} />
-      </CardContent>
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="truncate font-semibold">{item.name}</span>
+          {facts && <span className="truncate text-sm text-muted-foreground">{facts}</span>}
+          <span className="line-clamp-2 text-sm leading-5">{plain(item.why)}</span>
+          {(lead || diets.length > 0 || tags.length > 0 || item.unconfirmed) && (
+            <span className="mt-1 flex flex-wrap gap-1.5">
+              {lead && LeadIcon && (
+                <Badge variant="secondary" className="h-6 px-2">
+                  <LeadIcon data-icon="inline-start" />
+                  {lead.value}
+                </Badge>
+              )}
+              {diets.map((d) => (
+                <Badge
+                  key={d.diet}
+                  variant="outline"
+                  data-diet={d.diet}
+                  data-level={d.level}
+                  className={cn(
+                    "h-6 px-2",
+                    d.level === "certified" && "border-transparent bg-success/15 text-success",
+                    d.level === "reported" &&
+                      STRICT_DIETS.includes(d.diet) &&
+                      "border-warning/40 bg-warning/10 text-warning-ink",
+                  )}
+                >
+                  {dietName(d.diet)}
+                </Badge>
+              ))}
+              {tags.slice(0, Math.max(0, 2 - (lead ? 1 : 0) - diets.length)).map((tag) => (
+                <Badge key={tag} variant="outline" className="h-6 px-2 text-muted-foreground">
+                  {tag}
+                </Badge>
+              ))}
+              {item.unconfirmed && (
+                <Badge variant="outline" className="h-6 px-2 text-muted-foreground">
+                  Unconfirmed
+                </Badge>
+              )}
+            </span>
+          )}
+        </span>
+      </button>
     </Card>
   )
 }
 
-function AreaCard({
-  area,
+/** The facts a source states about a thing, each beside the claim that states it. */
+function FactGrid({ facts, onCite }: { facts: VisitFact[]; onCite: (id: string) => void }) {
+  if (!facts.length) return null
+  return (
+    <dl className="grid grid-cols-2 gap-2">
+      {facts.map((fact) => {
+        const Icon = FACT_ICONS[fact.kind]
+        return (
+          <div
+            key={fact.kind}
+            data-fact={fact.kind}
+            className="flex flex-col gap-0.5 rounded-2xl bg-muted/60 px-3 py-2"
+          >
+            <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Icon className="size-3.5" />
+              {VISIT_FACT_NAMES[fact.kind]}
+            </dt>
+            <dd className="flex items-center text-sm font-medium">
+              <span className="min-w-0">{fact.value}</span>
+              <CiteChip id={fact.claim} onCite={onCite} />
+            </dd>
+          </div>
+        )
+      })}
+    </dl>
+  )
+}
+
+/** Everything the guide holds on one thing, opened from its row. */
+function ThingDetail({
+  thing,
   where,
   rentals,
   onCite,
 }: {
-  area: VisitArea
+  thing: Thing
   where?: VisitBrief["place"]
   rentals: boolean
   onCite: (id: string) => void
 }) {
+  const { item } = thing
+  const facts = factsOf(thing)
   return (
-    <Card size="sm" data-area={area.id} className="has-[>figure:first-child]:pt-0">
-      {area.image && <Photo image={area.image} className="aspect-video lg:aspect-[21/9]" />}
-      <CardHeader>
-        <CardTitle className="font-semibold">{area.name}</CardTitle>
-        {area.suits && <CardDescription>Good for {area.suits.toLowerCase()}</CardDescription>}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <Prose paragraphs={area.why} onCite={onCite} className="leading-6" />
-        <CardFoot
-          item={area}
-          where={where}
-          action={
-            rentals
-              ? {
-                  href: rentalsUrl(area.name, where),
-                  label: "Search homes",
-                  icon: HouseIcon,
-                  aria: `Search homes in ${area.name}`,
-                }
-              : undefined
-          }
-        />
-      </CardContent>
+    <div
+      className="flex flex-col gap-4 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      data-detail={item.id}
+    >
+      {item.image && <Photo image={item.image} className="aspect-video rounded-2xl" />}
+      {facts && <p className="-mt-1 text-sm text-muted-foreground">{facts}</p>}
+      {thing.kind === "venue" && thing.item.diets.length > 0 && (
+        <div className="flex flex-wrap gap-x-1 gap-y-2">
+          {thing.item.diets.map((d) => (
+            <DietBadge key={d.diet} {...d} onCite={onCite} />
+          ))}
+        </div>
+      )}
+      {!!item.tags?.length && (
+        <div className="flex flex-wrap gap-1.5">
+          {item.tags.map((tag) => (
+            <Badge key={tag} variant="outline" className="h-6 px-2.5 text-muted-foreground">
+              {tag}
+            </Badge>
+          ))}
+        </div>
+      )}
+      <FactGrid facts={item.facts ?? []} onCite={onCite} />
+      <Prose paragraphs={item.why} onCite={onCite} className="leading-6" />
+      {thing.kind === "place" && (
+        <>
+          <ProsePart
+            label="The history behind it"
+            paragraphs={thing.item.history}
+            onCite={onCite}
+          />
+          <ProsePart label="Visiting" paragraphs={thing.item.practical} onCite={onCite} />
+        </>
+      )}
+      {thing.kind === "stay" && (
+        <ProsePart label="Booking" paragraphs={thing.item.practical} onCite={onCite} />
+      )}
+      <CardFoot
+        item={item}
+        where={where}
+        photo={undefined}
+        action={
+          thing.kind === "area" && rentals
+            ? {
+                href: rentalsUrl(item.name, where),
+                label: "Search homes",
+                icon: HouseIcon,
+                aria: `Search homes in ${item.name}`,
+              }
+            : undefined
+        }
+      />
+    </div>
+  )
+}
+
+/** The map a tab's things stand on, drawn only where at least two of them have a point. */
+function ThingMap({ things, label }: { things: Thing[]; label: string }) {
+  const Map = useContext(VisitMap)
+  const points = things.flatMap(({ item }) =>
+    item.point ? [{ lat: item.point.lat, lng: item.point.lng, label: item.name }] : [],
+  )
+  if (!Map || points.length < 2) return null
+  return (
+    <div data-visit-map className="isolate overflow-hidden rounded-2xl border">
+      <Map points={points} label={label} />
+    </div>
+  )
+}
+
+/**
+ * An area to stay in as a card of the sideways strip: its picture, its name, who it suits and how
+ * much of the guide stands in it, so the areas compare side by side before a hotel is picked.
+ */
+function AreaTile({
+  area,
+  counts,
+  onOpen,
+}: {
+  area: VisitArea
+  counts: string
+  onOpen: () => void
+}) {
+  return (
+    <Card size="sm" data-area={area.id} className="w-60 shrink-0 gap-0 overflow-hidden p-0">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex h-full flex-col text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {area.image ? (
+          <Photo image={area.image} caption={false} className="aspect-[16/9] w-full" />
+        ) : (
+          <span className="flex aspect-[16/9] w-full items-center justify-center bg-muted">
+            <MapPinIcon className="size-5 text-muted-foreground" />
+          </span>
+        )}
+        <span className="flex flex-col gap-1 p-3">
+          <span className="truncate font-semibold">{area.name}</span>
+          {area.suits && (
+            <span className="truncate text-sm text-muted-foreground">
+              Good for {area.suits.toLowerCase()}
+            </span>
+          )}
+          {counts && <span className="text-xs text-muted-foreground">{counts}</span>}
+        </span>
+      </button>
     </Card>
   )
 }
 
-function StayCard({
-  stay,
-  where,
-  onCite,
-}: {
-  stay: VisitStay
-  where?: VisitBrief["place"]
-  onCite: (id: string) => void
-}) {
-  const facts = factsLine([stay.kind, stay.area, stay.price])
-  return (
-    <Card size="sm" data-stay={stay.id}>
-      <CardHeader className="has-data-[slot=card-description]:grid-rows-[auto_1fr]">
-        <CardTitle className="font-semibold">{stay.name}</CardTitle>
-        {facts && <CardDescription>{facts}</CardDescription>}
-        <Thumb image={stay.image} icon={BedDoubleIcon} />
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <Prose paragraphs={stay.why} onCite={onCite} className="leading-6" />
-        <ProsePart label="Booking" paragraphs={stay.practical} onCite={onCite} />
-        <CardFoot item={stay} where={where} photo={stay.image} />
-      </CardContent>
-    </Card>
-  )
+/** One part of the guide, a tab of its own, or the parts of it nothing has been written for yet. */
+type VisitTab = "overview" | "places" | "food" | "stay"
+const TAB_NAMES: Record<VisitTab, string> = {
+  overview: "Overview",
+  places: "See",
+  food: "Eat",
+  stay: "Stay",
 }
 
 /**
@@ -373,6 +546,54 @@ function Guide({ id, ready, children }: { id: VisitSection; ready: boolean; chil
   )
 }
 
+/** A tab's door on the overview: how many things it holds, over the first few of their pictures. */
+function Door({
+  tab,
+  count,
+  names,
+  images,
+  onOpen,
+}: {
+  tab: VisitTab
+  count: string
+  /** What the part holds, by name, so the overview reads as a contents and not a tally. */
+  names: string[]
+  images: VisitImage[]
+  onOpen: () => void
+}) {
+  const Icon = tab === "places" ? LandmarkIcon : tab === "food" ? UtensilsIcon : BedDoubleIcon
+  return (
+    <Card size="sm" className="p-0" data-door={tab}>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-11 w-full items-center gap-3 rounded-[inherit] p-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
+          <Icon className="size-5 text-muted-foreground" />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="font-semibold">{VISIT_SECTIONS.find((s) => s.id === tab)?.name}</span>
+          <span className="truncate text-sm text-muted-foreground">{count}</span>
+          <span className="line-clamp-1 text-sm">{names.join(", ")}</span>
+        </span>
+        <span className="flex -space-x-3">
+          {images.slice(0, 3).map((image) => (
+            <Photo
+              key={image.url + image.alt}
+              image={image}
+              caption={false}
+              className="size-10 rounded-full ring-2 ring-card"
+            />
+          ))}
+        </span>
+      </button>
+    </Card>
+  )
+}
+
+const counted = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : "")
+
 export function VisitCanvas({
   mission,
   onCite,
@@ -384,11 +605,49 @@ export function VisitCanvas({
   const brief = mission.visit
   const covers = brief?.covers ?? []
   const where = brief?.place
+  const rentals = brief?.stay.kinds.includes("rental") ?? false
   const hidden = visit && brief ? hiddenLine(visit.hidden, brief.diets) : ""
+  const [tab, setTab] = useState<VisitTab>("overview")
+  const [open, setOpen] = useState<Thing>()
+  const [shown, setShown] = useState<Thing>()
+  const top = useRef<HTMLDivElement>(null)
+
+  const places: Thing[] = (visit?.places ?? []).map((item) => ({ kind: "place", item }))
+  const venues: Thing[] = (visit?.venues ?? []).map((item) => ({ kind: "venue", item }))
+  const stays: Thing[] = (visit?.stays ?? []).map((item) => ({ kind: "stay", item }))
+  const tabs: VisitTab[] = [
+    "overview",
+    ...(["places", "food", "stay"] as const).filter((id) => covers.includes(id)),
+  ]
+  const show = (next: VisitTab) => {
+    setTab(next)
+    top.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }
+  const openThing = (thing: Thing) => {
+    setShown(thing)
+    setOpen(thing)
+  }
+  // A citation in the detail opens the Sources drawer, which takes the detail's place.
+  const citeFromDetail = (id: string) => {
+    setOpen(undefined)
+    onCite(id)
+  }
+  /** What of the guide stands in an area: its hotels, places to eat and places to see. */
+  const inArea = (id: string) =>
+    factsLine([
+      counted(visit?.stays.filter((s) => s.areaId === id).length ?? 0, "hotel", "hotels"),
+      counted(
+        visit?.venues.filter((v) => v.areaId === id).length ?? 0,
+        "place to eat",
+        "places to eat",
+      ),
+      counted(visit?.places.filter((p) => p.areaId === id).length ?? 0, "sight", "sights"),
+    ])
+  const images = (things: Thing[]) => things.flatMap(({ item }) => (item.image ? [item.image] : []))
 
   return (
-    <div className="flex flex-col gap-8">
-      {visit?.cover && (
+    <div className="flex flex-col gap-6">
+      {tab === "overview" && visit?.cover && (
         <Photo
           image={visit.cover}
           className="-mb-2 aspect-video rounded-2xl md:aspect-[2/1] lg:aspect-[21/9]"
@@ -416,36 +675,100 @@ export function VisitCanvas({
         </div>
       )}
 
-      {visit ? (
-        <section data-glance className="flex flex-col gap-2">
-          <Prose paragraphs={visit.glance} onCite={onCite} />
-        </section>
-      ) : (
-        <Waiting title="At a glance" />
+      {tabs.length > 1 && (
+        <div ref={top} className="scroll-mt-4">
+          <ChipRow label="Parts of the guide">
+            {tabs.map((id) => (
+              <Chip key={id} active={tab === id} onClick={() => show(id)}>
+                {TAB_NAMES[id]}
+              </Chip>
+            ))}
+          </ChipRow>
+        </div>
       )}
 
-      {covers.includes("centre") && (
-        <Guide id="centre" ready={!!visit?.centre.length}>
-          {visit?.centre.map((part) => (
-            <div key={part.title} className="flex flex-col gap-1">
-              <h4 className="font-semibold">{part.title}</h4>
-              <Prose paragraphs={part.paragraphs} onCite={onCite} />
+      {tab === "overview" && (
+        <>
+          {visit ? (
+            <section data-glance className="flex flex-col gap-2">
+              <Prose paragraphs={visit.glance} onCite={onCite} />
+            </section>
+          ) : (
+            <Waiting title="At a glance" />
+          )}
+          {visit && (
+            <div className="flex flex-col gap-2">
+              {covers.includes("places") && visit.places.length > 0 && (
+                <Door
+                  tab="places"
+                  count={factsLine([
+                    counted(
+                      visit.places.filter((p) => p.group === "city").length,
+                      "in the city",
+                      "in the city",
+                    ),
+                    counted(
+                      visit.places.filter((p) => p.group === "reach").length,
+                      "day trip",
+                      "day trips",
+                    ),
+                  ])}
+                  names={visit.places.map((p) => p.name)}
+                  images={images(places)}
+                  onOpen={() => show("places")}
+                />
+              )}
+              {covers.includes("food") && hasFood(visit) && (
+                <Door
+                  tab="food"
+                  count={factsLine([
+                    counted(visit.dishes.length, "dish", "dishes"),
+                    counted(visit.venues.length, "place to eat", "places to eat"),
+                  ])}
+                  names={visit.venues.map((v) => v.name)}
+                  images={images(venues)}
+                  onOpen={() => show("food")}
+                />
+              )}
+              {covers.includes("stay") && (visit.areas.length > 0 || visit.stays.length > 0) && (
+                <Door
+                  tab="stay"
+                  count={factsLine([
+                    counted(visit.areas.length, "area", "areas"),
+                    counted(visit.stays.length, "hotel", "hotels"),
+                  ])}
+                  names={[...visit.areas, ...visit.stays].map((t) => t.name)}
+                  images={images(stays)}
+                  onOpen={() => show("stay")}
+                />
+              )}
             </div>
-          ))}
-        </Guide>
+          )}
+          {covers.includes("centre") && (
+            <Guide id="centre" ready={!!visit?.centre.length}>
+              {visit?.centre.map((part) => (
+                <div key={part.title} className="flex flex-col gap-1">
+                  <h4 className="font-semibold">{part.title}</h4>
+                  <Prose paragraphs={part.paragraphs} onCite={onCite} />
+                </div>
+              ))}
+            </Guide>
+          )}
+        </>
       )}
 
-      {covers.includes("places") && (
+      {tab === "places" && (
         <Guide id="places" ready={!!visit?.places.length}>
-          <Prose paragraphs={visit?.history ?? []} onCite={onCite} />
+          <ThingMap things={places} label={`Places to visit in ${where?.name ?? "the guide"}`} />
+          <Prose paragraphs={visit?.history ?? []} onCite={onCite} className="leading-6" />
           {VISIT_GROUPS.map((group) => {
-            const places = visit?.places.filter((place) => place.group === group.id) ?? []
-            if (!places.length) return null
+            const rows = places.filter((t) => t.kind === "place" && t.item.group === group.id)
+            if (!rows.length) return null
             return (
-              <div key={group.id} className="flex flex-col gap-3">
+              <div key={group.id} className="flex flex-col gap-2">
                 <h4 className="font-semibold">{group.name}</h4>
-                {places.map((place) => (
-                  <PlaceCard key={place.id} place={place} where={where} onCite={onCite} />
+                {rows.map((thing) => (
+                  <ThingRow key={thing.item.id} thing={thing} onOpen={() => openThing(thing)} />
                 ))}
               </div>
             )
@@ -453,15 +776,21 @@ export function VisitCanvas({
         </Guide>
       )}
 
-      {covers.includes("food") && (
+      {tab === "food" && (
         <Guide id="food" ready={!!visit && hasFood(visit)}>
           {!!visit?.dishes.length && (
             <div className="flex flex-col gap-2">
               <h4 className="font-semibold">Dishes to try</h4>
-              <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
+              <ul className="-mx-4 no-scrollbar flex gap-3 overflow-x-auto px-4">
                 {visit.dishes.map((dish) => (
-                  <li key={dish.name} data-dish className="flex flex-col gap-1.5">
-                    {dish.image && <Photo image={dish.image} className="aspect-[4/3] rounded-xl" />}
+                  <li key={dish.name} data-dish className="flex w-40 shrink-0 flex-col gap-1.5">
+                    {dish.image && (
+                      <Photo
+                        image={dish.image}
+                        caption={false}
+                        className="aspect-[4/3] rounded-xl"
+                      />
+                    )}
                     <span className="font-medium">{dish.name}</span>
                     <div className="text-sm leading-5 text-muted-foreground">
                       <Prose paragraphs={dish.line} onCite={onCite} className="leading-5" />
@@ -471,11 +800,12 @@ export function VisitCanvas({
               </ul>
             </div>
           )}
-          {!!visit?.venues.length && (
-            <div className="flex flex-col gap-3">
+          {!!venues.length && (
+            <div className="flex flex-col gap-2">
               <h4 className="font-semibold">Places to eat</h4>
-              {visit.venues.map((venue) => (
-                <VenueCard key={venue.id} venue={venue} where={where} onCite={onCite} />
+              <ThingMap things={venues} label={`Places to eat in ${where?.name ?? "the guide"}`} />
+              {venues.map((thing) => (
+                <ThingRow key={thing.item.id} thing={thing} onOpen={() => openThing(thing)} />
               ))}
             </div>
           )}
@@ -488,32 +818,45 @@ export function VisitCanvas({
         </Guide>
       )}
 
-      {covers.includes("stay") && (
+      {tab === "stay" && (
         <Guide id="stay" ready={!!visit && (visit.areas.length > 0 || visit.stays.length > 0)}>
           {!!visit?.areas.length && (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
               <h4 className="font-semibold">Areas</h4>
-              {visit.areas.map((area) => (
-                <AreaCard
-                  key={area.id}
-                  area={area}
-                  where={where}
-                  rentals={brief?.stay.kinds.includes("rental") ?? false}
-                  onCite={onCite}
-                />
-              ))}
+              <ChipRow label="Areas to stay in" className="items-stretch pb-1">
+                {visit.areas.map((area) => (
+                  <AreaTile
+                    key={area.id}
+                    area={area}
+                    counts={inArea(area.id)}
+                    onOpen={() => openThing({ kind: "area", item: area })}
+                  />
+                ))}
+              </ChipRow>
             </div>
           )}
-          {!!visit?.stays.length && (
-            <div className="flex flex-col gap-3">
+          {!!stays.length && (
+            <div className="flex flex-col gap-2">
               <h4 className="font-semibold">Hotels</h4>
-              {visit.stays.map((stay) => (
-                <StayCard key={stay.id} stay={stay} where={where} onCite={onCite} />
+              <ThingMap things={stays} label={`Hotels in ${where?.name ?? "the guide"}`} />
+              {stays.map((thing) => (
+                <ThingRow key={thing.item.id} thing={thing} onOpen={() => openThing(thing)} />
               ))}
             </div>
           )}
         </Guide>
       )}
+
+      <Popup open={!!open} onOpenChange={(next) => !next && setOpen(undefined)}>
+        <PopupContent initialFocus={false}>
+          <PopupHeader>
+            <PopupTitle>{shown?.item.name}</PopupTitle>
+          </PopupHeader>
+          {shown && (
+            <ThingDetail thing={shown} where={where} rentals={rentals} onCite={citeFromDetail} />
+          )}
+        </PopupContent>
+      </Popup>
     </div>
   )
 }

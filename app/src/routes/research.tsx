@@ -35,7 +35,8 @@ import { Bot } from "@/components/bot"
 import { MemoCanvas } from "@/components/research-view/memo"
 import { ReviewCanvas } from "@/components/research-view/review"
 import { VerdictCanvas } from "@/components/research-view/verdict"
-import { VisitCanvas } from "@/components/research-view/visit"
+import { VisitCanvas, VisitMap } from "@/components/research-view/visit"
+import { AppVisitMap } from "@/components/visit-map"
 import { CompareBriefForm, CompareScopeForm, SourceKinds } from "@/components/compare"
 import { VerifyBriefForm, VerifyScopeForm } from "@/components/verify"
 import { LiteratureBriefForm, LiteratureScopeForm } from "@/components/literature"
@@ -1244,7 +1245,9 @@ function WorkView({ mission, onBack }: { mission: Mission; onBack?: () => void }
               </p>
             </div>
             {Canvas ? (
-              <Canvas mission={shown} onCite={cite} />
+              <VisitMap.Provider value={AppVisitMap}>
+                <Canvas mission={shown} onCite={cite} />
+              </VisitMap.Provider>
             ) : canvas === "making" ? (
               <MakingCanvas found={mission.found} />
             ) : canvas === "quiz" ? (

@@ -537,6 +537,13 @@ const VISIT_CLAIMS = [
   vclaim("c27", "s10", "stay", "Coral Bay Resort has a private beach and a house reef.", "Our private beach opens onto our own house reef, perfect for snorkelling.", { place: "h1" }),
   vclaim("c28", "s10", "stay", "Its rates include breakfast and dinner.", "All rates include breakfast and dinner at the main restaurant.", { place: "h1" }),
   vclaim("c29", "s11", "stay", "Reviewers say the Marina Lodge is small, quiet and by the dive boats.", "Small and quiet, and you can walk to the dive boats in five minutes.", { place: "h2" }),
+  vclaim("c32", "s3", "places", "Boat trips to the islands leave in the morning and take most of the day.", "Most boat trips to Giftun leave around 9am and return late afternoon.", { place: "v3" }),
+  vclaim("c33", "s4", "places", "A visit to the quarry is a full-day trip by four-wheel drive.", "Reaching the site requires a 4x4 and makes for a full day out.", { place: "v4" }),
+  vclaim("c34", "s5", "food", "Bayt Sayadeen opens from noon until midnight.", "Open daily 12:00 to 00:00.", { place: "w1" }),
+  vclaim("c35", "s6", "food", "Koshary El Corniche opens early and serves breakfast.", "It opens at 8 and the morning crowd comes for ful and koshari.", { place: "w2" }),
+  vclaim("c36", "s10", "stay", "Rooms at Coral Bay Resort start at about $140 a night.", "Double rooms from USD 140 per night, half board.", { place: "h1" }),
+  vclaim("c37", "s11", "stay", "Reviewers paid about $60 a night at the Marina Lodge.", "We paid around $60 a night for a double.", { place: "h2", confidence: "uncertain" }),
+  vclaim("c38", "s11", "stay", "Dar El Dahar costs about $25 a night with breakfast.", "About $25 a night including breakfast on the roof.", { place: "h3", confidence: "uncertain" }),
   vclaim("c30", "s11", "stay", "Dar El Dahar is a guesthouse in the old town that reviewers call good value.", "Dar El Dahar is great value: a family-run guesthouse in the old town.", { place: "h3", confidence: "uncertain" }),
 ]
 const VISIT_DAY = Date.UTC(2026, 10, 30)
@@ -566,28 +573,32 @@ export const VISIT_OUTPUT = {
   ]],
   places: [
     {
-      image: img("mosque", "A white mosque with twin minarets by the sea"), id: "v1", name: "El Mina Mosque", kind: "Mosque", area: "El Dahar", group: "city", travel: "",
+      image: img("mosque", "A white mosque with twin minarets by the sea"), tags: ["Landmark", "Sea views"], facts: [{ kind: "entry", value: "Outside prayer times", claim: "c6" }], point: { lat: 27.2295, lng: 33.8436 }, area_id: "a2",
+      id: "v1", name: "El Mina Mosque", kind: "Mosque", area: "El Dahar", group: "city", travel: "",
       why: [[{ text: "The town's landmark mosque stands on the corniche, its twin minarets seen from the sea.", cites: ["c5"] }]],
       history: [[{ text: "It was built as Hurghada grew, beside the port the fishing village grew around.", cites: ["c1", "c5"] }]],
       practical: [[{ text: "Open to visitors outside prayer times; dress modestly.", cites: ["c6"] }]],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("marina", "Sailing boats in the marina at dusk"), id: "v2", name: "Hurghada Marina", kind: "Marina", area: "Sakkala", group: "city", travel: "",
+      image: img("marina", "Sailing boats in the marina at dusk"), tags: ["Evenings", "Promenade"], facts: [], point: { lat: 27.2232, lng: 33.8467 }, area_id: "a1",
+      id: "v2", name: "Hurghada Marina", kind: "Marina", area: "Sakkala", group: "city", travel: "",
       why: [[{ text: "The promenade around the marina is where the town comes out in the evening.", cites: ["c3"] }]],
       history: [[{ text: "It was built as part of the town's growth into a resort.", cites: ["c7"] }]],
       practical: [],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("islands", "Sandy islands in turquoise water"), id: "v3", name: "Giftun Islands", kind: "Islands", area: "Offshore, by boat", group: "city", travel: "",
+      image: img("islands", "Sandy islands in turquoise water"), tags: ["Snorkelling", "Beaches", "Boat trip"], facts: [{ kind: "duration", value: "Most of a day", claim: "c32" }], point: { lat: 27.1867, lng: 33.9566 },
+      id: "v3", name: "Giftun Islands", kind: "Islands", area: "Offshore, by boat", group: "city", travel: "",
       why: [[{ text: "A protected group of islands with reefs and beaches, reached on a day's boat trip.", cites: ["c8", "c9"] }]],
       history: [],
       practical: [],
       unconfirmed: true, checked_at: 0,
     },
     {
-      image: img("quarry", "Ruined columns below desert mountains"), id: "v4", name: "Mons Porphyrites", kind: "Roman quarry", area: "Eastern Desert", group: "reach", travel: "About 2 hours by road",
+      image: img("quarry", "Ruined columns below desert mountains"), tags: ["Roman ruins", "Desert"], facts: [{ kind: "duration", value: "A full day, by 4x4", claim: "c33" }], point: { lat: 27.2500, lng: 33.3000 },
+      id: "v4", name: "Mons Porphyrites", kind: "Roman quarry", area: "Eastern Desert", group: "reach", travel: "About 2 hours by road",
       why: [[{ text: "The ruins of a Roman quarry town in the mountains, rarely crowded.", cites: ["c11"] }]],
       history: [[
         { text: "Rome quarried the purple stone its emperors used here, and hauled it to the Nile.", cites: ["c10", "c11"] },
@@ -596,7 +607,8 @@ export const VISIT_OUTPUT = {
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("lagoon", "Low white houses along a lagoon"), id: "v5", name: "El Gouna", kind: "Resort town", area: "North of Hurghada", group: "reach", travel: "About 30 minutes by road",
+      image: img("lagoon", "Low white houses along a lagoon"), tags: ["Lagoons", "Afternoon out"], facts: [], point: { lat: 27.3947, lng: 33.6783 },
+      id: "v5", name: "El Gouna", kind: "Resort town", area: "North of Hurghada", group: "reach", travel: "About 30 minutes by road",
       why: [[{ text: "A newer town built around lagoons, good for an afternoon away from Hurghada's main strip.", cites: ["c12"] }]],
       history: [],
       practical: [],
@@ -609,13 +621,15 @@ export const VISIT_OUTPUT = {
   ],
   venues: [
     {
-      image: img("fish", "Grilled fish on rice"), id: "w1", name: "Bayt Sayadeen", area: "El Dahar", cuisine: "Seafood", price: "$$",
+      image: img("fish", "Grilled fish on rice"), tags: ["Fish", "Dinner"], facts: [{ kind: "hours", value: "Noon to midnight", claim: "c34" }], point: { lat: 27.2318, lng: 33.8410 }, area_id: "a2",
+      id: "w1", name: "Bayt Sayadeen", area: "El Dahar", cuisine: "Seafood", price: "$$",
       why: [[{ text: "Fish grilled to order, and sayadeya.", cites: ["c13"] }]],
       diets: [{ diet: "halal", level: "certified", claim: "c14" }],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("koshari", "A bowl of koshari"), id: "w2", name: "Koshary El Corniche", area: "Corniche", cuisine: "Egyptian", price: "$",
+      image: img("koshari", "A bowl of koshari"), tags: ["Quick", "Breakfast"], facts: [{ kind: "meals", value: "From breakfast", claim: "c35" }], point: { lat: 27.2270, lng: 33.8448 },
+      id: "w2", name: "Koshary El Corniche", area: "Corniche", cuisine: "Egyptian", price: "$",
       why: [[{ text: "The busiest koshari counter on the seafront, and cheap.", cites: ["c15"] }]],
       diets: [
         { diet: "halal", level: "stated", claim: "c16" },
@@ -624,19 +638,22 @@ export const VISIT_OUTPUT = {
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("kofta", "Kofta skewers on a grill"), id: "w3", name: "Sakkala Grill House", area: "Sakkala", cuisine: "Grill", price: "$$",
+      image: img("kofta", "Kofta skewers on a grill"), tags: ["Families", "Kofta"], facts: [], point: { lat: 27.2205, lng: 33.8445 }, area_id: "a1",
+      id: "w3", name: "Sakkala Grill House", area: "Sakkala", cuisine: "Grill", price: "$$",
       why: [[{ text: "A family grill locals recommend for kofta.", cites: ["c17"] }]],
       diets: [{ diet: "halal", level: "reported", claim: "c18" }],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("seafood", "A plate of prawns and mussels"), id: "w4", name: "The Lighthouse", area: "Marina", cuisine: "Seafood", price: "$$$",
+      image: img("seafood", "A plate of prawns and mussels"), tags: ["Seafood"], facts: [], point: { lat: 27.2225, lng: 33.8480 }, area_id: "a1",
+      id: "w4", name: "The Lighthouse", area: "Marina", cuisine: "Seafood", price: "$$$",
       why: [[{ text: "Seafood by the marina, as reviewers tell it.", cites: ["c19"] }]],
       diets: [],
       unconfirmed: true, checked_at: 0,
     },
     {
-      image: img("koshari", "A café counter with bread and jam"), id: "w5", name: "Corniche Café", area: "Corniche", cuisine: "Café", price: "$",
+      image: img("koshari", "A café counter with bread and jam"), tags: ["Breakfast"], facts: [], point: { lat: 27.2260, lng: 33.8452 },
+      id: "w5", name: "Corniche Café", area: "Corniche", cuisine: "Café", price: "$",
       why: [[{ text: "A café locals mention for breakfast, with no page left to check it against.", flagged: true }]],
       diets: [],
       unconfirmed: true, checked_at: 0,
@@ -644,36 +661,42 @@ export const VISIT_OUTPUT = {
   ],
   areas: [
     {
-      image: img("marina", "Sailing boats in the marina at dusk"), id: "a1", name: "Sakkala", suits: "First visits, divers",
+      image: img("marina", "Sailing boats in the marina at dusk"), tags: ["Walkable", "Dive boats"], facts: [], point: { lat: 27.2190, lng: 33.8430 },
+      id: "a1", name: "Sakkala", suits: "First visits, divers",
       why: [[{ text: "A walk from the marina, the shops and the boats out to the islands.", cites: ["c22"] }, { text: " Holiday flats are easiest to find here.", cites: ["c23"] }]],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("mosque", "A white mosque with twin minarets by the sea"), id: "a2", name: "El Dahar", suits: "Budgets, local life",
+      image: img("mosque", "A white mosque with twin minarets by the sea"), tags: ["Cheapest", "Local"], facts: [], point: { lat: 27.2350, lng: 33.8390 },
+      id: "a2", name: "El Dahar", suits: "Budgets, local life",
       why: [[{ text: "The cheapest part of town and the closest to how Hurghada lives.", cites: ["c24"] }]],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("resort", "A low white hotel above a pool with palms"), id: "a3", name: "The resort strip", suits: "Beaches, families",
+      image: img("resort", "A low white hotel above a pool with palms"), tags: ["Private beaches", "Quiet"], facts: [], point: { lat: 27.1500, lng: 33.8300 },
+      id: "a3", name: "The resort strip", suits: "Beaches, families",
       why: [[{ text: "Beach hotels with their own sand and reefs,", cites: ["c25"] }, { text: " a taxi ride from the old town.", cites: ["c26"] }]],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
   ],
   stays: [
     {
-      image: img("resort", "A low white hotel above a pool with palms"), id: "h1", name: "Coral Bay Resort", kind: "Beach resort", area: "Resort strip", price: "$$$",
+      image: img("resort", "A low white hotel above a pool with palms"), tags: ["Private beach", "House reef", "Half board"], facts: [{ kind: "rate", value: "From about $140", claim: "c36" }], point: { lat: 27.1550, lng: 33.8320 }, area_id: "a3",
+      id: "h1", name: "Coral Bay Resort", kind: "Beach resort", area: "Resort strip", price: "$$$",
       why: [[{ text: "A private beach that opens onto its own reef.", cites: ["c27"] }]],
       practical: [[{ text: "Rates include breakfast and dinner.", cites: ["c28"] }]],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("marina", "The marina by the hotel"), id: "h2", name: "Marina Lodge", kind: "Small hotel", area: "Sakkala", price: "$$",
+      image: img("marina", "The marina by the hotel"), tags: ["Quiet", "By the dive boats"], facts: [{ kind: "rate", value: "About $60", claim: "c37" }], point: { lat: 27.2210, lng: 33.8470 }, area_id: "a1",
+      id: "h2", name: "Marina Lodge", kind: "Small hotel", area: "Sakkala", price: "$$",
       why: [[{ text: "Small and quiet, five minutes' walk from the dive boats.", cites: ["c29"] }]],
       practical: [],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("guesthouse", "A small white house with a blue door"), id: "h3", name: "Dar El Dahar", kind: "Guesthouse", area: "El Dahar", price: "$",
+      image: img("guesthouse", "A small white house with a blue door"), tags: ["Family-run", "Roof breakfast"], facts: [{ kind: "rate", value: "About $25", claim: "c38" }], point: { lat: 27.2360, lng: 33.8400 }, area_id: "a2",
+      id: "h3", name: "Dar El Dahar", kind: "Guesthouse", area: "El Dahar", price: "$",
       why: [[{ text: "A family-run guesthouse in the old town that reviewers call good value.", cites: ["c30"] }]],
       practical: [],
       unconfirmed: true, checked_at: 0,
