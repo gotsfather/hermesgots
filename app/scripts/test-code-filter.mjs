@@ -7,21 +7,25 @@ const row = (c, key = "k1") => ({ c, key })
 const open = row({})
 const afk = row({ afk: true })
 const resolved = row({ resolvedAt: 5, afk: true })
-const discarded = row({ discardedAt: 5 })
-const both = row({ resolvedAt: 4, discardedAt: 5 })
 const archived = row({ archived: true })
+// The mark a session was put away with before the archive had its name (ADR 0235): read as archived.
+const legacy = row({ discardedAt: 5 })
+const both = row({ resolvedAt: 4, archived: true })
+const legacyBoth = row({ resolvedAt: 4, discardedAt: 5 })
 const archivedResolved = row({ archived: true, resolvedAt: 5 })
 
 test("an open session shows under All, AFK and its project; a put-away one under none of them", () => {
   for (const filter of ["all", "afk", { project: "k1" }])
-    for (const closed of [resolved, discarded, both])
+    for (const closed of [resolved, archived, legacy, both])
       assert.equal(keeps(filter, closed), false, `${JSON.stringify(filter)} hides a closed session`)
 })
 
-test("the Resolved pill keeps resolved sessions alone: a discard wins, as the state does", () => {
-  assert.equal(closedAs(both.c), "discarded")
+test("the Resolved pill keeps resolved sessions alone: an archive wins, as the state does", () => {
+  assert.equal(closedAs(both.c), "archived")
+  assert.equal(closedAs(legacyBoth.c), "archived", "a legacy discard reads as archived")
   assert.equal(keeps("resolved", resolved), true)
-  assert.equal(keeps("resolved", discarded), false)
+  assert.equal(keeps("resolved", archived), false)
+  assert.equal(keeps("resolved", legacy), false)
   assert.equal(keeps("resolved", both), false)
 })
 

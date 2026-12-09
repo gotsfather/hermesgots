@@ -46,9 +46,8 @@ export function ChatTitlePress({ title, open }: { title: string; open: boolean }
  * mutes or deletes it (ADR 0182) — the bot's own Mute notifications, on its settings page, is the one
  * mute its conversation keeps.
  * A project session is edited here too, on `code`: the repositories it works
- * in — its pin, its resolve, its discard and its delete are its bar's `…` (ADR 0196, G7), and it is
- * never archived, since discarding is its way of being put away. The bot's own mute and delete stay
- * on its settings page.
+ * in — its pin, its resolve, its archive and its delete are its bar's `…` (ADR 0196, G7, ADR 0235).
+ * The bot's own mute and delete stay on its settings page.
  */
 export function ChatSettings({
   chat,

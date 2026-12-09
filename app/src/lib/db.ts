@@ -390,7 +390,10 @@ export interface Conversation {
   openerAt?: number
   /** Marked done by the user, or by the plugin once its pull request merged; the composer gives way until it's reopened. */
   resolvedAt?: number
-  /** Moved to the project's Discarded pile: its pull request closed and its branch deleted. */
+  /**
+   * The mark a session was put away with before its archive had the archive's own name (ADR 0235):
+   * read as `archived` everywhere, never written by this build, and dropped by an unarchive.
+   */
   discardedAt?: number
   /** Its pushes are muted. Synced through the chat list, which is where the plugin reads it. */
   muted?: boolean
@@ -407,12 +410,13 @@ export interface Conversation {
    */
   pinnedAt?: number
   /**
-   * Archived by the reader: out of every pill but Archived, and out of every band, count and search
-   * until it is unarchived. Synced like `pinned`, and archiving takes the pin with it in the same
-   * write, so no pin is left behind the pill where no list could turn it off (`chat-marks.ts`).
+   * Archived by the reader: out of every Code pill, band, count and search until it is unarchived,
+   * and out of a Hermes surface too, where the host took the flag (ADR 0159). One archive for a chat
+   * and a code session (ADR 0235). Synced like `pinned`, and archiving takes the pin with it in the
+   * same write, so no pin is left behind from a list that could never turn it off (`chat-marks.ts`).
    */
   archived?: boolean
-  /** The bot's Main thread: its permanent chat, which can't be deleted or discarded. Synced. */
+  /** The bot's Main thread: its permanent chat, which can't be deleted or archived. Synced. */
   main?: boolean
   /** Permission mode. The plugin holds it live; the user's saved pick also travels in the chat record. */
   mode?: SessionMode

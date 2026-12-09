@@ -743,7 +743,7 @@ type ThreadRow = {
  * and a session's as Code draws it, so its state, its project and its dot read the same on both
  * screens. No row wears the bot's face on its corner: every row here is that one bot's, and its face
  * is the screen's own above them. A thread the reader archived is no row here; the bot's chat list is
- * where the Archived pill brings it back, and Code's own list is where a resolved or discarded session
+ * where the Archived pill brings it back, and Code's own list is where a resolved or archived session
  * stands. Its **Main** is no row of it either: it is the bot's own conversation with its host, the
  * screen a bot opens on, never a thread beside it (ADR 0182, ADR 0229).
  */
@@ -766,7 +766,7 @@ function ThreadsTab({ profile }: { profile: Profile }) {
     pinnedAt: row.pinnedAt,
     archived: row.archived,
   }))
-  // Only the sessions Code's All pill keeps: a resolved or discarded one is put away, and Code's
+  // Only the sessions Code's All pill keeps: a resolved or archived one is put away, and Code's
   // own list is where it stands (ADR 0202).
   const running: ThreadRow[] = sessions.rows
     .filter((row) => keeps("all", row))

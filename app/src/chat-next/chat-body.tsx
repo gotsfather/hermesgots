@@ -22,7 +22,7 @@ import { PrPill } from "@/components/chat/pr-pill"
 import { prLabel } from "@/components/chat/pr-look"
 import {
   BlockedCard,
-  DiscardedCard,
+  ArchivedCard,
   PlanReadyCard,
   ResolvedCard,
 } from "@/components/chat/session-cards"
@@ -49,7 +49,7 @@ import { chosenOf, samePick, storedPick } from "@/lib/model-pick"
 import { quietly } from "@/lib/report"
 import { useProjects } from "@/lib/projects"
 import { useAcknowledgeActivity } from "@/lib/read-state"
-import { lastActivityAt, runFinished } from "@/lib/session-work"
+import { archivedSession, lastActivityAt, runFinished } from "@/lib/session-work"
 import { tell } from "@/lib/tell"
 import { useLiveSubagents } from "@/lib/waiting"
 import {
@@ -362,7 +362,7 @@ function NextComposerBody({
         throw error
       }
     }
-  if (session?.discardedAt) return <DiscardedCard />
+  if (session && archivedSession(session)) return <ArchivedCard />
   if (session?.resolvedAt)
     return (
       <ResolvedCard onReopen={() => updateConversation(session.id, { resolvedAt: undefined })} />

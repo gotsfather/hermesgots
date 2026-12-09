@@ -27,6 +27,7 @@ import { pr } from "./fixtures/pr.ts"
 
 const session = (facts = {}) => ({
   resolvedAt: undefined,
+  archived: undefined,
   discardedAt: undefined,
   planPending: false,
   ...facts,
@@ -37,11 +38,12 @@ test("a live subagent with no live turn reads working", () => {
   assert.equal(sessionState(session({ local: { streaming: false }, subagents: 2 })), "working")
 })
 
-test("closed is the two stamps, not the state a run can outrank", () => {
+test("closed is the two marks, not the state a run can outrank", () => {
   assert.equal(closedSession({}), false)
   assert.equal(closedSession({ resolvedAt: 1 }), true)
-  assert.equal(closedSession({ discardedAt: 1 }), true)
-  assert.equal(closedSession({ resolvedAt: 1, discardedAt: 2 }), true)
+  assert.equal(closedSession({ archived: true }), true)
+  assert.equal(closedSession({ discardedAt: 1 }), true, "a legacy discard reads as archived")
+  assert.equal(closedSession({ resolvedAt: 1, archived: true }), true)
 })
 
 test("nothing at work is idle", () => {
@@ -60,9 +62,14 @@ test("a question or an approval outranks the subagents working beside it", () =>
   assert.equal(sessionState(session({ planPending: true, subagents: 1 })), "waiting")
 })
 
-test("a resolved or discarded session reads as it did, unless something of it still runs", () => {
+test("a resolved or archived session reads as it did, unless something of it still runs", () => {
   assert.equal(sessionState(session({ resolvedAt: 5, subagents: 2 })), "resolved")
-  assert.equal(sessionState(session({ discardedAt: 5, subagents: 2 })), "discarded")
+  assert.equal(sessionState(session({ archived: true, subagents: 2 })), "archived")
+  assert.equal(
+    sessionState(session({ discardedAt: 5, subagents: 2 })),
+    "archived",
+    "a legacy discard reads as archived",
+  )
   assert.equal(
     sessionState(session({ resolvedAt: 5, live: "running" })),
     "working",
@@ -95,7 +102,7 @@ test("a wake owed reads behind what wants the user, like the subagents do", () =
 
 test("a closed session stays closed while a wake is owed, as one whose subagents still run", () => {
   assert.equal(sessionState(session({ resolvedAt: 5, waking: 1 })), "resolved")
-  assert.equal(sessionState(session({ discardedAt: 5, waking: 1 })), "discarded")
+  assert.equal(sessionState(session({ archived: true, waking: 1 })), "archived")
 })
 
 test("a wake the host has settled stops the working it owed", () => {
@@ -264,8 +271,8 @@ test("a closed session stays closed, its pull requests claiming nothing", () => 
     state: "resolved",
     prTick: false,
   })
-  assert.deepEqual(sessionGroup(session({ discardedAt: 5, prs: [pr("open", "success")] })), {
-    state: "discarded",
+  assert.deepEqual(sessionGroup(session({ archived: true, prs: [pr("open", "success")] })), {
+    state: "archived",
     prTick: false,
   })
 })
@@ -278,10 +285,10 @@ test("a session nothing runs and no pull request opens is idle", () => {
   })
 })
 
-// A session's claim read as the state it lands in, Resolved and Discarded counted as closed.
+// A session's claim read as the state it lands in, Resolved and Archived counted as closed.
 const group = (...claim) => {
   const { state } = sessionGroup(...claim)
-  return state === "resolved" || state === "discarded" ? "closed" : state
+  return state === "resolved" || state === "archived" ? "closed" : state
 }
 
 test("a session with a run in flight is Running, so it never reaches Waiting for input", () => {
@@ -368,7 +375,7 @@ test("a row's time is the newest moment, not just the turn's", () => {
   )
 })
 
-test("a resolve or discard carries the time when it is the newest", () => {
+test("a resolve carries the time when it is the newest, and a legacy discard still does", () => {
   assert.equal(
     lastActivityAt(session({ updatedAt: 10, resolvedAt: 40, prs: [pr("open", "success", 25)] })),
     40,
@@ -377,7 +384,7 @@ test("a resolve or discard carries the time when it is the newest", () => {
   assert.equal(
     lastActivityAt(session({ updatedAt: 10, discardedAt: 40 })),
     40,
-    "discarded after the turn",
+    "a legacy discard after the turn",
   )
   assert.equal(
     lastActivityAt(session({ updatedAt: 30, resolvedAt: 5, prs: [pr("merged", null, 25)] })),
@@ -395,9 +402,9 @@ test("a closed session's pull-request stamps do not carry its time", () => {
     "a merge newer than the resolve does not carry a resolved session",
   )
   assert.equal(
-    lastActivityAt(session({ updatedAt: 10, discardedAt: 20, prs: [pr("closed", null, 90)] })),
+    lastActivityAt(session({ updatedAt: 10, archived: true, discardedAt: 20, prs: [pr("closed", null, 90)] })),
     20,
-    "and it does not carry a discarded one either",
+    "and it does not carry an archived one either",
   )
 })
 
@@ -431,10 +438,10 @@ test("the dot shows only while activity is newer than the mark", () => {
   assert.equal(hasNews(activity, 30), true, "something landed since")
 })
 
-test("Discarded and Resolved outrank every pull request for the colour", () => {
+test("Archived and Resolved outrank every pull request for the colour", () => {
   const claim = (state) => ({ state, prTick: false })
   assert.equal(
-    rowTone(session({ discardedAt: 5, prs: [pr("open", "pending")] }), claim("discarded")),
+    rowTone(session({ archived: true, prs: [pr("open", "pending")] }), claim("archived")),
     "muted",
   )
   assert.equal(

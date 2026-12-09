@@ -109,7 +109,7 @@ test("the round icon is yellow for a wait, green for done or healthy, grey at re
     { id: "no-checks", patch: { prs: [pr("open", null)] }, tone: "bg-primary/10" },
     { id: "draft-fails", patch: { prs: [pr("draft", "failure")] }, tone: "bg-muted" },
     { id: "resolved", patch: { resolvedAt: 300, prs: [pr("open", "pending")] }, tone: "bg-primary/10" },
-    { id: "discarded", patch: { discardedAt: 300, prs: [pr("open", "success")] }, tone: "bg-muted" },
+    { id: "archived", patch: { archived: true, prs: [pr("open", "success")] }, tone: "bg-muted" },
     { id: "draft-rest", patch: { prs: [pr("draft", "success")] }, tone: "bg-muted" },
     { id: "working", local: { streaming: true }, tone: "bg-muted" },
     { id: "subagents", subagents: 1, tone: "bg-muted" },
@@ -144,7 +144,8 @@ test("the glyph says why: alert, pull request arrow, spinner, code, check, archi
     { id: "g-subagents", subagents: 1, glyph: "lucide", loading: true },
     { id: "g-idle", glyph: "lucide-code-xml" },
     { id: "g-resolved", patch: { resolvedAt: 300 }, glyph: "lucide-check" },
-    { id: "g-discarded", patch: { discardedAt: 300 }, glyph: "lucide-archive-x" },
+    { id: "g-archived", patch: { archived: true }, glyph: "lucide-archive" },
+    { id: "g-legacy", patch: { discardedAt: 300 }, glyph: "lucide-archive" },
   ]
   for (const one of cases) {
     await drawRow(conversation(one.id, one.patch), {
@@ -210,8 +211,8 @@ test("a dot needs a read mark to measure against, and a read mark clears it", as
   })
 })
 
-test("a resolved or discarded session is never dotted, whatever landed since the mark", async () => {
-  for (const patch of [{ resolvedAt: 300 }, { discardedAt: 300 }])
+test("a resolved or archived session is never dotted, whatever landed since the mark", async () => {
+  for (const patch of [{ resolvedAt: 300 }, { archived: true }, { discardedAt: 300 }])
     await drawRow(conversation("closed-read", patch), {
       readPoint: 250,
       body: async () => {

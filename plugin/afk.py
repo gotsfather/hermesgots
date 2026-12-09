@@ -601,7 +601,7 @@ def release_session(hermes_home: Path, record: Optional[Dict[str, Any]]) -> bool
 
     The task comes off the session's own record, written as its run was published, because the
     project's row lets go of it as soon as that run finishes — which is before the user decides to
-    discard or resolve the session. A session the user started by hand names no task and releases
+    archive or resolve the session. A session the user started by hand names no task and releases
     nothing. Whoever calls this wakes the sweep, unless it is the sweep itself.
     """
     task = (record or {}).get("task")
@@ -1478,8 +1478,9 @@ def _settle(
 ) -> List[Dict[str, Any]]:
     """Gives back the holds whose session the user closed, answering the tasks it gave back.
 
-    The user's own marks are what says a session's work is over: discarded, resolved, or deleted
-    outright, read from the chat list rather than a route, so a session closed on any device — or
+    The user's own marks are what says a session's work is over: archived, resolved, or deleted
+    outright — and the ``discardedAt`` a device wrote before the archive had that name (ADR 0235) —
+    read from the chat list rather than a route, so a session closed on any device — or
     while the host was away — still gives its task back. Each hold is judged on its own: one
     session closed says nothing about the task beside it.
 
