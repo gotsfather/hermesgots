@@ -102,8 +102,8 @@ test("a linked bot's Delete bot asks first, then unlinks its host and lands on t
     assert.equal(title(), "Delete A bot?", "named for the bot it deletes")
     assert.equal(
       description(),
-      "Its host is unlinked, and so is every bot it linked: Second bot. Its chats stay on your Hermes server, and linking it again brings them back.",
-      "the linked copy, naming the bots the unlink takes with it",
+      "Its host unlinks, and the bots it linked. Chats stay on your server.",
+      "the linked copy, saying the bots it linked go with it",
     )
     assert.equal(inDialog("Cancel")?.textContent?.trim(), "Cancel", "Cancel is offered")
     assert.equal(inDialog("Delete")?.textContent?.trim(), "Delete", "and Delete")
@@ -155,7 +155,7 @@ test("an unlinked bot's Delete bot asks with the copy that says its chats go too
     assert.equal(title(), "Delete A bot?", "named for the bot it deletes")
     assert.equal(
       description(),
-      "Its chats are removed too. The profile and its sessions on your Hermes server are untouched.",
+      "Its chats go too. Its sessions on your server stay.",
       "the unlinked copy",
     )
 

@@ -174,7 +174,7 @@ export function PromptEntrySheet({
                 open={confirming}
                 onOpenChange={setConfirming}
                 title="Delete this Prompt?"
-                description={`${entry.name} is removed from the library. Projects that already took its words keep them.`}
+                description="Projects that already took its words keep them."
                 confirmLabel="Delete"
                 busy={saving}
                 onConfirm={() => onDelete(entry)}

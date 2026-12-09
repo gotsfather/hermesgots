@@ -128,7 +128,7 @@ test("Delete asks once, writes nothing until it is answered, then says what it d
       )
       assert.match(
         wordsOf(find('[role="alertdialog"]')),
-        /Its page, its data and its chat go with it\. This can't be undone\./,
+        /Its page, data and chat go with it\. This can't be undone\./,
         "the question says what goes",
       )
       assert.equal(removes.length, 0, "a question asked is not a canvas deleted")

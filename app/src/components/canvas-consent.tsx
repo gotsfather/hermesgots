@@ -26,13 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import {
-  CANVAS_READS,
-  grantAction,
-  hostGrant,
-  hostReadWords,
-  isHostGrant,
-} from "@/lib/canvas-bridge"
+import { CANVAS_READS, TRUST_WORDS, grantAction, hostGrant, isHostGrant } from "@/lib/canvas-bridge"
 import type { Canvas, CanvasChanges } from "@/lib/canvases"
 import type { RefusalHold } from "@/lib/refusal"
 
@@ -151,11 +145,6 @@ export function CanvasConsentDialog({
     </AlertDialog>
   )
 }
-
-const READ_LIST = (() => {
-  const words = CANVAS_READS.map(hostReadWords)
-  return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
-})()
 
 /**
  * A canvas's options: the record's place and the answers its version carries, changed after the fact.
@@ -486,9 +475,7 @@ export function ForeignBanner({
           <AlertDialogHeader>
             <AlertDialogTitle>Trust {canvas.title}?</AlertDialogTitle>
             {/* The one place the fence is named: a confirmation that lowers it says what it held. */}
-            <AlertDialogDescription>
-              Its page will load images from the web and read {READ_LIST} without asking.
-            </AlertDialogDescription>
+            <AlertDialogDescription>{TRUST_WORDS}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Not now</AlertDialogCancel>

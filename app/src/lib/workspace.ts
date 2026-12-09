@@ -599,9 +599,10 @@ async function pushSessionMode(conversation: Conversation, mode: SessionMode) {
 /**
  * The words a session's Delete and its Discard ask in: what the host does to its work (ADR 0080).
  * One sentence, beside the close it describes, so neither question can word the same act another way.
+ * It keeps to the effect a reader is deciding about rather than the close's machinery, since a
+ * confirmation's body is three lines of the dialog (`lib/dialog-copy.ts`).
  */
-export const CLOSE_WORDS =
-  "Its run stops and the host closes the session's work now: its worktrees are removed, unless one has uncommitted or unpushed changes, and its pull request is closed and its branch deleted on GitHub."
+export const CLOSE_WORDS = "Its worktrees and pull request close; unpushed work is kept."
 
 /**
  * Asks the host to close a session on Delete or Discard (ADR 0080): its worktrees go, except those

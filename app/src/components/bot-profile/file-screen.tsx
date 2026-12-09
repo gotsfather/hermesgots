@@ -171,7 +171,7 @@ export function ProfileFileScreen({
       <ConfirmDestructive
         open={confirming}
         title={`Delete ${title}?`}
-        description="The file is removed from the bot's host. What it held is gone."
+        description="The file and what it held are gone."
         confirmLabel="Delete"
         onOpenChange={setConfirming}
         onConfirm={async () => {

@@ -333,7 +333,7 @@ function disbandEnding(bot: Profile, roomId: string): ConversationEnding {
     label: "Disband",
     icon: Trash2Icon,
     ask: "Disband this room?",
-    description: "Its work stops, and the room is gone for every device. This can't be undone.",
+    description: "The room is gone for every device. This can't be undone.",
     confirmLabel: "Disband",
     write: (questionId) => disbandRoomNow(bot, roomId, questionId),
   }
