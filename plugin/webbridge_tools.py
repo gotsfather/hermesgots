@@ -187,10 +187,18 @@ def switched_off(mode: str) -> SwitchedOff:
     return SwitchedOff(frozenset(), TOOLS)
 
 
-def _setting() -> Dict[str, Any]:
+def _path() -> Path:
     from .store import current_path
 
-    return webbridge.settings(current_path())
+    return current_path()
+
+
+def _setting() -> Dict[str, Any]:
+    return webbridge.settings(_path())
+
+
+def _human_holds() -> bool:
+    return webbridge.human_holds(_path())
 
 
 def _home() -> Path:
@@ -354,13 +362,15 @@ def _note(name: str, task_id: Optional[str], answer: Any) -> None:
 
 
 def handler(name: str) -> Callable[..., str]:
-    """The handler Hermes calls for ``name``: the mode, the scripts switch, then the daemon."""
+    """The handler Hermes calls for ``name``: the mode, who holds the browser, the scripts switch, then the daemon."""
 
     def handle(args: Any, task_id: Optional[str] = None, session_id: Optional[str] = None, **_: Any) -> str:
         args = args if isinstance(args, dict) else {}
         held = _setting()
         if name in switched_off(held["mode"]).webbridge:
             return _refused(OFF, "webbridge_off")
+        if _human_holds():
+            return _refused(HELD, "webbridge_held")
         if name in SCRIPT_TOOLS and not held["scripts"]:
             return _refused(SCRIPTS_OFF, "scripts_off")
         try:
@@ -386,6 +396,10 @@ SCRIPTS_OFF_CLIP = (
     "Capturing one element runs a script in the page, and page scripts are switched off for this "
     "bot's WebBridge. Take the whole page with webbridge_screenshot and no selector."
 )
+HELD = (
+    "The user has taken over their Chrome in Gots and is using it. Stop, say what you were about to "
+    "do, and wait for them to hand it back before calling a webbridge tool again."
+)
 BUILTIN_OFF = (
     "This bot browses only in the user's Chrome through WebBridge: the built-in browser tools are "
     "switched off. Use the webbridge_* tools instead."
@@ -405,6 +419,15 @@ def before_tool(tool_name: str, **_kwargs: Any) -> Optional[Dict[str, Any]]:
         return {"action": "block", "message": BUILTIN_OFF, "code": "browser_off"}
     if tool_name in off.webbridge:
         return {"action": "block", "message": OFF, "code": "webbridge_off"}
+    if tool_name in TOOLS:
+        try:
+            held = _human_holds()
+        except Exception:
+            # A hold that can't be read is a hold: the user may be typing a password into that page.
+            logger.warning("gots: couldn't read who holds the WebBridge browser", exc_info=True)
+            held = True
+        if held:
+            return {"action": "block", "message": HELD, "code": "webbridge_held"}
     return None
 
 

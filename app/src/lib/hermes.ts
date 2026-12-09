@@ -1811,6 +1811,22 @@ export async function setWebBridge(
   return webBridgeRecord(await response.json(), last)
 }
 
+/** Takes the user's Chrome from the bot, or gives it back: `human` keeps its webbridge tools out. */
+export async function holdWebBridge(
+  config: HermesConfig,
+  control: "bot" | "human",
+  signal?: AbortSignal,
+): Promise<"bot" | "human"> {
+  const response = await request(`${pluginRoot(config.baseUrl)}/webbridge/control`, {
+    method: "POST",
+    headers: headers(config),
+    body: JSON.stringify({ control }),
+    signal,
+  })
+  const body = (await response.json()) as { control?: string }
+  return body.control === "human" ? "human" : "bot"
+}
+
 /** The bot's password managers, as the Desktop's Settings list them (`plugin/vault.py`). */
 export async function getVaultSources(config: HermesConfig, signal?: AbortSignal) {
   const response = await request(`${pluginRoot(config.baseUrl)}/vault`, {
