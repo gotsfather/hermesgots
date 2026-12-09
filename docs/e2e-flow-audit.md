@@ -267,11 +267,13 @@ the stays are 45 + 1: **46**.
 
 A Visit a place guide's branch adds one key, `visit`, and it is a stay. Its parts draw each as a map
 of the part's things (Leaflet's own panes, which stack above the page unless the map isolates them —
-the first capture had a hotel's detail drawer drawn under the map), a sideways strip of areas to
-compare, and rows whose badges must stay on one line at a phone's width. All three are layout and
-stacking, which a DOM without a layout engine cannot measure; the parts, the rows' words and what a
-detail opens are the component tier's (`scripts/test-research-visit.tsx`). So the stays are 50 + 1:
-**51**.
+the first capture had a hotel's detail drawer drawn under the map) and a sideways strip of areas to
+compare. Both are layout and stacking, which a DOM without a layout engine cannot measure: the flow
+asserts that a grid of points across an open detail all land in its pop-up, that the three area
+tiles share one top, and that on a phone the strip scrolls sideways. The rows' pills wrap when their
+words are long; how they read at each width is the captures', for a reader to check. The parts, the
+rows' words and what a detail opens are the component tier's (`scripts/test-research-visit.tsx`). So
+the stays are 50 + 1: **51**.
 
 `app/scripts/test-e2e-registry.mjs`, a unit test, holds the registry and this page to each other:
 a key with no row here, a row with no key, a verdict outside the four, a count in the table above
@@ -593,7 +595,7 @@ test's; what that test cannot see is a six-column table at a phone's width.
 
 | Key | Verdict | What it asserts today | Why it moves | What replaces it |
 | --------------------- | ------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------- |
-| `visit` | stay | A Visit a place mission on the mock at 390px, 820px and 1440px, light and dark: the brief, the Scope Gate, reading, and the guide delivered as an overview with a door to each part naming what it holds; See, Eat and Stay as compact rows under the part's map, a place's and a hotel's detail opening over the page with its facts each beside its claim, and the areas side by side in a sideways strip. No errors in the console. | The map's stacking under a pop-up, the strip's overflow and a row's one line of badges are layout, which only a browser has. | Nothing: it stays. |
+| `visit` | stay | A Visit a place mission on the mock at 390px, 820px and 1440px, light and dark: the brief, the Scope Gate, reading, and the guide delivered as an overview with a door to each part; See, Eat and Stay each opened, waiting on the part's map tiles; a place's and a hotel's detail opened, asserting that nothing draws over either (a 5x5 grid of points across the detail all land in its pop-up) and that the hotel's detail holds its rate (`From about $140`); the three area tiles asserted to share one top, and on a phone the strip asserted to scroll sideways. No errors in the console. Ten captures a look, for a reader to check the rest. | The map's stacking under a pop-up and the strip's overflow are layout, which only a browser has. | Nothing: it stays. |
 | `research-literature` | stay | A literature review on the mock at 390px (light and dark), 820px and 1440px: the card is no placeholder, the brief reads back the years and the criteria, the Scope Gate the queries; while it reads the funnel and a paper's row are drawn with no theme yet; delivered, the funnel's four counts, a row per included paper and the plugin's reference list. The papers table is wider than its card wherever the card is narrower than the table's 56rem and scrolls inside it, the page and the reading column never scroll sideways, the last column starts off screen and is fully in view once the card is scrolled to its end, and each row's control is a 44px target; a row opens its quotes and a cell's chip opens the Sources drawer on its claim. No errors in the console. | The table's overflow, the page's stillness around it and a column's reach are layout, which only a browser has; the join from the route through the store to the canvas is exercised on the way. | Nothing: it stays. |
 
 ## The sidebar's edit mode — the arrange branch

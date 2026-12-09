@@ -4194,10 +4194,14 @@ def add_pictures(found: Dict[str, Any], content: Dict[str, Any],
     return kept
 
 
-# Map points come from OpenStreetMap's Nominatim, whose policy allows a user-triggered lookup at one
-# request a second from an app that names itself, with the results kept: a guide's points are looked
-# up once, after it is delivered, and stored on its cards. A host can point the lookup at a Nominatim
-# of its own, or switch it off, with GOTS_GEOCODER ("off", or the service's https base address).
+# Map points come from OpenStreetMap's Nominatim (https://operations.osmfoundation.org/policies/nominatim/).
+# Its policy grants lookups an end user triggers; these are not that: a guide's points are looked up
+# in one automatic pass after it is delivered. What this leans on instead is the policy's allowance
+# for apps with very few users that cache their results and stay well under the limits, at one
+# request a second, from a User-Agent that names the app, each answer kept on the cards and cached,
+# so a guide is looked up once. The limits count every Gots host together, so this stops fitting as
+# Gots grows. A host can point the lookup at a Nominatim of its own, or switch it off, with
+# GOTS_GEOCODER ("off", or the service's https base address).
 NOMINATIM_URL = "https://nominatim.openstreetmap.org"
 GEOCODE_TIMEOUT_S = 8
 # The public service's own rule; a host's own Nominatim answers as fast as it likes.

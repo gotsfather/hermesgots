@@ -661,19 +661,19 @@ export const VISIT_OUTPUT = {
   ],
   areas: [
     {
-      image: img("marina", "Sailing boats in the marina at dusk"), tags: ["Walkable", "Dive boats"], facts: [], point: { lat: 27.2190, lng: 33.8430 },
+      image: img("marina", "Sailing boats in the marina at dusk"), tags: ["Walkable", "Dive boats"],
       id: "a1", name: "Sakkala", suits: "First visits, divers",
       why: [[{ text: "A walk from the marina, the shops and the boats out to the islands.", cites: ["c22"] }, { text: " Holiday flats are easiest to find here.", cites: ["c23"] }]],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("mosque", "A white mosque with twin minarets by the sea"), tags: ["Cheapest", "Local"], facts: [], point: { lat: 27.2350, lng: 33.8390 },
+      image: img("mosque", "A white mosque with twin minarets by the sea"), tags: ["Cheapest", "Local"],
       id: "a2", name: "El Dahar", suits: "Budgets, local life",
       why: [[{ text: "The cheapest part of town and the closest to how Hurghada lives.", cites: ["c24"] }]],
       unconfirmed: false, checked_at: VISIT_DAY,
     },
     {
-      image: img("resort", "A low white hotel above a pool with palms"), tags: ["Private beaches", "Quiet"], facts: [], point: { lat: 27.1500, lng: 33.8300 },
+      image: img("resort", "A low white hotel above a pool with palms"), tags: ["Private beaches", "Quiet"],
       id: "a3", name: "The resort strip", suits: "Beaches, families",
       why: [[{ text: "Beach hotels with their own sand and reefs,", cites: ["c25"] }, { text: " a taxi ride from the old town.", cites: ["c26"] }]],
       unconfirmed: false, checked_at: VISIT_DAY,

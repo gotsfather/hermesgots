@@ -45,6 +45,22 @@ const settle = (page) =>
 const mapPainted = (page) =>
   page.locator("[data-visit-map] .leaflet-tile-loaded").first().waitFor({ timeout: 10_000 })
 
+/** The open detail is drawn over everything under it: a grid of points across it all land in its pop-up. */
+const onTop = (page, id) =>
+  page.locator(`[data-detail="${id}"]`).evaluate((detail) => {
+    const box = detail.getBoundingClientRect()
+    const top = Math.max(box.top, 0) + 8
+    const bottom = Math.min(box.bottom, innerHeight) - 8
+    const misses = []
+    for (let i = 0; i < 5; i++)
+      for (let j = 0; j < 5; j++) {
+        const x = box.left + 8 + ((box.width - 16) * i) / 4
+        const y = top + ((bottom - top) * j) / 4
+        if (!document.elementFromPoint(x, y)?.closest('[role="dialog"]')) misses.push([x, y])
+      }
+    return misses
+  })
+
 const errors = []
 for (const { width, height, look } of [
   { width: 390, height: 844, look: "phone" },
@@ -106,6 +122,11 @@ for (const { width, height, look } of [
         await page.locator('[data-place="v4"] button').click()
         await page.locator('[data-detail="v4"]').waitFor({ timeout: 5_000 })
         await settle(page)
+        assert.deepEqual(
+          await onTop(page, "v4"),
+          [],
+          `${look}: nothing draws over a place's detail`,
+        )
         await shot("5-place-detail")
         await page.keyboard.press("Escape")
         await page.locator("[data-detail]").waitFor({ state: "detached", timeout: 5_000 })
@@ -123,6 +144,22 @@ for (const { width, height, look } of [
         await page.locator('[data-area="a1"]').waitFor({ timeout: 10_000 })
         await mapPainted(page)
         await settle(page)
+        const tiles = await page
+          .locator("[data-area]")
+          .evaluateAll((all) => all.map((tile) => Math.round(tile.getBoundingClientRect().top)))
+        assert.equal(tiles.length, 3, "three areas to stay in")
+        assert.equal(new Set(tiles).size, 1, `${look}: the areas stand side by side, ${tiles}`)
+        if (look === "phone")
+          assert.ok(
+            await page
+              .locator("[data-area]")
+              .first()
+              .evaluate((tile) => {
+                const strip = tile.closest('[role="group"]')
+                return strip.scrollWidth > strip.clientWidth
+              }),
+            "on a phone the strip scrolls sideways rather than wrapping",
+          )
         await shot("8-stay")
         await page.locator('[data-stay="h1"]').scrollIntoViewIfNeeded()
         await settle(page)
@@ -130,6 +167,11 @@ for (const { width, height, look } of [
         await page.locator('[data-stay="h1"] button').click()
         await page.locator('[data-detail="h1"]').waitFor({ timeout: 5_000 })
         await settle(page)
+        assert.deepEqual(
+          await onTop(page, "h1"),
+          [],
+          `${look}: nothing draws over a hotel's detail`,
+        )
         await shot("10-hotel-detail")
         assert.match(await page.locator('[data-detail="h1"]').innerText(), /From about \$140/)
       },

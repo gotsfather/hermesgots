@@ -467,7 +467,7 @@ function ThingDetail({
   )
 }
 
-/** The map a part's things stand on, drawn only where the app hands one in and two have a point. */
+/** The map a part's things stand on, drawn where the app hands one in and any of them has a point. */
 function ThingMap({
   map: Map,
   things,
@@ -481,7 +481,7 @@ function ThingMap({
     const { point } = structureOf(thing)
     return point ? [{ lat: point.lat, lng: point.lng, label: thing.item.name }] : []
   })
-  if (!Map || points.length < 2) return null
+  if (!Map || !points.length) return null
   return (
     <div data-visit-map className="isolate overflow-hidden rounded-2xl border">
       <Map points={points} label={label} />
