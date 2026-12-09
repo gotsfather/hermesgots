@@ -40,7 +40,10 @@ import { lastActivityAt, runInFlight, type ReadPoint } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 
 const ROW =
-  "-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-1.5 rounded-2xl px-2 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+  // The row keeps 4px of its height outside its press rather than inside it: `py-1.5` around a 44px
+  // fold, and the list it stands in gives back the 4px as a gap, so a row stands as far from the next
+  // as it did while two hover shades never meet.
+  "-mx-2 flex min-h-13 w-[calc(100%+1rem)] items-center gap-1.5 rounded-2xl px-2 py-1.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
 
 /** Home's leading slot, drawn bare: no disc behind the mark, so the tree is a list of things itself. */
 function Lead({ children }: { children: ReactNode }) {
@@ -113,7 +116,7 @@ function UnreadCount({ n }: { n: number }) {
   return (
     <span
       data-slot="home-unread-count"
-      className="shrink-0 text-xs font-medium tabular-nums text-info"
+      className="shrink-0 text-xs font-medium text-info tabular-nums"
     >
       {n}
       <span className="sr-only"> unread</span>
@@ -206,7 +209,7 @@ export function AgentRow({
         </button>
       </div>
       {open && (
-        <div id={panel} data-slot="home-agent-body" className="flex flex-col gap-1 pb-2">
+        <div id={panel} data-slot="home-agent-body" className="flex flex-col gap-1 pt-1 pb-1">
           <AgentBody
             agent={agent}
             clocks={clocks}
@@ -248,7 +251,7 @@ function AgentBody({
   return (
     <>
       {agent.projects.length > 0 && (
-        <ul data-slot="home-folders" className="flex flex-col">
+        <ul data-slot="home-folders" className="flex flex-col gap-1">
           {agent.projects.map((folder) => (
             <FolderRow
               key={folder.key}
@@ -266,7 +269,7 @@ function AgentBody({
         </ul>
       )}
       {agent.threads.length > 0 && (
-        <ul data-slot="home-threads" className="flex flex-col">
+        <ul data-slot="home-threads" className="flex flex-col gap-1">
           {agent.threads.map((row) => (
             <li key={row.id}>
               <ChatRow
@@ -352,9 +355,9 @@ function FolderRow({
         </button>
       </div>
       {open && (
-        <div id={panel} className="pl-4">
+        <div id={panel} className="pt-1 pl-4">
           {folder.sessions.length ? (
-            <ul data-slot="home-sessions" className="flex flex-col">
+            <ul data-slot="home-sessions" className="flex flex-col gap-1">
               {folder.sessions.map((row) => (
                 <li key={row.c.id}>
                   <SessionRow
@@ -404,6 +407,7 @@ function ChatRow({
       }
       center
       tight
+      short
       title={row.title}
       when={homeAge(row.latest ?? row.at, clocks.now)}
       endColumn
@@ -444,6 +448,7 @@ function SessionRow({
       }
       center
       tight
+      short
       title={row.c.title}
       when={homeAge(lastActivityAt(row.c), clocks.now)}
       endColumn

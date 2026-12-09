@@ -56,24 +56,24 @@ export function Popup({
     <PopupFormContext.Provider value={form}>
       <PopupSurfaceContext.Provider value>
         <Anchor.Provider value={anchor}>
-        {form === "menu" ? (
-          <Popover.Root
-            open={open}
-            onOpenChange={(next) => onOpenChange?.(next)}
-            onOpenChangeComplete={onOpenChangeComplete}
-          >
-            {children}
-          </Popover.Root>
-        ) : (
-          <Drawer.Root
-            swipeDirection={form === "drawer" ? "right" : "down"}
-            open={open}
-            onOpenChange={(next) => onOpenChange?.(next)}
-            onOpenChangeComplete={onOpenChangeComplete}
-          >
-            {children}
-          </Drawer.Root>
-        )}
+          {form === "menu" ? (
+            <Popover.Root
+              open={open}
+              onOpenChange={(next) => onOpenChange?.(next)}
+              onOpenChangeComplete={onOpenChangeComplete}
+            >
+              {children}
+            </Popover.Root>
+          ) : (
+            <Drawer.Root
+              swipeDirection={form === "drawer" ? "right" : "down"}
+              open={open}
+              onOpenChange={(next) => onOpenChange?.(next)}
+              onOpenChangeComplete={onOpenChangeComplete}
+            >
+              {children}
+            </Drawer.Root>
+          )}
         </Anchor.Provider>
       </PopupSurfaceContext.Provider>
     </PopupFormContext.Provider>
@@ -105,7 +105,7 @@ export function PopupTitle({ className, ...props }: ComponentProps<typeof SheetT
  */
 export function CentredTitle({ children, ...props }: ComponentProps<typeof PopupTitle>) {
   return (
-    <PopupTitle {...props} className="absolute inset-y-0 inset-x-16 flex items-center">
+    <PopupTitle {...props} className="absolute inset-x-16 inset-y-0 flex items-center">
       <span className="w-full truncate text-center">{children}</span>
     </PopupTitle>
   )
@@ -220,6 +220,11 @@ const CLOSE = (
  * A pop-up's width as a sheet or a menu, `lg` (the default) unless a wider or narrower one is asked
  * for. A sheet is full width on a phone and 640px at most on a tablet, narrower only for `md`; a
  * drawer takes its own width, so a size never sets it.
+ *
+ * A menu asks for nothing and gets `md`: it stands beside its button rather than over the screen, and
+ * a pick list's rows carry a name, an age or one muted line, so the narrower shape holds them. A
+ * caller asks for `lg` or more where its rows carry facts across the width — a model's score, its
+ * costs and its window — and for `md` where it wants the narrowest.
  */
 export type PopupSize = "md" | "lg" | "xl" | "2xl"
 
@@ -230,6 +235,7 @@ const SHEET_SIZE: Record<PopupSize, string> = {
   "2xl": "",
 }
 
+/** The menu's width, and the default one, which the pop-up picks per form rather than per caller. */
 const MENU_SIZE: Record<PopupSize, string> = {
   md: "w-80",
   lg: "w-96",
@@ -259,7 +265,7 @@ const SHEET_STACK = `[transform:translateY(calc(var(--drawer-swipe-movement-y)-v
 export function PopupContent({
   className,
   fixedHeight,
-  size = "lg",
+  size,
   toastAbove,
   children,
   initialFocus,
@@ -271,7 +277,10 @@ export function PopupContent({
   /** A sheet's height that holds between views of its content (a picker's list, then a provider's
    * models). A menu holds a smaller one (30rem), as it sits beside its button. */
   fixedHeight?: string
-  /** The sheet's or menu's width; a drawer is a third of the viewport whatever this is. */
+  /**
+   * The sheet's or menu's width; a drawer is a third of the viewport whatever this is. Left out, a
+   * sheet keeps the 640px it may reach on a tablet and a menu is `md` — 320px — beside its button.
+   */
   size?: PopupSize
   /** Raise the page's toasts above this sheet, for a toast that says something about the sheet
    * itself (`data-toast-above` in `src/lib/toast.ts`). A drawer needs it not: it leaves the foot of
@@ -296,6 +305,9 @@ export function PopupContent({
   const focus = initialFocus === false ? popup : undefined
   const form = usePopupForm()
   const anchor = useContext(Anchor)
+  // A menu stands beside its button, so it takes the narrow shape unless its caller asks for more; a
+  // sheet is full width on a phone already, and asks for nothing till a tablet's 640px.
+  const width = size ?? (form === "menu" ? "md" : "lg")
   // Every pop-up renders a header. Only an open one can be missing it: its
   // children mount then, and the header reports through the context below. The check waits a frame,
   // since Base UI puts the popup in the document after the commit that opens it, and clears the flag
@@ -329,7 +341,7 @@ export function PopupContent({
               initialFocus={focus}
               className={cn(
                 "flex max-h-[min(36rem,var(--available-height))] max-w-(--available-width) origin-(--transform-origin) flex-col overflow-hidden rounded-2xl bg-popover pb-3 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/5 transition-[opacity,scale] duration-150 outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none dark:ring-foreground/10",
-                MENU_SIZE[size],
+                MENU_SIZE[width],
                 fixedHeight && "h-[min(30rem,var(--available-height))]",
                 className,
                 // A menu never runs past the room the screen has beside its button, whatever height
@@ -400,7 +412,7 @@ export function PopupContent({
             initialFocus={focus}
             className={cn(
               "group/popup relative flex max-h-[85dvh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-[28px] bg-popover pb-[max(1.5rem,env(safe-area-inset-bottom))] text-sm text-popover-foreground shadow-lg outline-none",
-              SHEET_SIZE[size],
+              SHEET_SIZE[width],
               fixedHeight,
               SHEET_STACK,
               className,

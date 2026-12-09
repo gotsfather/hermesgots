@@ -57,6 +57,8 @@ const wire = (id: string, name: string, patch: Record<string, unknown> = {}) => 
 const MAZE = wire("p_maze", "Maze", {
   // The Projects list's own order: a pinned project leads.
   pinned_at: 1_795_000_000,
+  // A description is a project's, not the picker's: the picker's row is one line whatever it holds.
+  description: "Halls that move",
   folders: [{ ...folder("maze"), is_primary: true }],
 })
 const HOME = wire("p_home", "Smart Home")
@@ -116,6 +118,11 @@ const botPill = () => find('[data-slot="composer-slot"] button[aria-label^="Bot:
 const sheet = () => find('[role="dialog"]')
 const rows = () => findAll('[role="dialog"] li').map(wordsOf)
 const rowButton = (label: string) => findText('[role="dialog"] button', label)
+/** The reason a row that takes no press carries at its end: an info mark, named by that reason. */
+const whyButton = (reason: string) =>
+  findAll('[role="dialog"] button[aria-label^="Why: "]').find(
+    (one) => one.getAttribute("aria-label") === `Why: ${reason}`,
+  ) ?? null
 const search = () => find('[role="dialog"] input[type="search"]')
 
 async function openSheet() {
@@ -169,26 +176,54 @@ test("the sheet lists Chat and the bot's projects, the search narrows them, and 
       "and a project's row gives no time: when a project was last worked on says nothing to a reader",
     )
     assert.ok(rows().some((one) => one.includes("Maze")), "the project is listed")
+    // A project that can start a session is one line — its name. Neither its repository nor its
+    // description stands under it: a reader is choosing where to work, not reading a project card.
+    assert.equal(
+      wordsOf(rowButton("Maze")),
+      "Maze",
+      "a project that can start a session is one line, its name alone",
+    )
+    assert.equal(
+      wordsOf(rowButton("Smart Home")),
+      "Smart Home",
+      "and a project with no description and one repository is one line too",
+    )
     const text = sheet()?.textContent ?? ""
     assert.ok(!text.includes("Old work"), "an archived project is not listed at all")
 
     // The search at the sheet's top narrows the projects, keeps Chat, and clearing brings them back.
+    // It reads what the row shows: a project's description is no longer on the row, so a word only the
+    // description holds is not a match.
+    await type(search(), "halls")
+    await until(async () => rows().length >= 1, "the rows the search left")
+    assert.deepEqual(rows(), ["Chat"], "a description is not a thing the picker's search answers")
     await type(search(), "maze")
     await until(async () => rows().length === 2, "the chat row and the search's one project")
     assert.ok(rows()[1].includes("Maze"), "the row the search kept")
     await type(search(), "")
     await until(async () => rows().length === 6, "every row again")
 
-    // A failed project says its error and takes no press; a cloning one says how far it has got.
-    assert.ok((sheet()?.textContent ?? "").includes(ERROR), "the failed clone's own error")
-    assert.ok(rowButton(ERROR)?.hasAttribute("disabled"), "a failed project cannot be picked")
-    assert.ok(
-      rowButton("Cloning 1 of 1")?.hasAttribute("disabled"),
-      "a project still cloning cannot be picked",
+    // A project that cannot start a session takes no press, and its row is one line all the same: the
+    // reason stands behind an info mark at the row's end.
+    for (const [name, reason] of [
+      ["Broken", ERROR],
+      ["Cloning one", "Cloning 1 of 1"],
+      ["Empty", "No repositories"],
+    ]) {
+      assert.ok(rowButton(name)?.hasAttribute("disabled"), `${name} cannot be picked`)
+      assert.equal(wordsOf(rowButton(name)), name, `${name}'s row is the name, and nothing under it`)
+      assert.ok(Boolean(whyButton(reason)), `${name}'s reason stands at its row's end`)
+    }
+    assert.equal(
+      sheet()?.querySelectorAll('button[aria-label^="Why: "]').length,
+      3,
+      "and only a row that cannot start carries the mark",
     )
-    assert.ok(
-      rowButton("No repositories")?.hasAttribute("disabled"),
-      "a ready project with nowhere to work says so and cannot be picked",
+    // A press on the mark shows the reason, which is the only place it is said: a fingertip has no hover.
+    await click(whyButton("No repositories"))
+    await until(
+      async () => wordsOf(find('[data-slot="tooltip-content"]')) === "No repositories",
+      "the reason in a tooltip",
     )
 
     await click(rowButton("Maze"))

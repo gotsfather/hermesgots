@@ -1,0 +1,66 @@
+/**
+ * The app's three **list screens** — Chat, Projects and Code — as one rule: the addresses they answer
+ * at, whether this device hides them, and where a visit to one lands instead.
+ *
+ * A list screen is one of the three screens the app draws as a list of what a bot works in: its one
+ * list of every bot's chats and rooms (`/chat`), its projects (`/projects`) and its coding sessions
+ * (`/code`). Developer Settings' **Hide Chat, Projects and Code** switch takes all three at once, and
+ * everything that would land one — the sidebar's rows, the three routes, a chat's way back, a
+ * session's or a project's leave — asks this module, so none of them can disagree about it.
+ *
+ * The addresses are named here and re-exported by `chat-layout.ts` rather than declared there: the
+ * landing rule has to know them while the layout imports this module for its own paths, and a rule
+ * that imports nothing is what `scripts/test-list-screens.mjs` reads at the unit tier, as
+ * `charm-feature.ts` is read.
+ */
+
+/** Chat's list: every bot's chats and rooms, and the layout's front door under `chats` (ADR 0182). */
+export const CHATS_PATH = "/chat"
+
+/**
+ * Projects' and Code's lists. Named once because each keeps its pill under its address
+ * (`saveChatFilter`, ADR 0193): the string a screen names in a stored key is the same string the pane
+ * matches and a link opens, so a screen reading a literal of its own would silently leave every kept
+ * pill behind the day the address moved.
+ */
+export const PROJECTS_PATH = "/projects"
+export const CODE_PATH = "/code"
+
+/** Where a visit to a hidden list screen lands: the app's tree of rooms, agents and work (ADR 0236). */
+export const HOME_PATH = "/"
+
+/**
+ * Whether this device hides the three list screens. **On by default**: a device whose settings row
+ * never wrote it — a fresh install, one that predates the switch — draws the smaller app, and only an
+ * explicit `false` brings the three lists back. A row not yet read is `undefined` at the hook, which
+ * every gate treats as "wait", so a device that turned the switch off is never hidden even for a
+ * frame.
+ */
+export function hidesListScreens(
+  settings: { hideListScreens?: boolean } | null | undefined,
+): boolean {
+  return settings?.hideListScreens !== false
+}
+
+/**
+ * Whether an address is one of the three list screens, exactly. A project's own screen
+ * (`/projects/<bot>/<id>`), a session's chat and Code's old project address are screens of their own,
+ * so none of them is a list screen's address and none of them is refused by this rule.
+ */
+export function isListScreen(path: string | undefined): boolean {
+  return path === CHATS_PATH || path === PROJECTS_PATH || path === CODE_PATH
+}
+
+/**
+ * Where a visit to `path` lands on a device that hides the list screens: Home for one of the three,
+ * and the path itself for every other screen — or while the switch is off. `undefined` stays
+ * undefined, so a control with nothing to name still names nothing.
+ */
+export function landingOf(path: string, hidden: boolean | undefined): string
+export function landingOf(path: string | undefined, hidden: boolean | undefined): string | undefined
+export function landingOf(
+  path: string | undefined,
+  hidden: boolean | undefined,
+): string | undefined {
+  return hidden && isListScreen(path) ? HOME_PATH : path
+}
