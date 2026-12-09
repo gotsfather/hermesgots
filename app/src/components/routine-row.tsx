@@ -1,5 +1,5 @@
 /**
- * One routine as a list row (ADR 0239): its state in the disc — failing, running, scheduled or
+ * One routine as a list row (ADR 0242): its state in the disc — failing, running, scheduled or
  * paused — with the bot's picture on its corner, the name, one line saying the failure streak or the
  * schedule and the bot, and Home's compact marker at the end: how long since a failure, or how long
  * until the next run ("in 40m"). A paused routine ends with nothing, since it has no time to say.

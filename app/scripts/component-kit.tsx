@@ -283,6 +283,32 @@ export function botProfile(name: string, patch: Partial<Profile> = {}): Profile 
 }
 
 /**
+ * A Hermes project as the host lists it, with one repository named after its id. Home draws a folder
+ * for every project a bot has, so a tree test needs one before any session stands under it.
+ */
+export const projectWire = (id: string, name: string, patch: Record<string, unknown> = {}) => ({
+  id,
+  name,
+  description: null,
+  created_at: 1_780_000_000,
+  last_active: 1_790_000_000,
+  status: "ready",
+  error: null,
+  archived: false,
+  folders: [
+    {
+      path: `/hermes/projects/${id}`,
+      label: null,
+      is_primary: false,
+      git: true,
+      repo: `mock-user/${id}`,
+      branch: "main",
+    },
+  ],
+  ...patch,
+})
+
+/**
  * A bot's host, as the app's own reader asks it for a charm's firmware: the plugin's feature list,
  * the tag's answer, and the image's bytes. `published` is that answer — a package, or the sentence
  * the host refuses with — and a function is asked once per read, so a tag that moved is one test's

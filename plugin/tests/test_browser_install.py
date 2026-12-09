@@ -24,8 +24,12 @@ from .test_browser_provider import plant_config
 from .test_browser_session import wait_for
 
 
-def launcher(answer=None, raises: Exception | None = None):
-    """Hermes's launcher as this plugin imports it, recording every ask."""
+def launcher(answer=None, raises: Exception | None = None, package: str = "browser"):
+    """Hermes's launcher where this Hermes keeps it, recording every ask.
+
+    ``browser.launcher`` is where every Hermes since 0.23.6 keeps it; ``tools.browser_launcher`` is
+    where it lived before, and the plugin still asks there.
+    """
     asked = []
 
     def chromium_ready():
@@ -34,12 +38,16 @@ def launcher(answer=None, raises: Exception | None = None):
             raise raises
         return answer
 
-    module = types.ModuleType("tools.browser_launcher")
+    name = "launcher" if package == "browser" else "browser_launcher"
+    module = types.ModuleType(f"{package}.{name}")
     module.chromium_ready = chromium_ready
-    tools = types.ModuleType("tools")
-    tools.browser_launcher = module
+    parent = types.ModuleType(package)
+    setattr(parent, name, module)
+    other = "tools" if package == "browser" else "browser"
+    other_name = "browser_launcher" if other == "tools" else "launcher"
     patched = mock.patch.dict(
-        sys.modules, {"tools": tools, "tools.browser_launcher": module}
+        sys.modules,
+        {package: parent, f"{package}.{name}": module, other: None, f"{other}.{other_name}": None},
     )
     return asked, patched
 
@@ -74,6 +82,23 @@ class InstallTest(unittest.TestCase):
             with mock.patch.object(browsers, "chromium_executable", lambda: None), patched:
                 self.assertEqual(browsers.install_chromium(), str(found))
         self.assertEqual(len(asked), 1)
+
+    def test_hermes_today_keeps_its_launcher_under_browser(self) -> None:
+        # Its answer is (ready, hint) now: the disk, read again, is what says a browser landed.
+        asked, patched = launcher(answer=(True, ""))
+
+        def after():
+            return "/usr/bin/chromium" if asked else None
+
+        with mock.patch.object(browsers, "chromium_executable", after), patched:
+            self.assertEqual(browsers.install_chromium(), "/usr/bin/chromium")
+        self.assertEqual(len(asked), 1, "the launcher under browser/ is the one asked")
+
+    def test_an_older_hermes_keeps_its_launcher_under_tools(self) -> None:
+        asked, patched = launcher(package="tools")
+        with mock.patch.object(browsers, "chromium_executable", lambda: None), patched:
+            self.assertIsNone(browsers.install_chromium())
+        self.assertEqual(len(asked), 1, "the launcher under tools/ is still asked")
 
     def test_a_launcher_that_fails_leaves_the_host_as_it_was(self) -> None:
         asked, patched = launcher(raises=RuntimeError("no network"))

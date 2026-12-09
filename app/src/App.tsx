@@ -68,7 +68,7 @@ const RoutineRunPage = lazy(() =>
 const RoutinesScreen = lazy(() =>
   import("@/routes/routines").then((m) => ({ default: m.RoutinesScreen })),
 )
-/** One routine's page, beside that list where there is room (ADR 0239). */
+/** One routine's page, beside that list where there is room (ADR 0242). */
 const RoutineScreen = lazy(() =>
   import("@/routes/routines").then((m) => ({ default: m.RoutineScreen })),
 )

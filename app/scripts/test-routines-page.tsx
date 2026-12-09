@@ -1,5 +1,5 @@
 /**
- * Routines are a list and a page (ADR 0239). `/routines` lists every enabled bot's routines grouped
+ * Routines are a list and a page (ADR 0242). `/routines` lists every enabled bot's routines grouped
  * by what they need — Needs attention, Up next, Paused — with a bot's own trouble above the rows, and
  * a row opens the routine's page at `/routines/<bot>/<job>`: the failure as the page's one banner,
  * the next run under the bar, the last runs, and the Runs and Details tabs.

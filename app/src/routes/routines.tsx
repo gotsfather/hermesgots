@@ -74,7 +74,7 @@ import { useBotOptions } from "@/lib/use-bot-options"
 import { cn } from "@/lib/utils"
 
 /**
- * Routines (ADR 0239): every enabled bot's routines in the app's list-and-detail layout — one pane on
+ * Routines (ADR 0242): every enabled bot's routines in the app's list-and-detail layout — one pane on
  * a phone, and with room (`useRoutinesPane`) the list in its lane beside the routine it opened. The
  * list groups routines by what they need — Needs attention, Up next, Paused — rather than by bot; a
  * bot is a pill and a picture on the row's disc. A routine's page says where it stands under its bar

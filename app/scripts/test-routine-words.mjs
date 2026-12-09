@@ -1,5 +1,5 @@
 /**
- * The words a routine's times are said in (ADR 0239): the next run as a day and a clock over how far
+ * The words a routine's times are said in (ADR 0242): the next run as a day and a clock over how far
  * off it is, how long ago it last ran, and how long a run took.
  */
 import assert from "node:assert/strict"

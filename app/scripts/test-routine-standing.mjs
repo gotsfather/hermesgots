@@ -1,5 +1,5 @@
 /**
- * Where a routine stands (ADR 0239): one reader for the list's rows, a routine's page and a bot's
+ * Where a routine stands (ADR 0242): one reader for the list's rows, a routine's page and a bot's
  * profile — failing, running, healthy or paused, the streak and the host's words, when it last ran and
  * runs next — and the order the list draws a heading's routines in.
  */

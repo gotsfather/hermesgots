@@ -75,7 +75,7 @@ export const useMeetingsPane = () => useFeaturePane("/meetings")
 export const useResearchPane = () => useFeaturePane("/research")
 
 /**
- * Routines, in Meetings' and Research's lane (ADR 0239): the list beside the routine it opened, named
+ * Routines, in Meetings' and Research's lane (ADR 0242): the list beside the routine it opened, named
  * by its bot and its job (`<bot>/<job>`). A run's screen is no routine: it takes the whole screen, as
  * a run's transcript needs, and steps back onto the list.
  */

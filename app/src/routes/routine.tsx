@@ -72,7 +72,7 @@ export function RoutinePage() {
   const [read, setRead] = useState<RoutineRead>()
   const { up } = useNav()
   const navigate = useNavigate()
-  // Back steps onto the routine's page, or onto the list for a routine still being made (ADR 0239).
+  // Back steps onto the routine's page, or onto the list for a routine still being made (ADR 0242).
   const leave = useCallback(
     () => up(creating ? ROUTINES_PATH : routinePath(profileId, jobId)),
     [up, creating, profileId, jobId],
