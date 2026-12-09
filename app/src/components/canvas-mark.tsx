@@ -4,9 +4,6 @@
  *
  * A canvas nobody has marked draws the app's frame mark — what every canvas's row drew before a mark
  * could be chosen, and the same markup still, so an unmarked canvas's row is unchanged.
- *
- * The same mark is what a canvas's tile in the Canvas list draws where the record holds no picture
- * (issue #1074), so it comes in the tile's own size as well as the row's.
  */
 import { FrameIcon } from "lucide-react"
 
@@ -15,20 +12,18 @@ import { useMarkIcons } from "@/lib/canvas-mark-icons"
 import { cn } from "@/lib/utils"
 
 /**
- * A canvas's mark: one slot, whatever draws in it, in the ink every row's mark takes. `large` is the
- * list's tile, whose box is a canvas's face rather than a row's head.
+ * A canvas's mark: one slot, whatever draws in it, in the ink every row's mark takes.
  */
-export function CanvasMark({ mark, large }: { mark?: string; large?: boolean }) {
+export function CanvasMark({ mark }: { mark?: string }) {
   const chosen = readMark(mark)
   const icons = useMarkIcons(chosen?.kind === "icon")
-  const box = large ? "size-7" : "size-5"
+  const box = "size-5"
   if (chosen?.kind === "emoji")
     return (
       <span
         className={cn(
-          "flex shrink-0 items-center justify-center leading-none",
+          "flex shrink-0 items-center justify-center text-base leading-none",
           box,
-          large ? "text-xl" : "text-base",
         )}
       >
         {chosen.glyph}
