@@ -871,7 +871,7 @@ export function ModelPick({
           profile={profile}
         />
       ) : (
-        <p className="px-1 py-2 text-sm text-muted-foreground">Couldn't read this bot's models.</p>
+        <p className="px-6 py-2 text-sm text-muted-foreground">Couldn't read this bot's models.</p>
       )}
     </PickSurface>
   )
