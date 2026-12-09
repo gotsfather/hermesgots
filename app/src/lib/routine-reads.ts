@@ -12,6 +12,8 @@
  * read at, so a screen asking the new host draws nothing of the old host's jobs, and an answer still
  * out for the old host can never land on the new one.
  */
+import { useMemo } from "react"
+
 import { connectionKey } from "@/lib/connection"
 import { refusalWords, syncCron, type CronState, type CronSync } from "@/lib/cron"
 import type { Profile } from "@/lib/db"
@@ -30,8 +32,6 @@ export interface RoutineRead {
   /** The connection (`connectionKey`) the answer came from: a re-linked bot's old answer is not it. */
   connection: string
   cron?: CronState
-  /** When the jobs were fetched; relative times count from it. */
-  syncedAt: number
   /** The sentence a failed read is drawn in. */
   error: string | null
   /** The host has no Gots plugin at all, which is drawn as its own page rather than a refusal. */
@@ -71,9 +71,8 @@ async function readRoutine(profile: Profile): Promise<RoutineRead> {
       profileId: profile.id,
       connection,
       // A missing plugin has no jobs to draw — its absence is the section's whole story — while a
-      // failed ledger still has the jobs its read answered, so those cards stand.
+      // failed ledger still has the jobs its read answered, so those rows stand.
       cron: sync.ledger === "missing" ? undefined : { jobs: sync.jobs, runs: sync.runs },
-      syncedAt: Date.now(),
       error: null,
       pluginMissing: sync.ledger === "missing",
       ledger: sync.ledger,
@@ -82,7 +81,6 @@ async function readRoutine(profile: Profile): Promise<RoutineRead> {
     return {
       profileId: profile.id,
       connection,
-      syncedAt: 0,
       error: refusalWords(reason, MISSING_JOBS),
       // A jobs refusal is not a missing plugin: the ledger was never the half that refused.
       pluginMissing: false,
@@ -110,7 +108,6 @@ export function askRoutine(profile: Profile): Promise<RoutineRead> {
     answers.set(key, {
       ...answer,
       cron: kept?.cron ?? answer.cron,
-      syncedAt: kept?.syncedAt ?? answer.syncedAt,
       ledger: answer.ledger ?? kept?.ledger,
     })
     held.set(answers)
@@ -125,18 +122,20 @@ export function askAll(profiles: readonly Profile[]): Promise<void> {
 
 /**
  * The answers, as a screen draws them: this subscribes the screen to the door's own store, so an
- * answer landing draws the headings and cards again with no read state of the screen's own.
+ * answer landing draws it again with no read state of the screen's own. `of` is the same function
+ * until an answer lands, so a memo that depends on it holds between renders.
  */
 export function useRoutineReads(): {
   /** The answer held for this bot at this connection; another host's answer is not it. */
   of(profileId: string, connection: string): RoutineRead | undefined
 } {
   const answers = held.use()
-  return {
-    of(profileId, connection) {
-      return answers.get(keyOf(profileId, connection))
-    },
-  }
+  return useMemo(
+    () => ({
+      of: (profileId: string, connection: string) => answers.get(keyOf(profileId, connection)),
+    }),
+    [answers],
+  )
 }
 
 /**

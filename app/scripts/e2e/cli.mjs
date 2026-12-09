@@ -87,13 +87,9 @@ export const FLOWS = {
   "routine-run": {
     script: "e2e/routine-run.mjs",
     about:
-      "A routine's run is nowhere among the chats: the host's ledger names it, the routines section draws its bar, the bar opens the run's summary inside its card — how it ended, when, how long — and the panel's own icon opens the run's transcript read-only with no composer and the sentence saying why, at 390 and 1024px in both themes",
+      "A routine's run is nowhere among the chats: the host's ledger names it, the Routines list's row opens the routine's page, its Runs tab lists the run, and the run's row opens its transcript read-only with no composer and the sentence saying why, the way back landing on the routine's page, at 390 and 1024px in both themes",
   },
-  "routines-list": {
-    script: "e2e/routines-list.mjs",
-    about:
-      "The routines screen's folds and its grid, as geometry: two folded bot headings stand 8px apart over the heading's unchanged 44px press target, a section left open keeps 12px of air under its last card before the same gap, and a bot's first row holds one routine at 390px and two from 1024px",
-  },
+
   "chat-title": {
     script: "e2e/chat-title.mjs",
     about:
