@@ -1610,6 +1610,8 @@ test(
             "the canvas to draw",
           )
           assert.ok(missing('[data-slot="list-lane"]'), "the Canvas list keeps no lane beside it")
+          // The app's own docked sidebar is a pane too, and a canvas that stands alone keeps none.
+          assert.ok(missing("aside"), "and the app's sidebar stands beside no page of its own")
         },
       )
     } finally {

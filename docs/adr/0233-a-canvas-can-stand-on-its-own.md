@@ -15,11 +15,11 @@ press leaves the app rather than walking into it.
 canvas draws no head over it — the title, its options door and the marks' menu go with it, so the
 shortcut's app is read and used rather than managed, and every one of those stays in the app itself —
 and the page is drawn to the screen's edges, with no border, no corner and no inset of the app's. It
-also stands alone at a display's width: no Canvas list beside it and no chat lane. The press is the
-one thing the app still answers, and it answers it here: the first press arms "Press back again to
-exit" without opening the menu, and a second press within the window leaves. The "no back guard"
-above is history — what stands in its place is a guard that arms rather than steps, so the app's own
-rule, which opens the sidebar over the page, is never the press's.
+also stands alone at a display's width: no Canvas list beside it, no chat lane, and none of the app's
+own sidebar. The press is the one thing the app still answers, and it answers it here: the first press
+arms "Press back again to exit" without opening the menu, and a second press within the window leaves.
+The "no back guard" above is history — what stands in its place is a guard that arms rather than
+steps, so the app's own rule, which opens the sidebar over the page, is never the press's.
 
 The row exists only where the bridge carries the `HomeShortcut` plugin: the Android app, on a launcher
 that supports pinned shortcuts. The web's install is the whole PWA and can carry one icon and one
