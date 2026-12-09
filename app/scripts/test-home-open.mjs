@@ -10,6 +10,7 @@ import {
   HOME_OPEN_KEY,
   NOTHING_OPEN,
   isOpen,
+  openBranch,
   readHomeOpen,
   toggleOpen,
   writeHomeOpen,
@@ -64,4 +65,12 @@ test("a write keeps each bucket a set", () => {
   const disk = store()
   writeHomeOpen({ agents: ["a", "a", "b"], projects: ["p", "p"] }, disk)
   assert.deepEqual(readHomeOpen(disk), { agents: ["a", "b"], projects: ["p"] })
+})
+
+test("a branch opens once, and a press on an open one leaves the set it was given", () => {
+  const opened = openBranch(NOTHING_OPEN, "projects", "p")
+  assert.deepEqual(opened, { agents: [], projects: ["p"] })
+  // The same set back, so a screen can skip the write: nothing changed.
+  assert.equal(openBranch(opened, "projects", "p"), opened)
+  assert.equal(openBranch(opened, "projects", "q").projects.length, 2)
 })

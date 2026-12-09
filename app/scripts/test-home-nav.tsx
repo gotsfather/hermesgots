@@ -11,7 +11,11 @@ import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
+import { serverConfig } from "@/lib/connection"
 import { db } from "@/lib/db"
+import { HOME_OPEN_KEY } from "@/lib/home-open"
+import { projectKey } from "@/lib/project-list"
+import { readProjects } from "@/lib/projects"
 import { ChatPage } from "@/routes/chat"
 import { ChatsPage } from "@/routes/chats"
 import { HomePage } from "@/routes/home"
@@ -22,6 +26,7 @@ import {
   click,
   find,
   findAll,
+  json,
   laptop,
   missing,
   mount,
@@ -29,12 +34,16 @@ import {
   nav,
   Path,
   path,
+  projectWire,
   seedChats,
   until,
   wordsOf,
 } from "./component-kit.tsx"
 
 const alpha = botProfile("alpha", { id: "bot-alpha", botId: "crumb", name: "Alpha", createdAt: 1 })
+
+/** One project of Alpha's, as the host lists it: the folder a press can unfold. */
+const MAZE = projectWire("p_maze", "Maze")
 
 const app = (entry: string | { pathname: string; state?: unknown }) => (
   <MemoryRouter initialEntries={[entry]}>
@@ -46,6 +55,7 @@ const app = (entry: string | { pathname: string; state?: unknown }) => (
         <Route path="chat" element={<ChatsPage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
         <Route path="new" element={<p data-new-start />} />
+        <Route path="projects/:profileId/:projectId" element={<p data-project-screen />} />
       </Route>
     </Routes>
   </MemoryRouter>
@@ -77,6 +87,29 @@ async function seed() {
 
 const threadRows = () => findAll('[data-slot="list-lane"] [data-slot="home-threads"] > li')
 const fold = () => findAll("[data-slot=\"home-agents\"] button[aria-expanded]")[0]
+
+/**
+ * The same device with one project under Alpha: a folder stands under the bot, drawn whether or not
+ * a session works in it, so a press on it has the project's own screen to open.
+ */
+async function seedProjects() {
+  await seed()
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith("/projects")) return json({ projects: [MAZE] })
+    return json({})
+  }) as typeof fetch
+  await readProjects(serverConfig(alpha))
+}
+
+/** The folder rows of the tree, over every fold it has opened. */
+const folderRows = () => findAll('[data-slot="home-folders"] > li')
+const folderLink = () => find('[data-slot="home-folders"] a')
+const folderFold = () => find('[data-slot="home-folders"] button[aria-expanded]')
+const kept = () => JSON.parse(localStorage.getItem(HOME_OPEN_KEY) ?? "{}") as {
+  agents?: string[]
+  projects?: string[]
+}
 
 test(
   "a chat pressed in Home opens beside the tree, and a second replaces the first",
@@ -148,6 +181,60 @@ test(
       assert.equal(missing('[data-slot="list-lane"]'), true, "no lane stands at one pane")
       await click(back())
       await until(async () => path() === "/", "the tree the press came from")
+    })
+  }),
+)
+
+test(
+  "a project's press opens it and unfolds it where the tree stands beside it",
+  laptop(async () => {
+    localStorage.clear()
+    await seedProjects()
+    await mount(app("/"), async () => {
+      await until(async () => Boolean(fold()), "the agent's fold")
+      await click(fold())
+      await until(async () => folderRows().length === 1, "the folder")
+      assert.equal(folderLink().getAttribute("href"), "/projects/bot-alpha/p_maze")
+      assert.equal(folderFold().getAttribute("aria-expanded"), "false", "the folder starts folded")
+
+      await click(folderLink())
+      await until(async () => path() === "/projects/bot-alpha/p_maze", "the project's screen")
+      assert.equal(
+        folderFold().getAttribute("aria-expanded"),
+        "true",
+        "the press unfolded the folder it opened",
+      )
+      assert.equal(
+        wordsOf(find('[data-slot="list-lane"] [data-slot="header-title"]')),
+        "Home",
+        "and the tree still stands in the lane beside the project",
+      )
+      assert.deepEqual(kept().projects, [projectKey(serverConfig(alpha), "p_maze")])
+
+      // A press on the folder it already opened leaves it open: the arrow is what folds it away.
+      await click(folderLink())
+      await until(async () => path() === "/projects/bot-alpha/p_maze", "the project again")
+      assert.equal(folderFold().getAttribute("aria-expanded"), "true", "still open")
+    })
+  }),
+)
+
+test(
+  "a project's press on a phone opens it and unfolds nothing",
+  atWidth(390, async () => {
+    localStorage.clear()
+    await seedProjects()
+    await mount(app("/"), async () => {
+      await until(async () => Boolean(fold()), "the agent's fold")
+      await click(fold())
+      await until(async () => folderRows().length === 1, "the folder")
+      await click(folderLink())
+      await until(async () => Boolean(find("[data-project-screen]")), "the project's screen")
+      assert.equal(
+        kept().projects?.length ?? 0,
+        0,
+        "the press left the arrangement alone, since the tree it would unfold is gone",
+      )
     })
   }),
 )
