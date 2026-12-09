@@ -192,14 +192,91 @@ test("the unread dot leads an unread chat, and its age still stands at the end",
       /^<1m$|^\d+[mhd y]$|^\d+y$/,
       "in the tree's short hand",
     )
+    assert.ok(
+      older?.querySelector('[data-slot="home-lead"] [data-slot="home-idle"]'),
+      "a chat at rest leads with the dotted circle",
+    )
     assert.equal(
-      older?.querySelector('[data-slot="home-lead"] svg'),
+      older?.querySelector('[data-slot="home-lead"] [data-slot="home-pinned"]'),
       null,
-      "a chat at rest draws no mark, and keeps the space for one",
+      "and no pin where the reader pinned nothing",
     )
     assert.ok(
       older?.querySelector("a")?.className.includes("items-center"),
       "its body centres on the mark's line",
+    )
+  })
+})
+
+test("a pinned row leads with its pin, and a ready session with its pull request's arrow", async () => {
+  await seed()
+  // A pin on each kind of chat: one read, and one whose news must still lead.
+  await db.conversations.bulkUpdate([
+    { key: "a-old", changes: { pinned: true, pinnedAt: 1 } },
+    { key: "a-new", changes: { pinned: true, pinnedAt: 2 } },
+  ])
+  await db.conversations.bulkPut([
+    session("s-pin", alpha.id, "p_maze", "Pinned work", 450, { pinned: true, pinnedAt: 3 }),
+    session("s-ready", alpha.id, "p_maze", "Ready work", 460, {
+      prs: [
+        {
+          repo: "mock-user/maze",
+          number: 7,
+          title: "Raise the walls",
+          state: "open",
+          checks: "success",
+          url: null,
+          at: 470,
+        },
+      ],
+    }),
+  ])
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents")
+    await click(find('button[aria-label="Expand Alpha"]'))
+    await until(async () => threads().length === 2, "the chats")
+    const older = threads().find((one) => wordsOf(one).includes("Older chat"))
+    const newer = threads().find((one) => wordsOf(one).includes("Newer chat"))
+    assert.ok(
+      older?.querySelector('[data-slot="home-lead"] [data-slot="home-pinned"]'),
+      "a pinned chat leads with the pin in place of the dotted circle",
+    )
+    assert.equal(
+      older?.querySelector('[data-slot="home-lead"] [data-slot="home-idle"]'),
+      null,
+      "and the dotted circle gives way to it",
+    )
+    assert.ok(
+      newer?.querySelector('[data-slot="home-lead"] [data-unread]'),
+      "a pinned chat with news keeps the dot: pinning hides nothing",
+    )
+    assert.equal(
+      newer?.querySelector('[data-slot="home-lead"] [data-slot="home-pinned"]'),
+      null,
+      "so the pin waits for the read",
+    )
+
+    await click(find('button[aria-label="Expand Maze"]'))
+    await until(async () => sessions().length === 3, "the sessions")
+    const pinned = sessions().find((one) => wordsOf(one).includes("Pinned work"))
+    const ready = sessions().find((one) => wordsOf(one).includes("Ready work"))
+    const quiet = sessions().find((one) => wordsOf(one).includes("Maze work"))
+    assert.ok(
+      pinned?.querySelector('[data-slot="home-lead"] [data-slot="home-pinned"]'),
+      "a pinned session leads with the pin",
+    )
+    assert.ok(
+      ready?.querySelector('[data-slot="home-lead"] [data-slot="home-ready"]'),
+      "and a ready one with its pull request's arrow",
+    )
+    assert.equal(
+      ready?.querySelector('[data-slot="home-lead"] [data-slot="home-idle"]'),
+      null,
+      "in place of the dotted circle",
+    )
+    assert.ok(
+      quiet?.querySelector('[data-slot="home-lead"] [data-slot="home-idle"]'),
+      "while a session at rest keeps the dotted circle",
     )
   })
 })

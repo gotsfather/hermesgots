@@ -196,6 +196,40 @@ export function sessionNeeds(row: HomeSession): boolean {
   return row.state === "waiting"
 }
 
+/** What leads a Home row, as one of six marks. */
+export type HomeMark = "working" | "waiting" | "unread" | "ready" | "pinned" | "idle"
+
+/**
+ * The mark a Home row leads with, top rule winning: a run in flight, a wait on the reader, news this
+ * device has not read, a pull request that is green, the reader's own pin, and the dotted circle a
+ * row at rest wears.
+ *
+ * One answer for a chat's row and a session's row, so the two cannot order the same facts
+ * differently, and the pin stands under every mark a row earns — the order `ItemRow` already gives
+ * the pin at a row's end — so pinning a chat never hides a question, a run or news. News comes
+ * before the pull request's arrow because a folder's unread count promises a dot on the row beneath
+ * it, and a session that has just been read wears the arrow from then on.
+ */
+export function homeMark(facts: {
+  /** A run of the row is in flight: the loader. */
+  working?: boolean
+  /** A question, an approval or a plan waits on the reader: the alert. */
+  waiting?: boolean
+  /** News past this device's read point: the dot. */
+  unread?: boolean
+  /** An open pull request with nothing wrong: its own arrow. */
+  ready?: boolean
+  /** Pinned by the reader: the pin. */
+  pinned?: boolean
+}): HomeMark {
+  if (facts.working) return "working"
+  if (facts.waiting) return "waiting"
+  if (facts.unread) return "unread"
+  if (facts.ready) return "ready"
+  if (facts.pinned) return "pinned"
+  return "idle"
+}
+
 /** What a search opens on its way to a match, whichever of the two branches it had to walk into. */
 export interface HomeReveal {
   agents: string[]

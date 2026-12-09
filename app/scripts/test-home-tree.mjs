@@ -1,12 +1,20 @@
 /**
  * Home's tree (`lib/home-tree.ts`): the rooms at the top, every agent's projects alphabetically and
- * then its chats by the last activity they had, a search that reveals the branch it matched in, and
- * the one unread rule the rows wear. Pure, so the unit tier runs it as a rule.
+ * then its chats by the last activity they had, a search that reveals the branch it matched in, the
+ * one unread rule the rows wear, and the one mark a row leads with. Pure, so the unit tier runs it as
+ * a rule.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { homeAge, homeTree, narrowHome, sessionUnread, threadUnread } from "../src/lib/home-tree.ts"
+import {
+  homeAge,
+  homeMark,
+  homeTree,
+  narrowHome,
+  sessionUnread,
+  threadUnread,
+} from "../src/lib/home-tree.ts"
 
 const bot = (id, name, extra = {}) => ({
   id,
@@ -194,6 +202,17 @@ test("a session's dot is a run that finished, not a pull request's move", () => 
   // A pull request that moved is activity, but no run finished: the dot stays off.
   const moved = session("p", alpha, "k", "Work", { updatedAt: 5, prs: [{ at: 90 }] })
   assert.equal(sessionUnread(moved, () => 10), false)
+})
+
+test("a row's mark is one answer, and every mark the row earns outranks the rest", () => {
+  // The order, top rule winning: a run in flight, a wait on the reader, news, a green pull request,
+  // the reader's own pin, and the dotted circle a row at rest wears.
+  assert.equal(homeMark({}), "idle")
+  assert.equal(homeMark({ pinned: true }), "pinned")
+  assert.equal(homeMark({ ready: true, pinned: true }), "ready", "a pull request over the pin")
+  assert.equal(homeMark({ unread: true, ready: true, pinned: true }), "unread", "news over both")
+  assert.equal(homeMark({ waiting: true, unread: true }), "waiting", "a wait over news")
+  assert.equal(homeMark({ working: true, waiting: true }), "working", "a run over the wait it moved past")
 })
 
 test("an age is minutes, hours, days and years, months counted in days", () => {

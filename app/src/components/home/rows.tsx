@@ -4,11 +4,18 @@
  *
  * An agent and a folder each answer two presses, so each is a row with a link and a trailing fold
  * button — the shape no single `ItemRow` can be, since a button may not stand inside one. A chat and
- * a session have one press, so they are `ItemRow`s: the title at the start, and at the end either the
- * last activity or, where there is news, the dot in its place.
+ * a session have one press, so they are `ItemRow`s: the mark `homeMark` names in the lead, the title
+ * beside it, and the last activity at the end.
  */
 import type { ReactNode } from "react"
-import { ChevronDownIcon, CircleAlertIcon, FolderKanbanIcon } from "lucide-react"
+import {
+  ChevronDownIcon,
+  CircleAlertIcon,
+  CircleDashedIcon,
+  FolderKanbanIcon,
+  GitPullRequestArrowIcon,
+  PinIcon,
+} from "lucide-react"
 import { Link } from "react-router"
 
 import { Bot } from "@/components/bot"
@@ -19,11 +26,13 @@ import { botMainPath } from "@/lib/bot-tabs"
 import { type BotListRow } from "@/lib/chat-list"
 import {
   homeAge,
+  homeMark,
   sessionNeeds,
   sessionUnread,
   threadUnread,
   type HomeAgent,
   type HomeFolder,
+  type HomeMark,
 } from "@/lib/home-tree"
 import { HOME_STATE } from "@/lib/home-open"
 import { lastActivityAt, type ReadPoint } from "@/lib/session-work"
@@ -43,6 +52,56 @@ function Lead({ children }: { children: ReactNode }) {
 
 /** A bare mark's ink, the same for every row's glyph. */
 const ICON = "size-5 text-muted-foreground"
+
+/**
+ * Every mark in the lead is the loader's own measure, so a row's column reads as one width however
+ * the row stands: 16px, the size component-ux gives `Spinner` (`MARK` never rides a class of its own).
+ */
+const MARK = "size-4 shrink-0"
+
+/**
+ * One row's mark, as `homeMark` names it: the loader while a run works, the alert while it waits on
+ * the reader, the dot for news, the pull request's arrow where one is green, the pin where the
+ * reader pinned it, and a plain dotted circle at rest — a place kept for a mark rather than a glyph
+ * saying something. The pin and the arrow are spoken in their state's words; the dotted circle says
+ * nothing, since it is the absence of one.
+ */
+function Mark({ mark }: { mark: HomeMark }) {
+  switch (mark) {
+    case "working":
+      return <Spinner className={MARK} />
+    case "waiting":
+      return <CircleAlertIcon className={cn(MARK, "text-warning")} />
+    case "unread":
+      return <UnreadNews />
+    case "ready":
+      return (
+        <GitPullRequestArrowIcon
+          data-slot="home-ready"
+          className={cn(MARK, "text-success")}
+          aria-label="Ready"
+          role="img"
+        />
+      )
+    case "pinned":
+      return (
+        <PinIcon
+          data-slot="home-pinned"
+          className={cn(MARK, "text-muted-foreground")}
+          aria-label="Pinned"
+          role="img"
+        />
+      )
+    default:
+      return (
+        <CircleDashedIcon
+          data-slot="home-idle"
+          className={cn(MARK, "text-muted-foreground/60")}
+          aria-hidden
+        />
+      )
+  }
+}
 
 /** One count with its word, singular where there is one. */
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
@@ -309,7 +368,11 @@ function ChatRow({
   const unread = threadUnread(row, clocks.readPoint)
   return (
     <ItemRow
-      lead={<Lead>{unread ? <UnreadNews /> : null}</Lead>}
+      lead={
+        <Lead>
+          <Mark mark={homeMark({ unread, pinned: row.pinned })} />
+        </Lead>
+      }
       center
       tight
       title={row.title}
@@ -334,19 +397,22 @@ function SessionRow({
   replace?: boolean
 }) {
   const unread = sessionUnread(row, clocks.readPoint)
-  // What the row is doing leads it: a run in flight is the loader, a question waiting for the
-  // reader the alert, and only then the dot — news nothing is doing anything about.
-  const mark =
-    row.state === "working" ? (
-      <Spinner />
-    ) : sessionNeeds(row) ? (
-      <CircleAlertIcon className="size-5 text-warning" />
-    ) : unread ? (
-      <UnreadNews />
-    ) : null
+  // What the row is doing leads it, and the pin stands under it: a run in flight, a question waiting
+  // for the reader, news, its green pull request, the reader's pin, else the dotted circle of rest.
+  const mark = homeMark({
+    working: row.state === "working",
+    waiting: sessionNeeds(row),
+    unread,
+    ready: row.state === "ready",
+    pinned: Boolean(row.c.pinned),
+  })
   return (
     <ItemRow
-      lead={<Lead>{mark}</Lead>}
+      lead={
+        <Lead>
+          <Mark mark={mark} />
+        </Lead>
+      }
       center
       tight
       title={row.c.title}
