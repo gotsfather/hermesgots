@@ -4,8 +4,10 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { Navigate, Route, Routes, useParams, useSearchParams } from "react-router"
 
 import { AppShell } from "@/components/app-shell"
+import { Gated } from "@/components/gated"
 import { botMainPath, botProfileTabPath, routinesVisit } from "@/lib/bot-tabs"
-import { CHATS_PATH, useChatLayout } from "@/lib/chat-layout"
+import { CHATS_PATH, useChatLayout, useListScreensHidden } from "@/lib/chat-layout"
+import { landingOf } from "@/lib/list-screens"
 import { useBotMain } from "@/lib/chat-rows"
 import { db, getActiveProfile } from "@/lib/db"
 import { ShowThoughtsProvider } from "@/lib/show-thoughts-provider"
@@ -231,9 +233,12 @@ function BotMainOrList({ profileId }: { profileId: string }) {
 function SideChatsRoute() {
   const { profileId } = useParams()
   const layout = useChatLayout()
+  // Developer's **Hide Chat, Projects and Code**: this address lands the Chat list under the new UX,
+  // or the tree where that list is hidden (ADR 0240).
+  const screensHidden = useListScreensHidden()
   if (!profileId) return <Navigate to="/" replace />
-  if (!layout) return null
-  if (layout !== "v1") return <Navigate to={CHATS_PATH} replace />
+  if (!layout || screensHidden === undefined) return null
+  if (layout !== "v1") return <Navigate to={landingOf(CHATS_PATH, screensHidden)} replace />
   return <SideChatsPage />
 }
 
@@ -268,9 +273,16 @@ function BrowserRoute() {
 /** Where an old `/browser` link lands: the bot whose browser it would have opened. */
 function MovedBrowser() {
   const profile = useLiveQuery(() => getActiveProfile(), [])
-  // The answer is still out on the first read, so nothing is drawn until it lands.
-  if (profile === undefined) return null
-  return <Navigate to={profile ? botProfileTabPath(profile.id, "browser") : "/chat"} replace />
+  // The fallback is the Chat list, which a device may hide: it lands the tree there (ADR 0240).
+  const screensHidden = useListScreensHidden()
+  // The answers are still out on the first read, so nothing is drawn until they land.
+  if (profile === undefined || screensHidden === undefined) return null
+  return (
+    <Navigate
+      to={profile ? botProfileTabPath(profile.id, "browser") : landingOf(CHATS_PATH, screensHidden)}
+      replace
+    />
+  )
 }
 
 /**
@@ -287,6 +299,11 @@ export function BotRoutinesRoute() {
 /** The app's screens behind the setup gate, which is what a test mounts to drive the real routing. */
 export function AppRoutes() {
   useShareReceiver()
+  // Developer's **Hide Chat, Projects and Code** (`list-screens.ts`): the three list screens are
+  // refused together, so a kept link, a redirect or a notification naming one lands the tree. Nothing
+  // is decided until the settings row has been read, as every other gate waits.
+  const listScreens = useListScreensHidden()
+  const listScreensOpen = listScreens === undefined ? undefined : !listScreens
   // The model sheet reads the models.dev catalog on every open, so warm it here: a returning
   // user's facts refresh in the background without the sheet fetching. The scores need no warm of
   // their own — the payload they come from ships with the build.
@@ -301,8 +318,16 @@ export function AppRoutes() {
         <Route path="b/:profileId" element={<BotMain />} />
         <Route path="b/:profileId/sidechats" element={<SideChatsRoute />} />
         <Route path="b/:profileId/routines" element={<BotRoutinesRoute />} />
-        {/* The app's one list of every enabled bot's chats and rooms. */}
-        <Route path="chat" element={<ChatsPage />} />
+        {/* The app's one list of every enabled bot's chats and rooms — behind Developer's switch
+            that hides the three list screens (ADR 0240). */}
+        <Route
+          path="chat"
+          element={
+            <Gated open={listScreensOpen} to="/">
+              <ChatsPage />
+            </Gated>
+          }
+        />
         <Route path="b/:profileId/routines/:jobId" element={<RoutinePage />} />
         <Route path="c/:id" element={<ChatPage slot="route" />} />
         <Route
@@ -322,10 +347,24 @@ export function AppRoutes() {
         {/* A session that does not exist yet: its first send makes it (ADR 0110). */}
         {/* An old New session link lands the one screen that makes a chat or a session (ADR 0237). */}
         <Route path="code/new" element={<Navigate to="/new" replace />} />
-        <Route path="code" element={<CodePage />} />
+        <Route
+          path="code"
+          element={
+            <Gated open={listScreensOpen} to="/">
+              <CodePage />
+            </Gated>
+          }
+        />
         <Route path="browser" element={<BrowserRoute />} />
         <Route path="code/:profileId/:projectId" element={<MovedProject />} />
-        <Route path="projects" element={<ProjectsPage />} />
+        <Route
+          path="projects"
+          element={
+            <Gated open={listScreensOpen} to="/">
+              <ProjectsPage />
+            </Gated>
+          }
+        />
         <Route path="projects/:profileId/:projectId" element={<ProjectPage />} />
         <Route path="meetings" element={<MeetingsPage />} />
         <Route path="charm" element={<CharmRoute />} />

@@ -19,7 +19,14 @@ import { useCallback, useEffect, useRef } from "react"
 import { useLocation } from "react-router"
 
 import { BackButton } from "@/components/back-button"
-import { backPathOf, drawsMain, listPathOf, useChatLayout } from "@/lib/chat-layout"
+import {
+  backPathOf,
+  drawsMain,
+  listPathOf,
+  useChatLayout,
+  useListScreensHidden,
+} from "@/lib/chat-layout"
+import { landingOf } from "@/lib/list-screens"
 import { useNav } from "@/lib/nav"
 import { setBackGuard } from "@/lib/native"
 import { useBotChatsPane, useChatsPane, useHomePane } from "@/lib/pane"
@@ -54,6 +61,9 @@ export function useChatLead({
   // bot's chats, and a bot's own list is no screen of that layout — so exactly one of the two answers.
   const chats = useChatsPane()
   const layout = useChatLayout()
+  // Developer's **Hide Chat, Projects and Code** (`list-screens.ts`): where this device hides a list
+  // screen, the way back names and lands the tree instead.
+  const screensHidden = useListScreensHidden()
   const { up, root } = useNav()
   const named = useBotLabel(bot)
   // Main is no rung of a list: it is the bot's entry, so the control leads back like any other chat's
@@ -64,12 +74,17 @@ export function useChatLead({
   // bot's Side Chat List under `v1`, the app's one Chat list under `chats` (ADR 0182) — and until it
   // has answered, there is no list to name and no control onto one, since a control drawn on a guess
   // would land a reader on a list this device may not draw.
-  const listPath = bot ? listPathOf(layout, bot) : undefined
+  const listPath =
+    bot && screensHidden !== undefined ? landingOf(listPathOf(layout, bot), screensHidden) : undefined
   // A row pressed in Home carries Home in the address: its list is the tree, not the Chat list the
   // row's record belongs to, so the way back lands where the press came from.
   const fromHome = Boolean((useLocation().state as { home?: boolean } | null)?.home)
   const homePane = useHomePane()
-  const list = fromHome ? "/" : backPathOf(layout, bot, main)
+  const list = fromHome
+    ? "/"
+    : screensHidden === undefined
+      ? undefined
+      : landingOf(backPathOf(layout, bot, main), screensHidden)
   // Which list stands beside this screen is the pane's to say: under Bot Chat v1 the bot's list names
   // its own address, so a chat asks whether its list is the one held rather than whether the lane
   // belongs to the same bot; under the new UX the Chat list's lane is the one, and it holds every
@@ -112,11 +127,21 @@ export function useChatLead({
   // stands in; every other screen of a bot leads back to the list its row stands in. A session begun
   // from Home is the tree's item, so its way out leads back to the tree (ADR 0236). The words name
   // that list: under `v1` it is the bot's own, so it names the bot the way this device does; under
-  // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one.
-  const words = fromHome ? "Back to Home" : layout === "chats" ? "Back to Chat" : named ? `Back to ${named}` : UNNAMED
+  // `chats` it is the app's one Chat list, which is no bot's and cannot be named as one. A device that
+  // hides the list screens names the tree those ways back land on (ADR 0240).
+  const words =
+    fromHome || listPath === "/"
+      ? "Back to Home"
+      : layout === "chats"
+        ? "Back to Chat"
+        : named
+          ? `Back to ${named}`
+          : UNNAMED
   const leading = underCode ? (
     <BackButton
-      label={fromHome ? "Back to Home" : "Back to Code"}
+      // Both the press that opened it from Home and a device that hides Code name the tree; the
+      // row's own answer is `!== false`, so a device that turned the switch off keeps Back to Code.
+      label={fromHome || screensHidden !== false ? "Back to Home" : "Back to Code"}
       onClick={() => void leave?.()}
       floating
     />

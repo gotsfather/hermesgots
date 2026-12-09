@@ -404,7 +404,9 @@ export function dictationPage<T extends { id: string; at: number; seenAt?: numbe
 
 export async function seedSettings(patch: Partial<Omit<Settings, "id">> = {}) {
   await db.settings.clear()
-  await db.settings.put({ ...DEFAULT_SETTINGS, ...patch, id: "settings" })
+  // Developer's **Hide Chat, Projects and Code** is on by default, and this suite's cases predate
+  // it: they draw the three screens unless a case about the switch says otherwise.
+  await db.settings.put({ ...DEFAULT_SETTINGS, hideListScreens: false, ...patch, id: "settings" })
 }
 
 export async function mount(element: React.ReactNode, body: () => Promise<void>) {

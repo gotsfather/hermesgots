@@ -13,6 +13,7 @@ import {
   NEW_ROOM_PATH,
   PROJECTS_PATH,
   useChatLayout,
+  useListScreensHidden,
 } from "@/lib/chat-layout"
 import { useBotMain } from "@/lib/chat-rows"
 import { db } from "@/lib/db"
@@ -123,8 +124,14 @@ export function useCanvasPane(): CanvasFeaturePane | undefined {
 /** A project is named by its bot and its id, so its pane's selection is both: `<bot>/<project>`. */
 export function useProjectsPane(): FeaturePane | undefined {
   const split = useSplit()
+  const screensHidden = useListScreensHidden()
   const { pathname, state } = useLocation()
   if (!split) return undefined
+  // Developer's **Hide Chat, Projects and Code**: the lane waits for the settings row to answer, as a
+  // row gated to a layout waits for its layout, so a device that hides the list never draws its lane
+  // for a commit first; once it answers that the list is hidden, no lane of it stands beside a
+  // project either (ADR 0240).
+  if (screensHidden !== false) return undefined
   // A project Home opened keeps Home's lane, as a chat Home opened does (ADR 0236).
   if ((state as { home?: boolean } | null)?.home) return undefined
   if (matchPath(PROJECTS_PATH, pathname)) return { open: true }
@@ -139,6 +146,7 @@ export function useProjectsPane(): FeaturePane | undefined {
  */
 export function useCodePane(): FeaturePane | undefined {
   const split = useSplit()
+  const screensHidden = useListScreensHidden()
   const { pathname, state } = useLocation()
   const chat = matchPath("/c/:id", pathname)?.params.id
   // Tagged with the id it's for, since a new id still sees the last answer for a moment.
@@ -147,6 +155,10 @@ export function useCodePane(): FeaturePane | undefined {
     [chat],
   )
   if (!split) return undefined
+  // Developer's **Hide Chat, Projects and Code**: the lane waits for the settings row to answer, so a
+  // hidden list's lane is never drawn for a commit first; answered hidden, a session draws no lane of
+  // it (ADR 0240).
+  if (screensHidden !== false) return undefined
   // A chat Home opened is Home's item, not Code's: the press carried `home` (ADR 0236).
   if ((state as { home?: boolean } | null)?.home) return undefined
   // The one start screen, opened from Code's foot, is Code's item: it stands beside this list and
@@ -188,6 +200,7 @@ export function useCodePane(): FeaturePane | undefined {
  */
 export function useChatsPane(): FeaturePane | undefined {
   const split = useSplit()
+  const screensHidden = useListScreensHidden()
   const layout = useChatLayout()
   const { pathname, state } = useLocation()
   // A chat Home opened is Home's item, not this list's, however the Chat list would draw it: the
@@ -221,6 +234,10 @@ export function useChatsPane(): FeaturePane | undefined {
   // while the record is still out, and the answer it lands corrects it. A cold address holds nothing,
   // so a session or a canvas opened by a notification draws no Chat lane it never had.
   const last = useRef<{ open: boolean }>({ open: false })
+  // Developer's **Hide Chat, Projects and Code**: the lane waits for the settings row to answer, so a
+  // hidden list's lane is never drawn for a frame first; answered hidden, no lane of it stands beside
+  // a chat — or beside the screens it would start something on (ADR 0240).
+  if (screensHidden !== false) return undefined
   let pane: FeaturePane | undefined
   if (split && layout === "chats") {
     if (fromHome) return undefined
