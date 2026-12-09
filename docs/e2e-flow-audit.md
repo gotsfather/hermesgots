@@ -280,11 +280,11 @@ The `sent-at-once` flow, in its row above, is the next stay: 51 + 1 = **52**.
 `model-picker` arrived with the model picker's first sheet, and is a stay: the gutter a list
 keeps is geometry a DOM without layout has not got — the first sheet's 24px measured against
 the 24px a provider's sheet stacked over it keeps — and the flow reads each provider row's mark
-off the page as well.
+off the page as well. So the stays are **54**, as the table above counts them.
 
 `app/scripts/test-e2e-registry.mjs`, a unit test, holds the registry and this page to each other:
 a key with no row here, a row with no key, a verdict outside the four, a count in the table above
-that its rows don't add up to, or a stay beyond the forty-six fails the app's gates. A new flow is
+that its rows don't add up to, or a stay beyond the fifty-four fails the app's gates. A new flow is
 then an argument this page has to carry, never a default (ADR 0019).
 
 Check any of it in one line:
