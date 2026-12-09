@@ -1822,15 +1822,6 @@ export function webBridgeHold(body: unknown): WebBridgeHold {
   }
 }
 
-/** Reads who holds the user's Chrome; the host asks no daemon for it (`GET webbridge/control`). */
-export async function getWebBridgeHold(config: HermesConfig, signal?: AbortSignal) {
-  const response = await request(`${pluginRoot(config.baseUrl)}/webbridge/control`, {
-    headers: headers(config),
-    signal,
-  })
-  return webBridgeHold(await response.json())
-}
-
 /** Takes the user's Chrome from the bot, or gives it back: `human` keeps its webbridge tools out. */
 export async function holdWebBridge(
   config: HermesConfig,
