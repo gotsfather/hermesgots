@@ -60,8 +60,10 @@ the _Heard by_ line. Those are still unplaced (see _Not now_).
    pass, cut down to the three cards.
 
 3. **No new plugin route.** Vocabulary writes the bot's record (last-write-wins, like its title);
-   cleanup writes `POST speech` and draws the answer, which is the whole `speech` record. A host
-   without `speech_model` answers a 501 for the cleanup write, and the form says so in its own words.
+   cleanup writes `POST speech` and draws the answer, which is the whole `speech` record. A host that
+   doesn't grant the plugin its model override refuses a cleanup pick with 403 and `DENIED`'s own
+   sentence (`set_cleanup`'s `Withheld`), and a pick the host can't route is a 400 whose words the
+   form shows (`host_model.check_pick`); nothing is stored either way.
    *Check:* a plugin test (or the existing `test_speech.py`) is unchanged; the app test fake drives
    `GET speech` and `POST speech` and the page writes through them.
 
