@@ -7,12 +7,12 @@ import {
   PauseIcon,
   PencilIcon,
   PlayIcon,
-  RotateCwIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react"
 
 import { BackButton } from "@/components/back-button"
+import { Banner } from "@/components/banner"
 import { Bot } from "@/components/bot"
 import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
@@ -26,6 +26,7 @@ import { Caption, Group, ValueRow } from "@/components/settings-chrome"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { filterByFuzzy } from "@/lib/fuzzy"
+import { homeAge as compactAge } from "@/lib/home-tree"
 import type { ListGroup } from "@/lib/item-groups"
 import { PAGE, PAGE_BODY } from "@/lib/layout"
 import { useXLarge } from "@/lib/media"
@@ -77,14 +78,6 @@ const RUN_INK: Record<MockRun["status"], string> = {
   ok: "bg-success",
   failed: "bg-destructive",
   running: "bg-warning",
-}
-
-/** The day strip's ticks: a hollow run ahead would be lost at 2px, so it is the track's own grey. */
-const TICK_INK: Record<MockRun["status"] | "ahead", string> = {
-  ok: "bg-success",
-  failed: "bg-destructive",
-  running: "bg-warning",
-  ahead: "bg-muted-foreground/30",
 }
 
 /** `/routines-v2`: beside the list it opens the routine opened last, else the first. */
@@ -224,9 +217,9 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
 }
 
 /**
- * Today at a glance: one 24-hour track with a mark per run — filled in its outcome's ink where it
- * has run, hollow where it is still ahead — and a line for now. It answers "is everything fine, and
- * what's coming" before a single row is read.
+ * Today at a glance, in one line of words over one quiet track: how far through the day it is, with
+ * a red dot only where a run failed. Successes and runs ahead are counted in the words rather than
+ * drawn one by one.
  */
 function TodayStrip() {
   const marks = todayMarks(ROUTINES, NOW)
@@ -234,68 +227,52 @@ function TodayStrip() {
   start.setHours(0, 0, 0, 0)
   const at = (time: number) => ((time - start.getTime()) / (24 * 3_600_000)) * 100
   const ran = marks.filter((m) => m.status !== "ahead")
-  const failed = ran.filter((m) => m.status === "failed").length
+  const failures = ran.filter((m) => m.status === "failed")
   const ahead = marks.length - ran.length
   return (
     <section
       aria-label="Today"
-      className="flex flex-col gap-3 rounded-3xl bg-muted/60 px-4 pt-3 pb-4"
+      className="flex flex-col gap-2.5 px-1 pt-1 pb-2"
       data-slot="routines-today"
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-medium">Today</h2>
-        <p className="text-xs text-muted-foreground tabular-nums">
+      <p className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="font-medium">Today</span>
+        <span className="text-muted-foreground tabular-nums">
           {ran.length} ran
-          {failed > 0 && <span className="text-destructive-ink"> · {failed} failed</span>} · {ahead}{" "}
-          to go
-        </p>
-      </div>
-      <div className="relative h-8">
-        <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
-        {marks.map((mark, index) => (
+          {failures.length > 0 && (
+            <span className="text-destructive-ink"> · {failures.length} failed</span>
+          )}{" "}
+          · {ahead} to go
+        </span>
+      </p>
+      <div className="relative h-1.5 rounded-full bg-muted">
+        <div
+          className="absolute inset-y-0 left-0 rounded-full bg-success/70"
+          style={{ width: `${at(NOW)}%` }}
+        />
+        {failures.map((mark, index) => (
           <span
             key={`${mark.routine.id}-${index}`}
             title={`${mark.routine.name}, ${clock(mark.at)}`}
-            className={cn(
-              "absolute top-1/2 h-3 w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full",
-              TICK_INK[mark.status],
-              mark.status === "failed" && "z-[1] h-6 w-[3px]",
-            )}
+            className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-destructive ring-2 ring-background"
             style={{ left: `${at(mark.at)}%` }}
           />
-        ))}
-        <span
-          aria-hidden
-          className="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
-          style={{ left: `${at(NOW)}%` }}
-        />
-      </div>
-      <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
-        {["12 AM", "6 AM", "12 PM", "6 PM", "12 AM"].map((label, index) => (
-          <span key={index}>{label}</span>
         ))}
       </div>
     </section>
   )
 }
 
-/** The newest runs as a strip of short bars, oldest left: a routine's health read at a glance. */
-function RunStrip({ runs, count, tall }: { runs: MockRun[]; count: number; tall?: boolean }) {
+/** The newest runs as a strip of bars, oldest left: a routine's health read at a glance. */
+function RunStrip({ runs, count }: { runs: MockRun[]; count: number }) {
   const recent = runs.slice(-count)
-  const empty = count - recent.length
   return (
-    <span aria-hidden className={cn("flex", tall ? "h-8 gap-[3px]" : "mt-2 h-3 gap-[3px]")}>
-      {Array.from({ length: empty }, (_, i) => (
-        <span
-          key={`e${i}`}
-          className={cn("rounded-full bg-muted", tall ? "flex-1" : "w-1 flex-none")}
-        />
+    <span aria-hidden className="flex h-8 gap-[3px]">
+      {Array.from({ length: count - recent.length }, (_, i) => (
+        <span key={`e${i}`} className="flex-1 rounded-full bg-muted" />
       ))}
       {recent.map((run) => (
-        <span
-          key={run.id}
-          className={cn("rounded-full", RUN_INK[run.status], tall ? "flex-1" : "w-1 flex-none")}
-        />
+        <span key={run.id} className={cn("flex-1 rounded-full", RUN_INK[run.status])} />
       ))}
     </span>
   )
@@ -313,12 +290,14 @@ function RoutineRow({ routine, pane }: { routine: MockRoutine; pane?: FeaturePan
   const state = mockState(routine)
   const Icon = STATE_ICON[state]
   const streak = failStreak(routine)
+  // Home's marker: the compact age a row ends with ("5m", "2h"), and for a run still ahead the same
+  // count with "in" before it. A paused routine has no time to say; its line and disc say paused.
   const when =
     state === "paused"
-      ? "Paused"
+      ? undefined
       : state === "failing"
-        ? agoWords(routine.runs.at(-1)!.at, NOW)
-        : untilWords(routine.nextAt!, NOW)
+        ? compactAge(routine.runs.at(-1)!.at, NOW)
+        : `in ${compactAge(NOW, routine.nextAt!)}`
   return (
     <ItemRow
       icon={<Icon />}
@@ -332,15 +311,15 @@ function RoutineRow({ routine, pane }: { routine: MockRoutine; pane?: FeaturePan
             ? streak > 1
               ? `Failed ${streak} times in a row`
               : "Last run failed"
-            : `${routine.schedule} · ${routine.botName}`}
+            : state === "paused"
+              ? `Paused · ${routine.botName}`
+              : `${routine.schedule} · ${routine.botName}`}
         </span>
       }
       when={when}
       selected={pane?.selected === routine.id}
       link={{ to: routinePath(routine.id), replace: Boolean(pane?.open) }}
-    >
-      <RunStrip runs={routine.runs} count={20} />
-    </ItemRow>
+    />
   )
 }
 
@@ -410,7 +389,8 @@ export function RoutineV2Page() {
       />
 
       <div className="flex flex-col gap-6 px-4 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]">
-        <StatusCard routine={routine} state={state} />
+        <FailureBanner routine={routine} />
+        <Standing routine={routine} state={state} />
 
         <Tabs value={tab} onValueChange={(next) => setTab(String(next))}>
           <TabsList>
@@ -432,85 +412,76 @@ export function RoutineV2Page() {
 }
 
 /**
- * Where the routine stands, in one card: the next run large, or the failure that needs the reader,
- * or the pause — with the one action that answers it — over the last 30 runs as a strip and what
- * they add up to.
+ * A failure is the page's one notice: the streak and the host's own words in an error banner above
+ * everything else, with the one action that answers it.
  */
-function StatusCard({ routine, state }: { routine: MockRoutine; state: MockState }) {
+function FailureBanner({ routine }: { routine: MockRoutine }) {
+  if (mockState(routine) !== "failing") return null
+  const last = routine.runs.at(-1)!
+  const streak = failStreak(routine)
+  return (
+    <Banner
+      tone="error"
+      actionKind="button"
+      action={
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-9 rounded-full"
+          onClick={() => mockOnly("Try again")}
+        >
+          Try again
+        </Button>
+      }
+    >
+      <span className="font-medium">
+        {streak > 1 ? `Failed ${streak} times in a row.` : "The last run failed."}
+      </span>{" "}
+      {last.summary}
+    </Banner>
+  )
+}
+
+/**
+ * Where the routine stands, drawn on the page itself rather than in a card: when it runs next on top
+ * and how far off that is under it (or that it is paused, and when it last ran), the one action
+ * beside them, and under both the last 30 runs as a strip with what they add up to.
+ */
+function Standing({ routine, state }: { routine: MockRoutine; state: MockState }) {
   const last = routine.runs.at(-1)
   const recent = routine.runs.slice(-30)
   const ok = recent.filter((r) => r.status === "ok").length
   const average = Math.round(
     recent.reduce((sum, r) => sum + r.seconds, 0) / Math.max(1, recent.length),
   )
-  const streak = failStreak(routine)
+  const paused = state === "paused"
   return (
-    <section
-      data-slot="routine-status"
-      className={cn(
-        "flex flex-col gap-4 rounded-3xl p-5",
-        state === "failing" ? "bg-destructive/10" : "bg-muted/60",
-      )}
-    >
-      <div className="flex items-start gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {state === "healthy" && (
-            <>
-              <span className="text-sm text-muted-foreground">Next run</span>
-              <span className="text-3xl font-semibold tracking-tight">
-                {untilWords(routine.nextAt!, NOW)}
-              </span>
-              <span className="text-sm text-muted-foreground">
-                {dayWords(routine.nextAt!, NOW)} at {clock(routine.nextAt!)}
-              </span>
-            </>
-          )}
-          {state === "failing" && (
-            <>
-              <span className="text-sm text-destructive-ink">
-                {streak > 1 ? `Failed ${streak} times in a row` : "Last run failed"}
-              </span>
-              <span className="text-xl leading-snug font-semibold tracking-tight">
-                {last?.summary}
-              </span>
-              <span className="text-sm text-muted-foreground">
-                {agoWords(last!.at, NOW)} · next try {untilWords(routine.nextAt!, NOW)}
-              </span>
-            </>
-          )}
-          {state === "paused" && (
-            <>
-              <span className="text-sm text-muted-foreground">Paused</span>
-              <span className="text-3xl font-semibold tracking-tight">Not running</span>
-              <span className="text-sm text-muted-foreground">
-                Last ran {agoWords(last!.at, NOW)}
-              </span>
-            </>
-          )}
+    <section data-slot="routine-status" aria-label="Status" className="flex flex-col gap-4 px-1">
+      <div className="flex items-center gap-4">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="text-xl font-semibold tracking-tight sm:text-2xl">
+            {paused ? "Paused" : `${dayWords(routine.nextAt!, NOW)} at ${clock(routine.nextAt!)}`}
+          </span>
+          <span className="text-sm text-muted-foreground">
+            {paused ? `Last ran ${agoWords(last!.at, NOW)}` : untilWords(routine.nextAt!, NOW)}
+          </span>
         </div>
         <Button
-          size="lg"
-          variant={state === "healthy" ? "outline" : "default"}
+          variant={paused ? "default" : "outline"}
           className="h-11 shrink-0 rounded-full px-4"
-          onClick={() => mockOnly(state === "paused" ? "Resume" : "Run now")}
+          onClick={() => mockOnly(paused ? "Resume" : "Run now")}
         >
-          {state === "paused" ? (
-            <PlayIcon />
-          ) : state === "failing" ? (
-            <RotateCwIcon />
-          ) : (
-            <PlayIcon />
-          )}
-          {state === "paused" ? "Resume" : state === "failing" ? "Try again" : "Run now"}
+          <PlayIcon />
+          {paused ? "Resume" : "Run now"}
         </Button>
       </div>
       <div className="flex flex-col gap-2">
-        <RunStrip runs={routine.runs} count={30} tall />
+        <RunStrip runs={routine.runs} count={30} />
         <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
           <span>
-            {ok} of the last {recent.length} succeeded
+            {ok} of {recent.length} succeeded
           </span>
-          <span>Takes about {durationWords(average)}</span>
+          <span>~{durationWords(average)}</span>
         </p>
       </div>
     </section>
