@@ -48,8 +48,11 @@ export function ModelPicker({
   profile,
 }: {
   providers: ModelProvider[]
-  /** The row that clears the choice: its label and the model it runs. */
-  fallback: { label: string; model?: string }
+  /**
+   * The row that clears the choice: its label, the model it runs, and the provider that model belongs
+   * to, which the row wears the mark of.
+   */
+  fallback: { label: string; model?: string; provider?: string }
   /** The bot's recently picked models, shown first as `provider/model`. */
   recent?: ModelChoice[]
   choice?: ModelChoice
@@ -156,14 +159,20 @@ export function ModelPicker({
             {flat && <ModelSortMenu sort={sort} onSort={setSort} />}
           </div>
         )}
-        {/* Default stands above whatever the list draws — a providers list, or a one-provider
-            host's models — and only a search would hide it. */}
+        {/* The row that clears the choice stands above whatever the list draws — a providers list,
+            or a one-provider host's models — and only a search would hide it. */}
         {!query && (
-          <PickGroup mode="choose" surface="plate" label="Default">
+          <PickGroup mode="choose" surface="plate" label={fallback.label}>
             <PickRow
-              // The row that clears the choice stands in no provider's column, but its words keep the
-              // one every provider's row starts after, so the list reads as one column of names.
-              leading={<span className="size-5" aria-hidden />}
+              // The model the host runs now wears its provider's mark; a row that names no model (the
+              // fallback chain's None) keeps the column empty, so the list reads as one column of names.
+              leading={
+                fallback.provider ? (
+                  <ProviderMark slug={fallback.provider} className="size-5" />
+                ) : (
+                  <span className="size-5" aria-hidden />
+                )
+              }
               title={fallback.label}
               line={fallback.model}
               selected={!choice}
@@ -567,8 +576,10 @@ export function ModelMenu({
           <ModelPicker
             providers={providers}
             fallback={{
-              label: "Default",
+              label: "Current Model",
               model: profile?.modelChoice?.model ?? info?.model ?? remembered,
+              provider:
+                profile?.modelChoice?.provider ?? info?.provider ?? profile?.hostModel?.provider,
             }}
             recent={profile?.recentModels}
             choice={choice}
@@ -633,7 +644,7 @@ export function DefaultModelSetting({
         <PopupContent initialFocus={false} fixedHeight={PICKER_HEIGHT}>
           <ModelPicker
             providers={providers}
-            fallback={{ label: "Default", model: info?.model }}
+            fallback={{ label: "Current Model", model: info?.model, provider: info?.provider }}
             recent={profile.recentModels}
             choice={profile.modelChoice}
             onChoose={(next) => {

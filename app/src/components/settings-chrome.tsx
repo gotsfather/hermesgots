@@ -846,8 +846,11 @@ export function ModelPick({
   profile: Profile
   /** The model the pick marks as in force. */
   choice?: ModelChoice
-  /** The row that clears the choice: its label and the model it runs. */
-  fallback: { label: string; model?: string }
+  /**
+   * The row that clears the choice: its label, the model it runs, and the provider that model belongs
+   * to, which the row wears the mark of.
+   */
+  fallback: { label: string; model?: string; provider?: string }
   onPick: (choice: ModelChoice | undefined) => void | Promise<void>
   onClose: () => void
 }) {

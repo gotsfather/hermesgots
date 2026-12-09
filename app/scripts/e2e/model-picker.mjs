@@ -37,6 +37,15 @@ const run = async ({ page, profileId, shot }) => {
     search: await left(search),
     row: await inset(page.getByRole("button", { name: /^Anthropic/ })),
   }
+  // The row that clears the choice names the model the host runs now, and wears that model's
+  // provider's mark. It is a radio: the list it heads is one of several, and picking it clears.
+  const clearing = page.getByRole("radio", { name: /^Current Model/ })
+  await clearing.waitFor({ timeout: 10_000 })
+  assert.equal(
+    await clearing.locator("[data-provider-mark]").getAttribute("data-provider-mark"),
+    "openrouter",
+    "the row that clears the choice is the model the host runs, wearing its provider's mark",
+  )
   // Every row of the first view — the one that clears the choice, and every provider under it —
   // starts its words in the same column, which is the one a row's mark stands in.
   const titles = await page.evaluate(() =>
@@ -103,5 +112,5 @@ for (const width of [390, 1024]) {
   }
 }
 pass(
-  "the model picker's first view keeps the sheet's 24px gutter a provider's own sheet keeps, and every provider row wears a mark — its own artwork for a known provider, a neutral one for a provider the app has no artwork for — at 390 and 1024px, light and dark",
+  "the model picker's first view keeps the sheet's 24px gutter a provider's own sheet keeps, its first row names the Current Model and wears that model's provider's mark, and every provider row wears a mark — its own artwork for a known provider, a neutral one for a provider the app has no artwork for — at 390 and 1024px, light and dark",
 )

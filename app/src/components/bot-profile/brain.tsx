@@ -46,7 +46,7 @@ export function ProfileBrain({ profile }: { profile: Profile }) {
         title="Model"
         profile={profile}
         choice={own}
-        fallback={{ label: "Default", model: info?.model }}
+        fallback={{ label: "Current Model", model: info?.model, provider: info?.provider }}
         onPick={(next) => void setDefaultModel(profile, next)}
         onClose={() => setPick(undefined)}
       />
