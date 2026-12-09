@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
-import { useLocation, useNavigate } from "react-router"
+import { useLiveQuery } from "dexie-react-hooks"
+import { Navigate, useLocation, useNavigate } from "react-router"
 import { CalendarDaysIcon, ListIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 
 import { startOfDay } from "@/lib/agenda"
@@ -23,15 +24,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  ROUTINE_FILTERS,
-  emptyRoutines,
-  filterRoutineJobs,
-  type RoutineFilter,
-} from "@/lib/cron"
+import { ROUTINE_FILTERS, emptyRoutines, filterRoutineJobs, type RoutineFilter } from "@/lib/cron"
 import { folded, setFold, useRoutineFolds } from "@/lib/routine-folds"
 import { setRoutineView, useRoutineView } from "@/lib/routine-view"
 import { askAll, askRoutine, useRoutineReads } from "@/lib/routine-reads"
+import { getSettings } from "@/lib/db"
 import { PAGE_BODY } from "@/lib/layout"
 import { usePoll } from "@/lib/poll"
 import { plural } from "@/lib/tools"
@@ -79,6 +76,14 @@ import { cn } from "@/lib/utils"
  * like every other press.
  */
 export function RoutinesScreen() {
+  // Developer's Routines v2 swaps this screen for the design mock, and only while it is on.
+  const v2 = useLiveQuery(async () => (await getSettings()).routinesV2 === true, [])
+  if (v2 === undefined) return null
+  if (v2) return <Navigate to="/routines-v2" replace />
+  return <RoutinesList />
+}
+
+function RoutinesList() {
   const labels = useBotLabels()
   // The bots this device holds and shows, in label order, and nothing until it has answered — the
   // same read every pick of a bot makes, so this screen cannot order bots differently from one.

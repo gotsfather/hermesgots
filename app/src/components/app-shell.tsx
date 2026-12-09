@@ -32,6 +32,7 @@ import {
   useMeetingsPane,
   useProjectsPane,
   useResearchPane,
+  useRoutinesV2Pane,
 } from "@/lib/pane"
 import { setMenuOpener } from "@/lib/native"
 import { useRoutineDotPass } from "@/lib/routine-dot"
@@ -66,6 +67,9 @@ function screenOf(path: string, large: boolean, pane: ListPane | undefined) {
   return large && path.startsWith("/settings") ? "/settings" : path
 }
 
+const RoutinesV2Pane = lazy(() =>
+  import("@/routes/routines-v2").then((m) => ({ default: m.RoutinesV2Pane })),
+)
 const MeetingsPane = lazy(() =>
   import("@/routes/meetings").then((m) => ({ default: m.MeetingsPane })),
 )
@@ -81,9 +85,7 @@ const SideChatsPane = lazy(() =>
 )
 const ChatsPane = lazy(() => import("@/routes/chats").then((m) => ({ default: m.ChatsPane })))
 const HomePane = lazy(() => import("@/routes/home").then((m) => ({ default: m.HomePane })))
-const CanvasPane = lazy(() =>
-  import("@/routes/canvas").then((m) => ({ default: m.CanvasPane })),
-)
+const CanvasPane = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasPane })))
 
 function chatOf(screen: string) {
   const chat = matchPath("/c/:id", screen)?.params.id
@@ -235,6 +237,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const meetings = useMeetingsPane()
   const research = useResearchPane()
   const canvas = useCanvasPane()
+  const routinesV2 = useRoutinesV2Pane()
   const pane: ListPane | undefined = home
     ? {
         screen: "/",
@@ -243,57 +246,64 @@ export function AppShell({ children }: { children?: ReactNode }) {
         node: <HomePane pane={home} />,
       }
     : code
-    ? {
-        screen: "/code",
-        open: code.open,
-        itemKey: code.selected,
-        node: <CodePane pane={code} />,
-      }
-    : chats
       ? {
-          screen: CHATS_PATH,
-          open: chats.open,
-          itemKey: chats.selected,
-          node: <ChatsPane pane={chats} />,
+          screen: "/code",
+          open: code.open,
+          itemKey: code.selected,
+          node: <CodePane pane={code} />,
         }
-      : bot
+      : chats
         ? {
-            // The pane names the list it holds and where that list stands, so the shell draws it without
-            // asking anything of its own (ADR 0161).
-            screen: bot.screen,
-            open: bot.open,
-            itemKey: bot.selected,
-            node: <SideChatsPane pane={bot} />,
+            screen: CHATS_PATH,
+            open: chats.open,
+            itemKey: chats.selected,
+            node: <ChatsPane pane={chats} />,
           }
-        : projects
+        : bot
           ? {
-              screen: "/projects",
-              open: projects.open,
-              itemKey: projects.selected,
-              node: <ProjectsPane pane={projects} />,
+              // The pane names the list it holds and where that list stands, so the shell draws it without
+              // asking anything of its own (ADR 0161).
+              screen: bot.screen,
+              open: bot.open,
+              itemKey: bot.selected,
+              node: <SideChatsPane pane={bot} />,
             }
-          : meetings
+          : projects
             ? {
-                screen: "/meetings",
-                open: meetings.open,
-                itemKey: meetings.selected,
-                node: <MeetingsPane pane={meetings} />,
+                screen: "/projects",
+                open: projects.open,
+                itemKey: projects.selected,
+                node: <ProjectsPane pane={projects} />,
               }
-            : research
+            : meetings
               ? {
-                  screen: "/research",
-                  open: research.open,
-                  itemKey: research.selected,
-                  node: <ResearchPane pane={research} />,
+                  screen: "/meetings",
+                  open: meetings.open,
+                  itemKey: meetings.selected,
+                  node: <MeetingsPane pane={meetings} />,
                 }
-              : canvas && {
-                  screen: "/canvas",
-                  open: canvas.open,
-                  // The page and the edit chat are two items of one lane, so switching between them
-                  // is a switch and not a step: the key names both.
-                  itemKey: canvas.selected ? `${canvas.selected}:${canvas.screen}` : undefined,
-                  node: <CanvasPane pane={canvas} />,
-                }
+              : research
+                ? {
+                    screen: "/research",
+                    open: research.open,
+                    itemKey: research.selected,
+                    node: <ResearchPane pane={research} />,
+                  }
+                : routinesV2
+                  ? {
+                      screen: "/routines-v2",
+                      open: routinesV2.open,
+                      itemKey: routinesV2.selected,
+                      node: <RoutinesV2Pane pane={routinesV2} />,
+                    }
+                  : canvas && {
+                      screen: "/canvas",
+                      open: canvas.open,
+                      // The page and the edit chat are two items of one lane, so switching between them
+                      // is a switch and not a step: the key names both.
+                      itemKey: canvas.selected ? `${canvas.selected}:${canvas.screen}` : undefined,
+                      node: <CanvasPane pane={canvas} />,
+                    }
   usePageTransition(main, pane)
 
   return (

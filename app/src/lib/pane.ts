@@ -72,6 +72,8 @@ function useFeaturePane(base: string): FeaturePane | undefined {
 
 export const useMeetingsPane = () => useFeaturePane("/meetings")
 export const useResearchPane = () => useFeaturePane("/research")
+/** Routines v2's design mock (Developer > Routines v2), in the same lane as Meetings and Research. */
+export const useRoutinesV2Pane = () => useFeaturePane("/routines-v2")
 
 /**
  * The canvas open beside the Canvas list, and which of its two screens the item lane is holding: the
@@ -359,7 +361,7 @@ export function useBotChatsPane(): BotPane | undefined {
 }
 
 /** The features whose item pane opens on the one opened last, per device. */
-type Feature = "meetings" | "research" | "code" | "projects" | "canvas"
+type Feature = "meetings" | "research" | "code" | "projects" | "canvas" | "routines"
 
 const lastKey = (feature: Feature) => `gots:last-${feature}`
 

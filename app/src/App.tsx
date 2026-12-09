@@ -82,6 +82,13 @@ const ChatNextPage = lazy(() =>
 const NewStartScreen = lazy(() =>
   import("@/components/new-start-screen").then((m) => ({ default: m.NewStartScreen })),
 )
+/** Routines v2's design mock, reached from `/routines` while Developer's Routines v2 is on. */
+const RoutinesV2Page = lazy(() =>
+  import("@/routes/routines-v2").then((m) => ({ default: m.RoutinesV2Page })),
+)
+const RoutineV2Page = lazy(() =>
+  import("@/routes/routines-v2").then((m) => ({ default: m.RoutineV2Page })),
+)
 const MarkdownDemoPage = lazy(() =>
   import("@/routes/demos/markdown").then((m) => ({ default: m.MarkdownDemoPage })),
 )
@@ -332,6 +339,8 @@ export function AppRoutes() {
         {/* The app's one screen of routines, every enabled bot's — where the sidebar's row lands. */}
         <Route path="routines" element={<RoutinesScreen />} />
         <Route path="routines/run/:runId" element={<RoutineRunPage />} />
+        <Route path="routines-v2" element={<RoutinesV2Page />} />
+        <Route path="routines-v2/:id" element={<RoutineV2Page />} />
         <Route path="canvas" element={<CanvasPage />} />
         {/* The screen that makes one: its list's item, and the third of New chat's family (ADR 0236). */}
         <Route path="canvas/new" element={<CanvasNew />} />
