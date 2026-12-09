@@ -7,10 +7,13 @@
  * a session have one press, so they are `ItemRow`s: the title at the start, and at the end either the
  * last activity or, where there is news, the dot in its place.
  */
-import { ChevronDownIcon, CodeXmlIcon, FolderKanbanIcon, HomeIcon, MessageCircleIcon } from "lucide-react"
+import type { ReactNode } from "react"
+import { ChevronDownIcon, CircleAlertIcon, CodeXmlIcon, FolderKanbanIcon, MessageCircleIcon } from "lucide-react"
 import { Link } from "react-router"
 
-import { ItemRow, RowMark } from "@/components/item-list"
+import { Bot } from "@/components/bot"
+import { ItemRow } from "@/components/item-list"
+import { Spinner } from "@/components/ui/spinner"
 import { UnreadNews } from "@/components/unread-dot"
 import { botMainPath } from "@/lib/bot-tabs"
 import { chatAge, type BotListRow } from "@/lib/chat-list"
@@ -21,6 +24,21 @@ import { cn } from "@/lib/utils"
 
 const ROW =
   "-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+
+/** Home's leading slot, drawn bare: no disc behind the mark, so the tree is a list of things itself. */
+function Lead({ children }: { children: ReactNode }) {
+  return (
+    <span data-slot="home-lead" className="flex h-10 w-10 shrink-0 items-center justify-center">
+      {children}
+    </span>
+  )
+}
+
+/** A bare mark's ink, the same for every row's glyph. */
+const ICON = "size-5 text-muted-foreground"
+
+/** One count with its word, singular where there is one. */
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 
 const FOLD =
   "flex size-11 shrink-0 items-center justify-center rounded-2xl text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -71,14 +89,21 @@ export function AgentRow({
           aria-current={selected ? "page" : undefined}
           className={ROW}
         >
-          <RowMark
-            icon={<HomeIcon />}
-            botId={agent.bot.botId}
-            botName={agent.label}
-            className="mt-0"
-          />
-          <span className="min-w-0 flex-1 truncate font-medium">{agent.label}</span>
-          {agent.unread > 0 && <UnreadNews />}
+          <Lead>
+            <Bot id={agent.bot.botId} label={agent.label} className="size-9" />
+          </Lead>
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-medium">{agent.label}</span>
+              {agent.unread > 0 && <UnreadNews />}
+            </span>
+            <span
+              data-slot="home-agent-counts"
+              className="block truncate text-xs text-muted-foreground"
+            >
+              {count(agent.projects.length, "Project")}, {count(agent.threads.length, "Thread")}
+            </span>
+          </span>
         </Link>
         <button
           type="button"
@@ -201,7 +226,9 @@ function FolderRow({
           aria-current={selected ? "page" : undefined}
           className={ROW}
         >
-          <RowMark icon={<FolderKanbanIcon />} className="mt-0" />
+          <Lead>
+            <FolderKanbanIcon className={ICON} />
+          </Lead>
           <span className="min-w-0 flex-1 truncate">{folder.project.name}</span>
         </Link>
         <button
@@ -257,10 +284,11 @@ function ChatRow({
   const unread = threadUnread(row, clocks.readPoint)
   return (
     <ItemRow
-      icon={<MessageCircleIcon />}
+      lead={
+        <Lead>{unread ? <UnreadNews /> : <MessageCircleIcon className={ICON} />}</Lead>
+      }
       title={row.title}
-      unread={unread}
-      when={unread ? undefined : chatAge(row.latest ?? row.at, clocks.now)}
+      when={chatAge(row.latest ?? row.at, clocks.now)}
       selected={selected}
       link={{ to: `/c/${row.id}`, state: HOME_STATE, replace }}
     />
@@ -280,13 +308,23 @@ function SessionRow({
   replace?: boolean
 }) {
   const unread = sessionUnread(row, clocks.readPoint)
+  // What the row is doing leads it: a run in flight is the loader, a question waiting for the
+  // reader the alert, and only then the dot — news nothing is doing anything about.
+  const mark =
+    row.state === "working" ? (
+      <Spinner />
+    ) : sessionNeeds(row) ? (
+      <CircleAlertIcon className="size-5 text-warning" />
+    ) : unread ? (
+      <UnreadNews />
+    ) : (
+      <CodeXmlIcon className={ICON} />
+    )
   return (
     <ItemRow
-      icon={<CodeXmlIcon />}
+      lead={<Lead>{mark}</Lead>}
       title={row.c.title}
-      unread={unread}
-      when={unread ? undefined : chatAge(lastActivityAt(row.c), clocks.now)}
-      unreadTone={sessionNeeds(row) ? "warning" : undefined}
+      when={chatAge(lastActivityAt(row.c), clocks.now)}
       selected={selected}
       link={{ to: `/c/${row.c.id}`, state: HOME_STATE, replace }}
     />

@@ -163,9 +163,13 @@ export function threadUnread(row: BotListRow, readPoint: ReadPoint): boolean {
   return hasNews(row.newsAt ?? row.at, readPoint(row.id))
 }
 
-/** Whether a session's row wears the dot: its last activity is past the point it was read to. */
+/**
+ * Whether a session's row wears the dot: a run has **finished** in it since the point it was read
+ * to. The record's own news clock moves for the bot's words and a run's end, and for nothing else —
+ * a pull request that moved, a rename or a close is no run to catch up on, so the dot stays off.
+ */
 export function sessionUnread(row: HomeSession, readPoint: ReadPoint): boolean {
-  return hasNews(lastActivityAt(row.c), readPoint(row.c.id))
+  return hasNews(row.c.updatedAt, readPoint(row.c.id))
 }
 
 /** Whether a session is the one asking for the reader, which wear the dot in its warning tone. */

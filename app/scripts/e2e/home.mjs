@@ -61,24 +61,32 @@ async function drive({ page, seed, until, shot }) {
   assert.deepEqual(listed, [...listed].sort((a, b) => a.localeCompare(b)), "projects alphabetically")
   assert.ok(listed.includes("Gots"), `the bot's own project stands (${listed.join(", ")})`)
 
+  // The rows settle as the list's tail reads land, so the order is waited for rather than caught.
+  await until(
+    async () => ((await page.locator(threads).nth(0).textContent()) ?? "").includes("Newer chat"),
+    10_000,
+    "the newest chat first",
+  )
   const chatRows = await page.locator(threads).allTextContents()
   assert.ok(chatRows[0]?.includes("Newer chat"), `the newest chat is first (${chatRows[0]})`)
   assert.ok(chatRows[1]?.includes("Older chat"), `and the older one under it (${chatRows[1]})`)
   assert.equal(
-    await page.locator(`${threads}`).nth(0).locator('[data-slot="row-unread"]').count(),
+    await page.locator(`${threads}`).nth(0).locator('[data-slot="home-lead"] [data-unread]').count(),
     1,
-    "the unread chat wears the dot",
+    "the unread chat leads with the dot",
   )
   assert.equal(
     await page.locator(`${threads}`).nth(0).locator('[data-slot="row-when"]').count(),
-    0,
-    "in the place its age would stand",
+    1,
+    "and keeps its age at the end",
   )
   assert.equal(
     await page.locator(`${threads}`).nth(1).locator('[data-slot="row-when"]').count(),
     1,
     "and a read chat keeps its age",
   )
+  const counts = await page.locator('[data-slot="home-agent-counts"]').first().textContent()
+  assert.match(counts ?? "", /\d+ Projects?, \d+ Threads?/, `the agent says its work (${counts})`)
   await shot("expanded")
 
   // The folder's arrow unfolds the open sessions it holds; its own row is the way to the project.
@@ -130,5 +138,5 @@ for (const { width, dark } of [
 }
 
 pass(
-  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, puts the unread dot in the age's place, opens a project and its open sessions, and reveals a search's match",
+  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically and its chats by activity, leads an unread chat with the dot and keeps its age at the end, says each agent's project and thread counts, opens a project and its open sessions, and reveals a search's match",
 )

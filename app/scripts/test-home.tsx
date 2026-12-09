@@ -59,7 +59,14 @@ const HOME = wire("p_home", "Smart Home")
 const alpha = botProfile("alpha", { id: "bot-alpha", botId: "crumb", name: "Alpha", createdAt: 1 })
 const zeta = botProfile("zeta", { id: "bot-zeta", botId: "pixel", name: "Zeta", createdAt: 2 })
 
-const session = (id: string, owner: string, projectId: string, title: string, at: number) => ({
+const session = (
+  id: string,
+  owner: string,
+  projectId: string,
+  title: string,
+  at: number,
+  patch: Record<string, unknown> = {},
+) => ({
   id,
   profileId: owner,
   projectId,
@@ -68,6 +75,7 @@ const session = (id: string, owner: string, projectId: string, title: string, at
   hermesSessionId: `gots-${id}`,
   createdAt: at - 10,
   updatedAt: at,
+  ...patch,
 })
 
 const screen = () => (
@@ -92,6 +100,10 @@ async function seed() {
   await db.conversations.bulkPut([
     session("s-maze", alpha.id, "p_maze", "Maze work", 500),
     session("s-home", alpha.id, "p_home", "Home work", 400),
+    // Closed or archived work is no row of the tree: only open sessions stand under a folder.
+    session("s-res", alpha.id, "p_maze", "Resolved work", 600, { resolvedAt: 610 }),
+    session("s-dis", alpha.id, "p_maze", "Discarded work", 620, { discardedAt: 630 }),
+    session("s-arch", alpha.id, "p_home", "Archived work", 640, { archived: true }),
   ])
   // A chat read before its newest word is news, which is the dot's place at the row's end.
   acknowledgeRead("a-new", 100)
@@ -115,7 +127,10 @@ test("a first visit draws Rooms and Agents, with every agent collapsed", async (
   await mount(screen(), async () => {
     await until(async () => agents().length === 2, "the agents")
     assert.deepEqual(
-      agents().map((one) => wordsOf(one.querySelector("a")).replace(/New activity$/, "")),
+      agents().map((one) => {
+        const name = one.querySelector("a [data-slot=\"home-agent-counts\"]")?.previousSibling
+        return wordsOf(name).replace(/New activity$/, "")
+      }),
       ["Alpha", "Zeta"],
     )
     assert.equal(agentBody().length, 0)
@@ -139,12 +154,12 @@ test("an agent unfolds into its projects alphabetically, then its chats by recen
       ["Maze", "Smart Home"],
     )
     const names = threads().map((one) => wordsOf(one))
-    assert.ok(names[0].startsWith("Newer chat"), names[0])
-    assert.ok(names[1].startsWith("Older chat"), names[1])
+    assert.ok(names[0].includes("Newer chat"), names[0])
+    assert.ok(names[1].includes("Older chat"), names[1])
   })
 })
 
-test("the unread dot takes the activity's place at a chat's end", async () => {
+test("the unread dot leads an unread chat, and its age still stands at the end", async () => {
   await seed()
   await mount(screen(), async () => {
     await until(async () => agents().length === 2, "the agents")
@@ -152,9 +167,34 @@ test("the unread dot takes the activity's place at a chat's end", async () => {
     await until(async () => threads().length === 2, "the chats")
     const newer = threads().find((one) => wordsOf(one).includes("Newer chat"))
     const older = threads().find((one) => wordsOf(one).includes("Older chat"))
-    assert.ok(newer?.querySelector('[data-slot="row-unread"]'), "the unread dot stands")
-    assert.equal(newer?.querySelector('[data-slot="row-when"]'), null)
-    assert.ok(older?.querySelector('[data-slot="row-when"]'), "a read row keeps its age")
+    assert.ok(
+      newer?.querySelector('[data-slot="home-lead"] [data-unread]'),
+      "the unread dot leads the row",
+    )
+    assert.ok(newer?.querySelector('[data-slot="row-when"]'), "and the age still stands at its end")
+    assert.equal(
+      older?.querySelector('[data-slot="home-lead"] [data-unread]'),
+      null,
+      "a read row leads with its chat mark",
+    )
+    assert.ok(older?.querySelector('[data-slot="row-when"]'), "and keeps its age")
+  })
+})
+
+test("an agent's row reads how much work stands under it", async () => {
+  await seed()
+  await mount(screen(), async () => {
+    await until(async () => agents().length === 2, "the agents")
+    assert.equal(
+      wordsOf(agents()[0].querySelector('[data-slot="home-agent-counts"]')),
+      "2 Projects, 2 Threads",
+      "Alpha's projects and chats, counted",
+    )
+    assert.equal(
+      wordsOf(agents()[1].querySelector('[data-slot="home-agent-counts"]')),
+      "2 Projects, 1 Thread",
+      "and Zeta's, each word with its own number",
+    )
   })
 })
 

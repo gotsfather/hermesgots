@@ -226,7 +226,8 @@ const TONES: Record<RowTone, string> = {
  * top and nudges the disc onto the title's line, while a row that centres its body passes nothing.
  */
 export type RowMarkProps = {
-  icon: ReactNode
+  /** The glyph the disc carries, where the row's mark is one; a row with a `lead` or an `avatar` needs none. */
+  icon?: ReactNode
   /** A mark of its own in the icon's place, for a row that is more than one thing (a room's members). */
   avatar?: ReactNode
   /**
@@ -308,6 +309,7 @@ export function ItemRow({
   children,
   selected,
   unreadTone,
+  lead,
   disabled,
   onOpen,
   link,
@@ -338,6 +340,11 @@ export function ItemRow({
    */
   unreadTone?: MarkerTone
   /**
+   * A leading mark of the row's own, in place of the icon disc: a tree that draws bare glyphs, or a
+   * row whose state is the mark (a loader while it works, the dot while it holds news).
+   */
+  lead?: ReactNode
+  /**
    * A row a list draws but cannot pick — a project a start screen may not choose. The button takes
    * no press and the row dims; nothing dims a row a list only reads.
    */
@@ -360,14 +367,16 @@ export function ItemRow({
   )
   const body = (
     <>
-      <RowMark
-        className="mt-0.5"
-        icon={icon}
-        avatar={avatar}
-        tone={tone}
-        botId={botId}
-        botName={botName}
-      />
+      {lead ?? (
+        <RowMark
+          className="mt-0.5"
+          icon={icon}
+          avatar={avatar}
+          tone={tone}
+          botId={botId}
+          botName={botName}
+        />
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate font-medium">{title}</span>

@@ -187,10 +187,31 @@ test("an agent counts what needs the reader and what it has not read", () => {
   assert.equal(threadUnread(row("news", alpha, { newsAt: 20 }), () => 1), true)
 })
 
-test("a session's dot is its last activity past the read point, and its wait is the warning tone", () => {
-  const one = session("s", alpha, "k", "Work", { updatedAt: 50 })
-  assert.equal(sessionUnread(one, () => 10), true)
-  assert.equal(sessionUnread(one, () => 50), false)
+test("a session's dot is a run that finished, not a pull request's move", () => {
+  const run = session("s", alpha, "k", "Work", { updatedAt: 50 })
+  assert.equal(sessionUnread(run, () => 10), true, "the bot's words since the read point")
+  assert.equal(sessionUnread(run, () => 50), false, "and read at their own moment")
+  // A pull request that moved is activity, but no run finished: the dot stays off.
+  const moved = session("p", alpha, "k", "Work", { updatedAt: 5, prs: [{ at: 90 }] })
+  assert.equal(sessionUnread(moved, () => 10), false)
+})
+
+test("archived, resolved and discarded work stands nowhere in the tree", () => {
+  const maze = project("https://alpha.example\nmaze", alpha, "Maze")
+  const tree = build({
+    projects: [maze],
+    sessions: [
+      session("open", alpha, maze.key, "Open"),
+      session("resolved", alpha, maze.key, "Resolved", { resolvedAt: 30 }),
+      session("discarded", alpha, maze.key, "Discarded", { discardedAt: 30 }),
+      session("archived", alpha, maze.key, "Archived", { archived: true }),
+    ],
+  })
+  const agent = tree.agents.find((one) => one.bot.id === "alpha")
+  assert.deepEqual(
+    agent.projects[0].sessions.map((one) => one.c.id),
+    ["open"],
+  )
 })
 
 test("an empty search is the whole tree and nothing to reveal", () => {
