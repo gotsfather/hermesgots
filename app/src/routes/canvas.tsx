@@ -152,9 +152,10 @@ const SKELETONS = 4
 
 /**
  * The chat beside the page at a display's width: the house's 412px lane, so the page keeps at least
- * 400px of the item pane the two share (see `useSplitWide`).
+ * 400px of the item pane the two share (see `useSplitWide`). It wears no edge of its own — the page's
+ * own inset is the seam, and a rule down the lane was a second line around the same gap.
  */
-const CHAT_SIDE = "flex min-h-0 w-103 shrink-0 flex-col border-l"
+const CHAT_SIDE = "flex min-h-0 w-103 shrink-0 flex-col"
 
 /** `min-h-0` lets the column shrink, so the chat's body scrolls and the column does not. */
 const CHAT_LANE = "flex min-h-0 flex-1 flex-col"

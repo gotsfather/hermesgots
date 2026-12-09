@@ -1090,6 +1090,11 @@ test("a canvas with no version opens on Edit and leads to its page once one land
       assert.equal(nav(), `POP:/canvas/${BUILT}`, "a wide screen keeps the canvas's address")
       assert.ok(missing("[data-canvas-flip]"), "and the lane draws no flip")
       const chat = find("[data-canvas-chat]")!
+      assert.equal(
+        /\bborder-l\b/.test(chat.className),
+        false,
+        "the chat lane draws no border of its own: the page's inset is the only seam",
+      )
       assert.doesNotMatch(
         chat.textContent ?? "",
         BUILDING_LINE,
