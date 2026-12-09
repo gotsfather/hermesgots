@@ -15,6 +15,8 @@ import {
   FrameIcon,
   ImportIcon,
   LayoutGridIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
   PencilIcon,
 } from "lucide-react"
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
@@ -63,6 +65,7 @@ import { bridgeHandler, foreignOpen, pointWatch } from "@/lib/canvas-bridge"
 import { openCanvas, useCanvasOpened } from "@/lib/canvas-open"
 import { STANDALONE, standsAlone } from "@/lib/canvas-shortcut"
 import { canvasCss, canvasCssKey } from "@/lib/canvas-css"
+import { useCanvasChatHidden } from "@/lib/canvas-chat"
 import {
   canvasDocument,
   canvasLibraryPlan,
@@ -131,6 +134,7 @@ import { dictationHint } from "@/lib/dictation-hint"
 import { cn } from "@/lib/utils"
 import type { CanvasPoint } from "@/lib/point-marker"
 import { openExternal } from "@/lib/native"
+import { isNative } from "@/lib/platform"
 import { useOnline } from "@/lib/online"
 import { useDark } from "@/lib/theme"
 import { BUILDING_ACTIVITY, formatRelative } from "@/lib/format"
@@ -150,9 +154,10 @@ const SKELETONS = 6
 
 /**
  * The chat beside the page at a display's width: the house's 412px lane, so the page keeps at least
- * 400px of the item pane the two share (see `useSplitWide`).
+ * 400px of the item pane the two share (see `useSplitWide`). It wears no edge of its own — the page's
+ * own inset is the seam, and a rule down the lane was a second line around the same gap.
  */
-const CHAT_SIDE = "flex min-h-0 w-103 shrink-0 flex-col border-l"
+const CHAT_SIDE = "flex min-h-0 w-103 shrink-0 flex-col"
 
 /** `min-h-0` lets the column shrink, so the chat's body scrolls and the column does not. */
 const CHAT_LANE = "flex min-h-0 flex-1 flex-col"
@@ -1071,6 +1076,10 @@ export function CanvasView() {
   // A canvas opened from its own shortcut stands as an app of its own, so no chat lane stands beside
   // its page whatever the display's width (ADR 0233).
   const wide = useSplitWide() && !standalone
+  // The chat beside the page is the third pane, and the reader may fold it away from the head. The
+  // choice is this device's (`lib/canvas-chat.ts`), and the control stays either way, since it is the
+  // only door back to a lane that is gone.
+  const [chatHidden, toggleChat] = useCanvasChatHidden()
   // The first version is what makes there be a page at all, so it is also what there is to point at.
   const versioned = hasVersion(canvas)
   // How many times the frame has been drawn for this version (a document that left is drawn again),
@@ -1149,6 +1158,7 @@ export function CanvasView() {
             libraries,
             scroll,
             foreign,
+            native: isNative(),
           }),
         }
       } catch {
@@ -1345,33 +1355,46 @@ export function CanvasView() {
             // The canvas's chat, where this screen draws none beside it, and then the canvas's marks
             // (G7, G9): the page's head carries Edit to the left of its `…`, because the chat head *is*
             // the chat and has nothing to lead to (ADR 0234). At a display's width the chat already
-            // stands beside the page, so there is nothing to lead to either.
-            canvas && !missing ? (
-              <>
-                {!wide && (
-                  <Button
-                    variant="outline"
-                    size="icon-lg"
-                    className={HEADER_BUTTON}
-                    aria-label="Edit canvas"
-                    data-canvas-edit
-                    onClick={() =>
-                      navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), {
-                        state: { pageBehind: true },
-                      })
-                    }
-                  >
-                    <PencilIcon />
-                  </Button>
-                )}
+            // stands beside the page, so that swap has nowhere to lead — and the pane standing there
+            // instead is folded by the icon pair the sidebar's own collapse wears, turned inward.
+            <>
+              {wide ? (
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  className={HEADER_BUTTON}
+                  aria-label={chatHidden ? "Show chat" : "Hide chat"}
+                  aria-expanded={!chatHidden}
+                  data-canvas-chat-toggle
+                  onClick={toggleChat}
+                >
+                  {chatHidden ? <PanelRightOpenIcon /> : <PanelRightCloseIcon />}
+                </Button>
+              ) : canvas && !missing ? (
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  className={HEADER_BUTTON}
+                  aria-label="Edit canvas"
+                  data-canvas-edit
+                  onClick={() =>
+                    navigate(standaloneAddress(`/canvas/${id}/edit`, standalone), {
+                      state: { pageBehind: true },
+                    })
+                  }
+                >
+                  <PencilIcon />
+                </Button>
+              ) : null}
+              {canvas && !missing ? (
                 <CanvasMenu
                   canvas={canvas}
                   exportable={exportable}
                   onUpdate={update}
                   onRemove={remove}
                 />
-              </>
-            ) : undefined
+              ) : null}
+            </>
           }
         />
       )}
@@ -1398,7 +1421,7 @@ export function CanvasView() {
         standalone={standalone}
       />
 
-        {wide && (
+        {wide && !chatHidden && (
           <aside data-canvas-chat className={CHAT_SIDE}>
             <CanvasChat canvas={canvas} bot={profile} points={points} className={CHAT_LANE} />
           </aside>
