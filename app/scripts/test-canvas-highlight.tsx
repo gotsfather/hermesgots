@@ -27,7 +27,6 @@ import {
   mount,
   seedSettings,
   sendFromComposer,
-  type,
   until,
 } from "./component-kit.tsx"
 

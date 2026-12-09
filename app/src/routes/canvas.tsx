@@ -105,7 +105,7 @@ import {
 import { usePluginFeature, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
 import { BuildPlanCard } from "@/components/chat/session-cards"
 import { Chip, ChipRow } from "@/components/chip"
-import { ItemRow, ItemSearch, rowLine } from "@/components/item-list"
+import { ItemRow, ItemSearch, ROW_BOX, rowLine } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { filterByFuzzy } from "@/lib/fuzzy"
@@ -172,8 +172,8 @@ const openedBy = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
  * A canvas in the list: the app's list row, as Code's sessions and the dated lists draw theirs — the
  * canvas's own mark on a 40px disc with its bot's face on the corner, its name, one line saying where
  * it is (the bot that holds it, or what its build is doing) and how long since it moved at the row's
- * end (ADR 0234). A row rather than a tile: a list is scanned by name, and the picture a canvas may
- * carry is one press away on its page.
+ * end (ADR 0234). A row rather than a tile: a list is scanned by name, and a canvas's picture is a
+ * thumbnail on its record that no list draws.
  */
 function CanvasRow({
   canvas,
@@ -236,7 +236,7 @@ function CanvasRow({
 function CanvasRowSkeleton() {
   return (
     <li aria-hidden>
-      <div className="-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-start gap-3 px-2 py-3">
+      <div className={ROW_BOX}>
         <Skeleton className="size-10 shrink-0 rounded-full" />
         <div className="flex flex-1 flex-col gap-2 pt-1">
           <Skeleton className="h-3.5 w-1/2" />
@@ -429,7 +429,7 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
     profiles?.get(canvas.profileId)?.name,
   ])
   // The pill narrows first and the words narrow what it kept, so a pill that holds nothing says its
-  // own sentence and a pill whose tiles the words miss says the search's.
+  // own sentence and a pill whose rows the words miss says the search's.
   const empty =
     kept.length === 0 ? emptyOf(pill) : shown.length === 0 ? "No canvases match." : null
   const importable = usePluginFeatureOn(profile, "canvas_transfer")
@@ -1028,7 +1028,7 @@ export function CanvasView() {
   const pane = useCanvasPane()
   const { canvas, profile, missing, elsewhere, loaded, away, reading } = useCanvas(id)
   useLeftElsewhere(id, canvas, elsewhere)
-  // The canvas has been read here as of the record's own clock, which is what clears its tile's dot —
+  // The canvas has been read here as of the record's own clock, which is what clears its row's dot —
   // and, through the account's read status, the dot on every other device.
   const seenAt = canvas?.at
   useEffect(() => {
@@ -1323,9 +1323,9 @@ export function CanvasView() {
           : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
         actions={
           // The canvas's chat, where this screen draws none beside it, and then the canvas's marks
-          // (G7, G9): the Edit control stands to the left of the `…` so the two heads of a canvas
-          // offer the reader the same actions in the same place (ADR 0234). At a display's width
-          // the chat already stands beside the page, so there is nothing to lead to.
+          // (G7, G9): the page's head carries Edit to the left of its `…`, because the chat head *is*
+          // the chat and has nothing to lead to (ADR 0234). At a display's width the chat already
+          // stands beside the page, so there is nothing to lead to either.
           canvas && !missing ? (
             <>
               {!wide && (
@@ -1443,7 +1443,7 @@ export function CanvasEdit() {
   // The record alone: this screen draws no page, so what keeps it right is the list's sweep.
   const { canvas, profile, missing, elsewhere, away, loaded, reading } = useCanvasRecord(id)
   useLeftElsewhere(id, canvas, elsewhere)
-  // Either screen of a canvas is a read of it: the tile's dot clears from the chat as it does from
+  // Either screen of a canvas is a read of it: the row's dot clears from the chat as it does from
   // the page.
   const seenAt = canvas?.at
   useEffect(() => {

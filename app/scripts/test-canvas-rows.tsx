@@ -148,11 +148,14 @@ test("a canvas is a row of the list, ordered by name", async () => {
       assert.ok(mark, "the row's disc draws the canvas's own mark")
       assert.match(mark!.getAttribute("class") ?? "", /\blucide-heart\b/, "the heart it was given")
 
-      // Whose canvas it is: the bot's face on the disc's corner, and its name on the row's line.
-      assert.ok(
-        row("x1")?.querySelector("[data-slot='row-mark'] img, [data-slot='row-mark'] svg"),
-        "the disc is the canvas's",
+      // Whose canvas it is: the mark on the disc, the bot's face at its corner, the bot's name on the
+      // row's line — and the canvas's own picture nowhere, since a row draws none (ADR 0234). x1 is
+      // the fixture that carries one.
+      assert.ok(row("x1")?.querySelector("[data-slot='row-mark'] svg"), "the disc draws the canvas's mark")
+      const pictures = [...(row("x1")?.querySelectorAll("img") ?? [])].filter(
+        (one) => one.getAttribute("src") === PICTURED.image,
       )
+      assert.equal(pictures.length, 0, "the row draws no thumbnail of the canvas")
       assert.match(row("x1")?.textContent ?? "", /A bot/, "the line says which bot holds it")
       assert.match(row("x1")?.textContent ?? "", /\d/, "and how long since it moved")
 

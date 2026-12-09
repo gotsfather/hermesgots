@@ -818,10 +818,10 @@ await flow(
     // The foot's New opens the screen that makes one, wherever the list stands (ADR 0234).
     await page.locator("[data-new-menu]").click()
     await page.getByLabel("Message", { exact: true }).fill(PROMPT)
-    await page.getByLabel("Message", { exact: true }).press(SEND_CHORD)
     // The page that isn't there yet is the pane's own empty state, and it is on screen for one gap
-    // between the start and the first version. A watch takes it at first sight — its words and where
-    // its two parts sit — rather than reading the screen again after the page has landed.
+    // between the start and the first version. The watch is in place before the send, so it takes
+    // that state at first sight — its words and where its two parts sit — rather than reading the
+    // screen again after the page has landed.
     await page.evaluate(() => {
       window.__emptySeen = null
       const box = (node) => {

@@ -24,6 +24,7 @@ import {
   mount,
   nav,
   seedSettings,
+  text,
   until,
 } from "./component-kit.tsx"
 
@@ -121,6 +122,25 @@ test("an empty list's item lane lands on the screen that makes one", async () =>
     await mount(routes("/canvas"), async () => {
       await until(async () => Boolean(prompt()), "the start screen in the lane")
       assert.equal(nav(), "REPLACE:/canvas/new", "a replacement, so back never asks for an item again")
+    })
+  })
+})
+
+/**
+ * The phone's rule, which is Chat's: a list with nothing to open is still the list — it says it is
+ * empty, and the foot is the way to the form — rather than hiding itself behind the screen that makes
+ * one. Only the item lane, which has no list of its own to draw, lands on the form (ADR 0234).
+ */
+test("a phone's empty list is the list, and its foot opens the form", async () => {
+  serveNone()
+  await seed()
+
+  await phone(async () => {
+    await mount(routes("/canvas"), async () => {
+      await until(async () => Boolean(find("[data-new-menu]")), "the foot's New")
+      assert.equal(nav(), "POP:/canvas", "a phone lands on the list, not on the form")
+      assert.match(text(), /No canvases yet\./, "and the list says it holds none")
+      assert.ok(missing('textarea[aria-label="Message"]'), "no field stands where the list does")
     })
   })
 })

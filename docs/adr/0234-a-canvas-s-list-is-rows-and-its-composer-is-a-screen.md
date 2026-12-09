@@ -47,7 +47,7 @@ record, and a door to a screen drawn inside it was the one place the two were mi
   than by the section its state would put it in.
 - **A row that draws the canvas's picture** in place of the mark. Rejected for now: `ItemRow`'s mark is
   a 40px disc, and a thumbnail is a second row shape the app does not have. A canvas's `image` is still
-  chosen in the mark picker and is read by no list.
+  chosen in the mark picker and is now drawn by nothing but that picker's own preview.
 - **The composer as a sheet over the list** rather than an address. Rejected: it would be a second way
   to start a canvas, and the pane rule already keeps a list beside the screen it starts something on.
 - **Export in the `…`'s marks group** beside Pin and Archive. Rejected: the marks say what the canvas
@@ -62,4 +62,9 @@ record, and a door to a screen drawn inside it was the one place the two were mi
   starts a canvas with `sendFromComposer` — the same press a chat's send is.
 - `scripts/e2e/canvas.mjs` opens a canvas by its row and reaches its chat by the head's Edit.
 - A device that held a link to the list's composer — there was none in the app — finds the form at
-  `/canvas/new`; `/canvas` still opens the canvas last opened, else the screen that makes one.
+  `/canvas/new`. At the split widths `/canvas` opens the canvas last opened, else the screen that makes
+  one in the item lane; on a phone the list is the screen (Chat's own rule) and its foot opens the
+  form, so an empty list still says it is empty rather than hiding itself behind a form.
+- A canvas's thumbnail is drawn by no list and by no page: the sheet that sets it is the only place it
+  appears. That is the cost of rows — a tile was its one surface — and it is left as the picker's own
+  preview until someone decides whether the record keeps the field or the canvas's face carries it.

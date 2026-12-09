@@ -17,14 +17,12 @@ import { CanvasNew } from "@/routes/canvas"
 
 import {
   botProfile,
-  click,
   find,
   json,
   mount,
   seedSettings,
   sendFromComposer,
   settle,
-  type,
   until,
 } from "./component-kit.tsx"
 

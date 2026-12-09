@@ -283,6 +283,13 @@ export function RowMark({ icon, avatar, tone, botId, botName, className }: RowMa
  * than the icon's circle, and the cluster is the app's own mark for a room wherever it is drawn
  * (ADR 0126).
  */
+/**
+ * The box a row stands in: the bleed that makes its press reach the list's gutters, the height its
+ * mark and two lines make, and its padding. A row that is still being read draws the same box, so
+ * nothing shifts when the rows land.
+ */
+export const ROW_BOX = "-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-start gap-3 px-2 py-3"
+
 export function ItemRow({
   icon,
   avatar,
@@ -340,7 +347,8 @@ export function ItemRow({
   }
 }) {
   const className = cn(
-    "-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-start gap-3 rounded-2xl px-2 py-3 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
+    ROW_BOX,
+    "rounded-2xl text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
     selected && "bg-muted hover:bg-muted",
     disabled && "opacity-60 disabled:hover:bg-transparent",
   )
