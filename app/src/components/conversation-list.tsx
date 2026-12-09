@@ -84,6 +84,15 @@ const railClass = ({ isActive }: { isActive: boolean }) =>
     isActive && "bg-muted font-medium",
   )
 
+/**
+ * A row's own box in the form it is drawn in: the rail's 44px square, the open list's row, or the
+ * peek's row — which is never drawn as the current page, since the item it stands beside already is.
+ */
+const formClass = (form: RowForm, state: { isActive: boolean }, extra?: string) =>
+  form === "icon"
+    ? railClass(state)
+    : cn(rowClass({ isActive: form === "row" && state.isActive }), extra)
+
 type PinRow = SidebarPinRow<Canvas>
 
 /**
@@ -145,7 +154,7 @@ function SidebarRow({
         collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
       }
       data-sidebar-row={form === "peek" ? undefined : row.id}
-      className={collapsed ? railClass : rowClass}
+      className={(state) => formClass(form, state)}
     >
       <SidebarRowBody row={row} form={form} news={news} />
     </RootLink>
@@ -185,7 +194,7 @@ function CanvasRow({
       aria-current={opened && !peek ? "page" : undefined}
       data-canvas-pinned={peek ? undefined : ""}
       data-sidebar-row={peek ? undefined : row.id}
-      className={(collapsed ? railClass : rowClass)({ isActive: opened })}
+      className={formClass(form, { isActive: opened })}
     >
       <SidebarRowBody row={row} form={form} />
     </Link>
@@ -243,10 +252,8 @@ function BotRow({
       onClick={onNavigate}
       aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
-      className={({ isActive }) =>
-        collapsed
-          ? railClass({ isActive: isActive || addressIsBotChat })
-          : cn(rowClass({ isActive: isActive || addressIsBotChat }), "min-h-14 py-2")
+      className={(state) =>
+        formClass(form, { isActive: state.isActive || addressIsBotChat }, "min-h-14 py-2")
       }
     >
       {form !== "peek" && (
@@ -377,7 +384,7 @@ function WaitingRow({
       onClick={onNavigate}
       aria-current={form === "peek" ? false : undefined}
       aria-label={collapsed ? title : undefined}
-      className={(state) => (collapsed ? railClass(state) : cn(rowClass(state), "min-h-14 py-2"))}
+      className={(state) => formClass(form, state, "min-h-14 py-2")}
     >
       {/* The row wears the app's row mark, as Code's rows do, so the same session reads
           the same on both screens. The peek stands beside the rail's own mark. */}

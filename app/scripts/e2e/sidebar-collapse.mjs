@@ -135,6 +135,16 @@ async function hoverPeeks(page, shot, width) {
     codePeek.width < peek.width,
     `a one-word name makes a narrower card than a bot's: ${codePeek.width} vs ${peek.width}`,
   )
+  // Code is the page this flow is on, so the rail's row for it wears the selected wash. The card
+  // stands beside that row and is not a second copy of it, so it draws none of the selection.
+  assert.equal(
+    await peekOf(page)
+      .locator("a")
+      .first()
+      .evaluate((row) => getComputedStyle(row).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+    "the card's row is not drawn as the selected row",
+  )
   await shot("hover-code")
 
   await page.mouse.move(width - 100, 400)
