@@ -787,6 +787,14 @@ list** one press away. It is the layout a device draws, local like every other D
 inversion. Off, `/b/<bot>/sidechats` lands `/chat`.
 _Avoid_: old UX, legacy layout, classic mode, sides layout, flat chat list
 
+**List screen**:
+One of the three screens the app draws as a list of what a bot works in: **Chat** (`/chat`),
+**Projects** (`/projects`) and **Code** (`/code`). Developer Settings' **Hide Chat, Projects and Code**
+takes the three away together: their sidebar rows and their addresses go, a visit lands **Home**, and
+every way back or out that would land one lands Home too — while a project's own screen and a
+session's chat stay screens of their own (`list-screens.ts`, ADR 0239).
+_Avoid_: list page, feature screen, hidden screens
+
 **Hermes setting**:
 A setting of the bot's Hermes itself: the same knob the Hermes Dashboard shows, named as Hermes names it. The General page is the Dashboard's own Config > General tab mirrored, so its rows are whatever that host's schema holds and its cards are the sections the host files them under — a key Hermes adds later is a row without an app release.
 _Avoid_: bot setting, server setting, config
