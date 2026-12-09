@@ -443,7 +443,9 @@ function ProjectView({
                     )
                   })}
                   {olderMerges > 0 && (
-                    <p className="px-1 text-sm text-muted-foreground">{OLDER_MERGES_NOTE}</p>
+                    <p className="px-1 text-center text-sm text-muted-foreground/80">
+                      {OLDER_MERGES_NOTE}
+                    </p>
                   )}
                 </div>
               )}

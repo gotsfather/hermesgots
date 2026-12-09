@@ -452,6 +452,12 @@ test("the Pull requests tab draws the week's merges, and says where the rest are
       panelBody()?.lastElementChild?.textContent?.includes(OLDER_MERGES_NOTE),
       "the line under the list says where it went",
     )
+    const note = [...(panelBody()?.querySelectorAll("p") ?? [])].at(-1)
+    assert.ok(carries(note, "text-center"), "and it is centred under the list")
+    assert.ok(
+      carries(note, "text-muted-foreground/80"),
+      "in the quiet tone a footnote wears, under the rows' own",
+    )
   })
 })
 
