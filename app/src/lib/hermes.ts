@@ -1612,12 +1612,13 @@ export async function removeLlmEndpoint(
 }
 
 // A bot's Hermes settings are the host's config tabs (general.py's table): one path per tab, every
-// one answering the same block under `config`. General and Delegation keep the addresses they had
-// before the list, so a device on an older build still reads them where it expects.
+// one answering the same block. General and Delegation keep the addresses they have always had,
+// because a plugin at this app's own floor serves only those two — it predates `/config/<tab>` — and
+// a row whose feature an older host advertises must still read. The plugin answers both.
 export const CONFIG_ROUTES = {
-  general: { path: "config/general", field: "config", label: "General" },
+  general: { path: "general", field: "general", label: "General" },
   terminal: { path: "config/terminal", field: "config", label: "Terminal" },
-  delegation: { path: "config/delegation", field: "config", label: "Delegation" },
+  delegation: { path: "delegation-settings", field: "delegation", label: "Delegation" },
   browser: { path: "config/browser", field: "config", label: "Browser" },
   tts: { path: "config/tts", field: "config", label: "Text-to-speech" },
   vault: { path: "config/vault", field: "config", label: "Vault" },

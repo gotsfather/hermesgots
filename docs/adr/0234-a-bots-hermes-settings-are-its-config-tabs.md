@@ -40,7 +40,9 @@ because those are written through routes that keep their keys consistent.
 ## Consequences
 
 - `/api/plugins/gots/config/<tab>` serves every tab, and `/general` and `/delegation-settings` stay
-  for apps from before the list.
+  for apps from before the list. The app itself still asks those two at their old addresses, because
+  a plugin at the app's own floor serves only them: a row whose feature an older host advertises
+  must still read, so the app keeps writing nothing new there until that floor moves.
 - A page's segment and its config tab are not always the same word: `browser` is the profile's own
   sessions tab, so the host's browser page stands at `browser-settings`, and `tts` is the
   Dashboard's category under the page named *Text-to-speech*. The app carries both (`HOST_TABS` in

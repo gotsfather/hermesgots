@@ -4128,6 +4128,7 @@ const delegationsOf = new Map()
 // under the segment after the tab's own name, and the host's defaults behind them. A tab that isn't
 // here is one this mock's host carries no category for, which the app draws no row for.
 const HOST_TAB_FIELDS = {
+  delegation: DELEGATION_FIELDS,
   terminal: [
     { key: "terminal.backend", kind: "select", section: "", options: ["local", "docker", "ssh"] },
     { key: "terminal.timeout", kind: "number", section: "" },
@@ -4164,6 +4165,7 @@ const HOST_TAB_FIELDS = {
   ],
 }
 const HOST_TAB_DEFAULTS = {
+  delegation: DELEGATION_DEFAULTS,
   terminal: {
     "terminal.backend": "local",
     "terminal.timeout": 300,
@@ -4196,6 +4198,7 @@ const HOST_TAB_DEFAULTS = {
 }
 /** What each tab's file holds to begin with, before a write lands on it. */
 const HOST_TAB_VALUES = {
+  delegation: {},
   terminal: { "terminal.backend": "local" },
   browser: { "browser.engine": "auto", "browser.inactivity_timeout": 120 },
   tts: { "tts.provider": "edge" },

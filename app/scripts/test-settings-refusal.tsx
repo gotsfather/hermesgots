@@ -42,7 +42,7 @@ function host(name: string, refusal?: string) {
     calls.push({ method, body })
     if (url.pathname.endsWith("/plugins/gots/info"))
       return Response.json({ name: "gots", features: ["general_page"] })
-    if (url.pathname.endsWith("/plugins/gots/config/general")) {
+    if (url.pathname.endsWith("/plugins/gots/general")) {
       if (method === "POST" && body) {
         if (refuses !== undefined)
           return Response.json({ error: { message: refuses } }, { status: 400 })
@@ -51,7 +51,7 @@ function host(name: string, refusal?: string) {
         if (body.value === null) delete (held.values as Record<string, unknown>)[key]
         else (held.values as Record<string, unknown>)[key] = body.value
       }
-      return Response.json({ object: "gots.config", config: held })
+      return Response.json({ object: "gots.general", general: held })
     }
     if (url.pathname.endsWith("/plugins/gots/skills"))
       return Response.json({ object: "list", data: [] })

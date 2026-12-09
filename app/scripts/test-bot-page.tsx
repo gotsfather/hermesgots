@@ -177,15 +177,15 @@ function host({
       return away
         ? json({ error: { message: "Not home." } }, 503)
         : json({ name: "gots", version, features })
-    if (url.pathname.endsWith("/plugins/gots/config/general")) {
+    if (url.pathname.endsWith("/plugins/gots/general")) {
       const refusal = refuseGeneral()
       if (refusal) return refusal
-      return json(noGeneral ? {} : { config: HOST_GENERAL })
+      return json(noGeneral ? {} : { general: HOST_GENERAL })
     }
-    if (url.pathname.endsWith("/plugins/gots/config/delegation"))
+    if (url.pathname.endsWith("/plugins/gots/delegation-settings"))
       return noDelegation
         ? json({ error: { message: "No delegation category." } }, 501)
-        : json({ object: "gots.config", config: DELEGATION })
+        : json({ object: "gots.delegation_settings", delegation: DELEGATION })
     if (url.pathname.endsWith("/plugins/gots/delegation"))
       return json({
         delegation: body ? body.delegation : null,
@@ -481,11 +481,11 @@ test("a bot switched to on one connection draws nothing of the bot before it", a
     const url = new URL(String(input))
     if (url.pathname.endsWith("/plugins/gots/info"))
       return json({ name: "gots", version: "0.81.0", features: [...FEATURES, "delegation_page"] })
-    if (url.pathname.endsWith("/plugins/gots/config/delegation")) {
+    if (url.pathname.endsWith("/plugins/gots/delegation-settings")) {
       const refusal = refuseDelegation()
       if (refusal) return refusal
       await new Promise((resolve) => setTimeout(resolve, 100))
-      return json({ object: "gots.config", config: DELEGATION })
+      return json({ object: "gots.delegation_settings", delegation: DELEGATION })
     }
     return json({})
   }) as unknown as typeof globalThis.fetch
@@ -578,7 +578,7 @@ test("a read the host refused says so, with a way to ask again, and the tap draw
     [...FEATURES, "general_page"],
     { generalRefusals: 1 },
   )
-  const reads = () => calls.filter((one) => one.path.endsWith("/plugins/gots/config/general"))
+  const reads = () => calls.filter((one) => one.path.endsWith("/plugins/gots/general"))
 
   await mount(general("/settings/bots/bot-1/general"), async () => {
     const notice = '[data-bot-general] [role="alert"]'

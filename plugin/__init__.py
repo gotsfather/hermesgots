@@ -4130,7 +4130,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     ]
     for tab, route, field in routes:
         read_tab = partial(general.read, tab=tab)
-        object_name = f"gots.{route.replace('-', '_').replace('/', '_')}"
+        # A tab's own route answers `gots.config`; the two addresses the app has always asked answer
+        # the names they always have, so an app from before the list reads what it expects.
+        object_name = (
+            "gots.config" if route.startswith("config/") else f"gots.{route.replace('-', '_')}"
+        )
         label = general.LABELS[tab]
         no_schema = f"This Hermes version can't show its own {label} settings."
         app.router.add_get(

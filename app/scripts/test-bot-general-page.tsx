@@ -101,7 +101,9 @@ function host({
       return away
         ? json({ error: { message: "Not home." } }, 503)
         : json({ name: "gots", features })
-    const read = url.pathname.match(/\/plugins\/gots\/config\/([^/]+)$/)
+    const read =
+      url.pathname.match(/\/plugins\/gots\/config\/([^/]+)$/) ??
+      (url.pathname.endsWith("/plugins/gots/general") ? [url.pathname, "general"] : null)
     if (read) {
       const tab = read[1]
       const current = held[tab]
@@ -114,7 +116,13 @@ function host({
         else values[key] = body.value
         held[tab] = { ...current, values } as Block
       }
-      return json({ object: "gots.config", config: held[tab] ?? null })
+      // General answers the block under its own name, at the address it has always had; a config
+      // tab answers `config` (the app reads whichever route it asked).
+      return json(
+        read[0].endsWith("/general")
+          ? { object: "gots.general", general: held[tab] ?? null }
+          : { object: "gots.config", config: held[tab] ?? null },
+      )
     }
     return json({}, 404)
   }
