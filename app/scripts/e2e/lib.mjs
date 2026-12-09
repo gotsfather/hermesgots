@@ -239,7 +239,6 @@ export async function hideDevtools(page) {
   })
 }
 
-
 /**
  * Opens the app with the bot set up, runs `body`, and closes the browser. A failure saves
  * `failed.png` (with SHOTS_DIR set) before it is thrown. `touch` gives the page a touchscreen, for a
@@ -317,6 +316,16 @@ export async function setUpBot(page) {
     return profile.id
   }, botPatch(botHost))
 }
+
+/**
+ * Draws Bot Chat v1, the layout whose sidebar holds the bots (ADR 0182), through the app's own write.
+ * Called before the flow's own `goto`, so the first frame is already the layout's.
+ */
+export const useBotChatV1 = (page) =>
+  page.evaluate(async () => {
+    const { saveSettings } = await import("/src/lib/db.ts")
+    await saveSettings({ botChatV1: true })
+  })
 
 const hostAuth = { Authorization: "Bearer mock-key", "Content-Type": "application/json" }
 
@@ -710,6 +719,22 @@ export async function swipeBy(page, at, dy) {
       })
       await page.waitForTimeout(16)
     }
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  } finally {
+    await client.detach()
+  }
+  await settled(page)
+}
+
+/** One finger held still at `at` for `ms` and lifted, through the browser's own touch input. */
+export async function holdAt(page, at, ms) {
+  const client = await page.context().newCDPSession(page)
+  try {
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: at.x, y: at.y }],
+    })
+    await page.waitForTimeout(ms)
     await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
   } finally {
     await client.detach()
