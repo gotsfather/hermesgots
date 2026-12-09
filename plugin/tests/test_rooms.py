@@ -559,11 +559,14 @@ APP_ROSTER = [
 
 
 class AskedUrl:
-    """A request's URL, as the routes that mint an address read it: a path to rewrite, a query to set."""
+    """A request's URL, as the routes that mint an address read it: the address it arrived at, a
+    path to rewrite and a query to set."""
 
     def __init__(self, path: str) -> None:
         self.path = path
         self.query = {}
+        self.scheme = "http"
+        self.netloc = "host"
 
     def with_path(self, path: str) -> "AskedUrl":
         rewritten = AskedUrl(path)
