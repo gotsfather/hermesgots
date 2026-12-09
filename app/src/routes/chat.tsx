@@ -296,9 +296,13 @@ export function ChatPage(props: ChatPageProps) {
   useDismissChatPushes(id)
   // Where the reader is: the conversation this screen draws is the one the app last had open, for
   // Home to open beside its tree at a two-pane width (ADR 0239). Written on the address rather than
-  // on the record, so a conversation whose row is still out is remembered too.
+  // on the record, so a conversation whose row is still out is remembered too — and stamped again as
+  // the reader leaves it, since an hour spent inside one conversation must not read as an hour away
+  // from it.
   useEffect(() => {
-    if (id) writeLastOpen(id)
+    if (!id) return
+    writeLastOpen(id)
+    return () => writeLastOpen(id)
   }, [id])
   const verdict = useLiveQuery(async () => {
     const chat = id ? await db.conversations.get(id) : undefined

@@ -76,3 +76,14 @@ test("a store that refuses a write is not a screen that failed", () => {
   assert.doesNotThrow(() => writeLastOpen("c-1", blocked, NOON))
   assert.equal(readLastOpen(blocked, NOON), null)
 })
+
+test("a store that refuses a read is no memory, and never a throw", () => {
+  const refusing = {
+    getItem: () => {
+      throw new Error("SecurityError: the document is sandboxed")
+    },
+    setItem: () => {},
+  }
+  assert.doesNotThrow(() => readLastOpen(refusing, NOON))
+  assert.equal(readLastOpen(refusing, NOON), null)
+})

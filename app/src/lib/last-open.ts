@@ -30,15 +30,16 @@ function storageOf(store?: Store): Store | undefined {
  * store that cannot be read. Never a throw on the app's own landing screen.
  */
 export function readLastOpen(store?: Store, now = Date.now()): string | null {
-  const raw = storageOf(store)?.getItem(LAST_OPEN_KEY)
-  if (!raw) return null
   try {
+    const raw = storageOf(store)?.getItem(LAST_OPEN_KEY)
+    if (!raw) return null
     const value = JSON.parse(raw) as { id?: unknown; at?: unknown } | null
     const { id, at } = value ?? {}
     if (typeof id !== "string" || !id || typeof at !== "number" || !Number.isFinite(at)) return null
     // A clock the device moved backwards reads as fresh rather than as a memory years old.
     return now - at <= LAST_OPEN_WINDOW_MS ? id : null
   } catch {
+    // A store that refuses to be read is no memory, not a screen that failed.
     return null
   }
 }

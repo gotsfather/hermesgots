@@ -24,11 +24,12 @@ bot the picker lists, on its Main.**
 
 **The memory is the conversation, not the bot.** A chat, a room and a project session are all
 conversations of the app's, all at `/c/<id>`, and the last one drawn is where the reader was. It is
-kept on the device (`lib/last-open.ts`, `gots:last-open`, `{ id, at }`) as the deleted memory was, with
-the same hour on it: a conversation read yesterday is not where the reader is, and its bot's Main is a
-better landing than a thread they have moved on from. A memory that is not the shape, or a store that
-refuses it, opens nothing rather than throwing — the app's landing screen must draw whatever the device
-holds.
+kept on the device (`lib/last-open.ts`, `gots:last-open`, `{ id, at }`) as the deleted memory was,
+with the same hour on it: a conversation read yesterday is not where the reader is, and its bot's Main is
+a better landing than a thread they have moved on from. The clock is stamped as the screen draws the
+conversation and again as the reader leaves it, so an hour spent inside one conversation is not an hour
+away from it. A memory that is not the shape, or a store that refuses it, opens nothing rather than
+throwing — the app's landing screen must draw whatever the device holds.
 
 **A memory the app cannot draw as a conversation is dropped.** The row must still be here, its bot must
 be one this device still holds and has not turned off, and it must be neither a canvas's chat nor a
@@ -71,8 +72,8 @@ today; onboarding puts an agent there before the app is reached, so this is guar
 - `routes/chat.tsx` writes on `/c/<id>` — the address, not the record — so a canvas's chat and a run's
   record are written as they are drawn and dropped on read. One rule, in the reader.
 - `test-main-navigation.tsx`'s "a chat open writes no memory" becomes "a chat open remembers where the
-  reader is"; `scripts/test-home-opening.tsx` holds the choice, and the `home` browser flow walks a
-  laptop width where it used to walk the tablet's.
+  reader is"; `scripts/test-home-opening.tsx` holds the choice, and the `home` browser flow gains a
+  1280px leg in both themes beside the four widths it walked.
 - `docs/agents/app-layout.md` described `src/lib/launch.ts`, which 0154 deleted. It describes
   `src/lib/last-open.ts` instead.
 - At a two-pane width, a Home press from a conversation lands in the conversation this device last
