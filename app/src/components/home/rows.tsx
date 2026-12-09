@@ -79,7 +79,6 @@ export function AgentRow({
   clocks,
   projectOpen,
   onProject,
-  pressUnfolds,
   onUnfold,
   selected,
   selectedId,
@@ -94,8 +93,7 @@ export function AgentRow({
   /** Whether a project of this agent's is unfolded, by its key. */
   projectOpen: (key: string) => boolean
   onProject: (key: string) => void
-  /** Whether a project's press opens the folder too, beside the project it opens (ADR 0239). */
-  pressUnfolds?: boolean
+  /** Opens the folder a project's press navigated from, where the tree stands beside it (ADR 0239). */
   onUnfold?: (key: string) => void
   /** Whether this agent's Main is the row the lane holds open. */
   selected?: boolean
@@ -151,7 +149,6 @@ export function AgentRow({
             clocks={clocks}
             projectOpen={projectOpen}
             onProject={onProject}
-            pressUnfolds={pressUnfolds}
             onUnfold={onUnfold}
             selectedId={selectedId}
             replace={replace}
@@ -168,7 +165,6 @@ function AgentBody({
   clocks,
   projectOpen,
   onProject,
-  pressUnfolds,
   onUnfold,
   selectedId,
   replace,
@@ -177,7 +173,6 @@ function AgentBody({
   clocks: RowClocks
   projectOpen: (key: string) => boolean
   onProject: (key: string) => void
-  pressUnfolds?: boolean
   onUnfold?: (key: string) => void
   selectedId?: string
   replace?: boolean
@@ -195,8 +190,7 @@ function AgentBody({
               folder={folder}
               open={projectOpen(folder.key)}
               onToggle={() => onProject(folder.key)}
-              pressUnfolds={pressUnfolds}
-              onUnfold={() => onUnfold?.(folder.key)}
+              onUnfold={onUnfold ? () => onUnfold(folder.key) : undefined}
               clocks={clocks}
               selected={selectedId === `${agent.bot.id}/${folder.project.id}`}
               selectedId={selectedId}
@@ -235,7 +229,6 @@ function FolderRow({
   folder,
   open,
   onToggle,
-  pressUnfolds,
   onUnfold,
   clocks,
   selected,
@@ -246,9 +239,8 @@ function FolderRow({
   folder: HomeFolder
   open: boolean
   onToggle: () => void
-  /** Whether the press opens the folder as well as the project. */
-  pressUnfolds?: boolean
-  onUnfold: () => void
+  /** Unfolds the folder on the press too, where the tree stands beside the project it opens. */
+  onUnfold?: () => void
   clocks: RowClocks
   selected?: boolean
   selectedId?: string
@@ -267,7 +259,7 @@ function FolderRow({
           state={HOME_STATE}
           replace={replace}
           aria-current={selected ? "page" : undefined}
-          onClick={pressUnfolds ? onUnfold : undefined}
+          onClick={onUnfold}
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Lead>
