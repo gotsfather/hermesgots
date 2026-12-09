@@ -17,6 +17,7 @@ what lets it drain.
 from __future__ import annotations
 
 import base64
+import importlib
 import json
 import logging
 import os
@@ -125,10 +126,9 @@ def install_chromium() -> Optional[str]:
         if _install_tried:
             return chromium_executable()
         _install_tried = True
-    try:
-        from tools.browser_launcher import chromium_ready
-    except Exception:  # health: no launcher here is a host that installs its own browser
-        logger.debug("gots: no Hermes launcher to install a Chromium with", exc_info=True)
+    chromium_ready = _launcher_install()
+    if chromium_ready is None:
+        logger.debug("gots: no Hermes launcher to install a Chromium with")
         return chromium_executable()
     try:
         installed = chromium_ready()
@@ -142,6 +142,23 @@ def install_chromium() -> Optional[str]:
     if found:
         logger.info("gots: installed the Chromium this host browses with")
     return found
+
+
+def _launcher_install() -> Optional[Callable[[], Any]]:
+    """Hermes's own ``chromium_ready``, wherever this Hermes keeps its launcher.
+
+    Hermes moved the launcher from ``tools/`` to ``browser/`` (2026-11-30, in every release since
+    0.23.6), and its answer from a path to ``(ready, hint)``; ``install_chromium`` reads the disk
+    afterwards rather than the answer, so either shape works.
+    """
+    for module in ("browser.launcher", "tools.browser_launcher"):
+        try:
+            found = getattr(importlib.import_module(module), "chromium_ready", None)
+        except Exception:  # health: a Hermes without this module may have the other
+            continue
+        if callable(found):
+            return found
+    return None
 
 
 def _devtools_endpoint(profile: Path, proc: subprocess.Popen) -> Tuple[int, str]:
