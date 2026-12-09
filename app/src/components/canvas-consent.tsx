@@ -326,10 +326,6 @@ export function CanvasOptions({
               </div>
             </section>
 
-            {/* The way to the canvas's chat is the head's Edit control (ADR 0233): a sheet opened
-                over the page would be a second door to the same screen, and the reader's thumb
-                looks for it beside the `…` the marks open. */}
-
             {vaultable && (
               <Group>
                 <SwitchRow

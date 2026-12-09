@@ -118,9 +118,6 @@ const rows = () => findAll("[data-canvas-rows] a")
 const row = (id: string) => find(`[data-canvas-rows] a[href="/canvas/${id}"]`)
 const rowOf = (id: string) => row(id)?.closest("li") ?? null
 const fields = () => findAll("input[type=search]")
-/** The rows' titles, in the order the list draws them. */
-const titles = () =>
-  rows().map((one) => one.querySelector("[data-slot='row-title'], span.font-medium")?.textContent)
 
 test("a canvas is a row of the list, ordered by name", async () => {
   serveCanvases()

@@ -201,10 +201,9 @@ function CanvasRow({
   const line = waiting ? (
     "Waiting for your OK"
   ) : building ? (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate">Building…</span>
-      <Spinner className="size-3 shrink-0" aria-hidden />
-    </span>
+    <>
+      Building… <Spinner className="size-3 shrink-0" aria-hidden />
+    </>
   ) : canvas.version > 0 ? (
     rowLine(bot?.name)
   ) : (
@@ -227,11 +226,12 @@ function CanvasRow({
   )
 }
 
-/** A row's place, held while the list is read: the disc, the name and the line under it. */
+/** A row's place, held while the list is read: the disc, the name and the line under it, on the
+ * row's own bleed so nothing shifts when the rows land. */
 function CanvasRowSkeleton() {
   return (
     <li aria-hidden>
-      <div className="flex min-h-16 items-start gap-3 px-2 py-3">
+      <div className="-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-start gap-3 px-2 py-3">
         <Skeleton className="size-10 shrink-0 rounded-full" />
         <div className="flex flex-1 flex-col gap-2 pt-1">
           <Skeleton className="h-3.5 w-1/2" />
@@ -306,7 +306,9 @@ export function CanvasNew() {
           "flex min-h-0 flex-1 flex-col justify-center overflow-y-auto pt-20 pb-[max(2rem,env(safe-area-inset-bottom))]",
         )}
       >
-        <CanvasCreate />
+        {/* A host that can't hold canvases is said once: at the split widths the list beside this
+            screen says it, and two copies side by side say it twice. */}
+        <CanvasCreate showBlocked={!beside} />
       </div>
     </div>
   )
@@ -319,7 +321,7 @@ export function CanvasNew() {
  * Remove are the ones every other surface already has, rather than a second copy of them kept here
  * (ADR 0131). It starts the canvas and hands the reader its page; nothing else stands on this screen.
  */
-function CanvasCreate() {
+function CanvasCreate({ showBlocked = true }: { showBlocked?: boolean }) {
   const navigate = useNavigate()
   const { unsupported } = useCanvases()
   const { profile, pick } = useSectionBot("canvas")
@@ -383,7 +385,9 @@ function CanvasCreate() {
           onQueue={create}
           onStop={() => false}
         />
-        {blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
+        {showBlocked && blocked && (
+          <p className="text-sm text-muted-foreground">{blocked}</p>
+        )}
       </section>
     </>
   )

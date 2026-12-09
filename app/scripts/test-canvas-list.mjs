@@ -60,6 +60,18 @@ test("the list is ordered by name, and the order it was handed is left alone", (
   )
 })
 
+test("the order is the app's own compare: case-blind, and digits as numbers", () => {
+  // `byName` (compare.ts) is how every list orders names, so a canvas list cannot sort "Canvas 10"
+  // before "canvas 9" while the Code list sorts it after.
+  assert.deepEqual(
+    inNameOrder([at("Canvas 10"), at("canvas 9"), at("Apple"), at("apple")]).map(
+      (canvas) => canvas.title,
+    ),
+    ["Apple", "apple", "canvas 9", "Canvas 10"],
+    "the cases tie and the numbers are numbers",
+  )
+})
+
 test("two canvases of one name keep the order the store answered them in", () => {
   const first = at("Same name", { at: 20 })
   const second = at("Same name", { at: 10 })

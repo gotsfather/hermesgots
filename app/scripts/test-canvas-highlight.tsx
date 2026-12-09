@@ -306,6 +306,7 @@ test("the Canvas row marks its list, and a canvas's screens mark no section", as
 test("a canvas's two screens are one canvas to the mark", async () => {
   assert.equal(canvasAt("/canvas/p1"), "p1", "the preview")
   assert.equal(canvasAt("/canvas/p1/edit"), "p1", "the edit screen beside it (ADR 0130)")
+  assert.equal(canvasAt("/canvas/new"), undefined, "the screen that makes one is no canvas")
   assert.equal(canvasAt("/canvas"), undefined, "the list is no canvas")
   assert.equal(canvasAt("/canvas/"), undefined, "and neither is its address")
   assert.equal(canvasAt("/canvas/p1/other"), undefined, "nor an address the app has no screen for")
