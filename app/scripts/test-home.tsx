@@ -25,36 +25,15 @@ import {
   findAll,
   json,
   mount,
+  projectWire,
   seedChats,
   type,
   until,
   wordsOf,
 } from "./component-kit.tsx"
 
-const folder = (path: string) => ({
-  path: `/hermes/projects/${path}`,
-  label: null,
-  is_primary: false,
-  git: true,
-  repo: `mock-user/${path}`,
-  branch: "main",
-})
-
-const wire = (id: string, name: string, patch: Record<string, unknown> = {}) => ({
-  id,
-  name,
-  description: null,
-  created_at: 1_780_000_000,
-  last_active: 1_790_000_000,
-  status: "ready",
-  error: null,
-  archived: false,
-  folders: [folder(id)],
-  ...patch,
-})
-
-const MAZE = wire("p_maze", "Maze")
-const HOME = wire("p_home", "Smart Home")
+const MAZE = projectWire("p_maze", "Maze")
+const HOME = projectWire("p_home", "Smart Home")
 
 const alpha = botProfile("alpha", { id: "bot-alpha", botId: "crumb", name: "Alpha", createdAt: 1 })
 const zeta = botProfile("zeta", { id: "bot-zeta", botId: "pixel", name: "Zeta", createdAt: 2 })
