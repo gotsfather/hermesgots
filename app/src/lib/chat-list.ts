@@ -168,6 +168,15 @@ export interface ChatListRow {
    */
   latest?: number
   /**
+   * When the bot last **answered** in the chat, where this device read a reply: the reply's own clock
+   * on the screen that keeps messages, and the host's stamp on the one that keeps session rows. A chat
+   * whose newest words are the reader's own carries none, as does one whose tail no screen read — and
+   * so does a room, which no bot has answered in. `at` cannot say this: it falls back to the record's
+   * clock, which the reader's own send moves. The Chat list's Agents section is placed by this one
+   * (`agentsOf`).
+   */
+  answeredAt?: number
+  /**
    * The record's own clock, on a chat the new screen draws: the moment the chat last held **news** —
    * its bot's words, a question or an approval it asks, or its run's end (`chat-news.ts`, ADR 0220).
    * The dot reads this and the read point; `at` is only what orders and ages the row, since a reply's
@@ -305,6 +314,7 @@ export function chatRowOf(
     title: chat.main ? MAIN_TITLE : chat.title,
     line: lineOf((reply ?? newest)?.content ?? ""),
     at: reply?.createdAt ?? chat.updatedAt,
+    ...(reply ? { answeredAt: reply.createdAt } : {}),
     ...(newest ? { latest: newest.createdAt } : {}),
     pinned: Boolean(chat.pinned),
     ...rowMarksOf(chat),
@@ -568,8 +578,8 @@ export function emptyOf(filter: ChatFilter): string {
 export interface AgentRow {
   bot: Profile
   /**
-   * The newest answer this device holds of it — a message the bot sent, read off the row's own clock —
-   * and none for a bot that has said nothing in a chat this list read.
+   * The newest answer this device holds of it — a reply's own clock — and none for a bot that has said
+   * nothing in a chat this list read.
    */
   at?: number
   /** The words of that answer, as the row says them. */
@@ -580,29 +590,30 @@ export interface AgentRow {
  * The bots a pill keeps, as agents ordered by the newest answer each has said — one row a bot, when the
  * Chat list's `…` swaps its grid of tiles for an Agents section.
  *
- * An agent is placed by its **answer**, not by when its chats last moved: the row's `at` is the newest
- * message the bot sent, so a chat the reader has just written in does not carry its bot up the section
- * (`latest`, the other clock, is not read here). It costs no read of its own — the rows are the tails
- * the list already holds.
+ * An agent is placed by its **answer** and not by when its chats last moved: the row's `answeredAt` is
+ * a reply's own clock, so a chat the reader has just written in does not carry its bot up the section.
+ * `at` cannot stand in for it — a row with no reply falls back to the record's clock, which the
+ * reader's own send moves — and `latest` is the other clock again, and neither is read here. It costs
+ * no read of its own: the rows are the tails the list already holds.
  *
  * A bot that has answered nothing stands last, in the order it was handed (the strip's own, by this
- * device's label). Its **Main** is no row of this list and its tail is never read (ADR 0182), so a bot
- * whose only conversation is its Main stands without a line until something is said in one of its chats.
- * A **room** is no answer of a bot's either: its record is the Host's, and a bot that only seats one has
- * said nothing in it (`ChatListRow.room`).
+ * device's label), and draws no line. Its **Main** is no row of this list and its tail is never read
+ * (ADR 0182), so a bot whose only conversation is its Main stands without a line until something is
+ * said in one of its chats. A **room** is no answer of a bot's either: its record is the Host's, and a
+ * bot that only seats one has said nothing in it (`ChatListRow.room`).
  */
 export function agentsOf(bots: readonly Profile[], rows: readonly ChatWithBot[]): AgentRow[] {
   const newest = new Map<string, ChatWithBot>()
   for (const row of rows) {
-    if (row.room) continue
+    if (row.room || row.answeredAt === undefined) continue
     const held = newest.get(row.bot.id)
-    if (!held || row.at > held.at) newest.set(row.bot.id, row)
+    if (!held || (held.answeredAt ?? 0) < row.answeredAt) newest.set(row.bot.id, row)
   }
   return (
     bots
       .map((bot): AgentRow => {
         const row = newest.get(bot.id)
-        return row ? { bot, at: row.at, line: row.line } : { bot }
+        return row ? { bot, at: row.answeredAt, line: row.line } : { bot }
       })
       // An agent that has said nothing sinks below every one that has, and the sort's stability keeps
       // those it sunk past in the order they were handed.

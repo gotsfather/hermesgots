@@ -878,4 +878,18 @@ test("agents stand by their newest answer, and a bot that has not answered stand
   )
   assert.equal(withRoom[1].at, undefined, "and the room's clock is none of its own")
   assert.equal(withRoom[1].line, undefined, "nor its words")
+
+  // The reader's own words are not a response: a chat the bot has not answered places no agent, so a
+  // bot that never answered stands below one that did, however recently the reader wrote in it.
+  const reading = [
+    botRow("answered", 300, HERMES, {}, "Said last"),
+    { ...botRow("spoken-in", 900, STUDIO, {}, "Now do the next thing"), answeredAt: undefined },
+  ]
+  const byAnswer = agentsOf([STUDIO, HERMES], reading)
+  assert.deepEqual(
+    byAnswer.map((agent) => agent.bot.id),
+    ["hermes", "studio"],
+    "the bot that answered stands first, and the one only written to stands last",
+  )
+  assert.equal(byAnswer[1].line, undefined, "with no words of its own to say")
 })

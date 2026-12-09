@@ -30,12 +30,15 @@ have needed, so the row is four again rather than six squeezed.
 
 **An agent is a bot, placed by the newest answer it said, and it costs no read.** The Chat list already
 walks every enabled bot's chats and reads the tail of each (`useBotRows`); the section is that walk, one
-entry a bot, sorted by the moment of the newest message the bot sent. A row is the app's own list row —
-the bot's face where a chat's disc stands, its name, the words of that answer and when — and it leads
-where its tile led: the bot's **Main** where this device holds one and the bot's doorway where it does
-not (ADR 0222). A bot that has answered nothing in a chat this device read stands last, with no line:
-its **Main** is no row of this list and its tail is never read (ADR 0182), so there is nothing to say
-about it yet.
+entry a bot, sorted by the newest moment one of its chats holds a **reply** (`ChatListRow.answeredAt`: the
+reply's own clock where the device keeps messages, and the host's stamp on the row where it keeps
+session rows). An agent is not placed by `at`, which falls back to the record's clock — a clock the
+reader's own send moves — nor by `latest`, which is the chat's own; so a chat the reader has just
+written in, and the bot has not answered, places nothing. A row is the app's own list row — the bot's
+face where a chat's disc stands, its name, the words of that answer and when — and it leads where its
+tile led: the bot's **Main** where this device holds one and the bot's doorway where it does not (ADR
+0222). A bot that has answered nothing in a chat this device read stands last, with no line: its **Main**
+is no row of this list and its tail is never read (ADR 0182), so there is nothing to say about it yet.
 
 **The section stands where the grid stood, and the drawing is this device's record.** The `…`'s row is
 one toggle, *Show agents* and *Hide agents*, and the choice is kept in `localStorage`

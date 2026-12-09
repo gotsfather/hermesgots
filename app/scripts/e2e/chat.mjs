@@ -746,11 +746,18 @@ await flow("chat", async ({ page, until, shot }) => {
 
   // The list's `…` swaps the grid for agents (ADR 0233): off until asked, one row a bot placed by the
   // newest answer it said — the bot that answered last stands first, saying what it said — in the grid's
-  // place, and this device remembers the drawing until it is asked again. Geometry-free, but the toggle
-  // and the swap are the browser's to prove.
+  // place, and this device remembers the drawing until it is asked again. Captured in both modes, since a
+  // section that only exists in the light is half a section.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${app}/chat`)
   await until(async () => (await page.locator(STRIP_TILES).count()) >= 13, 20_000, "the grid again")
+  await page.evaluate(() => localStorage.setItem("theme", "dark"))
+  await page.reload()
+  await until(async () => (await page.locator(STRIP_TILES).count()) >= 13, 20_000, "the grid, dark")
+  await shot("grid-dark")
+  await page.evaluate(() => localStorage.setItem("theme", "light"))
+  await page.reload()
+  await until(async () => (await page.locator(STRIP_TILES).count()) >= 13, 20_000, "the grid, light")
   const AGENT_ROWS = '[data-slot="agent-rows"] li'
   assert.equal(await page.locator(AGENT_ROWS).count(), 0, "the grid draws no agents until asked")
   await page.locator('button[aria-label="Chat options"]').click()
@@ -767,6 +774,39 @@ await flow("chat", async ({ page, until, shot }) => {
     "the agent that answered last stands first, saying what it said",
   )
   await shot("agents")
+  // A tablet's width, where the section is the same row list under a wider column, and the reading is
+  // kept across the reload.
+  await page.setViewportSize({ width: 820, height: 1000 })
+  await page.reload()
+  await until(
+    async () => (await page.locator(AGENT_ROWS).count()) >= 13,
+    20_000,
+    "the agents on a tablet",
+  )
+  await shot("agents-tablet")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await until(
+    async () => (await page.locator(AGENT_ROWS).count()) >= 13,
+    20_000,
+    "the agents on a phone again",
+  )
+  // The same list is read in the dark, and a reload opens on the agents because the reading is kept.
+  await page.evaluate(() => localStorage.setItem("theme", "dark"))
+  await page.reload()
+  await until(
+    async () => (await page.locator(AGENT_ROWS).count()) >= 13,
+    20_000,
+    "the agents a reload opens on, dark",
+  )
+  await shot("agents-dark")
+  await page.evaluate(() => localStorage.setItem("theme", "light"))
+  await page.reload()
+  await until(
+    async () => (await page.locator(AGENT_ROWS).count()) >= 13,
+    20_000,
+    "the agents, light",
+  )
   await page.locator('button[aria-label="Chat options"]').click()
   await page.locator('[data-bar-menu-item="agents"]').click()
   await until(async () => (await page.locator(STRIP_TILES).count()) >= 13, 20_000, "the grid back")

@@ -159,16 +159,22 @@ const isSaidRow = (row: SessionRow["row"]) => Boolean(drawnWordsOf(row).trim())
 const saidByBot = (row: SessionRow["row"]) => row.role === "assistant" && isSaidRow(row)
 
 /**
- * The line a chat's own session gives its row: the newest row the bot wrote, and where the bot has
- * not answered yet the newest row of either role — the reader's own, which is the line a chat holds
- * while the answer is still out. `undefined` where the session holds no such row, which is a chat
- * this device has never opened.
+ * What a chat's own session gives its row: the newest row the bot wrote — and where the bot has not
+ * answered yet the newest row of either role, which is the line a chat holds while the answer is out —
+ * with the bot's own row's clock where it wrote one. `undefined` where the session holds no such row,
+ * which is a chat this device has never opened.
  */
-async function sessionLineOf(chat: Conversation): Promise<string | undefined> {
+async function sessionLineOf(
+  chat: Conversation,
+): Promise<{ line: string; answeredAt?: number } | undefined> {
   if (!chat.hermesSessionId) return undefined
   const reply = await newestSessionRow(chat.hermesSessionId, saidByBot)
   const last = reply ?? (await newestSessionRow(chat.hermesSessionId, isSaidRow))
-  return last ? drawnWordsOf(last.row) : undefined
+  if (!last) return undefined
+  // The host stamps a row in Unix seconds, and a row it wrote no stamp for answers all the same: the
+  // line is what the row says, and the clock is what places it where there is one.
+  const stamped = typeof reply?.row.timestamp === "number" ? reply.row.timestamp * 1000 : undefined
+  return { line: drawnWordsOf(last.row), ...(stamped ? { answeredAt: stamped } : {}) }
 }
 
 /**
@@ -205,7 +211,13 @@ async function rowOfChat(
     // may have been written by the other screen before its bot could be called, so the message store
     // is still asked, and the newest words the device holds are the ones the row says.
     if (said !== undefined)
-      return { ...chatRowOf(chat), bot, line: lineOf(said), newsAt: chat.updatedAt }
+      return {
+        ...chatRowOf(chat),
+        bot,
+        line: lineOf(said.line),
+        ...(said.answeredAt ? { answeredAt: said.answeredAt } : {}),
+        newsAt: chat.updatedAt,
+      }
   }
   const newest = await newestMessage(chat.id)
   // The row says what the bot last said, and a question or an approval sits on a reply: a read of the
