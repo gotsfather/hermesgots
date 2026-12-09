@@ -66,6 +66,28 @@ VERSION_HEADER = "X-Gots-Talk"
 # What a host with no voice says, and the one sentence a route hands the charm for it.
 NO_VOICE = "This host has no voice to answer with."
 
+# What the app's read-aloud says when there is nothing to speak, and when a block runs past what one
+# press speaks: the app hands over one block of a reply at a time, and a block longer than this is a
+# minute of synthesis nobody waited for.
+NOTHING_TO_SAY = "There are no words to speak."
+SPEAK_MAX_CHARS = 4000
+TOO_MUCH = "That is more words than one press speaks."
+
+# What a browser is told the sound is, by the suffix the provider wrote its file under: the app plays
+# the file as it came rather than a container this host chose, so a host whose provider makes an MP3
+# and one that makes a WAV both answer something a browser can play.
+SPOKEN_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".flac": "audio/flac",
+}
+NO_TYPE = "application/octet-stream"
+
+
 # Where one bot's voice chat is kept, and the clock its last turn was posted at: a row of the bot's
 # own, as its talk token is, so one bot's chat is never written into another's.
 VOICE = "talk_voice"
@@ -137,6 +159,20 @@ class AnswerTooLong(TalkError):
 
     status = 502
     code = "answer_too_long"
+
+
+class NothingToSay(TalkError):
+    """The app handed over a block with no words in it, so there is nothing to speak."""
+
+    status = 422
+    code = "nothing_to_say"
+
+
+class TooMuch(TalkError):
+    """A block runs past what one press speaks, so nothing is synthesised to be thrown away."""
+
+    status = 413
+    code = "too_much"
 
 
 class Clock:
@@ -500,6 +536,36 @@ def speak(text: str) -> bytes:
         raise AnswerTooLong(f"{ANSWER_TOO_LONG} {too_long}") from too_long
     except (charm_audio.Undecodable, charm_audio.NoCodec) as error:
         raise NoVoice(f"{NO_VOICE} {error}") from error
+    finally:
+        _unlink(asked, wrote)
+
+
+def spoken(text: str) -> Tuple[bytes, str]:
+    """``text`` spoken by the host's own voice, as the bytes a browser plays and the type they are.
+
+    ``speak`` re-encodes a charm's answer for the wire's Opus; the app plays whatever the provider
+    wrote, so this answers the file as it landed and the type its suffix names (``SPOKEN_TYPES``),
+    which is how a host whose provider makes an MP3 and one that makes a WAV both answer something a
+    browser can play without a codec on the host. A host with no voice, one whose voice fails and one
+    whose file can't be read are one refusal (``NoVoice``), because the reader's remedy is the same
+    for all three; nothing to say is ``NothingToSay`` and words past one press are ``TooMuch``, both
+    refused before a model is spent on them.
+    """
+    said = text.strip()
+    if not said:
+        raise NothingToSay(NOTHING_TO_SAY)
+    if len(said) > SPEAK_MAX_CHARS:
+        raise TooMuch(TOO_MUCH)
+    fd, name = tempfile.mkstemp(prefix="gots-spoken-", suffix=".mp3")
+    os.close(fd)
+    asked = Path(name)
+    wrote: Optional[Path] = None
+    try:
+        wrote = _said(_voiced(said, name))
+        try:
+            return wrote.read_bytes(), SPOKEN_TYPES.get(wrote.suffix.lower(), NO_TYPE)
+        except OSError as error:
+            raise NoVoice(f"{NO_VOICE} Its file couldn't be read: {error}") from error
     finally:
         _unlink(asked, wrote)
 

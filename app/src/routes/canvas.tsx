@@ -16,9 +16,7 @@ import {
   FrameIcon,
   ImportIcon,
   LayoutGridIcon,
-  PencilIcon,
   PinIcon,
-  Trash2Icon,
 } from "lucide-react"
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
 
@@ -31,20 +29,20 @@ import {
   useCanvasConsent,
 } from "@/components/canvas-consent"
 import { CanvasGallery } from "@/components/canvas-gallery"
+import { CanvasMenu } from "@/components/canvas-menu"
 import { Bot } from "@/components/bot"
 import { importNote } from "@/lib/canvas-transfer"
 import { CanvasMark } from "@/components/canvas-mark"
 import { EmptyPane } from "@/components/empty-pane"
 import { Refusal } from "@/components/banner"
 import { CanvasPointsProvider, type CanvasPoints } from "@/components/chat/canvas-points"
-import { BarMenu, archiveItem, pinItem } from "@/components/chat/bar-menu"
+import { BarMenu } from "@/components/chat/bar-menu"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { useChatSurface } from "@/components/chat/chat-actions"
 import { BotPicker } from "@/components/chat/bot-picker"
 import { Composer } from "@/components/chat/composer"
 import { PreviewerProvider } from "@/components/chat/previewer"
 import { UsageSheet } from "@/components/chat/usage-sheet"
-import { ConfirmDestructive } from "@/components/confirm-destructive"
 import { UnreadDot } from "@/components/unread-dot"
 import { acknowledgeRead } from "@/lib/read-state"
 import { useReadPoint } from "@/lib/read-point"
@@ -135,7 +133,7 @@ import {
   useHoldPreview,
   usePreview,
 } from "@/lib/canvas-preview"
-import { HEADER_BUTTON, PAGE_BODY, COLUMN } from "@/lib/layout"
+import { PAGE_BODY, COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import type { CanvasPoint } from "@/lib/point-marker"
 import { openExternal } from "@/lib/native"
@@ -191,6 +189,7 @@ function CanvasTile({
   bot,
   now,
   unread = false,
+  replace = false,
 }: {
   canvas: Canvas
   /** The bot whose plugin holds it, which the corner of its picture wears. */
@@ -198,6 +197,11 @@ function CanvasTile({
   now: number
   /** Newer than the point this device has read it to: the tile wears the app's dot. */
   unread?: boolean
+  /**
+   * Whether the press takes this canvas's place rather than a step of its own: beside the list lane
+   * the item swapped in is the lane's, so back is the list's own and no rung is kept per canvas.
+   */
+  replace?: boolean
 }) {
   // A build the host is running is what the tile says, whatever version sits under it: the page a
   // reader would open is the one being written. A build whose plan waits for an approval is the one
@@ -216,6 +220,7 @@ function CanvasTile({
   return (
     <Link
       to={`/canvas/${canvas.id}`}
+      replace={replace}
       onClick={openedBy(canvas.id)}
       data-canvas-tile
       className="group flex min-w-0 flex-col gap-2 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
@@ -629,6 +634,7 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
                     bot={profiles?.get(canvas.profileId)}
                     now={now}
                     unread={hasNews(canvas.at, readPoint(canvas.id))}
+                    replace={Boolean(pane)}
                   />
                 </li>
               ))}
@@ -771,9 +777,9 @@ function useCanvasManagement(id: string, hold: RefusalHold) {
 
   const remove = async () => {
     await deleteCanvas(id)
-    tell.success("Canvas deleted.")
     // The canvas is gone, so the list is where the reader lands — from either screen, and in this
-    // entry's place: stepping back would draw the canvas that was just deleted.
+    // entry's place: stepping back would draw the canvas that was just deleted. What the delete says
+    // in passing is the menu's, which is the one thing that asks and answers it (ADR 0130).
     void navigate("/canvas", { replace: true })
   }
 
@@ -784,13 +790,12 @@ function useCanvasManagement(id: string, hold: RefusalHold) {
  * The head both canvas screens wear (ADR 0130). A title the record hasn't answered for yet is still
  * "Canvas", since the address may name one this device hasn't read.
  *
- * What leads the row is how the reader arrived, and that one rule holds on both screens, decided
- * here rather than by either of them. At the app's own entry nothing stands behind the screen — an
- * address a browser opened, a sidebar row, a pinned canvas — so the head leads with the drawer the
- * sidebar is collapsed into (the header draws it itself, and a wide screen, where the sidebar stands,
- * leads with nothing), and a device's back press is the app's, which arms its exit. A screen the
- * list opened leads back to it, and that press steps there too. The `Preview` / `Edit` corner is the
- * way to the canvas's other screen, not the way out of this one, so it never decides the left.
+ * What leads the row is decided here rather than by either of the screens. Where the Canvas list
+ * stands beside the item — the split widths — the list is already the head's left, so nothing leads
+ * and a control back to it would be the list answering itself. On a phone the page leads back to the
+ * list, which is the rung above it, and that press steps there; the chat leads onto the page once it
+ * has one, and to the list where it has none. The title is the options door on either screen, and the
+ * marks are the menu beside it; there is no corner control between the two screens any more.
  */
 function CanvasHead({
   canvas,
@@ -821,8 +826,8 @@ function CanvasHead({
   onOpenOptions: () => void
   /**
    * The screen's leading control, where it has one: the words it is called by and the step it takes.
-   * A caller that leaves them out leads with the drawer, which is the app's own entry — nothing
-   * stands behind the screen, so the back press is the app's too.
+   * A caller that leaves them out leads with nothing where the bar stands whole, and with the drawer
+   * where the sidebar is collapsed behind it — the list beside the item is what leads there.
    */
   leaveLabel?: string
   onLeave?: () => void
@@ -833,10 +838,25 @@ function CanvasHead({
   // that is away already says so in its own words.
   const marked = reading && !missing && !away
   const said = profile || hasVersion(canvas) || marked
+  // A build is the one thing a reader of a canvas may be waiting on, and it says itself alone: a plan
+  // waiting on their OK in the warning ink, a build that is working with its spinner. The bot's name
+  // and the version stand only when nothing of the build is live (ADR 0130).
+  const waiting = Boolean(canvas?.build?.wait)
+  const building = Boolean(canvas?.build)
   const line = barLine({
     away,
     online,
-    rest: said ? (
+    rest: waiting ? (
+      <span data-canvas-waiting className="shrink-0 text-warning-ink">
+        Waiting for your OK
+      </span>
+    ) : building ? (
+      <>
+        <span className="shrink-0">Building…</span>
+        {/* The words are the announcement; the turning mark is the eye's. */}
+        <Spinner className="size-3 shrink-0" aria-hidden />
+      </>
+    ) : said ? (
       <>
         {profile && <span className="truncate">{profile.name}</span>}
         {/* The first version is what makes there be a page, so it is also what the line can name. */}
@@ -855,9 +875,12 @@ function CanvasHead({
   })
   return (
     <ChatHeader
+      wide
       className="relative pb-2"
       leading={
-        leadsBack ? <BackButton label={leaveLabel ?? "All canvases"} onClick={onLeave} /> : undefined
+        leadsBack ? (
+          <BackButton label={leaveLabel ?? "Back to Canvas"} onClick={onLeave} />
+        ) : undefined
       }
       // The subtitle's away sentence stays outside the control: a live region inside a button
       // becomes part of its name.
@@ -1042,6 +1065,9 @@ export function CanvasView() {
   const { back, up } = useNav()
   const navigate = useNavigate()
   useEffect(() => setBackGuard(back()), [back])
+  // Whether the Canvas list stands beside this page: where it does, the list is the head's left, and a
+  // control back to it would be the list answering itself. On a phone it is the one thing that leads.
+  const pane = useCanvasPane()
   const { canvas, profile, missing, elsewhere, loaded, away, reading } = useCanvas(id)
   useLeftElsewhere(id, canvas, elsewhere)
   // The canvas has been read here as of the record's own clock, which is what clears its tile's dot —
@@ -1183,10 +1209,10 @@ export function CanvasView() {
   }, [id])
 
   // The reader's answers about the canvas are the same two on either screen, so they are read from
-  // one place: the options sheet and the page's own consent. The delete is the chat head's, on the
-  // chat screen alone (G9).
+  // one place: the options sheet and the page's own consent. The marks and the delete are the one
+  // menu both heads carry (G9).
   const refusal = useRefusal(id)
-  const { grant, update } = useCanvasManagement(id, refusal)
+  const { grant, update, remove } = useCanvasManagement(id, refusal)
   const consent = useCanvasConsent(grant)
   // The banner is the phone's: a wide screen draws the chat beside the page, so nothing needs
   // pointing here (ADR 0130) — and a canvas with no page has nothing to point at.
@@ -1362,26 +1388,15 @@ export function CanvasView() {
           missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
-        leaveLabel="All canvases"
-        {...(depth() > 0 ? { onLeave: () => up("/canvas") } : {})}
+        // A phone's page is a rung below the list, and its head leads back to it; beside the lane the
+        // list already stands there, so the head leads with nothing (ADR 0130, amended 2026-12-08).
+        {...(pane ? {} : { leaveLabel: "Back to Canvas", onLeave: () => up("/canvas") })}
         actions={
-          <>
-            {canvas && !missing && !wide ? (
-              <Button
-                variant="outline"
-                size="icon-lg"
-                className={HEADER_BUTTON}
-                data-canvas-flip="edit"
-                aria-label={FLIP_EDIT}
-                // A step onto the canvas's other screen, tagged with what it left: the page stays
-                // where it was, so back from the chat lands on it again — the rung between the list
-                // and the edit screen (ADR 0130, amended).
-                onClick={() => navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } })}
-              >
-                <PencilIcon />
-              </Button>
-            ) : null}
-          </>
+          // The canvas's marks (G7, G9): the page's head carries them too, since at a display's
+          // width this head is the one over both of the canvas's screens (ADR 0130, amended).
+          canvas && !missing ? (
+            <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} />
+          ) : undefined
         }
       />
 
@@ -1437,6 +1452,9 @@ export function CanvasView() {
         vaultable={vaultable}
         markable={markable}
         exportable={exportable}
+        {...(!wide && canvas && !missing
+          ? { onEdit: () => navigate(`/canvas/${id}/edit`, { state: { pageBehind: true } }) }
+          : {})}
         onGrant={grant}
         onUpdate={update}
       />
@@ -1459,8 +1477,8 @@ export function CanvasView() {
  * into the canvas's own there and is never drawn.
  *
  * A canvas with no version opens on this screen on a phone — it is the only screen it has — so this
- * one carries the canvas's actions too, in its head's `…`: Pin, Archive and Delete, or the canvas
- * could never be put away or deleted (ADR 0130, G9). The page's own head carries no menu.
+ * one carries the canvas's marks too, as the page's head does: Pin, Archive and Delete from one
+ * `CanvasMenu`, since a canvas is put away or deleted from wherever the reader is (ADR 0130, G9).
  *
  * What this screen says in its body are the sentences about a canvas it cannot draw a chat for: a
  * canvas no bot holds is gone, a record that hasn't landed is being read, and a canvas with no version
@@ -1496,18 +1514,10 @@ export function CanvasEdit() {
   const markable = usePluginFeatureOn(profile, "canvas_mark")
   const wide = useSplitWide()
   const [optionsOpen, setOptionsOpen] = useState(false)
-  const [deleting, setDeleting] = useState(false)
   // This screen draws no notice of its own, so the answers its options give are said in passing: the
   // preview beside it holds them over the page they are about.
   const refusal = useSaidRefusal()
   const { grant, update, remove } = useCanvasManagement(id, refusal)
-  /**
-   * A mark the chat's `…` writes — the pin or the archive — answered the way the sheet's switch
-   * answered it: the record the host returns is what redraws, and a refused write leaves the mark
-   * where the record holds it. The menu closes on the press, so nothing here holds a row busy.
-   */
-  const mark = (changes: CanvasChanges) =>
-    void update(changes).catch(quietly("Marking a canvas"))
   // The first version is what makes there be a page at all, so it is also what the corners follow.
   const versioned = hasVersion(canvas)
   /**
@@ -1576,32 +1586,14 @@ export function CanvasEdit() {
         missing={missing}
         optionsOpen={optionsOpen}
         onOpenOptions={() => setOptionsOpen(true)}
-        leaveLabel={versioned ? "The page" : "All canvases"}
+        leaveLabel={versioned ? "Back to the page" : "Back to Canvas"}
         // This screen always leads somewhere: the page when it has one, and the list where it does
         // not — the two rungs of the canvas above it (ADR 0130, amended).
         onLeave={leave}
         actions={
-          <>
-            {/* The canvas's own actions (G7, G9): Pin, Archive — Delete. */}
-            {canvas ? (
-              <BarMenu
-                label="Canvas options"
-                // The two marks it can wear, then the act that ends it: the menu's one order (G7, G9).
-                marks={[
-                  pinItem(canvas.pinned, () => mark({ pinned: !canvas.pinned })),
-                  archiveItem(canvas.archived, () => mark({ archived: !canvas.archived })),
-                ]}
-                danger={[
-                  {
-                    id: "delete",
-                    label: "Delete",
-                    icon: Trash2Icon,
-                            onSelect: () => setDeleting(true),
-                  },
-                ]}
-              />
-            ) : null}
-          </>
+          // The canvas's marks (G7, G9), from one component: the page's head draws the same menu,
+          // and the question and its sentence travel with it (ADR 0130, amended).
+          canvas ? <CanvasMenu canvas={canvas} onUpdate={update} onRemove={remove} /> : undefined
         }
       />
       {line ? <p className="p-4 text-center text-sm text-muted-foreground">{line}</p> : null}
@@ -1626,21 +1618,9 @@ export function CanvasEdit() {
         onGrant={grant}
         onUpdate={update}
       />
-      <ConfirmDestructive
-        open={deleting}
-        onOpenChange={setDeleting}
-        title={`Delete ${canvas?.title ?? "this canvas"}?`}
-        description="Its page, its data and its chat go with it. This can't be undone."
-        confirmLabel="Delete"
-        cancelLabel="Keep it"
-        onConfirm={remove}
-      />
     </div>
   )
 }
-
-/** What the page's one control says: it names the screen it goes to, the chat. */
-const FLIP_EDIT = "Edit"
 
 /**
  * A canvas's chat, as its screen draws it: the record the canvas names, the providers a canvas's

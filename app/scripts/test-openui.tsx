@@ -418,10 +418,13 @@ test("a chart draws at phone and tablet widths, its summary the text alternative
         [ask("Chart the quarter."), reply("reply", `Here is the trend.\n\n${block(source)}`)],
         async () => {
           const row = () => replyRow("Here is the trend")
-          await drawn(() => Boolean(row()?.querySelector("svg")), `the chart at ${width}px`)
+          await drawn(() => Boolean(row()?.querySelector("[role=img]")), `the chart at ${width}px`)
           const reply = row()
           assert.ok(reply, "the reply is a row of the thread")
-          assert.ok(reply.querySelector("svg"), `the chart draws, as SVG, at ${width}px`)
+          assert.ok(
+            reply.querySelector("[data-slot=chart] svg"),
+            `the chart draws, as SVG, at ${width}px`,
+          )
           assert.equal(reply.querySelectorAll("pre").length, 0, "no <pre> left behind")
           assert.equal(reply.querySelectorAll("[data-md-code]").length, 0, "and no code block")
           const surface = surfaceOf(reply)

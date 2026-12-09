@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import threading
 import time
 import unittest
 import urllib.request
@@ -63,11 +64,13 @@ def wait_for(check, timeout=10.0):
 
 
 PAGE = (
-    "data:text/html,<body style='margin:0;background:%23336699'>"
-    "<button id=b style='position:fixed;inset:0;width:100%25;height:100%25'>tap</button>"
-    "<input id=i style='position:fixed;top:0;left:0;width:100%25;height:40px' autofocus>"
-    "<script>b.onclick=function(){document.title='hit'};"
-    "i.oninput=function(){document.title=i.value}</script></body>"
+    "data:text/html,<body onload=\"document.title='ready-' + Math.random()\" "
+    "style='margin:0;background:%23336699'>"
+    "<button id=b onclick=\"document.title='hit'\" "
+    "style='position:fixed;inset:0;width:100%25;height:100%25'>tap</button>"
+    "<input id=i aria-label=Email oninput='document.title=this.value' autofocus "
+    "style='position:fixed;top:0;left:0;width:100%25;height:40px'>"
+    "</body>"
 )
 
 
@@ -104,15 +107,24 @@ class BrowserTest(unittest.TestCase):
         self.assertIs(first, self.browser)
 
     def open_page(self, page: str = PAGE) -> None:
-        """Go to ``page`` and wait for its first painted frame, so a tap lands on the page meant."""
-        before = self.browser.state()["frame"]
+        """Go to ``page`` and wait until it has loaded, not merely painted.
+
+        The page names itself in its title as it loads, stamped so no earlier load of it can answer
+        for this one: the newest frame arrives a moment before the document is ready to take input,
+        and a tap sent between the two is dropped by the browser rather than by the page.
+        """
+        before = self.browser.state()["title"]
         self.browser.act({"type": "go", "url": page})
         self.assertTrue(
             wait_for(lambda: self.browser.state()["url"].startswith("data:text/html")),
             "the page never became the address",
         )
         self.assertTrue(
-            wait_for(lambda: self.browser.state()["frame"] > before), "the page never painted"
+            wait_for(
+                lambda: self.browser.state()["title"].startswith("ready-")
+                and self.browser.state()["title"] != before
+            ),
+            "the page never loaded",
         )
 
     def test_the_phone_gets_a_jpeg_of_the_page(self) -> None:
@@ -127,11 +139,33 @@ class BrowserTest(unittest.TestCase):
         self.assertGreater(state["viewport"]["w"], 0)
         self.assertEqual(state["control"], browsers.BOT)
 
+    def test_the_page_is_a_laptop_screen_at_720p(self) -> None:
+        """16:9 and at least 720p: the page a reader is handed is a standard window, not a phone's.
+
+        A phone's 390x844 made every site serve its narrow layout to the bot and left the frame too
+        small to read once it was drawn on one; the phone scrolls sideways over this one instead.
+        """
+        self.open_page()
+        viewport = self.browser.state()["viewport"]
+        self.assertEqual((viewport["w"], viewport["h"]), (1280, 720))
+
     def test_a_tap_lands_in_the_page(self) -> None:
         self.open_page()
         self.browser.act({"type": "click", "x": 0.5, "y": 0.5})
         title = wait_for(lambda: self.browser.state()["title"] == "hit" and "hit")
         self.assertEqual(title, "hit", "the tap never reached the button")
+
+    def test_a_tap_answers_the_field_it_landed_in(self) -> None:
+        """What the phone opens its typing dialog from: the field a tap focused, and its name.
+
+        A page that focused nothing to type in — a link, a button, the page's own body — answers no
+        field, so a reader's tap on it stays the one thing it looks like.
+        """
+        self.open_page()
+        found = self.browser.act({"type": "click", "x": 0.5, "y": 0.02})
+        self.assertEqual(found["focus"], {"label": "Email", "multiline": False})
+        nothing = self.browser.act({"type": "click", "x": 0.5, "y": 0.5})
+        self.assertIsNone(nothing["focus"], "a button is nothing to type into")
 
     def test_a_page_a_session_lands_on_is_what_its_row_says(self) -> None:
         """The row the profile's Browser tab draws: the task, and the page the turn went to."""
@@ -158,6 +192,103 @@ class BrowserTest(unittest.TestCase):
         self.browser.act({"type": "text", "text": "hello"})
         title = wait_for(lambda: self.browser.state()["title"] == "hello" and "hello")
         self.assertEqual(title, "hello", "the text never reached the field")
+
+    def test_a_browser_whose_last_page_closed_opens_a_blank_one(self) -> None:
+        """A browser with no page draws nothing and takes no tap: it opens a fresh blank one.
+
+        A reader can close the only tab the bot had, from the profile's list, and a browser that then
+        answers nothing would leave the screen empty until the browser was stopped (ADR 0228).
+        """
+        self.open_page()
+        with self.browser._lock:
+            open_tabs = list(self.browser._targets)
+        for one in open_tabs:
+            self.browser.close_tab(one)
+        self.assertTrue(wait_for(lambda: self.browser._targets), "the browser opened a page again")
+        self.assertTrue(
+            wait_for(lambda: self.browser._session_id not in (None, "attaching")),
+            "and the pump attached to it",
+        )
+        # The screen's next tap is taken rather than refused after a timeout.
+        self.assertIn("focus", self.browser.act({"type": "click", "x": 0.5, "y": 0.5}))
+
+    def test_a_closed_browser_forgets_the_tabs_it_had(self) -> None:
+        """A new process has no tabs: an id from the last one is no page to report closing."""
+        self.open_page()
+        with self.browser._lock:
+            before = list(self.browser._targets)
+        self.assertTrue(before, "the browser had a page")
+        self.browser.stop()
+        self.browser.start()
+        self.assertFalse(
+            self.browser.close_tab(before[0]), "a tab of the process before is not there to close"
+        )
+
+    def test_a_tap_takes_its_own_answer_and_no_other_taps(self) -> None:
+        """Two taps in flight: the first's answer can never open a dialog for the second.
+
+        A reader can tap a link and a field faster than two round trips, so an answer is kept with
+        the number of the tap it is about; a tap whose answer belongs to another reads as nothing to
+        type into, which is the safe way round (ADR 0228).
+        """
+        # The page is what the pump attaches to; a case that ran first has to open one itself.
+        self.open_page()
+        with self.browser._lock:
+            self.browser._focus_seq += 1
+            first = self.browser._focus_seq
+            self.browser._focus_waits[first] = threading.Event()
+            self.browser._pending[9_001] = f"focus:{first}"
+            self.browser._focus_seq += 1
+            second = self.browser._focus_seq
+            self.browser._focus_waits[second] = threading.Event()
+            self.browser._pending[9_002] = f"focus:{second}"
+        # The page answers the field's tap first and the link's after, in the other order.
+        self.browser._handle(
+            {"id": 9_002, "result": {"result": {"value": '{"label": "Email", "multiline": false}'}}}
+        )
+        self.browser._handle({"id": 9_001, "result": {"result": {"value": ""}}})
+        self.assertEqual(self.browser._field(first), None, "the tap that landed nowhere opens nothing")
+        self.assertEqual(self.browser._field(second)["label"], "Email")
+
+    def test_a_tap_read_while_another_is_in_flight_waits_for_its_own(self) -> None:
+        """Two taps at once: each waits on its own answer, however long the other takes.
+
+        One slot for the tap in flight would let the second tap drop the first's wait, so the tap the
+        reader made first would read as nothing to type into before the page had answered it.
+        """
+        self.open_page()
+        asked: List[str] = []
+
+        def fake_send(method: str, params: Any = None, purpose: str = "", session: Any = None) -> Any:
+            asked.append(purpose)
+            return None
+
+        with mock.patch.object(self.browser, "_send", fake_send):
+            first = self.browser._watch_focus(self.browser._session_id or "")
+            second = self.browser._watch_focus(self.browser._session_id or "")
+        self.assertEqual(asked, [f"focus:{first}", f"focus:{second}"])
+        with self.browser._lock:
+            self.browser._pending[9_011] = f"focus:{first}"
+            self.browser._pending[9_012] = f"focus:{second}"
+
+        answered: List[Optional[Dict[str, Any]]] = []
+        reader = threading.Thread(target=lambda: answered.append(self.browser._field(first)))
+        reader.start()
+        # A tap still waiting for its own answer is a reader still blocked: the second tap's arrival
+        # must not have released it with nothing.
+        reader.join(0.2)
+        self.assertTrue(reader.is_alive(), "the first tap is still waiting for its own answer")
+        self.assertEqual(answered, [], "and did not read another tap's answer")
+
+        self.browser._handle(
+            {"id": 9_011, "result": {"result": {"value": '{"label": "Search", "multiline": false}'}}}
+        )
+        reader.join(5)
+        self.assertEqual(answered, [{"label": "Search", "multiline": False}])
+        self.browser._handle(
+            {"id": 9_012, "result": {"result": {"value": '{"label": "Email", "multiline": false}'}}}
+        )
+        self.assertEqual(self.browser._field(second)["label"], "Email")
 
     def test_control_is_taken_and_given_back(self) -> None:
         self.assertEqual(self.browser.control(browsers.HUMAN)["control"], browsers.HUMAN)

@@ -8,7 +8,7 @@
  * address (`/browser?bot=`), so the page a reader opens can never drive another bot's browser.
  */
 import { useState } from "react"
-import { Globe, MonitorIcon } from "lucide-react"
+import { Globe, MonitorIcon, XIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import { BrowserModeIcon } from "@/components/bot-browser-page"
@@ -20,8 +20,9 @@ import type { Profile } from "@/lib/db"
 import { usePluginBrowserReason, usePluginFeature, usePluginSettled } from "@/lib/features"
 import { formatWhen } from "@/lib/format"
 import { BROWSER_SESSIONS_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
-import { getBrowserSessions, type BrowserSession } from "@/lib/hermes"
+import { closeBrowserSession, getBrowserSessions, type BrowserSession } from "@/lib/hermes"
 import { usePoll } from "@/lib/poll"
+import { tell } from "@/lib/tell"
 import { useNow } from "@/lib/threads"
 
 /**
@@ -43,10 +44,40 @@ export function BrowserTab({ profile }: { profile: Profile }) {
   const settled = usePluginSettled(config)
   /** Whether this host lists the sessions it has opened a browser for (plugin 0.8x and newer). */
   const lists = usePluginFeature(config, "browser_sessions")
+  /** Whether this host can close the tab a session opened (ADR 0228). */
+  const closes = usePluginFeature(config, "browser_close") === "yes"
   const [sessions, setSessions] = useState<BrowserSession[] | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
+  /** The row being closed, so its own control says it is at work rather than the whole list. */
+  const [closing, setClosing] = useState<string | null>(null)
   const now = useNow()
   const open = `/browser?bot=${encodeURIComponent(profile.id)}`
+
+  /**
+   * Closes one tab: the host closes the page it opened and forgets the row, and the row goes from
+   * this list at once rather than at the next read. A page the browser had already let go still
+   * takes its row with it — the reader asked for that row to be gone either way (ADR 0228).
+   */
+  const close = async (session: BrowserSession) => {
+    setClosing(session.id)
+    try {
+      const { closed } = await closeBrowserSession(
+        config,
+        session.id,
+        AbortSignal.timeout(READ_TIMEOUT_MS),
+      )
+      setSessions((rows) => (rows ?? []).filter((row) => row.id !== session.id))
+      tell.info(closed ? "Tab closed" : "That tab had already gone")
+    } catch (failed) {
+      // A refusal is the tab's state, not something to say in passing: it stays on screen under
+      // the rows, where a reader can read the host's own words and press again.
+      setFailure(
+        failed instanceof Error && failed.message ? failed.message : "The tab didn't close.",
+      )
+    } finally {
+      setClosing(null)
+    }
+  }
 
   // The list, read again while the tab is open and when the reader comes back: a session appears
   // the moment a turn asks for a browser, which is usually while this tab sits behind a chat.
@@ -127,15 +158,34 @@ export function BrowserTab({ profile }: { profile: Profile }) {
                 </div>
               )
             return (
-              <Link
+              <div
                 key={session.id}
-                to={open}
-                data-browser-session={session.id}
-                className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left transition-colors hover:bg-muted/60"
+                data-browser-row={session.id}
+                className="flex items-center gap-1 rounded-2xl border bg-card pr-2 transition-colors hover:bg-muted/60"
               >
-                <BrowserModeIcon mode="builtin" className="size-4 text-muted-foreground" />
-                {line}
-              </Link>
+                <Link
+                  to={open}
+                  data-browser-session={session.id}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-1 pl-4 text-left"
+                >
+                  <BrowserModeIcon mode="builtin" className="size-4 text-muted-foreground" />
+                  {line}
+                </Link>
+                {closes ? (
+                  <Button
+                    variant="ghost"
+                    size="icon-lg"
+                    // A thumb's width, as every control on this list is (AGENTS.md's 44px floor).
+                    className="size-11 shrink-0 rounded-full text-muted-foreground"
+                    aria-label={`Close ${page}`}
+                    data-browser-close={session.id}
+                    disabled={closing === session.id}
+                    onClick={() => void close(session)}
+                  >
+                    <XIcon />
+                  </Button>
+                ) : null}
+              </div>
             )
           })}
         </div>
