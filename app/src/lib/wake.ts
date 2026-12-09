@@ -49,6 +49,9 @@ document.addEventListener("visibilitychange", () => {
   }
   const away = hiddenAt === undefined ? 0 : Date.now() - hiddenAt
   hiddenAt = undefined
+  // Both edges are re-armed by the other one: an app that came back inside the debounce has left
+  // again by a leave of its own, exactly as `returnToApp` is re-armed by the leave.
+  leftTheScreen.reopen()
   returnToApp.announce()
   if (away >= AWAY_MS) wakeTurn.announce()
 })

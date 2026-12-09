@@ -28,6 +28,9 @@ export const bubbleKept: unknown[] = []
 /** Every shortcut the page asked the phone to pin, in the order it asked. */
 export const homePins: { id: string; label: string; icon?: string }[] = []
 
+/** The `App` events the page asked the phone to report, in the order it asked: its two edges. */
+export const appEvents: string[] = []
+
 const headers = [
   {
     name: "App",
@@ -81,6 +84,14 @@ Object.defineProperty(globalThis, "Capacitor", {
         return Promise.resolve()
       }
       if (plugin === "ShareTarget") return Promise.resolve({ remove: () => Promise.resolve() })
+      // The two edges the page reads off the phone: what it asked to be told about, which is all a
+      // stub without a native side can answer.
+      if (plugin === "App") {
+        if (method === "addListener") {
+          appEvents.push(String((options as { eventName?: string })?.eventName))
+        }
+        return Promise.resolve()
+      }
       if (plugin !== "Bubble") return Promise.resolve()
       bridgeCalls.push(`${plugin}.${method}`)
       // The phone is the one that decides: enabling starts the service and clears its flag, and

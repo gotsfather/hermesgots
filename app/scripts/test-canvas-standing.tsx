@@ -7,21 +7,24 @@
  * a force close gets them out.
  *
  * `android-bridge` stands in for the phone: Capacitor reads the platform off the page as its module
- * loads, so the lease is stood in for before anything imports the app's copy of it.
+ * loads, so the phone is stood in for before anything imports the app's copy of it.
  */
 import "./android-bridge.ts"
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { CanvasShortcutLinks } from "@/components/canvas-shortcut-links"
 import { db } from "@/lib/db"
 import { CanvasView } from "@/routes/canvas"
 
+import { appEvents } from "./android-bridge.ts"
 import {
   atWidth,
   botProfile,
+  click,
+  find,
   json,
   labelled,
   missing,
@@ -87,12 +90,18 @@ function Here() {
   return <span data-here>{`${pathname}${search}`}</span>
 }
 
-/** The app leaving the screen, and the app coming back the way a reader's phone does both. */
-async function away() {
+/**
+ * The app leaving the screen, and the app coming back the way a reader's phone does both.
+ */
+async function hide() {
   await act(async () => {
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true })
     document.dispatchEvent(new Event("visibilitychange"))
   })
+}
+
+async function away() {
+  await hide()
   await act(async () => {
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true })
     document.dispatchEvent(new Event("visibilitychange"))
@@ -100,6 +109,16 @@ async function away() {
 }
 
 const here = () => document.querySelector("[data-here]")?.textContent ?? ""
+
+/** The shortcut tapped again — the link the phone hands the running app — as a reader's own press. */
+function Again() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" data-again onClick={() => void navigate("/canvas/c1?standalone=1")}>
+      Tap the icon
+    </button>
+  )
+}
 
 /**
  * The reported journey: a pinned canvas's own icon opens it as an app of its own, the reader leaves,
@@ -137,3 +156,48 @@ test(
     )
   }),
 )
+
+/**
+ * A tap on the icon while the app is in the background sets the standing again, and the reader leaves
+ * once more straight away — the case the app's own one-second window between two edges would swallow
+ * if only one of them was ever re-armed.
+ */
+test(
+  "a standing set again after the app came back still ends",
+  atWidth(390, async () => {
+    serveCanvas()
+    await seed()
+    await mount(
+      <MemoryRouter initialEntries={["/canvas/c1?standalone=1"]}>
+        <Routes>
+          <Route path="/canvas/:id" element={<CanvasView />} />
+        </Routes>
+        <CanvasShortcutLinks />
+        <Here />
+        <Again />
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(document.querySelector("iframe[data-canvas-frame]")), "the canvas")
+
+        await away()
+        await until(() => here() === "/canvas/c1", "a leave soon after the last one to end it")
+
+        // The reader taps the canvas's icon again, then leaves again inside the app's own window.
+        await click(find("[data-again]"))
+        await until(() => here() === "/canvas/c1?standalone=1", "the shortcut's standing again")
+        await hide()
+        await until(() => here() === "/canvas/c1", "and the next leave to end it too")
+      },
+    )
+  }),
+)
+
+/**
+ * The phone's own two edges are what the app reads a leave from when the webview reports no
+ * visibility of its own, so both are asked for: the page's hidden is the other.
+ */
+test("the app asks the phone for both of its edges", async () => {
+  await import("@/lib/wake")
+  assert.ok(appEvents.includes("pause"), "the phone's own leave")
+  assert.ok(appEvents.includes("resume"), "and its own return")
+})
