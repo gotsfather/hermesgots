@@ -167,6 +167,7 @@ function HomeList() {
             <ItemGroup
               group={{ label: "Rooms", items: shown.rooms }}
               listSlot="home-rooms"
+              listClassName="gap-1"
             >
               {shown.rooms.map((row) => (
                 <li key={row.id}>
@@ -175,6 +176,7 @@ function HomeList() {
                     now={now}
                     readPoint={readPoint(row.id)}
                     selected={row.id === selectedId}
+                    short
                     link={{ to: `/c/${row.id}`, state: HOME_STATE, replace }}
                   />
                 </li>
@@ -185,6 +187,7 @@ function HomeList() {
             <ItemGroup
               group={{ label: "Agents", items: shown.agents }}
               listSlot="home-agents"
+              listClassName="gap-1"
             >
               {shown.agents.map((agent) => (
                 <AgentRow
@@ -196,7 +199,9 @@ function HomeList() {
                   clocks={{ now, readPoint }}
                   projectOpen={projectOpen}
                   onProject={(key) => setBranch("projects", key)}
-                  selected={Boolean(mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId)}
+                  selected={Boolean(
+                    mains.get(agent.bot.id) && mains.get(agent.bot.id) === selectedId,
+                  )}
                   selectedId={selectedId}
                   replace={replace}
                 />

@@ -128,6 +128,31 @@ async function drive({ page, seed, until, shot }) {
   assert.ok(projectHref?.startsWith("/projects/"), `the folder opens the project (${projectHref})`)
   await shot("sessions")
 
+  // Two rows never share an edge: each row's press stands clear of the next by the 4px the tree keeps
+  // between its rows, so the two hover shades do not meet — and a row is still a finger's target.
+  const lists = [
+    ["home-rooms", "li > a"],
+    ["home-agents", "li > div:first-child"],
+    ["home-folders", "li > div:first-child"],
+    ["home-threads", "li > a"],
+    ["home-sessions", "li > a"],
+  ]
+  for (const [slot, row] of lists) {
+    const boxes = await page.locator(`[data-slot="${slot}"] ${row}`).evaluateAll((rows) =>
+      rows.map((one) => {
+        const box = one.getBoundingClientRect()
+        return { top: Math.round(box.top), bottom: Math.round(box.bottom) }
+      }),
+    )
+    for (const box of boxes) {
+      assert.ok(box.bottom - box.top >= 44, `a ${slot} row is a finger's target`)
+    }
+    for (let index = 1; index < boxes.length; index += 1) {
+      const clear = boxes[index].top - boxes[index - 1].bottom
+      assert.ok(clear >= 4, `two ${slot} rows stand clear of each other (${clear}px)`)
+    }
+  }
+
   // Search opens the branch it matched in, and clearing it gives the reader's own arrangement back.
   await page.locator("[data-search-toggle]").click()
   await page.locator("#chats-search").fill("maze")
