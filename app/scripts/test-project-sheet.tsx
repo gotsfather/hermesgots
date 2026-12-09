@@ -57,6 +57,8 @@ const wire = (id: string, name: string, patch: Record<string, unknown> = {}) => 
 const MAZE = wire("p_maze", "Maze", {
   // The Projects list's own order: a pinned project leads.
   pinned_at: 1_795_000_000,
+  // A description is a project's, not the picker's: the picker's row is one line whatever it holds.
+  description: "Halls that move",
   folders: [{ ...folder("maze"), is_primary: true }],
 })
 const HOME = wire("p_home", "Smart Home")
@@ -169,6 +171,18 @@ test("the sheet lists Chat and the bot's projects, the search narrows them, and 
       "and a project's row gives no time: when a project was last worked on says nothing to a reader",
     )
     assert.ok(rows().some((one) => one.includes("Maze")), "the project is listed")
+    // A project that can start a session is one line — its name. Neither its repository nor its
+    // description stands under it: a reader is choosing where to work, not reading a project card.
+    assert.equal(
+      wordsOf(rowButton("Maze")),
+      "Maze",
+      "a project that can start a session is one line, its name alone",
+    )
+    assert.equal(
+      wordsOf(rowButton("Smart Home")),
+      "Smart Home",
+      "and a project with no description and one repository is one line too",
+    )
     const text = sheet()?.textContent ?? ""
     assert.ok(!text.includes("Old work"), "an archived project is not listed at all")
 

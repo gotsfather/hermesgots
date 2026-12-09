@@ -140,10 +140,11 @@ function Picks({
               // it and takes no press; a ready one that can't start a session says why.
               const blocked = project.status === "ready" ? startBlocked(project) : undefined
               const repos = reposOf(project)
+              // A project that can start a session is one line — its name. The line stands only
+              // where it is the reason the row takes no press: a clone still going or one that
+              // failed, or a ready project with nowhere to work.
               const line =
-                project.status !== "ready"
-                  ? (project.error ?? cloneLine(project))
-                  : (blocked ?? (project.description?.trim() || repos.names))
+                project.status !== "ready" ? (project.error ?? cloneLine(project)) : blocked
               return (
                 <PickRow
                   key={key}
