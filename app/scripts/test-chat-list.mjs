@@ -7,6 +7,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  agentsOf,
   chatAge,
   chatList,
   chatRowOf,
@@ -822,4 +823,44 @@ test("Main is offered no pin and no way to put it away", () => {
   assert.equal(mayArchive(ordinary), true, "a chat of the reader's own is offered both")
   assert.equal(pinMarkOf(ordinary).offered, true)
   assert.equal(chatRowOf(main).main, true, "and the row says which of the two it is")
+})
+
+/**
+ * The Agents section the Chat list's `…` swaps its grid for: one row a bot, placed by the newest answer
+ * it has said in any of the chats the list read, and a bot that has answered nothing last — in the
+ * order the section was handed, which is the strip's own (by this device's label).
+ */
+test("agents stand by their newest answer, and a bot that has not answered stands last", () => {
+  const QUIET = { id: "quiet", name: "Quiet", baseUrl: "https://quiet.test" }
+  const bots = [HERMES, STUDIO, QUIET]
+  const rows = [
+    botRow("packed", 120, STUDIO, {}, "Packed the bags"),
+    botRow("trip", 300, HERMES, {}, "Booked the flights"),
+    botRow("late", 400, STUDIO, {}, "Packed a second bag"),
+    botRow("heard", 200, HERMES, {}, "Heard from the host"),
+  ]
+  const agents = agentsOf(bots, rows)
+  assert.deepEqual(
+    agents.map((agent) => agent.bot.id),
+    ["studio", "hermes", "quiet"],
+    "the bot that answered last stands first, and the one that answered nothing last of all",
+  )
+  assert.equal(agents[0].at, 400, "an agent's clock is the answer, not the chat's own record")
+  assert.equal(agents[0].line, "Packed a second bag", "and its line is that answer's words")
+  assert.equal(agents[1].at, 300, "a bot is placed by its newest answer across every chat of its")
+  assert.equal(agents[2].at, undefined, "the bot with nothing said keeps no clock")
+  assert.equal(agents[2].line, undefined, "and draws no line")
+
+  // The reader wrote in one of them last, and nothing has come back: the bot's own answer is what
+  // places an agent, so the chat spoken in last does not carry its bot up the section.
+  const spoken = [
+    botRow("answered", 300, HERMES, {}, "Said last"),
+    botRow("spoken-in", 100, STUDIO, {}, "Said first"),
+  ]
+  spoken[1] = { ...spoken[1], latest: 900 }
+  assert.deepEqual(
+    agentsOf([HERMES, STUDIO], spoken).map((agent) => agent.bot.id),
+    ["hermes", "studio"],
+    "the bot answered most recently stands first, whatever the reader typed after it",
+  )
 })

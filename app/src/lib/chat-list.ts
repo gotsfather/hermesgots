@@ -561,6 +561,52 @@ export function emptyOf(filter: ChatFilter): string {
   return (CHAT_FILTERS.find((entry) => entry.key === filter) ?? CHAT_FILTERS[0]).empty
 }
 
+/**
+ * A bot as the Chat list's Agents section draws it: the bot, when it last answered, and what that
+ * answer said.
+ */
+export interface AgentRow {
+  bot: Profile
+  /**
+   * The newest answer this device holds of it — a message the bot sent, read off the row's own clock —
+   * and none for a bot that has said nothing in a chat this list read.
+   */
+  at?: number
+  /** The words of that answer, as the row says them. */
+  line?: string
+}
+
+/**
+ * The bots a pill keeps, as agents ordered by the newest answer each has said — one row a bot, when the
+ * Chat list's `…` swaps its grid of tiles for an Agents section.
+ *
+ * An agent is placed by its **answer**, not by when its chats last moved: the row's `at` is the newest
+ * message the bot sent, so a chat the reader has just written in does not carry its bot up the section
+ * (`latest`, the other clock, is not read here). It costs no read of its own — the rows are the tails
+ * the list already holds.
+ *
+ * A bot that has answered nothing stands last, in the order it was handed (the strip's own, by this
+ * device's label). Its **Main** is no row of this list and its tail is never read (ADR 0182), so a bot
+ * whose only conversation is its Main stands without a line until something is said in one of its chats.
+ */
+export function agentsOf(bots: readonly Profile[], rows: readonly ChatWithBot[]): AgentRow[] {
+  const newest = new Map<string, ChatWithBot>()
+  for (const row of rows) {
+    const held = newest.get(row.bot.id)
+    if (!held || row.at > held.at) newest.set(row.bot.id, row)
+  }
+  return (
+    bots
+      .map((bot): AgentRow => {
+        const row = newest.get(bot.id)
+        return row ? { bot, at: row.at, line: row.line } : { bot }
+      })
+      // An agent that has said nothing sinks below every one that has, and the sort's stability keeps
+      // those it sunk past in the order they were handed.
+      .sort((a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity))
+  )
+}
+
 const DAY_MS = 86_400_000
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" })
 
