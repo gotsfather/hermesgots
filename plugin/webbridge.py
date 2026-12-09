@@ -1,0 +1,217 @@
+"""Kimi WebBridge: the user's own signed-in Chrome, as a second browser a bot can be given.
+
+WebBridge is Moonshot's bridge between an agent and a real Chrome or Edge: an extension in the
+browser and a daemon beside it, on ``127.0.0.1:10086`` of the computer the browser runs on. It
+answers ``GET /status`` and ``POST /command`` and nothing else, and it checks no caller, so whoever
+reaches the port drives the browser with every login the user holds there.
+
+A bot's host is often not that computer, so the address is the bot's own setting: the daemon's
+loopback where Hermes runs beside the browser, or an ``https`` address a tunnel the user runs puts in
+front of it (Tailscale, for one). Plain ``http`` is refused anywhere but loopback, since it would
+carry the browser's pages and every command in the clear.
+
+A bot browses in one of three modes (``mode``): the built-in browser alone, as before; WebBridge
+alongside it, so the bot keeps headless browsing for plain pages and uses the user's Chrome where a
+task needs their logins; or WebBridge alone, with the built-in browser's tools switched off.
+
+This module holds the setting and asks the daemon how it is. Only a read of the setting while
+WebBridge is in use, or a write that moves the address or the mode into it, asks the daemon: a
+built-in-only bot never waits on a computer it doesn't use, and a switch saved alone answers without
+a status rather than wait out a sleeping computer for one. ``info`` never asks.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import logging
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, Optional
+from urllib.parse import urlsplit
+
+logger = logging.getLogger(__name__)
+
+FEATURE = "webbridge"
+OBJECT = "gots.webbridge"
+SETTING = "webbridge"
+
+DEFAULT_URL = "http://127.0.0.1:10086"
+# Long enough for a tunnel's round trip to a computer on another network; short enough that the
+# screen asking learns a sleeping computer is away before the reader gives up on it.
+STATUS_TIMEOUT_S = 8.0
+
+# What the daemon's state is, as a word the app acts on: one per row of the failures a caller can
+# tell apart from here (a reverse proxy in front of a dead daemon answers 502s or empty bodies).
+READY = "ready"
+NO_EXTENSION = "no_extension"
+DAEMON_DOWN = "daemon_down"
+UNREACHABLE = "unreachable"
+NOT_WEBBRIDGE = "not_webbridge"
+
+BUILTIN = "builtin"
+ALONGSIDE = "alongside"
+ONLY = "webbridge"
+MODES = (BUILTIN, ALONGSIDE, ONLY)
+
+_LOOPBACK_NAMES = frozenset({"localhost"})
+
+
+class Refused(ValueError):
+    """A write the setting won't take, with the code the app acts on."""
+
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class AddressRefused(Refused):
+    """An address the setting won't hold: the one refusal ``settings`` falls back from."""
+
+
+def _loopback(host: str) -> bool:
+    if host.lower() in _LOOPBACK_NAMES:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def address(raw: Any) -> str:
+    """The daemon's address as the setting keeps it: a scheme, a host, maybe a port, no path.
+
+    ``https`` anywhere, ``http`` only on loopback. A path, a query or a login in the address is
+    refused rather than dropped; what is kept is the scheme and host lowercased, with the port and an
+    IPv6 address's brackets as typed.
+    What an http(s) address is at all is ``link.base_address``'s rule, shared with every other
+    address the plugin reads.
+    """
+    from .link import base_address
+
+    if not isinstance(raw, str) or not raw.strip():
+        raise AddressRefused("Type the address WebBridge answers on.", "bad_address")
+    if base_address(raw) is None:
+        raise AddressRefused("That isn't a web address.", "bad_address")
+    kept = base_address(raw, exact=True)
+    parts = urlsplit(kept or "")
+    if kept is None or parts.path:
+        raise AddressRefused(
+            "Give WebBridge's address alone, with no path, query or login.", "bad_address"
+        )
+    if parts.scheme == "http" and not _loopback(parts.hostname or ""):
+        raise AddressRefused(
+            "Plain http is only allowed on this host's own loopback. Put WebBridge behind https "
+            "to reach it from another computer.",
+            "insecure_address",
+        )
+    return f"{parts.scheme}://{parts.netloc.lower()}"
+
+
+def settings(path: Path) -> Dict[str, Any]:
+    """The bot's WebBridge setting: its mode, the address, whether page scripts may run.
+
+    A store that can't be read, or a row that isn't this shape, reads as the built-in browser alone at
+    the default address: a bot must never be handed the user's browser because its setting was
+    unreadable.
+    """
+    held: Any = None
+    try:
+        from .store import get_setting
+
+        held = get_setting(path, SETTING)
+    except Exception:
+        logger.debug("gots: couldn't read the WebBridge setting", exc_info=True)
+    held = held if isinstance(held, dict) else {}
+    url = held.get("url")
+    try:
+        url = address(url) if url else DEFAULT_URL
+    except AddressRefused:
+        url = DEFAULT_URL
+    return {
+        "mode": held["mode"] if held.get("mode") in MODES else BUILTIN,
+        "url": url,
+        "scripts": held.get("scripts") is True,
+    }
+
+
+def save(path: Path, body: Any) -> Dict[str, Any]:
+    """Writes any of ``mode``, ``url`` and ``scripts`` and answers the whole setting.
+
+    Every field is checked before anything is written, so a refused address leaves a mode picked in
+    the same request unwritten too. ``url`` null puts the default back.
+    """
+    if not isinstance(body, dict):
+        raise Refused("Send the setting as an object.", "bad_request")
+    held = settings(path)
+    if "mode" in body:
+        if body["mode"] not in MODES:
+            raise Refused(f"mode must be one of {', '.join(MODES)}.", "bad_request")
+        held["mode"] = body["mode"]
+    if "scripts" in body:
+        if not isinstance(body["scripts"], bool):
+            raise Refused("scripts must be true or false.", "bad_request")
+        held["scripts"] = body["scripts"]
+    if "url" in body:
+        held["url"] = DEFAULT_URL if body["url"] is None else address(body["url"])
+    from .store import put_setting
+
+    put_setting(path, SETTING, held)
+    return settings(path)
+
+
+def probe(url: str, timeout: float = STATUS_TIMEOUT_S) -> Dict[str, Any]:
+    """Asks the daemon at ``url`` how it is, and answers one state word with what it said.
+
+    Never raises: every way the ask can end is a state, since the answer is for a screen to draw. An
+    address ``address()`` wouldn't keep is never opened, so no other scheme reaches ``urlopen``.
+    """
+    try:
+        request = urllib.request.Request(
+            f"{address(url)}/status", headers={"Accept": "application/json"}
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read(64 * 1024)
+    except urllib.error.HTTPError as error:
+        # A tunnel or proxy in front of a dead daemon answers for it with a gateway error.
+        state = DAEMON_DOWN if error.code in (502, 503, 504) else NOT_WEBBRIDGE
+        return _status(state)
+    except (urllib.error.URLError, OSError, ValueError):
+        # A refused address (a `ValueError`) is as unreachable as a dead host: there is nothing to ask.
+        return _status(UNREACHABLE)
+    if not body.strip():
+        # The same proxy answers empty bodies for a while before its first 502.
+        return _status(DAEMON_DOWN)
+    try:
+        said = json.loads(body)
+    except ValueError:
+        return _status(NOT_WEBBRIDGE)
+    if not isinstance(said, dict) or "running" not in said:
+        return _status(NOT_WEBBRIDGE)
+    version = said.get("version") if isinstance(said.get("version"), str) else None
+    update = any(said.get(key) for key in ("version_mismatch", "skill_mismatch", "update_available"))
+    if said.get("running") is not True:
+        return _status(DAEMON_DOWN, version, update)
+    if said.get("extension_connected") is not True:
+        return _status(NO_EXTENSION, version, update)
+    return _status(READY, version, update)
+
+
+def _status(state: str, version: Optional[str] = None, update: bool = False) -> Dict[str, Any]:
+    return {"state": state, "version": version, "update": update}
+
+
+def asks(held: Dict[str, Any], before: Optional[Dict[str, Any]] = None) -> bool:
+    """Whether an answer about ``held`` asks the daemon: only while WebBridge is in use, and after a
+    write (``before`` the setting it replaced) only where the address or the mode moved, the two
+    things a status is about."""
+    if held.get("mode") not in (ALONGSIDE, ONLY):
+        return False
+    return before is None or any(before.get(key) != held.get(key) for key in ("url", "mode"))
+
+
+def record(held: Dict[str, Any], answer: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The route pair's answer: the setting, the default address, and how the daemon is — or
+    ``null`` where nothing asked, which the app reads as "keep what you last heard"."""
+    return {"object": OBJECT, **held, "default_url": DEFAULT_URL, "status": answer}
