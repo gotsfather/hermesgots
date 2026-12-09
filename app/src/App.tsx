@@ -48,6 +48,7 @@ const MeetingPage = lazy(() =>
 )
 const TopicPage = lazy(() => import("@/routes/meetings").then((m) => ({ default: m.TopicPage })))
 const CanvasPage = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasPage })))
+const CanvasNew = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasNew })))
 const CanvasView = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasView })))
 const CanvasEdit = lazy(() => import("@/routes/canvas").then((m) => ({ default: m.CanvasEdit })))
 const ResearchPage = lazy(() =>
@@ -329,6 +330,8 @@ export function AppRoutes() {
         <Route path="routines" element={<RoutinesScreen />} />
         <Route path="routines/run/:runId" element={<RoutineRunPage />} />
         <Route path="canvas" element={<CanvasPage />} />
+        {/* The screen that makes one: its list's item, and the third of New chat's family (ADR 0233). */}
+        <Route path="canvas/new" element={<CanvasNew />} />
         <Route path="canvas/:id" element={<CanvasView />} />
         <Route path="canvas/:id/edit" element={<CanvasEdit />} />
         <Route path="research" element={<ResearchPage />} />

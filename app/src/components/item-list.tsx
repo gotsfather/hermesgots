@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { MouseEventHandler, ReactNode } from "react"
 import { BellOffIcon, ChevronUpIcon, PinIcon } from "lucide-react"
 import { Link } from "react-router"
 
@@ -335,6 +335,8 @@ export function ItemRow({
     /** Whether the press takes the place of an item already beside the list, rather than stepping onto it. */
     replace?: boolean
     state?: unknown
+    /** What the press does besides navigate: a flow's own open, noted by the screen that owns it. */
+    onClick?: MouseEventHandler<HTMLAnchorElement>
   }
 }) {
   const className = cn(
@@ -419,6 +421,7 @@ export function ItemRow({
         to={link.to}
         replace={link.replace}
         state={link.state}
+        onClick={link.onClick}
         aria-current={selected ? "page" : undefined}
         className={className}
       >

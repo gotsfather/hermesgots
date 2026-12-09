@@ -11,14 +11,12 @@ import {
 } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
-  CircleAlertIcon,
   CrosshairIcon,
   FrameIcon,
   ImportIcon,
   LayoutGridIcon,
-  PinIcon,
 } from "lucide-react"
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
 
 import { ChatBody } from "@/chat-next/chat-body"
 import { BackButton } from "@/components/back-button"
@@ -30,7 +28,6 @@ import {
 } from "@/components/canvas-consent"
 import { CanvasGallery } from "@/components/canvas-gallery"
 import { CanvasMenu } from "@/components/canvas-menu"
-import { Bot } from "@/components/bot"
 import { importNote } from "@/lib/canvas-transfer"
 import { CanvasMark } from "@/components/canvas-mark"
 import { EmptyPane } from "@/components/empty-pane"
@@ -43,7 +40,6 @@ import { BotPicker } from "@/components/chat/bot-picker"
 import { Composer } from "@/components/chat/composer"
 import { PreviewerProvider } from "@/components/chat/previewer"
 import { UsageSheet } from "@/components/chat/usage-sheet"
-import { UnreadDot } from "@/components/unread-dot"
 import { acknowledgeRead } from "@/lib/read-state"
 import { useReadPoint } from "@/lib/read-point"
 import { hasNews } from "@/lib/session-work"
@@ -106,16 +102,18 @@ import { serverConfig } from "@/lib/connection"
 import { usePluginFeature, usePluginFeatureOn, usePluginVersion } from "@/lib/features"
 import { BuildPlanCard } from "@/components/chat/session-cards"
 import { Chip, ChipRow } from "@/components/chip"
-import { ItemSearch } from "@/components/item-list"
+import { ItemRow, ItemSearch, rowLine } from "@/components/item-list"
 import { CHATS_SEARCH_FIELD_ID, ListFoot } from "@/components/list-foot"
 import { SearchField } from "@/components/search-field"
 import { filterByFuzzy } from "@/lib/fuzzy"
-import { prefersReducedMotion, useXLarge } from "@/lib/media"
+import { useXLarge } from "@/lib/media"
 import { itemToOpen, useCanvasPane, useSplitWide, type FeaturePane } from "@/lib/pane"
 import {
   CANVAS_FILTERS,
+  CANVAS_NEW_PATH,
   CANVAS_PATH,
   emptyOf,
+  inNameOrder,
   keepsCanvas,
 } from "@/lib/canvas-list"
 import { useChatFilter } from "@/lib/use-chat-filter"
@@ -139,14 +137,10 @@ import { useNow } from "@/lib/threads"
  */
 
 /**
- * How the tiles are laid out: two on a phone, three from a tablet's width up and never more. A fourth
- * column at a desktop's width squeezed the line a tile has to say — and a tile is a page, so its
- * picture is the fact a reader picks by, not how many fit.
+ * How many row-shaped skeletons a list on its way is drawn as: enough to fill a phone's screen once,
+ * so the shape does not jump when the rows land.
  */
-const TILES = "grid grid-cols-2 gap-3 sm:grid-cols-3"
-
-/** How many tiles a list on its way is drawn as: two rows of a phone's grid, at any width. */
-const SKELETONS = 4
+const SKELETONS = 6
 
 /**
  * The chat beside the page at a display's width: the house's 412px lane, so the page keeps at least
@@ -169,12 +163,13 @@ const openedBy = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
 }
 
 /**
- * A canvas in the list: the picture its bot put on it, or its own mark, over the name and where it
- * stands. A tile rather than a row, since what a reader picks from is a page — the picture is the
- * whole of what tells two canvases apart at a glance, and where a record holds none the mark its
- * reader chose stands in, which is the same slot the sidebar's row draws it in.
+ * A canvas in the list: the app's list row, as Code's sessions and the dated lists draw theirs — the
+ * canvas's own mark on a 40px disc with its bot's face on the corner, its name, one line saying where
+ * it is (the bot that holds it, or what its build is doing) and how long since it moved at the row's
+ * end (ADR 0233). A row rather than a tile: a list is scanned by name, and the picture a canvas may
+ * carry is one press away on its page.
  */
-function CanvasTile({
+function CanvasRow({
   canvas,
   bot,
   now,
@@ -182,10 +177,10 @@ function CanvasTile({
   replace = false,
 }: {
   canvas: Canvas
-  /** The bot whose plugin holds it, which the corner of its picture wears. */
+  /** The bot whose plugin holds it, whose face stands on the row's disc. */
   bot?: Profile
   now: number
-  /** Newer than the point this device has read it to: the tile wears the app's dot. */
+  /** Newer than the point this device has read it to: the row wears the app's dot. */
   unread?: boolean
   /**
    * Whether the press takes this canvas's place rather than a step of its own: beside the list lane
@@ -193,102 +188,67 @@ function CanvasTile({
    */
   replace?: boolean
 }) {
-  // A build the host is running is what the tile says, whatever version sits under it: the page a
+  // A build the host is running is what the row's line says, whatever page sits under it: the page a
   // reader would open is the one being written. A build whose plan waits for an approval is the one
-  // state a reader has to answer, so it is the tile's warning.
+  // state a reader has to answer, so it is the row's warning.
   const building = Boolean(canvas.build)
   const waiting = Boolean(canvas.build?.wait)
-  // The canvas the lane stands beside: the reader picked it here, and the tile says which one the
+  // The canvas the lane stands beside: the reader picked it here, and the row says which one the
   // item lane is holding (ADR 0130).
   const opened = useCanvasOpened(canvas.id)
   const age = canvas.at ? formatRelative(canvas.at, now) : ""
-  const line = building
-    ? "Building…"
-    : canvas.version > 0
-      ? [bot?.name, age].filter(Boolean).join(" · ")
-      : BUILDING_ACTIVITY
+  const line = waiting ? (
+    "Waiting for your OK"
+  ) : building ? (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate">Building…</span>
+      <Spinner className="size-3 shrink-0" aria-hidden />
+    </span>
+  ) : canvas.version > 0 ? (
+    rowLine(bot?.name)
+  ) : (
+    BUILDING_ACTIVITY
+  )
   return (
-    <Link
-      to={`/canvas/${canvas.id}`}
-      replace={replace}
-      onClick={openedBy(canvas.id)}
-      data-canvas-tile
-      className="group flex min-w-0 flex-col gap-2 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-    >
-      <div
-        data-canvas-tile-image={canvas.image ? "picture" : "mark"}
-        data-canvas-tile-open={opened || undefined}
-        className={cn(
-          "relative aspect-[4/3] overflow-hidden rounded-2xl border bg-muted/40",
-          opened && "ring-2 ring-ring ring-offset-1 ring-offset-background",
-        )}
-      >
-        {canvas.image ? (
-          <img src={canvas.image} alt="" className="size-full object-cover" loading="lazy" />
-        ) : (
-          <span
-            aria-hidden
-            className="flex size-full items-center justify-center text-muted-foreground"
-          >
-            <CanvasMark mark={canvas.mark} large />
-          </span>
-        )}
-        {/* Whose canvas this is, on the picture's corner as a list row wears it on its disc's. */}
-        {bot && (
-          <span
-            data-canvas-tile-bot
-            className="absolute bottom-1.5 left-1.5 flex size-6 items-center justify-center overflow-hidden rounded-full bg-background ring-2 ring-background"
-          >
-            <Bot id={bot.botId} label={bot.name} className="size-[85%]" />
-          </span>
-        )}
-        {/* The same dot every list row wears, on the corner a reader glances at: this canvas moved
-            since this device last had it on screen. */}
-        {unread && <UnreadDot className="absolute top-2 right-2 ring-2 ring-background" />}
-      </div>
-      <div className="min-w-0 px-0.5">
-        <p className="line-clamp-2 text-sm font-medium">{canvas.title}</p>
-        <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-          <span className="truncate">{line}</span>
-          {building && <Spinner className="size-3 shrink-0" />}
-          {canvas.pinned && (
-            <PinIcon className="size-3.5 shrink-0" aria-label="Pinned" role="img" />
-          )}
-          {waiting && (
-            <CircleAlertIcon className="size-3.5 shrink-0 text-warning" aria-label="Waiting for you" role="img" />
-          )}
-        </p>
-      </div>
-    </Link>
+    <ItemRow
+      icon={<CanvasMark mark={canvas.mark} />}
+      tone={waiting ? "warning" : "muted"}
+      {...(bot ? { botId: bot.botId, botName: bot.name } : {})}
+      title={canvas.title}
+      line={line}
+      warn={waiting}
+      when={age}
+      unread={unread}
+      pinned={canvas.pinned}
+      selected={opened}
+      link={{ to: `/canvas/${canvas.id}`, replace, onClick: openedBy(canvas.id) }}
+    />
   )
 }
 
-/** A tile's place, held while the list is read: the picture's box and the two lines under it. */
-function CanvasTileSkeleton() {
+/** A row's place, held while the list is read: the disc, the name and the line under it. */
+function CanvasRowSkeleton() {
   return (
-    <li className="min-w-0" aria-hidden>
-      <Skeleton className="aspect-[4/3] rounded-2xl" />
-      <div className="mt-2 space-y-1.5 px-0.5">
-        <Skeleton className="h-3.5 w-3/4" />
-        <Skeleton className="h-3 w-1/2" />
+    <li aria-hidden>
+      <div className="flex min-h-16 items-start gap-3 px-2 py-3">
+        <Skeleton className="size-10 shrink-0 rounded-full" />
+        <div className="flex flex-1 flex-col gap-2 pt-1">
+          <Skeleton className="h-3.5 w-1/2" />
+          <Skeleton className="h-3 w-1/3" />
+        </div>
       </div>
     </li>
   )
 }
 
 /**
- * The create screen's own: a prompt and the files staged with it. The composer is the app's, in its
- * plain mode — a surface that is not a chat, which takes no `/` command and asks for words of its own
- * — so the ten-file cap, the dedupe, the refusal sentences, the tiles and their Remove are the ones
- * every other surface already has, rather than a second copy of them kept here (ADR 0131).
+ * The Canvas route at `/canvas`: the list on a phone, and beside a list lane the item the lane holds —
+ * the canvas the reader opened last, or the screen that makes one where there is none (ADR 0130,
+ * ADR 0233).
  */
 export function CanvasPage() {
-  const pane = useCanvasPane()
-  const asked = Boolean((useLocation().state as { ask?: boolean } | null)?.ask)
-  // Beside a list lane this address is the item the lane stands next to: the hero, or the canvas the
-  // reader opened last. On a phone it is the list, with the hero above it (ADR 0130).
-  if (!pane) return <CanvasList />
-  return <CanvasHome ask={asked} />
+  if (!useCanvasPane()) return <CanvasList />
+  return <CanvasOpen />
 }
 
 /** The list kept on screen beside what it opened (see `useCanvasPane`). */
@@ -297,30 +257,56 @@ export function CanvasPane({ pane }: { pane: FeaturePane }) {
 }
 
 /**
- * The item lane's own screen at `/canvas`: the create hero, where that is what the reader pressed
- * for, and otherwise the canvas they opened last. It stands in the lane rather than in the 412px the
- * list has, because a prompt is a form and a form squeezed into a list's width is one nobody types
- * in — the same rule Research's own item lane keeps.
+ * The item lane's own screen at `/canvas`: the canvas the reader opened last, and where there is none,
+ * the screen that makes one — a replacement, so the lane is never blank and back never returns to an
+ * address that only asked for an item.
  */
-function CanvasHome({ ask }: { ask?: boolean }) {
+function CanvasOpen() {
   const { canvases, loaded } = useCanvases()
   if (!loaded) return null
-  if (!ask) {
-    const first = itemToOpen(
-      "canvas",
-      canvases.map((canvas) => canvas.id),
-    )
-    if (first) return <Navigate to={`/canvas/${first}`} replace />
-  }
+  const first = itemToOpen(
+    "canvas",
+    canvases.map((canvas) => canvas.id),
+  )
+  return <Navigate to={first ? `/canvas/${first}` : CANVAS_NEW_PATH} replace />
+}
+
+/**
+ * New canvas, as a screen of its own at `/canvas/new` (ADR 0233): the question, the bot that answers
+ * it and the composer, under a bar that names the screen. It is the third of the family New chat and
+ * New session belong to — the list's New opens it, and at the split widths it stands in the item lane
+ * beside the list whose foot asked for it (ADR 0230).
+ *
+ * Back is the list: the press a reader makes to think again returns them to where the canvas would
+ * have been listed, and never leaves the app from under a field that wrote nothing. Beside the list
+ * there is no way back to draw, since the list is already on screen.
+ */
+export function CanvasNew() {
+  const beside = Boolean(useCanvasPane())
+  const { up } = useNav()
+  const step = useCallback(() => {
+    up(CANVAS_PATH)
+    return true
+  }, [up])
+  useEffect(() => setBackGuard(step), [step])
   return (
-    <div
-      data-canvas-create
-      className={cn(
-        PAGE_BODY,
-        "flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:pt-10",
-      )}
-    >
-      <CanvasCreate />
+    <div data-new-canvas className="relative flex min-h-0 flex-1 flex-col">
+      <ChatHeader
+        title="New canvas"
+        // The screen is its list's item rather than a page one rung down: its title is a screen's own
+        // heading, at the list's step (ADR 0230).
+        heading
+        listStep
+        leading={beside ? undefined : <BackButton label="Back to Canvas" to={CANVAS_PATH} floating />}
+      />
+      <div
+        className={cn(
+          PAGE_BODY,
+          "flex min-h-0 flex-1 flex-col justify-center overflow-y-auto pt-20 pb-[max(2rem,env(safe-area-inset-bottom))]",
+        )}
+      >
+        <CanvasCreate />
+      </div>
     </div>
   )
 }
@@ -330,13 +316,9 @@ function CanvasHome({ ask }: { ask?: boolean }) {
  * is the app's, in its plain mode — a surface that is not a chat, which takes no `/` command and asks
  * for words of its own — so the ten-file cap, the dedupe, the refusal sentences, the tiles and their
  * Remove are the ones every other surface already has, rather than a second copy of them kept here
- * (ADR 0131).
- *
- * One component draws it wherever it stands: above the tiles on a phone, and alone in the item lane
- * beside the list on a wider screen. It starts nothing itself beyond the canvas — the list's foot
- * only puts the caret in `fieldRef`'s field.
+ * (ADR 0131). It starts the canvas and hands the reader its page; nothing else stands on this screen.
  */
-function CanvasCreate({ fieldRef }: { fieldRef?: RefObject<HTMLTextAreaElement | null> }) {
+function CanvasCreate() {
   const navigate = useNavigate()
   const { unsupported } = useCanvases()
   const { profile, pick } = useSectionBot("canvas")
@@ -398,7 +380,6 @@ function CanvasCreate({ fieldRef }: { fieldRef?: RefObject<HTMLTextAreaElement |
           onSend={create}
           onQueue={create}
           onStop={() => false}
-          {...(fieldRef ? { fieldRef } : {})}
         />
         {blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
       </section>
@@ -407,9 +388,9 @@ function CanvasCreate({ fieldRef }: { fieldRef?: RefObject<HTMLTextAreaElement |
 }
 
 /**
- * Every canvas, as tiles: the pictures a reader picks from, narrowed by the bar's pills and one
- * search field. On a phone the hero that makes one stands above them; beside a list lane it is the
- * item lane's, so this draws the tiles alone.
+ * Every canvas, as rows: the app's one list anatomy, narrowed by the bar's pills and one search field,
+ * and ordered by name (ADR 0233). Beside a list lane this is the list alone; on a phone it is the
+ * screen, and its foot opens the screen that makes one.
  */
 function CanvasList({ pane }: { pane?: FeaturePane }) {
   const navigate = useNavigate()
@@ -418,8 +399,8 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
   const now = useNow()
   const readPoint = useReadPoint()
   const [starting, setStarting] = useState(false)
-  // Every bot's canvases are one list, so each tile names its own bot: the corner's face and the
-  // name on its line are the record's, never the section picker's.
+  // Every bot's canvases are one list, so each row names its own bot: the corner's face and the name
+  // on its line are the record's, never the section picker's.
   const profiles = useLiveQuery(
     async () => new Map((await listEnabledProfiles()).map((bot) => [bot.id, bot])),
     [],
@@ -448,20 +429,6 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
   const blocked = profile ? unsupported[profile.id] : undefined
 
   const importHold = useRefusal(profile?.id)
-
-  // The hero is the screen's one form, so the foot's New starts nothing of its own: on a phone it
-  // puts the reader in front of the prompt and the caret in it, and beside a list lane — where the
-  // hero is the item lane's — it asks that lane for it (Research's own pattern).
-  const hero = useRef<HTMLDivElement>(null)
-  const field = useRef<HTMLTextAreaElement>(null)
-  const startHere = () => {
-    if (pane) return void navigate(CANVAS_PATH, { replace: true, state: { ask: true } })
-    hero.current?.scrollIntoView({
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
-      block: "start",
-    })
-    field.current?.focus()
-  }
 
   /** A canvas read from a file the reader picked, made on the section's bot (`canvas_transfer`). */
   const bring = async (file: File | undefined) => {
@@ -580,21 +547,14 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
       <div
         className={cn(
           PAGE_BODY,
-          "flex flex-col gap-8 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:pt-10",
+          "flex flex-col gap-4 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] md:pt-10",
         )}
       >
-        {!pane && (
-          <>
-            <div ref={hero}>
-              <CanvasCreate fieldRef={field} />
-            </div>
-            <Refusal hold={importHold} />
-          </>
-        )}
+        <Refusal hold={importHold} />
 
         <section className="flex flex-col gap-4">
-          {/* Below the laptop width the field stands above the rows, under the hero: the bar has no
-              room for it there, and the foot's circle is the same field one press away. */}
+          {/* Below the laptop width the field stands above the rows: the bar has no room for it
+              there, and the foot's circle is the same field one press away. */}
           {!wide && canvases.length > 0 && !footSearch && (
             <ItemSearch value={search} onChange={setSearch} label="Search canvases" />
           )}
@@ -604,22 +564,22 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
             (loaded ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>
             ) : (
-              // A list still being read is drawn as the tiles it will hold rather than as a word:
-              // the screen is the same shape a moment later, so nothing jumps when they land.
+              // A list still being read is drawn as the rows it will hold rather than as a word: the
+              // screen is the same shape a moment later, so nothing jumps when they land.
               <>
                 <p className="sr-only">{LOADING}</p>
-                <ul className={TILES} aria-hidden>
+                <ul aria-hidden className="flex flex-col">
                   {Array.from({ length: SKELETONS }, (_, index) => (
-                    <CanvasTileSkeleton key={index} />
+                    <CanvasRowSkeleton key={index} />
                   ))}
                 </ul>
               </>
             ))}
           {shown.length > 0 && (
-            <ul className={TILES} aria-label="Canvases">
-              {shown.map((canvas) => (
-                <li key={canvas.id} className="min-w-0">
-                  <CanvasTile
+            <ul data-canvas-rows aria-label="Canvases" className="flex flex-col">
+              {inNameOrder(shown).map((canvas) => (
+                <li key={canvas.id}>
+                  <CanvasRow
                     canvas={canvas}
                     bot={profiles?.get(canvas.profileId)}
                     now={now}
@@ -640,7 +600,7 @@ function CanvasList({ pane }: { pane?: FeaturePane }) {
         searchOpen={footSearch}
         onSearchOpenChange={setFootSearch}
         searchLabel="Search canvases"
-        onNew={startHere}
+        onNew={() => navigate(CANVAS_NEW_PATH)}
         newLabel="New canvas"
       />
     </div>

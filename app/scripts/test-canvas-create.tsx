@@ -13,7 +13,7 @@ import { MemoryRouter, Route, Routes, useParams } from "react-router"
 
 import { db } from "@/lib/db"
 import { MAX_ATTACHMENTS } from "@/lib/attachment-caps"
-import { CanvasPage } from "@/routes/canvas"
+import { CanvasNew } from "@/routes/canvas"
 
 import {
   botProfile,
@@ -119,9 +119,9 @@ test("a canvas start saves its files under its own session and hands them to the
   await seed()
 
   await mount(
-    <MemoryRouter initialEntries={["/canvas"]}>
+    <MemoryRouter initialEntries={["/canvas/new"]}>
       <Routes>
-        <Route path="/canvas" element={<CanvasPage />} />
+        <Route path="/canvas/new" element={<CanvasNew />} />
         <Route path="/canvas/:id" element={<ScreenMarker />} />
         <Route path="/canvas/:id/edit" element={<ScreenMarker />} />
       </Routes>
@@ -203,9 +203,9 @@ test("two picks at once stage no more than the composer's ten", async () => {
   await seed()
 
   await mount(
-    <MemoryRouter initialEntries={["/canvas"]}>
+    <MemoryRouter initialEntries={["/canvas/new"]}>
       <Routes>
-        <Route path="/canvas" element={<CanvasPage />} />
+        <Route path="/canvas/new" element={<CanvasNew />} />
         <Route path="/canvas/:id" element={<ScreenMarker />} />
         <Route path="/canvas/:id/edit" element={<ScreenMarker />} />
       </Routes>
@@ -236,9 +236,9 @@ test("the create screen stages the composer's ten, and its own Remove takes one 
   await seed()
 
   await mount(
-    <MemoryRouter initialEntries={["/canvas"]}>
+    <MemoryRouter initialEntries={["/canvas/new"]}>
       <Routes>
-        <Route path="/canvas" element={<CanvasPage />} />
+        <Route path="/canvas/new" element={<CanvasNew />} />
         <Route path="/canvas/:id" element={<ScreenMarker />} />
         <Route path="/canvas/:id/edit" element={<ScreenMarker />} />
       </Routes>

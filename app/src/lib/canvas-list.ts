@@ -11,6 +11,9 @@ import type { CanvasBuild, CanvasRecord } from "@/lib/canvases"
 /** The list's own address, which is also the key its pill is kept under (ADR 0193). */
 export const CANVAS_PATH = "/canvas"
 
+/** The screen that makes one, its list's item rather than a page of its own (ADR 0233). */
+export const CANVAS_NEW_PATH = `${CANVAS_PATH}/new`
+
 export type CanvasPill = "all" | "building" | "archived"
 
 /** The pills, in the order the bar draws them. */
@@ -44,3 +47,13 @@ export const EMPTY_OF: Record<CanvasPill, string> = {
 }
 
 export const emptyOf = (pill: CanvasPill) => EMPTY_OF[pill]
+
+/**
+ * The list's order: by name, A to Z, compared as the app compares names elsewhere. The store answers
+ * pinned first and then newest, which is how a page's own list of what changed is read; the Canvas
+ * list is a shelf the reader recognises by name, so the name is what orders it and the pin is a mark
+ * on its row rather than a band above the rest (ADR 0233).
+ */
+export function inNameOrder<T extends { title: string }>(canvases: T[]): T[] {
+  return [...canvases].sort((a, b) => a.title.localeCompare(b.title))
+}
