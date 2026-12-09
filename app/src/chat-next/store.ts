@@ -1,5 +1,4 @@
 import Dexie from "dexie"
-
 import { noteSaid } from "@/lib/chat-news"
 import type { LiveTurn, SessionDb, SessionRow, SessionState } from "@/lib/db"
 import { equal } from "@/lib/equal"
@@ -8,6 +7,7 @@ import { quietly } from "@/lib/report"
 import { rowText } from "@/lib/row-text"
 
 import type { Row, Turn } from "./fold"
+import { sendOf } from "./sends"
 import { initial, reduce, type ThreadEvent, type ThreadState } from "./state"
 
 /**
@@ -254,6 +254,9 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
       partial: record?.partial,
       agents: record?.agents,
       live: held,
+      // A turn this device is still sending, from a page the reader left, is a turn under way: the
+      // host has yet to write a row of it, so a read of its rows must not take it for one that ended.
+      running: Boolean(held?.turn.sendId !== undefined && sendOf(session)),
       queue: record?.queue,
       stats: record?.stats,
       thinking: record?.thinking,

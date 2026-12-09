@@ -1695,3 +1695,41 @@ test("a steer the host never took, nothing running, or the run's end takes it ou
   })
   assert.equal(ended.steering, undefined)
 })
+
+// What the reader sent stays where it was drawn when the run is joined again: the turn on screen is
+// the copy the replay stands on, and a steer keeps its place among the reply's words (ADR 0233).
+const played = (state: ThreadState, events: RunEvent[]) =>
+  events.reduce<ThreadState>((held, event) => reduce(held, { type: "run", event }), state)
+const START: RunEvent[] = [
+  { event: "message.delta", delta: "Starting the build." },
+  { event: "tool.started", tool: "terminal", tool_call_id: "A" },
+]
+const kindsOf = (state: ThreadState) =>
+  parts(state).map((part) => (part.kind === "text" ? part.text : part.kind))
+
+test("a sent turn the host has written no row for stays drawn while a join replays it", () => {
+  const sent = reduce(initial, { type: "sent", send: "m1", user: "go", at: 1 })
+  const joined = reduce(sent, { type: "attach", run: "run_1" })
+  assert.equal(threadTurns(joined).at(-1)?.user, "go", "the message stands through the join")
+  assert.equal(joined.live?.replaces, false, "and replaces no turn the transcript holds")
+})
+
+test("a join keeps the words on screen until the replay holds as many", () => {
+  const streamed = played(reduce(initial, { type: "sent", send: "m1", user: "go" }), START)
+  const joined = reduce(streamed, { type: "attach", run: "run_1" })
+  assert.deepEqual(kindsOf(joined), ["Starting the build.", "tools"], "nothing is typed out again")
+  const caught = played(joined, START)
+  assert.equal(caught.live?.replay, undefined, "the replay is over once it holds them")
+  assert.deepEqual(kindsOf(caught), ["Starting the build.", "tools"])
+})
+
+test("a steer keeps its place in a reply joined again, above the words written after it", () => {
+  const streamed = played(reduce(initial, { type: "sent", send: "m1", user: "go" }), START)
+  const sent = steered(streamed)
+  const replayed = played(reduce(sent, { type: "attach", run: "run_1" }), [
+    ...START,
+    { event: "tool.completed", tool: "terminal", tool_call_id: "A" },
+    { event: "message.delta", delta: "Noted." },
+  ])
+  assert.deepEqual(kindsOf(replayed), ["Starting the build.", "tools", "steer", "Noted."])
+})

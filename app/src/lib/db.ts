@@ -1208,7 +1208,11 @@ export interface SessionState {
  * device: never written to the host's transcript, and never synced.
  */
 /** A steer this device sent, as the reply draws it: the send it settles by is always named. */
-export type SentSteer = Extract<Part, { kind: "steer" }> & { send: string }
+export type SentSteer = Extract<Part, { kind: "steer" }> & {
+  send: string
+  /** How far the reply had gone at the press, in words and calls: where the steer stands in it. */
+  reached?: { chars: number; calls: number }
+}
 
 export interface Unsent {
   id: string
@@ -1225,7 +1229,15 @@ export interface LiveTurn {
    * A run joined from its start replays its events from nothing: until the replay holds as many calls
    * and as many words as the transcript's copy of the turn did when it joined, that copy stays drawn.
    */
-  replay?: { calls: number; chars: number }
+  replay?: {
+    calls: number
+    chars: number
+    /**
+     * The turn as it stood at the join, where the transcript holds no copy of it — one this device
+     * sent and the host has written no row for yet — drawn in that copy's place.
+     */
+    copy?: Turn
+  }
 }
 
 /** chat-next's tables, so a test can give each device a database of its own (ADR 0110). */

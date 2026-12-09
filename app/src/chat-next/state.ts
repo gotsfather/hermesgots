@@ -472,6 +472,14 @@ function reach(turn: Turn) {
   return { calls, chars }
 }
 
+/** Whether the turn on screen holds more than the transcript's copy of it, or has no copy there. */
+function aheadOf(shown: Turn, written: Turn | undefined) {
+  if (shown.row === undefined || !written || written.row !== shown.row) return true
+  const on = reach(shown)
+  const there = reach(written)
+  return on.chars > there.chars || on.calls > there.calls
+}
+
 /**
  * Whether the transcript's copy of the held turn carries the question's call and the join's rebuilt
  * one does not yet: calls are what a wait is drawn from, and a rebuilt copy holding fewer of them
@@ -556,7 +564,43 @@ function withSteering(turns: Turn[], steering?: SentSteer[]): Turn[] {
   const last = turns.at(-1)
   const left = unwritten(steering, last)
   if (!last || !left?.length) return turns
-  return [...turns.slice(0, -1), { ...last, parts: [...last.parts, ...left] }]
+  const parts = left.reduce((held, steer) => placed(held, steer), last.parts)
+  return [...turns.slice(0, -1), { ...last, parts }]
+}
+
+/**
+ * The parts with the steer where the reply stood at the press — past as many words and calls as it
+ * had then — so words written since stand under it rather than above it, and a steer already on
+ * screen never waits for them to type out (ADR 0203). One with no such mark goes at the foot.
+ */
+function placed(parts: Part[], { reached, ...steer }: SentSteer): Part[] {
+  if (!reached) return [...parts, steer]
+  if (!reached.chars && !reached.calls) return [steer, ...parts]
+  let chars = 0
+  let calls = 0
+  for (const [at, part] of parts.entries()) {
+    if (part.kind === "tools") calls += part.calls.length
+    if (part.kind !== "text") {
+      if (chars >= reached.chars && calls >= reached.calls)
+        return [...parts.slice(0, at + 1), steer, ...parts.slice(at + 1)]
+      continue
+    }
+    const before = chars
+    chars += part.text.length
+    if (calls < reached.calls || chars < reached.chars) continue
+    // The words the reply had at the press end inside this part: it is cut there.
+    const cut = reached.chars - before
+    const head = { ...part, text: part.text.slice(0, cut) }
+    const tail = { kind: "text" as const, text: part.text.slice(cut) }
+    return [
+      ...parts.slice(0, at),
+      ...(cut > 0 ? [head] : []),
+      steer,
+      ...(tail.text ? [tail] : []),
+      ...parts.slice(at + 1),
+    ]
+  }
+  return [...parts, steer]
 }
 
 /**
@@ -595,7 +639,15 @@ function drawn(folded: Turn[], live?: LiveTurn, waiting?: Waiting): Turn[] {
   // A run joined from its start replays its events before the turn is drawn from them, and what this
   // device sent while that happens is in neither — the transcript has no row for it yet, and the
   // replayed turn is not what the screen draws. A steer waits for nothing: it stands on the copy.
-  if (live?.replay) return withSentSteers(folded, live.turn)
+  if (live?.replay) {
+    const copy = live.replay.copy
+    const shown = !copy
+      ? folded
+      : copy.row !== undefined && folded.at(-1)?.row === copy.row
+        ? [...folded.slice(0, -1), copy]
+        : [...folded, copy]
+    return withSentSteers(shown, live.turn)
+  }
   if (!live) return folded
   const copy = folded.at(-1)
   // The rows have moved past the turn the stream stands on — another's work landed while the run
@@ -1150,11 +1202,16 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         withSteer(turn, { send: event.send, text: event.text, files: event.files }),
       )
       if (!said || state.steering?.some((one) => one.send === event.send)) return drawn
+      // The turn it is sent into: the one streaming, or the transcript's last where this page has
+      // not joined the run yet.
+      const standing = state.live?.turn ?? foldedOf(state.rows, state).at(-1)
       const steer: SentSteer = {
         kind: "steer",
         text: said,
         send: event.send,
         ...(event.files?.length ? { files: event.files } : {}),
+        // Every word the reply has had, typed out yet or not: the steer shows once they are (ADR 0203).
+        ...(standing ? { reached: reach(standing) } : {}),
       }
       return { ...drawn, steering: [...(state.steering ?? []), steer] }
     }
@@ -1205,13 +1262,18 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // The run's events are replayed from its start, so the turn, and what it waits on, are drawn
       // again from nothing — but the wait this page read off the run's own status is the run's, and
       // a join of the same run keeps it.
-      const last = turnsOf(foldedOf(state.rows, state), state.live, state.waiting).at(-1)
+      const folded = foldedOf(state.rows, state)
+      const last = turnsOf(folded, state.live, state.waiting).at(-1)
       const waiting = state.waiting?.run === event.run ? state.waiting : undefined
       // A join of the run this page was already on keeps the rest of what that run carries too: its
       // replay omits a prompt raised while the page was away, and the call's set is the key a taken
       // form is filed under — dropping either would take the answers the reader gave ahead with it,
       // which is what a stream that reconnects between two prompts looked like (ADR 0174).
       const sameRun = state.run === event.run
+      // The turn as it stood is the copy the replay stands on wherever the transcript's falls short of
+      // it: a turn this device sent that the host has written no row for yet, or words of a round whose
+      // row Hermes writes only once its call returns. So the message stays drawn from the press on, and
+      // a reply already on screen is not typed out again — with the steer under it (ADR 0233).
       return {
         ...state,
         run: event.run,
@@ -1228,7 +1290,11 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         // A form is owed to the run that asked it: another run's join drops what an older one took.
         clarifyForm: state.clarifyForm?.run === event.run ? state.clarifyForm : undefined,
         live: last
-          ? { turn: { ...last, parts: [], done: false }, replaces: true, replay: reach(last) }
+          ? {
+              turn: { ...last, parts: [], done: false },
+              replaces: last.row !== undefined,
+              replay: aheadOf(last, folded.at(-1)) ? { ...reach(last), copy: last } : reach(last),
+            }
           : undefined,
       }
     }

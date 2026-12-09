@@ -121,6 +121,7 @@ import {
   type ThreadEvent,
   type Waiting,
 } from "./state"
+import { startSend, sendOf } from "./sends"
 import { readRows, storeFor } from "./store"
 import type { PreparedTurn, SteerAnswer } from "./turn"
 
@@ -1342,6 +1343,16 @@ export function ChatNextThread({
   const joinLive = useCallback(async () => {
     if (!server || !key || !session) return
     const { signal } = alive.current
+    // A send this device made from a page the reader left is still on its way: its answer, not a host
+    // that has yet to hear of the turn, says whether it went. A send that failed has said so itself.
+    const sending = sendOf(session)
+    if (sending) {
+      const run = await sending
+      if (signal.aborted) return
+      store.takeResumed()
+      if (run) void joining.current?.(run)
+      return
+    }
     // The host answered, whatever it said: a run to join, or that it has none.
     const answer = await readLiveRunOf({ baseUrl: server, apiKey: key }, session)
     if (answer !== undefined) landed()
@@ -1428,16 +1439,26 @@ export function ChatNextThread({
         streaming.current = false
         if (followingRun.current === run) followingRun.current = undefined
         setLive(false)
-        dispatch({ type: "ended" })
+        if (!letGo) dispatch({ type: "ended" })
       }
-      // Whatever the stream said, the host's transcript is what the turn was.
-      await catchUp(true)
-      // The run may well be going still: the host is asked afresh, and this run may be joined again.
+      // A stream let go of says nothing about the run, which may well be going still: the host is asked
+      // afresh, and a run still going is joined again on the turn as it stands — its transcript holds
+      // nothing yet of a round whose call is still running, so a read here would take the words of it
+      // off the screen and the replay would type them out again (ADR 0233).
       if (letGo) {
         if (alive.current.signal.aborted) return
         if (lastRun.current === run) lastRun.current = undefined
+        const going = await readLiveRunOf({ baseUrl: server, apiKey: key }, session).catch(
+          () => undefined,
+        )
+        if (alive.current.signal.aborted) return
+        if (going) return void joining.current?.(going)
+        dispatch({ type: "ended" })
+        await catchUp(true)
         return void joinLive()
       }
+      // Whatever the stream said, the host's transcript is what the turn was.
+      await catchUp(true)
       // A turn that finished settles the chat as it lands; one stopped or failed short never does.
       if (!threadTurns(store.get()).at(-1)?.done) settled.current?.("turn", asked())
       // A run that took over while this one was followed (a wake turn as the last one ends) is the
@@ -1782,6 +1803,11 @@ export function ChatNextThread({
     // message sent again from its row keeps the row until the host takes it, so a retry that fails
     // again leaves it exactly where it was (ADR 0071).
     if (!resend) dispatch(drawn)
+    // The send outlives the page: a reader who leaves while it is on its way still sends it, and what
+    // the host answers lands in the chat's store, the one a page that opens it again reads (ADR 0233).
+    const here = alive.current.signal
+    const thread = (event: ThreadEvent) => void storeFor(database, session).apply(event)
+    const settle = startSend(session)
     let prepared: PreparedTurn | undefined
     let saved: SentFile[] = []
     let run: string
@@ -1790,25 +1816,22 @@ export function ChatNextThread({
       prepared = prepareTurn ? await prepareTurn(words, attachments, at) : undefined
       model = prepared?.model
       saved = prepared?.sent.map(sentFileOf) ?? []
-      if (!resend && saved.length) dispatch({ type: "saved", send: id, files: saved })
+      if (!resend && saved.length) thread({ type: "saved", send: id, files: saved })
       // Where the turn above this one is one nothing on this device names, the host's record for it is
       // asked for as the turn opens, so a switch shows while it runs (ADR 0010).
       void askForModel(opening).catch(quietly("Reading a chat's context"))
-      const posting = {
-        signal: alive.current.signal,
-        timeoutMs: sendTimeoutMs(away, READ_TIMEOUT_MS),
-      }
+      const posting = { timeoutMs: sendTimeoutMs(away, READ_TIMEOUT_MS) }
       run = prepared
         ? await postRun({ server, key }, prepared.body, id, posting)
         : await startRun({ server, key }, session, words, id, posting)
     } catch (error) {
       streaming.current = false
       prepared?.settled(false)
-      if (alive.current.signal.aborted) return
+      settle()
       // A run held on a prompt takes no new turn, and the form is what answers it: asking also puts
       // the form up, for a page that had not read the wait when the send went out.
-      if (error instanceof HostRefused && (await askWait())) {
-        dispatch({
+      if (error instanceof HostRefused && !here.aborted && (await askWait())) {
+        thread({
           type: "unsent",
           row: { id, text: words, at, attachments },
           error: WAITING_ON_ANSWER,
@@ -1827,17 +1850,18 @@ export function ChatNextThread({
           : error instanceof Error
             ? error.message
             : String(error)
-      dispatch({
+      thread({
         type: "unsent",
         row: { id, text: words, at, attachments: prepared?.sent ?? attachments },
         error: said,
       })
       return
     }
+    settle(run)
     // The host has taken it: only now does the row leave, and the turn the thread follows draws the
     // message in its place.
     if (resend)
-      dispatch({
+      thread({
         ...drawn,
         ...(saved.length ? { files: saved } : {}),
         replaces: resend.id,
@@ -1845,8 +1869,9 @@ export function ChatNextThread({
     prepared?.settled(true)
     // The model this device sent the turn with, once its turn is the one the thread draws: a send that
     // was made again keeps its row until the host takes it, so its turn is only drawn here (ADR 0010).
-    if (model) dispatch({ type: "model", send: id, model })
-    void follow(run)
+    if (model) thread({ type: "model", send: id, model })
+    // A page the reader left follows nothing: the one that opens the chat again joins the run.
+    if (!here.aborted) void follow(run)
   }
 
   /**
@@ -1931,6 +1956,9 @@ export function ChatNextThread({
       // own, or the build's where one is running, which is where the queue has to hold it.
       const item = await queueTurn(text, attachments, session ?? undefined)
       if (item) {
+        // A read of the queue already on its way was asked before the plugin held the item, and
+        // would take the row back out as it lands.
+        reads.current++
         dispatch({ type: "queue-item", item })
         // The row is the plugin's own from here: the echo stands until that item is drawn.
         setEchoed((rows) => rows.map((row) => (row.id === send ? { ...row, item: item.id } : row)))
