@@ -481,7 +481,7 @@ def by_session(path: Path, session_id: str) -> Optional[Dict[str, Any]]:
     its ``hermesSessionId``. So the cheap read comes first, and the value-keyed one after it — a
     single query against ``chat_session``, SQLite's own reader of the JSON, rather than a walk of
     the whole list, because the delegation sweep asks this per conversation on every look. A closed
-    record is no chat: a resolved or discarded session is over, and nothing posts a run of it.
+    record is no chat: a resolved or archived session is over, and nothing posts a run of it.
     """
     if not session_id:
         return None
@@ -494,7 +494,7 @@ def by_session(path: Path, session_id: str) -> Optional[Dict[str, Any]]:
 
 
 def closed_sessions(path: Path) -> set[str]:
-    """The Hermes sessions whose chat the user is done with: resolved, discarded or deleted.
+    """The Hermes sessions whose chat the user is done with: resolved, archived or deleted.
 
     One read of the list, for a caller asking about many sessions at once — the per-session question
     is ``by_session``'s, which answers None for "closed" and "no such chat" alike, and a batch that
@@ -649,11 +649,13 @@ def set_archived(
     ``now`` is the clock the press was made at, and the record's own clock is moved past it — a merge
     keeps only a strictly newer record, so a write at the record's own clock would be dropped in
     silence and the mark would never reach a device. A chat with no record, or a deleted one, takes
-    nothing and answers None.
+    nothing and answers None. A closed one — resolved or already archived — still takes it: the
+    archive is a mark a put-away chat must be able to take and to clear, and ``closed`` counting
+    ``archived`` would otherwise leave a record archived for good.
     """
     entry = one(path, chat_id)
     value = (entry or {}).get("value")
-    if not isinstance(value, dict) or closed(entry):
+    if not isinstance(value, dict) or (entry or {}).get("deleted"):
         return None
     carried = _with_archive(value, archived)
     return merge(path, {chat_id: {"at": _ahead(entry, now), "value": carried}}).get(chat_id)
@@ -697,17 +699,20 @@ def tombstone(path: Path, chat_id: str, now: Optional[int] = None) -> None:
 
 
 def closed(entry: Optional[Dict[str, Any]]) -> bool:
-    """Whether the user is done with a chat: discarded, resolved, or deleted outright.
+    """Whether the user is done with a chat: archived, resolved, or deleted outright.
 
     The app writes those marks and the chat list carries them to every device, which is why they are
     the answer to "is this session over" for anything running on the host: a merge resolves a session
-    by the same reading, and AFK gives a closed session's task back by it.
+    by the same reading, and AFK gives a closed session's task back by it. An archive is one of them
+    — a session put away is over as far as the host is concerned, and a legacy ``discardedAt`` (the
+    mark the app wrote before a session's archive was the same archive a chat has) reads the same.
     """
     if not isinstance(entry, dict):
         return False
     value = entry.get("value")
     return bool(entry.get("deleted")) or (
-        isinstance(value, dict) and bool(value.get("discardedAt") or value.get("resolvedAt"))
+        isinstance(value, dict)
+        and bool(value.get("archived") or value.get("discardedAt") or value.get("resolvedAt"))
     )
 
 
