@@ -94,6 +94,14 @@ export interface Settings {
    */
   botChatV1?: boolean
   /**
+   * Hides the app's three **list screens** — **Chat**, **Projects** and **Code** — from the sidebar,
+   * from their addresses and from every way back or out that would land one: a visit to one lands
+   * Home instead (`list-screens.ts`). Developer, local, off by default, and never in
+   * `APPEARANCE_FIELDS`: a phone that wants a smaller app and a laptop that wants the whole one are
+   * two devices' answers, as the layout switch above them is.
+   */
+  hideListScreens?: boolean
+  /**
    * Meetings: add a recording or transcript and read the host's notes. Labs, local, and off by
    * default until the reader turns it on in Developer Settings.
    */

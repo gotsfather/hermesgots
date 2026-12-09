@@ -89,6 +89,8 @@ async function seed(
   patch: {
     developer?: boolean
     meetings?: boolean
+    /** Developer's **Hide Chat, Projects and Code** switch. */
+    hideListScreens?: boolean
     /** The layout the device draws: Bot Chat v1 unless a case is about the new UX. */
     layout?: "chats" | "v1"
   } = {},
@@ -493,6 +495,51 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       assert.ok(
         mainRows().every((row) => row.classList.contains("size-11")),
         "each one the 44px rail row",
+      )
+    },
+  )
+})
+
+test("the switch takes Chat, Projects and Code out of the sidebar", async () => {
+  // Developer's **Hide Chat, Projects and Code**: the three list screens' rows go, and every other
+  // row keeps the place it had (the case above draws them all with the switch off).
+  await seed([], { hideListScreens: true, meetings: true, layout: "chats" })
+  // No canvas this device's host answers with: a pin is a host's read, and the case before this one
+  // left that host standing.
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/"]}>
+      <ConversationList />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(find('a[href="/routines"]')), "the sidebar's rows")
+      assert.deepEqual(
+        mainRows().map((row) => row.getAttribute("href")),
+        ["/", "/routines", "/research", "/meetings", "/canvas"],
+        "the three list screens' rows are gone, and the rest stand where they stood",
+      )
+    },
+  )
+})
+
+test("the Developer page offers the switch, off until this device turns it on", async () => {
+  await seed([], { developer: true })
+  globalThis.fetch = async () => json({})
+  await mount(
+    <MemoryRouter initialEntries={["/settings/developer"]}>
+      <DeveloperSettings />
+    </MemoryRouter>,
+    async () => {
+      await until(async () => Boolean(find('[role="switch"]')), "the Developer page's switches")
+      const row = findAll("[data-settings-group] label").find((label) =>
+        label.textContent?.includes("Hide Chat, Projects and Code"),
+      )
+      const toggle = row?.querySelector('[role="switch"]') ?? null
+      assert.ok(toggle, "the switch is offered")
+      assert.equal(
+        toggle.getAttribute("aria-checked"),
+        "false",
+        "and it is off on a device that never turned it on",
       )
     },
   )

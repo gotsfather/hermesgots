@@ -15,7 +15,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 
 import { botChatsPath } from "@/lib/bot-tabs"
 import { getSettings, type Settings } from "@/lib/db"
-import { CHATS_PATH, CODE_PATH, PROJECTS_PATH } from "@/lib/list-screens"
+import { CHATS_PATH, CODE_PATH, PROJECTS_PATH, hidesListScreens } from "@/lib/list-screens"
 
 export type ChatLayout = "chats" | "v1"
 
@@ -69,6 +69,16 @@ export function drawsMain(layout: ChatLayout | undefined, main: boolean | undefi
 /** `chatLayout`, kept live from the settings row. `undefined` until settings answer. */
 export function useChatLayout(): ChatLayout | undefined {
   return useLiveQuery(async () => chatLayout(await getSettings()), [])
+}
+
+/**
+ * Whether this device hides the three list screens, kept live from the settings row —
+ * `hidesListScreens`'s answer, `undefined` until the row has been read. It stands beside
+ * `useChatLayout` because both are a layout the device draws, both read the same row, and a screen
+ * that asks one usually asks the other.
+ */
+export function useListScreensHidden(): boolean | undefined {
+  return useLiveQuery(async () => hidesListScreens(await getSettings()), [])
 }
 
 /**
