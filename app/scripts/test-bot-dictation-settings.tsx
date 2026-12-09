@@ -498,6 +498,40 @@ test("the page opens on the last answer this device read, its rows muted until a
   })
 })
 
+test("a cleanup pick the host refuses leaves the old model in place, under its own sentence", async () => {
+  const sentence = "That model can't tidy a take on this host."
+  const calls = await seed(
+    "cleanup-refused",
+    ["dictation", "speech_model"],
+    {},
+    { speech: speech(), refuse: sentence },
+  )
+  await mount(editor("/settings/bots/bot-1/dictation-settings"), async () => {
+    await openCleanup()
+    await click(modelRow("Anthropic"))
+    await until(async () => Boolean(modelRow("claude-x")), "the provider's models")
+    await click(modelRow("claude-x"))
+    const notice = '[data-bot-dictation-settings] [role="alert"]'
+    await until(async () => Boolean(find(notice)), "the host's sentence")
+    assert.deepEqual(
+      writes(calls)[0]?.body,
+      { cleanup_model: { provider: "anthropic", model: "claude-x" } },
+      "the pick was written",
+    )
+    assert.equal(valueOf(row("cleanup-model")), "Default", "the old model stays in place")
+    assert.equal(
+      find(notice)?.textContent?.trim(),
+      sentence,
+      "and the host's own sentence, in full, leads the page",
+    )
+    assert.equal(
+      findAll(`${notice} button`).length,
+      0,
+      "with no control: a write has nothing a retry could re-run",
+    )
+  })
+})
+
 test("a bot this device never read shows a loader in place of its rows", async () => {
   await seed("loading", ["dictation", "speech_model"], {}, { stallSpeech: true })
   await mount(editor("/settings/bots/bot-1/dictation-settings"), async () => {
