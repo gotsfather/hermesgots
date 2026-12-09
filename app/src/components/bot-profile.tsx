@@ -52,7 +52,7 @@ import { botListActions } from "@/components/chat/bot-list-actions"
 import { ChatHeader } from "@/components/chat/chat-header"
 import { HEADER_MENU_BARE, HeaderMenu } from "@/components/header-menu"
 import { GroupHeading, ItemRow } from "@/components/item-list"
-import { useBotLabels } from "@/lib/use-bot-labels"
+import { useBotLabel, useBotLabels } from "@/lib/use-bot-labels"
 import { labelOf } from "@/lib/bot-name"
 import { botSubOf, botSubPath, botSubject } from "@/lib/bot-subs"
 import { useNav } from "@/lib/nav"
@@ -578,7 +578,7 @@ function UpcomingTab({ profile }: { profile: Profile }) {
     false,
     [profile.id, connection],
   )
-  const labels = useBotLabels()
+  const label = useBotLabel(profile.id) ?? labelOf(undefined, profile)
   const now = useNow()
   const jobs = (read?.cron?.jobs ?? []).filter((job) => job.enabled)
   const groups = routineGroups(jobs)
@@ -602,9 +602,8 @@ function UpcomingTab({ profile }: { profile: Profile }) {
             {group.items.map((job) => (
               <li key={job.id}>
                 <RoutineRow
-                  profileId={profile.id}
-                  botId={profile.botId}
-                  botName={labelOf(labels, profile)}
+                  bot={profile}
+                  label={label}
                   job={job}
                   standing={standingOf(job, read?.cron?.runs[job.id])}
                   now={now}

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { agoWords, dayWords, durationWords, untilWords } from "../src/lib/routine-words.ts"
+import { dayWords, durationWords, statusWords } from "../src/lib/routine-words.ts"
 
 const MIN = 60_000
 const at = (days, hour, minute = 0) => {
@@ -16,17 +16,23 @@ const at = (days, hour, minute = 0) => {
 }
 const NOW = at(0, 18, 10)
 
-test("how far off a run is: minutes, then hours, then days, never zero", () => {
-  assert.equal(untilWords(NOW + 20_000, NOW), "in 1 min")
-  assert.equal(untilWords(NOW + 40 * MIN, NOW), "in 40 min")
-  assert.equal(untilWords(NOW + 15 * 60 * MIN, NOW), "in 15 hr")
-  assert.equal(untilWords(NOW + 26 * 60 * MIN, NOW), "in 1 day")
-  assert.equal(untilWords(NOW + 3 * 24 * 60 * MIN, NOW), "in 3 days")
-})
+const standing = (state, extra = {}) => ({ state, streak: 0, deliveryFailed: false, ...extra })
 
-test("how long ago a run was", () => {
-  assert.equal(agoWords(NOW - 5 * MIN, NOW), "5 min ago")
-  assert.equal(agoWords(NOW - 9 * 24 * 60 * MIN, NOW), "9 days ago")
+test("the page's status: the next run over how far off it is, else where the routine stands", () => {
+  const next = statusWords(standing("healthy", { nextAt: at(1, 7, 30) }), NOW)
+  assert.match(next.headline, /^Tomorrow at 7:30\sAM$/)
+  assert.match(next.sub, /^in \d+ hr/)
+  assert.deepEqual(
+    statusWords(standing("paused", { lastAt: NOW - 5 * MIN }), NOW).headline,
+    "Paused",
+  )
+  assert.match(
+    statusWords(standing("paused", { lastAt: NOW - 5 * MIN }), NOW).sub,
+    /^Last ran .*ago/,
+  )
+  assert.equal(statusWords(standing("running"), NOW).headline, "Running now")
+  assert.equal(statusWords(standing("healthy"), NOW).headline, "Not scheduled")
+  assert.equal(statusWords(standing("healthy"), NOW).sub, "No runs yet")
 })
 
 test("a day is Today, Yesterday or Tomorrow by the device's own midnight, else its date", () => {

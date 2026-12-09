@@ -42,8 +42,8 @@ export interface Standing {
   nextAt?: number
 }
 
-/** A host time — unix seconds, ms or ISO — as ms. */
-function millis(value: string | number | null | undefined): number | undefined {
+/** Hermes mixes unix seconds, ms and ISO strings with an offset: a host's time as ms. */
+export function toMillis(value: unknown): number | undefined {
   if (typeof value === "number" && Number.isFinite(value) && value > 0)
     return value < 1e12 ? value * 1000 : value
   if (typeof value === "string" && value) {
@@ -82,14 +82,24 @@ export function standingOf(job: CronJob, runs: readonly CronRun[] = []): Standin
     streak: Math.max(job.failureStreak, failing ? Math.max(1, failedInARow(runs)) : 0),
     error: job.lastError || lastFailed?.error || undefined,
     deliveryFailed: job.lastStatus === "delivery_failed",
-    lastAt: millis(job.lastRunAt) ?? last?.startedAt,
-    nextAt: paused ? undefined : millis(job.nextRunAt),
+    lastAt: toMillis(job.lastRunAt) ?? last?.startedAt,
+    nextAt: paused ? undefined : toMillis(job.nextRunAt),
   }
 }
 
+/** What a failing routine says, once, for its row and its page: the streak, else the last run. */
+export function failureWords(standing: Standing) {
+  if (standing.deliveryFailed) return "Last delivery failed"
+  return standing.streak > 1 ? `Failed ${standing.streak} times in a row` : "Last run failed"
+}
+
 /** The headings the list draws, in order, with the state each one holds. */
-export const STANDING_GROUPS: readonly { label: string; holds: readonly StandingState[] }[] = [
-  { label: "Needs attention", holds: ["failing"] },
+export const STANDING_GROUPS: readonly {
+  key?: "waiting"
+  label: string
+  holds: readonly StandingState[]
+}[] = [
+  { key: "waiting", label: "Needs attention", holds: ["failing"] },
   { label: "Up next", holds: ["running", "healthy"] },
   { label: "Paused", holds: ["paused"] },
 ]
@@ -104,4 +114,18 @@ export function byStanding<T extends { title: string; standing: Standing }>(a: T
     (a.standing.nextAt ?? Infinity) - (b.standing.nextAt ?? Infinity) ||
     a.title.localeCompare(b.title)
   )
+}
+
+/**
+ * Routines under their headings, empty headings dropped. `ranked` keeps the order the items came in
+ * (a search's ranking); otherwise each heading is ordered by `byStanding`.
+ */
+export function groupByStanding<T extends { title: string; standing: Standing }>(
+  items: readonly T[],
+  ranked = false,
+) {
+  return STANDING_GROUPS.map(({ key, label, holds }) => {
+    const members = items.filter((item) => holds.includes(item.standing.state))
+    return { key, label, items: ranked ? members : members.sort(byStanding) }
+  }).filter((group) => group.items.length > 0)
 }

@@ -4,10 +4,8 @@
 // read-only, under the routine's name, with the composer's place saying why nothing can be sent — at
 // 390 and 1024px in both themes.
 //
-// This flow used to assert the other premise: a delivery published a chat record per run, drawn in
-// the list wearing the routine's icon, opening the run's screen from there. The record is gone with
-// the runs switch, so what a real browser is needed for survives: the run reaching the device's
-// ledger, the routine's page drawing its run, and the run's own session read on its own screen.
+// What a real browser is needed for: the run reaching the device's ledger, the routine's page drawing
+// its run, and the run's own session read on its own screen.
 import { app, assert, flow, pass, settled } from "./lib.mjs"
 
 const ROUTINES = `${app}/routines`

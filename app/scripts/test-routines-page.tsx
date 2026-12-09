@@ -192,7 +192,11 @@ test("the list groups every bot's routines by what they need, and says each bot'
     ])
     assert.match(wordsOf(rowOf("Uptime check")), /Failed 2 times in a row/, "a failure's streak")
     assert.match(wordsOf(rowOf("Morning brief")), /· Aurora/, "the schedule and whose it is")
-    assert.match(wordsOf(rowOf("Morning brief")), /in (39|40)m/, "Home's marker for the next run")
+    assert.match(
+      wordsOf(rowOf("Morning brief")),
+      /in (39|40) min/,
+      "the list's own time for the next run",
+    )
     assert.match(wordsOf(rowOf("arXiv digest")), /Paused · Aurora/)
     assert.equal(
       rowOf("Uptime check")?.getAttribute("href"),
@@ -293,9 +297,34 @@ test("the Details tab draws the settings as value rows, each opening the routine
     await until(async () => text().includes("Read my calendar"), "the prompt")
     assert.ok(text().includes("Delivers to"), "where it delivers")
     assert.ok(text().includes("calendar"), "the skills it may use")
-    const schedule = () => findAll("button").find((one) => wordsOf(one).startsWith("Schedule"))
-    await until(async () => schedule()?.disabled === false, "the plugin's answer")
-    await click(schedule() ?? null)
+    const row = (title: string) =>
+      findAll("[data-settings-group] > *").find((one) => wordsOf(one).startsWith(title))
+    await until(async () => row("Schedule")?.tagName === "BUTTON", "the plugin's answer")
+    for (const title of ["Prompt", "Schedule", "Delivers to", "Skills"])
+      assert.equal(row(title)?.tagName, "BUTTON", `${title} opens the form`)
+    for (const title of ["Next run", "Bot"])
+      assert.notEqual(row(title)?.tagName, "BUTTON", `${title} is derived, so it opens nothing`)
+    await click(row("Schedule") ?? null)
     await until(async () => path() === `/b/${BOT_A.id}/routines/job-brief`, "the routine's form")
+  })
+})
+
+test("a run's address is the run's screen, not a routine of a bot called run", async () => {
+  await seed()
+  await mount(screens("/routines/run/run-brief-2"), async () => {
+    await until(async () => Boolean(find("[data-run]")), "the run's screen")
+    assert.ok(!find('[data-slot="routine-status"]'), "and no routine's page")
+  })
+})
+
+test("a routine page on a bot without the plugin says so, and a gone routine says it is gone", async () => {
+  await seed([BOT_A, BOT_C])
+  await mount(screens(`/routines/${BOT_C.id}/job-x`), async () => {
+    await until(async () => Boolean(find('[data-slot="routines-plugin"]')), "the plugin's copy")
+    assert.ok(button("Back to Routines"), "a way back, not a spinner")
+  })
+  await mount(screens(`/routines/${BOT_A.id}/job-gone`), async () => {
+    await until(async () => text().includes("no longer on its host"), "the gone sentence")
+    assert.ok(!find('[data-slot="routines-plugin"]'))
   })
 })

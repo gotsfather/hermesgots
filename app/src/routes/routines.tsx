@@ -27,6 +27,7 @@ import { ListFoot } from "@/components/list-foot"
 import { RoutineRow } from "@/components/routine-row"
 import { SearchField } from "@/components/search-field"
 import { Caption, Group, ValueRow } from "@/components/settings-chrome"
+import { EmptyPane } from "@/components/empty-pane"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -36,10 +37,11 @@ import { connectionKey } from "@/lib/connection"
 import {
   HISTORY_LENGTH,
   ROUTINE_FILTERS,
+  RUN_STATUS,
   controlJob,
   deleteRoutine,
   emptyRoutines,
-  filterRoutineJobs,
+  keepsStanding,
   refusalWords,
   type CronRun,
   type RoutineFilter,
@@ -52,6 +54,7 @@ import type { ListGroup } from "@/lib/item-groups"
 import { PAGE, PAGE_BODY } from "@/lib/layout"
 import { useChanges } from "@/lib/live"
 import { useXLarge } from "@/lib/media"
+import { setBackGuard } from "@/lib/native"
 import { useNav } from "@/lib/nav"
 import { itemToOpen, useRememberOpened, useRoutinesPane, type FeaturePane } from "@/lib/pane"
 import { usePoll } from "@/lib/poll"
@@ -64,8 +67,8 @@ import {
   type RoutineRead,
 } from "@/lib/routine-reads"
 import { ROUTINES_PATH, routinePath, routineRunPath } from "@/lib/routine-run"
-import { STANDING_GROUPS, byStanding, standingOf, type Standing } from "@/lib/routine-standing"
-import { agoWords, clockWords, dayWords, durationWords, untilWords } from "@/lib/routine-words"
+import { failureWords, groupByStanding, standingOf, type Standing } from "@/lib/routine-standing"
+import { clockWords, dayWords, durationWords, nextRunWords, statusWords } from "@/lib/routine-words"
 import { describeSchedule } from "@/lib/schedule"
 import { tell } from "@/lib/tell"
 import { useNow } from "@/lib/threads"
@@ -94,18 +97,23 @@ interface Item {
   standing: Standing
 }
 
-/** Each bot's read and the routines it answered with, in the order the bots are listed. */
-function itemsOf(
+/** Each bot's answer, in the order the bots are listed. */
+function readsOf(
   bots: readonly Profile[],
   of: (profileId: string, connection: string) => RoutineRead | undefined,
   labels: Map<string, string> | undefined,
 ) {
-  const reads = bots.map((bot) => ({
+  return bots.map((bot) => ({
     bot,
     label: labelOf(labels, bot),
     read: of(bot.id, connectionKey(bot)),
   }))
-  const items: Item[] = reads.flatMap(({ bot, label, read }) =>
+}
+type BotRead = ReturnType<typeof readsOf>[number]
+
+/** The routines the answers hold, one item each. */
+function itemsOf(reads: readonly BotRead[]): Item[] {
+  return reads.flatMap(({ bot, label, read }) =>
     (read?.cron?.jobs ?? []).map((job) => {
       const runs = read?.cron?.runs[job.id] ?? []
       return {
@@ -119,7 +127,11 @@ function itemsOf(
       }
     }),
   )
-  return { reads, items }
+}
+
+/** Whether an answer has something to say in place of routines: no plugin, a refusal, a lost ledger. */
+function hasTrouble(read: RoutineRead | undefined) {
+  return Boolean(read?.pluginMissing || read?.error || read?.ledger === "failed")
 }
 
 /**
@@ -173,55 +185,37 @@ function OpenLastRoutine() {
   const bots = useBotOptions()
   const labels = useBotLabels()
   const { of } = useRoutineReads()
-  const [asking, setAsking] = useState(false)
-  const navigate = useNavigate()
   if (!bots) return null
-  const { reads, items } = itemsOf(bots, of, labels)
-  const settled = reads.every(({ read }) => read !== undefined)
-  const ordered = STANDING_GROUPS.flatMap((group) =>
-    items.filter((item) => group.holds.includes(item.standing.state)).sort(byStanding),
-  )
+  const reads = readsOf(bots, of, labels)
+  const ordered = groupByStanding(itemsOf(reads)).flatMap((group) => group.items)
   const open = itemToOpen(
     "routines",
     ordered.map((item) => item.key),
   )
   const item = ordered.find((one) => one.key === open)
   if (item) return <Navigate to={routinePath(item.bot.id, item.job.id)} replace />
-  if (!settled) return null
+  // The list in its lane says why when a host answered with trouble instead of routines.
+  if (!reads.every(({ read }) => read !== undefined) || reads.some(({ read }) => hasTrouble(read)))
+    return null
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-      <span className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <CalendarClockIcon className="size-8" aria-hidden />
-      </span>
-      <h2 className="text-lg font-semibold tracking-tight">No routines yet</h2>
-      {bots.length > 0 && (
-        <Button size="lg" className="h-12 rounded-full px-5" onClick={() => setAsking(true)}>
-          <PlusIcon /> New routine
-        </Button>
-      )}
-      <BotChooser
-        open={asking}
-        onOpenChange={(next) => !next && setAsking(false)}
-        title="New routine"
-        onPick={(bot) => {
-          setAsking(false)
-          navigate(botNewRoutinePath(bot.id))
-        }}
-      />
-    </div>
+    <EmptyPane icon={CalendarClockIcon} slot="routines-empty">
+      No routines yet.
+    </EmptyPane>
   )
 }
 
 /** What a host without the Gots plugin needs, said once per bot where its routines would stand. */
 function PluginMissing({ label }: { label: string }) {
   return (
-    <div className="flex flex-col gap-3 rounded-3xl bg-muted/60 p-4" data-slot="routines-plugin">
-      <p className="text-sm">
-        {label}&rsquo;s routines need the Gots plugin on its Hermes server. Install it from the
-        Hermes CLI:
-      </p>
-      <CopyBlock label="Copy install commands" text={INSTALL_PLUGIN} />
-    </div>
+    <Banner tone="info">
+      <span data-slot="routines-plugin" className="flex flex-col gap-3">
+        <span>
+          {label}&rsquo;s routines need the Gots plugin on its Hermes server. Install it from the
+          Hermes CLI:
+        </span>
+        <CopyBlock label="Copy install commands" text={INSTALL_PLUGIN} />
+      </span>
+    </Banner>
   )
 }
 
@@ -235,42 +229,44 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
   const { of } = useRoutineReads()
   useReadEveryBot(bots)
   const [query, setQuery] = useState("")
-  const [filter, setFilter] = useState<RoutineFilter>("all")
-  // A bot's own routines address lands here with that bot's pill on, for the visit alone: the entry's
-  // state is spent as the screen draws, so Back or a reload comes back to every bot.
-  const [botPill, setBotPill] = useState<string | undefined>(() => openedByVisit(location.state))
+  // One pill is on at a time: a state's, or a bot's. A bot's own routines address lands here with
+  // that bot's pill on, for the visit alone: the entry's state is spent as the screen draws, so Back
+  // or a reload comes back to every bot.
+  const [pill, setPill] = useState<{ bot?: string; state: RoutineFilter }>(() => ({
+    bot: openedByVisit(location.state),
+    state: "all",
+  }))
   useEffect(() => {
     if (!openedByVisit(location.state)) return
     navigate(location.pathname, { replace: true, state: null })
   }, [location.state, location.pathname, navigate])
   const [asking, setAsking] = useState(false)
 
-  const { reads, items } = useMemo(
-    () => (bots ? itemsOf(bots, of, labels) : { reads: [], items: [] }),
-    [bots, of, labels],
-  )
-  const shown = useMemo(() => {
-    const kept = new Set(
-      filterRoutineJobs(
-        items.map((item) => item.job),
-        filter,
+  const reads = useMemo(() => (bots ? readsOf(bots, of, labels) : []), [bots, of, labels])
+  const items = useMemo(() => itemsOf(reads), [reads])
+  const shown = useMemo(
+    () =>
+      filterByFuzzy(
+        items.filter(
+          (item) =>
+            keepsStanding(pill.state, item.standing.state) &&
+            (!pill.bot || item.bot.id === pill.bot),
+        ),
+        query,
+        (item) => [item.title, item.label, describeSchedule(item.job.schedule)],
       ),
-    )
-    return filterByFuzzy(
-      items.filter((item) => kept.has(item.job) && (!botPill || item.bot.id === botPill)),
-      query,
-      (item) => [item.title, item.label, describeSchedule(item.job.schedule)],
-    )
-  }, [items, filter, botPill, query])
-  const groups = STANDING_GROUPS.map((group) => ({
-    label: group.label,
-    key: group.label === "Needs attention" ? ("waiting" as const) : undefined,
-    items: shown.filter((item) => group.holds.includes(item.standing.state)).sort(byStanding),
-  })).filter((group) => group.items.length > 0) satisfies ListGroup<Item>[]
+    [items, pill, query],
+  )
+  // A typed search keeps its ranking; otherwise each heading is ordered by what runs soonest.
+  const groups = useMemo(() => groupByStanding(shown, query.trim() !== ""), [shown, query])
 
   if (!bots) return null
   const settled = reads.every(({ read }) => read !== undefined)
   const botsWithRoutines = reads.filter(({ read }) => read?.cron?.jobs.length)
+  // A bot's trouble stands only where the list is its own: not under another bot's pill or a state's.
+  const trouble = reads.filter(
+    ({ bot }) => pill.state === "all" && (!pill.bot || bot.id === pill.bot),
+  )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -311,11 +307,8 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
                   {ROUTINE_FILTERS.map(({ key, label }) => (
                     <Chip
                       key={key}
-                      active={filter === key && !botPill}
-                      onClick={() => {
-                        setBotPill(undefined)
-                        setFilter(key)
-                      }}
+                      active={pill.state === key && !pill.bot}
+                      onClick={() => setPill({ state: key })}
                     >
                       {label}
                     </Chip>
@@ -324,11 +317,10 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
                     botsWithRoutines.map(({ bot, label }) => (
                       <Chip
                         key={bot.id}
-                        active={botPill === bot.id}
-                        onClick={() => {
-                          setFilter("all")
-                          setBotPill(botPill === bot.id ? undefined : bot.id)
-                        }}
+                        active={pill.bot === bot.id}
+                        onClick={() =>
+                          setPill({ state: "all", bot: pill.bot === bot.id ? undefined : bot.id })
+                        }
                       >
                         {label}
                       </Chip>
@@ -348,7 +340,7 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
       >
         {/* Each bot's own trouble, where its routines would stand: a host without the plugin, a
             refusal, a run history it couldn't answer, or a refresh that failed over what it said. */}
-        {reads.map(({ bot, label, read }) =>
+        {trouble.map(({ bot, label, read }) =>
           read?.pluginMissing ? (
             <PluginMissing key={bot.id} label={label} />
           ) : read?.error ? (
@@ -387,7 +379,7 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
 
         {items.length > 0 && shown.length === 0 && (
           <p role="status" className="py-8 text-center text-sm text-muted-foreground">
-            {query.trim() ? "No routines match." : emptyRoutines(filter)}
+            {query.trim() ? "No routines match." : emptyRoutines(pill.state)}
           </p>
         )}
 
@@ -396,9 +388,8 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
             {group.items.map((item) => (
               <li key={item.key}>
                 <RoutineRow
-                  profileId={item.bot.id}
-                  botId={item.bot.botId}
-                  botName={item.label}
+                  bot={item.bot}
+                  label={item.label}
                   job={item.job}
                   standing={item.standing}
                   now={now}
@@ -432,24 +423,6 @@ function RoutinesList({ pane }: { pane?: FeaturePane }) {
   )
 }
 
-/** The words a run's ending is said in, and its disc. */
-const RUN_STATUS: Record<
-  CronRun["status"],
-  { words: string; tone: "success" | "destructive" | "warning" | "muted" }
-> = {
-  ok: { words: "Succeeded", tone: "success" },
-  failed: { words: "Failed", tone: "destructive" },
-  running: { words: "Running", tone: "warning" },
-  unknown: { words: "Not recorded", tone: "muted" },
-}
-
-const RUN_INK: Record<CronRun["status"], string> = {
-  ok: "bg-success",
-  failed: "bg-destructive",
-  running: "bg-warning",
-  unknown: "bg-muted-foreground/40",
-}
-
 /** `/routines/<bot>/<job>`: one routine — where it stands, its runs and its settings. */
 export function RoutineScreen() {
   const { profileId = "", jobId = "" } = useParams()
@@ -468,25 +441,52 @@ export function RoutineScreen() {
     void askRoutine(bot)
   }, [bot, read])
 
+  const beside = Boolean(useRoutinesPane()?.open)
+
   if (!bots) return null
   if (!bot) return <Navigate to={ROUTINES_PATH} replace />
   const job = read?.cron?.jobs.find((one) => one.id === jobId)
-  if (!job) {
-    if (read && (read.cron || read.error)) return <Navigate to={ROUTINES_PATH} replace />
+  return (
+    <>
+      {/* Beside the list the list hears the host's changes; alone, the page does. */}
+      {!beside && <CronHeard profile={bot} />}
+      {job ? (
+        <RoutineView
+          key={`${profileId}/${jobId}`}
+          bot={bot}
+          label={labelOf(labels, bot)}
+          job={job}
+          runs={read?.cron?.runs[job.id] ?? []}
+        />
+      ) : (
+        <Unreadable label={labelOf(labels, bot)} read={read} />
+      )}
+    </>
+  )
+}
+
+/** A routine's page with no routine to draw: still reading, no plugin, a refusal, or gone. */
+function Unreadable({ label, read }: { label: string; read: RoutineRead | undefined }) {
+  const { up } = useNav()
+  if (!read)
     return (
       <p className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
         <Spinner className="size-4" /> Loading routine…
       </p>
     )
-  }
   return (
-    <RoutineView
-      key={`${profileId}/${jobId}`}
-      bot={bot}
-      label={labelOf(labels, bot)}
-      job={job}
-      runs={read?.cron?.runs[job.id] ?? []}
-    />
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+      {read.pluginMissing ? (
+        <PluginMissing label={label} />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {read.error ?? "This routine is no longer on its host."}
+        </p>
+      )}
+      <Button variant="outline" className="h-11 rounded-full" onClick={() => up(ROUTINES_PATH)}>
+        Back to Routines
+      </Button>
+    </div>
   )
 }
 
@@ -504,8 +504,11 @@ function RoutineView({
   runs: CronRun[]
 }) {
   const navigate = useNavigate()
-  const { up } = useNav()
+  const { up, back } = useNav()
   const beside = Boolean(useRoutinesPane()?.open)
+  // Alone on a phone the page is a step off the list, so Android's back steps there; beside it the
+  // page is a top-level screen and back is the app's press.
+  useEffect(() => (beside ? undefined : setBackGuard(back())), [back, beside])
   const now = useNow()
   const canEdit = usePluginFeatureOn(bot, "routine_edit")
   const standing = standingOf(job, runs)
@@ -528,6 +531,7 @@ function RoutineView({
     }
   }
   const paused = standing.state === "paused"
+  const status = statusWords(standing, now)
 
   return (
     <div className={cn(PAGE, "flex min-h-0 flex-1 flex-col overflow-y-auto")}>
@@ -582,13 +586,7 @@ function RoutineView({
       <div className="flex flex-col gap-6 px-4 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))]">
         {standing.state === "failing" && (
           <Banner tone="error">
-            <span className="font-medium">
-              {standing.deliveryFailed
-                ? "The last delivery failed."
-                : standing.streak > 1
-                  ? `Failed ${standing.streak} times in a row.`
-                  : "The last run failed."}
-            </span>
+            <span className="font-medium">{failureWords(standing)}.</span>
             {standing.error && <> {standing.error}</>}
           </Banner>
         )}
@@ -601,21 +599,9 @@ function RoutineView({
           <div className="flex items-center gap-4">
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="text-xl font-semibold tracking-tight sm:text-2xl">
-                {paused
-                  ? "Paused"
-                  : standing.state === "running"
-                    ? "Running now"
-                    : standing.nextAt
-                      ? `${dayWords(standing.nextAt, now)} at ${clockWords(standing.nextAt)}`
-                      : "Not scheduled"}
+                {status.headline}
               </span>
-              <span className="text-sm text-muted-foreground">
-                {paused || standing.state === "running" || !standing.nextAt
-                  ? standing.lastAt
-                    ? `Last ran ${agoWords(standing.lastAt, now)}`
-                    : "No runs yet"
-                  : untilWords(standing.nextAt, now)}
-              </span>
+              <span className="text-sm text-muted-foreground">{status.sub}</span>
             </div>
             <Button
               variant={paused ? "default" : "outline"}
@@ -653,7 +639,7 @@ function RoutineView({
         onConfirm={async () => {
           await deleteRoutine(bot, job.id)
           tell.success(`Deleted “${job.title}”`)
-          await askRoutine(bot)
+          void askRoutine(bot)
           up(ROUTINES_PATH)
         }}
       />
@@ -673,11 +659,8 @@ function RunHistory({ runs }: { runs: CronRun[] }) {
   return (
     <div className="flex flex-col gap-2" data-slot="routine-history">
       <span aria-hidden className="flex h-8 gap-[3px]">
-        {Array.from({ length: HISTORY_LENGTH - recent.length }, (_, index) => (
-          <span key={`empty-${index}`} className="flex-1 rounded-full bg-muted" />
-        ))}
         {recent.map((run) => (
-          <span key={run.id} className={cn("flex-1 rounded-full", RUN_INK[run.status])} />
+          <span key={run.id} className={cn("flex-1 rounded-full", RUN_STATUS[run.status].ink)} />
         ))}
       </span>
       <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
@@ -760,17 +743,13 @@ function Details({
 }) {
   return (
     <>
-      <div className="flex flex-col gap-2">
-        <Caption>Prompt</Caption>
-        <button
-          type="button"
-          disabled={!onEdit}
-          onClick={onEdit}
-          className="rounded-3xl bg-card p-5 text-left text-[15px] leading-relaxed whitespace-pre-wrap ring-1 ring-foreground/10 transition-colors enabled:hover:bg-muted"
-        >
-          {job.prompt || <span className="text-muted-foreground">No prompt</span>}
-        </button>
-      </div>
+      <Group>
+        <ValueRow title="Prompt" onClick={onEdit}>
+          <span className="text-sm whitespace-pre-wrap text-muted-foreground">
+            {job.prompt || "No prompt"}
+          </span>
+        </ValueRow>
+      </Group>
       <div className="flex flex-col gap-2">
         <Caption>When</Caption>
         <Group>
@@ -781,11 +760,7 @@ function Details({
           />
           <ValueRow
             title="Next run"
-            value={
-              standing.nextAt
-                ? `${dayWords(standing.nextAt, now)} at ${clockWords(standing.nextAt)}`
-                : null
-            }
+            value={standing.nextAt ? nextRunWords(standing.nextAt, now) : null}
           />
         </Group>
       </div>

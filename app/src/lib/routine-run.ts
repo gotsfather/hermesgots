@@ -30,7 +30,8 @@ export const ROUTINES_PATH = "/routines"
 
 /**
  * One routine's page, beside the list where there is room: the bot and the job, since a job's id is
- * only its host's. A bot id is never `run`, so the run screen's address cannot be read as one.
+ * only its host's. `/routines/run/<id>` is the run screen's, kept apart from this address by React
+ * Router ranking a static segment over a dynamic one (`scripts/test-routines-page.tsx` holds it).
  */
 export function routinePath(profileId: string, jobId: string): string {
   return `${ROUTINES_PATH}/${encodeURIComponent(profileId)}/${encodeURIComponent(jobId)}`

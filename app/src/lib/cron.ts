@@ -1,7 +1,7 @@
 import { connectionKey } from "@/lib/connection"
 import type { Profile } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
-import { isFailing, isPaused } from "@/lib/routine-standing"
+import { isPaused, toMillis, type StandingState } from "@/lib/routine-standing"
 import {
   HermesError,
   controlCronJob,
@@ -32,16 +32,15 @@ export interface CronRun {
   error?: string
 }
 
-/** Hermes mixes unix seconds and ISO strings with an offset. */
-function toMillis(value: unknown) {
-  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
-    return value < 1e12 ? value * 1000 : value
-  }
-  if (typeof value === "string" && value) {
-    const parsed = Date.parse(value)
-    if (!Number.isNaN(parsed)) return parsed
-  }
-  return undefined
+/** How a run's ending is worded, toned and inked, wherever a run is drawn (a row, a strip, a bar). */
+export const RUN_STATUS: Record<
+  CronRunStatus,
+  { words: string; tone: "success" | "destructive" | "warning" | "muted"; ink: string }
+> = {
+  ok: { words: "Succeeded", tone: "success", ink: "bg-success" },
+  failed: { words: "Failed", tone: "destructive", ink: "bg-destructive" },
+  running: { words: "Running", tone: "warning", ink: "bg-warning" },
+  unknown: { words: "Unknown outcome", tone: "muted", ink: "bg-muted-foreground/40" },
 }
 
 function toRun(run: CronExecutionRun): CronRun | undefined {
@@ -112,32 +111,30 @@ export function readJobs(profile: Profile): Promise<CronJob[]> {
 export type RoutineFilter = "all" | "healthy" | "paused" | "failing"
 
 /**
- * The pills over routines, each with the words it wears, the jobs it keeps and the sentence it says
- * when it keeps none. The kept set and the sentence live here beside `isPaused` and `isFailing`, so a
- * heading's count, a screen's cards and the words an empty pill says all read one rule rather than
- * each keeping its own copy of it.
+ * The pills over routines, each with the words it wears, the standings it keeps (the ones
+ * `STANDING_GROUPS` draws under a heading, so a pill and a heading read one rule) and the sentence it
+ * says when it keeps none.
  */
 export const ROUTINE_FILTERS: readonly {
   key: RoutineFilter
   label: string
   empty: string
-  keeps: (job: CronJob) => boolean
+  keeps: (state: StandingState) => boolean
 }[] = [
   { key: "all", label: "All", empty: "No routines yet.", keeps: () => true },
   {
     key: "healthy",
     label: "Healthy",
     empty: "No healthy routines.",
-    keeps: (job) => job.enabled && !isFailing(job),
+    keeps: (state) => state === "healthy" || state === "running",
   },
-  { key: "paused", label: "Paused", empty: "No paused routines.", keeps: isPaused },
-  { key: "failing", label: "Failing", empty: "No failing routines.", keeps: isFailing },
+  { key: "paused", label: "Paused", empty: "No paused routines.", keeps: (s) => s === "paused" },
+  { key: "failing", label: "Failing", empty: "No failing routines.", keeps: (s) => s === "failing" },
 ]
 
-/** The jobs one pill keeps, in the order they were handed over. A pill never re-orders them. */
-export function filterRoutineJobs(jobs: readonly CronJob[], filter: RoutineFilter): CronJob[] {
-  const entry = ROUTINE_FILTERS.find((one) => one.key === filter) ?? ROUTINE_FILTERS[0]
-  return jobs.filter(entry.keeps)
+/** Whether one pill keeps a routine standing as `state`. */
+export function keepsStanding(filter: RoutineFilter, state: StandingState): boolean {
+  return (ROUTINE_FILTERS.find((one) => one.key === filter) ?? ROUTINE_FILTERS[0]).keeps(state)
 }
 
 /** What a pill says when it keeps nothing, by its key. */

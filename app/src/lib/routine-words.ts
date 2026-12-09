@@ -1,31 +1,16 @@
 /**
- * The words a routine's times are said in on the Routines screens: the next run as a day and a
- * clock over how far off it is, when it last ran, and how long a run took. Import-free, so `scripts/test-routine-words.mjs` runs it as a pure rule.
+ * The words a routine's times are said in on the Routines screens (ADR 0242): the next run as a day
+ * and a clock over how far off it is, and how long a run took. Free of the store and the screens, so
+ * `scripts/test-routine-words.mjs` runs it as a pure rule.
  */
+import { formatRelative } from "./relative.ts"
+import type { Standing } from "./routine-standing.ts"
 
-const MINUTE = 60_000
-const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
+const DAY = 24 * 60 * 60_000
 
-/** "in 1 min", "in 40 min", "in 3 hr", "in 2 days": how far off a run still ahead is. */
-export function untilWords(next: number, now: number): string {
-  const minutes = Math.max(1, Math.round((next - now) / MINUTE))
-  if (minutes < 60) return `in ${minutes} min`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `in ${hours} hr`
-  const days = Math.round(hours / 24)
-  return `in ${days} ${days === 1 ? "day" : "days"}`
-}
-
-/** "1 min ago", "3 hr ago", "2 days ago". */
-export function agoWords(then: number, now: number): string {
-  const minutes = Math.max(1, Math.round((now - then) / MINUTE))
-  if (minutes < 60) return `${minutes} min ago`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `${hours} hr ago`
-  const days = Math.round(hours / 24)
-  return `${days} ${days === 1 ? "day" : "days"} ago`
-}
+// Built once: a run list asks both on every row it draws.
+const CLOCK = new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" })
+const DATE = new Intl.DateTimeFormat([], { weekday: "short", day: "numeric", month: "short" })
 
 /** Midnight of the day `time` falls on, on this device's clock. */
 function dayStart(time: number): number {
@@ -40,15 +25,34 @@ export function dayWords(time: number, now: number): string {
   if (diff === 0) return "Today"
   if (diff === 1) return "Yesterday"
   if (diff === -1) return "Tomorrow"
-  return new Date(time).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })
+  return DATE.format(time)
 }
 
 /** A clock time in the reader's own format: "7:30 AM". */
 export function clockWords(time: number): string {
-  return new Date(time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+  return CLOCK.format(time)
 }
 
-/** "48s", "3m 32s": how long a run took. */
+/** A run's day and clock: "Tomorrow at 7:30 AM". */
+export function nextRunWords(at: number, now: number): string {
+  return `${dayWords(at, now)} at ${clockWords(at)}`
+}
+
+/**
+ * What a routine's page says under its bar, in two lines: the next run over how far off it is, or
+ * where the routine stands when there is none.
+ */
+export function statusWords(standing: Standing, now: number): { headline: string; sub: string } {
+  const lastRan = standing.lastAt
+    ? `Last ran ${formatRelative(standing.lastAt, now)}`
+    : "No runs yet"
+  if (standing.state === "paused") return { headline: "Paused", sub: lastRan }
+  if (standing.state === "running") return { headline: "Running now", sub: lastRan }
+  if (!standing.nextAt) return { headline: "Not scheduled", sub: lastRan }
+  return { headline: nextRunWords(standing.nextAt, now), sub: formatRelative(standing.nextAt, now) }
+}
+
+/** "48s", "3m 32s": how long a run took, to the second. */
 export function durationWords(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000))
   if (seconds < 60) return `${seconds}s`
