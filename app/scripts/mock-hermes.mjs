@@ -195,6 +195,22 @@ import { durableUserRow } from "./host-row.mjs"
 // capture of it should show a page rather than an empty box.
 const BROWSER_FRAME = readFileSync(new URL("./fixtures/browser-page.png", import.meta.url))
 let browserHolder = "bot"
+// The sessions the bot's host remembers: two, so a tab of rows and a row that opens the page can
+// both be seen, and one a flow can close (ADR 0228).
+const browserSessions = [
+  {
+    id: "task-2",
+    at: new Date(Date.now() - 6 * 60_000).toISOString(),
+    url: "https://example.com/",
+    title: "Example Domain",
+  },
+  {
+    id: "task-1",
+    at: new Date(Date.now() - 17 * 3_600_000).toISOString(),
+    url: "https://example.org/docs",
+    title: "Docs",
+  },
+]
 
 // Two real turns whose tool rows rendered in the wrong place (from session exports), replayed by
 // saying "tool placement plan" or "tool placement report".
@@ -3335,6 +3351,77 @@ async function playTurn(req, body, last, out) {
         "And one for a file I can't find:\n\n" +
         "MEDIA:/var/tmp/gots-mock/missing.png\n",
     )
+  } else if (/\bwalk me through\b/i.test(last)) {
+    // A reply in several blocks of prose, each broken off by a row of work — the shape the reply's
+    // per-block copy and play symbols are drawn for. Every paragraph is recorded with the call it led
+    // to, so a re-read of the transcript draws the same blocks the stream drew, and the turn returns
+    // here rather than recording its whole reply once more at the foot of this function.
+    let segment = spoken
+    const step = async (words, call) => {
+      await say(words)
+      const id = `call_${randomUUID().slice(0, 8)}`
+      out.tool({
+        tool: call.tool,
+        emoji: call.emoji,
+        label: call.label,
+        toolCallId: id,
+        status: "running",
+      })
+      record(req, {
+        role: "assistant",
+        content: spoken.slice(segment.length).trimEnd(),
+        tool_calls: [
+          {
+            id,
+            type: "function",
+            function: { name: call.tool, arguments: JSON.stringify(call.args) },
+          },
+        ],
+      })
+      segment = spoken
+      await sleep(700)
+      out.tool({ tool: call.tool, toolCallId: id, status: "completed", result: call.result })
+      record(req, { role: "tool", tool_call_id: id, tool_name: call.tool, content: call.result })
+      await sleep(400)
+    }
+    await step(
+      "I'll take the disk in three passes: what is using it, what rotates it, and what is left over.\n\n",
+      {
+        tool: "terminal",
+        emoji: "💻",
+        label: "du -sh /var/log/* | sort -h",
+        args: { command: "du -sh /var/log/* | sort -h" },
+        result: JSON.stringify({
+          output: "716M\t/var/log/app\n1.4G\t/var/log/postgres\n2.1G\t/var/log/nginx",
+          exit_code: 0,
+          error: null,
+        }),
+      },
+    )
+    await step("Nginx is the largest of the three, and its oldest files are from March.\n\n", {
+      tool: "read_file",
+      emoji: "📄",
+      label: "Read /etc/logrotate.d/nginx",
+      args: { path: "/etc/logrotate.d/nginx" },
+      result: JSON.stringify({ path: "/etc/logrotate.d/nginx", content: "daily\nrotate 7\ncompress" }),
+    })
+    await step(
+      "Rotate keeps a week, and nothing prunes what was written before that rule took effect. That is where the 2.1 GB went.\n\n",
+      {
+        tool: "search_files",
+        emoji: "🔎",
+        label: "Searched rotate in /etc/logrotate.d",
+        args: { pattern: "rotate", path: "/etc/logrotate.d" },
+        result: JSON.stringify({ matches: ["nginx", "postgres"] }),
+      },
+    )
+    await say("Say *clean them up* and I'll delete the rotated files older than 90 days.")
+    record(req, {
+      role: "assistant",
+      content: spoken.slice(segment.length),
+      finish_reason: "stop",
+    })
+    return { spoken, prompt_tokens: 7200, completion_tokens: pieces }
   } else {
     await say("Want me to clean up the rotated files older than 90 days? Just say *clean them up*.")
   }
@@ -4647,7 +4734,7 @@ http
         ...(BROWSER ? {} : { browser_reason: BROWSER_REASON }),
         features: [
           "cron_runs",
-          ...(BROWSER ? ["browser", "browser_sessions"] : []),
+          ...(BROWSER ? ["browser", "browser_sessions", "browser_close"] : []),
           "routine_edit",
           // The bot's own files, read and written from its profile (`profile-files`).
           "profile_files",
@@ -5373,8 +5460,9 @@ http
       return streamEvents(req, res, pluginProfile ?? "", since === null ? undefined : Number(since))
     }
     // The bot's browser (plugin/browser.py's routes): one page, one holder, and a frame to draw.
-    // The frame is a still of a page, so a capture of the screen has a page in it; an input is
-    // answered with who holds the browser and records nothing, since there is no real page.
+    // The frame is a still of a page — its form in the lower half, so a tap there answers a field
+    // the way the pump's own does; an input is answered with who holds the browser, and a click with
+    // the field it landed in.
     if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/browser")) {
       const route = url.pathname.slice("/api/plugins/gots/browser".length) || "/"
       const state = (holder) => ({
@@ -5382,7 +5470,7 @@ http
         alive: true,
         url: "https://example.com/",
         title: "Example Domain",
-        viewport: { w: 390, h: 844 },
+        viewport: { w: 1280, h: 720 },
         control: holder,
         frame_url: `${url.origin}/api/plugins/gots/browser/frame?token=mock`,
       })
@@ -5397,10 +5485,13 @@ http
       }
       if (route === "/input" && req.method === "POST") {
         const body = await readBody(req)
+        const action = body?.action
+        const tap = action?.type === "click" && Number(action.y) > 0.5
         return json(res, 200, {
           object: "gots.browser.input",
-          type: body?.action?.type ?? null,
+          type: action?.type ?? null,
           control: browserHolder,
+          focus: tap ? { label: "Email", multiline: false } : null,
         })
       }
       if (route === "/open" && req.method === "POST") return json(res, 200, state(browserHolder))
@@ -5409,21 +5500,17 @@ http
       if (route === "/sessions" && req.method === "GET")
         return json(res, 200, {
           object: "gots.browser.sessions",
-          sessions: [
-            {
-              id: "task-2",
-              at: new Date(Date.now() - 6 * 60_000).toISOString(),
-              url: "https://example.com/",
-              title: "Example Domain",
-            },
-            {
-              id: "task-1",
-              at: new Date(Date.now() - 17 * 3_600_000).toISOString(),
-              url: "https://example.org/docs",
-              title: "Docs",
-            },
-          ],
+          sessions: [...browserSessions],
         })
+      // Closing a tab: the record forgets the row, and answers whether a page was still open for it.
+      if (route === "/sessions/close" && req.method === "POST") {
+        const body = await readBody(req)
+        const id = body?.id
+        const where = browserSessions.findIndex((one) => one.id === id)
+        if (where < 0) return json(res, 404, { error: { message: "That tab isn't in the list." } })
+        browserSessions.splice(where, 1)
+        return json(res, 200, { object: "gots.browser.session.close", id, closed: true })
+      }
       if (route === "/" && req.method === "GET") return json(res, 200, state(browserHolder))
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/cron/runs") {

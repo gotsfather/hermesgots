@@ -40,6 +40,12 @@ export const PROMPT_RETRY_MS = 600
 /** A write the host hasn't answered by now is given up on as well: a screen waiting on it (the bot
  * editor's fallback rows grey out with a save) has to come back, answer or not. */
 export const WRITE_TIMEOUT_MS = 15_000
+/**
+ * How long a press given to the bot's host to speak a block waits: the host runs its own text-to-speech
+ * (a model on the machine, or a vendor over the wire) and answers the sound, which a write's budget is
+ * too short for on a long block.
+ */
+export const SPEAK_TIMEOUT_MS = 30_000
 /** A password manager's CLI is given up to 30 s to unlock on the host, so its request waits past that. */
 export const VAULT_UNLOCK_MS = 45_000
 

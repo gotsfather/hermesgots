@@ -64,6 +64,22 @@ test("an input is posted as the action the reader made", async () => {
   assert.deepEqual(sent[0].body, { action: { type: "click", x: 0.25, y: 0.75 } })
 })
 
+test("a tap answers the field it landed in, and an answer naming none is nothing to type into", async () => {
+  host({ control: "bot", focus: { label: "Email", multiline: false } })
+  const found = await sendBrowserInput(config, { type: "click", x: 0.5, y: 0.9 })
+  assert.deepEqual(found, { control: "bot", focus: { label: "Email", multiline: false } })
+
+  host({ control: "human", focus: null })
+  assert.deepEqual(await sendBrowserInput(config, { type: "click", x: 0.5, y: 0.1 }), {
+    control: "human",
+    focus: null,
+  })
+
+  // A host from before the dialog answers no `focus` key at all: the screen asks nothing of it.
+  host({})
+  assert.equal((await sendBrowserInput(config, { type: "click", x: 0.5, y: 0.1 })).focus, null)
+})
+
 test("taking over answers who holds the browser", async () => {
   let sent = host({ control: "human" })
   assert.equal(await holdBrowser(config, "human"), "human")

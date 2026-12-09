@@ -97,14 +97,16 @@ def register(
         if found is None:
             return refuse("The browser is not running.", 409)
         try:
-            await asyncio.to_thread(found.act, action)
+            answer = await asyncio.to_thread(found.act, action)
         except browsers.BrowserError as exc:
             return refuse(str(exc), 400)
         return web.json_response(
             {
                 "object": "gots.browser.input",
-                "type": action.get("type") if isinstance(action, dict) else None,
+                "type": answer.get("type"),
                 "control": found.state()["control"],
+                # What the tap focused, for the dialog the phone opens on it (ADR 0228).
+                "focus": answer.get("focus"),
             }
         )
 
@@ -135,9 +137,37 @@ def register(
         rows = await asyncio.to_thread(browser_sessions.recent, home(), 20)
         return web.json_response({"object": "gots.browser.sessions", "sessions": rows})
 
+    async def close_session(request: Any) -> Any:
+        """Close the page a session opened, and forget its row: the tab is gone with it (ADR 0228).
+
+        A row whose page the browser no longer holds is still a row a reader asked to be rid of, so
+        the answer says whether a page was closed and the row goes either way.
+        """
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            body = await request.json()
+        except Exception:
+            return refuse("A body names the session to close.", 400)
+        name = body.get("id") if isinstance(body, dict) else None
+        if not isinstance(name, str) or not name:
+            return refuse("A body names the session to close.", 400)
+        row = await asyncio.to_thread(browser_sessions.find, home(), name)
+        if row is None:
+            return refuse("That tab isn't in the list.", 404)
+        closed = await asyncio.to_thread(
+            browsers.close_tab, home(), str(row.get("target") or "")
+        )
+        await asyncio.to_thread(browser_sessions.forget, home(), name)
+        return web.json_response(
+            {"object": "gots.browser.session.close", "id": name, "closed": closed}
+        )
+
     app.router.add_post(f"{prefix}/browser/open", open_browser)
     app.router.add_get(f"{prefix}/browser", state)
     app.router.add_get(f"{prefix}/browser/sessions", sessions)
+    app.router.add_post(f"{prefix}/browser/sessions/close", close_session)
     app.router.add_get(f"{prefix}/browser/frame", frame)
     app.router.add_post(f"{prefix}/browser/input", put)
     app.router.add_post(f"{prefix}/browser/control", control)
