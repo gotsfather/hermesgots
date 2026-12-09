@@ -194,7 +194,7 @@ def state(path: Path, home: Path, session: Optional[str] = None) -> Dict[str, An
         "token": view.token,
         "group": group,
         # Whether a tap can say which field it focused: only with page scripts on.
-        "focus": bool(held["scripts"]),
+        "fields": bool(held["scripts"]),
     }
 
 

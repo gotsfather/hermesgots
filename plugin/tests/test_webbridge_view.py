@@ -237,7 +237,7 @@ class ViewTest(unittest.TestCase):
     def test_with_scripts_on_a_tap_answers_the_field_it_focused(self) -> None:
         webbridge.save(self.path, {"scripts": True})
         self.task("t", time.time())
-        self.assertTrue(self.read()["focus"], "the screen is told a tap can answer a field")
+        self.assertTrue(self.read()["fields"], "the screen is told a tap can answer a field")
         webbridge.hold(self.path, "human")
         self.daemon.evaluate = {"value": json.dumps({"label": "Email", "multiline": False})}
         answer = webbridge_view.act(self.path, "gots-t", {"type": "click", "x": 0.1, "y": 0.1})

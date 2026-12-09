@@ -145,33 +145,35 @@ export function BrowserTab({ profile }: { profile: Profile }) {
                 </span>
               </span>
             )
-            // A page in the user's own Chrome opens that Chrome's view, where the host can draw it
-            // (ADR 0244); on an older host it is nothing the phone can open, so the row opens nothing.
-            if (session.browser === "webbridge" && views)
-              return (
+            if (session.browser === "webbridge") {
+              const body = (
+                <>
+                  <BrowserModeIcon mode="webbridge" className="size-4 text-muted-foreground" />
+                  {line}
+                </>
+              )
+              const look = "flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left"
+              return views ? (
                 <Link
                   key={session.id}
                   to={`${open}&chrome=${encodeURIComponent(session.id)}`}
                   data-browser-session={session.id}
                   data-browser-session-kind="webbridge"
-                  className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left transition-colors hover:bg-muted/60"
+                  className={`${look} transition-colors hover:bg-muted/60`}
                 >
-                  <BrowserModeIcon mode="webbridge" className="size-4 text-muted-foreground" />
-                  {line}
+                  {body}
                 </Link>
-              )
-            if (session.browser === "webbridge")
-              return (
+              ) : (
                 <div
                   key={session.id}
                   data-browser-session={session.id}
                   data-browser-session-kind="webbridge"
-                  className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-left"
+                  className={look}
                 >
-                  <BrowserModeIcon mode="webbridge" className="size-4 text-muted-foreground" />
-                  {line}
+                  {body}
                 </div>
               )
+            }
             return (
               <div
                 key={session.id}

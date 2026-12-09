@@ -114,10 +114,22 @@ test("the user's Chrome is read through its own route, for the task the row name
   assert.equal(sent[0].path, "/api/plugins/gots/webbridge/view", "no row: the newest task")
 })
 
-test("an input into the user's Chrome is posted to its own route", async () => {
+test("an input into the user's Chrome names the tab group the read drew", async () => {
   const sent = host({ control: "human", focus: null })
-  const answer = await sendChromeInput(config, { type: "text", text: "hello" })
+  const answer = await sendChromeInput(config, "gots-task-3", { type: "text", text: "hello" })
   assert.equal(sent[0].path, "/api/plugins/gots/webbridge/input")
-  assert.deepEqual(sent[0].body, { action: { type: "text", text: "hello" } })
+  assert.deepEqual(sent[0].body, { group: "gots-task-3", action: { type: "text", text: "hello" } })
   assert.deepEqual(answer, { control: "human", focus: null })
+})
+
+test("a read of the user's Chrome carries why nothing is drawn, and whether a tap names a field", async () => {
+  host({ alive: false, reason: "daemon_down", control: "human", group: "", fields: false })
+  const page = await readChrome(config, "webbridge:task-3")
+  assert.deepEqual([page.alive, page.reason, page.control], [false, "daemon_down", "human"])
+  host({ alive: true, group: "gots-task-3" })
+  const drawn = await readChrome(config, "")
+  assert.equal(drawn.group, "gots-task-3")
+  assert.equal(drawn.fields, true, "a host that names no such flag is one that answers a field")
+  host({ alive: true, fields: false })
+  assert.equal((await readChrome(config, "")).fields, false)
 })

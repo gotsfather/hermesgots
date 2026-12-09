@@ -12,18 +12,25 @@ action runs one CDP method in a tab group's current tab and answers the result.
 browser's own screen.**
 
 - `GET webbridge/view` reads the tab's address and title (`Page.getNavigationHistory`) and its size
-  (`Page.getLayoutMetrics`); `GET webbridge/frame` is a `Page.captureScreenshot` JPEG at quality 60,
-  kept for 0.3 s so two readers cost one capture; `POST webbridge/input` sends the built-in pump's own
-  `Input.*` events, at the tap's fraction of the measured size (`webbridge_view.py`).
+  (`Page.getLayoutMetrics`, kept 15 s). It answers `alive: false` with a `reason` (`no_task`,
+  `webbridge_off`, `daemon_down`, `unreachable`…) rather than a refusal, so the holder is told even
+  when nothing can be drawn. `GET webbridge/frame` is a `Page.captureScreenshot` JPEG at quality 60,
+  kept for 0.3 s; readers asking together wait on one capture. `POST webbridge/input` sends the
+  built-in pump's own `Input.*` events (`browser.input_events`, shared by both), at the tap's fraction
+  of the measured size (`webbridge_view.py`). Only an allowlist of nine CDP methods is ever sent.
 - The tab is the task's group (`gots-<task>`): the Browser tab's row names it, and a screen that names
-  none draws the newest WebBridge task.
-- Input is refused (`not_held`) until the user holds the browser, so the user and the bot never drive
-  one page at once.
+  none draws the newest WebBridge task. Each group has its own view and frame token, so two screens
+  on two tasks never draw each other's page; input names the group its read returned, and only a
+  group a read made a view for is accepted.
+- A tap, scroll or keystroke is refused (`not_held`) until the user holds the browser, so the user and
+  the bot never drive one page at once. Opening an address, going back and reloading are the address
+  bar's and wait for nothing, as on the built-in screen.
 - No script runs in the user's page while page scripts are off: Back is a history entry, not
   `history.back()`. The one script, which field a tap focused, is asked only when they are on, so with
-  them off the screen shows a keyboard button beside the holder instead of opening on a tap.
-- The app's screen is the built-in one (`routes/browser.tsx`) with its four calls swapped
+  them off the view says `fields: false` and the screen shows a keyboard button beside the holder.
+- The app's screen is the built-in one (`routes/browser.tsx`) with its calls swapped
   (`?chrome=<row>`), so zoom, the address, the typing dialog and the holder are one screen for both.
+  Typing is a `Popup dialog`: a centred card at every width, in the upper third on a phone.
 
 ## Considered options
 
@@ -37,7 +44,7 @@ browser's own screen.**
 ## Consequences
 
 - A frame is a round trip to the user's computer, often over a tunnel, so the screen asks every
-  800 ms, not 400 ms: about one frame a second.
+  800 ms, not 400 ms, and every five seconds while there is nothing to draw.
 - Unverified on a real daemon: whether Chrome captures a tab that is in the background, in a
   minimised window or on a locked screen. A capture that hangs answers the daemon's timeout and the
   screen says it; a blank one draws blank.

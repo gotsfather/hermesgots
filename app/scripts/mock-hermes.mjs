@@ -5958,16 +5958,31 @@ http
       return json(res, 200, { object: "gots.webbridge.control", ...webbridgeHolds.get(key) })
     }
     // The user's Chrome through WebBridge (`webbridge_view.py`): the same still as the bot's browser,
-    // at a laptop's size, and input refused until the user holds it, as the plugin refuses it.
+    // at a laptop's size, answering and refusing as the plugin does.
     if (PLUGIN && !profile && url.pathname.startsWith("/api/plugins/gots/webbridge/")) {
       const key = pluginProfile ?? ""
       const route = url.pathname.slice("/api/plugins/gots/webbridge".length)
+      const held = webbridgeOf(key)
       const holder = webbridgeHolds.get(key)?.control ?? "bot"
+      const refused = (status, code, message) =>
+        json(res, status, { error: { message, code } })
       if (route === "/view" && req.method === "GET") {
-        if (webbridgeOf(key).mode === "builtin")
-          return json(res, 409, {
-            error: { message: "This bot doesn't use your Chrome.", code: "webbridge_off" },
+        const session = url.searchParams.get("session")
+        const nothing = (reason) =>
+          json(res, 200, {
+            object: "gots.webbridge.view",
+            alive: false,
+            reason,
+            url: "",
+            title: "",
+            viewport: { w: 0, h: 0 },
+            control: holder,
+            frame: 0,
+            group: "",
+            frame_url: "",
           })
+        if (held.mode === "builtin") return nothing("webbridge_off")
+        if (session && session !== "webbridge:task-3") return nothing("no_task")
         return json(res, 200, {
           object: "gots.webbridge.view",
           alive: true,
@@ -5975,6 +5990,9 @@ http
           title: "Sign in",
           viewport: { w: 1440, h: 810 },
           control: holder,
+          frame: 0,
+          group: "gots-task-3",
+          fields: held.scripts,
           frame_url: `${url.origin}/api/plugins/gots/webbridge/frame?token=mock`,
         })
       }
@@ -5984,13 +6002,16 @@ http
       }
       if (route === "/input" && req.method === "POST") {
         const body = await readBody(req)
-        if (holder !== "human")
-          return json(res, 409, {
-            error: { message: "Take your Chrome over to use the page.", code: "not_held" },
-          })
+        const kind = body?.action?.type
+        if (!["click", "scroll", "text", "key", "go", "back", "reload"].includes(kind))
+          return refused(400, "bad_request", "An action names a type.")
+        if (held.mode === "builtin") return refused(409, "webbridge_off", "This bot doesn't use your Chrome.")
+        if (["click", "scroll", "text", "key"].includes(kind) && holder !== "human")
+          return refused(409, "not_held", "Take your Chrome over to use the page.")
+        if (body?.group !== "gots-task-3") return refused(409, "no_page", "Nothing is drawn yet.")
         return json(res, 200, {
           object: "gots.webbridge.input",
-          type: body?.action?.type ?? null,
+          type: kind,
           control: holder,
           focus: null,
         })
