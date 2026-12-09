@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, matchPath, NavLink, useLocation, type NavLinkProps } from "react-router"
 import {
   BellOffIcon,
@@ -16,6 +16,7 @@ import {
 
 import { Bot } from "@/components/bot"
 import { RowMark } from "@/components/item-list"
+import { RailPeek, RailPeekGroup } from "@/components/rail-peek"
 import { SidebarEdit } from "@/components/sidebar-edit"
 import { SidebarRowBody } from "@/components/sidebar-row-body"
 import { SortMenu } from "@/components/sort-menu"
@@ -24,6 +25,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { botMainPath } from "@/lib/bot-tabs"
 import { stateLine } from "@/lib/bot-chrome"
+import type { PresenceAnswer } from "@/lib/presence"
 import { closeCanvas, useCanvasOpened } from "@/lib/canvas-open"
 import { updateCanvas, usePinnedCanvases, type Canvas } from "@/lib/canvases"
 import { chatOwner } from "@/lib/chat-owner"
@@ -51,9 +53,21 @@ import {
 } from "@/lib/sidebar-layout"
 import { useSidebarLayout } from "@/lib/sidebar"
 import { useSyncState } from "@/lib/sync"
-import { BOT_SORTS, sortBots, useBotSort, useBotSummaries, useNow } from "@/lib/threads"
+import {
+  BOT_SORTS,
+  sortBots,
+  useBotSort,
+  useBotSummaries,
+  useNow,
+  type BotSummary,
+} from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { reasonText, useWaitingSessions, type WaitingReason } from "@/lib/waiting"
+import {
+  reasonText,
+  useWaitingSessions,
+  type WaitingReason,
+  type WaitingSession,
+} from "@/lib/waiting"
 
 /** The rule a section draws above itself, shared so two sections cannot draw two hairlines. */
 const SECTION_RULE = "mx-1 my-3 data-horizontal:w-auto"
@@ -71,6 +85,13 @@ const railClass = ({ isActive }: { isActive: boolean }) =>
   )
 
 type PinRow = SidebarPinRow<Canvas>
+
+/**
+ * How a row is drawn: its icon alone on the rail, its whole row in the open sidebar, or its whole
+ * row in the rail's peek — which is a picture of the rail's own row, so it claims none of the row's
+ * identity (`data-sidebar-row`, the current page) a second time.
+ */
+type RowForm = "icon" | "row" | "peek"
 
 /**
  * A sidebar destination: top-level, so it opens as the only entry and back leaves the app.
@@ -101,18 +122,17 @@ function RowAge({ at, now }: { at: number; now: number }) {
 }
 
 /**
- * One row of the sidebar's list, drawn from the table (`lib/sidebar-layout.ts`) — a feature's screen,
- * or the canvas the reader pinned. A pin's own body is `CanvasRow`, since a pin is marked by the tab
- * that opened it and not by its address, and the table's row is all either kind has in common.
+ * One feature row of the sidebar's list, drawn from the table (`lib/sidebar-layout.ts`). A pin's own
+ * body is `CanvasRow`, since a pin is marked by the tab that opened it and not by its address.
  */
 function SidebarRow({
   row,
-  collapsed,
+  form,
   onNavigate,
   news,
 }: {
-  row: SidebarLayoutRow<Canvas>
-  collapsed: boolean
+  row: Exclude<SidebarLayoutRow<Canvas>, PinRow>
+  form: RowForm
   onNavigate?: () => void
   /**
    * What this row reports, worn on its mark. Chat, Code, Research and Meetings carry news; Routines
@@ -120,18 +140,18 @@ function SidebarRow({
    */
   news?: SidebarNews
 }) {
-  if (row.kind === "pin")
-    return <CanvasRow row={row} collapsed={collapsed} onNavigate={onNavigate} />
+  const collapsed = form === "icon"
   return (
     <RootLink
       to={row.address}
       end={row.end}
       onClick={onNavigate}
+      aria-current={form === "peek" ? false : undefined}
       // On the rail the label is the row's whole name, so a row's news rides it (`newsName`).
       aria-label={
         collapsed ? (wearsDot(news) ? newsName(row.label, spokenNews(news)) : row.label) : undefined
       }
-      data-sidebar-row={row.id}
+      data-sidebar-row={form === "peek" ? undefined : row.id}
       className={collapsed ? railClass : rowClass}
     >
       <SidebarRowBody row={row} collapsed={collapsed} news={news} />
@@ -145,15 +165,19 @@ function SidebarRow({
  */
 function CanvasRow({
   row,
-  collapsed,
+  form,
+  opened,
   onNavigate,
 }: {
   row: PinRow
-  collapsed: boolean
+  form: RowForm
+  /** This tab opened the canvas (`useCanvasOpened`), read once for both of the pin's forms. */
+  opened: boolean
   onNavigate?: () => void
 }) {
   const { root } = useNav()
-  const opened = useCanvasOpened(row.pin.id)
+  const collapsed = form === "icon"
+  const peek = form === "peek"
   return (
     <Link
       to={row.address}
@@ -165,13 +189,109 @@ function CanvasRow({
         if (plainPress(event)) closeCanvas()
       })}
       aria-label={collapsed ? row.label : undefined}
-      aria-current={opened ? "page" : undefined}
-      data-canvas-pinned=""
-      data-sidebar-row={row.id}
+      aria-current={opened && !peek ? "page" : undefined}
+      data-canvas-pinned={peek ? undefined : ""}
+      data-sidebar-row={peek ? undefined : row.id}
       className={(collapsed ? railClass : rowClass)({ isActive: opened })}
     >
       <SidebarRowBody row={row} collapsed={collapsed} />
     </Link>
+  )
+}
+
+/** A row in the form the sidebar draws it, peeked on the rail so its icon still says what it is. */
+function Peeked({ collapsed, row }: { collapsed: boolean; row: (form: RowForm) => ReactNode }) {
+  if (!collapsed) return row("row")
+  return <RailPeek peek={() => row("peek")}>{row("icon")}</RailPeek>
+}
+
+/** A pinned canvas, its tab's open mark read once for the rail's icon and its peek alike. */
+function CanvasPin({
+  row,
+  collapsed,
+  onNavigate,
+}: {
+  row: PinRow
+  collapsed: boolean
+  onNavigate?: () => void
+}) {
+  const opened = useCanvasOpened(row.pin.id)
+  return (
+    <Peeked
+      collapsed={collapsed}
+      row={(form) => <CanvasRow row={row} form={form} opened={opened} onNavigate={onNavigate} />}
+    />
+  )
+}
+
+function BotRow({
+  summary: { bot, label, latest, unread },
+  form,
+  addressIsBotChat,
+  now,
+  answer,
+  onNavigate,
+}: {
+  summary: BotSummary
+  form: RowForm
+  addressIsBotChat: boolean
+  now: number
+  answer: PresenceAnswer | undefined
+  onNavigate?: () => void
+}) {
+  const collapsed = form === "icon"
+  const age = latest?.updatedAt
+  // A bot's row is the design's row for a title with a line under it, not the menu's 44px one: a
+  // 36px picture and two lines leave a 44px row no air, and draw the picture against its top edge
+  // (ADR 0153, amended 2026-11-14).
+  return (
+    <RootLink
+      to={botMainPath(bot.id)}
+      onClick={onNavigate}
+      aria-current={form === "peek" ? false : undefined}
+      aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
+      className={({ isActive }) =>
+        collapsed
+          ? railClass({ isActive: isActive || addressIsBotChat })
+          : cn(rowClass({ isActive: isActive || addressIsBotChat }), "min-h-14 py-2")
+      }
+    >
+      <span className="relative flex shrink-0">
+        <Bot id={bot.botId} className="size-9" />
+        {/* News since this device last looked at one of the bot's conversations, as the
+            dot an unread chat's row wears (ADR 0110, ADR 0151). A rail draws no line
+            under the name, so there the row's own label is what says it (`newsName`). */}
+        {unread > 0 && (
+          <span
+            data-unread
+            aria-hidden
+            className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
+          />
+        )}
+      </span>
+      {!collapsed && (
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2">
+            <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+            {bot.muted && (
+              <BellOffIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />
+            )}
+            {age && <RowAge at={age} now={now} />}
+          </span>
+          <span
+            data-slot="bot-state"
+            className="block truncate text-xs font-normal text-muted-foreground"
+          >
+            {stateLine({
+              unread,
+              bot,
+              now,
+              answer,
+            })}
+          </span>
+        </span>
+      )}
+    </RootLink>
   )
 }
 
@@ -223,69 +343,64 @@ function Bots({ onNavigate, collapsed = false }: { onNavigate?: () => void; coll
         </div>
       )}
       <ul className={cn("flex flex-col gap-0.5", collapsed && "items-center")}>
-        {bots?.map(({ bot, label, latest, unread }) => {
-          const age = latest?.updatedAt
-          return (
-            <li key={bot.id}>
-              {/* A bot's row is the design's row for a title with a line under it, not the menu's
-                  44px one: a 36px picture and two lines leave a 44px row no air, and draw the
-                  picture against its top edge (ADR 0153, amended 2026-11-14). */}
-              {/* A rail shows no line, so the news the dot carries rides the row's own name, as the
-                  feature rows' does (`newsName`): a label overrides the words inside a link. */}
-              <RootLink
-                to={botMainPath(bot.id)}
-                onClick={onNavigate}
-                aria-label={collapsed ? (unread > 0 ? newsName(label) : label) : undefined}
-                className={({ isActive }) =>
-                  collapsed
-                    ? railClass({ isActive: isActive || owner === bot.id })
-                    : cn(rowClass({ isActive: isActive || owner === bot.id }), "min-h-14 py-2")
-                }
-              >
-                <span className="relative flex shrink-0">
-                  <Bot id={bot.botId} className="size-9" />
-                  {/* News since this device last looked at one of the bot's conversations, as the
-                      dot an unread chat's row wears (ADR 0110, ADR 0151). A rail draws no line
-                      under the name, so there the row's own label is what says it (`newsName`). */}
-                  {unread > 0 && (
-                    <span
-                      data-unread
-                      aria-hidden
-                      className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-info ring-2 ring-sidebar"
-                    />
-                  )}
-                </span>
-                {!collapsed && (
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-2">
-                      <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-                      {bot.muted && (
-                        <BellOffIcon
-                          className="size-3.5 shrink-0 text-muted-foreground"
-                          aria-label="Muted"
-                        />
-                      )}
-                      {age && <RowAge at={age} now={now} />}
-                    </span>
-                    <span
-                      data-slot="bot-state"
-                      className="block truncate text-xs font-normal text-muted-foreground"
-                    >
-                      {stateLine({
-                        unread,
-                        bot,
-                        now,
-                        answer: chatStores[bot.id],
-                      })}
-                    </span>
-                  </span>
-                )}
-              </RootLink>
-            </li>
-          )
-        })}
+        {bots?.map((summary) => (
+          <li key={summary.bot.id}>
+            <Peeked
+              collapsed={collapsed}
+              row={(form) => (
+                <BotRow
+                  summary={summary}
+                  form={form}
+                  addressIsBotChat={owner === summary.bot.id}
+                  now={now}
+                  answer={chatStores[summary.bot.id]}
+                  onNavigate={onNavigate}
+                />
+              )}
+            />
+          </li>
+        ))}
       </ul>
     </nav>
+  )
+}
+
+function WaitingRow({
+  session: { sessionId, title, reason, project },
+  form,
+  onNavigate,
+}: {
+  session: WaitingSession
+  form: RowForm
+  onNavigate?: () => void
+}) {
+  const collapsed = form === "icon"
+  const Icon = REASON_ICONS[reason.kind]
+  return (
+    <RootLink
+      to={`/c/${sessionId}`}
+      onClick={onNavigate}
+      aria-current={form === "peek" ? false : undefined}
+      aria-label={collapsed ? title : undefined}
+      className={(state) => (collapsed ? railClass(state) : cn(rowClass(state), "min-h-14 py-2"))}
+    >
+      {/* The row wears the app's row mark, as Code's rows do, so the same session reads
+          the same on both screens. */}
+      {collapsed ? (
+        <Icon className="size-5 shrink-0 text-warning" />
+      ) : (
+        <RowMark icon={<Icon />} tone="warning" />
+      )}
+      {!collapsed && (
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{title}</span>
+          <span className="flex gap-1 text-xs text-muted-foreground">
+            <span className="max-w-full shrink-0 truncate">{reasonText(reason)}</span>
+            {project && <span className="min-w-0 truncate">· {project}</span>}
+          </span>
+        </span>
+      )}
+    </RootLink>
   )
 }
 
@@ -322,38 +437,14 @@ function Waiting({
           </h2>
         )}
         <ul className={cn("flex flex-col gap-0.5", collapsed && "items-center")}>
-          {waiting.map(({ sessionId, title, reason, project }) => {
-            const Icon = REASON_ICONS[reason.kind]
-            return (
-              <li key={sessionId}>
-                <RootLink
-                  to={`/c/${sessionId}`}
-                  onClick={onNavigate}
-                  aria-label={collapsed ? title : undefined}
-                  className={(state) =>
-                    collapsed ? railClass(state) : cn(rowClass(state), "min-h-14 py-2")
-                  }
-                >
-                  {/* The row wears the app's row mark, as Code's rows do, so the same session reads
-                      the same on both screens. */}
-                  {collapsed ? (
-                    <Icon className="size-5 shrink-0 text-warning" />
-                  ) : (
-                    <RowMark icon={<Icon />} tone="warning" />
-                  )}
-                  {!collapsed && (
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{title}</span>
-                      <span className="flex gap-1 text-xs text-muted-foreground">
-                        <span className="max-w-full shrink-0 truncate">{reasonText(reason)}</span>
-                        {project && <span className="min-w-0 truncate">· {project}</span>}
-                      </span>
-                    </span>
-                  )}
-                </RootLink>
-              </li>
-            )
-          })}
+          {waiting.map((session) => (
+            <li key={session.sessionId}>
+              <Peeked
+                collapsed={collapsed}
+                row={(form) => <WaitingRow session={session} form={form} onNavigate={onNavigate} />}
+              />
+            </li>
+          ))}
         </ul>
       </nav>
     </>
@@ -490,118 +581,134 @@ export function ConversationList({
     }, MODE_MS)
   }, [])
 
+  const rail = useRef<HTMLDivElement>(null)
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div
-        className={cn(
-          "flex items-center gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2",
-          collapsed && "flex-col gap-1 px-2",
-        )}
-      >
-        {!collapsed && (
-          <span className="flex-1 pl-1 text-xl font-semibold tracking-tight">Gots</span>
-        )}
-        {onToggleCollapsed && !editing && (
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            className={cn("size-11 rounded-full", collapsed && "text-muted-foreground")}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!collapsed}
-            // The control is not drawn while the rows are being arranged (below), so there is no
-            // mode to leave on the way to the rail: the press is the fold, and nothing else.
-            onClick={onToggleCollapsed}
-          >
-            {collapsed ? <PanelLeftOpenIcon className="size-5" /> : <PanelLeftCloseIcon />}
-          </Button>
-        )}
-        {/* The rail keeps no edit button, so a collapsed sidebar draws none at all. The switch's
+    <div ref={rail} className="flex h-full min-h-0 flex-col">
+      <RailPeekGroup rail={rail}>
+        <div
+          className={cn(
+            "flex items-center gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2",
+            collapsed && "flex-col gap-1 px-2",
+          )}
+        >
+          {!collapsed && (
+            <span className="flex-1 pl-1 text-xl font-semibold tracking-tight">Gots</span>
+          )}
+          {onToggleCollapsed && !editing && (
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              className={cn("size-11 rounded-full", collapsed && "text-muted-foreground")}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              // The control is not drawn while the rows are being arranged (below), so there is no
+              // mode to leave on the way to the rail: the press is the fold, and nothing else.
+              onClick={onToggleCollapsed}
+            >
+              {collapsed ? <PanelLeftOpenIcon className="size-5" /> : <PanelLeftCloseIcon />}
+            </Button>
+          )}
+          {/* The rail keeps no edit button, so a collapsed sidebar draws none at all. The switch's
             glyph is the mode's too: sliders while the list is a list, a check while it is being
             arranged, so the press that leaves reads as the press that keeps the order. */}
-        {!collapsed && (
-          <Button
-            ref={editButton}
-            variant="ghost"
-            size="icon-lg"
-            className="size-11 rounded-full aria-pressed:bg-muted aria-pressed:text-foreground"
-            aria-label={editing ? "Done editing sidebar" : "Edit sidebar"}
-            aria-pressed={editing}
-            onClick={() => (editing ? leaveEdit() : setEditing(true))}
-          >
-            {editing ? (
-              <CheckIcon className="size-5" />
-            ) : (
-              <SlidersHorizontalIcon className="size-5" />
-            )}
-          </Button>
-        )}
-      </div>
-
-      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        <nav className={cn("flex flex-col gap-0.5", collapsed && "items-center")} aria-label="Main">
-          {editing || leaving ? (
-            <SidebarEdit
-              rows={editRows}
-              open={!leaving}
-              atDefault={atDefault}
-              onLeave={leaveEdit}
-              onSetHidden={(id, hidden) => saveLayout(withHidden(known, layout, id, hidden))}
-              // One write per press, through the appearance clock, so the account and a second device
-              // arrive at the same order this one draws. The press is placed over the rows the mode
-              // draws (`shown`), so it moves the row past the next row the reader can see rather than
-              // swapping with one a lab switch took off the screen.
-              onMove={(id, direction) => saveLayout(move(id, direction, layout, known, shown))}
-              // A drop names the row whose place the reader took, and the index is read off the whole
-              // placement rather than off the rows the mode drew: a row a lab switch has taken off the
-              // screen still holds its place, so a drop below it lands below it, not one place early.
-              onDrop={(id, onto) => {
-                const at = mode.findIndex(({ row }) => row.id === onto)
-                return at === -1 ? Promise.resolve() : saveLayout(moveTo(id, at, layout, known))
-              }}
-              // A pin is the host's record, not the account's arrangement: the write goes to the
-              // canvas's own bot, and its answer folds into the store the sidebar's pins are read from.
-              // The layout record is not touched either way. `quiet`, since the row draws the refusal
-              // itself: the same sentence in a toast is gone before the reader finds it there.
-              onUnpin={(canvasId) => updateCanvas(canvasId, { pinned: false }, { quiet: true })}
-              // Reset clears the arrangement and nothing else: the default record, written through
-              // the live record's writer so the account carries it as it carries every other edit.
-              // A new object rather than `DEFAULT_SIDEBAR_LAYOUT` itself, which is the default
-              // settings row's own. No pin is asked about, so no canvas is unpinned.
-              onReset={() => saveLayout({ ...DEFAULT_SIDEBAR_LAYOUT })}
-            />
-          ) : (
-            rows.map((row) => (
-              <SidebarRow
-                key={row.id}
-                row={row}
-                collapsed={collapsed}
-                onNavigate={onNavigate}
-                news={news[row.id]}
-              />
-            ))
+          {!collapsed && (
+            <Button
+              ref={editButton}
+              variant="ghost"
+              size="icon-lg"
+              className="size-11 rounded-full aria-pressed:bg-muted aria-pressed:text-foreground"
+              aria-label={editing ? "Done editing sidebar" : "Edit sidebar"}
+              aria-pressed={editing}
+              onClick={() => (editing ? leaveEdit() : setEditing(true))}
+            >
+              {editing ? (
+                <CheckIcon className="size-5" />
+              ) : (
+                <SlidersHorizontalIcon className="size-5" />
+              )}
+            </Button>
           )}
-        </nav>
-        <Waiting onNavigate={onNavigate} collapsed={collapsed} />
-        {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
+        </div>
+
+        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          <nav
+            className={cn("flex flex-col gap-0.5", collapsed && "items-center")}
+            aria-label="Main"
+          >
+            {editing || leaving ? (
+              <SidebarEdit
+                rows={editRows}
+                open={!leaving}
+                atDefault={atDefault}
+                onLeave={leaveEdit}
+                onSetHidden={(id, hidden) => saveLayout(withHidden(known, layout, id, hidden))}
+                // One write per press, through the appearance clock, so the account and a second device
+                // arrive at the same order this one draws. The press is placed over the rows the mode
+                // draws (`shown`), so it moves the row past the next row the reader can see rather than
+                // swapping with one a lab switch took off the screen.
+                onMove={(id, direction) => saveLayout(move(id, direction, layout, known, shown))}
+                // A drop names the row whose place the reader took, and the index is read off the whole
+                // placement rather than off the rows the mode drew: a row a lab switch has taken off the
+                // screen still holds its place, so a drop below it lands below it, not one place early.
+                onDrop={(id, onto) => {
+                  const at = mode.findIndex(({ row }) => row.id === onto)
+                  return at === -1 ? Promise.resolve() : saveLayout(moveTo(id, at, layout, known))
+                }}
+                // A pin is the host's record, not the account's arrangement: the write goes to the
+                // canvas's own bot, and its answer folds into the store the sidebar's pins are read from.
+                // The layout record is not touched either way. `quiet`, since the row draws the refusal
+                // itself: the same sentence in a toast is gone before the reader finds it there.
+                onUnpin={(canvasId) => updateCanvas(canvasId, { pinned: false }, { quiet: true })}
+                // Reset clears the arrangement and nothing else: the default record, written through
+                // the live record's writer so the account carries it as it carries every other edit.
+                // A new object rather than `DEFAULT_SIDEBAR_LAYOUT` itself, which is the default
+                // settings row's own. No pin is asked about, so no canvas is unpinned.
+                onReset={() => saveLayout({ ...DEFAULT_SIDEBAR_LAYOUT })}
+              />
+            ) : (
+              rows.map((row) =>
+                row.kind === "pin" ? (
+                  <CanvasPin key={row.id} row={row} collapsed={collapsed} onNavigate={onNavigate} />
+                ) : (
+                  <Peeked
+                    key={row.id}
+                    collapsed={collapsed}
+                    row={(form) => (
+                      <SidebarRow
+                        row={row}
+                        form={form}
+                        onNavigate={onNavigate}
+                        news={news[row.id]}
+                      />
+                    )}
+                  />
+                ),
+              )
+            )}
+          </nav>
+          <Waiting onNavigate={onNavigate} collapsed={collapsed} />
+          {/* Bots are Bot Chat v1's: the new UX's rows are the app's screens, and a bot is reached
             through Settings alone (ADR 0182), so the section is drawn under the frozen layout only.
             Bots' rule is drawn here, by the list that composes it: the frozen layout keeps the
             break even when nothing waits, and a list with no section after it draws no rule. */}
-        {appLayout === "v1" && (
-          <>
-            <Separator className={SECTION_RULE} />
-            <Bots onNavigate={onNavigate} collapsed={collapsed} />
-          </>
-        )}
-      </div>
+          {appLayout === "v1" && (
+            <>
+              <Separator className={SECTION_RULE} />
+              <Bots onNavigate={onNavigate} collapsed={collapsed} />
+            </>
+          )}
+        </div>
 
-      <div
-        className={cn(
-          "flex items-center px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]",
-          collapsed && "justify-center px-2",
-        )}
-      >
-        <ProfileButton onNavigate={onNavigate} />
-      </div>
+        <div
+          className={cn(
+            "flex items-center px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]",
+            collapsed && "justify-center px-2",
+          )}
+        >
+          <ProfileButton onNavigate={onNavigate} />
+        </div>
+      </RailPeekGroup>
     </div>
   )
 }
