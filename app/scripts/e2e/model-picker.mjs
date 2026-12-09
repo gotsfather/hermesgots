@@ -37,6 +37,15 @@ const run = async ({ page, profileId, shot }) => {
     search: await left(search),
     row: await inset(page.getByRole("button", { name: /^Anthropic/ })),
   }
+  // Every row of the first view — the one that clears the choice, and every provider under it —
+  // starts its words in the same column, which is the one a row's mark stands in.
+  const titles = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-popup-form] li button")].map((row) =>
+      Math.round(row.querySelector('[data-slot="pick-title"]').getBoundingClientRect().left),
+    ),
+  )
+  assert.ok(titles.length > 1, "the first view draws its rows")
+  assert.equal(new Set(titles).size, 1, "every row's words start in one column")
   await shot("providers")
 
   // Every provider row wears a mark, and a known one wears its own: the mark is the row's, from the

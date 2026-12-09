@@ -161,6 +161,9 @@ export function ModelPicker({
         {!query && (
           <PickGroup mode="choose" surface="plate" label="Default">
             <PickRow
+              // The row that clears the choice stands in no provider's column, but its words keep the
+              // one every provider's row starts after, so the list reads as one column of names.
+              leading={<span className="size-5" aria-hidden />}
               title={fallback.label}
               line={fallback.model}
               selected={!choice}
@@ -173,6 +176,7 @@ export function ModelPicker({
             {recentOffered.map((m) => (
               <PickRow
                 key={fullModel(m)}
+                leading={<ProviderMark slug={m.provider} className="size-5" />}
                 title={fullModel(m)}
                 line={modelDetail(catalog, rankings, m)}
                 selected={isChosen(m)}
