@@ -51,8 +51,9 @@ The CLI reuses any server that is already up, so after `pnpm e2e up` each run st
 | 18648 | Mock `withheld`: `MOCK_WITHHOLD_PROMPT=1`, a host that never re-sends a prompt's request to a subscriber that arrives after it |
 | 18649 | Mock `dropped`: `MOCK_WITHHOLD_PROMPT=1` and `MOCK_DROP_EVENTS_MS=1500`, a host that keeps no replay of a prompt's request and cuts every run's event stream a second and a half in |
 | 18650 | Mock `slow-clarify`: `MOCK_WITHHOLD_PROMPT=1`, `MOCK_CLARIFY_GAP_MS=7000` and `MOCK_CLARIFY_LEAD_MS=3000`, a host that thinks before it asks and takes its time between two of a call's questions — longer than the question card holds its place |
+| 18651 | Mock `fifo`: `MOCK_FIFO_RUNS=1`, a host that admits a turn posted while another of its session runs to the session's line, as Hermes does: `queued`, no row, until the one ahead ends |
 
-A `--jobs N` sweep runs N lanes at once: lane n takes its own mock ports, starting at 18642 + 9n (its own mock
+A `--jobs N` sweep runs N lanes at once: lane n takes its own mock ports, starting at 18642 + 10n (its own mock
 state) and every lane drives the one app on 15173. `pnpm e2e down` stops every lane's servers.
 
 The CLI looks for Playwright in `app/node_modules`, then globally (`npm root -g`). If it's
@@ -88,6 +89,7 @@ elsewhere, set `PLAYWRIGHT_MODULE` to its `index.mjs`. The CommonJS `index.js` l
 | `dictation` | Dictation pieces, retries, the kept recording, the bot's words on the clip and on the end cleanup, and no mic where the host can't transcribe |
 | `drafts` | Composer drafts are kept per chat and cleared on send |
 | `submission` | Concurrent sends start one run and get one reply |
+| `sent-at-once` | On the `fifo` mock, a steer during a long tool call stays in the thread across a rejoin and a reload until Hermes reads it, a steer into a run the page has not joined shows at once, a share into a running chat is drawn at once and stays past the plugin starting it, and a send left on its way (a chat and a new chat) reaches the host and stands when the chat is opened again |
 | `image-skeleton` | A reply's images hold their cell while the plugin serves them (the route is held), then land at that size: one image and a gallery alike, phone and tablet, light and dark |
 | `file-message` | A message sent with a file and a photo through the composer's `+` draws the photo in a Gallery cell and the file as a row naming it and its size; the same message read back on a device holding none of its bytes draws the same, and a tap on the row downloads it under the file's own name |
 | `image-viewer` | A photo opened from a message holds its own box while it decodes |

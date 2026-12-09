@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react"
 import {
-  ArchiveXIcon,
+  ArchiveIcon,
   CheckCircle2Icon,
   LockIcon,
   MapIcon,
@@ -220,7 +220,7 @@ function NoticeHead({
 }
 
 /**
- * The card a chat draws in its composer slot when it cannot go on — blocked, resolved, discarded, or a
+ * The card a chat draws in its composer slot when it cannot go on — blocked, resolved, archived, or a
  * chat its host never made (ADR 0221): one mark, one line, and the one action there is where there is
  * one. Every one of them floats in the composer's place, so a chat that cannot be sent into still
  * reads as the chat it is.
@@ -328,12 +328,12 @@ export function QueuePausedCard({
   )
 }
 
-/** In place of the composer once the session is discarded. */
-export function DiscardedCard() {
+/** In place of the composer once the session is archived (ADR 0235). */
+export function ArchivedCard() {
   return (
     <NoticeCard
-      icon={<ArchiveXIcon className="text-muted-foreground" />}
-      title="This session is discarded."
+      icon={<ArchiveIcon className="text-muted-foreground" />}
+      title="This session is archived."
     />
   )
 }

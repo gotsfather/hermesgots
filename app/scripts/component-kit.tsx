@@ -1125,6 +1125,7 @@ export function mediaHost({
   namesLife = true,
   asked = [],
   general,
+  config,
 }: {
   /** The host whose URLs this answers; every host when it is left empty. */
   host?: string
@@ -1150,6 +1151,8 @@ export function mediaHost({
   asked?: HostAsk[]
   /** What a bot's General page reads, where a test draws the host's own settings. */
   general?: GeneralFixture
+  /** Other config tabs this host carries, by the name its route uses (`browser`). */
+  config?: Record<string, GeneralFixture>
 } = {}) {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : null
@@ -1163,6 +1166,12 @@ export function mediaHost({
       body: typeof init?.body === "string" ? init.body : undefined,
       authorization: sent.get("authorization") ?? request?.headers.get("authorization") ?? null,
     })
+    const held = url.pathname.match(/\/plugins\/gots\/config\/([^/]+)$/)
+    if (held) {
+      const tab = held[1]
+      const block = config?.[tab] ?? (tab === "general" ? general : undefined)
+      return json({ object: "gots.config", config: block ?? null })
+    }
     if (url.pathname.endsWith("/plugins/gots/general"))
       return json({ object: "gots.general", general: general ?? null })
     if (url.pathname.endsWith("/plugins/gots/info"))

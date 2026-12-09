@@ -2,7 +2,7 @@ import { sameSummaryRows, type SummaryRows } from "@/lib/compaction-seam"
 import { questionsAround } from "@/lib/clarify-questions"
 import { clarifyAnswered, clarifyUnwire, questionAt, type ClarifyResponse } from "@/lib/clarify"
 import type { HeldForm, TakenForm } from "@/lib/clarify-form"
-import type { ClarifyQuestion, LiveTurn, MessageStats, Unsent } from "@/lib/db"
+import type { ClarifyQuestion, LiveTurn, MessageStats, SentSteer, Unsent } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import type { CanvasPoint } from "@/lib/point-marker"
 import { progressReminderNote } from "@/lib/progress-reminder"
@@ -12,7 +12,7 @@ import { noteWatched, watchedSpan, type ReasoningRun } from "@/lib/thinking"
 import { isCountedPreview } from "@/lib/tool-preview"
 
 import type { Agent } from "./agents"
-import type { Queued, RunEvent } from "./api"
+import type { Queued, RunEvent, Started } from "./api"
 import { overlay, prepend } from "./pages.ts"
 import {
   foldTurns,
@@ -80,11 +80,27 @@ export interface ThreadState {
   /** What the plugin holds for the session, drawn after the thread; none before it has said. */
   queue?: { items: Queued[]; paused: boolean }
   /**
+   * The queued messages the plugin started as runs that still go, as the last read of its queue named
+   * them: Hermes writes a run's row only after its first round of calls, so until then the run is the
+   * only record of the message that started it, and the thread draws it from here (ADR 0233). Not kept
+   * on the device: a page asks the plugin again.
+   */
+  started?: Started[]
+  /**
    * Messages a send could not get to the host, kept on this device and drawn at the end of the
    * thread in the app's own not-sent shape until one is sent again or taken back (ADR 0071). It is
    * this device's alone: never written to the host's transcript, and never synced.
    */
   unsent?: Unsent[]
+  /**
+   * The steers this device sent, until the transcript writes their rows. Hermes writes a steer's row
+   * only once the agent reads it — after the tool call that is running, however long that takes — and
+   * the live turn that drew it at the press is rebuilt from nothing when the run is joined again (a
+   * wake, a stream that reconnects) or is not there at all (a run this page had yet to join). These
+   * stand at the foot of the last turn until its copy holds them, so the reader's words never leave
+   * the thread for the length of a tool call.
+   */
+  steering?: SentSteer[]
   /** The turn this device is streaming, drawn over the transcript's until the host's replaces it. */
   live?: LiveTurn
   /** A run is attached: the stream draws its turn, except while it waits, where the rows do. */
@@ -220,6 +236,8 @@ export type ThreadEvent =
   | { type: "steer-settled"; send: string; files: SentFile[] }
   /** A steer the host never took: the queue draws it, so the part standing in the reply comes out. */
   | { type: "unsteered"; send: string }
+  /** Nothing runs on the host for the session: a steer still unwritten will never be read. */
+  | { type: "steers-lapsed" }
   /** A read the host answered with something other than the rows: said as a toast, drawn nowhere. */
   | { type: "read-failed" }
   /** `run` is the run being joined: a wait this page already read for it is that run's own. */
@@ -257,7 +275,7 @@ export type ThreadEvent =
    */
   | { type: "gone"; run: string }
   | { type: "agents"; agents: Agent[] }
-  | { type: "queue"; items: Queued[]; paused: boolean }
+  | { type: "queue"; items: Queued[]; paused: boolean; started?: Started[] }
   /**
    * The item the plugin took for a message this device sent: drawn at once, under the row the press
    * drew, so the row never goes missing between the echo leaving and the next queue read landing.
@@ -461,6 +479,14 @@ function reach(turn: Turn) {
   return { calls, chars }
 }
 
+/** Whether the turn on screen holds more than the transcript's copy of it, or has no copy there. */
+function aheadOf(shown: Turn, written: Turn | undefined) {
+  if (shown.row === undefined || !written || written.row !== shown.row) return true
+  const on = reach(shown)
+  const there = reach(written)
+  return on.chars > there.chars || on.calls > there.calls
+}
+
 /**
  * Whether the transcript's copy of the held turn carries the question's call and the join's rebuilt
  * one does not yet: calls are what a wait is drawn from, and a rebuilt copy holding fewer of them
@@ -514,8 +540,91 @@ export function turnsOf(
   waiting?: Waiting,
   answers?: Record<string, string>,
   failures?: Record<string, string>,
+  steering?: SentSteer[],
+  started?: Started[],
 ): Turn[] {
-  return withFailures(withAnswers(drawn(folded, live, waiting), answers), failures)
+  return withSteering(
+    withStarted(
+      withFailures(withAnswers(drawn(folded, live, waiting), answers), failures),
+      started,
+      live,
+    ),
+    steering,
+  )
+}
+
+/**
+ * The turns with the messages the plugin started from its queue standing at the end, where the run
+ * has not been joined yet and the transcript holds no turn of it: between the queue handing the
+ * message over and the page following its run, the message was nowhere (ADR 0233).
+ */
+function withStarted(turns: Turn[], started?: Started[], live?: LiveTurn): Turn[] {
+  if (!started?.length) return turns
+  const last = turns.at(-1)
+  const missing = started.filter((one) => last?.user !== one.text && live?.turn.user !== one.text)
+  return missing.length ? [...turns, ...missing.map((one) => startedTurn(one))] : turns
+}
+
+/** The steers of `steering` the turn holds no part for yet, paired off by their words. */
+function unwritten(steering: SentSteer[] | undefined, turn: Turn | undefined) {
+  if (!steering?.length || !turn) return steering
+  const held = turn.parts.flatMap((part) => (part.kind === "steer" ? [part.text] : []))
+  const left = steering.filter((steer) => {
+    const at = held.indexOf(steer.text)
+    if (at < 0) return true
+    held.splice(at, 1)
+    return false
+  })
+  if (left.length === steering.length) return steering
+  return left.length ? left : undefined
+}
+
+/**
+ * The turns with the steers this device sent standing at the foot of the last one, where that turn
+ * draws no part for them: the live turn that drew one at the press was rebuilt or never there, and
+ * Hermes writes the row only once the agent reads it (`ThreadState.steering`).
+ */
+function withSteering(turns: Turn[], steering?: SentSteer[]): Turn[] {
+  const last = turns.at(-1)
+  const left = unwritten(steering, last)
+  if (!last || !left?.length) return turns
+  const parts = left.reduce((held, steer) => placed(held, steer), last.parts)
+  return [...turns.slice(0, -1), { ...last, parts }]
+}
+
+/**
+ * The parts with the steer where the reply stood at the press — past as many words and calls as it
+ * had then — so words written since stand under it rather than above it, and a steer already on
+ * screen never waits for them to type out (ADR 0203). One with no such mark goes at the foot.
+ */
+function placed(parts: Part[], { reached, ...steer }: SentSteer): Part[] {
+  if (!reached) return [...parts, steer]
+  if (!reached.chars && !reached.calls) return [steer, ...parts]
+  let chars = 0
+  let calls = 0
+  for (const [at, part] of parts.entries()) {
+    if (part.kind === "tools") calls += part.calls.length
+    if (part.kind !== "text") {
+      if (chars >= reached.chars && calls >= reached.calls)
+        return [...parts.slice(0, at + 1), steer, ...parts.slice(at + 1)]
+      continue
+    }
+    const before = chars
+    chars += part.text.length
+    if (calls < reached.calls || chars < reached.chars) continue
+    // The words the reply had at the press end inside this part: it is cut there.
+    const cut = reached.chars - before
+    const head = { ...part, text: part.text.slice(0, cut) }
+    const tail = { kind: "text" as const, text: part.text.slice(cut) }
+    return [
+      ...parts.slice(0, at),
+      ...(cut > 0 ? [head] : []),
+      steer,
+      ...(tail.text ? [tail] : []),
+      ...parts.slice(at + 1),
+    ]
+  }
+  return [...parts, steer]
 }
 
 /**
@@ -554,7 +663,15 @@ function drawn(folded: Turn[], live?: LiveTurn, waiting?: Waiting): Turn[] {
   // A run joined from its start replays its events before the turn is drawn from them, and what this
   // device sent while that happens is in neither — the transcript has no row for it yet, and the
   // replayed turn is not what the screen draws. A steer waits for nothing: it stands on the copy.
-  if (live?.replay) return withSentSteers(folded, live.turn)
+  if (live?.replay) {
+    const copy = live.replay.copy
+    const shown = !copy
+      ? folded
+      : copy.row !== undefined && folded.at(-1)?.row === copy.row
+        ? [...folded.slice(0, -1), copy]
+        : [...folded, copy]
+    return withSentSteers(shown, live.turn)
+  }
   if (!live) return folded
   const copy = folded.at(-1)
   // The rows have moved past the turn the stream stands on — another's work landed while the run
@@ -778,6 +895,53 @@ const sameQueue = (a: ThreadState["queue"], b: NonNullable<ThreadState["queue"]>
       one.error === b.items[at].error &&
       one.files.join() === b.items[at].files.join(),
   )
+
+const sameStarted = (a: Started[] | undefined, b: Started[] | undefined) =>
+  (a?.length ?? 0) === (b?.length ?? 0) &&
+  (a ?? []).every((one, at) => one.id === b![at].id && one.run === b![at].run)
+
+/**
+ * The queued message the plugin started as `run`, where the transcript holds no turn of it yet: the
+ * turn above is not that message's, whose own row Hermes writes after the run's first round of calls.
+ */
+function startedBy(state: ThreadState, run: string | undefined): Started | undefined {
+  if (!run) return undefined
+  const last = foldedOf(state.rows, state).at(-1)
+  return state.started?.find((one) => one.run === run && last?.user !== one.text)
+}
+
+/** A turn drawn for a message sent from the queue, which the run fills in as it streams. */
+const startedTurn = (one: Started, parts: Part[] = []): Turn => ({
+  user: one.text,
+  ...(one.files.length
+    ? {
+        files: one.files.map((file) => ({
+          ...file,
+          image: file.type.startsWith("image/"),
+        })),
+      }
+    : {}),
+  parts,
+  done: false,
+  delivered: [],
+})
+
+/**
+ * A run joined before the queue was read, or the queue read before the run was joined, either way
+ * the thread is on the turn above — the run's events replayed over it — and the message that started
+ * the run is nowhere: it is drawn as the turn of its own the run is (ADR 0233).
+ */
+function adoptStarted(state: ThreadState): ThreadState {
+  const live = state.live
+  const one = startedBy(state, state.run)
+  if (!live || !one || !live.replaces) return state
+  const last = foldedOf(state.rows, state).at(-1)
+  if (live.turn.row === undefined || live.turn.row !== last?.row) return state
+  return {
+    ...state,
+    live: { turn: startedTurn(one, live.turn.parts), replaces: false },
+  }
+}
 
 const SETTLED = ["approval.settled", "clarify.settled"]
 const ENDINGS = ["run.completed", "run.failed", "run.cancelled", "run.interrupted"]
@@ -1015,6 +1179,10 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         status: "ready",
         rows,
         lastRow: last?.row,
+        // A copy can read as finished while the host still runs the turn (a call it has not written
+        // yet), so only the steers it holds go: the run's end, or the host saying nothing runs, takes
+        // the rest (`steers-lapsed`).
+        steering: unwritten(state.steering, last),
         partial: partial ? true : undefined,
         stats,
         thinking,
@@ -1069,6 +1237,8 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         // What the last turn failed of is not this turn's.
         pending: undefined,
         unsent: kept?.length === state.unsent?.length ? state.unsent : kept,
+        // A new turn is no reply to steer: what an older one never read went on as a queued message.
+        steering: undefined,
         live: {
           turn: {
             user: event.user,
@@ -1097,16 +1267,46 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
           ? { ...turn, model: event.model }
           : turn,
       )
-    case "steer-drawn":
-      return withLiveTurn(state, (turn) =>
+    case "steer-drawn": {
+      const said = event.text.trim()
+      const drawn = withLiveTurn(state, (turn) =>
         withSteer(turn, { send: event.send, text: event.text, files: event.files }),
       )
-    case "steer-settled":
-      return withLiveTurn(state, (turn) =>
+      if (!said || state.steering?.some((one) => one.send === event.send)) return drawn
+      // The turn it is sent into: the one streaming, or the transcript's last where this page has
+      // not joined the run yet.
+      const standing = state.live?.turn ?? foldedOf(state.rows, state).at(-1)
+      const steer: SentSteer = {
+        kind: "steer",
+        text: said,
+        send: event.send,
+        ...(event.files?.length ? { files: event.files } : {}),
+        // Every word the reply has had, typed out yet or not: the steer shows once they are (ADR 0203).
+        ...(standing ? { reached: reach(standing) } : {}),
+      }
+      return { ...drawn, steering: [...(state.steering ?? []), steer] }
+    }
+    case "steer-settled": {
+      const settled = withLiveTurn(state, (turn) =>
         settleSteer(turn, { send: event.send, files: event.files }),
       )
-    case "unsteered":
-      return withLiveTurn(state, (turn) => withoutSteer(turn, event.send))
+      if (!event.files.length || !state.steering?.some((one) => one.send === event.send))
+        return settled
+      return {
+        ...settled,
+        steering: state.steering.map((one) =>
+          one.send === event.send ? { ...one, files: event.files } : one,
+        ),
+      }
+    }
+    case "steers-lapsed":
+      return state.steering ? { ...state, steering: undefined } : state
+    case "unsteered": {
+      const taken = withLiveTurn(state, (turn) => withoutSteer(turn, event.send))
+      const steering = state.steering?.filter((one) => one.send !== event.send)
+      if (steering?.length === state.steering?.length) return taken
+      return { ...taken, steering: steering?.length ? steering : undefined }
+    }
     case "unsent": {
       const unsent = [
         ...(state.unsent ?? []).filter((one) => one.id !== event.row.id),
@@ -1133,13 +1333,21 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // The run's events are replayed from its start, so the turn, and what it waits on, are drawn
       // again from nothing — but the wait this page read off the run's own status is the run's, and
       // a join of the same run keeps it.
-      const last = turnsOf(foldedOf(state.rows, state), state.live, state.waiting).at(-1)
+      const folded = foldedOf(state.rows, state)
+      const fresh = startedBy(state, event.run)
+      const last = fresh
+        ? startedTurn(fresh)
+        : turnsOf(folded, state.live, state.waiting).at(-1)
       const waiting = state.waiting?.run === event.run ? state.waiting : undefined
       // A join of the run this page was already on keeps the rest of what that run carries too: its
       // replay omits a prompt raised while the page was away, and the call's set is the key a taken
       // form is filed under — dropping either would take the answers the reader gave ahead with it,
       // which is what a stream that reconnects between two prompts looked like (ADR 0174).
       const sameRun = state.run === event.run
+      // The turn as it stood is the copy the replay stands on wherever the transcript's falls short of
+      // it: a turn this device sent that the host has written no row for yet, or words of a round whose
+      // row Hermes writes only once its call returns. So the message stays drawn from the press on, and
+      // a reply already on screen is not typed out again — with the steer under it (ADR 0233).
       return {
         ...state,
         run: event.run,
@@ -1156,7 +1364,11 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         // A form is owed to the run that asked it: another run's join drops what an older one took.
         clarifyForm: state.clarifyForm?.run === event.run ? state.clarifyForm : undefined,
         live: last
-          ? { turn: { ...last, parts: [], done: false }, replaces: true, replay: reach(last) }
+          ? {
+              turn: { ...last, parts: [], done: false },
+              replaces: last.row !== undefined,
+              replay: aheadOf(last, folded.at(-1)) ? { ...reach(last), copy: last } : reach(last),
+            }
           : undefined,
       }
     }
@@ -1169,7 +1381,11 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         : { ...state, summaries: event.summaries }
     case "queue": {
       const next = { items: event.items, paused: event.paused }
-      return sameQueue(state.queue, next) ? state : { ...state, queue: next }
+      const started = event.started?.length ? event.started : undefined
+      const held = sameStarted(state.started, started)
+        ? state
+        : { ...state, started }
+      return adoptStarted(sameQueue(state.queue, next) ? held : { ...held, queue: next })
     }
     case "queue-item": {
       const items = state.queue?.items ?? []
@@ -1371,7 +1587,8 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         clarifyForm === state.clarifyForm &&
         between === state.between &&
         failures === state.failures &&
-        pending === state.pending
+        pending === state.pending &&
+        !(ended && state.steering)
       )
         return state
       return {
@@ -1379,6 +1596,9 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         waiting,
         settled,
         live: moved,
+        // A run that ended has read every steer it ever will: one Hermes handed back unread goes on as
+        // the plugin's queued message, which the queue draws.
+        ...(ended && state.steering ? { steering: undefined } : {}),
         questionSet,
         answeredPrompts,
         clarifyForm,
@@ -1413,4 +1633,12 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
 
 /** The turns a state draws, with the answers the page wrote itself read back on their calls. */
 export const threadTurns = (state: ThreadState) =>
-  turnsOf(foldedOf(state.rows, state), state.live, state.waiting, state.answers, state.failures)
+  turnsOf(
+    foldedOf(state.rows, state),
+    state.live,
+    state.waiting,
+    state.answers,
+    state.failures,
+    state.steering,
+    state.started,
+  )

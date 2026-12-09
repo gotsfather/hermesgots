@@ -131,13 +131,12 @@ test("a bot's address is its Main chat, in place of the entry it opened", async 
   })
 })
 
-test("the app opens on the Chat list, not in a bot's chat", async () => {
+test("the app opens on Home, not in a bot's chat", async () => {
   await seed([mainRow(), sideRow()], { layout: "chats" })
   globalThis.fetch = async () => json({})
   await mount(app("/"), async () => {
-    await until(async () => path() !== "/", "the app to leave its front door")
-    assert.equal(path(), "/chat", "the app's Chat list, not the active bot's Main")
-    assert.equal(nav(), "REPLACE:/chat", "`/` replaced by it rather than left behind")
+    await until(async () => Boolean(find('[data-slot="home-agents"]')), "Home's tree")
+    assert.equal(path(), "/", "Home, the app's front door, not the active bot's Main")
     assert.equal(
       await db.conversations.count(),
       2,
@@ -285,11 +284,12 @@ test("with nothing stored the app lands the Chat list, and draws no bot row", as
   await seed([], { layout: "chats" })
   globalThis.fetch = async () => json({})
   await mount(app("/"), async () => {
-    await until(async () => path() === "/chat", "the app's Chat list")
+    await until(async () => findAll('[data-slot="home-agents"] > li').length === 1, "Home's agent")
+    assert.equal(path(), "/", "Home, which holds the bot and no chat")
     assert.equal(
       await db.conversations.count(),
       0,
-      "a bot with nothing to open draws its list rather than making a chat for it",
+      "a bot with nothing to open draws its tree rather than making a chat for it",
     )
   })
   await mount(
@@ -451,12 +451,12 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("href")),
-        ["/chat", "/projects", "/code", "/routines", "/research", "/meetings", "/canvas", "/canvas/p1"],
+        ["/", "/chat", "/projects", "/code", "/routines", "/research", "/meetings", "/canvas", "/canvas/p1"],
         "today's rows, in today's order: the features, then the pin the reader keeps at their foot",
       )
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("data-sidebar-row")),
-        ["chat", "projects", "code", "routines", "research", "meetings", "canvas", "canvas:p1"],
+        ["home", "chat", "projects", "code", "routines", "research", "meetings", "canvas", "canvas:p1"],
         "each row named by the id the record files it under, resting as it is in the mode",
       )
       assert.deepEqual(
@@ -468,7 +468,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       )
       assert.deepEqual(
         mainRows().map(rowName),
-        ["Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
+        ["Home", "Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
         "and today's labels, the pin wearing the canvas's own title",
       )
       assert.ok(
@@ -487,7 +487,7 @@ test("the sidebar draws today's rows, in today's order, with today's labels", as
       await until(async () => Boolean(pinnedRow()), "the pinned canvas's row")
       assert.deepEqual(
         mainRows().map((row) => row.getAttribute("aria-label")),
-        ["Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
+        ["Home", "Chat", "Projects", "Code", "Routines", "Research", "Meetings", "Canvas", "A pinned timetable"],
         "the rail's labels, in the same order",
       )
       assert.ok(

@@ -700,42 +700,6 @@ test("a plugin answer still owed draws no value line at all", async () => {
   })
 })
 
-test("an address into a page this bot doesn't have draws no edit of it, and writes no key", async () => {
-  const calls = await seed("general-foreign-sub", {}, FEATURES, { away: true })
-  const before = await db.profiles.get("bot-1")
-  await mount(general("/settings/bots/bot-1/speech-to-text/vocabulary"), async () => {
-    assert.equal(
-      path(),
-      "/settings/bots/bot-1/speech-to-text/vocabulary",
-      "the address it was asked for stands",
-    )
-    assert.ok(
-      find("[data-bot-card]"),
-      "the bot's own page is drawn, since the one asked for isn't",
-    )
-    absent("[data-vocabulary]", "and the page it names is not drawn")
-    absent(
-      '[data-general-page] input:not([type="checkbox"])',
-      "nothing on the screen is typed into",
-    )
-    assert.equal(
-      (await db.profiles.get("bot-1"))?.apiKey,
-      before?.apiKey,
-      "the server key is untouched",
-    )
-    assert.deepEqual(
-      calls.filter((one) => one.method !== "GET"),
-      [],
-      "and nothing was sent anywhere",
-    )
-  })
-})
-
-/**
- * A bot's settings page draws its settings and nothing else. Routines left it for the sidebar, where
- * one screen stands at Code's foot for every bot (ADR 0198, taking back ADR 0182's row on this page):
- * no door to them here, under either layout.
- */
 test("a bot's page offers no routines row", async () => {
   await seed("routines-door", { hostId: "host-1" })
   await mount(general(), async () => {

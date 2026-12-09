@@ -1044,6 +1044,24 @@ test("the item the plugin took for a queued message is drawn at once, behind the
   )
 })
 
+test("a message the plugin already started is drawn before the page joins, and its run fills it in", () => {
+  const started = [{ ...queued("q1", "the queued one"), run: "r2" }]
+  let state = reduce(initial, { type: "queue", items: [], paused: false, started })
+  const texts = () => threadTurns(state).map((turn) => turn.user)
+  assert.deepEqual(texts(), ["the queued one"], "drawn though no run is followed yet")
+  state = reduce(state, { type: "attach", run: "r2" })
+  state = reduce(state, {
+    type: "run",
+    event: { event: "message.delta", delta: "On it.", seq: 1 } as RunEvent,
+  })
+  assert.deepEqual(
+    texts(),
+    ["the queued one"],
+    "the joined run fills that turn, never a second one",
+  )
+  assert.equal(threadTurns(state).at(-1)?.parts.length, 1)
+})
+
 test("a steer the host refused comes back out of the reply, and nothing of it stands there", () => {
   let state = play([{ event: "message.delta", delta: "Working.", seq: 1 } as RunEvent])
   state = reduce(state, { type: "steer-drawn", send: "s1", text: "please slow down" })
@@ -1638,4 +1656,98 @@ test("a run joined again between two prompts keeps the call's set, and the form 
   const other = reduce(state, { type: "attach", run: "r2" })
   assert.equal(other.questionSet, undefined, "another run does not inherit the call's set")
   assert.equal(other.clarifyForm, undefined, "nor the form taken under it")
+})
+
+// The steers this device sent stand in the thread until the transcript writes their rows, wherever
+// the live turn that drew them went: Hermes writes a steer's row only once the agent reads it, after
+// the tool call running then, and the live turn is rebuilt from nothing when the run is joined again.
+const ASKED: Row[] = [{ id: 1, role: "user", content: "go" }]
+const runningTurn = () =>
+  reduce(reduce(initial, { type: "transcript", rows: ASKED }), { type: "attach", run: "run_1" })
+const steersDrawn = (state: ThreadState) =>
+  (threadTurns(state).at(-1)?.parts ?? []).flatMap((part) =>
+    part.kind === "steer" ? [part.text] : [],
+  )
+const steered = (state: ThreadState) =>
+  reduce(state, { type: "steer-drawn", send: "s1", text: "also lint" })
+
+test("a steer drawn with no live turn to stand in stands at the foot of the last turn", () => {
+  const state = steered(reduce(initial, { type: "transcript", rows: ASKED }))
+  assert.equal(state.live, undefined)
+  assert.deepEqual(steersDrawn(state), ["also lint"])
+})
+
+test("a steer outlives the run being joined again, which rebuilds the live turn from nothing", () => {
+  const state = steered(runningTurn())
+  assert.deepEqual(steersDrawn(state), ["also lint"])
+  const rejoined = reduce(state, { type: "attach", run: "run_1" })
+  assert.deepEqual(rejoined.live?.turn.parts, [], "the rejoined turn holds nothing of its own")
+  assert.deepEqual(steersDrawn(rejoined), ["also lint"])
+})
+
+test("a steer goes once its row lands, drawn once", () => {
+  const landed = reduce(steered(runningTurn()), {
+    type: "transcript",
+    rows: [...ASKED, { id: 2, role: "user", display_kind: "steer", content: "also lint" }],
+    final: true,
+  })
+  assert.equal(landed.steering, undefined)
+  assert.deepEqual(steersDrawn(landed), ["also lint"])
+})
+
+test("a copy that reads as finished mid-run keeps the steers it does not hold", () => {
+  const read = reduce(steered(reduce(initial, { type: "transcript", rows: ASKED })), {
+    type: "transcript",
+    rows: [...ASKED, { id: 2, role: "assistant", content: "Starting the build." }],
+  })
+  assert.deepEqual(steersDrawn(read), ["also lint"])
+})
+
+test("a steer the host never took, nothing running, or the run's end takes it out", () => {
+  const state = steered(runningTurn())
+  assert.equal(reduce(state, { type: "unsteered", send: "s1" }).steering, undefined)
+  assert.equal(reduce(state, { type: "steers-lapsed" }).steering, undefined)
+  const ended = reduce(state, {
+    type: "run",
+    event: { event: "run.completed", run_id: "run_1" } as RunEvent,
+  })
+  assert.equal(ended.steering, undefined)
+})
+
+// What the reader sent stays where it was drawn when the run is joined again: the turn on screen is
+// the copy the replay stands on, and a steer keeps its place among the reply's words (ADR 0233).
+const played = (state: ThreadState, events: RunEvent[]) =>
+  events.reduce<ThreadState>((held, event) => reduce(held, { type: "run", event }), state)
+const START: RunEvent[] = [
+  { event: "message.delta", delta: "Starting the build." },
+  { event: "tool.started", tool: "terminal", tool_call_id: "A" },
+]
+const kindsOf = (state: ThreadState) =>
+  parts(state).map((part) => (part.kind === "text" ? part.text : part.kind))
+
+test("a sent turn the host has written no row for stays drawn while a join replays it", () => {
+  const sent = reduce(initial, { type: "sent", send: "m1", user: "go", at: 1 })
+  const joined = reduce(sent, { type: "attach", run: "run_1" })
+  assert.equal(threadTurns(joined).at(-1)?.user, "go", "the message stands through the join")
+  assert.equal(joined.live?.replaces, false, "and replaces no turn the transcript holds")
+})
+
+test("a join keeps the words on screen until the replay holds as many", () => {
+  const streamed = played(reduce(initial, { type: "sent", send: "m1", user: "go" }), START)
+  const joined = reduce(streamed, { type: "attach", run: "run_1" })
+  assert.deepEqual(kindsOf(joined), ["Starting the build.", "tools"], "nothing is typed out again")
+  const caught = played(joined, START)
+  assert.equal(caught.live?.replay, undefined, "the replay is over once it holds them")
+  assert.deepEqual(kindsOf(caught), ["Starting the build.", "tools"])
+})
+
+test("a steer keeps its place in a reply joined again, above the words written after it", () => {
+  const streamed = played(reduce(initial, { type: "sent", send: "m1", user: "go" }), START)
+  const sent = steered(streamed)
+  const replayed = played(reduce(sent, { type: "attach", run: "run_1" }), [
+    ...START,
+    { event: "tool.completed", tool: "terminal", tool_call_id: "A" },
+    { event: "message.delta", delta: "Noted." },
+  ])
+  assert.deepEqual(kindsOf(replayed), ["Starting the build.", "tools", "steer", "Noted."])
 })

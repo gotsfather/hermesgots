@@ -28,6 +28,7 @@ import {
   useCanvasPane,
   useChatsPane,
   useCodePane,
+  useHomePane,
   useMeetingsPane,
   useProjectsPane,
   useResearchPane,
@@ -79,6 +80,7 @@ const SideChatsPane = lazy(() =>
   import("@/routes/side-chats").then((m) => ({ default: m.SideChatsPane })),
 )
 const ChatsPane = lazy(() => import("@/routes/chats").then((m) => ({ default: m.ChatsPane })))
+const HomePane = lazy(() => import("@/routes/home").then((m) => ({ default: m.HomePane })))
 const CanvasPane = lazy(() =>
   import("@/routes/canvas").then((m) => ({ default: m.CanvasPane })),
 )
@@ -219,10 +221,13 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const alone = standsAlone(new URLSearchParams(search))
   useForgetOpenCanvas(pathname)
   const main = useRef<HTMLElement>(null)
-  // Code is asked first: a session's address is a chat's too, and the pane it belongs to is Code's
+  // Home is asked first: its presses carry `home`, and the tree the reader left is the lane that
+  // stays beside what it opened rather than the list whose record happens to hold it (ADR 0236).
+  // Code is asked next: a session's address is a chat's too, and the pane it belongs to is Code's
   // list, never the list of the bot that happens to hold its record (ADR 0115). The Chat list is
-  // asked next, and before any bot's own: a chat of its rows opens beside the app's one list rather
-  // than the list of the bot that holds it.
+  // asked after that, and before any bot's own: a chat of its rows opens beside the app's one list
+  // rather than the list of the bot that holds it.
+  const home = useHomePane()
   const code = useCodePane()
   const chats = useChatsPane()
   const bot = useBotChatsPane()
@@ -230,7 +235,14 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const meetings = useMeetingsPane()
   const research = useResearchPane()
   const canvas = useCanvasPane()
-  const pane: ListPane | undefined = code
+  const pane: ListPane | undefined = home
+    ? {
+        screen: "/",
+        open: home.open,
+        itemKey: home.selected,
+        node: <HomePane pane={home} />,
+      }
+    : code
     ? {
         screen: "/code",
         open: code.open,

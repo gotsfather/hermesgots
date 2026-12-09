@@ -211,7 +211,7 @@ export function AppThreadView({
     changes: chat?.modelChanges,
     compactions: chat?.compactions,
     resolved: Boolean(chat?.resolvedAt),
-    discarded: Boolean(chat?.discardedAt),
+    archived: Boolean(chat?.archived || chat?.discardedAt),
     blocked: Boolean(chat?.blocked),
   }
   // The break reminder counts only time the run carries on without the app: this screen follows
@@ -223,7 +223,7 @@ export function AppThreadView({
       awaitingApproval: Boolean(waiting),
       awaitingClarify: false,
       resolved: Boolean(record.resolved),
-      discarded: Boolean(record.discarded),
+      archived: Boolean(record.archived),
       blocked: Boolean(record.blocked),
     }),
   )

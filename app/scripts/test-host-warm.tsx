@@ -34,4 +34,8 @@ test("a linked bot's pages are read once and kept, and a refused page doesn't st
   const kept = await keptRoutes()
   for (const route of ["general", "mcp", "info"])
     assert.ok(kept.includes(route), `${route} kept, got ${kept}`)
+  assert.ok(
+    asked.some((one) => one.endsWith("/plugins/gots/config/browser")),
+    "every host tab is asked, so no page opens on a spinner",
+  )
 })

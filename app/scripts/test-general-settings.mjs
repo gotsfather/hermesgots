@@ -46,6 +46,9 @@ test("a read keeps the fields the page can draw and drops the rest", () => {
       { key: "empty", kind: "select", section: "", options: [] },
       // A field with no key at all.
       { kind: "boolean", section: "" },
+      // A type a host names its own way: drawn as the text it holds, not hidden.
+      { key: "engine", kind: "text", section: "" },
+      { key: "prompt", kind: "multiline", section: "" },
     ],
     values: BLOCK.values,
     defaults: BLOCK.defaults,
@@ -58,11 +61,14 @@ test("a read keeps the fields the page can draw and drops the rest", () => {
       "session.terminal_continue",
       "timezone",
       "updates.check",
+      "engine",
+      "prompt",
     ],
   )
   assert.equal(block?.fields[0].kind, "list", "a list stays a list")
   assert.equal(block?.fields[1].kind, "number")
   assert.equal(block?.fields[3].searchable, true, "and a long pick says it is searched")
+  assert.equal(block?.fields[5].kind, "text", "and a type with no row is the text it holds")
 })
 
 test("a read with no field is no block at all, so a host from before draws nothing", () => {

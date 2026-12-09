@@ -1,5 +1,4 @@
 import Dexie from "dexie"
-
 import { noteSaid } from "@/lib/chat-news"
 import type { LiveTurn, SessionDb, SessionRow, SessionState } from "@/lib/db"
 import { equal } from "@/lib/equal"
@@ -8,6 +7,7 @@ import { quietly } from "@/lib/report"
 import { rowText } from "@/lib/row-text"
 
 import type { Row, Turn } from "./fold"
+import { sendOf } from "./sends"
 import { initial, reduce, type ThreadEvent, type ThreadState } from "./state"
 
 /**
@@ -90,9 +90,11 @@ const doingOf = ({
  * gap — it keeps its words, and reads as a stretch this device did not watch all of (ADR 0038).
  */
 function resumedTurn(live: LiveTurn): LiveTurn {
-  if (!live.turn.thoughtAt) return live
+  // A replay copy belongs to the page that attached it: one held from before a reload is not typed again.
+  const { replay: _replay, ...kept } = live
+  if (!live.turn.thoughtAt) return kept
   const { thoughtAt: _cut, ...turn } = live.turn
-  return { ...live, turn }
+  return { ...kept, turn }
 }
 
 /** The position the first of a session's rows is held at; older rows added above count down from it. */
@@ -189,6 +191,8 @@ const recordOf = (session: string, state: ThreadState): SessionState => ({
   thinking: state.thinking,
   failures: state.failures,
   unsent: state.unsent,
+  steering: state.steering,
+  started: state.started,
   answers: state.answers,
   // The form, without the prompt it last answered: the marker is the live page's guard, and a page
   // opened again has no way to know whether the host took an answer that was in flight (`TakenForm`).
@@ -214,6 +218,8 @@ const sameRecord = (a: SessionState | undefined, b: SessionState) =>
   a.thinking === b.thinking &&
   a.failures === b.failures &&
   a.unsent === b.unsent &&
+  a.steering === b.steering &&
+  a.started === b.started &&
   a.answers === b.answers &&
   equal(a.clarifyForm, b.clarifyForm)
 
@@ -252,11 +258,16 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
       partial: record?.partial,
       agents: record?.agents,
       live: held,
+      // A turn this device is still sending, from a page the reader left, is a turn under way: the
+      // host has yet to write a row of it, so a read of its rows must not take it for one that ended.
+      running: Boolean(held?.turn.sendId !== undefined && sendOf(session)),
       queue: record?.queue,
       stats: record?.stats,
       thinking: record?.thinking,
       failures: record?.failures,
       unsent: record?.unsent,
+      steering: record?.steering,
+      started: record?.started,
       answers: record?.answers,
       // A form read back is handed the marker the host's own answer confirmed, and never the send in
       // flight it may have been carrying (`HeldForm.delivered`).
@@ -265,9 +276,7 @@ function createStore(database: SessionDb, session: string, drop: () => void): Th
         taken: {
           form: record.clarifyForm.taken.form,
           ...(record.clarifyForm.taken.handed ? { handed: true as const } : {}),
-          ...(record.clarifyForm.delivered
-            ? { answeredPrompt: record.clarifyForm.delivered }
-            : {}),
+          ...(record.clarifyForm.delivered ? { answeredPrompt: record.clarifyForm.delivered } : {}),
         },
       },
     }

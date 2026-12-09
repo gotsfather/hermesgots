@@ -48,6 +48,16 @@ export const READ_FAILED = "Couldn't read this bot's host."
  */
 const HEARD_KEYS = new Set(["stt.enabled", "stt.provider"])
 
+/**
+ * A write of one of those keys, from any screen: the host's own answer about what it can hear has
+ * moved, so the composer asks again now rather than on the read it already holds (ADR 0164). The tab
+ * that writes them is the host's `stt` config tab (ADR 0234), and this is what keeps a switch flipped
+ * there from leaving a chat opened afterwards without its microphone.
+ */
+export function noteHeardSetting(config: Server, key: string) {
+  if (HEARD_KEYS.has(key)) refreshDictationInfo(config)
+}
+
 /** The last speech answer a bot's host gave this device, or nothing where it never read one. */
 export async function cachedSpeech(key: string): Promise<SpeechSettings | undefined> {
   try {

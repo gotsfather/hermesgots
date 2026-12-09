@@ -8,6 +8,7 @@ import { noteRunNews } from "@/lib/chat-news"
 import { getLiveRuns, type LiveRunStatus, type LiveRuns, type WaitingReason } from "@/lib/hermes"
 import { connectionKey, isLive, onChanges } from "@/lib/live"
 import { markResume } from "@/lib/resume-trace"
+import { closedSession } from "@/lib/session-work"
 
 export type { WaitingReason }
 // The wait's sentence is a rule of its own (`wait-text.ts`), so a screen with no DOM can read it too.
@@ -289,7 +290,7 @@ export function useWaitingSessions(): WaitingSession[] {
         ? db.conversations
             .where("hermesSessionId")
             .anyOf(ids)
-            .filter((c) => !c.resolvedAt && !c.discardedAt)
+            .filter((c) => !closedSession(c))
             .toArray()
         : [],
     // The waiting ids as one string, so a different session waiting re-reads the query.

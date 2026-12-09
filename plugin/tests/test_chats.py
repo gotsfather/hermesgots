@@ -303,6 +303,61 @@ class ThePinRule(unittest.TestCase):
         self.assertEqual(chats.choice(found), {"provider": "deepseek", "model": "d"})
 
 
+class ClosedRecords(unittest.TestCase):
+    """When the host reads a chat's session as over, and what an archive may still write.
+
+    A session is put away by resolving it, by archiving it, or by deleting the chat. The archive is
+    the one of those three the host itself can also write, and the one that must be able to clear
+    itself: a record whose archive is closed by its own mark would stay archived for good.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = db_path(Path(self.tmp.name))
+
+    def record(self, **value):
+        """One stored chat, with the fields the case names, as the list holds it."""
+        return chats.merge(self.path, {"c1": {"at": 5, "value": {"title": "A chat", **value}}})["c1"]
+
+    def test_an_archived_record_is_closed(self):
+        self.assertTrue(chats.closed(self.record(archived=True)))
+
+    def test_a_live_record_is_open(self):
+        self.assertFalse(chats.closed(self.record()))
+
+    def test_a_legacy_discard_still_closes_it(self):
+        # The mark the app wrote before a session's archive became the archive a chat has (ADR 0235).
+        self.assertTrue(chats.closed(self.record(discardedAt=5)))
+
+    def test_a_resolved_or_deleted_record_is_closed(self):
+        self.assertTrue(chats.closed(self.record(resolvedAt=5)))
+        self.assertTrue(chats.closed({"at": 6, "deleted": True}))
+
+    def test_the_archive_can_be_cleared_on_an_archived_record(self):
+        self.record(archived=True, pinned=True, pinnedAt=7)
+        written = chats.set_archived(self.path, "c1", False, 9)
+        self.assertNotIn("archived", written["value"])
+        self.assertEqual(written["value"]["title"], "A chat", "the rest of the chat is kept")
+
+    def test_an_unarchive_drops_the_legacy_discard_too(self):
+        # The old mark reads as archived, so a record keeping it would put the row straight back on
+        # every device that pulled it — whatever the device that unarchived had cleared here.
+        self.record(archived=True, discardedAt=7)
+        written = chats.set_archived(self.path, "c1", False, 9)
+        self.assertNotIn("discardedAt", written["value"])
+        self.assertFalse(chats.closed(chats.one(self.path, "c1")))
+
+    def test_the_archive_can_be_taken_on_a_resolved_record(self):
+        self.record(resolvedAt=5)
+        written = chats.set_archived(self.path, "c1", True, 9)
+        self.assertTrue(written["value"]["archived"])
+
+    def test_a_deleted_record_takes_no_archive(self):
+        chats.merge(self.path, {"c1": {"at": 5, "deleted": True}})
+        self.assertIsNone(chats.set_archived(self.path, "c1", True, 9))
+
+
 class RoomMarks(unittest.TestCase):
     """A room's own pin and archive: a record in this store, and never a chat (ADR 0157).
 

@@ -11,7 +11,7 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
 
 AFK also has one mark of its own, which is not a triage role: `gots-got-it`. It is the claim — the mark
-AFK puts on a task it has taken, and takes off again if that session is discarded or fails, so the same task
+AFK puts on a task it has taken, and takes off again if that session is archived or fails, so the same task
 is never worked twice (`docs/adr/0012-a-task-is-claimed-on-github-not-in-gots.md`). A task carrying it, or an
 assignee, is out of the frontier; leave it alone when triaging.
 

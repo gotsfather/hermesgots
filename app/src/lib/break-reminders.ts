@@ -26,7 +26,7 @@ export interface BackgroundRunState {
   awaitingApproval: boolean
   awaitingClarify: boolean
   resolved: boolean
-  discarded: boolean
+  archived: boolean
   blocked: boolean
 }
 
@@ -37,7 +37,7 @@ export function isBackgroundSafeRunActive(state: BackgroundRunState) {
     !state.awaitingApproval &&
     !state.awaitingClarify &&
     !state.resolved &&
-    !state.discarded &&
+    !state.archived &&
     !state.blocked
   )
 }

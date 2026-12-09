@@ -1,17 +1,21 @@
-"""The bot's General page: the Hermes settings its own Dashboard's Config > General tab shows.
+"""The bot's Hermes settings: one page per config tab of the host's own Dashboard.
 
 Every row is a real key of the profile's ``config.yaml`` — the same knob, named as Hermes names it,
 not a copy of it. The list is not written here: it comes from the host's own schema, the same walk
-the Dashboard's General tab is drawn from, so a key Hermes adds later appears without an app release
+the Dashboard's Config tabs are drawn from, so a key Hermes adds later appears without an app release
 and a key this host spells differently is never a row that writes nothing.
 
-The three keys Hermes's own tab leads with are drawn here too, because that is where Hermes keeps
+One table names the tabs the app draws (``HOST_TABS``), in the Dashboard's order, and everything else
+is the same three questions for every one of them — which keys the tab's category files, how a value
+is written back, and whether this host has the tab at all.
+
+The three keys Hermes's General tab leads with are drawn here too, because that is where Hermes keeps
 them: the main model and the chain after it as the app's own rows, over the routes that own them
 (``OWNED`` — Hermes's writers set a pick's provider and base URL together, and the chain has its own
 validated writer with a two-entry cap), and the model's context window as a host key whose value
 Hermes files under ``model`` (``VIRTUAL``).
 
-Five rules decide what the page may touch:
+Five rules decide what a page may touch:
 
 - A key the app writes through another route is left out of the host's own rows (``OWNED``).
 - A key whose default is ``None`` has no type in the schema, so ``NUMBERED`` names the ones that
@@ -24,9 +28,9 @@ Five rules decide what the page may touch:
 - Two keys are read once by the host's process rather than per call (``RESTART``), and the page says
   so instead of letting a write look ignored.
 
-The section a row is filed under is the key's own first segment, as the Dashboard's own renderer
-reads it: ``session.terminal_continue`` is *Session*, and a top-level key has no section. Nothing
-here invents a grouping the host doesn't have.
+The section a row is filed under is the path segment after the tab's own name (``_section``): Browser
+and Terminal are one uncaptioned card, Text-to-speech is one card per provider, and General keeps the
+sections Hermes files its own keys under.
 
 A write is one dotted path through Hermes's round-trip writer, so comments, order and every key this
 page doesn't model survive; ``None`` clears the key, which hands the setting back to the host's
@@ -44,9 +48,27 @@ from .config_keys import coerce, is_scalar, is_scalar_list, walk
 
 logger = logging.getLogger(__name__)
 
-# The Dashboard tab this page mirrors.
+# The Dashboard tab this module's family leads with.
 TAB = "general"
 DELEGATION = host_model.DELEGATION_SECTION
+
+# The host's config tabs the app draws, in the Dashboard's own order (``_CATEGORY_ORDER`` in
+# ``hermes_cli/web_routers/config_env.py``): a bot's Advanced settings is one row per tab, and every
+# one is the same page with a different category.
+HOST_TABS: Tuple[str, ...] = (TAB, "terminal", DELEGATION, "browser", "tts", "stt", "vault")
+
+# What each tab's page is called, in the words the Dashboard's tab wears.
+LABELS: Dict[str, str] = {
+    TAB: "General",
+    "terminal": "Terminal",
+    DELEGATION: "Delegation",
+    "browser": "Browser",
+    "tts": "Text-to-speech",
+    "stt": "Speech-to-text",
+    "vault": "Vault",
+}
+
+
 # Settings this app already edits elsewhere — the model and the chain after it — through writers
 # that keep their keys consistent: the page draws those two rows itself and writes them on the routes
 # that own them, so the host never offers them here.
@@ -106,12 +128,29 @@ def available() -> Optional[str]:
 
 
 def delegation_available() -> Optional[str]:
-    return _tab_available(DELEGATION, "Delegation")
+    return _tab_available(DELEGATION, LABELS[DELEGATION])
 
 
+def _page_gate(tab: str):
+    """A tab's own gate: this host carries that category, or the sentence saying why it doesn't."""
+
+    def gate() -> Optional[str]:
+        return _tab_available(tab, LABELS[tab])
+
+    return gate
+
+
+# One feature per tab, General's first: ``_advertised`` reads the first entry as the family's own
+# availability, so a host with no schema offers none of the tabs rather than five gates answering
+# separately.
 FEATURES: Tuple[Tuple[str, Any], ...] = (
     ("general_page", available),
+    ("terminal_page", _page_gate("terminal")),
     ("delegation_page", delegation_available),
+    ("browser_page", _page_gate("browser")),
+    ("tts_page", _page_gate("tts")),
+    ("stt_page", _page_gate("stt")),
+    ("vault_page", _page_gate("vault")),
 )
 
 
@@ -135,17 +174,34 @@ def _defaults() -> Dict[str, Any]:
 
 
 def _kind(key: str, entry: Dict[str, Any]) -> str:
-    """What the page draws for a key: the schema's type, with the None-defaulted ones corrected."""
+    """What the page draws for a key: the schema's type, or the text it holds where there is no row
+    for that name.
+
+    A host names its own types, and Hermes has called a string ``text`` or ``multiline``; drawing one
+    as the text it holds is better than a row a version difference hid. An object is the one shape no
+    row can carry, so ``_fields`` drops it.
+    """
     if key in NUMBERED:
         return "number"
-    return str(entry.get("type") or "string")
+    kind = str(entry.get("type") or "string")
+    if kind == "object":
+        return "object"
+    return kind if kind in WRITABLE else "string"
 
 
 def _section(key: str, tab: str = TAB) -> str:
-    # The Delegation tab is one card under its own page.
-    if tab == DELEGATION:
-        return ""
-    return key.split(".")[0] if "." in key else ""
+    """The card a key is filed under: the path segment after the tab's own name.
+
+    A page's keys are named under its own category — ``browser.headed``, ``tts.edge.voice`` — so the
+    tab's name says nothing its title doesn't, and the next segment is what a reader reads as the
+    section: Browser is one card, and Text-to-speech is one per provider. A key Hermes files outside
+    its category keeps its own first segment (``session.terminal_continue`` on General), and a bare
+    key has none.
+    """
+    path = key.split(".")
+    if path[0] == tab:
+        path = path[1:]
+    return path[0] if len(path) > 1 else ""
 
 
 def _fields(
@@ -156,7 +212,7 @@ def _fields(
     for key, entry in schema.items():
         if not isinstance(entry, dict) or entry.get("category") != tab:
             continue
-        if key in OWNED_BY_TAB[tab]:
+        if key in OWNED_BY_TAB.get(tab, frozenset()):
             continue
         kind = _kind(key, entry)
         if kind not in WRITABLE:

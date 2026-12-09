@@ -180,6 +180,21 @@ export const BOT_MODELS = {
   ],
 }
 
+/** An `stt` block read as a config tab's block, which is the shape the tab's page reads (ADR 0234). */
+const configBlockOf = (block?: SttBlock) => {
+  const defaults = block?.defaults ?? {}
+  const kindOf = (value: unknown) =>
+    typeof value === "boolean" ? "boolean" : typeof value === "number" ? "number" : "string"
+  return {
+    fields: Object.keys(defaults).map((key) => {
+      const path = key.split(".")
+      return { key, kind: kindOf(defaults[key]), section: path.length > 2 ? path[1] : "" }
+    }),
+    values: block?.values ?? {},
+    defaults,
+  }
+}
+
 export function host(
   features: string[],
   options: {
@@ -250,6 +265,18 @@ export function host(
       calls.push({ path, method, body })
       if (options.refuseStt) return json({ error: { message: options.refuseStt } }, 400)
       return json({ stt: options.nextStt ?? options.speech?.stt })
+    }
+    // The bot's speech tab is the host's `stt` config tab now (ADR 0234): it reads and writes its keys
+    // through the same route every other tab does.
+    if (path.endsWith("/api/plugins/gots/config/stt") && method === "GET")
+      return json({ config: configBlockOf(heldStt()) })
+    // A write answers with the block the page draws next, as a config tab's write always does.
+    if (path.endsWith("/api/plugins/gots/config/stt")) {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      calls.push({ path, method, body })
+      if (options.refuseStt) return json({ error: { message: options.refuseStt } }, 400)
+      written = true
+      return json({ config: configBlockOf(heldStt()) })
     }
     if (path.endsWith("/api/plugins/gots/stt")) {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined

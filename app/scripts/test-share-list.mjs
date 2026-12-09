@@ -44,20 +44,22 @@ test("a chat and a code session from the last week are offered, and one a moment
   )
 })
 
-test("a canvas's chat, a room and a discarded session are not rows of the sheet", () => {
+test("a canvas's chat, a room and an archived session are not rows of the sheet", () => {
   const rows = recentTargets(
     [
       chat("chat", NOW - HOUR),
       chat("canvas", NOW - HOUR, { canvasId: "canvas-1" }),
       chat("room", NOW - HOUR, { room: { id: "room-1", members: [] } }),
-      chat("discarded", NOW - HOUR, { projectId: "project-1", discardedAt: NOW - HOUR }),
+      chat("archived", NOW - HOUR, { projectId: "project-1", archived: true }),
+      // The mark a device wrote before the archive had its name (ADR 0235): still out.
+      chat("legacy", NOW - HOUR, { projectId: "project-1", discardedAt: NOW - HOUR }),
     ],
     NOW,
   )
   assert.deepEqual(
     rows.map((row) => row.id),
     ["chat"],
-    "a canvas is its own screen's, a room is its own row, and a discarded session is out",
+    "a canvas is its own screen's, a room is its own row, and an archived session is out",
   )
 })
 

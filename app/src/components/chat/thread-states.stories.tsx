@@ -14,7 +14,7 @@ import { EmptyChatState } from "@/components/chat/empty-states"
 import { Compacted, ModelChange } from "@/components/chat/model-change"
 import { PrPill } from "@/components/chat/pr-pill"
 import { QuestionCard } from "@/components/chat/question-card"
-import { BlockedCard, DiscardedCard, ResolvedCard } from "@/components/chat/session-cards"
+import { ArchivedCard, BlockedCard, ResolvedCard } from "@/components/chat/session-cards"
 import { StatusLine } from "@/components/chat/status-line"
 import type { Message, PrChecks, PrState } from "@/lib/db"
 
@@ -175,7 +175,7 @@ export const ComposerReplacements: Story = {
     <div className="flex flex-col gap-4">
       <BlockedCard reason="A repository this session works in was removed." />
       <ResolvedCard onReopen={() => {}} />
-      <DiscardedCard />
+      <ArchivedCard />
     </div>
   ),
 }

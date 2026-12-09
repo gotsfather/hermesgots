@@ -129,7 +129,10 @@
 // /__mock/clarify ends every pending question with no answer, like a window that closed on the user.
 // POST /v1/runs/{id}/steer hands a running turn more from the user: like Hermes, it lands as a
 // `display_kind: "steer"` user row after the next tool result, and one still unread when the turn
-// ends comes back as the run's `pending_steer`. Say "long" for a turn with a tool call every few steps.
+// ends comes back as the run's `pending_steer`. Say "long" for a turn with a tool call every few steps,
+// or "long tool call" for one call that runs MOCK_LONG_TOOL_MS (15s), the steer read after it.
+// MOCK_FIFO_RUNS=1 admits a run posted while another of its session runs as Hermes does: `queued`,
+// with no row, until the one ahead ends.
 // Say "delegate and ask" for a background delegation that outlives the turn: the `delegate_task`
 // handle, the subagent it dispatched listed on GET /api/plugins/gots/sessions/{id}/agents as
 // still running, and a question raised in its place in the composer while it works. One the user
@@ -3277,6 +3280,31 @@ async function playTurn(req, body, last, out) {
         ? "\nOkay, I left everything as it is."
         : "\nDone — freed **4.2 GB**. The live logs are untouched.",
     )
+  } else if (/\blong tool call\b/i.test(last)) {
+    // One tool call that runs for a while, as a build or a test suite does: a steer sent meanwhile is
+    // read only once it returns, which is when Hermes writes the steer's row.
+    await say("Starting the build.\n\n")
+    const id = `call_${randomUUID().slice(0, 8)}`
+    const command = "make build"
+    out.tool({ tool: "terminal", emoji: "💻", label: command, toolCallId: id, status: "running" })
+    for (let waited = 0; waited < LONG_TOOL_MS && !out.closed(); waited += 250) await sleep(250)
+    const result = JSON.stringify({ output: "built", exit_code: 0, error: null })
+    out.tool({ tool: "terminal", toolCallId: id, status: "completed", result })
+    record(req, {
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id,
+          type: "function",
+          function: { name: "terminal", arguments: JSON.stringify({ command }) },
+        },
+      ],
+    })
+    record(req, { role: "tool", tool_call_id: id, tool_name: "terminal", content: result })
+    const heard = out.steered?.() ?? []
+    if (heard.length) await say(`Noted: ${heard.at(-1)}.\n\n`)
+    await say("The build is done.")
   } else if (/long|slow/i.test(last)) {
     // Long enough to turn the screen off (or cut the network) halfway through.
     for (let i = 1; i <= 20 && !out.closed(); i++) {
@@ -3925,6 +3953,13 @@ const RUNS = process.env.MOCK_NO_RUNS !== "1"
 const RUN_BACKLOG = Number(process.env.MOCK_RUN_BACKLOG ?? 1000)
 const DROP_EVENTS_MS = Number(process.env.MOCK_DROP_EVENTS_MS ?? 0)
 const BLOCK_RUN_EVENTS = process.env.MOCK_BLOCK_RUN_EVENTS === "1"
+// Hermes admits every prompt to its session's own FIFO (`session_admissions`) rather than running two
+// turns of one session at once: a run posted while another runs answers 202 `queued`, writes no row,
+// and starts when the one ahead ends (`api_server_runs.py`, upstream main, read 2026-12-09).
+const FIFO_RUNS = process.env.MOCK_FIFO_RUNS === "1"
+const ADMITTED = new Set(["queued", "running", "waiting_for_approval"])
+// How long "long tool call"'s one call runs.
+const LONG_TOOL_MS = Number(process.env.MOCK_LONG_TOOL_MS ?? 15_000)
 const STALL_EVENTS_MS = Number(process.env.MOCK_STALL_EVENTS_MS ?? 0)
 // A request that is only ever sent to the listeners there when it was made, never replayed.
 const WITHHOLD_PROMPT = process.env.MOCK_WITHHOLD_PROMPT === "1"
@@ -4124,6 +4159,287 @@ const GENERAL_FIELDS = [
   },
 ]
 const delegationsOf = new Map()
+// The host's other config tabs, as `general.py` answers them: one block per category, each key filed
+// under the segment after the tab's own name, and the host's defaults behind them. A tab that isn't
+// here is one this mock's host carries no category for, which the app draws no row for.
+const HOST_TAB_FIELDS = {
+  delegation: DELEGATION_FIELDS,
+  terminal: [
+    { key: "terminal.backend", kind: "select", section: "", options: ["local", "docker", "ssh", "modal", "daytona", "vercel_sandbox"] },
+    { key: "terminal.modal_mode", kind: "select", section: "", options: ["sandbox", "function"] },
+    { key: "terminal.degraded_mode", kind: "string", section: "" },
+    { key: "terminal.cwd", kind: "string", section: "" },
+    { key: "terminal.temp_dir", kind: "string", section: "" },
+    { key: "terminal.font_family", kind: "string", section: "" },
+    { key: "terminal.timeout", kind: "number", section: "" },
+    { key: "terminal.daemon_term_grace_seconds", kind: "number", section: "" },
+    { key: "terminal.oneshot_completion_wait_seconds", kind: "number", section: "" },
+    { key: "terminal.process_wait_auto_notify", kind: "boolean", section: "" },
+    { key: "terminal.env_passthrough", kind: "list", section: "" },
+    { key: "terminal.client_env_passthrough", kind: "list", section: "" },
+    { key: "terminal.sync_back_max_bytes", kind: "number", section: "" },
+    { key: "terminal.home_mode", kind: "string", section: "" },
+    { key: "terminal.shell_init_files", kind: "list", section: "" },
+    { key: "terminal.auto_source_bashrc", kind: "boolean", section: "" },
+    { key: "terminal.docker_image", kind: "string", section: "" },
+    { key: "terminal.docker_forward_env", kind: "list", section: "" },
+    { key: "terminal.modal_image", kind: "string", section: "" },
+    { key: "terminal.daytona_image", kind: "string", section: "" },
+    { key: "terminal.vercel_image", kind: "string", section: "" },
+    { key: "terminal.vercel_runtime", kind: "select", section: "", options: ["node24", "node22", "python3.13"] },
+    { key: "terminal.container_cpu", kind: "number", section: "" },
+    { key: "terminal.container_memory", kind: "number", section: "" },
+    { key: "terminal.container_disk", kind: "number", section: "" },
+    { key: "terminal.container_persistent", kind: "boolean", section: "" },
+    { key: "terminal.docker_volumes", kind: "list", section: "" },
+    { key: "terminal.docker_mount_cwd_to_workspace", kind: "boolean", section: "" },
+    { key: "terminal.docker_network", kind: "boolean", section: "" },
+    { key: "terminal.docker_extra_args", kind: "list", section: "" },
+    { key: "terminal.docker_shm_size", kind: "string", section: "" },
+    { key: "terminal.docker_run_as_host_user", kind: "boolean", section: "" },
+    { key: "terminal.docker_snap_compat", kind: "boolean", section: "" },
+    { key: "terminal.docker_shared_container_key", kind: "string", section: "" },
+    { key: "terminal.persistent_shell", kind: "boolean", section: "" },
+  ],
+  browser: [
+    { key: "browser.inactivity_timeout", kind: "number", section: "" },
+    { key: "browser.command_timeout", kind: "number", section: "" },
+    { key: "browser.headed", kind: "boolean", section: "" },
+    { key: "browser.allow_private_urls", kind: "boolean", section: "" },
+    { key: "browser.engine", kind: "string", section: "" },
+    { key: "browser.executable_path", kind: "string", section: "" },
+    { key: "browser.user_data_dir", kind: "string", section: "" },
+    { key: "browser.chromium_args", kind: "list", section: "" },
+    { key: "browser.auto_local_for_private_urls", kind: "boolean", section: "" },
+    { key: "browser.cdp_url", kind: "string", section: "" },
+    { key: "browser.use_real_profile", kind: "boolean", section: "" },
+    { key: "browser.real_profile_autoclose", kind: "boolean", section: "" },
+    { key: "browser.real_profile_pin", kind: "string", section: "" },
+    { key: "browser.dialog_policy", kind: "string", section: "" },
+    { key: "browser.dialog_timeout_s", kind: "number", section: "" },
+  ],
+  tts: [
+    { key: "tts.provider", kind: "select", section: "", options: ["edge", "elevenlabs", "openai", "xai", "minimax", "mistral", "gemini", "neutts", "kittentts", "piper"] },
+    { key: "tts.keep_warm_seconds", kind: "number", section: "" },
+    { key: "tts.streaming.min_len", kind: "number", section: "streaming" },
+    { key: "tts.edge.voice", kind: "string", section: "edge" },
+    { key: "tts.elevenlabs.voice_id", kind: "string", section: "elevenlabs" },
+    { key: "tts.elevenlabs.model_id", kind: "string", section: "elevenlabs" },
+    { key: "tts.openai.model", kind: "string", section: "openai" },
+    { key: "tts.openai.voice", kind: "string", section: "openai" },
+    { key: "tts.openai.consent_attestation", kind: "string", section: "openai" },
+    { key: "tts.openai.pcm_sample_rate", kind: "number", section: "openai" },
+    { key: "tts.gemini.model", kind: "string", section: "gemini" },
+    { key: "tts.gemini.voice", kind: "string", section: "gemini" },
+    { key: "tts.gemini.audio_tags", kind: "boolean", section: "gemini" },
+    { key: "tts.gemini.persona_prompt_file", kind: "string", section: "gemini" },
+    { key: "tts.xai.voice_id", kind: "string", section: "xai" },
+    { key: "tts.xai.language", kind: "string", section: "xai" },
+    { key: "tts.xai.speed", kind: "number", section: "xai" },
+    { key: "tts.xai.auto_speech_tags", kind: "boolean", section: "xai" },
+    { key: "tts.xai.optimize_streaming_latency", kind: "number", section: "xai" },
+    { key: "tts.xai.sample_rate", kind: "number", section: "xai" },
+    { key: "tts.xai.bit_rate", kind: "number", section: "xai" },
+    { key: "tts.mistral.model", kind: "string", section: "mistral" },
+    { key: "tts.mistral.voice_id", kind: "string", section: "mistral" },
+    { key: "tts.minimax.model", kind: "string", section: "minimax" },
+    { key: "tts.minimax.voice_id", kind: "string", section: "minimax" },
+    { key: "tts.kittentts.model", kind: "string", section: "kittentts" },
+    { key: "tts.kittentts.voice", kind: "string", section: "kittentts" },
+    { key: "tts.neutts.ref_audio", kind: "string", section: "neutts" },
+    { key: "tts.neutts.ref_text", kind: "string", section: "neutts" },
+    { key: "tts.neutts.model", kind: "string", section: "neutts" },
+    { key: "tts.neutts.device", kind: "string", section: "neutts" },
+    { key: "tts.piper.voice", kind: "string", section: "piper" },
+    { key: "tts.deepinfra.model", kind: "string", section: "deepinfra" },
+    { key: "tts.deepinfra.voice", kind: "string", section: "deepinfra" },
+  ],
+  stt: [
+    { key: "stt.enabled", kind: "boolean", section: "" },
+    { key: "stt.echo_transcripts", kind: "boolean", section: "" },
+    { key: "stt.language", kind: "string", section: "" },
+    { key: "stt.streaming", kind: "boolean", section: "" },
+    { key: "stt.cloud_trim_silence", kind: "boolean", section: "" },
+    { key: "stt.cloud_trim_threshold_db", kind: "number", section: "" },
+    { key: "stt.cloud_trim_keep_ms", kind: "number", section: "" },
+    { key: "stt.local.model", kind: "select", section: "local", options: ["base", "small", "medium", "large-v3", "distil-large-v3", "large-v3-turbo"] },
+    { key: "stt.local.language", kind: "string", section: "local" },
+    { key: "stt.local.initial_prompt", kind: "string", section: "local" },
+    { key: "stt.local.vad", kind: "boolean", section: "local" },
+    { key: "stt.local.vad_min_silence_ms", kind: "number", section: "local" },
+    { key: "stt.local.no_speech_prob_threshold", kind: "number", section: "local" },
+    { key: "stt.local.logprob_threshold", kind: "number", section: "local" },
+    { key: "stt.local.unload_after_idle_seconds", kind: "number", section: "local" },
+    { key: "stt.groq.model", kind: "select", section: "groq", options: ["whisper-large-v3", "whisper-large-v3-turbo", "distil-whisper-large-v3-en"] },
+    { key: "stt.groq.language", kind: "string", section: "groq" },
+    { key: "stt.openai.model", kind: "select", section: "openai", options: ["whisper-1", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"] },
+    { key: "stt.openai.streaming_model", kind: "select", section: "openai", options: ["gpt-live-transcribe", "gpt-transcribe", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"] },
+    { key: "stt.openai.language", kind: "string", section: "openai" },
+    { key: "stt.openai.timeout", kind: "number", section: "openai" },
+    { key: "stt.openai.max_retries", kind: "number", section: "openai" },
+    { key: "stt.mistral.model", kind: "select", section: "mistral", options: ["voxtral-mini-latest", "voxtral-small-latest"] },
+    { key: "stt.mistral.language", kind: "string", section: "mistral" },
+    { key: "stt.xai.model", kind: "select", section: "xai", options: ["whisper-large-v3"] },
+    { key: "stt.xai.language", kind: "string", section: "xai" },
+    { key: "stt.elevenlabs.model_id", kind: "select", section: "elevenlabs", options: ["scribe_v1", "scribe_v2"] },
+    { key: "stt.elevenlabs.language_code", kind: "string", section: "elevenlabs" },
+    { key: "stt.elevenlabs.tag_audio_events", kind: "boolean", section: "elevenlabs" },
+    { key: "stt.elevenlabs.diarize", kind: "boolean", section: "elevenlabs" },
+    { key: "stt.deepinfra.model", kind: "string", section: "deepinfra" },
+  ],
+  vault: [
+    { key: "vault.onepassword.enabled", kind: "boolean", section: "onepassword" },
+    { key: "vault.onepassword.account", kind: "string", section: "onepassword" },
+    { key: "vault.onepassword.binary_path", kind: "string", section: "onepassword" },
+    { key: "vault.onepassword.service_account_token_env", kind: "string", section: "onepassword" },
+    { key: "vault.bitwarden.enabled", kind: "boolean", section: "bitwarden" },
+    { key: "vault.bitwarden.binary_path", kind: "string", section: "bitwarden" },
+  ],
+}
+const HOST_TAB_DEFAULTS = {
+  delegation: DELEGATION_DEFAULTS,
+  terminal: {
+    "backend": "local",
+    "modal_mode": "auto",
+    "degraded_mode": "warn",
+    "cwd": ".",
+    "temp_dir": "",
+    "font_family": "",
+    "timeout": 180,
+    "daemon_term_grace_seconds": 2.0,
+    "oneshot_completion_wait_seconds": 600.0,
+    "process_wait_auto_notify": true,
+    "env_passthrough": [],
+    "client_env_passthrough": [],
+    "sync_back_max_bytes": 2147483648,
+    "home_mode": "auto",
+    "shell_init_files": [],
+    "auto_source_bashrc": true,
+    "docker_image": "nousresearch/hermes-sandbox:desktop",
+    "docker_forward_env": [],
+    "modal_image": "nousresearch/hermes-sandbox:desktop",
+    "daytona_image": "nousresearch/hermes-sandbox:desktop",
+    "vercel_image": "vercel/sandbox/universal:latest",
+    "vercel_runtime": "",
+    "container_cpu": 1,
+    "container_memory": 5120,
+    "container_disk": 51200,
+    "container_persistent": true,
+    "docker_volumes": [],
+    "docker_mount_cwd_to_workspace": false,
+    "docker_network": true,
+    "docker_extra_args": [],
+    "docker_shm_size": "1g",
+    "docker_run_as_host_user": false,
+    "docker_snap_compat": false,
+    "docker_shared_container_key": "",
+    "persistent_shell": true,
+  },
+  browser: {
+    "inactivity_timeout": 120,
+    "command_timeout": 30,
+    "headed": false,
+    "allow_private_urls": false,
+    "engine": "auto",
+    "executable_path": "",
+    "user_data_dir": "",
+    "chromium_args": [],
+    "auto_local_for_private_urls": true,
+    "cdp_url": "",
+    "use_real_profile": false,
+    "real_profile_autoclose": false,
+    "real_profile_pin": "",
+    "dialog_policy": "must_respond",
+    "dialog_timeout_s": 300,
+  },
+  tts: {
+    "provider": "edge",
+    "keep_warm_seconds": 60,
+    "streaming.min_len": 20,
+    "edge.voice": "en-US-AriaNeural",
+    "elevenlabs.voice_id": "pNInz6obpgDQGcFmaJgB",
+    "elevenlabs.model_id": "eleven_multilingual_v2",
+    "openai.model": "gpt-4o-mini-tts",
+    "openai.voice": "alloy",
+    "openai.consent_attestation": "",
+    "openai.pcm_sample_rate": 24000,
+    "gemini.model": "gemini-2.5-flash-preview-tts",
+    "gemini.voice": "Kore",
+    "gemini.audio_tags": false,
+    "gemini.persona_prompt_file": "",
+    "xai.voice_id": "eve",
+    "xai.language": "en",
+    "xai.speed": 1.0,
+    "xai.auto_speech_tags": false,
+    "xai.optimize_streaming_latency": 0,
+    "xai.sample_rate": 24000,
+    "xai.bit_rate": 128000,
+    "mistral.model": "voxtral-mini-tts-2603",
+    "mistral.voice_id": "c69964a6-ab8b-4f8a-9465-ec0925096ec8",
+    "minimax.model": "speech-02-hd",
+    "minimax.voice_id": "English_expressive_narrator",
+    "kittentts.model": "KittenML/kitten-tts-nano-0.8-int8",
+    "kittentts.voice": "Jasper",
+    "neutts.ref_audio": "",
+    "neutts.ref_text": "",
+    "neutts.model": "neuphonic/neutts-air-q4-gguf",
+    "neutts.device": "cpu",
+    "piper.voice": "en_US-lessac-medium",
+    "deepinfra.model": "",
+    "deepinfra.voice": "default",
+  },
+  stt: {
+    "enabled": true,
+    "echo_transcripts": true,
+    "language": "en",
+    "streaming": false,
+    "cloud_trim_silence": true,
+    "cloud_trim_threshold_db": -40,
+    "cloud_trim_keep_ms": 300,
+    "local.model": "base",
+    "local.language": "",
+    "local.initial_prompt": "",
+    "local.vad": true,
+    "local.vad_min_silence_ms": 500,
+    "local.no_speech_prob_threshold": 0.6,
+    "local.logprob_threshold": -1.0,
+    "local.unload_after_idle_seconds": 0,
+    "groq.model": "whisper-large-v3-turbo",
+    "groq.language": "",
+    "openai.model": "whisper-1",
+    "openai.streaming_model": "gpt-live-transcribe",
+    "openai.language": "",
+    "openai.timeout": 60,
+    "openai.max_retries": 1,
+    "mistral.model": "voxtral-mini-latest",
+    "mistral.language": "",
+    "xai.model": "",
+    "xai.language": "",
+    "elevenlabs.model_id": "scribe_v2",
+    "elevenlabs.language_code": "",
+    "elevenlabs.tag_audio_events": false,
+    "elevenlabs.diarize": false,
+    "deepinfra.model": "",
+  },
+  vault: {
+    "onepassword.enabled": true,
+    "onepassword.account": "",
+    "onepassword.binary_path": "",
+    "onepassword.service_account_token_env": "OP_SERVICE_ACCOUNT_TOKEN",
+    "bitwarden.enabled": true,
+    "bitwarden.binary_path": "",
+  },
+}
+/** What each tab's file holds to begin with, before a write lands on it. */
+const HOST_TAB_VALUES = {
+  delegation: {},
+  terminal: { "terminal.backend": "local" },
+  browser: { "browser.engine": "auto", "browser.inactivity_timeout": 120 },
+  tts: { "tts.provider": "edge" },
+  stt: { "stt.enabled": true, "stt.provider": "local", "stt.local.model": "base" },
+  vault: { "vault.onepassword.enabled": true },
+}
+const hostTabValues = new Map()
 // The provider figure every later usage read serves, set by `usage?percent=N` and cleared by
 // `percent=`: a dev-only override, so an e2e flow can move an account from approaching to out
 // without restarting the mock (which the env alone can't do mid-run).
@@ -4315,6 +4631,16 @@ const pendingView = (held) => ({
   running: Boolean(held.running),
 })
 
+/** Plays a run's turn once the run ahead of it in its session's line has ended. */
+async function startAfter(ahead, run, play) {
+  if (!ahead) return play()
+  await ahead.ended
+  if (run.stopped) return { spoken: "", output: "", prompt_tokens: 0, completion_tokens: 0 }
+  run.status = "running"
+  noteEvent("runs", run.sessionId)
+  return play()
+}
+
 function startRun(req, body, options = {}) {
   const key = req.headers["idempotency-key"]
   const replay = key && [...runs.values()].find((run) => run.key === key)
@@ -4372,7 +4698,16 @@ function startRun(req, body, options = {}) {
         content: `${STEER_OPEN}\n${text}\n${STEER_CLOSE}`,
       })
     })
-  void playTurn(sessionReq, body, last, {
+  // The run this one waits behind, where the session's line holds one.
+  const ahead = FIFO_RUNS
+    ? [...runs.values()].findLast(
+        (other) => other !== run && other.sessionId === sessionId && ADMITTED.has(other.status),
+      )
+    : undefined
+  let ended
+  run.ended = new Promise((done) => (ended = done))
+  if (ahead) run.status = "queued"
+  const play = () => playTurn(sessionReq, body, last, {
     wake: options.wake,
     closed: () => run.stopped,
     steered: () => {
@@ -4492,7 +4827,10 @@ function startRun(req, body, options = {}) {
       push("clarify.responded", { clarify_id, outcome, answers })
       return { answers, outcome }
     },
-  }).then(({ spoken, output, prompt_tokens, completion_tokens, failed, wake }) => {
+  })
+  const played = startAfter(ahead, run, play)
+  void played.then(({ spoken, output, prompt_tokens, completion_tokens, failed, wake }) => {
+    ended()
     if (steerPoints.get(run.sessionId)) steerPoints.delete(run.sessionId)
     run.status = run.stopped ? "cancelled" : failed ? "failed" : "completed"
     if (failed) run.error = typeof failed === "string" ? failed : "The model provider didn't respond."
@@ -4798,6 +5136,14 @@ http
           "vault_unlock",
           // The Dashboard's General tab, as a plugin that carries it advertises it (general.py).
           "general_page",
+          // The host's other config tabs (general.py's HOST_TABS): a host whose schema carries the
+          // category advertises its page, and one without draws no row.
+          "terminal_page",
+          "browser_page",
+          "tts_page",
+          // Speech-to-text is the host's stt tab now, the same page as the rest (ADR 0234).
+          "stt_page",
+          "vault_page",
           // The bot's API-key providers, each key as the mask the host makes of it
           // (llm_providers.py): the page is absent where this host can't list or mask them.
           "llm_providers",
@@ -5702,7 +6048,43 @@ http
       if (req.method === "GET" && route === "") return json(res, 200, { object: "gots.vault", sources: rows() })
       return refuse(`No route ${url.pathname}`, "not_found", 404)
     }
-    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/general") {
+    const configTab =
+      PLUGIN && !profile ? url.pathname.match(/^\/api\/plugins\/gots\/config\/([^/]+)$/) : null
+    if (configTab && HOST_TAB_FIELDS[configTab[1]]) {
+      // One of the host's other config tabs (general.py's `HOST_TABS`): the block the app's page
+      // draws, and a write that lands on the one key and answers the fresh block.
+      const tab = configTab[1]
+      const heldKey = `${pluginProfile ?? ""}\n${tab}`
+      if (req.method === "POST") {
+        const body = await readBody(req)
+        if (
+          !body ||
+          typeof body.key !== "string" ||
+          !HOST_TAB_FIELDS[tab].some((field) => field.key === body.key)
+        )
+          return json(res, 400, {
+            error: { message: `${body?.key} isn't a setting this page can write.` },
+          })
+        const held = { ...(hostTabValues.get(heldKey) ?? HOST_TAB_VALUES[tab]) }
+        if (body.value === null) delete held[body.key]
+        else held[body.key] = body.value
+        hostTabValues.set(heldKey, held)
+      }
+      return json(res, 200, {
+        object: "gots.config",
+        config: {
+          fields: HOST_TAB_FIELDS[tab],
+          values: hostTabValues.get(heldKey) ?? HOST_TAB_VALUES[tab],
+          defaults: HOST_TAB_DEFAULTS[tab],
+        },
+      })
+    }
+    if (
+      PLUGIN &&
+      !profile &&
+      (url.pathname === "/api/plugins/gots/general" ||
+        url.pathname === "/api/plugins/gots/config/general")
+    ) {
       // The bot's own General page: the keys this mock's Hermes holds, the defaults behind them, and
       // the kinds the app draws — the shape general.py answers with. A write lands on the one key.
       const key = pluginProfile ?? ""
@@ -5720,18 +6102,18 @@ http
         else held[body.key] = body.value
         generalValues.set(key, held)
       }
-      return json(res, 200, {
-        object: "gots.general",
-        general: {
-          fields: GENERAL_FIELDS,
-          values: generalValues.get(key) ?? {
-            timezone: "Europe/London",
-            "updates.check": true,
-            model_context_length: 200000,
-          },
-          defaults: GENERAL_DEFAULTS,
+      const block = {
+        fields: GENERAL_FIELDS,
+        values: generalValues.get(key) ?? {
+          timezone: "Europe/London",
+          "updates.check": true,
+          model_context_length: 200000,
         },
-      })
+        defaults: GENERAL_DEFAULTS,
+      }
+      // The tab's own route answers `config`, and `/general` the block's old name; both are carried
+      // so a device on an older build reads the same page from the address it knows (ADR 0234).
+      return json(res, 200, { object: "gots.config", config: block, general: block })
     }
     if (
       PLUGIN &&
@@ -7715,7 +8097,8 @@ http
         await new Promise((done) => setTimeout(done, 8_000))
         if (res.destroyed || res.writableEnded) return
       }
-      return json(res, 202, { run_id: run.id, status: "started", replayed: false })
+      const status = run.status === "queued" ? "queued" : "started"
+      return json(res, 202, { run_id: run.id, status, replayed: false })
     }
     const runPath = /^\/v1\/runs\/([^/]+)(\/events|\/stop|\/steer)?$/.exec(url.pathname)
     if (RUNS && runPath) {
