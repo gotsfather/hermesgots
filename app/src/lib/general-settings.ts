@@ -27,6 +27,8 @@ export const BROWSER_PAGE = "browser_page"
 
 export const TTS_PAGE = "tts_page"
 
+export const STT_PAGE = "stt_page"
+
 export const VAULT_PAGE = "vault_page"
 
 /** One of the host's keys, as the read offers it. */

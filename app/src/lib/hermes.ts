@@ -1621,6 +1621,7 @@ export const CONFIG_ROUTES = {
   delegation: { path: "delegation-settings", field: "delegation", label: "Delegation" },
   browser: { path: "config/browser", field: "config", label: "Browser" },
   tts: { path: "config/tts", field: "config", label: "Text-to-speech" },
+  stt: { path: "config/stt", field: "config", label: "Speech-to-text" },
   vault: { path: "config/vault", field: "config", label: "Vault" },
 } as const satisfies Record<string, { path: string; field: string; label: string }>
 

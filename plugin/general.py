@@ -7,9 +7,7 @@ and a key this host spells differently is never a row that writes nothing.
 
 One table names the tabs the app draws (``HOST_TABS``), in the Dashboard's order, and everything else
 is the same three questions for every one of them — which keys the tab's category files, how a value
-is written back, and whether this host has the tab at all. The tab with a page of its own
-(Speech-to-text, whose provider key forms are not ``config.yaml`` keys, ADR 0063) is not in the table:
-a page that draws itself is not a page this module draws.
+is written back, and whether this host has the tab at all.
 
 The three keys Hermes's General tab leads with are drawn here too, because that is where Hermes keeps
 them: the main model and the chain after it as the app's own rows, over the routes that own them
@@ -56,9 +54,8 @@ DELEGATION = host_model.DELEGATION_SECTION
 
 # The host's config tabs the app draws, in the Dashboard's own order (``_CATEGORY_ORDER`` in
 # ``hermes_cli/web_routers/config_env.py``): a bot's Advanced settings is one row per tab, and every
-# one is the same page with a different category. Speech-to-text is not here — its page draws itself,
-# provider key forms included (ADR 0063), so it is no page this module draws.
-HOST_TABS: Tuple[str, ...] = (TAB, "terminal", DELEGATION, "browser", "tts", "vault")
+# one is the same page with a different category.
+HOST_TABS: Tuple[str, ...] = (TAB, "terminal", DELEGATION, "browser", "tts", "stt", "vault")
 
 # What each tab's page is called, in the words the Dashboard's tab wears.
 LABELS: Dict[str, str] = {
@@ -67,6 +64,7 @@ LABELS: Dict[str, str] = {
     DELEGATION: "Delegation",
     "browser": "Browser",
     "tts": "Text-to-speech",
+    "stt": "Speech-to-text",
     "vault": "Vault",
 }
 
@@ -151,6 +149,7 @@ FEATURES: Tuple[Tuple[str, Any], ...] = (
     ("delegation_page", delegation_available),
     ("browser_page", _page_gate("browser")),
     ("tts_page", _page_gate("tts")),
+    ("stt_page", _page_gate("stt")),
     ("vault_page", _page_gate("vault")),
 )
 

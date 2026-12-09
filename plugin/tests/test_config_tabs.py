@@ -73,15 +73,14 @@ class TabTableTest(unittest.TestCase):
     def test_the_tabs_are_the_hosts_config_tabs_in_the_dashboards_order(self) -> None:
         self.assertEqual(
             general.HOST_TABS,
-            ("general", "terminal", "delegation", "browser", "tts", "vault"),
+            ("general", "terminal", "delegation", "browser", "tts", "stt", "vault"),
             "one row per tab the app draws, in the order the Dashboard lists them",
         )
-        self.assertNotIn("stt", general.HOST_TABS, "the tab with a page of its own is not drawn here")
 
     def test_each_tab_names_its_page_and_its_words(self) -> None:
         self.assertEqual(
             tuple(general.LABELS[tab] for tab in general.HOST_TABS),
-            ("General", "Terminal", "Delegation", "Browser", "Text-to-speech", "Vault"),
+            ("General", "Terminal", "Delegation", "Browser", "Text-to-speech", "Speech-to-text", "Vault"),
         )
 
 
@@ -190,6 +189,7 @@ class TabGateTest(unittest.TestCase):
                 "delegation_page",
                 "browser_page",
                 "tts_page",
+                "stt_page",
                 "vault_page",
             ],
             "the first entry gates the family, so a host with no schema offers none of them",

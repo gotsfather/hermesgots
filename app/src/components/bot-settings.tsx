@@ -26,7 +26,6 @@ import { botsByLabel, labelOf } from "@/lib/bot-name"
 import { useBotLabels } from "@/lib/use-bot-labels"
 import { CodingTab } from "@/components/bot-coding-tab"
 import { LlmProvidersTab } from "@/components/bot-llm-providers-tab"
-import { DictationTab } from "@/components/bot-dictation-tab"
 import { McpsTab } from "@/components/mcps-tab"
 import { SkillsTab } from "@/components/skills-tab"
 import { NTFY_FEATURE, NtfyTab } from "@/components/bot-ntfy-tab"
@@ -73,7 +72,6 @@ import {
   type Profile,
 } from "@/lib/db"
 import { useDelegationModel } from "@/lib/delegation"
-import { DICTATION } from "@/lib/dictation"
 import { MAX_FALLBACKS } from "@/lib/fallback-list"
 import { useFallbackModels } from "@/lib/fallbacks"
 import { usePluginFeatureAnswers, usePluginVersion } from "@/lib/features"
@@ -81,6 +79,7 @@ import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import {
   BROWSER_PAGE,
   DELEGATION_PAGE,
+  STT_PAGE,
   GENERAL_PAGE,
   TERMINAL_PAGE,
   TTS_PAGE,
@@ -144,7 +143,8 @@ const PAGE_META: Record<BotTab, PageMeta> = {
   // older plugin draws no row and the address lands on the bot's own page.
   "llm-providers": { icon: KeyRoundIcon, feature: LLM_PROVIDERS },
   coding: { icon: CodeXmlIcon, feature: AFK_PICKS_FEATURE },
-  "speech-to-text": { icon: AudioLinesIcon, feature: DICTATION },
+  // The host's speech tab: the page is the same one, so a host whose schema carries `stt` draws it.
+  "speech-to-text": { icon: AudioLinesIcon, feature: STT_PAGE },
   mcps: { icon: PlugZapIcon, feature: MCP_FEATURES.list },
   skills: { icon: WrenchIcon, feature: SKILL_FEATURES.list },
   // The bot's browser: a plugin from before Kimi WebBridge draws no row (webbridge.py).
@@ -511,6 +511,7 @@ const HOST_TABS = {
   delegation: "delegation",
   "browser-settings": "browser",
   "text-to-speech": "tts",
+  "speech-to-text": "stt",
   vault: "vault",
 } as const satisfies Partial<Record<BotTab, ConfigTab>>
 
@@ -544,7 +545,7 @@ const PAGE_BODIES: Record<BotTab, (page: PageBody) => ReactNode> = {
   vault: hostTab("vault"),
   "llm-providers": ({ profile, sub }) => <LlmProvidersTab profile={profile} sub={sub} />,
   coding: ({ profile }) => <CodingTab profile={profile} />,
-  "speech-to-text": ({ profile, sub }) => <DictationTab profile={profile} sub={sub} />,
+  "speech-to-text": hostTab("speech-to-text"),
   mcps: ({ profile, sub, onSub }) => (
     <McpsTab profile={profile} sub={sub} onSub={onSub} />
   ),

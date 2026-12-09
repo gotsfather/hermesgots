@@ -50,7 +50,7 @@ export const BOT_PAGES = [
   {
     segment: "speech-to-text",
     title: "Speech-to-text",
-    subtitle: "Vocabulary, cleanup model and speech model",
+    subtitle: "Every setting the host's stt section declares",
   },
   {
     segment: "vault",

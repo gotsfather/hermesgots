@@ -3,18 +3,18 @@
 A bot's Hermes has a config file, and Hermes's own Dashboard draws it as tabs — General, Terminal,
 Delegation, Browser, Text-to-speech, Speech-to-text, Vault and dozens more — one per category its
 schema files a key under. Gots drew three of them: General and Delegation as one page parameterised
-by tab, Speech-to-text as a page of its own, and nothing else. A reader who wanted a bot's browser
+by tab, Speech-to-text as a page of its own that carried rather more than keys, and nothing else. A reader who wanted a bot's browser
 timeouts, its shell backend or its password managers had to leave the app for the Dashboard.
 
 **The decision: a bot's Hermes settings are the host's config tabs, listed as rows in `Advanced` in
-the Dashboard's order, and every one but Speech-to-text is drawn by one page from the host's
-schema — `general.py`'s `HOST_TABS` in the plugin, `GeneralPage` and `CONFIG_ROUTES` in the app.**
+the Dashboard's order, and all seven drawn by one page from the host's schema — `general.py`'s
+`HOST_TABS` in the plugin, `GeneralPage` and `CONFIG_ROUTES` in the app.**
 
 The selected tabs are the three the app already drew plus Browser, Text-to-speech, Terminal and
-Vault, in the Dashboard's order. Everything is the same three questions with a different category:
+Vault, in the Dashboard's order — seven, Speech-to-text among them once it was redrawn. Everything is the same three questions with a different category:
 which keys the category files, how a value is written back, and whether this host carries the tab at
 all. A tab is advertised by its own `info` feature (`terminal_page`, `browser_page`, `tts_page`,
-`vault_page`, beside the existing `general_page` and `delegation_page`), gated on the host's schema
+`stt_page`, `vault_page`, beside the existing `general_page` and `delegation_page`), gated on the host's schema
 carrying that category, so an older plugin or an older Hermes draws no row rather than a page that
 could only fail.
 
@@ -33,9 +33,9 @@ because those are written through routes that keep their keys consistent.
   for; a tab is a line of data when another is wanted.
 - **One component per tab.** Rejected: four near-identical page bodies drift in how a row behaves,
   and a new tab becomes a component rather than a line in the table.
-- **Redrawing Speech-to-text from the schema too.** Not done: its provider key forms and its
-  local/cloud cards are not `config.yaml` keys (ADR 0063), so the schema's 31 `stt.*` rows would
-  replace a curated page with the loss of its key management.
+- **Redrawing Speech-to-text from the schema too.** The owner chose it after seeing the other six:
+  the schema page keeps the host's 31 `stt.*` rows and gives up everything the curated page carried
+  that is not a key — see the consequences.
 
 ## Consequences
 
@@ -49,5 +49,11 @@ because those are written through routes that keep their keys consistent.
   `bot-settings.tsx`) rather than deriving one from the other.
 - Every tab is warmed when a bot is linked (`host-warm.ts`), so a page opens on values rather than on
   a spinner.
+- Speech-to-text's rows are the host's keys and nothing else. What its own page carried outside
+  `config.yaml` is no longer drawn anywhere: the bot's vocabulary (a bot-record field, capped at
+  fifty), the measured speech-model picker with this host's realtime factors, the recommendation and
+  the probe, the cleanup model and level, the Hearing prompt switch, and the provider key forms
+  (`POST`/`DELETE stt/key`). The routes behind them all still serve; only the screen is gone, until
+  another one is chosen for them.
 - The Advanced list grows with the app's pages, not the host's schema: adding a tab is a line in
   `BOT_PAGES`, `HOST_TABS`, `CONFIG_ROUTES`, `KEYED_PAGES` and the plugin's table.

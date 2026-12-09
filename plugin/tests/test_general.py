@@ -295,6 +295,7 @@ class GateTest(unittest.TestCase):
                     "delegation_page",
                     "browser_page",
                     "tts_page",
+                    "stt_page",
                     "vault_page",
                 ],
                 "General's page leads the family, and each of the host's tabs has its own",

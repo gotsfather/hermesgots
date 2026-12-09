@@ -475,7 +475,29 @@ const wide = async ({ page, profileId, shot }) => {
     timeout: 15_000,
   })
   await page.locator('[data-setting="browser.headed"]').waitFor({ timeout: 15_000 })
+  assert.equal(
+    await page.locator('[data-setting^="browser."]').count(),
+    15,
+    "every key the host's browser section declares is a row, not the handful a fixture guessed",
+  )
   await shot("browser")
+
+  // Speech-to-text is that same page over the host's stt tab (ADR 0234): the keys it declares, and
+  // none of the bespoke rows its own page used to carry.
+  await list.locator('[data-bot-page="speech-to-text"]').click()
+  await page.waitForURL((url) => url.pathname === `/settings/bots/${profileId}/speech-to-text`, {
+    timeout: 15_000,
+  })
+  await settled(page)
+  await page.getByRole("heading", { level: 1, name: "Speech-to-text", exact: true }).waitFor({
+    timeout: 15_000,
+  })
+  await page.locator('[data-setting="stt.enabled"]').waitFor({ timeout: 15_000 })
+  assert.ok(
+    (await page.locator('[data-setting^="stt."]').count()) > 10,
+    "the tab draws the host's stt section, not three keys of it",
+  )
+  await shot("speech-to-text")
 
   await page.goto(`${app}/settings/dictation`)
   await page.getByRole("tab", { name: "Bots" }).waitFor({ timeout: 15_000 })
