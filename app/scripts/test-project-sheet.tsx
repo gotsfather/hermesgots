@@ -1,15 +1,16 @@
 /**
- * The project pill beside the bot's, and the sheet it opens: the chosen bot's projects as the
- * Projects list draws them, a search over them, and a pick that writes the project's name on the
- * pill. Archived projects are absent; a failed or cloning one is drawn with its own line and takes
- * no press; a ready one that can't start a session says why; a bot with none says so and offers New
- * project. Switching bots keeps the project on the same host and empties it on another.
+ * The start pill beside the bot's, and the sheet it opens: **Chat** first, then the chosen bot's
+ * projects as the Projects list draws them, a search over them, and a pick that names the project on
+ * the pill and turns the screen into a session. Archived projects are absent; a failed or cloning one
+ * is drawn with its own line and takes no press; a ready one that can't start a session says why; a
+ * bot with none says so and offers New project. Switching bots keeps the project on the same host and
+ * empties it on another.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
-import { NewSessionScreen } from "@/components/new-session-screen"
+import { NewStartScreen } from "@/components/new-start-screen"
 import { db } from "@/lib/db"
 
 import {
@@ -101,16 +102,16 @@ async function seed(bots: ReturnType<typeof botProfile>[], active = bots[0]?.id)
 }
 
 const screen = () => (
-  <MemoryRouter initialEntries={["/code/new"]}>
+  <MemoryRouter initialEntries={["/new"]}>
     <Path />
     <Routes>
-      <Route path="/code/new" element={<NewSessionScreen slot="route" />} />
+      <Route path="/new" element={<NewStartScreen slot="route" />} />
       <Route path="/projects" element={<p data-projects />} />
     </Routes>
   </MemoryRouter>
 )
 
-const pill = () => find('[data-slot="composer-slot"] button[aria-label^="Project"]')
+const pill = () => find('[data-slot="composer-slot"] button[aria-label^="Start with"], [data-slot="composer-slot"] button[aria-label^="Project:"]')
 const botPill = () => find('[data-slot="composer-slot"] button[aria-label^="Bot: "]')
 const sheet = () => find('[role="dialog"]')
 const rows = () => findAll('[role="dialog"] li').map(wordsOf)
@@ -136,41 +137,47 @@ async function switchBot(name: string) {
   )
 }
 
-test("the sheet lists the bot's projects, the search narrows them, and a pick names the pill", async () => {
+test("the sheet lists Chat and the bot's projects, the search narrows them, and a pick names the pill", async () => {
   const host = "sheet-pick"
   const alpha = botProfile(host, { id: "bot-a", botId: "bot-1", name: "Alpha", createdAt: 1 })
   await seed([alpha])
   const asked = serve({ [host]: [HOME, OLD, BROKEN, CLONING, NO_REPOS, MAZE] })
 
   await mount(screen(), async () => {
-    await until(async () => Boolean(pill()), "the project pill")
-    assert.equal(pill()?.getAttribute("aria-label"), "Project", "no project picked yet")
-    // The screen opens on the bot's remembered project, so it reads the list as it opens.
+    await until(async () => Boolean(pill()), "the start pill")
+    assert.equal(pill()?.getAttribute("aria-label"), "Start with: Chat", "the screen opens on a chat")
+    // The screen opens on the bot's projects list — the row Chat stands over is read as the sheet
+    // opens — so it reads the list as it opens.
     assert.deepEqual(asked, [host], "the screen reads the bot's projects as it opens")
 
     await openSheet()
-    await until(async () => rows().length === 5, "the bot's projects")
+    await until(async () => rows().length === 6, "the chat row and the bot's projects")
     assert.deepEqual(asked, [host, host], "the screen opens on a read, and the sheet reads again as it opens")
     assert.equal(
       wordsOf(find('[role="dialog"] h2') as Element),
-      "Projects",
-      "the sheet names the list it shows, not the one project a reader is about to pick",
+      "Start with",
+      "the pop-up names the choice it makes, not the one project a reader is about to pick",
+    )
+    assert.equal(
+      rowButton("Chat")?.getAttribute("aria-checked"),
+      "true",
+      "the row the screen opens on is a chat",
     )
     assert.equal(
       sheet()?.querySelectorAll('[data-slot="row-when"]').length,
       0,
       "and a project's row gives no time: when a project was last worked on says nothing to a reader",
     )
-    assert.ok(rows()[0].includes("Maze"), "pinned first, as the Projects list orders them")
+    assert.ok(rows().some((one) => one.includes("Maze")), "the project is listed")
     const text = sheet()?.textContent ?? ""
     assert.ok(!text.includes("Old work"), "an archived project is not listed at all")
 
-    // The search at the sheet's top narrows the rows, and clearing it brings them back.
+    // The search at the sheet's top narrows the projects, keeps Chat, and clearing brings them back.
     await type(search(), "maze")
-    await until(async () => rows().length === 1, "the search's one row")
-    assert.ok(rows()[0].includes("Maze"), "the row the search kept")
+    await until(async () => rows().length === 2, "the chat row and the search's one project")
+    assert.ok(rows()[1].includes("Maze"), "the row the search kept")
     await type(search(), "")
-    await until(async () => rows().length === 5, "every row again")
+    await until(async () => rows().length === 6, "every row again")
 
     // A failed project says its error and takes no press; a cloning one says how far it has got.
     assert.ok((sheet()?.textContent ?? "").includes(ERROR), "the failed clone's own error")
@@ -191,11 +198,16 @@ test("the sheet lists the bot's projects, the search narrows them, and a pick na
 
     // Opened again, the row the pill holds is drawn as the picked one.
     await openSheet()
-    await until(async () => rows().length === 5, "the sheet's rows again")
+    await until(async () => rows().length === 6, "the sheet's rows again")
     assert.equal(
-      rowButton("Maze")?.getAttribute("aria-current"),
+      rowButton("Maze")?.getAttribute("aria-checked"),
       "true",
       "the project the pill holds is the row drawn as picked",
+    )
+    assert.equal(
+      rowButton("Chat")?.getAttribute("aria-checked"),
+      "false",
+      "and Chat is no longer the choice",
     )
   })
 })
@@ -211,7 +223,7 @@ test("switching bots keeps the project on the same host and empties it on anothe
 
   await mount(screen(), async () => {
     await openSheet()
-    await until(async () => rows().length === 2, "Alpha's projects")
+    await until(async () => rows().length === 3, "Chat and Alpha's projects")
     await click(rowButton("Maze"))
     await until(async () => pill()?.getAttribute("aria-label") === "Project: Maze", "the pick")
 
@@ -219,11 +231,11 @@ test("switching bots keeps the project on the same host and empties it on anothe
     await switchBot("Beta")
     await until(async () => pill()?.getAttribute("aria-label") === "Project: Maze", "kept on Beta")
 
-    // Another host is another project list: the pill empties, and going back does not restore it.
+    // Another host is another project list: the pick empties, and going back does not restore it.
     await switchBot("Gamma")
-    await until(async () => pill()?.getAttribute("aria-label") === "Project", "emptied on Gamma")
+    await until(async () => pill()?.getAttribute("aria-label") === "Start with: Chat", "emptied on Gamma")
     await switchBot("Alpha")
-    assert.equal(pill()?.getAttribute("aria-label"), "Project", "the emptied pick is gone")
+    assert.equal(pill()?.getAttribute("aria-label"), "Start with: Chat", "the emptied pick is gone")
   })
 })
 
@@ -239,7 +251,7 @@ test("a bot with no projects says so and offers New project, which opens the Pro
       async () => (sheet()?.textContent ?? "").includes("No projects on Delta."),
       "the line",
     )
-    assert.equal(rows().length, 0, "no row to pick")
+    assert.deepEqual(rows(), ["Chat"], "the chat row and no project to pick")
     await click(findText('[role="dialog"] button', "New project"))
     await until(async () => path() === "/projects", "the Projects list")
   })

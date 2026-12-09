@@ -1,0 +1,228 @@
+/**
+ * Home's tree (`lib/home-tree.ts`): the rooms at the top, every agent's projects alphabetically and
+ * then its chats by the last activity they had, a search that reveals the branch it matched in, and
+ * the one unread rule the rows wear. Pure, so the unit tier runs it as a rule.
+ */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { homeTree, narrowHome, sessionUnread, threadUnread } from "../src/lib/home-tree.ts"
+
+const bot = (id, name, extra = {}) => ({
+  id,
+  name,
+  botId: id,
+  createdAt: 1,
+  baseUrl: `https://${id}.example`,
+  apiKey: "key",
+  disabled: false,
+  ...extra,
+})
+
+const alpha = bot("alpha", "Alpha")
+const zeta = bot("zeta", "Zeta")
+
+const row = (id, owner, extra = {}) => ({
+  id,
+  title: id,
+  bot: owner,
+  botLabel: owner.name,
+  at: 10,
+  pinned: false,
+  ...extra,
+})
+
+const project = (key, owner, name, extra = {}) => ({
+  key,
+  profile: owner,
+  at: 1,
+  project: {
+    id: key,
+    name,
+    description: null,
+    createdAt: 1,
+    status: "ready",
+    archived: false,
+    folders: [],
+    ...extra,
+  },
+})
+
+const session = (id, owner, key, title, extra = {}) => ({
+  c: {
+    id,
+    profileId: owner.id,
+    projectId: key,
+    title,
+    createdAt: 1,
+    updatedAt: 2,
+    pinned: false,
+    ...extra,
+  },
+  key,
+  state: "idle",
+  ...extra.row,
+})
+
+const readPoint = () => 0
+
+const build = (patch = {}) =>
+  homeTree({
+    bots: patch.bots ?? [alpha, zeta],
+    rows: patch.rows ?? [],
+    projects: patch.projects ?? [],
+    sessions: patch.sessions ?? [],
+    labels: new Map([
+      [alpha.id, alpha.name],
+      [zeta.id, zeta.name],
+    ]),
+    readPoint: patch.readPoint ?? readPoint,
+    sort: patch.sort ?? { key: "name", dir: "asc" },
+  })
+
+test("rooms stand at the top once each, newest activity first, and are no agent's thread", () => {
+  const tree = build({
+    rows: [
+      row("older", alpha, { room: { shown: [], more: 0 }, latest: 5 }),
+      row("newer", alpha, { room: { shown: [], more: 0 }, latest: 20 }),
+      row("again", zeta, { id: "newer", room: { shown: [], more: 0 }, latest: 20 }),
+      row("talk", alpha, { latest: 30 }),
+    ],
+  })
+  assert.deepEqual(
+    tree.rooms.map((one) => one.id),
+    ["newer", "older"],
+  )
+  assert.deepEqual(
+    tree.agents.flatMap((agent) => agent.threads.map((one) => one.id)),
+    ["talk"],
+  )
+})
+
+test("an agent's chats stand by recent activity, and archived ones are no row of Home", () => {
+  const tree = build({
+    rows: [
+      row("old", alpha, { latest: 5 }),
+      row("new", alpha, { latest: 30 }),
+      row("away", alpha, { latest: 50, archived: true }),
+      row("other", zeta, { latest: 40 }),
+    ],
+  })
+  const first = tree.agents.find((agent) => agent.bot.id === "alpha")
+  assert.deepEqual(
+    first.threads.map((one) => one.id),
+    ["new", "old"],
+  )
+})
+
+test("every project stands, alphabetical, with only its open sessions under it", () => {
+  const maze = project("https://alpha.example\nmaze", alpha, "Maze")
+  const home = project("https://alpha.example\nhome", alpha, "Smart Home")
+  const closed = project("https://alpha.example\nclosed", alpha, "Put away", { archived: true })
+  const tree = build({
+    projects: [maze, home, closed],
+    sessions: [
+      session("m-slow", alpha, maze.key, "Slow"),
+      session("m-fast", alpha, maze.key, "Fast", { updatedAt: 20 }),
+      session("m-done", alpha, maze.key, "Done", { resolvedAt: 30 }),
+      session("m-away", alpha, maze.key, "Away", { archived: true }),
+      session("h-one", alpha, home.key, "One"),
+    ],
+  })
+  const agent = tree.agents.find((one) => one.bot.id === "alpha")
+  assert.deepEqual(
+    agent.projects.map((folder) => folder.project.name),
+    ["Maze", "Smart Home"],
+  )
+  assert.deepEqual(
+    agent.projects[0].sessions.map((one) => one.c.id),
+    ["m-fast", "m-slow"],
+  )
+  assert.deepEqual(
+    agent.projects[1].sessions.map((one) => one.c.id),
+    ["h-one"],
+  )
+})
+
+test("a bot with no project and no chat still stands, and keeps its own place in the order", () => {
+  const tree = build()
+  assert.deepEqual(
+    tree.agents.map((agent) => agent.label),
+    ["Alpha", "Zeta"],
+  )
+  assert.deepEqual(tree.agents[1].projects, [])
+  assert.deepEqual(tree.agents[1].threads, [])
+})
+
+test("an agent counts what needs the reader and what it has not read", () => {
+  const tree = build({
+    rows: [
+      row("quiet", alpha, { at: 10, latest: 10 }),
+      row("news", alpha, { at: 20, latest: 20, newsAt: 20 }),
+      row("asks", alpha, { at: 30, latest: 30, needs: "Approve a command" }),
+    ],
+    readPoint: (id) => (id === "news" || id === "asks" ? 1 : undefined),
+  })
+  const agent = tree.agents.find((one) => one.bot.id === "alpha")
+  assert.equal(agent.waiting, 1)
+  assert.equal(agent.unread, 2)
+  assert.equal(threadUnread(row("news", alpha, { newsAt: 20 }), () => 1), true)
+})
+
+test("a session's dot is its last activity past the read point, and its wait is the warning tone", () => {
+  const one = session("s", alpha, "k", "Work", { updatedAt: 50 })
+  assert.equal(sessionUnread(one, () => 10), true)
+  assert.equal(sessionUnread(one, () => 50), false)
+})
+
+test("an empty search is the whole tree and nothing to reveal", () => {
+  const tree = build({ rows: [row("talk", alpha)] })
+  const narrowed = narrowHome(tree, "  ")
+  assert.equal(narrowed.tree, tree)
+  assert.deepEqual(narrowed.reveal, { agents: [], projects: [] })
+})
+
+test("a search reaches an agent by its name and keeps its whole branch", () => {
+  const maze = project("https://alpha.example\nmaze", alpha, "Maze")
+  const tree = build({
+    rows: [row("talk", alpha)],
+    projects: [maze],
+    sessions: [session("s", alpha, maze.key, "Work")],
+  })
+  const narrowed = narrowHome(tree, "alpha")
+  assert.deepEqual(
+    narrowed.tree.agents.map((agent) => agent.bot.id),
+    ["alpha"],
+  )
+  assert.equal(narrowed.tree.agents[0].threads.length, 1)
+  assert.equal(narrowed.tree.agents[0].projects.length, 1)
+  assert.deepEqual(narrowed.reveal, { agents: ["alpha"], projects: [maze.key] })
+})
+
+test("a search below an agent keeps the agent, the folder and the chat that answered", () => {
+  const maze = project("https://alpha.example\nmaze", alpha, "Maze")
+  const home = project("https://alpha.example\nhome", alpha, "Smart Home")
+  const tree = build({
+    rows: [row("Market", alpha), row("Notes", alpha)],
+    projects: [maze, home],
+    sessions: [session("s", alpha, maze.key, "Fix the maze")],
+  })
+  const narrowed = narrowHome(tree, "maze")
+  const agent = narrowed.tree.agents[0]
+  assert.deepEqual(
+    agent.threads.map((one) => one.id),
+    [],
+  )
+  assert.deepEqual(
+    agent.projects.map((folder) => folder.project.name),
+    ["Maze"],
+  )
+  assert.deepEqual(narrowed.reveal, { agents: ["alpha"], projects: [maze.key] })
+})
+
+test("a search that matches nothing is an empty tree", () => {
+  const tree = build({ rows: [row("talk", alpha)] })
+  const narrowed = narrowHome(tree, "no such thing")
+  assert.deepEqual(narrowed.tree.agents, [])
+  assert.deepEqual(narrowed.tree.rooms, [])
+})

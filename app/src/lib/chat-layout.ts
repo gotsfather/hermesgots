@@ -34,11 +34,12 @@ export const CODE_PATH = "/code"
 export const PROJECTS_PATH = "/projects"
 
 /**
- * New chat: the address the Chat list's foot opens, where the bot is picked above the composer and the
- * first send makes the chat (`components/chat/new-chat-screen.tsx`). A screen of its own rather than a
- * sheet over the list, so a reader can reload it and back is the list it came from.
+ * New chat: the address one start screen is opened at, where the bot is picked above the composer,
+ * **Chat** is the default, and picking a project makes the first send a session instead
+ * (`components/new-start-screen.tsx`, ADR 0235). A screen of its own rather than a sheet over the
+ * list, so a reader can reload it and back is the list it came from.
  */
-export const NEW_CHAT_PATH = "/new-chat"
+export const NEW_CHAT_PATH = "/new"
 
 /**
  * New room: the address the room screen is opened at, with the bot it starts in its state — the

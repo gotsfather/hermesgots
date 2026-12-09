@@ -1,58 +1,66 @@
 /**
- * The sheet a Code session picks its project in: the chosen bot's projects, drawn with the Projects
- * list's own row (`ProjectItem`), narrowed by a search at its top. It is the one list a reader picks
- * a project from, so a project still cloning or one whose clone failed stands as that list draws it
- * and takes no press, and a ready one that can't start a session says why. Archived projects are
- * absent: there is nothing to start in one.
+ * The pop-up a start screen picks its mode in: **Chat** at the top, which starts a thread, then the
+ * chosen bot's projects, one of which starts a coding session in it.
+ *
+ * It is a pick list, not the Projects screen in a sheet: a row a pop-up offers is a `PickRow`, and a
+ * project that cannot start a session says why and takes no press. From 1024px the pill that opens it
+ * is passed as `anchor`, so it is a menu beside that pill rather than a drawer across the screen — the
+ * shape the composer's model pill already has (ADR 0145, ADR 0235).
  */
-import { useEffect, useMemo, useState } from "react"
-import { PlusIcon } from "lucide-react"
+import { useEffect, useMemo, useState, type RefObject } from "react"
+import { FolderGit2Icon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
 
-import { ProjectItem, orderProjects, type ProjectRow } from "@/components/project-row"
+import { PickGroup, PickRow } from "@/components/pick-row"
 import { Popup, PopupContent, PopupHeader, PopupTitle } from "@/components/popup"
 import { SearchField } from "@/components/search-field"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { labelOf } from "@/lib/bot-name"
 import { startBlocked } from "@/lib/code"
-import { projectKey } from "@/lib/project-list"
 import { serverConfig } from "@/lib/connection"
 import type { Profile } from "@/lib/db"
 import { filterByFuzzy } from "@/lib/fuzzy"
 import { useChanges } from "@/lib/live"
+import { projectKey, reposOf } from "@/lib/project-list"
+import { cloneLine, readProjects, useProjects } from "@/lib/projects"
 import { quietly } from "@/lib/report"
-import { readProjects, useProjects } from "@/lib/projects"
 import { useBotLabels } from "@/lib/use-bot-labels"
 
 export function ProjectSheet({
   open,
   onOpenChange,
+  anchor,
   bot,
   chosen,
   onPick,
+  onClear,
   onNewProject,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The pill the pop-up opens from: from 1024px it is a menu beside it, not a drawer. */
+  anchor?: RefObject<HTMLElement | null>
   /** Whose projects the sheet lists: the bot the session would start on. */
   bot: Profile
   /** The project key the pill holds, so the row it holds reads as picked. */
   chosen?: string
   onPick: (key: string) => void
+  /** Clear the project and start a chat instead. Left out where the screen can only start sessions. */
+  onClear?: () => void
   /** New project, for a bot that has none: the Projects list is where one is made. */
   onNewProject: () => void
 }) {
   return (
-    <Popup open={open} onOpenChange={onOpenChange}>
+    <Popup open={open} onOpenChange={onOpenChange} anchor={anchor}>
       <PopupContent initialFocus={false} dataSlot="project-sheet">
         <PopupHeader className="min-h-16">
-          <PopupTitle>Projects</PopupTitle>
+          <PopupTitle>Start with</PopupTitle>
         </PopupHeader>
         {/*
-          The list is a visit's own: it mounts with the sheet, so its search starts empty and its
-          read is made as the sheet opens rather than when the screen does.
+          The list is a visit's own: it mounts with the pop-up, so its search starts empty and its
+          read is made as the pop-up opens rather than when the screen does.
         */}
-        <Picks bot={bot} chosen={chosen} onPick={onPick} onNewProject={onNewProject} />
+        <Picks bot={bot} chosen={chosen} onPick={onPick} onClear={onClear} onNewProject={onNewProject} />
       </PopupContent>
     </Popup>
   )
@@ -62,26 +70,27 @@ function Picks({
   bot,
   chosen,
   onPick,
+  onClear,
   onNewProject,
 }: {
   bot: Profile
   chosen?: string
   onPick: (key: string) => void
+  onClear?: () => void
   onNewProject: () => void
 }) {
   const { baseUrl, apiKey } = serverConfig(bot)
   const server = { baseUrl, apiKey }
   const projects = useProjects(server)
-  // Only this host's changes: the sheet lists one bot's projects, so another server's news is no
+  // Only this host's changes: the picker lists one bot's projects, so another server's news is no
   // reason to read this one again.
   const changes = useChanges("projects", server)
   const labels = useBotLabels()
   const [query, setQuery] = useState("")
 
-  const refresh = () =>
-    void readProjects(server).catch(quietly("Reading projects"))
+  const refresh = () => void readProjects(server).catch(quietly("Reading projects"))
 
-  // Filled as the sheet opens, and again when the bot's host says a project moved. A host that
+  // Filled as the pop-up opens, and again when the bot's host says a project moved. A host that
   // answers nothing leaves the sheet saying so rather than drawing a list it never read.
   useEffect(() => {
     refresh()
@@ -90,19 +99,16 @@ function Picks({
 
   // The Projects list's own order. One bot's list has nothing to fold, and the rows are rebuilt only
   // when the list or the bot moves — not on every keystroke in the search above.
-  const listed = useMemo<ProjectRow[]>(
+  const listed = useMemo(
     () =>
-      orderProjects(
-        (projects ?? [])
-          .filter((project) => !project.archived)
-          .map((project) => ({
-            key: projectKey({ baseUrl, apiKey }, project.id),
-            profile: bot,
-            project,
-            at: project.lastActiveAt ?? project.createdAt,
-          })),
-      ),
-    [projects, bot, baseUrl, apiKey],
+      [...(projects ?? [])]
+        .filter((project) => !project.archived)
+        .map((project) => ({
+          key: projectKey({ baseUrl, apiKey }, project.id),
+          project,
+        }))
+        .sort((a, b) => a.project.name.localeCompare(b.project.name)),
+    [projects, baseUrl, apiKey],
   )
   const shown = filterByFuzzy(listed, query, (row) => [
     row.project.name,
@@ -116,38 +122,55 @@ function Picks({
         <p className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
           <Spinner className="size-4" /> Reading projects…
         </p>
-      ) : listed.length === 0 ? (
-        <div className="flex flex-col items-start gap-3 px-1 py-2">
-          <p className="text-sm text-muted-foreground">No projects on {labelOf(labels, bot)}.</p>
-          <Button variant="outline" className="h-11 rounded-full" onClick={onNewProject}>
-            <PlusIcon /> New project
-          </Button>
-        </div>
-      ) : shown.length === 0 ? (
-        <p className="px-1 py-2 text-sm text-muted-foreground">No projects match.</p>
       ) : (
-        <ul className="flex flex-col">
-          {shown.map((row) => {
-            // A ready project that cannot start a session is drawn with its reason; a project still
-            // cloning or one whose clone failed is drawn as the Projects list draws it. None of them
-            // is a press — `picking` is what takes the press away.
-            const blocked = row.project.status === "ready" ? startBlocked(row.project) : undefined
-            return (
-              <li key={row.key}>
-                <ProjectItem
-                  row={row}
-                  onChanged={refresh}
-                  picking
-                  blocked={blocked}
-                  onOpen={blocked ? undefined : () => onPick(row.key)}
-                  // The key the pill holds is a connection key, not the route key the pane selects
-                  // by, so the pick is said here rather than through `pane`.
-                  picked={row.key === chosen}
+        <div data-slot="project-picks" className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          <PickGroup mode="choose" label="Start with">
+            {onClear && (
+              <PickRow
+                leading={<MessageCircleIcon />}
+                title="Chat"
+                selected={!chosen}
+                onPick={onClear}
+                data={{ "data-slot": "pick-chat" }}
+              />
+            )}
+            {shown.map(({ key, project }) => {
+              // A project still cloning or one whose clone failed is drawn as the Projects list draws
+              // it and takes no press; a ready one that can't start a session says why.
+              const blocked = project.status === "ready" ? startBlocked(project) : undefined
+              const repos = reposOf(project)
+              const line =
+                project.status !== "ready"
+                  ? (project.error ?? cloneLine(project))
+                  : (blocked ?? (project.description?.trim() || repos.names))
+              return (
+                <PickRow
+                  key={key}
+                  leading={repos.git ? <FolderGit2Icon /> : <FolderIcon />}
+                  title={project.name}
+                  line={line}
+                  selected={key === chosen}
+                  disabled={project.status !== "ready" || Boolean(blocked)}
+                  onPick={() => onPick(key)}
                 />
-              </li>
+              )
+            })}
+          </PickGroup>
+          {listed.length === 0 ? (
+            <div className="flex flex-col items-start gap-3 px-1 py-2">
+              <p className="text-sm text-muted-foreground">
+                No projects on {labelOf(labels, bot)}.
+              </p>
+              <Button variant="outline" className="h-11 rounded-full" onClick={onNewProject}>
+                <PlusIcon /> New project
+              </Button>
+            </div>
+          ) : (
+            shown.length === 0 && (
+              <p className="px-1 py-2 text-sm text-muted-foreground">No projects match.</p>
             )
-          })}
-        </ul>
+          )}
+        </div>
       )}
     </div>
   )

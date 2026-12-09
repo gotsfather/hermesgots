@@ -134,7 +134,7 @@ function ChatsList({ selected, beside }: { selected?: string; beside?: boolean }
         // The chats under the strip are named: the heading that separates what the reader sent a bot
         // from the bots themselves, drawn only where there are rows to stand under it.
         group="Threads"
-        onNewChat={() => navigate(NEW_CHAT_PATH)}
+        onNewChat={() => navigate(NEW_CHAT_PATH, { state: { from: CHATS_PATH } })}
         onNewRoom={() => setAsking(true)}
         rows={answer.rows}
         selected={selected}

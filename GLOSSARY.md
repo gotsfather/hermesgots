@@ -286,6 +286,21 @@ the strip of bots that stands over that list, each tile a door to the bot's own 
 new UX it is drawn as a chat with Chat standing beside it (ADR 0205).
 _Avoid_: bot chat, home chat, default chat, root conversation
 
+**Home**:
+The app's landing screen and the first row of the sidebar under the new UX: every enabled bot's rooms,
+chats, projects and open sessions as one tree, a Rooms section above an Agents section, and each header
+drawn only where it holds something (ADR 0234). An agent's row opens its Main; its arrow expands that
+bot's projects, alphabetical, then its chats by recent activity; a project's row opens the project, and
+its chevron expands the open sessions inside it. It is not **Chat**, **Projects** or **Code**: those keep
+their own lists and controls.
+_Avoid_: dashboard, overview, feed, start screen
+
+**Agent (Home)**:
+The heading **Home** gives a **Bot**, and the row a reader meets there: its face and name, a press onto
+its Main, and an arrow that expands its work. The word is Home's alone; everywhere else a **Bot** is a
+bot, and an agent in the code is a **Subagent**.
+_Avoid_: agent (for a subagent outside Home), bot row
+
 **Side chat**:
 A chat or a room of a bot's that is neither its **Main** nor a routine's run. It is what the **Side
 chat list** holds, and all Main's control counts when any of them is unread. A project session is

@@ -10,7 +10,7 @@ import { ListMore } from "@/components/list-more"
 import { SearchField } from "@/components/search-field"
 import { SessionItem } from "@/components/session-row"
 import { Button } from "@/components/ui/button"
-import { CODE_PATH } from "@/lib/chat-layout"
+import { CODE_PATH, NEW_CHAT_PATH } from "@/lib/chat-layout"
 import {
   useCloseReports,
   useProjectSessions,
@@ -303,7 +303,11 @@ function CodeList({ pane }: { pane?: FeaturePane }) {
         query={query}
         onQueryChange={setQuery}
         // A chip's project rides along, so the start screen opens on the one the reader filtered to.
-        onNew={() => navigate("/code/new", chipped ? { state: { project: chipped } } : undefined)}
+        onNew={() =>
+          navigate(NEW_CHAT_PATH, {
+            state: { from: CODE_PATH, ...(chipped ? { project: chipped } : {}) },
+          })
+        }
         newLabel="New session"
         searchLabel="Search sessions"
       />
