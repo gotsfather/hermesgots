@@ -213,22 +213,18 @@ class RouteTest(unittest.TestCase):
         request.json = mock.AsyncMock(return_value=body)
         return asyncio.run(route(self.app, plugin.PREFIX + path, method)(request))
 
-    def test_the_bot_holds_the_chrome_until_the_user_takes_it_over_and_gives_it_back(self) -> None:
+    def test_the_user_takes_the_chrome_over_and_gives_it_back(self) -> None:
         self.addCleanup(webbridge._holds.clear)
-        self.assertEqual(self.call("GET")["payload"]["control"], "bot")
-        read = self.call("GET", None, "/webbridge/control")["payload"]
-        self.assertEqual((read["control"], read["mode"], read["since"]), ("bot", "builtin", 0.0))
+        self.assertFalse(webbridge.human_holds(db_path(self.home)))
         taken = self.call("POST", {"control": "human"}, "/webbridge/control")["payload"]
         self.assertEqual(taken["object"], "gots.webbridge.control")
         self.assertEqual(taken["control"], "human")
         self.assertGreater(taken["since"], 0)
-        self.assertEqual(self.call("GET")["payload"]["control"], "human")
-        self.assertEqual(self.call("GET", None, "/webbridge/control")["payload"]["control"], "human")
-        # Taking it again keeps the time it was first taken.
+        self.assertTrue(webbridge.human_holds(db_path(self.home)))
         again = self.call("POST", {"control": "human"}, "/webbridge/control")["payload"]
         self.assertEqual(again["since"], taken["since"])
         self.assertEqual(self.call("POST", {"control": "bot"}, "/webbridge/control")["payload"]["control"], "bot")
-        self.assertEqual(self.call("GET")["payload"]["control"], "bot")
+        self.assertFalse(webbridge.human_holds(db_path(self.home)))
 
     def test_a_control_that_is_neither_holder_is_a_400_with_its_code(self) -> None:
         for body in ({"control": "someone"}, {}, None):

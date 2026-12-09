@@ -1425,7 +1425,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         answer = None
         if webbridge.asks(held):
             answer = await asyncio.to_thread(webbridge.probe, held["url"])
-        return web.json_response(webbridge.record(held, answer, store_path()))
+        return web.json_response(webbridge.record(held, answer))
 
     async def set_webbridge(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -1444,23 +1444,11 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         answer = None
         if webbridge.asks(held, before):
             answer = await asyncio.to_thread(webbridge.probe, held["url"])
-        return web.json_response(webbridge.record(held, answer, store_path()))
-
-    async def get_webbridge_control(request: "web.Request") -> "web.Response":
-        """Who holds the user's Chrome, and the mode that says whether the bot uses it at all. It asks
-        no daemon, so the Browser tab can read it as often as its list without waking a computer."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        path = store_path()
-        held = await asyncio.to_thread(webbridge.settings, path)
-        return web.json_response(
-            {"object": "gots.webbridge.control", "mode": held["mode"], **webbridge.holder(path)}
-        )
+        return web.json_response(webbridge.record(held, answer))
 
     async def control_webbridge(request: "web.Request") -> "web.Response":
         """Who drives the user's Chrome: ``human`` keeps the bot's webbridge_* tools out until it is
-        given back, as the built-in browser's take-over does (``POST browser/control``)."""
+        given back, as ``POST browser/control`` does for the built-in browser."""
         denied = unauthorized(request)
         if denied is not None:
             return denied
@@ -1470,10 +1458,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             answer = webbridge.hold(store_path(), who)
         except webbridge.Refused as refused:
             return _error(web, str(refused), 400, refused.code)
-        held = await asyncio.to_thread(webbridge.settings, store_path())
-        return web.json_response(
-            {"object": "gots.webbridge.control", "mode": held["mode"], **answer}
-        )
+        return web.json_response({"object": "gots.webbridge.control", **answer})
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -3571,7 +3556,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/reminders", set_reminders)
     app.router.add_post(f"{PREFIX}/model-timeout", set_model_timeout)
     app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
-    app.router.add_get(f"{PREFIX}/webbridge/control", get_webbridge_control)
     app.router.add_post(f"{PREFIX}/webbridge/control", control_webbridge)
     app.router.add_get(f"{PREFIX}/github", github_status)
     app.router.add_get(f"{PREFIX}/github/repos", github_repos)

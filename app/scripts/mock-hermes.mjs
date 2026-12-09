@@ -3996,7 +3996,6 @@ const webbridges = new Map()
 const WEBBRIDGE_DEFAULT = "http://127.0.0.1:10086"
 const webbridgeOf = (key) =>
   webbridges.get(key) ?? { mode: "builtin", url: WEBBRIDGE_DEFAULT, scripts: false }
-// Who holds each bot's WebBridge Chrome (`webbridge.hold`): the bot until the user takes it over.
 const webbridgeHolds = new Map()
 // The profiles whose mock Bitwarden holds a session (vault.py), and the one password it takes.
 const vaultUnlocked = new Set()
@@ -5940,23 +5939,22 @@ http
         level: reminderLevels.get(key) ?? "normal",
       })
     }
-    if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/webbridge/control") {
+    if (
+      PLUGIN &&
+      !profile &&
+      req.method === "POST" &&
+      url.pathname === "/api/plugins/gots/webbridge/control"
+    ) {
       const key = pluginProfile ?? ""
-      if (req.method === "POST") {
-        const body = await readBody(req)
-        if (!["bot", "human"].includes(body?.control))
-          return json(res, 400, {
-            error: { message: "A control is bot or human.", code: "bad_control" },
-          })
-        const was = webbridgeHolds.get(key)
-        if (was?.control !== body.control)
-          webbridgeHolds.set(key, { control: body.control, since: Date.now() / 1000 })
-      }
-      return json(res, 200, {
-        object: "gots.webbridge.control",
-        mode: webbridgeOf(key).mode,
-        ...(webbridgeHolds.get(key) ?? { control: "bot", since: 0 }),
-      })
+      const body = await readBody(req)
+      if (!["bot", "human"].includes(body?.control))
+        return json(res, 400, {
+          error: { message: "A control is bot or human.", code: "bad_control" },
+        })
+      const was = webbridgeHolds.get(key)
+      if (was?.control !== body.control)
+        webbridgeHolds.set(key, { control: body.control, since: Date.now() / 1000 })
+      return json(res, 200, { object: "gots.webbridge.control", ...webbridgeHolds.get(key) })
     }
     if (PLUGIN && !profile && url.pathname === "/api/plugins/gots/webbridge") {
       const key = pluginProfile ?? ""

@@ -57,23 +57,20 @@ const view = (profile: Profile) => (
 
 test("the sessions stand newest first, and each one opens this bot's browser", async () => {
   const one = bot("sessions")
-  host(
-    ["browser", "browser_sessions"],
-    [
-      {
-        id: "task-2",
-        at: "2026-12-08T09:30:00+00:00",
-        url: "https://example.com/two",
-        title: "Second page",
-      },
-      {
-        id: "task-1",
-        at: "2026-12-08T08:00:00+00:00",
-        url: "https://example.com/one",
-        title: "First page",
-      },
-    ],
-  )
+  host(["browser", "browser_sessions"], [
+    {
+      id: "task-2",
+      at: "2026-12-08T09:30:00+00:00",
+      url: "https://example.com/two",
+      title: "Second page",
+    },
+    {
+      id: "task-1",
+      at: "2026-12-08T08:00:00+00:00",
+      url: "https://example.com/one",
+      title: "First page",
+    },
+  ])
   await mount(view(one), async () => {
     await until(async () => rows().length === 2, "both sessions")
     assert.deepEqual(
@@ -187,23 +184,10 @@ test("a session the bot starts while the tab is open appears when the reader com
 
 test("a row closes its tab, and the row goes with it", async () => {
   const one = bot("tabs")
-  const sent = host(
-    ["browser", "browser_sessions", "browser_close"],
-    [
-      {
-        id: "task-2",
-        at: "2026-12-08T09:30:00+00:00",
-        url: "https://example.com/two",
-        title: "Second",
-      },
-      {
-        id: "task-1",
-        at: "2026-12-08T08:00:00+00:00",
-        url: "https://example.com/one",
-        title: "First",
-      },
-    ],
-  )
+  const sent = host(["browser", "browser_sessions", "browser_close"], [
+    { id: "task-2", at: "2026-12-08T09:30:00+00:00", url: "https://example.com/two", title: "Second" },
+    { id: "task-1", at: "2026-12-08T08:00:00+00:00", url: "https://example.com/one", title: "First" },
+  ])
   await withToasts(async (said) => {
     await mount(view(one), async () => {
       await until(async () => rows().length === 2, "both sessions")
@@ -224,14 +208,7 @@ test("a tab the browser had already let go still takes its row with it", async (
   const one = bot("gone")
   host(
     ["browser", "browser_sessions", "browser_close"],
-    [
-      {
-        id: "task-1",
-        at: "2026-12-08T08:00:00+00:00",
-        url: "https://example.com/one",
-        title: "First",
-      },
-    ],
+    [{ id: "task-1", at: "2026-12-08T08:00:00+00:00", url: "https://example.com/one", title: "First" }],
     false,
   )
   await withToasts(async (said) => {
@@ -249,17 +226,9 @@ test("a tab the browser had already let go still takes its row with it", async (
 
 test("a host that can't close a tab draws no close on its rows", async () => {
   const one = bot("no-close")
-  host(
-    ["browser", "browser_sessions"],
-    [
-      {
-        id: "task-1",
-        at: "2026-12-08T08:00:00+00:00",
-        url: "https://example.com/one",
-        title: "First",
-      },
-    ],
-  )
+  host(["browser", "browser_sessions"], [
+    { id: "task-1", at: "2026-12-08T08:00:00+00:00", url: "https://example.com/one", title: "First" },
+  ])
   await mount(view(one), async () => {
     await until(async () => rows().length === 1, "the session")
     missing("[data-browser-close]", "a plugin from before the close draws no control that fails")
