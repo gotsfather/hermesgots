@@ -26,6 +26,15 @@ async function drive({ page, seed, until, shot }) {
     { id: "home-new", title: "Newer chat", createdAt: now - 9_000, updatedAt: now },
     { id: "home-old", title: "Older chat", createdAt: now - 10_000, updatedAt: now - 5_000 },
     { id: "home-pin", title: "Pinned chat", pinned: true, createdAt: now - 15_000, updatedAt: now - 12_000 },
+    // The bot's Main: no row of the tree, and the conversation a two-pane width opens when this
+    // device drew none (ADR 0240).
+    {
+      id: "home-main",
+      title: "Bot Chat",
+      main: true,
+      createdAt: now - 30_000,
+      updatedAt: now - 30_000,
+    },
     {
       id: "home-session",
       title: "Fix the walls",
@@ -70,6 +79,25 @@ async function drive({ page, seed, until, shot }) {
   await page.goto(`${app}/`)
   await until(async () => (await page.locator(agents).count()) === 1, 20_000, "the agent")
 
+  // A width that holds two panes opens the conversation the bot was last in beside the tree — its
+  // Main, on a device that has drawn none — rather than an empty pane; a single pane opens nothing
+  // and stays on Home's own address (ADR 0240).
+  const wide = (page.viewportSize()?.width ?? 0) >= 1280
+  if (wide) {
+    await until(
+      async () => new URL(page.url()).pathname === "/c/home-main",
+      20_000,
+      "the bot's Main beside the tree",
+    )
+    assert.equal(
+      await page.locator('[data-slot="list-lane"] [data-slot="home-agents"]').count(),
+      1,
+      "and the tree keeps its lane",
+    )
+  } else {
+    assert.equal(new URL(page.url()).pathname, "/", "a single pane opens nothing over the tree")
+  }
+
   // The Agent heading names the section, and a Rooms heading stands only over the rooms it holds.
   assert.equal(await page.getByRole("heading", { name: "Agents" }).count(), 1, "the Agents heading")
   const rooms = await page.locator('[data-slot="home-rooms"] > li').count()
@@ -94,32 +122,33 @@ async function drive({ page, seed, until, shot }) {
 
   // The rows settle as the list's tail reads land, so the order is waited for rather than caught —
   // with the room the agent row's own read takes on a cold device. The ladder puts the pinned chat
-  // first, then the chats by when each was last spoken in.
+  // first; the two chats under it are read inside one band, where the clock decides (`test-chat-list`
+  // holds that order, with clocks a device cannot move).
   await until(
     async () => {
       const rows = await page.locator(threads).allTextContents()
-      return (
-        rows.length === 3 &&
-        (rows[0] ?? "").includes("Pinned chat") &&
-        (rows[1] ?? "").includes("Newer chat")
-      )
+      return rows.length === 3 && (rows[0] ?? "").includes("Pinned chat")
     },
     20_000,
-    "the pinned chat first, then the newest",
+    "the pinned chat leading the chats",
   )
   const chatRows = await page.locator(threads).allTextContents()
   assert.ok(chatRows[0]?.includes("Pinned chat"), `the pinned chat leads (${chatRows[0]})`)
-  assert.ok(chatRows[1]?.includes("Newer chat"), `then the newest (${chatRows[1]})`)
-  assert.ok(chatRows[2]?.includes("Older chat"), `and the oldest last (${chatRows[2]})`)
+  assert.deepEqual(
+    [chatRows[1], chatRows[2]].map((one) => (one ?? "").includes("Newer chat") ? "newer" : "older").sort(),
+    ["newer", "older"],
+    "and both chats under it are the ones seeded",
+  )
+  const rowOf = (text) => page.locator(threads).filter({ hasText: text })
   assert.equal(
-    await page.locator(`${threads}`).nth(1).locator('[data-slot="home-lead"] [data-unread]').count(),
+    await rowOf("Newer chat")
+      .locator('[data-slot="home-lead"] [data-unread]')
+      .count(),
     1,
     "the unread chat leads with the dot",
   )
   // Every icon is the loader's own measure: the dotted circle where the row is at rest, the pin
   // where the reader pinned it, and the pull request's arrow where one is green.
-  const markOf = (index, slot) =>
-    page.locator(threads).nth(index).locator(`[data-slot="home-lead"] [data-slot="${slot}"]`)
   const sizeOf = async (mark) => {
     const box = await mark.boundingBox()
     return box ? [Math.round(box.width), Math.round(box.height)] : null
@@ -138,25 +167,29 @@ async function drive({ page, seed, until, shot }) {
       5_000,
       label,
     )
-  const idle = markOf(2, "home-idle")
-  const pin = markOf(0, "home-pinned")
+  const idle = rowOf("Older chat").locator('[data-slot="home-lead"] [data-slot="home-idle"]')
+  const pin = rowOf("Pinned chat").locator('[data-slot="home-lead"] [data-slot="home-pinned"]')
   assert.equal(await idle.count(), 1, "a chat at rest leads with the dotted circle")
   assert.equal(await pin.count(), 1, "a pinned chat leads with the pin, in its place")
-  assert.equal(await markOf(0, "home-idle").count(), 0, "and the dotted circle gives way to it")
+  assert.equal(
+    await rowOf("Pinned chat").locator('[data-slot="home-lead"] [data-slot="home-idle"]').count(),
+    0,
+    "and the dotted circle gives way to it",
+  )
   await sized(idle, "the dotted circle at the loader's 16px")
   await sized(pin, "and the pin drawn at the same measure")
   assert.equal(
-    await page.locator(`${threads}`).nth(0).locator('[data-slot="row-when"]').count(),
+    await rowOf("Pinned chat").locator('[data-slot="row-when"]').count(),
     1,
     "and keeps its age at the end",
   )
   assert.equal(
-    await page.locator(`${threads}`).nth(1).locator('[data-slot="row-when"]').count(),
+    await rowOf("Older chat").locator('[data-slot="row-when"]').count(),
     1,
     "and a read chat keeps its age",
   )
   assert.equal(
-    ((await page.locator(`${threads}`).nth(1).locator('[data-slot="row-when"]').textContent()) ?? "").trim(),
+    ((await rowOf("Older chat").locator('[data-slot="row-when"]').textContent()) ?? "").trim(),
     "<1m",
     "the age in the tree's short hand",
   )
@@ -231,7 +264,8 @@ async function drive({ page, seed, until, shot }) {
   await shot("sessions")
 
   // Search opens the branch it matched in, and clearing it gives the reader's own arrangement back.
-  await page.locator("[data-search-toggle]").click()
+  // From the laptop width the field stands in the bar rather than the foot, so there is no toggle.
+  if (!wide) await page.locator("[data-search-toggle]").click()
   await page.locator("#chats-search").fill("maze")
   await until(
     async () =>
@@ -252,6 +286,8 @@ for (const { width, dark } of [
   { width: 768, dark: false },
   { width: 1024, dark: false },
   { width: 1024, dark: true },
+  { width: 1280, dark: false },
+  { width: 1280, dark: true },
 ]) {
   await flow(`home-${width}${dark ? "-dark" : ""}`, drive, {
     viewport: { width, height: width === 390 ? 844 : 768 },
@@ -261,5 +297,5 @@ for (const { width, dark } of [
 }
 
 pass(
-  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically, orders its chats and a folder's sessions pinned first, then what waits, what a green pull request left, what runs and what rests, leads an unread chat with the dot, a pinned one with its pin, a waiting session with the alert and a ready one with its pull request's arrow — every icon at the loader's 16px — keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, and reveals a search's match",
+  "Home draws Agents and Rooms headings only where they hold something, unfolds an agent into its projects alphabetically, orders its chats and a folder's sessions pinned first, then what waits, what a green pull request left, what runs and what rests, leads an unread chat with the dot, a pinned one with its pin, a waiting session with the alert and a ready one with its pull request's arrow — every icon at the loader's 16px — keeps each row's short age at the end, says each agent's project and thread counts with the unread count before its fold, opens a project and its open sessions, and reveals a search's match — and at a two-pane width opens the bot's Main beside the tree while a single pane opens nothing",
 )
